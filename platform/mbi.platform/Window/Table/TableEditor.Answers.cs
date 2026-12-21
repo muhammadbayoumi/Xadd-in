@@ -14,8 +14,8 @@ namespace mbi.platform.window
     /// after it answers (#555's Submit: written, waiting, refused). The window marks a cell or a row as waiting, ends the
     /// wait when Excel wrote it, follows a key Excel changed, and shows Excel's refusals and the read's findings on Windows'
     /// error glyph. A read keeps all of this on the rows it finds again (<see cref="Bind"/>). The editor still writes nothing.
-    /// <para>An answer for a row the grid no longer shows, such as one a read dropped, returns <c>false</c> and changes
-    /// nothing: it came too late to matter.</para>
+    /// <para>An answer for a row the grid no longer shows, such as one a read dropped or the window's filter hid
+    /// (<see cref="TableView.ShowOnly"/>), returns <c>false</c> and changes nothing: it came too late to matter.</para>
     /// </summary>
     public partial class TableEditor
     {
@@ -50,7 +50,11 @@ namespace mbi.platform.window
         /// <summary>Why the table cannot be changed now, such as a read-only workbook (D-S4, #171); <c>null</c> when it can.</summary>
         public string ReadOnlyReason => _readOnlyReason;
 
-        /// <summary>The last read's problems that name no row and no column of the editor: the page shows them.</summary>
+        /// <summary>
+        /// The last read's problems that stand on no row and no column header of the grid, as one of a row the read no longer
+        /// holds or of a row the window's filter hides (<see cref="TableView.ShowOnly"/>): the page shows them, each with its
+        /// own message and its key.
+        /// </summary>
         public IReadOnlyList<TableProblem> TableProblems => _tableProblems.AsReadOnly();
 
         /// <summary>
@@ -67,7 +71,9 @@ namespace mbi.platform.window
             ReadOnly = reason != null;
             if (reason == null)
             {
-                foreach (DataGridViewColumn column in Columns) column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name);
+                // The ×, a derived column and one the page fills stay read-only.
+                foreach (DataGridViewColumn column in Columns)
+                    column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
                 foreach (DataGridViewRow gridRow in Rows) LockIfDeleting(gridRow);
             }
             // A table that cannot be changed has no «*» row; one that can again has it back (#1285 rule 6).
@@ -443,7 +449,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The read's problems where they stand: on a row's cell, or on the row; on a column's header; else the table's own
-        /// (<see cref="TableProblems"/>). A missing optional column is a warning (#339); every other problem an error.
+        /// (<see cref="TableProblems"/>), as one on a row the window's filter hides is, on no cell. A missing optional column
+        /// is a warning (#339); every other problem an error.
         /// </summary>
         private void ShowProblems(IEnumerable<TableProblem> problems)
         {
@@ -451,6 +458,9 @@ namespace mbi.platform.window
             {
                 Severity severity = problem.Kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
                 DataGridViewColumn column = ColumnOf(problem.Header);
+                // Only the rows the grid shows are looked through: a row the read holds but the filter hid (RowFilter) is in
+                // none, so its problem goes to the table's, as one of a row the read no longer holds. The problem keeps its
+                // own message and its key, which says which row it is on; it colours no cell until the filter shows the row.
                 TableEditorRow row = problem.SheetRow > 0 ? _rows.FirstOrDefault(r => !r.IsNew && r.SheetRow == problem.SheetRow) : null;
                 if (row != null) SetFinding(row, column == null ? null : column.Name, severity, problem.Message);
                 else if (problem.SheetRow <= 0 && column != null)

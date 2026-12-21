@@ -59,6 +59,8 @@ namespace mbi.platform.window
         private readonly Dictionary<TableEditorRow, DataGridViewRow> _gridRowOf = new Dictionary<TableEditorRow, DataGridViewRow>();
         private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
         private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
+        // The table's columns a page fills itself (SetFilled): read-only, in the derived look.
+        private readonly HashSet<string> _filled = new HashSet<string>(TableHeaders.Comparer);
         private TableEditorColours _colours;
 
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
@@ -230,8 +232,31 @@ namespace mbi.platform.window
             Invalidate();
         }
 
+        /// <summary>
+        /// Marks the table's column of <paramref name="header"/> as one the page fills itself when it adds a row: read-only, in
+        /// italics as a derived column is, and a paste over it is refused with <see cref="TableEditorWords.PasteOverDerived"/>.
+        /// A read still gives its values. A table that cannot be changed now and can again keeps the column read-only
+        /// (<see cref="SetReadOnly"/>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="header"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has no such column: a column the window derives is not one of the table's.</exception>
+        public void SetFilled(string header)
+        {
+            if (header == null) throw new ArgumentNullException(nameof(header));
+            ColumnSpec spec = _schema.FindColumn(header) ?? throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
+            _filled.Add(spec.Header);
+            Columns[spec.Header].ReadOnly = true;
+            Invalidate();
+        }
+
         // ---------------------------------------------------------------------------------------------------------------
         // Reading
+
+        /// <summary>
+        /// Which rows of a read the grid shows (<see cref="TableView.ShowOnly"/>): one whose values, under the schema's
+        /// headers, the filter refuses is left out of the grid at each read (<see cref="Bind"/>). <c>null</c> shows every row.
+        /// </summary>
+        internal Func<IReadOnlyDictionary<string, CellValue>, bool> RowFilter { get; set; }
 
         /// <summary>Covers the grid with the skeleton while the table is read; the column headers stay.</summary>
         public void BeginLoading()
@@ -243,9 +268,10 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Shows a read of the table: its rows in the read's order, then the rows added in the window that Excel does not
-        /// hold yet, and each problem the read found on its row, its cell or its column's header (the rest in
-        /// <see cref="TableProblems"/>). A read keeps the current cell on the same row and the scroll position, and keeps what
+        /// Shows a read of the table: its rows in the read's order, less those the window's filter refuses
+        /// (<see cref="RowFilter"/>), then the rows added in the window that Excel does not hold yet, and each problem the
+        /// read found on its row, its cell or its column's header (the rest in <see cref="TableProblems"/>, as one on a row
+        /// the filter hides is). A read keeps the current cell on the same row and the scroll position, and keeps what
         /// the user is typing there, Windows' editor open with the same text and selection, and a stage-1 refusal's glyph with
         /// it (design 3.6.6, #147 item 13). A read while edits wait keeps them (#147 N1, O5): each row it finds again, by key,
         /// then a row added in the window by the key its values make, then, where both keys are blank, by sheet row (#147
@@ -275,6 +301,9 @@ namespace mbi.platform.window
                 {
                     var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
                     foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = pair.Key[spec.Header];
+                    // A row the window's filter refuses (RowFilter) is left out, with the row the grid showed it as: a problem
+                    // the read found on it is then the table's own (ShowProblems), and a late answer finds no cell to stand on.
+                    if (RowFilter != null && !RowFilter(values)) continue;
                     TableEditorRow row = pair.Value;
                     if (row == null) row = new TableEditorRow(pair.Key.Key ?? string.Empty, pair.Key.SheetRow, values);
                     else Refresh(row, pair.Key, values, waits);
@@ -370,7 +399,8 @@ namespace mbi.platform.window
             if (row == null || column.Name == DeleteColumnName) return;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
-            bool italic = _derived.ContainsKey(column.Name);
+            // A derived column and a column the page fills show in italics.
+            bool italic = _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
             BlankFallback fallback;
             // The «*» row shows no fallback: it is blank until it takes a value (#1285 rule 6).
             if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback) && !ReferenceEquals(row, NewRowLine))

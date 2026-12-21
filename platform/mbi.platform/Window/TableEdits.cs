@@ -11,7 +11,8 @@ namespace mbi.platform.window
     /// becomes <see cref="EditBatch"/>es, and what the service answers shows in the table. One gesture is one batch (#550),
     /// so one written gesture is one undo step (#770): a typed cell is one <c>Set</c>; a paste, or a clear of several cells,
     /// one batch; a row the window added (<see cref="TableView.AddRow"/>) sends nothing until it has a value, and then
-    /// <c>InsertRow</c> at the end, as a read leaves fully blank rows out; its later values are <c>Set</c> on the row Excel
+    /// <c>InsertRow</c> at the end, as a read leaves fully blank rows out, or where a page's fill (<see cref="Attach"/>)
+    /// puts it and with the values it gives (<see cref="NewRowFill"/>); its later values are <c>Set</c> on the row Excel
     /// holds; and the × is <c>DeleteRow</c>. A batch Excel takes later shows as waiting until <see cref="EditService.PendingEnded"/>;
     /// one it refuses shows the service's own words on the cell or the row. Every change the service reads, the window's own
     /// write and a change made in Excel alike, is bound into the table from the next turn of the message loop (#979), so a
@@ -28,6 +29,8 @@ namespace mbi.platform.window
         private readonly TableEditor _editor;
         private readonly EditService _edits;
         private readonly string _tableId;
+        // What a page gives a row the window adds (Attach): its values and its place; null for none.
+        private readonly Func<TableSnapshot, NewRowFill> _fill;
 
         // The batches Excel has not taken yet, with what each changed in the grid.
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
@@ -42,12 +45,13 @@ namespace mbi.platform.window
         private bool _setReadOnly;
         private bool _detached;
 
-        private TableEdits(TableView view, EditService edits, string tableId)
+        private TableEdits(TableView view, EditService edits, string tableId, Func<TableSnapshot, NewRowFill> fill)
         {
             _view = view;
             _editor = view.Editor;
             _edits = edits;
             _tableId = tableId;
+            _fill = fill;
             _editor.CellEdited += OnCellEdited;
             _editor.EditsCommitted += OnEditsCommitted;
             _editor.DeleteRequested += OnDeleteRequested;
@@ -71,16 +75,25 @@ namespace mbi.platform.window
         /// the service is never called inside its own event.
         /// </para>
         /// </summary>
+        /// <param name="view">The window's table.</param>
+        /// <param name="edits">The service that writes the module's tables.</param>
+        /// <param name="tableId">The table's id in the schema.</param>
+        /// <param name="fill">
+        /// Gives a row the window adds the values of the columns the page fills and its place in the table
+        /// (<see cref="NewRowFill"/>): asked when the row's first value is typed, with the table as the service last read it,
+        /// or <c>null</c> when it holds none. <c>null</c>, or a <c>null</c> it gives, adds nothing: the row goes to the end
+        /// with its typed values. Every row one gesture adds is given the same read.
+        /// </param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException">The view shows another table.</exception>
-        public static IDisposable Attach(TableView view, EditService edits, string tableId)
+        public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<TableSnapshot, NewRowFill> fill = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
             if (edits == null) throw new ArgumentNullException(nameof(edits));
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (!string.Equals(view.Editor.Schema.TableId, tableId, StringComparison.Ordinal))
                 throw new ArgumentException("The view shows '" + view.Editor.Schema.TableId + "', not '" + tableId + "'.", nameof(tableId));
-            return new TableEdits(view, edits, tableId);
+            return new TableEdits(view, edits, tableId, fill);
         }
 
         /// <summary>Detaches: the table sends nothing more, and a rebind already posted binds nothing.</summary>
@@ -162,6 +175,7 @@ namespace mbi.platform.window
         /// <summary>
         /// A row the window added: its first values go as <c>InsertRow</c> at the end; a row with no value yet sends nothing,
         /// and one whose insert waits sends nothing more until it ends, when what changed meanwhile is set (<see cref="Ended"/>).
+        /// Where the page gives a fill (<see cref="Attach"/>), the row takes its values and goes where it says.
         /// </summary>
         private void Insert(EditBatch batch, Gesture gesture, TableEditorRow row)
         {
@@ -172,7 +186,21 @@ namespace mbi.platform.window
                 if (!value.Value.IsBlank) values[value.Key] = value.Value;
             }
             if (values.Count == 0) return;
-            batch.InsertRow(_tableId, EndOfTable(), values);
+            int position = EndOfTable();
+            if (_fill != null)
+            {
+                TableSnapshot table;
+                NewRowFill filled = _fill(_edits.Current.Tables.TryGetValue(_tableId, out table) ? table : null);
+                if (filled != null)
+                {
+                    // The row takes the filled values too, so it holds what was sent and Ended sets nothing more on it.
+                    _editor.FillRow(row, filled.Values);
+                    foreach (KeyValuePair<string, CellValue> value in filled.Values) values[TableHeaders.Normalize(value.Key)] = value.Value;
+                    // A place the table has no row for, below 0 or past its end, is its end.
+                    position = filled.Position >= 0 && filled.Position <= EndOfTable() ? filled.Position : EndOfTable();
+                }
+            }
+            batch.InsertRow(_tableId, position, values);
             gesture.Inserts.Add(row);
             _sent[row] = values;
         }
@@ -477,5 +505,34 @@ namespace mbi.platform.window
             public readonly List<TableEditorRow> Inserts = new List<TableEditorRow>();
             public readonly List<TableEditorRow> Deletes = new List<TableEditorRow>();
         }
+    }
+
+    /// <summary>
+    /// What a page gives a row the window adds (<see cref="TableEdits.Attach"/>): the values of the columns it fills itself,
+    /// sent with the row's insert, and the row's place in the table. The row sends nothing until the user types a value.
+    /// </summary>
+    public sealed class NewRowFill
+    {
+        /// <summary>Creates the fill of one row.</summary>
+        /// <param name="values">
+        /// The values by header, matched trimmed and ignoring case. Each is sent as it is given, over a value typed under the
+        /// same header.
+        /// </param>
+        /// <param name="position">The body position the row goes to, counted from 0 in the table as the service last read it; its row count appends.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        public NewRowFill(IReadOnlyDictionary<string, CellValue> values, int position)
+        {
+            Values = values ?? throw new ArgumentNullException(nameof(values));
+            Position = position;
+        }
+
+        /// <summary>The values by header, as the page gives them.</summary>
+        public IReadOnlyDictionary<string, CellValue> Values { get; }
+
+        /// <summary>
+        /// The body position the row goes to, counted from 0 in the table as the service last read it; below 0 or past the
+        /// table's end, the row goes to its end.
+        /// </summary>
+        public int Position { get; }
     }
 }
