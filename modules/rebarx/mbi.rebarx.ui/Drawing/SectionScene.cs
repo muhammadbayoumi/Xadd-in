@@ -19,10 +19,14 @@ namespace mbi.rebarx.ui.drawing
         // The stroke widths of the R2 drawing page (#350).
         private static readonly StrokeStyle SpiralStroke = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1.4, SizeUnit.Device);
 
+        // How many corners the pile's filled disc has: the session's own number (#1258), one a degree. The chord then falls
+        // short of the circle by r (1 - cos 0.5 deg), under 4e-5 of the radius: 0.02 px on a pile drawn 1000 px across.
+        private const int DiscCorners = 360;
+
         /// <summary>
         /// Draws a pile type's cross-section at one cut, from the core's computation only (plan #310, part R2d). The scene
         /// is in metres, x to the right and y up, with the pile's axis at (0, 0) and no vertical exaggeration: the pile as a
-        /// dot with an arc outline, the spiral and the ring as arcs a fixed width on screen (where two ring marks meet at the
+        /// filled area with an arc outline, in the elevation's concrete role and wash (the owner's choice A, #1258), the spiral and the ring as arcs a fixed width on screen (where two ring marks meet at the
         /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
         /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
         /// overlaps a size-change lap: all are drawn, side by side and touching. Each layer takes a role
@@ -43,14 +47,15 @@ namespace mbi.rebarx.ui.drawing
             if (!PileScenes.Drawable(type))
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
 
-            // The pile: a dot the full size of its diameter, and its outline.
+            // The pile: a filled disc the full size of its diameter, as the elevation fills its concrete (#1258, choice A), so
+            // the two share one role and one wash on screen and on paper; and its outline.
             double diameter = Metres(type.Row.Diameter);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, new Primitive[]
                 {
-                    new Marker(pile, Axis, MarkerKind.Dot, diameter, SizeUnit.World, PileRoles.Concrete),
+                    Disc(pile, diameter / 2),
                     new Arc(pile, Axis, diameter / 2, 0, FullTurn, PileStrokes.Concrete),
                 }, 0),
             };
@@ -110,6 +115,23 @@ namespace mbi.rebarx.ui.drawing
         private static bool Holds(double from, double to, double at)
         {
             return from <= at && at <= to;
+        }
+
+        /// <summary>
+        /// The pile's concrete: a filled polygon of <see cref="DiscCorners"/> corners on the circle of a radius about the
+        /// pile's axis, the first at the right and then counter-clockwise, in the concrete role with no stroke (its outline
+        /// is the arc beside it), as <c>ElevationScene</c> fills its box.
+        /// </summary>
+        private static Polygon Disc(EntityRef pile, double radius)
+        {
+            var corners = new Point2[DiscCorners];
+            for (int i = 0; i < DiscCorners; i++)
+            {
+                double angle = FullTurn * i / DiscCorners;
+                corners[i] = new Point2(radius * Math.Cos(angle), radius * Math.Sin(angle));
+            }
+
+            return new Polygon(pile, corners, null, PileRoles.Concrete, null);
         }
 
         /// <summary>A full circle about the pile's axis, standing for a bar mark.</summary>
