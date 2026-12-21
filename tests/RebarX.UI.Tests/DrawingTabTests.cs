@@ -147,6 +147,34 @@ namespace RebarX.UI.Tests
                 AssertNothingDrawn(body);
         }
 
+        [Theory]
+        [InlineData("no spiral zone")]
+        [InlineData("empty laps")]
+        public void When_no_type_is_drawn_the_types_left_out_are_still_listed(string fault)
+        {
+            // The coordinator's two inputs of #1357 (-7913350717): P1 with no spiral zone (Z-02), or Settings' three laps
+            // left empty (V-01). Either leaves P1 out for an Error, and nothing is drawn: the list still says why.
+            TableSnapshot changed = fault == "no spiral zone"
+                ? Sheet.Read(RebarXTables.SpiralZones)
+                : Example.Settings(Sheet.Row(12000, null, null, null, 100, 75, "Larger", "Upper bars run down", "One lap above",
+                                             "Pair as one bar", "From top with bottom ring", "One and a half",
+                                             "Twenty five mm", "BS 8666:2005", "Type", null, null));
+            TableSnapshot[] tables = RebarXTables.All.Select(t => t.TableId == changed.TableId ? changed : Example.Table(t.TableId)).ToArray();
+            PileDrawings expected = Expected(Sheet.Workbook(tables));
+            Assert.Empty(expected.Types);
+            Assert.Equal(("P1", PileLeftOutReason.Error), (Assert.Single(expected.LeftOut).Mark, expected.LeftOut[0].Reason));
+
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Label[] shown = Shown(body).Cast<Label>().ToArray();
+                Assert.Equal(new[] { "Not drawn: P1 (Error)", DrawingCanvas.EmptyText }, shown.Select(l => l.Text));
+                // The list above, the empty state filling the rest.
+                Assert.Equal((DockStyle.Top, DockStyle.Fill), (shown[0].Dock, shown[1].Dock));
+                Assert.Empty(body.Controls.OfType<ComboBox>());
+            }
+        }
+
         [Fact]
         public void An_exception_while_drawing_is_logged_by_type_and_draws_nothing()
         {

@@ -226,7 +226,10 @@ namespace mbi.rebarx.ui
             PileDrawings drawings = Current(reads)?.Drawings;
             if (drawings == null || drawings.Types.Count == 0)
             {
-                _body.Controls.Add(new Label { Text = DrawingCanvas.EmptyText, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
+                // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
+                // the empty state, which is in front so that it docks last and fills what the list leaves.
+                if (drawings != null && drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
+                Stack(new Label { Text = DrawingCanvas.EmptyText, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
                 return;
             }
             _drawings = drawings;
@@ -235,14 +238,7 @@ namespace mbi.rebarx.ui
             _picker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = PickerName };
             foreach (PileTypeDrawing type in drawings.Types) _picker.Items.Add(type.Mark);
             Stack(_picker);
-            if (drawings.LeftOut.Count > 0)
-            {
-                Stack(new Label
-                {
-                    Text = string.Join(Environment.NewLine, drawings.LeftOut.Select(t => "Not drawn: " + t.Mark + " (" + t.Reason + ")")),
-                    Dock = DockStyle.Top, AutoSize = true,
-                });
-            }
+            if (drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
 
             Stack(Views(keepSheet));
 
@@ -253,6 +249,13 @@ namespace mbi.rebarx.ui
             _picker.SelectedIndex = Math.Max(0, index);
             _picker.SelectedIndexChanged += (sender, e) => Choose();
         }
+
+        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657).
+        private static Label LeftOutList(PileDrawings drawings) => new Label
+        {
+            Text = string.Join(Environment.NewLine, drawings.LeftOut.Select(t => "Not drawn: " + t.Mark + " (" + t.Reason + ")")),
+            Dock = DockStyle.Top, AutoSize = true,
+        };
 
         // The choice of the two views, the sheet's chosen when it was before a Recognize.
         private Control Views(bool sheet)
