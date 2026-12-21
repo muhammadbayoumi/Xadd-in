@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    #1258's decision page: renders RebarX's real scenes off-screen, through the real SceneRenderer and SheetPdf, for each
+    option of how the section draws its concrete. Not part of the product. Set REPO to the repository root.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <REPO Condition="'$(REPO)' == ''">..\..\..\..\..</REPO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(REPO)\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+  </ItemGroup>
+
+</Project>
