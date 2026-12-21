@@ -8,14 +8,16 @@ namespace mbi.platform.window
     /// A value typed into the table's record (<see cref="TableRecord"/>, #1319): the record's value cell is the window's
     /// place to type, and the value goes through the grid's own commit, so it leaves as a typed cell does
     /// (<see cref="CellEdited"/>, which <see cref="TableEdits"/> sends as one Set). The grid's rules hold: the platform's
-    /// check refuses what a cell would refuse, a derived column and a read-only table take nothing.
+    /// check refuses what a cell would refuse, a derived column, one the page fills (<see cref="SetFilled"/>) and a read-only
+    /// table take nothing.
     /// </summary>
     public partial class TableEditor
     {
         /// <summary>
         /// Whether a record may type into <paramref name="header"/> of row <paramref name="rowIndex"/>: the table is read,
         /// can be changed now (<see cref="SetReadOnly"/>), something sends what is typed (<see cref="Sends"/>), the row is
-        /// there and not waiting to be deleted, and the column is typed, not derived.
+        /// there and not waiting to be deleted, and the column is typed: neither derived nor one the page fills
+        /// (<see cref="SetFilled"/>), which take nothing in the grid either.
         /// </summary>
         internal bool TakesTyping(int rowIndex, string header)
         {
@@ -23,7 +25,7 @@ namespace mbi.platform.window
             TableEditorRow row = TableRowAt(rowIndex);
             ColumnSpec spec = _schema.FindColumn(header);
             if (row == null || spec == null || row.Pending == RowPending.Deleted) return false;
-            return !_derived.ContainsKey(spec.Header);
+            return !_derived.ContainsKey(spec.Header) && !_filled.Contains(spec.Header);
         }
 
         /// <summary>
