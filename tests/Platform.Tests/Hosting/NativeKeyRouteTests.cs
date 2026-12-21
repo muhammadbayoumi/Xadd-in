@@ -32,6 +32,7 @@ namespace Platform.Tests.Hosting
         private const int WM_LBUTTONDOWN = 0x0201;
         private const int WM_LBUTTONUP = 0x0202;
         private const int MK_LBUTTON = 0x0001;
+        private const int PM_NOREMOVE = 0;
         private const int PM_REMOVE = 1;
 
         private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
@@ -353,12 +354,16 @@ namespace Platform.Tests.Hosting
             Assert.True(PostMessage(hwnd, message, new IntPtr(wParam), lParam));
         }
 
-        /// <summary>Excel's loop, as far as keys go: every message but a key is dispatched; the keys it keeps.</summary>
+        /// <summary>
+        /// Excel's loop, as far as keys go: every message but a key is dispatched; the keys it keeps. Each pass first only
+        /// looks at the next message (PM_NOREMOVE), as Excel's loop does, so a route that handled a peeked key would type
+        /// it twice.
+        /// </summary>
         private static List<int> PumpLikeExcel()
         {
             var taken = new List<int>();
             Msg msg;
-            while (PeekMessage(out msg, IntPtr.Zero, 0, 0, PM_REMOVE))
+            while (PeekMessage(out msg, IntPtr.Zero, 0, 0, PM_NOREMOVE) && PeekMessage(out msg, IntPtr.Zero, 0, 0, PM_REMOVE))
             {
                 if (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST)
                 {

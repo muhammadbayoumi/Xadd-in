@@ -121,7 +121,11 @@ namespace mbiXaddin.PlatformBridge
             _shellServices = services;
             _anchors = services.ExcelAnchors;
             // A key the window's route could not deliver is logged, not lost in silence (#1332, X6).
-            NativeKeyRoute.Failed = (message, ex) => logger?.LogError(message, ex, SourceName);
+            NativeKeyRoute.Failed = (message, ex) =>
+            {
+                if (logger != null) logger.LogError(message, ex, SourceName);
+                else System.Diagnostics.Trace.TraceError(SourceName + ": " + message + " " + ex);
+            };
             SynchronizationContext uiContext = Bootstrapper.UiContext;
             var ui = new ModuleHostAdapter.UiDispatcherAdapter(
                 uiContext, Thread.CurrentThread.ManagedThreadId, logger, ShellHost.LogSource);
