@@ -262,6 +262,47 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void BlankKeyInsert_DeleteAboveInSameRetry_LaterValueReachesExcel()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.View.AddRow();
+                rig.Type(2, "Length", "5");
+                Assert.Single(rig.Edits.Pending);
+                Assert.True(rig.Editor.PrepareMenu(0));
+                rig.Editor.RowMenu.Items[0].PerformClick();
+                Assert.Equal(2, rig.Edits.Pending.Count);
+                rig.Type(2, "Pile", "C-09");
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Application.DoEvents();
+                Assert.Equal(2, rig.Stored.Rows.Count);
+                Assert.Equal("C-09", rig.Stored.Rows[1].Key);
+            });
+        }
+
+        [Fact]
+        public void InsertThenDeleteAboveInSameRetry_RowTakesItsRealSheetRow()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                Assert.True(rig.Editor.PrepareMenu(0));
+                rig.Editor.RowMenu.Items[0].PerformClick();
+                Assert.Equal(2, rig.Edits.Pending.Count);
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Assert.Equal(FirstRow + 1, rig.Stored.Rows[1].SheetRow);
+                TableEditorRow added = rig.Editor.EditorRows.First(r => r.Key == "C-01");
+                Assert.Equal(FirstRow + 1, added.SheetRow);
+            });
+        }
+
+        [Fact]
         public void LaterSet_IsSentOnTheNextTurn_NotInsidePendingEnded()
         {
             With(rig =>

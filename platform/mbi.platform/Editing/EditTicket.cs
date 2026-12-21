@@ -125,10 +125,16 @@ namespace mbi.platform.editing
         public bool PartlyWritten { get; }
 
         /// <summary>
-        /// Where each row the batch inserted sits once written, by the key Excel holds it under and its sheet row, in the order
-        /// of <see cref="EditBatch.Inserts"/>; empty unless written. Only the service knows where a queued insert landed.
+        /// Where each row the batch inserted sits when the ticket is given (returned by <see cref="EditService.Submit"/>, or
+        /// raised by <see cref="EditService.PendingEnded"/>), by the key Excel holds it under and its sheet row, in the order of
+        /// <see cref="EditBatch.Inserts"/>: later batches written in the same call, which delete or insert rows above it, are
+        /// counted in. An entry is <c>null</c> for a row such a later batch deleted. Empty unless written. Only the service knows
+        /// where a queued insert landed.
         /// </summary>
         public IReadOnlyList<RowRef> Inserted { get; private set; } = NoRows;
+
+        /// <summary>Names where the batch's inserted rows sit now (<see cref="Inserted"/>).</summary>
+        internal void SetInserted(IList<RowRef> inserted) => Inserted = new ReadOnlyCollection<RowRef>(inserted);
 
         private static readonly IReadOnlyList<RowRef> NoRows = new ReadOnlyCollection<RowRef>(new RowRef[0]);
 

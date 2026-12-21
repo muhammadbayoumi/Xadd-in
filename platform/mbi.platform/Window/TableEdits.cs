@@ -62,6 +62,14 @@ namespace mbi.platform.window
         /// Connects <paramref name="view"/>, the window's table of <paramref name="tableId"/>, to <paramref name="edits"/>.
         /// The module still binds the first read; from then on every read the service makes of the table is bound here.
         /// Dispose the result to detach: the table then sends nothing, and binds nothing more.
+        /// <para>
+        /// The service's events change the grid when they are raised (design 3.3 rule 2, "One dispatcher"), so the host calls
+        /// the service only from the window's own message handling: from Excel's events (<see cref="EditService.MarkChanged(ChangeOrigin, string)"/>,
+        /// <see cref="EditService.ReadChanged"/>, <see cref="EditService.RetryPending"/>) through <c>IShellDispatcher.Post</c>.
+        /// The answers are not posted here, because a written insert's row (<see cref="EditTicket.Inserted"/>) is true only when
+        /// the ticket is given: a gesture run in between could move it. What a written insert leaves to send is posted, so
+        /// the service is never called inside its own event.
+        /// </para>
         /// </summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException">The view shows another table.</exception>
@@ -129,8 +137,7 @@ namespace mbi.platform.window
                 if (row.IsNew)
                 {
                     // Excel never held it: it leaves the grid, and nothing is sent.
-                    row.Pending = RowPending.Deleted;
-                    _editor.EndRowPending(row, 0);
+                    _editor.EndRowDeleted(row);
                     continue;
                 }
                 batch.DeleteRow(_tableId, RefOf(row));
@@ -173,7 +180,17 @@ namespace mbi.platform.window
         private void Send(EditBatch batch, Gesture gesture)
         {
             if (batch.IsEmpty) return;
-            EditTicket ticket = _edits.Submit(batch);
+            EditTicket ticket;
+            try
+            {
+                ticket = _edits.Submit(batch);
+            }
+            catch
+            {
+                // The store failed and the batch is dropped: its added rows are the window's again, to be sent once more.
+                foreach (TableEditorRow row in gesture.Inserts) _sent.Remove(row);
+                throw;
+            }
             Answer(ticket, gesture);
         }
 
@@ -226,14 +243,17 @@ namespace mbi.platform.window
                 _sent.Remove(row);
                 bool delete = _deleteOnEnd.Remove(row);
                 RowRef at = i < ticket.Inserted.Count ? ticket.Inserted[i] : null;
-                if (at == null) continue;
-                row.Pending = RowPending.Added;
-                if (!_editor.EndRowPending(row, at.SheetRow)) continue;
-                // Excel holds the row under the key the values it was sent make, not one typed since.
-                row.Key = at.Key;
+                if (at == null)
+                {
+                    // A later batch of the same call deleted it in Excel.
+                    _editor.EndRowDeleted(row);
+                    continue;
+                }
+                // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
+                // deleted meanwhile stays struck through until its delete is written.
+                if (!_editor.EndRowAdded(row, at)) continue;
                 if (delete)
                 {
-                    _editor.SetRowPending(row, RowPending.Deleted);
                     deletes.Deletes.Add(row);
                     continue;
                 }
@@ -248,11 +268,7 @@ namespace mbi.platform.window
                     later.Cells.Add(new CellEdit(row, value.Key, was, value.Value));
                 }
             }
-            foreach (TableEditorRow row in gesture.Deletes)
-            {
-                row.Pending = RowPending.Deleted;
-                _editor.EndRowPending(row, 0);
-            }
+            foreach (TableEditorRow row in gesture.Deletes) _editor.EndRowDeleted(row);
             if (later.Cells.Count > 0) SendSoon(later);
             if (deletes.Deletes.Count > 0)
             {
@@ -331,8 +347,7 @@ namespace mbi.platform.window
                 if (_deleteOnEnd.Remove(row))
                 {
                     // The user deleted it meanwhile, and Excel never took it: it leaves the grid.
-                    row.Pending = RowPending.Deleted;
-                    _editor.EndRowPending(row, 0);
+                    _editor.EndRowDeleted(row);
                     continue;
                 }
                 _editor.SetRowPending(row, RowPending.None);

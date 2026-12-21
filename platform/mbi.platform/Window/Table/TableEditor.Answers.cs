@@ -149,6 +149,40 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// A row added in the window is now the table's (#555's PendingEnded, for an insert): on <paramref name="at"/>'s sheet
+        /// row, under the key Excel holds it by, which is the key of the values the insert sent, not one typed since. What it
+        /// waited for ends; a row waiting to be deleted stays so. False when the grid no longer shows the row.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException">The row is not one added in the window.</exception>
+        public bool EndRowAdded(TableEditorRow row, RowRef at)
+        {
+            if (row == null) throw new ArgumentNullException(nameof(row));
+            if (at == null) throw new ArgumentNullException(nameof(at));
+            if (!row.IsNew) throw new ArgumentException("The row is already the table's.", nameof(row));
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return false;
+            row.SheetRow = at.SheetRow;
+            row.Key = at.Key;
+            if (row.Pending == RowPending.Added) row.Pending = RowPending.None;
+            RowChanged(gridRow);
+            return true;
+        }
+
+        /// <summary>
+        /// A row leaves the grid: Excel deleted it, or it was added in the window and Excel never took it. False when the
+        /// grid no longer shows it.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
+        public bool EndRowDeleted(TableEditorRow row)
+        {
+            if (row == null) throw new ArgumentNullException(nameof(row));
+            if (GridRowOf(row) == null) return false;
+            RemoveRow(row);
+            return true;
+        }
+
+        /// <summary>
         /// Rows whose key Excel changed (#555's Rekeyed, design 3.6.5), such as a zone renumbered after one was inserted above
         /// it: each row of this table shown under an old key is known by its new key and sheet row from now on, so the read
         /// that follows finds it again with what it waits for. The rekeys of one comparison happen together, so a swap of two
