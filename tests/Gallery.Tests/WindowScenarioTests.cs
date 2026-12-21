@@ -43,6 +43,10 @@ namespace Gallery.Tests
                     // The menus of W-S6 part 5 (#961), in each Clay pack, then G4 in contrast.
                     "clay-light-p5-account-menu", "clay-light-p5-title-menu", "clay-light-p5-more-menu",
                     "clay-dark-p5-account-menu", "clay-dark-p5-title-menu", "clay-dark-p5-more-menu", "contrast-p5-account-menu",
+                    // A2.3's export split (#1191), closed and with its menu open, in Clay and Mint, light and dark, and contrast.
+                    "clay-light-export", "clay-light-export-menu", "clay-dark-export", "clay-dark-export-menu",
+                    "mint-light-export", "mint-light-export-menu", "mint-dark-export", "mint-dark-export-menu",
+                    "contrast-export", "contrast-export-menu",
                 },
                 ScenarioCatalog.All.Where(s => s.Surface == WindowScenarios.Surface).Select(s => s.State).ToArray());
         }
@@ -63,8 +67,9 @@ namespace Gallery.Tests
                 // The sidebar's place is marked where it takes a width: not at 700 with the sidebar closed, but with its icons at
                 // 701, where B1a shows its icons and B1b is not shown; over the page both show. The open page has no body, so C
                 // draws its empty state (W-S6 part 3, #903). D1.end's toggles stay at the row's end with the pane closed (#900).
-                // A2 holds the open page's title and A2.end its actions (W-S6 part 5, #961).
-                string[] parts = { "A2", "A2.end", "CaptionButtons", "D1.end", "EmptyState", "StatusLine", "The window", "TopRow", "WidthRoot" };
+                // A2 holds the open page's title (W-S6 part 5, #961). This page has no actions and no export, and A2.3 draws
+                // nothing without one (#1191), so A2.end holds nothing and takes no width.
+                string[] parts = { "A2", "CaptionButtons", "D1.end", "EmptyState", "StatusLine", "The window", "TopRow", "WidthRoot" };
                 if (state.EndsWith("-icons")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B2" }).ToArray();
                 if (state.EndsWith("-over-page")) parts = parts.Concat(new[] { "Sidebar", "B1a", "B1b", "B2" }).ToArray();
                 Assert.Equal(
@@ -141,19 +146,56 @@ namespace Gallery.Tests
                 {
                     Marker[] markers = scenario.Markers(form).ToArray();
                     Assert.Single(markers, m => m.Element == "A2");
-                    Assert.Single(markers, m => m.Element == "A2.end");
+                    // A2.end is marked while it holds an action: A2.3 draws nothing for a page with no export (#1191).
+                    Assert.Equal(actions ? 1 : 0, markers.Count(m => m.Element == "A2.end"));
                     // A window never shown reads every part as not visible, so each item is asked whether its place is available.
                     var title = Assert.IsType<ToolStrip>(markers.Single(m => m.Element == "A2").Control);
                     Assert.Equal("Bar schedule", title.Items[WindowButtons.TitleTextName]?.Text);
                     Assert.True(Shows(title, WindowButtons.TitleMenuId));
-                    var end = Assert.IsType<ToolStrip>(markers.Single(m => m.Element == "A2.end").Control);
+                    var end = (ToolStrip)Descendants(form).Single(c => c.Name == "A2.end");
                     Assert.Equal(actions, Shows(end, WindowButtons.MainId));
                     Assert.Equal(actions, Shows(end, WindowButtons.MoreId));
                     if (actions) Assert.StartsWith("Fixture: ", end.Items[WindowButtons.MainId].Text, StringComparison.Ordinal);
-                    // A2.3 Share is drawn in every state, inactive while its use waits.
-                    ToolStripItem share = end.Items[WindowButtons.ShareId];
-                    Assert.True(share?.Available ?? false);
-                    Assert.False(share.Enabled);
+                    // A2.3 is the page's export (#1191): these pages set none, so nothing is drawn there, and Share is gone.
+                    Assert.False(Shows(end, WindowButtons.ShareId));
+                }
+            });
+        }
+
+        // #1191: the export states draw A2.3 as a split button, «Export PDF» with «Export CAD (DWG + DXF)» in its chevron's
+        // menu, in Clay and Mint, light and dark, and in contrast; closed at 701 and wide, and with its menu open wide. Built,
+        // never shown, so the open menu is pictured only.
+        [Theory]
+        [InlineData("clay-light-export")]
+        [InlineData("clay-dark-export")]
+        [InlineData("mint-light-export")]
+        [InlineData("mint-dark-export")]
+        [InlineData("contrast-export")]
+        [InlineData("clay-light-export-menu")]
+        [InlineData("clay-dark-export-menu")]
+        [InlineData("mint-light-export-menu")]
+        [InlineData("mint-dark-export-menu")]
+        [InlineData("contrast-export-menu")]
+        public void The_export_states_draw_A2_3_as_a_split_with_its_alternative(string state)
+        {
+            Scenario scenario = Scenario(state);
+            Assert.Equal(state.EndsWith("-menu", StringComparison.Ordinal)
+                ? new[] { WindowScenarios.Sizes[2] }
+                : new[] { WindowScenarios.Sizes[1], WindowScenarios.Sizes[2] }, scenario.Sizes);
+            Sta.Run(() =>
+            {
+                using (Form form = ScenarioHost.Build(scenario, scenario.Sizes[scenario.Sizes.Count - 1]))
+                {
+                    var end = Assert.IsType<ToolStrip>(scenario.Markers(form).Single(m => m.Element == "A2.end").Control);
+                    var split = Assert.IsAssignableFrom<ToolStripSplitButton>(end.Items[WindowButtons.ShareId]);
+                    Assert.Same(split, WindowScenarios.ExportSplitOf(form));
+                    Assert.True(split.Available);
+                    Assert.True(split.Enabled);
+                    Assert.Equal("Export PDF", split.Text);
+                    Assert.Equal("Export options", split.DropDown.AccessibleName);
+                    Assert.Equal(new[] { "Export CAD (DWG + DXF)" }, split.DropDownItems.Cast<ToolStripItem>().Select(i => i.Text));
+                    Assert.True(Shows(end, WindowButtons.MainId));
+                    Assert.True(Shows(end, WindowButtons.MoreId));
                 }
             });
         }
