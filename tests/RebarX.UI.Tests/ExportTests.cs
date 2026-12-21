@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using ACadSharp;
+using ACadSharp.Entities;
 using ACadSharp.IO;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -19,6 +21,7 @@ using UglyToad.PdfPig;
 using Xunit;
 using ButtonState = mbi.window.core.ButtonState;
 using PlatformSheet = mbi.platform.drawing.Sheet;
+using Label = mbi.platform.drawing.Label;
 
 namespace RebarX.UI.Tests
 {
@@ -96,14 +99,14 @@ namespace RebarX.UI.Tests
         public void ExportPdf_WritesAPdf_ThatReopens()
         {
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
-            using (RebarXContent content = Content(context))
+            using (RebarXContent content = Content(context, Named()))
             {
                 Assert.True(Slot(Export(content)).Press());
 
                 // The default name: the workbook's, as the project has none, then the type and the sheet.
                 (string title, string fileName, string filter) = Assert.Single(context.Asked);
                 Assert.Equal("Export PDF", title);
-                Assert.Equal("Bridge - P1 - Sheet 2.pdf", fileName);
+                Assert.Equal("Tower A - P1 - Sheet 2.pdf", fileName);
                 Assert.Contains("*.pdf", filter);
 
                 string path = Path.Combine(_folder, fileName);
@@ -117,10 +120,189 @@ namespace RebarX.UI.Tests
                     Assert.Contains("SHEET", pdf.GetPage(1).Text);
                 }
 
+                // The sheet's own words (answers 4 and 5): SHEET 2 OF 3, the title block's values from Settings, and the notes.
+                string text = PdfText(path);
+                Assert.Contains(Squeezed("PILE TYPE P1"), text);
+                Assert.Contains(Squeezed("2 OF 3"), text);
+                foreach (string typed in Typed) Assert.Contains(Squeezed(typed), text);
+
                 // No dialog says so: the status line does, for a few seconds.
                 Assert.Empty(context.Informed);
                 Assert.Empty(context.Errors);
-                Assert.Contains(content.Content.StatusItems, i => i.Text == "Saved Bridge - P1 - Sheet 2.pdf.");
+                Assert.Contains(content.Content.StatusItems, i => i.Text == "Saved Tower A - P1 - Sheet 2.pdf.");
+            }
+        }
+
+        [Fact]
+        public void ExportPdf_NoProjectName_TakesTheWorkbooksName()
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context))
+            {
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Equal("Bridge - P1 - Sheet 2.pdf", Assert.Single(context.Asked).FileName);
+                Assert.Equal(new[] { Path.Combine(_folder, "Bridge - P1 - Sheet 2.pdf") }, Directory.GetFiles(_folder));
+            }
+        }
+
+        [Fact]
+        public void Export_OverExistingFiles_ReplacesThem()
+        {
+            // The save dialog asks before it replaces a file, so a second export over the first is the usual case.
+            string pdf = Path.Combine(_folder, "Bridge - P1 - Sheet 2.pdf");
+            string dwg = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dwg");
+            string dxf = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dxf");
+            foreach (string old in new[] { pdf, dwg, dxf }) File.WriteAllText(old, "old");
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context))
+            {
+                Assert.True(Slot(Export(content)).Press());
+                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+
+                Assert.Empty(context.Errors);
+                // The three files, new, and no temporary file or backup beside them.
+                Assert.Equal(new[] { dwg, dxf, pdf }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
+                using (PdfDocument document = PdfDocument.Open(File.ReadAllBytes(pdf))) Assert.Equal(1, document.NumberOfPages);
+                Assert.NotEmpty(DwgReader.Read(dwg, null).Entities);
+                Assert.NotEmpty(DxfReader.Read(dxf, null).Entities);
+            }
+        }
+
+        [Fact]
+        public void ExportCad_DxfLocked_KeepsTheEarlierPair()
+        {
+            // #1315 rule 4: a failed export leaves the folder as it was. The DXF is open in a CAD program; the DWG is moved
+            // first, and is put back when the DXF cannot be replaced.
+            string dwg = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dwg");
+            string dxf = Path.Combine(_folder, "Bridge - P1 - Sheet 2.dxf");
+            File.WriteAllText(dwg, "earlier dwg");
+            File.WriteAllText(dxf, "earlier dxf");
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context))
+            using (new FileStream(dxf, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Slot(Export(content).Alternatives.Single()).Press();
+
+                (string title, string message) = Assert.Single(context.Errors);
+                Assert.Equal("Export CAD", title);
+                Assert.False(string.IsNullOrWhiteSpace(message));
+                Assert.DoesNotContain(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
+            }
+            Assert.Equal(new[] { dwg, dxf }.OrderBy(p => p), Directory.GetFiles(_folder).OrderBy(p => p));
+            Assert.Equal("earlier dwg", File.ReadAllText(dwg));
+            Assert.Equal("earlier dxf", File.ReadAllText(dxf));
+        }
+
+        [Fact]
+        public void WriteAll_ALaterMoveFails_TheEarlierNewFileIsGone()
+        {
+            // With no earlier file, the first file moved is deleted when the second cannot take its name: here a folder holds it.
+            string first = Path.Combine(_folder, "a.dwg");
+            string second = Path.Combine(_folder, "a.dxf");
+            Directory.CreateDirectory(second);
+            var targets = new[]
+            {
+                new KeyValuePair<string, Action<Stream>>(first, stream => stream.WriteByte(1)),
+                new KeyValuePair<string, Action<Stream>>(second, stream => stream.WriteByte(2)),
+            };
+
+            Assert.ThrowsAny<IOException>(() => RebarXDrawingTab.WriteAll(targets));
+
+            Assert.Empty(Directory.GetFiles(_folder));
+            Assert.Equal(new[] { second }, Directory.GetDirectories(_folder));
+        }
+
+        [Fact]
+        public void Export_AfterRecognize_WritesTheNewTables()
+        {
+            // The sheet made of the tables read before is not kept past a Recognize (#1315 tests S3).
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            Reader reader = Named();
+            using (var content = new RebarXContent(context, reader, hasher: TextHasher.Instance))
+            {
+                Assert.True(Slot(Export(content)).Press());
+                string path = Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf");
+                Assert.Contains(Squeezed("Dana Drafter"), PdfText(path));
+
+                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Tower A", "Sami Second" }).ToArray()) });
+                PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
+                                              .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
+                Assert.True(Slot(recognize).Press());
+                Assert.True(Slot(Export(content)).Press());
+
+                string text = PdfText(path);
+                Assert.Contains(Squeezed("Sami Second"), text);
+                Assert.DoesNotContain(Squeezed("Dana Drafter"), text);
+            }
+        }
+
+        [Fact]
+        public void Export_WritesTheChosenType_AndTheSheetViewFollowsIt()
+        {
+            // Rule 1 with more than one type: the export writes the type the tab shows, not the first.
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (var content = new RebarXContent(context, ThreeTypes(), hasher: TextHasher.Instance))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                Assert.Equal(new[] { "P1", "P2", "P3" }, picker.Items.Cast<string>());
+                body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().Last().Checked = true;
+                Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
+
+                picker.SelectedIndex = 1;
+
+                // The sheet view shows P2's sheet, as the export writes it.
+                DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P2");
+                Assert.Contains(Texts(sheet.Scene), t => t.Contains("PILE TYPE P2"));
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Equal("Bridge - P2 - Sheet 2.pdf", Assert.Single(context.Asked).FileName);
+                string text = PdfText(Path.Combine(_folder, "Bridge - P2 - Sheet 2.pdf"));
+                Assert.Contains(Squeezed("PILE TYPE P2"), text);
+                Assert.DoesNotContain(Squeezed("PILE TYPE P1"), text);
+
+                // P3 is drawn but too wide for sheet 2: choosing it redraws the window, so the split shows it cannot act.
+                int redraws = context.Redraws;
+                picker.SelectedIndex = 2;
+                Assert.Equal(redraws + 1, context.Redraws);
+                Assert.Equal(ButtonState.Inactive, Slot(Export(content)).State);
+                picker.SelectedIndex = 1;
+                Assert.Equal(redraws + 2, context.Redraws);
+                Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
+            }
+        }
+
+        [Fact]
+        public void Export_AfterTheUndoNoticeWasClosedByItsX_DoesNotBringItBack()
+        {
+            // #1318's rule 9: the window's × counts as seen. The "Saved" item makes the pages again, as a Recognize does.
+            var store = new RebarXEditingTests.Store();
+            int claims = 0;
+            using (var owner = new Form { ShowInTaskbar = false })
+            using (var window = new ShellWindow(new EditingWindowApi(), owner.Handle, 600, 400))
+            using (var view = new WindowView(window, WindowTheme.Contrast(), new EditingFrameApi()))
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(800, 600) })
+            {
+                var context = new Context { View = view, Answer = name => Path.Combine(_folder, name) };
+                using (var content = new RebarXContent(context, store.Counted, hasher: TextHasher.Instance,
+                                                       workbook: new WorkbookRef("wb-1", "Bridge.xlsx"), store: store,
+                                                       claimUndoNotice: () => claims++ == 0))
+                {
+                    WindowPage caps() => content.Content.Page(RebarXContent.PileCapsPage);
+                    Control page = content.CreatePageBody(RebarXContent.PileCapsPage);
+                    form.Controls.Add(page);
+                    IntPtr made = form.Handle;
+                    TableView table = RebarXEditingTests.Descendants(page).OfType<TableView>().Single();
+                    IntPtr own = table.Handle;
+                    RebarXEditingTests.Type(table.Controls.OfType<TableEditor>().Single(), 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
+                    Assert.Single(caps().Banners, b => b.Id == "rebarx.undo-notice");
+                    Assert.True(caps().Close("rebarx.undo-notice"));
+
+                    Assert.True(Slot(Export(content)).Press());
+
+                    Assert.Contains(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
+                    Assert.Empty(caps().Banners);
+                    Assert.Equal(1, claims);
+                }
             }
         }
 
@@ -129,9 +311,7 @@ namespace RebarX.UI.Tests
         {
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             // A project's name, typed in Settings, names the files before the workbook's does.
-            var reader = Reader.Example();
-            reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Tower A" }).ToArray()) });
-            using (var content = new RebarXContent(context, reader, hasher: TextHasher.Instance))
+            using (RebarXContent content = Content(context, Named()))
             {
                 Assert.True(Slot(Export(content).Alternatives.Single()).Press());
 
@@ -147,6 +327,13 @@ namespace RebarX.UI.Tests
                 CadDocument fromDxf = DxfReader.Read(dxf, null);
                 Assert.NotEmpty(fromDwg.Entities);
                 Assert.Equal(fromDwg.Entities.Count(), fromDxf.Entities.Count());
+                // The sheet's own words in both: SHEET 2 OF 3, the title block's values from Settings, and the notes.
+                foreach (CadDocument document in new[] { fromDwg, fromDxf })
+                {
+                    string[] texts = document.Entities.OfType<MText>().Select(t => t.Value).ToArray();
+                    Assert.Contains("2 OF 3", texts);
+                    foreach (string typed in Typed) Assert.Contains(texts, t => t.Contains(typed));
+                }
 
                 Assert.Empty(context.Informed);
                 Assert.Empty(context.Errors);
@@ -215,7 +402,7 @@ namespace RebarX.UI.Tests
                 RadioButton[] choices = views.Controls.OfType<RadioButton>().ToArray();
                 Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, choices.Select(c => c.Text));
                 Assert.Equal(new[] { true, false }, choices.Select(c => c.Checked));
-                Assert.Empty(body.Controls.OfType<DrawingCanvas>().Where(c => c.AccessibleName == "Sheet 2, P1"));
+                Assert.DoesNotContain(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
 
                 choices[1].Checked = true;
                 Assert.Equal(new[] { false, true }, choices.Select(c => c.Checked));
@@ -245,7 +432,74 @@ namespace RebarX.UI.Tests
             return RebarXSheet2.Of(type, title, input.ProjectNotes, 3, workbook.Fingerprint);
         }
 
-        private RebarXContent Content(Context context) => new RebarXContent(context, Reader.Example(), hasher: TextHasher.Instance);
+        private RebarXContent Content(Context context, Reader reader = null) =>
+            new RebarXContent(context, reader ?? Reader.Example(), hasher: TextHasher.Instance);
+
+        // What Named types in Settings, each printed on the sheet: the project, who drew, checked and approved, and two notes.
+        private static readonly string[] Typed =
+        {
+            "Tower A", "Dana Drafter", "Chris Checker", "Alex Approver", "Cover to the links is 75 mm.", "Laps are staggered.",
+        };
+
+        // The example with Settings' sheet values typed.
+        private static Reader Named()
+        {
+            Reader reader = Reader.Example();
+            reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[]
+            {
+                Typed[0], Typed[1], Typed[2], Typed[3], Typed[4] + "\n" + Typed[5],
+            }).ToArray()) });
+            return reader;
+        }
+
+        // The example with two more types: P2, 1000 mm across with a 12000 mm cage, which has a sheet 2; and P3, P1's cage on
+        // a 1500 mm pile, which the tab draws and sheet 2 refuses, as its three sections do not fit the middle column
+        // (RebarXSheet2Tests' Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox). Each has two piles of its own.
+        private static Reader ThreeTypes()
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            Reader reader = Reader.Example();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[]
+                {
+                    Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 1500, 75, 18000, null),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[]
+                {
+                    Sheet.Row("P2", 1, 12000, 16, 20), Sheet.Row("P3", 1, 10000, 20, 25), Sheet.Row("P3", 2, 8000, 10, 25),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[]
+                {
+                    Sheet.Row("P2", 1, 12000, 10, 150), Sheet.Row("P3", 1, 3000, 12, 100), Sheet.Row("P3", 2, 15000, 12, 150),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[]
+                {
+                    Sheet.Row("P2", 1, 12000, 16, 2500), Sheet.Row("P3", 1, 18000, 20, 2000),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
+                {
+                    Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, "PC1"),
+                    Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, "PC1"),
+                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.5, null, "PC1"),
+                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.5, null, "PC1"),
+                }).ToArray()),
+            });
+            return reader;
+        }
+
+        // The words of a PDF's one page, and the words looked for in them, with no white space: the PDF places each word, and
+        // its spaces are not kept as characters.
+        private static string PdfText(string path)
+        {
+            using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path))) return Squeezed(pdf.GetPage(1).Text);
+        }
+
+        private static string Squeezed(string text) => new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray());
+
+        // Every label's text in a sheet's scenes.
+        private static IEnumerable<string> Texts(Scene scene) =>
+            scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
 
         private static PageAction Export(RebarXContent content) => content.Content.Page(RebarXContent.PilesPage).Export;
 
@@ -261,14 +515,18 @@ namespace RebarX.UI.Tests
             public List<(string Title, string FileName, string Filter)> Asked { get; } = new List<(string, string, string)>();
             public List<(string Title, string Message)> Errors { get; } = new List<(string, string)>();
             public List<string> Informed { get; } = new List<string>();
+            public int Redraws { get; private set; }
+            // The window's view, which makes the pages' tables; none where a test opens no page.
+            public WindowView View { get; set; }
 
             public IWorkbookInfo Workbook => this;
             public string DisplayName => "Bridge.xlsx";
             public IShellDispatcher Dispatcher => null;
             public IDialogs Dialogs => this;
             public IModuleLog Log => this;
-            public void Redraw() { }
-            public TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window.");
+            public void Redraw() => Redraws++;
+            public TableView CreateTable(TableSchema schema) =>
+                View != null ? View.CreateTable(schema) : throw new InvalidOperationException("No window.");
             public DrawingCanvas CreateCanvas(string caption) => new DrawingCanvas { AccessibleName = caption };
 
             public void Info(string message) { }
