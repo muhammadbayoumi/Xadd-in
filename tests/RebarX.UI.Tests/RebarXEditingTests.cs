@@ -1,0 +1,541 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using mbi.platform;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using mbi.window.core;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// RebarX's window takes data (#1277 part 3, #1285): each table found is connected to one EditService over the host's
+    /// table store, a keyed table has its Add, its «*» row and its empty state's words, Settings takes its values as Sets,
+    /// the window's first write shows the undo notice once per workbook, and the store's change signal brings the sheet's
+    /// changes in with no Recognize. No window is shown: the bodies sit in a form whose handle is made and which is never
+    /// shown, and the store is in memory.
+    /// </summary>
+    public class RebarXEditingTests
+    {
+        private static readonly WorkbookRef Workbook = new WorkbookRef("wb-1", "Piles.xlsx");
+
+        // The tables rule 4 gives words to, by page.
+        private static readonly (string Page, string Table, string Empty, string Add)[] Keyed =
+        {
+            (RebarXContent.PileTypesPage, PileTables.Types, "No pile types yet.", "Add pile type"),
+            (RebarXContent.CagePage, PileTables.Longitudinal, "No longitudinal zones yet.", "Add zone"),
+            (RebarXContent.CagePage, PileTables.Spiral, "No spiral zones yet.", "Add zone"),
+            (RebarXContent.CagePage, PileTables.Rings, "No ring zones yet.", "Add zone"),
+            (RebarXContent.PilesPage, PileTables.Piles, "No piles yet.", "Add pile"),
+            (RebarXContent.PileCapsPage, PileTables.Caps, "No pile caps yet.", "Add pile cap"),
+        };
+
+        [Fact]
+        public void EmptyTable_ShowsItsWords_AndAdd()
+        {
+            // Every keyed table is in the workbook with no row; Settings keeps its row.
+            var store = new Store(Keyed.Select(k => k.Table).ToArray());
+            With(store, rig =>
+            {
+                foreach ((string page, string table, string empty, string add) in Keyed)
+                {
+                    TableView view = rig.Open(page).Single(v => Grid(v).Schema.TableId == table);
+                    Assert.True(view.ShowsEmpty, table);
+                    Assert.Contains(empty, Descendants(view).OfType<Label>().Select(l => l.Text));
+                    // The Add above the grid, and the empty state's own, both say the table's words.
+                    Button[] buttons = Descendants(view).OfType<Button>().Where(b => b.Text == add).ToArray();
+                    Assert.Equal(2, buttons.Length);
+                    Assert.Single(buttons, b => b.Name == "table.add");
+                    // The «*» row is there, under the empty state.
+                    Assert.Equal(1, Grid(view).RowCount);
+                    Assert.Equal("*", Grid(view).Rows[0].HeaderCell.Value);
+
+                    // The empty state's Add makes a row: the empty state goes, and nothing is sent yet.
+                    Press(buttons.Single(b => b.Name != "table.add"));
+                    Assert.False(view.ShowsEmpty, table);
+                    Assert.Equal(2, Grid(view).RowCount);
+                    Assert.True(Grid(view).EditorRows[0].IsNew);
+                }
+                Assert.Equal(0, store.Tables.Calls);
+            });
+        }
+
+        [Fact]
+        public void Add_ThenType_InsertsOneRow()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableView piles = rig.Open(RebarXContent.PilesPage).Single();
+                TableEditor grid = Grid(piles);
+                int rows = Example.Rows()[PileTables.Piles].Length;
+                Assert.Equal(rows + 1, grid.RowCount);
+
+                Press(Descendants(piles).OfType<Button>().Single(b => b.Name == "table.add" && b.Text == "Add pile"));
+                Assert.Equal(rows + 2, grid.RowCount);
+                Assert.Equal(rows, grid.CurrentCell.RowIndex);
+                Assert.Equal(0, store.Tables.Calls);
+
+                Type(grid, rows, RebarXTables.Piles.Columns[0].Header, "P99");
+
+                Assert.Equal(1, store.Tables.Calls);
+                TableSnapshot stored = store.Tables.Read(RebarXTables.Piles).Snapshot;
+                Assert.Equal(rows + 1, stored.Rows.Count);
+                Assert.Equal("P99", stored.Rows[rows].Key);
+                Application.DoEvents();
+                // The row is the table's now; the «*» row still ends the table, and the window's reads hold the new pile.
+                Assert.Equal(rows + 2, grid.RowCount);
+                Assert.False(grid.EditorRows[rows].IsNew);
+                Assert.Equal("*", grid.Rows[rows + 1].HeaderCell.Value);
+                Assert.Equal(rows + 1, rig.Content.Reads[RebarXTables.Piles].Snapshot.Rows.Count);
+                Assert.Equal(rows + 1, rig.Content.Content.Page(RebarXContent.PilesPage).Count);
+            });
+        }
+
+        [Fact]
+        public void StarLine_FirstValue_InsertsRow_AndANewStarFollows()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
+                Assert.Equal(2, grid.RowCount);
+                Assert.Null(grid.Rows[0].HeaderCell.Value);
+                Assert.Equal("*", grid.Rows[1].HeaderCell.Value);
+
+                Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
+
+                Assert.Equal(1, store.Tables.Calls);
+                Assert.Equal(new[] { "PC1", "PC2" }, store.Tables.Read(RebarXTables.PileCaps).Snapshot.Rows.Select(r => r.Key));
+                Application.DoEvents();
+                Assert.Equal(3, grid.RowCount);
+                Assert.Equal("PC2", grid.EditorRows[1].Key);
+                Assert.Null(grid.Rows[1].HeaderCell.Value);
+                Assert.Equal("*", grid.Rows[2].HeaderCell.Value);
+                Assert.True(grid.EditorRows[2].IsNew);
+            });
+        }
+
+        [Fact]
+        public void Settings_TypedValue_IsOneSet_NoAddNoStar()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableView settings = rig.Open(RebarXContent.SettingsPage).Single();
+                TableEditor grid = Grid(settings);
+                Assert.DoesNotContain(Descendants(settings).OfType<Button>(), b => b.Name == "table.add");
+                Assert.Equal(1, grid.RowCount);
+                Assert.Null(grid.Rows[0].HeaderCell.Value);
+
+                string stock = RebarXTables.Settings.Columns[0].Header;
+                Type(grid, 0, stock, "11000");
+
+                Assert.Equal(1, store.Tables.Calls);
+                TableSnapshot stored = store.Tables.Read(RebarXTables.Settings).Snapshot;
+                Assert.Single(stored.Rows);
+                Assert.Equal(CellValue.FromNumber(11000), stored.Rows[0][stock]);
+                Application.DoEvents();
+                Assert.Equal(1, grid.RowCount);
+                Assert.Equal(CellValue.FromNumber(11000), rig.Content.Reads[RebarXTables.Settings].Snapshot.Rows[0][stock]);
+            });
+        }
+
+        [Fact]
+        public void FirstWrite_ShowsTheUndoNotice_Once()
+        {
+            var store = new Store();
+            var shell = new Shell();
+            var module = new RebarXModule();
+            module.Initialize(new Host(shell, store));
+            Assert.True(module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, Workbook, IntPtr.Zero), CancellationToken.None).IsCompleted);
+            Assert.True(module.RunEntryAsync(new EntryContext(RebarXModule.OpenCommand, Workbook, IntPtr.Zero), CancellationToken.None).IsCompleted);
+            Assert.Equal(2, shell.Opens.Count);
+
+            With(store, rig =>
+            {
+                WindowPage caps() => rig.Content.Content.Page(RebarXContent.PileCapsPage);
+                TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
+                Assert.Empty(caps().Banners);
+
+                Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
+                PageBanner notice = Assert.Single(caps().Banners);
+                Assert.Equal("rebarx.undo-notice", notice.Id);
+                Assert.Equal("Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.", notice.Text);
+                Assert.Equal(BannerKind.Info, notice.Kind);
+                PageAction gotIt = Assert.Single(notice.Actions);
+                Assert.Equal("Got it", gotIt.Label);
+
+                // A second write shows no second notice; Got it closes it, and a third write brings nothing back.
+                Application.DoEvents();
+                Type(grid, 1, RebarXTables.PileCaps.Columns[1].Header, "1200");
+                Assert.Single(caps().Banners);
+                Press(gotIt);
+                Assert.Empty(caps().Banners);
+                Application.DoEvents();
+                Type(grid, 1, RebarXTables.PileCaps.Columns[1].Header, "1300");
+                Assert.Empty(caps().Banners);
+                Assert.Equal(3, store.Tables.Calls);
+            }, make: context => (RebarXContent)shell.Opens[0].Factory.Create(context));
+
+            // A second window on the same workbook writes, and shows nothing.
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PileCapsPage).Single());
+                Type(grid, 2, RebarXTables.PileCaps.Columns[0].Header, "PC3");
+                Assert.Equal(4, store.Tables.Calls);
+                Assert.Empty(rig.Content.Content.Page(RebarXContent.PileCapsPage).Banners);
+            }, make: context => (RebarXContent)shell.Opens[1].Factory.Create(context));
+
+            // Another workbook has its own.
+            Assert.True(module.ClaimUndoNotice(new WorkbookRef("wb-2", "Other.xlsx")));
+            Assert.False(module.ClaimUndoNotice(Workbook));
+        }
+
+        [Fact]
+        public void ExcelSideChange_FollowedWithoutRecognize()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PilesPage).Single());
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                int canvases = rig.Context.Canvases;
+                WindowContent content = rig.Content.Content;
+                string x = RebarXTables.Piles.Columns[2].Header;
+                Assert.Single(store.Watchers);
+
+                // The user types in the sheet; the store signals it, and nothing is read inside the signal.
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, x, CellValue.FromNumber(1234));
+                int redraws = rig.Context.Redraws;
+                store.Changed(PileTables.Piles);
+                Assert.Equal(1, rig.Context.Posted);
+                Assert.Equal(redraws, rig.Context.Redraws);
+                Assert.NotEqual(CellValue.FromNumber(1234), rig.Content.Reads[RebarXTables.Piles].Snapshot.Rows[0][x]);
+
+                rig.Context.RunPosted();
+                Assert.Equal(CellValue.FromNumber(1234), rig.Content.Reads[RebarXTables.Piles].Snapshot.Rows[0][x]);
+                // The drawing is made again and the window redrawn, with no Recognize: the content is the same.
+                Assert.True(rig.Context.Redraws > redraws);
+                Assert.True(rig.Context.Canvases > canvases);
+                Assert.Same(content, rig.Content.Content);
+                Application.DoEvents();
+                Assert.Equal(CellValue.FromNumber(1234), grid.Rows[0].Cells[x].Value);
+
+                // A signal that names no table reads them all.
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, x, CellValue.FromNumber(4321));
+                store.Changed(null);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+                Assert.Equal(CellValue.FromNumber(4321), grid.Rows[0].Cells[x].Value);
+                Assert.Equal(0, store.Tables.Calls);
+
+                // The signal stops with the content; one that comes after reads nothing.
+                rig.Content.Dispose();
+                Assert.Equal(1, store.WatchesDisposed);
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                drawing.Dispose();
+            });
+        }
+
+        [Fact]
+        public void NoStore_OpensReadOnly_AsToday()
+        {
+            var store = new Store(PileTables.Caps);
+            With(store, rig =>
+            {
+                TableView piles = rig.Open(RebarXContent.PilesPage).Single();
+                TableEditor grid = Grid(piles);
+                int rows = Example.Rows()[PileTables.Piles].Length;
+                Assert.Equal(rows, grid.RowCount);
+                Assert.All(grid.Rows.Cast<DataGridViewRow>(), r => Assert.Null(r.HeaderCell.Value));
+                Assert.DoesNotContain(Descendants(piles).OfType<Button>(), b => b.Name == "table.add");
+
+                // Typed in the window, nothing reaches the workbook.
+                Type(grid, 0, RebarXTables.Piles.Columns[2].Header, "77");
+                Application.DoEvents();
+                Assert.Equal(0, store.Tables.Calls);
+
+                // An empty table says so, with no Add to press.
+                TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
+                Assert.True(caps.ShowsEmpty);
+                Assert.Contains("No pile caps yet.", Descendants(caps).OfType<Label>().Select(l => l.Text));
+                Assert.Empty(Descendants(caps).OfType<Button>());
+                Assert.Equal(0, Grid(caps).RowCount);
+                Assert.Empty(store.Watchers);
+            }, withStore: false);
+        }
+
+        // ---- The rig ----
+
+        private static TableEditor Grid(TableView view) => view.Controls.OfType<TableEditor>().Single();
+
+        /// <summary>Opens Windows' editor on a cell, types into it, and commits it, as Enter does.</summary>
+        internal static void Type(TableEditor grid, int row, string column, string text)
+        {
+            grid.CurrentCell = grid.Rows[row].Cells[column];
+            Assert.True(grid.BeginEdit(true));
+            grid.EditingControl.Text = text;
+            grid.NotifyCurrentCellDirty(true);
+            Assert.True(grid.EndEdit());
+        }
+
+        // A click on a button of a form never shown: Windows' PerformClick asks for a button that can be selected.
+        private static void Press(Button button) =>
+            typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(button, new object[] { EventArgs.Empty });
+
+        // Presses a banner's action as the window does.
+        private static void Press(PageAction action) =>
+            Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
+
+        internal static IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control grandchild in Descendants(child)) yield return grandchild;
+            }
+        }
+
+        /// <summary>The pieces one test works with: the content, the window's side, and the form the bodies sit in.</summary>
+        private sealed class Rig
+        {
+            public RebarXContent Content;
+            public EditingContext Context;
+            public Form Form;
+
+            /// <summary>A page's body as the window gets it, in the form, with every handle made; its tables in order.</summary>
+            public TableView[] Open(string pageId)
+            {
+                Control body = Content.CreatePageBody(pageId);
+                Form.Controls.Add(body);
+                IntPtr made = Form.Handle;
+                TableView[] views = Descendants(body).OfType<TableView>().ToArray();
+                foreach (TableView view in views)
+                {
+                    IntPtr own = view.Handle;
+                }
+                return views;
+            }
+        }
+
+        /// <summary>
+        /// RebarX's content over a window's view whose handle is never made, the example's seven tables in an in-memory
+        /// store, and a form, never shown, for the pages' bodies. <paramref name="make"/> makes the content another way (the
+        /// module's); without the store the content only reads, as a host without one.
+        /// </summary>
+        private static void With(Store store, Action<Rig> act, bool withStore = true, Func<IShellContext, RebarXContent> make = null)
+        {
+            using (var owner = new Form { ShowInTaskbar = false })
+            using (var window = new ShellWindow(new EditingWindowApi(), owner.Handle, 600, 400))
+            using (var view = new WindowView(window, WindowTheme.Contrast(), new EditingFrameApi()))
+            {
+                var context = new EditingContext(view);
+                RebarXContent made = make != null ? make(context)
+                    : new RebarXContent(context, store.Tables, hasher: TextHasher.Instance, workbook: Workbook, store: withStore ? store : null);
+                using (RebarXContent content = made)
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(800, 600) })
+                    act(new Rig { Content = content, Context = context, Form = form });
+            }
+        }
+
+        /// <summary>The host's table store over the example's tables in memory, less those given empty.</summary>
+        internal sealed class Store : IWorkbookTableStore, IWorkbookTables
+        {
+            public Store(params string[] empty)
+            {
+                Tables = new InMemoryTableStore(TextHasher.Instance);
+                foreach (TableSchema schema in RebarXTables.All)
+                {
+                    object[][] rows = empty.Contains(schema.TableId) ? new object[0][] : Example.Rows()[schema.TableId];
+                    Tables.Add(schema.TableId, schema.DefaultName, Sheet.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
+                               rows.Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, schema.Columns.Count)
+                                                                                     .Select(i => Cell(i < r.Length ? r[i] : null)).ToArray()));
+                }
+            }
+
+            public InMemoryTableStore Tables { get; }
+
+            public List<Action<string>> Watchers { get; } = new List<Action<string>>();
+
+            public int WatchesDisposed { get; private set; }
+
+            public ITableStore StoreFor(WorkbookRef workbook) => Tables;
+
+            public ITableReader ReaderFor(WorkbookRef workbook) => Tables;
+
+            public IDisposable WatchChanges(WorkbookRef workbook, IReadOnlyList<TableSchema> schemas, Action<string> changed)
+            {
+                Watchers.Add(changed);
+                return new Watch(this, changed);
+            }
+
+            /// <summary>The host's signal after a burst of changes, as Excel's thread gives it.</summary>
+            public void Changed(string tableId)
+            {
+                foreach (Action<string> watcher in Watchers.ToList()) watcher(tableId);
+            }
+
+            private static CellValue Cell(object cell) =>
+                cell == null ? CellValue.Empty : cell is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(cell));
+
+            private sealed class Watch : IDisposable
+            {
+                private readonly Store _store;
+                private readonly Action<string> _changed;
+
+                public Watch(Store store, Action<string> changed)
+                {
+                    _store = store;
+                    _changed = changed;
+                }
+
+                public void Dispose()
+                {
+                    if (!_store.Watchers.Remove(_changed)) return;
+                    _store.WatchesDisposed++;
+                }
+            }
+        }
+
+        private sealed class Shell : IShell
+        {
+            public List<(IShellContentFactory Factory, WorkbookRef Workbook)> Opens { get; } = new List<(IShellContentFactory, WorkbookRef)>();
+
+            public void OpenOrActivate(IShellContentFactory factory, WorkbookRef workbook) => Opens.Add((factory, workbook));
+        }
+
+        /// <summary>A host with the store, its reader and a hasher; no result sheets and no table creation.</summary>
+        private sealed class Host : IModuleHost
+        {
+            private readonly object[] _services;
+
+            public Host(IShell shell, Store store)
+            {
+                Shell = shell;
+                _services = new object[] { store, TextHasher.Instance };
+            }
+
+            public IModuleLog Log => null;
+            public IDialogs Dialogs => null;
+            public IUiDispatcher Ui => null;
+            public CancellationToken ShutdownToken => CancellationToken.None;
+            public Version HostVersion { get; } = new Version(1, 0, 1, 0);
+            public IShell Shell { get; }
+
+            public bool TryGetService<T>(out T service) where T : class
+            {
+                service = _services.OfType<T>().FirstOrDefault();
+                return service != null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The window's side of RebarX's content for these tests: its tables are the view's; its dispatcher keeps each post
+    /// until the test runs them (<see cref="RunPosted"/>); it counts redraws and canvases, and keeps the tabs asked for.
+    /// </summary>
+    internal sealed class EditingContext : IShellContext, IShellTabs, IShellDispatcher, IModuleLog
+    {
+        private readonly WindowView _view;
+        private readonly List<Action> _posted = new List<Action>();
+
+        public EditingContext(WindowView view)
+        {
+            _view = view;
+        }
+
+        public int Redraws { get; private set; }
+
+        public int Canvases { get; private set; }
+
+        public List<string> TabsShown { get; } = new List<string>();
+
+        public List<string> Warnings { get; } = new List<string>();
+
+        public int Posted => _posted.Count;
+
+        public IWorkbookInfo Workbook => null;
+        public IShellDispatcher Dispatcher => this;
+        public IDialogs Dialogs => null;
+        public IModuleLog Log => this;
+        public void Redraw() => Redraws++;
+        public TableView CreateTable(TableSchema schema) =>
+            _view != null ? _view.CreateTable(schema) : throw new InvalidOperationException("No window here.");
+
+        public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption)
+        {
+            Canvases++;
+            return new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
+        }
+
+        public void ShowTab(string tabId) => TabsShown.Add(tabId);
+
+        public bool IsUiThread => true;
+        public void Post(Action action) => _posted.Add(action);
+
+        /// <summary>Runs what was posted, as the window's message loop does, until nothing is left.</summary>
+        public void RunPosted()
+        {
+            while (_posted.Count > 0)
+            {
+                Action next = _posted[0];
+                _posted.RemoveAt(0);
+                next();
+            }
+        }
+
+        public void Info(string message) { }
+        public void Warning(string message) => Warnings.Add(message);
+        public void Error(string message, Exception exception) { }
+    }
+
+    /// <summary>The window's native calls, none of which a window never shown makes.</summary>
+    internal sealed class EditingWindowApi : IShellWindowApi
+    {
+        private static readonly MonitorInfo Screen = new MonitorInfo(new Rectangle(0, 0, 1920, 1080), new Rectangle(0, 0, 1920, 1040), 96, true);
+
+        public int DpiOf(IntPtr hwnd) => 96;
+        public bool TryGetPlacement(IntPtr hwnd, out Rectangle normal, out bool maximized)
+        {
+            normal = Rectangle.Empty;
+            maximized = false;
+            return false;
+        }
+        public bool SetPlacement(IntPtr hwnd, Rectangle normal) => true;
+        public void SetBounds(IntPtr hwnd, Rectangle bounds) { }
+        public IReadOnlyList<MonitorInfo> Monitors() => new[] { Screen };
+        public MonitorInfo MonitorOf(IntPtr hwnd) => Screen;
+        public Point PrimaryWorkAreaOrigin() => Point.Empty;
+        public bool IsWindow(IntPtr hwnd) => true;
+        public void Restore(IntPtr hwnd) { }
+        public IntPtr Foreground() => IntPtr.Zero;
+        public void Activate(IntPtr hwnd) { }
+    }
+
+    internal sealed class EditingFrameApi : IWindowFrameApi
+    {
+        public IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam) => IntPtr.Zero;
+        public int ResizeFrameHeight(IntPtr hwnd) => 8;
+        public int ResizeFrameWidth(IntPtr hwnd) => 8;
+        public int ResizeCornerWidth(IntPtr hwnd) => 20;
+        public bool IsMaximized(IntPtr hwnd) => false;
+        public void FrameChanged(IntPtr hwnd) { }
+        public bool SetEdgeColour(IntPtr hwnd, Color colour) => true;
+        public void SystemCommand(IntPtr hwnd, int command) { }
+        public void TrackNonClientLeave(IntPtr hwnd) { }
+        public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) { }
+        public bool AnimatesClientArea() => false;
+    }
+}
