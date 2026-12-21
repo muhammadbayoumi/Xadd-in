@@ -28,11 +28,12 @@ namespace RebarX.UI.Tests
         private const double A1Height = 594;          // blk:27
 
         // tests/RebarX.Core.Tests/vectors/pile_schedule.json, the case "example-p1-whole-mm", built in code: P1, 1200 mm,
-        // 18 m, 24 piles, its rounding to a whole mm; the vector has no cap.
+        // 18 m, 24 piles, its rounding to a whole mm; the vector has no cap. The projection is 40 bar diameters, as s2:68-71
+        // runs the case (step 10's ANCH): its two longitudinal runs are then both lapped, as s2's main bars draw them.
         private static PileTypeSchedule P1()
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75),
+                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 24) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
@@ -232,6 +233,121 @@ namespace RebarX.UI.Tests
                 ("elevation", new Bounds(5, 10, 290.68, 584)),
             }, SheetFrame.Inside(SheetSize.A1, SheetFrame.DefaultMarginMm)));
             Assert.Contains("\"elevation\"", outside.Message);
+        }
+
+        // A type built like P1 with the values a test changes: its diameter, its cage, its zones and its cap (75 mm
+        // embedment, step 10's at docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:79; 40 diameters' projection, :80).
+        private static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40, embedment: 75),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
+                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,
+                                                                -2.5 - cage / 1000, cap: cap.HasValue ? "PC1" : null)),
+                cap.HasValue ? new[] { new PileCapRow(0, "PC1", cap.Value) } : null);
+            return PileSchedule.Build(project).Types.Single();
+        }
+
+        private static Bounds OnPaper(Viewport viewport, IEnumerable<Primitive> primitives)
+        {
+            Bounds drawn = primitives.Where(p => !(p is Label)).Aggregate(Bounds.Empty, (b, p) => b.Union(p.Bounds));
+            return Bounds.Of(new[]
+            {
+                viewport.Transform.ToPaper(new Point2(drawn.MinX, drawn.MinY)),
+                viewport.Transform.ToPaper(new Point2(drawn.MaxX, drawn.MaxY)),
+            });
+        }
+
+        [Fact]
+        public void Sheet2_ShortCage_UnderP1sCap_KeepsTheCapInTheElevation()
+        {
+            // A 6 m cage under P1's 1500 mm cap: step 10's ROOM_CAP = 524 / (1 + 1425 / 6000) (build.py:93), so the cap's
+            // 1425 mm above the cut-off take CAP_BAND = 524 - ROOM_CAP (:94) and its top stands TOP = 30 mm under the frame
+            // (s11:360). With P1's 485.56 mm, the cap stood about 47 mm past the elevation's box.
+            PileTypeSchedule type = Type(1200, 6000, new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 25) },
+                                         new[] { new SpiralZoneRow(0, "P1", 0, 6000, 12, 100) }, 1500);
+            Assert.NotNull(type.Cap);
+            Viewport elevation = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+
+            double cage = 524 / (1 + 1425.0 / 6000);
+            Point2 cutOff = elevation.Transform.ToPaper(new Point2(0, 0));
+            Near(A1Height - (10 + 30 + 524 - cage), cutOff.Y);
+            Assert.InRange(cutOff.Y - elevation.Transform.ToPaper(new Point2(0, -6)).Y, cage - 1e-6, cage + 1e-6);
+
+            Bounds cap = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives);
+            Assert.True(elevation.Paper.Contains(cap), cap + " in " + elevation.Paper);
+            // The cap's top at TOP under the frame, its marks in that band.
+            Assert.InRange(cap.MaxY, A1Height - 40 - 1e-6, A1Height - 10);
+            Assert.True(elevation.Paper.Contains(OnPaper(elevation, elevation.Scene.Layers.SelectMany(l => l.Primitives))));
+        }
+
+        [Fact]
+        public void Sheet2_1500mmPile_ItsSectionStaysInItsBox()
+        {
+            // s3:127-131 and s2:530 size the unit from the pile: R = 75 at 1:10, the unit 2 x 3 + 9 + 150 + 6 + 26.04 = 197.04
+            // wide and 3 + 10 + 150 + 9 + 5.25 + 3 = 180.25 tall, the axis at (3 + 9 + 75, 3 + 10 + 75). With P1's unit, 3 mm of
+            // the pile fell past the box's left side.
+            PileTypeSchedule type = Type(1500, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 25) },
+                                         new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            Viewport section = sheet.Viewports.Single(v => v.Id.StartsWith("section-", StringComparison.Ordinal));
+
+            Near(197.04, section.Paper.Width);
+            Near(180.25, section.Paper.Height);
+            Point2 axis = section.Transform.ToPaper(new Point2(0, 0));
+            Near(section.Paper.MinX + 87, axis.X);
+            Near(section.Paper.MaxY - 88, axis.Y);
+            Bounds pile = OnPaper(section, section.Scene.Layers.SelectMany(l => l.Primitives));
+            Assert.True(section.Paper.Contains(pile), pile + " in " + section.Paper);
+            Near(section.Paper.MinX + 12, pile.MinX);
+        }
+
+        [Fact]
+        public void Sheet2_ThreeBarRuns_WidenTheMainBarsSlot_AsTheBuilderDoes()
+        {
+            // Three longitudinal runs: s2:441 draws them at x0 + 0, 38 and 76 (x0 = M + 16 = 26, s2:567); the first two are
+            // lapped (longer than a 12 m stock bar) and reach x + 7.2 (s2:459), the third, 7.5 m, is one bar and reaches
+            // x + 1.2 (s2:460): the right edge is 26 + 76 + 1.2 = 103.2, where P1's slot ended at 71.2.
+            PileTypeSchedule type = Type(1200, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 30, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 20, 25),
+                        new LongitudinalZoneRow(2, "P1", 12000, 18000, 10, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
+            var runs = type.Bars.Where(b => b.Role == BarRole.Longitudinal).GroupBy(b => (b.From, b.To, b.Bar)).ToList();
+            Assert.Equal(3, runs.Count);
+
+            Dictionary<string, Bounds> at = RebarXSheet2.Slots(type).ToDictionary(s => s.Id, s => s.Paper);
+            double right = 26 + 2 * 38 + 1.2;
+            Box(10, 10, right + 3, 584, at[RebarXSheet2.MainBarsSlot]);
+
+            // The elevation and the middle column follow it (s2:569, s2:573), and nothing overlaps.
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
+            Box(right + 3, 10, right + 6 - 8.52 + 220 + 2, 584, elevation.Paper);
+            Near(right + 6 - 8.52 + 113.775, elevation.Transform.ToPaper(new Point2(0, 0)).X);
+            Near(right + 6 - 8.52 + 224, at[RebarXSheet2.HeadDetailSlot].MinX);
+        }
+
+        [Fact]
+        public void Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox()
+        {
+            // P1's three cuts on a 1500 mm pile: units 180.25 mm tall need 114.25 + 2 + 3 x 182.25 - 2 = 661 mm down the
+            // middle column, which has 574.
+            PileTypeSchedule wide = Type(1500, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) });
+            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(wide, Title, Notes, 3, "v1"));
+            Assert.Contains("\"" + RebarXSheet2.HeadDetailSlot + "\"", e.Message);
+            Assert.Contains("661 mm", e.Message);
+            Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(wide));
+
+            // A drawing that passes its box is refused, never clipped: P1's section in a box 100 mm wide.
+            PileTypeSchedule p1 = P1();
+            Scene scene = SectionScene.Draw(p1, PileSections.CutsOf(p1)[0], "v1");
+            var small = new Bounds(300, 100, 400, 250);
+            var drawn = new Viewport("section-A", scene, PaperTransform.AtRatio(small, 10, 1, new Point2(-0.02, 0)));
+            var past = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Holding(drawn));
+            Assert.Contains("\"section-A\"", past.Message);
         }
 
         [Fact]
