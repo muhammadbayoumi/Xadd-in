@@ -621,7 +621,8 @@ namespace Platform.Tests.Drawing
             Assert.Throws<ArgumentException>(() => SheetBlockContent.PartyLogoSlots(low, 0));
             var wide = Assert.Throws<ArgumentException>(() => SheetBlockContent.PartyLogoSlots(narrow, 2));
             Assert.StartsWith("2 logos need 73 mm and the block is 70 mm wide.", wide.Message);
-            Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.PartyLogoSlots(box, -1));
+            // The count is refused by name, not by a list's capacity further on.
+            Assert.Equal("logoCount", Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.PartyLogoSlots(box, -1)).ParamName);
         }
 
         [Fact]
