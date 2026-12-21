@@ -5,8 +5,8 @@ namespace mbi.platform.drawing
 {
     /// <summary>
     /// A symbol's proportions, as shares of its size, with y up, and a scale bar's text: the one source the screen
-    /// (<see cref="SceneRenderer"/>) and the CAD writer (mbi.cad's SheetCad, #1200) both draw a north arrow and a scale
-    /// bar from.
+    /// (<see cref="SceneRenderer"/>), the PDF writer (<see cref="pdf.SheetPdf"/>, #1257) and the CAD writer (mbi.cad's
+    /// SheetCad, #1200) all draw a north arrow and a scale bar from.
     /// </summary>
     internal static class SymbolLayout
     {

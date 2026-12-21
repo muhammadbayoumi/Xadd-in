@@ -285,9 +285,8 @@ namespace mbi.platform.drawing.pdf
                 }
             }
 
-            // A symbol on paper in the ink, from the proportions the screen draws it with, y up: a north arrow's filled head
-            // and its N, or a scale bar's line, end ticks and length in metres. The same shares as the CAD writer's
-            // SymbolLayout (#1200), which is not on main yet.
+            // A symbol on paper in the ink, from the proportions the screen and the CAD writer draw it with (SymbolLayout,
+            // y up): a north arrow's filled head and its N, or a scale bar's line, end ticks and length in metres.
             private void Sign(Symbol symbol, PaperTransform paper)
             {
                 Point2 at = paper.ToPaper(symbol.Anchor);
@@ -295,25 +294,22 @@ namespace mbi.platform.drawing.pdf
                 if (symbol.Kind == SymbolKind.NorthArrow)
                 {
                     Ink(ink);
-                    Trace(new[]
-                    {
-                        new Point2(x, y + s / 2), new Point2(x + s / 4, y - s / 2), new Point2(x, y - s / 4), new Point2(x - s / 4, y - s / 2),
-                    }, true);
+                    Trace(SymbolLayout.NorthArrowHead.Select(p => new Point2(x + p.Across * s, y + p.Up * s)).ToArray(), true);
                     content.Fill();
-                    Words("N", new Point2(x, y + s / 2), s * 0.4, 0, LabelAlignment.BottomCentre, false, ink);
+                    Words("N", new Point2(x, y + SymbolLayout.NorthArrowHead[0].Up * s), s * SymbolLayout.NorthEm, 0, LabelAlignment.BottomCentre, false, ink);
                     return;
                 }
 
                 if (symbol.Kind != SymbolKind.ScaleBar)
                     throw new InvalidOperationException("The PDF writer has no drawing for the symbol " + symbol.Kind + ".");
-                double tick = s / 6;
+                double tick = s * SymbolLayout.ScaleBarTick;
                 Pen(PrintPalette.ThinMm, LineKind.Solid, ink);
                 Trace(new[] { new Point2(x, y), new Point2(x + s, y) }, false);
                 Trace(new[] { new Point2(x, y - tick), new Point2(x, y + tick) }, false);
                 Trace(new[] { new Point2(x + s, y - tick), new Point2(x + s, y + tick) }, false);
                 content.Stroke();
                 string metres = SceneRenderer.ScaleBarText(paper.View, s);
-                Words(metres, new Point2(x + s / 2, y + s / 6), s / 3, 0, LabelAlignment.BottomCentre, false, ink);
+                Words(metres, new Point2(x + s / 2, y + s * SymbolLayout.ScaleBarTextLift), s * SymbolLayout.ScaleBarEm, 0, LabelAlignment.BottomCentre, false, ink);
             }
 
             // A label at its anchor on paper, its em in millimetres and its direction steepened by the exaggeration.
