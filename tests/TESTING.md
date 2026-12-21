@@ -151,3 +151,14 @@ Not every failure — one per **resource**, because the class is what recurs:
 
 The happy path was thoroughly covered before the audit. Every defect it found was on a branch that was
 not.
+
+---
+
+## 5. Tests that open windows run on a hidden desktop
+
+Gallery.Tests, Platform.Tests and RebarX.UI.Tests open WinForms windows. On the interactive desktop, the one the
+owner sees, every test of those projects fails at once with the reason, and none runs (#879, #1316;
+`tests/Shared/HiddenDesktopFramework.cs`). The gallery's `--capture` and `--budget` exit 3 there. Run them on a
+desktop of their own with `docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1 -Exe <full path of dotnet.exe>
+-Arguments "test tests/Platform.Tests ..."`. A GitHub-hosted CI runner is let through. A new test project that
+references WinForms declares the same framework in its csproj, or Gallery.Tests' `HiddenDesktopGuardTests` fails.
