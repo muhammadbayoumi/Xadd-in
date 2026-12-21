@@ -36,7 +36,7 @@ namespace mbi.rebarx.ui
         private readonly IShellContext _context;
         private readonly IContentHasher _hasher;
         // The body the window asked for last, or null before it asked.
-        private Panel _body;
+        private PlaceKeepingPanel _body;
         private ComboBox _picker;
         private DrawingCanvas _elevation;
         private readonly List<DrawingCanvas> _sections = new List<DrawingCanvas>();
@@ -60,7 +60,8 @@ namespace mbi.rebarx.ui
         internal Control CreateBody(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             if (_context == null) throw new InvalidOperationException("RebarX makes its drawings only in a window.");
-            var body = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            // A pane that keeps its place when a canvas it partly shows is clicked (#1288).
+            var body = new PlaceKeepingPanel { Dock = DockStyle.Fill };
             _body = body;
             Fill(reads, null);
             return body;

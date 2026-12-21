@@ -47,6 +47,12 @@ namespace mbi.platform.drawing
         public const double MostScaleDipPerMetre = 20000;
 
         /// <summary>
+        /// The same cap for a scene whose world unit is the paper's millimetre, as a sheet's is: 20 DIP a millimetre (#1288;
+        /// #1167's note for T6d, from #1266's gate). Set <see cref="MostScaleDipPerUnit"/> to it for such a scene.
+        /// </summary>
+        public const double MostScaleDipPerMillimetre = MostScaleDipPerMetre / 1000;
+
+        /// <summary>
         /// The least share of the extents-only fit that the labels may shrink the shapes to: a scene whose labels need more
         /// is fitted at this share and lets its labels run past (#149 stage 5 round 2, must 2; the session's own value).
         /// </summary>
@@ -83,6 +89,7 @@ namespace mbi.platform.drawing
         private SceneEntities entities;
         private ViewTransform view;
         private bool viewIsFit = true;
+        private double mostScaleDipPerUnit = MostScaleDipPerMetre;
         private DrawingPalette palette = DrawingPalettes.From(PackRegistry.ClayLight);
         private SceneRenderer renderer;
         private int dpi = 96;
@@ -160,6 +167,26 @@ namespace mbi.platform.drawing
                 SceneRenderer old = renderer;
                 renderer = new SceneRenderer(palette);
                 old.Dispose();
+                Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// The most a view zooms in, in DIP per world unit: <see cref="MostScaleDipPerMetre"/> by default, for a scene in
+        /// metres; <see cref="MostScaleDipPerMillimetre"/> for a sheet, whose world unit is the millimetre (#1288). A view
+        /// zoomed past a new cap is brought back to it, about its centre; a fitted view fits again.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The value is not a finite number over 0.</exception>
+        public double MostScaleDipPerUnit
+        {
+            get => mostScaleDipPerUnit;
+            set
+            {
+                if (!(value > 0) || double.IsInfinity(value))
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "The cap is a finite number of DIP over 0.");
+                mostScaleDipPerUnit = value;
+                if (viewIsFit) view = null;
+                else if (view != null && view.Scale > MostScale()) view = new ViewTransform(MostScale(), view.VerticalExaggeration, view.WorldCentre, view.Device, view.Dpi);
                 Invalidate();
             }
         }
@@ -426,12 +453,18 @@ namespace mbi.platform.drawing
             e.Handled = true;
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// The wheel zooms a drawing about the pointer, and is marked handled even at the cap, so Windows does not hand it on
+        /// to a parent that scrolls as well (#1288: one notch zoomed the canvas and scrolled RebarX's Drawing tab 120 px).
+        /// Over a message, or with nothing to draw, it is left to the parent.
+        /// </summary>
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
             ViewTransform at = Showing();
-            if (at == null || e.Delta == 0) return;
+            if (at == null) return;
+            if (e is HandledMouseEventArgs handled) handled.Handled = true;
+            if (e.Delta == 0) return;
             Zoom(at, e.Location, Math.Pow(ZoomStep, e.Delta / (double)SystemInformation.MouseWheelScrollDelta));
         }
 
@@ -555,7 +588,7 @@ namespace mbi.platform.drawing
 
         private void Zoom(ViewTransform at, PointF about, double factor)
         {
-            double most = MostScaleDipPerMetre * dpi / 96.0;
+            double most = MostScale();
             // Zooming in stops at the cap and never turns into zooming out.
             if (factor > 1 && at.Scale * factor > most) factor = Math.Max(1, most / at.Scale);
             if (factor == 1) return;
@@ -563,6 +596,9 @@ namespace mbi.platform.drawing
             viewIsFit = false;
             Invalidate();
         }
+
+        // The cap in device pixels per world unit, at the canvas's DPI.
+        private double MostScale() => mostScaleDipPerUnit * dpi / 96.0;
 
         private void Pan(ViewTransform at, SizeF by)
         {
@@ -722,7 +758,7 @@ namespace mbi.platform.drawing
         private ViewTransform FitWithLabels(Size size)
         {
             ViewTransform fit = ViewTransform.Fit(scene.Extents, size, dpi, FitMarginDip, scene.VerticalExaggeration);
-            double most = MostScaleDipPerMetre * dpi / 96.0;
+            double most = MostScale();
             if (fit.Scale > most)   // a scene smaller than the cap shows is fitted at the cap, centred
                 fit = new ViewTransform(most, fit.VerticalExaggeration, fit.WorldCentre, size, dpi);
             float margin = (float)(FitMarginDip * dpi / 96);
