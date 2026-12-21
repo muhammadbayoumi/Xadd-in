@@ -238,7 +238,7 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// What <c>Range.Value2</c> is given for a value (<see cref="ExcelValues.ToValue2"/>), with text Excel would not keep as
-        /// typed written as text: a text that starts with <c>=</c>, <c>+</c>, <c>-</c> or <c>@</c> and is not a number, which
+        /// typed written as text: a text that starts with <c>=</c>, <c>+</c>, <c>-</c> or <c>@</c> and is not a finite number, which
         /// Excel would read as a formula (and refuse for good when it is a bad one, <see cref="ExcelRefusals.OutcomeOf"/>), or
         /// one that starts with an apostrophe, which Excel would drop. It gets a leading apostrophe, Excel's mark for text, which
         /// a read does not give back, so the cell reads as the text the window wrote.
@@ -252,7 +252,9 @@ namespace mbiXaddin.PlatformBridge
             if (first == '\'') return "'" + text;
             if (first != '=' && first != '+' && first != '-' && first != '@') return value2;
             double number;
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return value2;
+            // Infinity and NaN parse here but are no number of Excel's, so "-Infinity" would be read as a formula.
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number) &&
+                !double.IsInfinity(number) && !double.IsNaN(number)) return value2;
             return "'" + text;
         }
 

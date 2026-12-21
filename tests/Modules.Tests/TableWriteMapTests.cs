@@ -244,6 +244,11 @@ namespace Modules.Tests
         [InlineData("-abc", "'-abc")]
         [InlineData("@Cap", "'@Cap")]
         [InlineData("'quoted", "''quoted")]
+        [InlineData("-Infinity", "'-Infinity")]
+        [InlineData("+Infinity", "'+Infinity")]
+        [InlineData("-NaN", "'-NaN")]
+        [InlineData("Infinity", "Infinity")]
+        [InlineData("NaN", "NaN")]
         [InlineData("-5", "-5")]
         [InlineData("+1.5E3", "+1.5E3")]
         [InlineData("C1", "C1")]
@@ -297,6 +302,45 @@ namespace Modules.Tests
             Assert.Equal((1, 4), (blocks[1].BodyRow, blocks[1].Column));
             Assert.Equal((4, 1), (blocks[2].BodyRow, blocks[2].Column));
             Assert.Empty(TableWriteMap.Blocks(new TableCellWrite[0]));
+        }
+
+        // Each block as its top-left cell, its size and its values in row order.
+        private static string[] Shapes(IReadOnlyList<TableCellBlock> blocks) =>
+            blocks.Select(b => b.BodyRow + "," + b.Column + " " + b.Rows + "x" + b.Columns + " " +
+                               string.Join("", b.Values.Cast<object>())).ToArray();
+
+        [Fact]
+        public void A_gap_row_with_the_same_columns_makes_two_blocks()
+        {
+            var cells = new[]
+            {
+                new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"),
+                new TableCellWrite(3, 1, "c"), new TableCellWrite(3, 2, "d"),
+            };
+
+            Assert.Equal(new[] { "1,1 1x2 ab", "3,1 1x2 cd" }, Shapes(TableWriteMap.Blocks(cells)));
+        }
+
+        [Fact]
+        public void Next_rows_of_different_widths_make_two_blocks()
+        {
+            var cells = new[]
+            {
+                new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"), new TableCellWrite(1, 3, "c"),
+                new TableCellWrite(2, 1, "d"), new TableCellWrite(2, 2, "e"),
+            };
+
+            Assert.Equal(new[] { "1,1 1x3 abc", "2,1 1x2 de" }, Shapes(TableWriteMap.Blocks(cells)));
+        }
+
+        [Fact]
+        public void Next_rows_of_the_same_width_at_other_columns_make_two_blocks()
+        {
+            var shifted = new[] { new TableCellWrite(1, 4, "a"), new TableCellWrite(2, 1, "b") };
+            var wider = new[] { new TableCellWrite(1, 1, "a"), new TableCellWrite(1, 2, "b"), new TableCellWrite(2, 3, "c") };
+
+            Assert.Equal(new[] { "1,4 1x1 a", "2,1 1x1 b" }, Shapes(TableWriteMap.Blocks(shifted)));
+            Assert.Equal(new[] { "1,1 1x2 ab", "2,3 1x1 c" }, Shapes(TableWriteMap.Blocks(wider)));
         }
 
         [Theory]
