@@ -26,7 +26,8 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// A north arrow's or a scale bar's parts in <see cref="SheetScene"/>. No palette names it, so it draws in the
-        /// palette's ink, as the screen and the PDF draw a symbol.
+        /// palette's ink, as the screen and the PDF draw a symbol; only the north arrow's head shows as a 35 % wash on screen
+        /// (a Solid polygon), where the PDF fills it in full ink, until #1271/#1257.
         /// </summary>
         public const string Symbol = "drawing.sheet.symbol";
     }

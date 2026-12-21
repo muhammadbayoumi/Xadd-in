@@ -9,7 +9,9 @@ namespace mbi.platform.drawing
 {
     /// <summary>
     /// A <see cref="Sheet"/> flattened into one <see cref="Scene"/> in paper millimetres (#1168), which the canvas draws
-    /// unchanged, showing what <see cref="SheetPdf"/> prints: the same viewports, clipping, culling and print weights.
+    /// unchanged, showing what <see cref="SheetPdf"/> prints: the same viewports, clipping, culling and print weights. One
+    /// difference stays until #1271/#1257: a north arrow's head is a Solid polygon, which the canvas washes at 35 %, where the
+    /// PDF fills it in full ink.
     /// <list type="bullet">
     /// <item>The scene's world unit is the paper millimetre, x right and y up from the sheet's lower left corner, at an
     /// exaggeration of 1. Every size in it is <see cref="SizeUnit.World"/>, so it grows with the canvas' zoom as paper does.</item>
