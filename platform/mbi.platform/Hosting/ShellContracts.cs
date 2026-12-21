@@ -178,6 +178,30 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
+    /// The window's side-pane tabs, as a content may ask for one (#1287): the shell's own context gives it beside
+    /// <see cref="IShellContext"/>, which stays as it is so that the contexts tests and the gallery make need nothing more.
+    /// A content asks through <see cref="ShellContextTabs.ShowTab"/>.
+    /// </summary>
+    public interface IShellTabs
+    {
+        /// <summary>
+        /// Opens the side pane on the content's tab of that id, as a press of its button does. A tab the content does not
+        /// hold, or one that is inactive, opens nothing. UI thread; does nothing before the window is shown or after it is gone.
+        /// </summary>
+        void ShowTab(string tabId);
+    }
+
+    /// <summary>The tab a content asks the window to show (#1287).</summary>
+    public static class ShellContextTabs
+    {
+        /// <summary>
+        /// Asks the window to open its side pane on <paramref name="tabId"/> (<see cref="IShellTabs.ShowTab"/>); a context
+        /// that has no tabs to show, or none at all, does nothing.
+        /// </summary>
+        public static void ShowTab(this IShellContext context, string tabId) => (context as IShellTabs)?.ShowTab(tabId);
+    }
+
+    /// <summary>
     /// Where the window's size and position are remembered (design 3.10) and the window's settings (W-S6 part 5b, #961:
     /// the coordinator's ruling D1): <c>window.json</c> beside the module's <c>settings.json</c>, per module, and per
     /// monitor layout for a placement.
