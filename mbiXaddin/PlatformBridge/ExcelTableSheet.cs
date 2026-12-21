@@ -22,7 +22,7 @@ namespace mbiXaddin.PlatformBridge
         /// around it. The workbook is the caller's and is not released.
         /// </summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        /// <exception cref="InvalidOperationException">The sheet could not be named, or the table has no body row.</exception>
+        /// <exception cref="InvalidOperationException">The sheet could not be named.</exception>
         public static void Create(Excel.Workbook workbook, TableSheetDraft draft, ICollection<string> createdSheets)
         {
             if (workbook == null) throw new ArgumentNullException(nameof(workbook));
@@ -71,43 +71,36 @@ namespace mbiXaddin.PlatformBridge
             WorksheetRenderer.WithCell(sheet, row, 1, cell => cell.Value2 = line);
         }
 
-        // The table over the header row and the starting rows, named as the draft says, and each column's format and in-cell list. A refused
-        // name throws to the caller: Excel's automatic name is never kept (design 4.2.4).
+        // The table over the header row and the starting rows, named as the draft says, and each column's format and in-cell
+        // list. A refused name throws to the caller: Excel's automatic name is never kept (design 4.2.4). The columns are
+        // formatted on the sheet's rows, not through ListColumn.DataBodyRange: a table with no starting rows has none, its
+        // blank row being the insert row (design 4.2.7 step 2, "headers only"), so those rows are the draft's FormatLastRow.
         private static void AddTable(Excel.Worksheet sheet, Excel.Range range, TableSheetDraft draft)
         {
             Excel.ListObjects listObjects = null;
             Excel.ListObject listObject = null;
-            Excel.ListColumns listColumns = null;
             try
             {
                 listObjects = sheet.ListObjects;
                 listObject = listObjects.Add(Excel.XlListObjectSourceType.xlSrcRange, range, Type.Missing,
                                              Excel.XlYesNoGuess.xlYes);
                 listObject.Name = draft.TableName;
-
-                listColumns = listObject.ListColumns;
-                foreach (ColumnDraft c in draft.Columns) FormatColumn(listColumns, c, draft.TableName);
             }
             finally
             {
-                ComInterop.Release(listColumns);
                 ComInterop.Release(listObject);
                 ComInterop.Release(listObjects);
             }
+
+            foreach (ColumnDraft c in draft.Columns)
+                WorksheetRenderer.WithRange(sheet, draft.FirstBodyRow, c.Column, draft.FormatLastRow, c.Column, body => FormatColumn(body, c));
         }
 
-        private static void FormatColumn(Excel.ListColumns listColumns, ColumnDraft c, string tableName)
+        private static void FormatColumn(Excel.Range body, ColumnDraft c)
         {
-            Excel.ListColumn listColumn = null;
-            Excel.Range body = null;
             Excel.Validation validation = null;
             try
             {
-                listColumn = listColumns[c.Column];
-                body = listColumn.DataBodyRange;
-                if (body == null)
-                    throw new InvalidOperationException("The table '" + tableName + "' was created without a body row.");
-
                 if (c.NumberFormat != null) body.NumberFormat = c.NumberFormat;
 
                 // The list is a typing aid only (design 4.2.3): a warning, blanks allowed; the column's check is the guard.
@@ -124,8 +117,6 @@ namespace mbiXaddin.PlatformBridge
             finally
             {
                 ComInterop.Release(validation);
-                ComInterop.Release(body);
-                ComInterop.Release(listColumn);
             }
         }
 

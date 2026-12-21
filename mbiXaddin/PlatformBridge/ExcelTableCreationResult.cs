@@ -67,6 +67,17 @@ namespace mbiXaddin.PlatformBridge
         /// </summary>
         public IReadOnlyList<string> ChoiceListsLeftOut { get; }
 
+        /// <summary>
+        /// <see cref="Error"/> as the log writes it, or <c>null</c> when there is none: the type, then for an
+        /// <see cref="InvalidOperationException"/> itself (not a type derived from it) its message, since ExcelTableSheet
+        /// and the renderer throw it with a sheet or table name and never a path. Any other exception, a COM one
+        /// above all, is its type alone, since its message may hold the workbook's path.
+        /// </summary>
+        public string ErrorForLog =>
+            Error == null ? null
+            : Error.GetType() == typeof(InvalidOperationException) ? Error.GetType().Name + ": " + Error.Message
+            : Error.GetType().Name;
+
         private static IReadOnlyList<string> Copy(IReadOnlyList<string> list) =>
             (list ?? new string[0]).ToList().AsReadOnly();
     }

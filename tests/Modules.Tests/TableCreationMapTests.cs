@@ -192,6 +192,28 @@ namespace Modules.Tests
             Assert.Empty(result.CreatedTables);
         }
 
+        // The log keeps our own InvalidOperationException's message, which names no path (ExcelTableSheet's two), and only
+        // the type of any other exception, whose message may hold one.
+        [Fact]
+        public void The_log_text_keeps_our_own_message()
+        {
+            ExcelTableCreationResult host = Host(ExcelTableCreationStatus.Failed, Plan(Empty),
+                                                 error: new InvalidOperationException("The sheet 'Mod A' could not be named."));
+
+            Assert.Equal("InvalidOperationException: The sheet 'Mod A' could not be named.", host.ErrorForLog);
+        }
+
+        [Fact]
+        public void The_log_text_of_any_other_exception_is_its_type_alone()
+        {
+            Assert.Equal("COMException",
+                         Host(ExcelTableCreationStatus.Failed, Plan(Empty),
+                              error: new System.Runtime.InteropServices.COMException(@"C:\Users\x\book.xlsx", -2146827284)).ErrorForLog);
+            Assert.Equal("ObjectDisposedException",
+                         Host(ExcelTableCreationStatus.Failed, Plan(Empty), error: new ObjectDisposedException(@"C:\x")).ErrorForLog);
+            Assert.Null(Host(ExcelTableCreationStatus.Created, Plan(Empty)).ErrorForLog);
+        }
+
         [Fact]
         public void From_refuses_null() =>
             Assert.Equal("result", Assert.Throws<ArgumentNullException>(() => TableCreationMap.From(null)).ParamName);
