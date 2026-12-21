@@ -14,6 +14,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ---
 
+## Unreleased
+
+- In RebarX, sheet 2 now draws the main bars beside the elevation: each bar at the elevation's scale with its mark, count, size and length, and each lap with its length.
+
 ## 1.0.1.90
 
 - Arabic names now print correctly in exported PDF sheets: their letters are joined and read right to left, with Latin marks and numbers on the same line kept in order.

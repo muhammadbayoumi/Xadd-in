@@ -164,7 +164,8 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(SizeUnit.Paper, ring.Unit);
                 Assert.Equal(PileRoles.Annotation, ring.Role);
                 Near(piece.Points[0].X - RingOff, ring.Point.X);
-                Near(middle - (label.Text.Length * 0.6 * 3.5 / 2 + 5.5) * Across / exaggeration, ring.Point.Y);
+                Near(middle + (label.Text.Length * 0.6 * 3.5 / 2 + 5.5) * Across / exaggeration, ring.Point.Y);
+                Assert.True(ring.Point.Y > label.Anchor.Y, "the ring stands over the words, up the page");
                 Label number = Assert.Single(marks.OfType<Label>(), l => l.Entity == piece.Entity);
                 Assert.Equal(BarLabels.Number(bar.Mark), number.Text);
                 Assert.Equal(2.5, number.Size);
@@ -245,6 +246,25 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(laps.OrderBy(t => t, StringComparer.Ordinal), layer.Primitives.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre).Select(l => l.Text).OrderBy(t => t, StringComparer.Ordinal));
                 Assert.Equal(laps.Length, layer.Primitives.OfType<Polyline>().Count());
             }
+        }
+
+        [Fact]
+        public void MainBars_ARunsCount_IsItsLastPieces()
+        {
+            // A 30 m run of 10 T25 is cut into two full 12 m stock bars and a last one. The full bar's PerPile counts both of its
+            // pieces in each of the 10 lines, 20; the last bar's is 10. Every piece's words print the run's count, its last piece's.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 30000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 10, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) });
+            ScheduleBar[] bars = type.Bars.Where(b => b.Role == BarRole.Longitudinal).ToArray();
+            Assert.Equal(new[] { 20, 10 }, bars.Select(b => b.PerPile));
+
+            Scene scene = Draw(type);
+            Assert.Equal(3, Pieces(scene).Count);                    // 01 twice, then 02
+            List<Label> words = scene.Layers.Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>()
+                                     .Where(l => l.Size == 3.5 && l.Alignment == LabelAlignment.BottomCentre).ToList();
+            Assert.Equal(3, words.Count);
+            Assert.All(words, label => Assert.Contains(" \u00B7 10 T25 \u00B7 ", label.Text));
         }
 
         [Fact]

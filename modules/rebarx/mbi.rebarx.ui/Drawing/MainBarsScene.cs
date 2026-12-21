@@ -114,8 +114,9 @@ namespace mbi.rebarx.ui.drawing
                     texts.Add(new Label(entity, new Point2(xx - WordsOffMm * across, middle), words, TextMm, SizeUnit.Paper,
                                         LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 
-                    // s2:668, :670-671: the ring of its mark, over the words' top end, with the mark's number in it.
-                    var ring = new Point2(xx - RingOffMm * across, middle - (words.Length * EmPerCharacter * TextMm / 2 + RingAboveMm) * up);
+                    // s2:668, :670-671: the ring of its mark, over the words' top end, with the mark's number in it. The page's y
+                    // runs down (cy = mid - half - 5.5); the scene's runs up, so the ring stands at plus that distance.
+                    var ring = new Point2(xx - RingOffMm * across, middle + (words.Length * EmPerCharacter * TextMm / 2 + RingAboveMm) * up);
                     marks.Add(new Marker(entity, ring, MarkerKind.Ring, RingMm, SizeUnit.Paper, PileRoles.Annotation));
                     marks.Add(new Label(entity, ring, BarLabels.Number(piece.Mark), SmallMm, SizeUnit.Paper, LabelAlignment.Centre, 0,
                                         PileRoles.Annotation));
