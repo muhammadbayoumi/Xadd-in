@@ -115,7 +115,8 @@ namespace Platform.Tests.Window
                 DataGridView first = table.Record.Grids[0];
                 Assert.Equal(new[] { "Column", "Value", "Unit", "Source" },
                              first.Columns.Cast<DataGridViewColumn>().Select(c => c.HeaderText));
-                Assert.True(first.ReadOnly);
+                // Only a value takes typing (#1319): the labels stay read-only.
+                Assert.True(first.Columns[TableRecord.ColumnName].ReadOnly);
                 Assert.Equal("From the code", first.AccessibleName);
                 // A screen reader hears the line under the heading with the grid; the line is in the values' font.
                 Assert.Equal("what the reference sets", first.AccessibleDescription);
