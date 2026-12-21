@@ -80,9 +80,22 @@ namespace Platform.Tests.Drawing
             using (var canvas = new DrawingCanvas { Bounds = new Rectangle(0, 120, 300, 480) })
             {
                 pane.Controls.Add(canvas);
-                canvas.Bounds = new Rectangle(0, 120, 300, 480);
 
                 Assert.Equal(pane.DisplayRectangle.Location, pane.To(canvas));
+            }
+        }
+
+        [Fact]
+        public void Tabbing_to_a_canvas_partly_shown_still_brings_it_in()
+        {
+            // one pixel shows: its focus ring and the shapes the arrows select would stay out of view (#1292 gate, SHOULD-1)
+            using (var pane = new ScrollTo { Size = new Size(300, 200), Pointer = false })
+            using (var canvas = new DrawingCanvas())
+            {
+                pane.Controls.Add(canvas);
+                canvas.Bounds = new Rectangle(0, 120, 300, 480);
+
+                Assert.NotEqual(pane.DisplayRectangle.Location, pane.To(canvas));
             }
         }
 
@@ -137,9 +150,14 @@ namespace Platform.Tests.Drawing
 
                 double most = DrawingCanvas.MostScaleDipPerMillimetre * dpi / 96.0;
                 Assert.Equal(most, canvas.View.Scale, 9);
-                // the same 20 DIP a millimetre as the metre scene's cap (#149 stage 5 item 12)
-                Assert.Equal(DrawingCanvas.MostScaleDipPerMetre / 1000, DrawingCanvas.MostScaleDipPerMillimetre, 12);
             }
+        }
+
+        [Fact]
+        public void The_paper_cap_is_20_DIP_a_millimetre()
+        {
+            // the metre scene's 20,000 DIP a metre (#149 stage 5 item 12), carried to a sheet's millimetre (#1288)
+            Assert.Equal(20, DrawingCanvas.MostScaleDipPerMillimetre);
         }
 
         [Fact]
@@ -256,6 +274,10 @@ namespace Platform.Tests.Drawing
         // The place a PlaceKeepingPanel scrolls to when a child takes the focus, as WinForms asks it.
         private sealed class ScrollTo : PlaceKeepingPanel
         {
+            public bool Pointer { get; set; } = true;
+
+            protected override bool FocusFromPointer => Pointer;
+
             public Point To(Control child) => ScrollToControl(child);
         }
     }
