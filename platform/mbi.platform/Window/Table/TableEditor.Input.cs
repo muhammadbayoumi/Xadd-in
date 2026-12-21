@@ -106,10 +106,40 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// Writes into a row the window added the values a page gives it (<see cref="TableEdits.Attach"/>): into the row and its
+        /// cells, raising no <see cref="CellEdited"/> and no <see cref="EditsCommitted"/>, as the values go to Excel with the
+        /// row's own insert. The row then holds what was sent, so nothing more is set on it once the insert is written.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> or <paramref name="values"/> is null.</exception>
+        /// <exception cref="ArgumentException">A value names no column of the table.</exception>
+        internal void FillRow(TableEditorRow row, IReadOnlyDictionary<string, CellValue> values)
+        {
+            if (row == null) throw new ArgumentNullException(nameof(row));
+            if (values == null) throw new ArgumentNullException(nameof(values));
+            // Every column is found before any value is written: a value that names none leaves the row as it was.
+            var writes = new List<KeyValuePair<int, CellValue>>();
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                ColumnSpec spec = _schema.FindColumn(value.Key) ?? throw new ArgumentException("The table has no column '" + value.Key + "'.", nameof(values));
+                writes.Add(new KeyValuePair<int, CellValue>(Columns[spec.Header].Index, value.Value));
+            }
+            DataGridViewRow gridRow = GridRowOf(row);
+            foreach (KeyValuePair<int, CellValue> write in writes)
+            {
+                row.Set(Columns[write.Key].Name, write.Value);
+                gridRow.Cells[write.Key].Value = write.Value;
+            }
+            // The row's derived cells and its tooltips, the ×'s key included, follow its values as they do after a typed one.
+            Recompute();
+            RowChanged(gridRow);
+        }
+
+        /// <summary>
         /// Pastes a block of tab-separated lines at the current cell, as Excel's clipboard gives it, as one batch (#147
-        /// stage 3 row 28). Lines past the last row become rows inserted at the end. A block that reaches a derived column,
-        /// runs past the last column, reaches a row waiting to be deleted (#147 N10), or holds a value stage 1 refuses, or a
-        /// paste into a table that cannot be changed now (<see cref="SetReadOnly"/>), is refused whole: nothing is applied,
+        /// stage 3 row 28). Lines past the last row become rows inserted at the end. A block that reaches a derived column or
+        /// one the page fills (<see cref="SetFilled"/>), runs past the last column, reaches a row waiting to be deleted
+        /// (#147 N10), or holds a value stage 1 refuses, or a paste into a table that cannot be changed now
+        /// (<see cref="SetReadOnly"/>), is refused whole: nothing is applied,
         /// the first cell that refused it shows why on its glyph, and <see cref="PasteRefused"/> names it. Otherwise
         /// <see cref="EditsCommitted"/> is raised once, with the cells it changed; a block that changes nothing raises
         /// nothing. Returns whether it was applied.
@@ -139,6 +169,7 @@ namespace mbi.platform.window
             DataGridViewColumn closed = targets.FirstOrDefault(c => !IsTyped(c));
             if (closed != null)
             {
+                // A column the page fills is read-only as a derived one is, and is none of _derived: it takes the editor's words.
                 DerivedColumn derived;
                 string words = _derived.TryGetValue(closed.Name, out derived) && derived.Refusal != null ? derived.Refusal : _words.PasteOverDerived;
                 return RefusePaste(Rows[startRow].Cells[closed.Index], closed.Name, TableRowAt(startRow), 1, words);
@@ -522,8 +553,8 @@ namespace mbi.platform.window
         // The inside
 
         /// <summary>
-        /// Whether a column takes input: the one rule Windows' editor, paste and clear all follow. The × and a derived
-        /// column are read-only; nothing else decides it a second time.
+        /// Whether a column takes input: the one rule Windows' editor, paste and clear all follow. The ×, a derived column
+        /// and one the page fills (<see cref="SetFilled"/>) are read-only; nothing else decides it a second time.
         /// </summary>
         private bool IsTyped(DataGridViewColumn column) => !column.ReadOnly;
 

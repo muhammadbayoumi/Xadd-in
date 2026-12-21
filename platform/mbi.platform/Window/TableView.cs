@@ -44,9 +44,11 @@ namespace mbi.platform.window
         private bool _applyingDpi;
         // The table shown as its record (ShowAsRecord), over the grid, which stays hidden and bound; null shows the grid.
         private TableRecord _record;
+        // The last read the view was given, bound again when its row filter changes (ShowOnly); null before a read.
+        private TableSnapshot _snapshot;
         // The last read's problems, which the record shows; null before a read.
         private IReadOnlyList<TableProblem> _problems;
-        // The sheet row of the read's first row, the one a record shows, or 0 for none.
+        // The sheet row of the first row the grid shows from the read, the one a record shows, or 0 for none.
         private int _sheetRow;
         // The page's Add button in the caption line (SetAdd), or null for none.
         private ActionButton _add;
@@ -118,6 +120,14 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
         /// <exception cref="ArgumentException">The table has no such column.</exception>
         public void SetFallback(BlankFallback fallback) => _editor.SetFallback(fallback);
+
+        /// <summary>
+        /// Marks the table's column of <paramref name="header"/> as one the page fills itself when it adds a row
+        /// (<see cref="TableEdits.Attach"/>): read-only, in the derived look, and closed to a paste (<see cref="TableEditor.SetFilled"/>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="header"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public void SetFilled(string header) => _editor.SetFilled(header);
 
         /// <summary>
         /// Raised when the user asks to delete a row the table allows to be deleted: the grid's × (<see cref="TableEditor.DeleteRequested"/>).
@@ -250,10 +260,10 @@ namespace mbi.platform.window
         /// <summary>
         /// Shows the table as its record (R4 step 1b, #1022): one column of <paramref name="sections"/>, each a heading, a line
         /// under it, and rows of Column · Value · Unit · Source, in place of the grid. For a table of one row,
-        /// such as a module's Settings; the values are the first row's, formatted as the grid formats them (italic fallbacks
-        /// included); the read's problems colour their values and are listed above the sections; while the table loads, the
-        /// values show the skeleton; and the grid's read, empty state, theme and DPI hold as they do for the grid. Call once, before the
-        /// table is shown.
+        /// such as a module's Settings; the values are the first row's, of the rows a row filter (<see cref="ShowOnly"/>)
+        /// accepts, formatted as the grid formats them (italic fallbacks included); the read's problems colour their values
+        /// and are listed above the sections; while the table loads, the values show the skeleton; and the grid's read, empty
+        /// state, theme and DPI hold as they do for the grid. Call once, before the table is shown.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="sections"/> is null.</exception>
         /// <exception cref="ArgumentException">There is no section, a section is null, a row names a column the table lacks,
@@ -302,11 +312,35 @@ namespace mbi.platform.window
         public void Bind(TableSnapshot snapshot)
         {
             _editor.Bind(snapshot);
+            _snapshot = snapshot;
             _problems = snapshot.Problems;
-            _sheetRow = snapshot.Rows.Count > 0 ? snapshot.Rows[0].SheetRow : 0;
+            // A record shows the grid's first row: under a row filter (ShowOnly) that is the first row the filter accepted.
+            _sheetRow = _editor.EditorRows.FirstOrDefault(r => !r.IsNew)?.SheetRow ?? 0;
             _record?.Fill(_problems, _sheetRow);
             ShowEmpty();
             Parent?.PerformLayout();
+        }
+
+        /// <summary>
+        /// Shows only the rows of a read that <paramref name="show"/> accepts, such as the zones of one pile type (#1299 part
+        /// a). A row shown is the sheet table's own: it keeps its key and its sheet row, so an edit on it reaches that row and
+        /// never the one at its place in the whole table. A row the window added (<see cref="AddRow"/>, the «*» row) stays
+        /// whatever the filter says. A row the filter hides is kept off the grid as the same row, with what waits on it: an
+        /// edit of its that waits is written or refused as before, and shown again the row shows its wait or Excel's refusal.
+        /// A problem of the read, or a refusal of Excel's, on such a row is listed above the table
+        /// (<see cref="TableEditor.TableProblems"/>) with its key until the filter shows the row: then it is on its cell. A
+        /// record (<see cref="ShowAsRecord"/>) shows the first row the filter accepted, and only that row's problems colour
+        /// its values. <c>null</c> shows every row, the default. The values are the read's, under the schema's headers. The
+        /// filter is kept and every later read passes it. A read already bound is bound again at once, so the rows, the empty
+        /// state and the preferred height follow; before the first read, and while the table is being read
+        /// (<see cref="BeginLoading"/>), only the filter is kept, and the read that comes applies it. As <see cref="Bind"/>,
+        /// never called from a handler of the grid's <see cref="TableEditor.CellEdited"/> (#979). UI thread only.
+        /// </summary>
+        public void ShowOnly(Func<IReadOnlyDictionary<string, CellValue>, bool> show)
+        {
+            _editor.RowFilter = show;
+            // A table being read shows no row to filter: binding the last read again would end its loading.
+            if (_snapshot != null && !_editor.IsLoading) Bind(_snapshot);
         }
 
         /// <summary>

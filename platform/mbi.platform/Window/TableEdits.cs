@@ -11,7 +11,8 @@ namespace mbi.platform.window
     /// becomes <see cref="EditBatch"/>es, and what the service answers shows in the table. One gesture is one batch (#550),
     /// so one written gesture is one undo step (#770): a typed cell is one <c>Set</c>; a paste, or a clear of several cells,
     /// one batch; a row the window added (<see cref="TableView.AddRow"/>) sends nothing until it has a value, and then
-    /// <c>InsertRow</c> at the end, as a read leaves fully blank rows out; its later values are <c>Set</c> on the row Excel
+    /// <c>InsertRow</c> at the end, as a read leaves fully blank rows out, or where a page's fill (<see cref="Attach"/>)
+    /// puts it and with the values it gives (<see cref="NewRowFill"/>); its later values are <c>Set</c> on the row Excel
     /// holds; and the × is <c>DeleteRow</c>. A batch Excel takes later shows as waiting until <see cref="EditService.PendingEnded"/>;
     /// one it refuses shows the service's own words on the cell or the row. Every change the service reads, the window's own
     /// write and a change made in Excel alike, is bound into the table from the next turn of the message loop (#979), so a
@@ -28,11 +29,15 @@ namespace mbi.platform.window
         private readonly TableEditor _editor;
         private readonly EditService _edits;
         private readonly string _tableId;
+        // What a page gives a row the window adds (Attach): its values and its place; null for none.
+        private readonly Func<NewRowRead, NewRowFill> _fill;
 
         // The batches Excel has not taken yet, with what each changed in the grid.
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
         // The rows the window added whose InsertRow is sent and not yet ended, with the values it sent.
         private readonly Dictionary<TableEditorRow, Dictionary<string, CellValue>> _sent = new Dictionary<TableEditorRow, Dictionary<string, CellValue>>();
+        // The rows sent as InsertRow and not yet written, in the order sent: what a page's fill is given beside the read.
+        private readonly List<Sent> _placed = new List<Sent>();
         // The added rows the user deleted while their InsertRow waited: each is deleted once Excel holds it.
         private readonly HashSet<TableEditorRow> _deleteOnEnd = new HashSet<TableEditorRow>();
         // What a written insert leaves to send, sent from the next turn of the message loop, never inside the service's event.
@@ -42,12 +47,13 @@ namespace mbi.platform.window
         private bool _setReadOnly;
         private bool _detached;
 
-        private TableEdits(TableView view, EditService edits, string tableId)
+        private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill)
         {
             _view = view;
             _editor = view.Editor;
             _edits = edits;
             _tableId = tableId;
+            _fill = fill;
             _editor.CellEdited += OnCellEdited;
             _editor.EditsCommitted += OnEditsCommitted;
             _editor.DeleteRequested += OnDeleteRequested;
@@ -71,16 +77,26 @@ namespace mbi.platform.window
         /// the service is never called inside its own event.
         /// </para>
         /// </summary>
+        /// <param name="view">The window's table.</param>
+        /// <param name="edits">The service that writes the module's tables.</param>
+        /// <param name="tableId">The table's id in the schema.</param>
+        /// <param name="fill">
+        /// Gives a row the window adds the values of the columns the page fills and its place in the table
+        /// (<see cref="NewRowFill"/>): asked when the row's first value is typed, with the table as the service last read it
+        /// and the rows already sent as <c>InsertRow</c> that the read does not hold yet (<see cref="NewRowRead"/>), so the
+        /// second row of a paste, and a row added while an earlier insert waits, see the ones before them.
+        /// <c>null</c>, or a <c>null</c> it gives, adds nothing: the row goes to the end with its typed values.
+        /// </param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException">The view shows another table.</exception>
-        public static IDisposable Attach(TableView view, EditService edits, string tableId)
+        public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
             if (edits == null) throw new ArgumentNullException(nameof(edits));
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (!string.Equals(view.Editor.Schema.TableId, tableId, StringComparison.Ordinal))
                 throw new ArgumentException("The view shows '" + view.Editor.Schema.TableId + "', not '" + tableId + "'.", nameof(tableId));
-            return new TableEdits(view, edits, tableId);
+            return new TableEdits(view, edits, tableId, fill);
         }
 
         /// <summary>Detaches: the table sends nothing more, and a rebind already posted binds nothing.</summary>
@@ -162,6 +178,8 @@ namespace mbi.platform.window
         /// <summary>
         /// A row the window added: its first values go as <c>InsertRow</c> at the end; a row with no value yet sends nothing,
         /// and one whose insert waits sends nothing more until it ends, when what changed meanwhile is set (<see cref="Ended"/>).
+        /// Where the page gives a fill (<see cref="Attach"/>), the row takes its values and goes where it says: the fill is
+        /// asked with the read and the rows sent before that the read does not hold yet (<see cref="ReadForFill"/>).
         /// </summary>
         private void Insert(EditBatch batch, Gesture gesture, TableEditorRow row)
         {
@@ -172,9 +190,50 @@ namespace mbi.platform.window
                 if (!value.Value.IsBlank) values[value.Key] = value.Value;
             }
             if (values.Count == 0) return;
-            batch.InsertRow(_tableId, EndOfTable(), values);
+            int position = EndOfTable();
+            if (_fill != null)
+            {
+                NewRowFill filled = _fill(ReadForFill());
+                if (filled != null)
+                {
+                    // The row takes the filled values too, so it holds what was sent and Ended sets nothing more on it.
+                    _editor.FillRow(row, filled.Values);
+                    foreach (KeyValuePair<string, CellValue> value in filled.Values) values[TableHeaders.Normalize(value.Key)] = value.Value;
+                    // A place the table has no row for, below 0 or past its end, is its end.
+                    position = filled.Position >= 0 && filled.Position <= EndOfTable() ? filled.Position : EndOfTable();
+                }
+            }
+            batch.InsertRow(_tableId, position, values);
             gesture.Inserts.Add(row);
             _sent[row] = values;
+            _placed.Add(new Sent { Row = row, Values = values, Position = position });
+        }
+
+        /// <summary>
+        /// What a page's fill is asked with (<see cref="NewRowRead"/>): the table as the service last read it, or <c>null</c>
+        /// when it holds none, and the rows this table sent as <c>InsertRow</c> that the read does not hold yet, in the order
+        /// sent. A row the read has come to hold is no longer placed.
+        /// </summary>
+        private NewRowRead ReadForFill()
+        {
+            TableSnapshot table;
+            if (_edits.Current.Tables.TryGetValue(_tableId, out table)) _placed.RemoveAll(sent => Held(table, sent));
+            return new NewRowRead(table, _placed.Select(sent => new NewRowPlaced(sent.Values, sent.Position)).ToList());
+        }
+
+        /// <summary>Whether the read holds a row an insert sent: by its sheet row once Excel gave it one, else by the key the values sent make.</summary>
+        private bool Held(TableSnapshot table, Sent sent)
+        {
+            if (sent.Row.SheetRow > 0) return table.Rows.Any(r => r.SheetRow == sent.Row.SheetRow);
+            string key = TableReading.KeyOf(_editor.Schema, sent.Values);
+            return key.Length > 0 && table.Rows.Any(r => TableReading.KeyComparer.Equals(r.Key, key));
+        }
+
+        /// <summary>A row whose insert will not be written, or is gone from Excel: no longer sent, nor placed.</summary>
+        private void Forget(TableEditorRow row)
+        {
+            _sent.Remove(row);
+            _placed.RemoveAll(sent => sent.Row == row);
         }
 
         private void Send(EditBatch batch, Gesture gesture)
@@ -188,7 +247,7 @@ namespace mbi.platform.window
             catch
             {
                 // The store failed and the batch is dropped: its added rows are the window's again, to be sent once more.
-                foreach (TableEditorRow row in gesture.Inserts) _sent.Remove(row);
+                foreach (TableEditorRow row in gesture.Inserts) Forget(row);
                 throw;
             }
             Answer(ticket, gesture);
@@ -247,8 +306,14 @@ namespace mbi.platform.window
                 {
                     // A later batch of the same call deleted it in Excel.
                     _editor.EndRowDeleted(row);
+                    Forget(row);
                     continue;
                 }
+                // Written: the service read the table back before it ended the ticket, so its Current holds the row. Where
+                // that read failed, the table waits to be read, and the next batch reads it first (EditService's stale
+                // reads; a fill asked before that sees the old read, #1363). Either way the row is no longer placed, and an
+                // Excel delete before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
+                _placed.RemoveAll(placed => placed.Row == row);
                 // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
                 // deleted meanwhile stays struck through until its delete is written.
                 if (!_editor.EndRowAdded(row, at)) continue;
@@ -268,7 +333,12 @@ namespace mbi.platform.window
                     later.Cells.Add(new CellEdit(row, value.Key, was, value.Value));
                 }
             }
-            foreach (TableEditorRow row in gesture.Deletes) _editor.EndRowDeleted(row);
+            // A written insert the user deleted meanwhile is gone from Excel, so it is no longer placed.
+            foreach (TableEditorRow row in gesture.Deletes)
+            {
+                _editor.EndRowDeleted(row);
+                Forget(row);
+            }
             if (later.Cells.Count > 0) SendSoon(later);
             if (deletes.Deletes.Count > 0)
             {
@@ -343,7 +413,8 @@ namespace mbi.platform.window
             foreach (CellEdit cell in gesture.Cells) _editor.ShowConflict(cell.Row, cell.Header, ExcelValue(cell), words);
             foreach (TableEditorRow row in gesture.Inserts)
             {
-                _sent.Remove(row);
+                // An insert Excel never took leaves the row the window's again: not placed.
+                Forget(row);
                 if (_deleteOnEnd.Remove(row))
                 {
                     // The user deleted it meanwhile, and Excel never took it: it leaves the grid.
@@ -467,6 +538,16 @@ namespace mbi.platform.window
             public CellValue After { get; }
         }
 
+        /// <summary>A row sent as <c>InsertRow</c> that no read has held yet: the row, with what it was sent and where.</summary>
+        private sealed class Sent
+        {
+            public TableEditorRow Row;
+
+            public Dictionary<string, CellValue> Values;
+
+            public int Position;
+        }
+
         /// <summary>What one gesture changed in the grid, to show Excel's answer on.</summary>
         private sealed class Gesture
         {
@@ -477,5 +558,84 @@ namespace mbi.platform.window
             public readonly List<TableEditorRow> Inserts = new List<TableEditorRow>();
             public readonly List<TableEditorRow> Deletes = new List<TableEditorRow>();
         }
+    }
+
+    /// <summary>
+    /// What a page's fill is asked with (<see cref="TableEdits.Attach"/>): the table as the service last read it, and the rows
+    /// the window sent as <c>InsertRow</c> that the read does not hold yet.
+    /// </summary>
+    public sealed class NewRowRead
+    {
+        /// <summary>Creates what one fill is asked with.</summary>
+        internal NewRowRead(TableSnapshot table, IReadOnlyList<NewRowPlaced> placed)
+        {
+            Table = table;
+            Placed = placed;
+        }
+
+        /// <summary>The table as the service last read it, or <c>null</c> when it holds none.</summary>
+        public TableSnapshot Table { get; }
+
+        /// <summary>
+        /// The rows this table sent as <c>InsertRow</c> that <see cref="Table"/> does not hold yet, in the order sent: those
+        /// still waiting for Excel, and those sent before this row in the same gesture, a paste's. None where the read holds
+        /// them all. Each keeps the place it was sent to; a new row's place is counted in the read's rows, where a placed row
+        /// at or above it goes first (<see cref="NewRowFill.Position"/>).
+        /// </summary>
+        public IReadOnlyList<NewRowPlaced> Placed { get; }
+    }
+
+    /// <summary>A row the window sent as <c>InsertRow</c> that the read does not hold yet (<see cref="NewRowRead.Placed"/>).</summary>
+    public sealed class NewRowPlaced
+    {
+        /// <summary>Creates one placed row.</summary>
+        internal NewRowPlaced(IReadOnlyDictionary<string, CellValue> values, int position)
+        {
+            Values = values;
+            Position = position;
+        }
+
+        /// <summary>Every value the row was sent with, the page's filled ones included, by the schema's headers.</summary>
+        public IReadOnlyDictionary<string, CellValue> Values { get; }
+
+        /// <summary>
+        /// The body position the row was sent to, as <see cref="NewRowFill.Position"/> counts it: in the rows of the read the
+        /// row was sent against.
+        /// </summary>
+        public int Position { get; }
+    }
+
+    /// <summary>
+    /// What a page gives a row the window adds (<see cref="TableEdits.Attach"/>): the values of the columns it fills itself,
+    /// sent with the row's insert, and the row's place in the table. The row sends nothing until the user types a value.
+    /// </summary>
+    public sealed class NewRowFill
+    {
+        /// <summary>Creates the fill of one row.</summary>
+        /// <param name="values">
+        /// The values by header, matched trimmed and ignoring case. Each is sent as it is given, over a value typed under the
+        /// same header.
+        /// </param>
+        /// <param name="position">
+        /// The body position the row goes to, counted from 0 in the rows of the read (<see cref="NewRowRead.Table"/>), as a
+        /// batch's places are (<see cref="RowInsert.Position"/>); the read's row count appends. A row the window sent earlier,
+        /// to this place or above it, that Excel did not write yet is written first and goes above this row; rows of one
+        /// gesture sent to one place go in the order sent. Below 0 or past the table's end, the row goes to its end.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        public NewRowFill(IReadOnlyDictionary<string, CellValue> values, int position)
+        {
+            Values = values ?? throw new ArgumentNullException(nameof(values));
+            Position = position;
+        }
+
+        /// <summary>The values by header, as the page gives them.</summary>
+        public IReadOnlyDictionary<string, CellValue> Values { get; }
+
+        /// <summary>
+        /// The body position the row goes to, counted from 0 in the rows of the read (<see cref="NewRowRead.Table"/>); below 0
+        /// or past the table's end, the row goes to its end.
+        /// </summary>
+        public int Position { get; }
     }
 }

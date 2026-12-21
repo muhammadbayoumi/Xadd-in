@@ -140,6 +140,32 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_column_the_page_fills_takes_no_typing_in_the_record()
+        {
+            // The grid closes a filled column as it closes a derived one (SetFilled, #1333); the record follows.
+            With((store, edits, view) =>
+            {
+                view.SetFilled("Cover");
+                // The read that follows fills the record again, as a page's SetFilled comes before its next read.
+                view.Bind(edits.Current.Tables[Settings.TableId]);
+                DataGridView grid = view.Record.Grids[Bars];
+                Assert.True(grid.Rows[Cover].Cells[TableRecord.ValueName].ReadOnly);
+                grid.Focus();
+                grid.CurrentCell = grid.Rows[Cover].Cells[TableRecord.ValueName];
+                Assert.False(grid.BeginEdit(true));
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.False(Type(view, Bars, Cover, "75"));
+                Assert.Equal(0, store.Calls);
+
+                // The other values take typing as before.
+                Assert.True(Type(view, Bars, Stock, "12001"));
+                Assert.Equal(1, store.Calls);
+                Assert.Equal(CellValue.FromNumber(12001), store.Read(Settings).Snapshot.Rows[0]["Stock length"]);
+                Assert.Equal(CellValue.FromNumber(50), store.Read(Settings).Snapshot.Rows[0]["Cover"]);
+            });
+        }
+
+        [Fact]
         public void A_refused_value_closed_without_validating_never_leaves_and_the_row_says_why()
         {
             With((store, edits, view) =>

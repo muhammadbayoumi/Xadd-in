@@ -57,8 +57,14 @@ namespace mbi.platform.window
         private readonly TableSchema _schema;
         private readonly List<TableEditorRow> _rows = new List<TableEditorRow>();
         private readonly Dictionary<TableEditorRow, DataGridViewRow> _gridRowOf = new Dictionary<TableEditorRow, DataGridViewRow>();
+        // The rows of the read the window's filter keeps off the grid (RowFilter), by object: each the same row as long as the
+        // read holds it, with its values, its waits and Excel's refusals, so that the filter showing it again brings it back
+        // as it was, and a late answer still finds it.
+        private readonly HashSet<TableEditorRow> _hidden = new HashSet<TableEditorRow>();
         private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
         private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
+        // The table's columns a page fills itself (SetFilled): read-only, in the derived look.
+        private readonly HashSet<string> _filled = new HashSet<string>(TableHeaders.Comparer);
         private TableEditorColours _colours;
 
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
@@ -230,8 +236,32 @@ namespace mbi.platform.window
             Invalidate();
         }
 
+        /// <summary>
+        /// Marks the table's column of <paramref name="header"/> as one the page fills itself when it adds a row: read-only, in
+        /// italics as a derived column is, and a paste over it is refused with <see cref="TableEditorWords.PasteOverDerived"/>.
+        /// A read still gives its values. A table that cannot be changed now and can again keeps the column read-only
+        /// (<see cref="SetReadOnly"/>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="header"/> is null.</exception>
+        /// <exception cref="ArgumentException">The table has no such column: a column the window derives is not one of the table's.</exception>
+        public void SetFilled(string header)
+        {
+            if (header == null) throw new ArgumentNullException(nameof(header));
+            ColumnSpec spec = _schema.FindColumn(header) ?? throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
+            _filled.Add(spec.Header);
+            Columns[spec.Header].ReadOnly = true;
+            Invalidate();
+        }
+
         // ---------------------------------------------------------------------------------------------------------------
         // Reading
+
+        /// <summary>
+        /// Which rows of a read the grid shows (<see cref="TableView.ShowOnly"/>): one whose values, under the schema's
+        /// headers, the filter refuses is kept off the grid at each read (<see cref="Bind"/>), as the same row with what waits
+        /// on it. <c>null</c> shows every row.
+        /// </summary>
+        internal Func<IReadOnlyDictionary<string, CellValue>, bool> RowFilter { get; set; }
 
         /// <summary>Covers the grid with the skeleton while the table is read; the column headers stay.</summary>
         public void BeginLoading()
@@ -243,14 +273,17 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Shows a read of the table: its rows in the read's order, then the rows added in the window that Excel does not
-        /// hold yet, and each problem the read found on its row, its cell or its column's header (the rest in
-        /// <see cref="TableProblems"/>). A read keeps the current cell on the same row and the scroll position, and keeps what
-        /// the user is typing there, Windows' editor open with the same text and selection, and a stage-1 refusal's glyph with
-        /// it (design 3.6.6, #147 item 13). A read while edits wait keeps them (#147 N1, O5): each row it finds again, by key,
-        /// then a row added in the window by the key its values make, then, where both keys are blank, by sheet row (#147
-        /// S1), keeps its waiting cells with the values the window sent, its wait to be deleted, and Excel's refusals (#147
-        /// S5); the same <see cref="TableEditorRow"/> goes on, so a late answer still finds it.
+        /// Shows a read of the table: its rows in the read's order, then the rows added in the window that Excel does not hold
+        /// yet, and each problem the read found on its row, its cell or its column's header (the rest in
+        /// <see cref="TableProblems"/>, as one on a row the filter hides is). A row the window's filter refuses
+        /// (<see cref="RowFilter"/>) is kept off the grid as the same row, with what waits on it: shown again, it shows its
+        /// waiting cells and Excel's refusals, which are listed (<see cref="TableProblems"/>) while it is hidden. A read
+        /// keeps the current cell on the same row and the scroll position, and keeps what the user is typing there, Windows'
+        /// editor open with the same text and selection, and a stage-1 refusal's glyph with it (design 3.6.6, #147 item 13).
+        /// A read while edits wait keeps them (#147 N1, O5): each row it finds again, shown or hidden, by key, then a row
+        /// added in the window by the key its values make, then, where both keys are blank, by sheet row (#147 S1), keeps its
+        /// waiting cells with the values the window sent, its wait to be deleted, and Excel's refusals (#147 S5); the same
+        /// <see cref="TableEditorRow"/> goes on, so a late answer still finds it.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
         /// <exception cref="ArgumentException">The read is of another table.</exception>
@@ -267,7 +300,8 @@ namespace mbi.platform.window
             try
             {
                 EndEditing();
-                List<TableEditorRow> before = _rows.ToList();
+                // The rows the grid showed and those the filter keeps off it: the read finds both again.
+                List<TableEditorRow> before = _rows.Concat(_hidden).ToList();
                 ClearRows();
                 _loading = false;
                 ScrollBars = ScrollBars.Both;
@@ -275,6 +309,13 @@ namespace mbi.platform.window
                 {
                     var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
                     foreach (ColumnSpec spec in _schema.Columns) values[spec.Header] = pair.Key[spec.Header];
+                    if (RowFilter != null && !RowFilter(values))
+                    {
+                        // A row the window added stays the window's, and shown, until Excel's answer makes it the table's: the loop
+                        // below puts it back. Any other row the filter refuses is kept off the grid.
+                        if (pair.Value == null || !pair.Value.IsNew) HideRow(pair.Key, pair.Value, values, waits);
+                        continue;
+                    }
                     TableEditorRow row = pair.Value;
                     if (row == null) row = new TableEditorRow(pair.Key.Key ?? string.Empty, pair.Key.SheetRow, values);
                     else Refresh(row, pair.Key, values, waits);
@@ -298,12 +339,28 @@ namespace mbi.platform.window
             KeepNewRowLine();
         }
 
-        /// <summary>The row the table holds under this key, or <c>null</c>.</summary>
+        /// <summary>
+        /// A row of the read the window's filter refuses (<see cref="RowFilter"/>): kept off the grid for the next read to
+        /// find again as a shown one is (<see cref="MatchRead"/>), with the read's values and its waits (<see cref="Refresh"/>).
+        /// A problem the read found on it is then the table's own (<see cref="ShowProblems"/>), on no cell.
+        /// </summary>
+        private void HideRow(RowSnapshot read, TableEditorRow row, Dictionary<string, CellValue> values, Waits waits)
+        {
+            if (row == null) row = new TableEditorRow(read.Key ?? string.Empty, read.SheetRow, values);
+            else Refresh(row, read, values, waits);
+            _hidden.Add(row);
+        }
+
+        /// <summary>
+        /// The row the table holds under this key, shown or kept off the grid by the window's filter (<see cref="RowFilter"/>),
+        /// or <c>null</c>.
+        /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
         public TableEditorRow FindRow(string key)
         {
             if (key == null) throw new ArgumentNullException(nameof(key));
-            return _rows.FirstOrDefault(r => r.Key.Length > 0 && TableReading.KeyComparer.Equals(r.Key, key));
+            TableEditorRow row = _rows.FirstOrDefault(r => r.Key.Length > 0 && TableReading.KeyComparer.Equals(r.Key, key));
+            return row ?? _hidden.FirstOrDefault(r => r.Key.Length > 0 && TableReading.KeyComparer.Equals(r.Key, key));
         }
 
         /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
@@ -370,7 +427,8 @@ namespace mbi.platform.window
             if (row == null || column.Name == DeleteColumnName) return;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
-            bool italic = _derived.ContainsKey(column.Name);
+            // A derived column and a column the page fills show in italics.
+            bool italic = _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
             BlankFallback fallback;
             // The «*» row shows no fallback: it is blank until it takes a value (#1285 rule 6).
             if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback) && !ReferenceEquals(row, NewRowLine))
@@ -642,8 +700,10 @@ namespace mbi.platform.window
                                : kept.Key.Length > 0 ? FindRow(kept.Key)
                                : _rows.FirstOrDefault(r => r.Key.Length == 0 && !r.IsNew && r.SheetRow == kept.SheetRow);
             DataGridViewColumn column = Columns[kept.Column];
-            if (row == null || column == null) return;
-            CurrentCell = _gridRowOf[row].Cells[column.Index];
+            // The row under the key may be one the filter hides: the current cell cannot go there.
+            DataGridViewRow back;
+            if (row == null || column == null || !_gridRowOf.TryGetValue(row, out back)) return;
+            CurrentCell = back.Cells[column.Index];
             if (kept.Text == null || !BeginEdit(false) || EditingControl == null) return;
             EditingControl.Text = kept.Text;
             NotifyCurrentCellDirty(true);
@@ -923,14 +983,16 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Takes every row out, with what stands on the cells: the refusal, the waits and the read's findings. Excel's
-        /// refusals stand on the rows, for a read to find again (<see cref="RestoreWaits"/>).
+        /// Takes every row out, shown or hidden by the window's filter, with what stands on the cells: the refusal, the waits
+        /// and the read's findings. Excel's refusals stand on the rows, for a read to find again (<see cref="RestoreWaits"/>).
         /// </summary>
         private void ClearRows()
         {
             ClearRefusal();
             Rows.Clear();
             _rows.Clear();
+            _hidden.Clear();
+            _hiddenWaits.Clear();
             _gridRowOf.Clear();
             _rowKind.Clear();
             _pending.Clear();

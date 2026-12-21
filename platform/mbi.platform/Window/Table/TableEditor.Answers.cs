@@ -14,8 +14,10 @@ namespace mbi.platform.window
     /// after it answers (#555's Submit: written, waiting, refused). The window marks a cell or a row as waiting, ends the
     /// wait when Excel wrote it, follows a key Excel changed, and shows Excel's refusals and the read's findings on Windows'
     /// error glyph. A read keeps all of this on the rows it finds again (<see cref="Bind"/>). The editor still writes nothing.
-    /// <para>An answer for a row the grid no longer shows, such as one a read dropped, returns <c>false</c> and changes
-    /// nothing: it came too late to matter.</para>
+    /// <para>An answer for a row the window's filter keeps off the grid (<see cref="TableView.ShowOnly"/>) reaches the row
+    /// itself, which the editor holds with no cell to stand on: its wait ends, or its refusal is kept on it and listed
+    /// (<see cref="TableProblems"/>) until the filter shows the row again. An answer for a row the editor no longer holds,
+    /// such as one a read dropped, returns <c>false</c> and changes nothing: it came too late to matter.</para>
     /// </summary>
     public partial class TableEditor
     {
@@ -37,7 +39,16 @@ namespace mbi.platform.window
         /// <summary>The header under which a row's own answer is kept, which no column can have.</summary>
         private const string RowAnswer = "\0row";
 
+        /// <summary>
+        /// The rule id of a refusal of Excel's that <see cref="TableProblems"/> lists for a row the window's filter hides: no
+        /// kind of a read's problem names a refusal, so its kind is a rule that failed, under the window's own id.
+        /// </summary>
+        private const string RefusedRule = "edit.refused";
+
         private readonly HashSet<DataGridViewCell> _pending = new HashSet<DataGridViewCell>();
+        // The cells that wait for Excel on the rows the window's filter hides, by row and header: such a row has no cell to
+        // mark, and its wait shows on the cell once the row is shown again (RestoreWaits).
+        private readonly Dictionary<TableEditorRow, HashSet<string>> _hiddenWaits = new Dictionary<TableEditorRow, HashSet<string>>();
         private readonly Dictionary<DataGridViewCell, Mark> _findings = new Dictionary<DataGridViewCell, Mark>();
         private readonly Dictionary<TableEditorRow, Mark> _rowFindings = new Dictionary<TableEditorRow, Mark>();
         private readonly Dictionary<TableEditorRow, Dictionary<string, Mark>> _answers = new Dictionary<TableEditorRow, Dictionary<string, Mark>>();
@@ -50,8 +61,22 @@ namespace mbi.platform.window
         /// <summary>Why the table cannot be changed now, such as a read-only workbook (D-S4, #171); <c>null</c> when it can.</summary>
         public string ReadOnlyReason => _readOnlyReason;
 
-        /// <summary>The last read's problems that name no row and no column of the editor: the page shows them.</summary>
-        public IReadOnlyList<TableProblem> TableProblems => _tableProblems.AsReadOnly();
+        /// <summary>
+        /// The last read's problems that stand on no row and no column header of the grid, as one of a row the read no longer
+        /// holds or of a row the window's filter hides (<see cref="TableView.ShowOnly"/>), and Excel's refusals that stand on
+        /// a row the filter hides: the page shows them, each with its own message and its key. A refusal leaves the list once
+        /// the filter shows its row: it is on its cell, or its row header, then.
+        /// </summary>
+        public IReadOnlyList<TableProblem> TableProblems =>
+            _tableProblems.Concat(_answers.Where(a => _hidden.Contains(a.Key))
+                                          .SelectMany(a => a.Value.Select(answer => RefusalOf(a.Key, answer)))).ToList();
+
+        /// <summary>
+        /// Excel's refusal of one the row's cells, or of its delete (<see cref="RowAnswer"/>), as <see cref="TableProblems"/>
+        /// lists it for a row the window's filter hides.
+        /// </summary>
+        private TableProblem RefusalOf(TableEditorRow row, KeyValuePair<string, Mark> answer) =>
+            new TableProblem(TableProblemKind.RuleFailed, RefusedRule, answer.Value.Message, answer.Key == RowAnswer ? null : answer.Key, row.Key, row.SheetRow);
 
         /// <summary>
         /// Stops or allows every change (D-S4, #171, option B: a read-only workbook is shown, never changed):
@@ -67,7 +92,9 @@ namespace mbi.platform.window
             ReadOnly = reason != null;
             if (reason == null)
             {
-                foreach (DataGridViewColumn column in Columns) column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name);
+                // The ×, a derived column and one the page fills stay read-only.
+                foreach (DataGridViewColumn column in Columns)
+                    column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
                 foreach (DataGridViewRow gridRow in Rows) LockIfDeleting(gridRow);
             }
             // A table that cannot be changed has no «*» row; one that can again has it back (#1285 rule 6).
@@ -80,16 +107,19 @@ namespace mbi.platform.window
         // Waits (#555: Waiting, PendingEnded)
 
         /// <summary>
-        /// Marks a cell as waiting for Excel, or ends the mark. False when the grid no longer shows the row. The first wait,
-        /// when nothing waited before, is said once ("Waiting for Excel"). Under a contrast theme the cell keeps room for its frame
-        /// while it waits (#147 S4), its column for the frame's trailing width.
+        /// Marks a cell as waiting for Excel, or ends the mark. False when the editor no longer holds the row. A row the
+        /// window's filter keeps off the grid (<see cref="RowFilter"/>) has no cell to mark: its wait is kept on the row, and
+        /// its cell shows it once the row is shown again, or ends there. The first wait, when nothing waited before, is said
+        /// once ("Waiting for Excel"). Under a contrast theme the cell keeps room for its frame while it waits (#147 S4), its
+        /// column for the frame's trailing width.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The editor has no such column.</exception>
         public bool SetPending(TableEditorRow row, string header, bool pending)
         {
             DataGridViewCell cell = ShownCell(row, header);
-            if (cell == null) return false;
+            // A row the filter hides has no cell: its wait is kept by header (SetHiddenPending).
+            if (cell == null) return SetHiddenPending(row, header, pending);
             bool waitedBefore = AnyWaiting;
             if (pending) _pending.Add(cell);
             else _pending.Remove(cell);
@@ -101,42 +131,48 @@ namespace mbi.platform.window
             return true;
         }
 
-        /// <summary>A waiting cell was written: its mark ends (#555's PendingEnded, for one cell).</summary>
+        /// <summary>
+        /// A waiting cell was written: its mark ends (#555's PendingEnded, for one cell), on a row the window's filter hides
+        /// as on a shown one. False when the editor no longer holds the row.
+        /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The editor has no such column.</exception>
         public bool EndPending(TableEditorRow row, string header) => SetPending(row, header, false);
 
         /// <summary>
         /// Marks what a row waits for Excel to do. A row waiting to be deleted is struck through and takes no edit, paste or
-        /// clear (#147 N10); an edit open on it is closed without sending what it holds. The first wait, when nothing waited
-        /// before, is said once, as <see cref="SetPending"/>'s is.
+        /// clear (#147 N10); an edit open on it is closed without sending what it holds. A row the window's filter keeps off
+        /// the grid (<see cref="RowFilter"/>) takes its wait on the row, and shows it once it is shown again. False when the
+        /// editor no longer holds the row. The first wait, when nothing waited before, is said once, as <see cref="SetPending"/>'s is.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         public bool SetRowPending(TableEditorRow row, RowPending pending)
         {
             DataGridViewRow gridRow = GridRowOf(row);
-            if (gridRow == null) return false;
+            if (gridRow == null && !_hidden.Contains(row)) return false;
             bool waitedBefore = AnyWaiting;
-            if (pending == RowPending.Deleted && IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
+            if (gridRow != null && pending == RowPending.Deleted && IsCurrentCellInEditMode && CurrentCell.RowIndex == gridRow.Index) EndEditing();
             row.Pending = pending;
-            RowChanged(gridRow);
+            if (gridRow != null) RowChanged(gridRow);
             if (pending != RowPending.None && !waitedBefore) Announce(_words.Waiting);
             return true;
         }
 
         /// <summary>
-        /// A waiting row was done (#555's PendingEnded, for one row): a row waiting to be deleted leaves the grid; a row
-        /// waiting to be added is now the table's, on <paramref name="sheetRow"/>, under the key its values make.
+        /// A waiting row was done (#555's PendingEnded, for one row): a row waiting to be deleted leaves the grid, or the
+        /// editor when the window's filter hides it; a row waiting to be added is now the table's, on
+        /// <paramref name="sheetRow"/>, under the key its values make. False when the editor no longer holds the row.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">An added row is given no sheet row.</exception>
         public bool EndRowPending(TableEditorRow row, int sheetRow)
         {
             DataGridViewRow gridRow = GridRowOf(row);
-            if (gridRow == null) return false;
+            if (gridRow == null && !_hidden.Contains(row)) return false;
             if (row.Pending == RowPending.Deleted)
             {
-                RemoveRow(row);
+                if (gridRow == null) DropHidden(row);
+                else RemoveRow(row);
                 return true;
             }
             if (row.Pending == RowPending.Added)
@@ -146,14 +182,14 @@ namespace mbi.platform.window
                 row.Key = TableReading.KeyOf(_schema, row.Values);
             }
             row.Pending = RowPending.None;
-            RowChanged(gridRow);
+            if (gridRow != null) RowChanged(gridRow);
             return true;
         }
 
         /// <summary>
         /// A row added in the window is now the table's (#555's PendingEnded, for an insert): on <paramref name="at"/>'s sheet
         /// row, under the key Excel holds it by, which is the key of the values the insert sent, not one typed since. What it
-        /// waited for ends; a row waiting to be deleted stays so. False when the grid no longer shows the row.
+        /// waited for ends; a row waiting to be deleted stays so. False when the editor no longer holds the row.
         /// </summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException">The row is not one added in the window.</exception>
@@ -163,22 +199,28 @@ namespace mbi.platform.window
             if (at == null) throw new ArgumentNullException(nameof(at));
             if (!row.IsNew) throw new ArgumentException("The row is already the table's.", nameof(row));
             DataGridViewRow gridRow = GridRowOf(row);
-            if (gridRow == null) return false;
+            if (gridRow == null && !_hidden.Contains(row)) return false;
             row.SheetRow = at.SheetRow;
             row.Key = at.Key;
             if (row.Pending == RowPending.Added) row.Pending = RowPending.None;
-            RowChanged(gridRow);
+            if (gridRow != null) RowChanged(gridRow);
             return true;
         }
 
         /// <summary>
-        /// A row leaves the grid: Excel deleted it, or it was added in the window and Excel never took it. False when the
-        /// grid no longer shows it.
+        /// A row leaves the editor: Excel deleted it, or it was added in the window and Excel never took it. A shown row
+        /// leaves the grid; one the window's filter hides leaves with its wait and Excel's refusals. False when the editor no
+        /// longer holds it.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         public bool EndRowDeleted(TableEditorRow row)
         {
             if (row == null) throw new ArgumentNullException(nameof(row));
+            if (_hidden.Contains(row))
+            {
+                DropHidden(row);
+                return true;
+            }
             if (GridRowOf(row) == null) return false;
             RemoveRow(row);
             return true;
@@ -186,9 +228,10 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Rows whose key Excel changed (#555's Rekeyed, design 3.6.5), such as a zone renumbered after one was inserted above
-        /// it: each row of this table shown under an old key is known by its new key and sheet row from now on, so the read
-        /// that follows finds it again with what it waits for. The rekeys of one comparison happen together, so a swap of two
-        /// keys swaps them. The key cells' values come with that read. Returns how many rows it rekeyed.
+        /// it: each row of this table held under an old key, shown or hidden by the window's filter (<see cref="RowFilter"/>),
+        /// is known by its new key and sheet row from now on, so the read that follows finds it again with what it waits for.
+        /// The rekeys of one comparison happen together, so a swap of two keys swaps them. The key cells' values come with
+        /// that read. Returns how many rows it rekeyed.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="changes"/> is null.</exception>
         public int Rekey(IEnumerable<KeyChange> changes)
@@ -230,7 +273,7 @@ namespace mbi.platform.window
                 throw new ArgumentOutOfRangeException(nameof(severity), severity, "The grid shows errors and warnings.");
             DataGridViewRow gridRow = GridRowOf(row);
             if (gridRow == null) return false;
-            var mark = new Mark(severity, Prefixed(severity, message));
+            var mark = new Mark(severity, Prefixed(severity, message), message);
             if (header == null)
             {
                 if (!_rowFindings.ContainsKey(row)) _rowFindings[row] = mark;
@@ -262,7 +305,9 @@ namespace mbi.platform.window
         /// A cell whose write Excel refused because it no longer held what the window saw (#555's Conflict): the cell shows
         /// Excel's value again, ends its wait, and carries the message as an error until the user next changes that cell
         /// or a read no longer finds its row (#147 S5). An edit open on that cell is closed without sending what it holds.
-        /// The message is said once (#147 item 4).
+        /// On a row the window's filter keeps off the grid (<see cref="RowFilter"/>), the row takes Excel's value and the
+        /// refusal, which is listed (<see cref="TableProblems"/>) until the filter shows the row, and is on its cell then.
+        /// False when the editor no longer holds the row. The message is said once (#147 item 4).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank, or the editor has no such column.</exception>
@@ -270,7 +315,16 @@ namespace mbi.platform.window
         {
             if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A conflict needs its message.", nameof(message));
             DataGridViewCell cell = ShownCell(row, header);
-            if (cell == null) return false;
+            if (cell == null)
+            {
+                if (!_hidden.Contains(row)) return false;
+                string hidden = ColumnOf(header)?.Name ?? throw new ArgumentException("The editor has no column '" + header + "'.", nameof(header));
+                row.Set(hidden, excelValue);
+                SetHiddenPending(row, hidden, false);
+                SetAnswer(row, hidden, new Mark(Severity.Error, Prefixed(Severity.Error, message), message));
+                Announce(Prefixed(Severity.Error, message));
+                return true;
+            }
             string name = Columns[cell.ColumnIndex].Name;
             // An editor open on the cell measured its typing against the value it replaced: it is closed without sending
             // it, as SetRowPending does, so the cell, the row and the glyph all hold Excel's value (#984's gate).
@@ -279,7 +333,7 @@ namespace mbi.platform.window
             cell.Value = excelValue;
             _pending.Remove(cell);
             // The frame's room goes with the wait (#147 S4): RefreshCell below lays the column out and pads the cell again.
-            SetAnswer(row, name, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
+            SetAnswer(row, name, new Mark(Severity.Error, Prefixed(Severity.Error, message), message));
             RefreshCell(cell);
             Recompute();
             RowChanged(cell.OwningRow);
@@ -289,7 +343,9 @@ namespace mbi.platform.window
 
         /// <summary>
         /// A delete Excel refused: the row no longer waits, and carries the message as an error until the user next changes
-        /// the row or asks to delete it again (#147 S5). The message is said once (#147 item 4).
+        /// the row or asks to delete it again (#147 S5). On a row the window's filter keeps off the grid
+        /// (<see cref="RowFilter"/>), the refusal is listed (<see cref="TableProblems"/>) until the filter shows the row, and
+        /// is on its row header then. False when the editor no longer holds the row. The message is said once (#147 item 4).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank.</exception>
@@ -297,10 +353,10 @@ namespace mbi.platform.window
         {
             if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A refusal needs its message.", nameof(message));
             DataGridViewRow gridRow = GridRowOf(row);
-            if (gridRow == null) return false;
+            if (gridRow == null && !_hidden.Contains(row)) return false;
             row.Pending = RowPending.None;
-            SetAnswer(row, RowAnswer, new Mark(Severity.Error, Prefixed(Severity.Error, message)));
-            RowChanged(gridRow);
+            SetAnswer(row, RowAnswer, new Mark(Severity.Error, Prefixed(Severity.Error, message), message));
+            if (gridRow != null) RowChanged(gridRow);
             Announce(Prefixed(Severity.Error, message));
             return true;
         }
@@ -311,15 +367,20 @@ namespace mbi.platform.window
         /// <summary>A glyph's words and how grave it is.</summary>
         private sealed class Mark
         {
-            public Mark(Severity severity, string text)
+            public Mark(Severity severity, string text, string message)
             {
                 Severity = severity;
                 Text = text;
+                Message = message;
             }
 
             public Severity Severity { get; }
 
+            /// <summary>The words on the glyph, the role's prefix first.</summary>
             public string Text { get; }
+
+            /// <summary>The message as it was given, without its prefix: what <see cref="TableEditor.TableProblems"/> lists for a row the filter hides.</summary>
+            public string Message { get; }
         }
 
         /// <summary>What waits in the grid when a read comes, by row and header, to be shown again on the rows it finds (#147 N1, O5).</summary>
@@ -342,6 +403,8 @@ namespace mbi.platform.window
                 if (!waits.Cells.TryGetValue(row, out headers)) waits.Cells[row] = headers = new List<string>();
                 headers.Add(Columns[cell.ColumnIndex].Name);
             }
+            // A row the filter hides keeps its waits by header, with no cell to stand on.
+            foreach (KeyValuePair<TableEditorRow, HashSet<string>> hidden in _hiddenWaits) waits.Cells[hidden.Key] = new List<string>(hidden.Value);
             var refused = _refusal?.OwningRow?.Tag as TableEditorRow;
             if (refused != null)
             {
@@ -353,8 +416,8 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The read's values on a row it found again, but a cell still waiting for Excel keeps the value the window sent (#147
-        /// N1); a row the read now holds no longer waits to be added.
+        /// The read's values on a row it found again, shown or hidden by the window's filter, but a cell still waiting for
+        /// Excel keeps the value the window sent (#147 N1); a row the read now holds no longer waits to be added.
         /// </summary>
         private static void Refresh(TableEditorRow row, RowSnapshot read, Dictionary<string, CellValue> values, Waits waits)
         {
@@ -371,18 +434,22 @@ namespace mbi.platform.window
 
         /// <summary>
         /// On the rows the read found again: the waiting cells, the stage-1 refusal with the text kept in its editor (#147
-        /// item 13), and Excel's refusals (#147 S5). A row the read did not find loses them.
+        /// item 13), and Excel's refusals (#147 S5). A row the read did not find loses them; one the window's filter hides
+        /// keeps them as a shown one does, its waits by header and its refusals on the row.
         /// </summary>
         private void RestoreWaits(Waits waits)
         {
-            foreach (TableEditorRow gone in _answers.Keys.Where(r => !_gridRowOf.ContainsKey(r)).ToList()) _answers.Remove(gone);
+            foreach (TableEditorRow gone in _answers.Keys.Where(r => !_gridRowOf.ContainsKey(r) && !_hidden.Contains(r)).ToList()) _answers.Remove(gone);
             // Every wait first, then each cell's own padding. The columns' room is not laid out here: Bind lays every column out
             // once after this (FitColumns), and that pads the waiting cells of a column that takes room (#1143's gate).
             List<DataGridViewCell> restored = waits.Cells.Where(row => _gridRowOf.ContainsKey(row.Key))
                                                 .SelectMany(row => row.Value.Select(header => CellOf(row.Key, header))).ToList();
             foreach (DataGridViewCell cell in restored) _pending.Add(cell);
             foreach (DataGridViewCell cell in restored) PadCell(cell);
-            foreach (KeyValuePair<TableEditorRow, Dictionary<string, Mark>> answers in _answers)
+            // A row the filter hides has no cell to mark: its waits are kept by header until it is shown again.
+            foreach (KeyValuePair<TableEditorRow, List<string>> hidden in waits.Cells.Where(row => !_gridRowOf.ContainsKey(row.Key) && _hidden.Contains(row.Key)))
+                _hiddenWaits.Add(hidden.Key, new HashSet<string>(hidden.Value, TableHeaders.Comparer));
+            foreach (KeyValuePair<TableEditorRow, Dictionary<string, Mark>> answers in _answers.Where(a => _gridRowOf.ContainsKey(a.Key)))
             {
                 foreach (string header in answers.Value.Keys.Where(h => h != RowAnswer)) RefreshCell(CellOf(answers.Key, header));
             }
@@ -395,11 +462,12 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Pairs each row of a read with the row the grid showed it as, or with <c>null</c> for a row the grid did not show
-        /// (#147 N1): first by key; then a row added in the window that the read holds under the key its values make, so it
-        /// is never shown twice; then, for a read row whose key is blank, a row on the same sheet row whose key was blank too.
-        /// A read row under another key than the row the grid showed on its sheet row is another row, such as a pile deleted
-        /// in Excel and another typed into its row (#147 S1): the old row's waits go with it.
+        /// Pairs each row of a read with the row the editor held it as, shown or kept off the grid by the window's filter
+        /// (<see cref="RowFilter"/>), or with <c>null</c> for a row it did not hold (#147 N1): first by key; then a row added
+        /// in the window that the read holds under the key its values make, so it is never shown twice; then, for a read row
+        /// whose key is blank, a row on the same sheet row whose key was blank too. A read row under another key than the row
+        /// the grid showed on its sheet row is another row, such as a pile deleted in Excel and another typed into its row
+        /// (#147 S1): the old row's waits go with it.
         /// </summary>
         private List<KeyValuePair<RowSnapshot, TableEditorRow>> MatchRead(TableSnapshot snapshot, List<TableEditorRow> before)
         {
@@ -443,7 +511,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The read's problems where they stand: on a row's cell, or on the row; on a column's header; else the table's own
-        /// (<see cref="TableProblems"/>). A missing optional column is a warning (#339); every other problem an error.
+        /// (<see cref="TableProblems"/>), as one on a row the window's filter hides is, on no cell. A missing optional column
+        /// is a warning (#339); every other problem an error.
         /// </summary>
         private void ShowProblems(IEnumerable<TableProblem> problems)
         {
@@ -451,6 +520,9 @@ namespace mbi.platform.window
             {
                 Severity severity = problem.Kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
                 DataGridViewColumn column = ColumnOf(problem.Header);
+                // Only the rows the grid shows are looked through: a row the read holds but the filter hid (RowFilter) is in
+                // none, so its problem goes to the table's, as one of a row the read no longer holds. The problem keeps its
+                // own message and its key, which says which row it is on; it colours no cell until the filter shows the row.
                 TableEditorRow row = problem.SheetRow > 0 ? _rows.FirstOrDefault(r => !r.IsNew && r.SheetRow == problem.SheetRow) : null;
                 if (row != null) SetFinding(row, column == null ? null : column.Name, severity, problem.Message);
                 else if (problem.SheetRow <= 0 && column != null)
@@ -474,13 +546,50 @@ namespace mbi.platform.window
             return _gridRowOf.TryGetValue(row, out gridRow) ? gridRow : null;
         }
 
-        /// <summary>The cell of a row the grid shows, or <c>null</c> for a row it no longer shows.</summary>
+        /// <summary>The cell of a row the grid shows, or <c>null</c> for a row it does not show, hidden by the window's filter or gone.</summary>
         private DataGridViewCell ShownCell(TableEditorRow row, string header)
         {
             DataGridViewRow gridRow = GridRowOf(row);
             if (gridRow == null) return null;
             DataGridViewColumn column = ColumnOf(header) ?? throw new ArgumentException("The editor has no column '" + header + "'.", nameof(header));
             return gridRow.Cells[column.Index];
+        }
+
+        /// <summary>
+        /// <see cref="SetPending"/> for a row the window's filter keeps off the grid (<see cref="RowFilter"/>), which has no
+        /// cell to mark: the wait is kept on the row by header, or ends there, and the cell shows it once the row is shown
+        /// again (<see cref="RestoreWaits"/>). False when the editor no longer holds the row at all.
+        /// </summary>
+        /// <exception cref="ArgumentException">The editor has no such column.</exception>
+        private bool SetHiddenPending(TableEditorRow row, string header, bool pending)
+        {
+            if (!_hidden.Contains(row)) return false;
+            string name = ColumnOf(header)?.Name ?? throw new ArgumentException("The editor has no column '" + header + "'.", nameof(header));
+            HashSet<string> waiting;
+            if (pending)
+            {
+                bool waitedBefore = AnyWaiting;
+                if (!_hiddenWaits.TryGetValue(row, out waiting)) _hiddenWaits.Add(row, waiting = new HashSet<string>(TableHeaders.Comparer));
+                waiting.Add(name);
+                if (!waitedBefore) Announce(_words.Waiting);
+            }
+            else if (_hiddenWaits.TryGetValue(row, out waiting))
+            {
+                waiting.Remove(name);
+                if (waiting.Count == 0) _hiddenWaits.Remove(row);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// A row the window's filter hides leaves the editor, as <see cref="RemoveRow"/> takes a shown one out of the grid:
+        /// with its wait and Excel's refusals.
+        /// </summary>
+        private void DropHidden(TableEditorRow row)
+        {
+            _hidden.Remove(row);
+            _hiddenWaits.Remove(row);
+            _answers.Remove(row);
         }
 
         private DataGridViewCell CellOf(TableEditorRow row, string header) => _gridRowOf[row].Cells[Columns[header].Index];
