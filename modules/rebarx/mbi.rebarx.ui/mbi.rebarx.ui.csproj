@@ -6,7 +6,7 @@
     the drawing, the BBS sheet and the window.
 
     - mbi.platform (with the window core it brings), mbi.rebarx.core, WinForms, System.Drawing and the base class
-      library only, as mbi.stationx.ui. No Office, no VSTO and no reference to the add-in or to another module: Excel is
+      library only, as mbi.stationx.ui, and mbi.cad for the CAD export (#1315). No Office, no VSTO and no reference to the add-in or to another module: Excel is
       reached through the platform (guard G7, in tests/Modules.Tests).
     - The add-in never names a type of this assembly: it loads it by name at the first press of RebarX's button
       (design 2.4.3), which part R5 adds.
@@ -41,6 +41,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\mbi.rebarx.core\mbi.rebarx.core.csproj" />
+    <!-- Sheet 2's DWG and DXF export (#1315): the CAD assembly alone touches ACadSharp (guard G7's CadAssembly column). -->
+    <ProjectReference Include="..\..\..\platform\mbi.cad\mbi.cad.csproj" />
   </ItemGroup>
 
 </Project>

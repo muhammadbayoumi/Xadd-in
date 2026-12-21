@@ -10,8 +10,10 @@ namespace mbi.platform.window
 {
     /// <summary>
     /// A one-row table shown as its record (<see cref="TableView.ShowAsRecord"/>; R4 step 1b, #1022): one column of sections,
-    /// each a heading, a short line under it, and a read-only grid of rows Column · Value · Unit · Source (concept v26's
-    /// Settings, with the owner's header words). The values are the table's own grid's, formatted by it
+    /// each a heading, a short line under it, and a grid of rows Column · Value · Unit · Source (concept v26's Settings,
+    /// with the owner's header words). A value takes typing where the table's own cell would (#1319, the owner's «Settings
+    /// editable», #1277 -7902987302): the value goes through the grid's commit (<see cref="TableEditor.CommitTyped"/>), so
+    /// it leaves as a typed cell does; labels, units, sources and fixed rows stay read-only. The values are the table's own grid's, formatted by it
     /// (<see cref="TableEditor.FormatCell"/>), so a number, a choice or an italic fallback reads as it does in the table; the
     /// grid stays hidden behind it, bound to the same read. What the read found wrong is never silent: a problem on a
     /// column colours its row's label and value and says why on their tooltips, and every problem is listed above the
@@ -55,6 +57,12 @@ namespace mbi.platform.window
         // A fallback's italic, made from _font: the table's grid's own italic is disposed as the DPI changes (#1054's gate).
         private Font _italic;
         private bool _loading;
+        // Each line's own problems as the read gave them, so a refusal shown while typing goes back to them.
+        private readonly Dictionary<DataGridViewRow, List<TableProblem>> _readOwn = new Dictionary<DataGridViewRow, List<TableProblem>>();
+        // The value being typed into stood for a blank cell: its editor opens empty, as the table's does.
+        private bool _editBlank;
+        // What the value being typed into showed as its editor opened: the same text as it closes is no edit.
+        private string _editShown;
 
         internal TableRecord(TableEditor editor, IReadOnlyList<RecordSection> sections, WindowTheme theme, int dpi, IControlThemeApi themeApi)
         {
@@ -130,39 +138,27 @@ namespace mbi.platform.window
                     RecordRow record = part.Section.Rows[i];
                     DataGridViewRow line = part.Grid.Rows[i];
                     if (record.IsFixed) continue;
-                    DataGridViewCell label = line.Cells[ColumnName];
                     DataGridViewCell value = line.Cells[ValueName];
-                    DataGridViewCell unit = line.Cells[UnitName];
                     ColumnSpec spec = _editor.Schema.FindColumn(record.Header);
                     // The cell's own: a problem of its column, on the row shown or on no row (a missing column); a second
                     // row's problem is that row's, as the grid places it (TableEditor.ShowProblems), and only listed here.
                     List<TableProblem> own = found.Where(p => p.Header != null && TableHeaders.Comparer.Equals(p.Header, spec.Header)
                                                               && (p.SheetRow <= 0 || p.SheetRow == sheetRow)).ToList();
-                    value.Style = new DataGridViewCellStyle();
-                    if (row < 0)
-                    {
-                        value.Value = string.Empty;
-                        value.ToolTipText = Tip(own, null);
-                        unit.Value = _loading ? string.Empty : UnitOf(spec, null);
-                    }
-                    else
-                    {
-                        int column = _editor.Columns[spec.Header].Index;
-                        object raw = _editor.Rows[row].Cells[column].Value;
-                        DataGridViewCellFormattingEventArgs shown = _editor.FormatCell(column, row, raw, new DataGridViewCellStyle(_editor.DefaultCellStyle));
-                        value.Value = shown.Value as string ?? string.Empty;
-                        value.Style.Alignment = shown.CellStyle.Alignment;
-                        if (shown.CellStyle.Font != null && shown.CellStyle.Font.Italic) value.Style.Font = _italic;
-                        value.ToolTipText = Tip(own, _editor.ToolTipOf(column, row));
-                        unit.Value = UnitOf(spec, value.Value as string);
-                    }
-                    // A blank value draws no colour, so the row's label says the problem too, with the same tooltip.
-                    label.ToolTipText = own.Count > 0 ? value.ToolTipText : string.Empty;
+                    // The value being typed into keeps what the user typed; the read shows once the editor closes.
+                    _readOwn[line] = own;
+                    bool editing = part.Grid.IsCurrentCellInEditMode && part.Grid.CurrentCell == value;
+                    if (editing && row >= 0 && _editor.TakesTyping(row, spec.Header)) continue;
+                    // A read that leaves nothing to type into (no row, a load, a read-only table) drops the edit: nothing
+                    // leaves it (EndTyping), and the line shows the read.
+                    if (editing) DropEdit(part.Grid);
+                    ShowValue(line, spec, own, row);
                     // The cell's own problem in its role's colour (ColourProblems), not the row's: the grid colours a whole
                     // row (#147's «(B)»), which on a record of one row would colour every value for one cell's problem.
                     line.Tag = own.Count > 0 ? own : null;
                 }
-                Unselect(part.Grid);
+                // The section the user is in keeps its current cell: a read after each typed value would lose their place.
+                // A value being typed into keeps its editor, whose focus Windows may not have given yet.
+                if (!part.Grid.ContainsFocus && !part.Grid.IsCurrentCellInEditMode) Unselect(part.Grid);
                 part.Grid.Invalidate();
             }
             ShowProblems(found);
@@ -460,7 +456,6 @@ namespace mbi.platform.window
                 AllowUserToOrderColumns = false,
                 AllowUserToResizeRows = false,
                 AllowUserToResizeColumns = false,
-                ReadOnly = true,
                 RowHeadersVisible = false,
                 SelectionMode = DataGridViewSelectionMode.CellSelect,
                 MultiSelect = false,
@@ -468,6 +463,7 @@ namespace mbi.platform.window
                 ShowCellToolTips = true,
                 StandardTab = true,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2,
                 AccessibleName = section.Title,
                 AccessibleDescription = section.Description,
                 Name = "grid:" + section.Title,
@@ -477,6 +473,8 @@ namespace mbi.platform.window
             grid.Columns.Add(TextColumn(UnitName, UnitHeader, DataGridViewAutoSizeColumnMode.None));
             grid.Columns.Add(TextColumn(SourceName, SourceHeader, DataGridViewAutoSizeColumnMode.Fill));
             grid.Columns[ValueName].HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
+            // Only a value takes typing, and only where Fill finds the table's cell would take it.
+            grid.Columns[ValueName].ReadOnly = false;
             foreach (RecordRow record in section.Rows)
             {
                 int i = grid.Rows.Add();
@@ -486,9 +484,11 @@ namespace mbi.platform.window
                 if (record.IsFixed)
                 {
                     line.Cells[ValueName].Value = record.FixedValue;
+                    line.Cells[ValueName].ReadOnly = true;
                     line.Cells[ValueName].Style.Alignment = DataGridViewContentAlignment.MiddleRight;
                     line.Cells[UnitName].Value = record.FixedUnit ?? string.Empty;
                 }
+                else line.Cells[ValueName].ReadOnly = true;
             }
             grid.HandleCreated += (s, e) =>
             {
@@ -499,10 +499,142 @@ namespace mbi.platform.window
             };
             // Focus lands on the first value, the cell worth reading, not its label.
             grid.GotFocus += (s, e) => { if (grid.CurrentCell == null && grid.RowCount > 0) grid.CurrentCell = grid.Rows[0].Cells[ValueName]; };
-            grid.LostFocus += (s, e) => Unselect(grid);
+            // Windows' editor is the grid's child: focus moving into it leaves the cell where it is.
+            grid.LostFocus += (s, e) => { if (!grid.ContainsFocus && !grid.IsCurrentCellInEditMode) Unselect(grid); };
+            // A value's ReadOnly is Fill's; the table may take typing since (a TableEdits attached after the first read, a
+            // workbook no longer read-only), so the cell the user enters asks again. BeginTyping still asks as the editor opens.
+            grid.CellEnter += (s, e) =>
+            {
+                ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
+                if (spec != null) FollowTyping(grid.Rows[e.RowIndex], spec);
+            };
+            grid.CellBeginEdit += (s, e) => BeginTyping(grid, e);
+            grid.EditingControlShowing += (s, e) => ShowEditor(e);
+            grid.CellValidating += (s, e) => CheckTyping(grid, e);
+            grid.CellEndEdit += (s, e) => EndTyping(grid, e.RowIndex);
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };
             grid.CellPainting += (s, e) => PaintCell(grid, e);
             return grid;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // Typing a value (#1319)
+
+        // The table's row the record shows: its first, or -1 while it loads or holds none.
+        private int RowShown() => !_editor.IsLoading && _editor.Rows.Count > 0 ? 0 : -1;
+
+        // A value takes typing only where the table's cell would (TableEditor.TakesTyping).
+        private void FollowTyping(DataGridViewRow line, ColumnSpec spec)
+        {
+            int row = RowShown();
+            line.Cells[ValueName].ReadOnly = row < 0 || !_editor.TakesTyping(row, spec.Header);
+        }
+
+        // Closes the value's editor without sending what it holds: EndTyping finds nothing to type into, so nothing leaves.
+        private static void DropEdit(DataGridView grid)
+        {
+            grid.CancelEdit();
+            grid.EndEdit();
+        }
+
+        // The record row's column, or null for a fixed row or a cell other than a value.
+        private ColumnSpec TypedSpec(DataGridView grid, int rowIndex, int columnIndex)
+        {
+            if (rowIndex < 0 || columnIndex < 0 || grid.Columns[columnIndex].Name != ValueName) return null;
+            RecordRow record = _parts.First(p => p.Grid == grid).Section.Rows[rowIndex];
+            return record.IsFixed ? null : _editor.Schema.FindColumn(record.Header);
+        }
+
+        private void BeginTyping(DataGridView grid, DataGridViewCellCancelEventArgs e)
+        {
+            ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
+            if (spec == null || !_editor.TakesTyping(0, spec.Header))
+            {
+                e.Cancel = true;
+                return;
+            }
+            object raw = _editor.Rows[0].Cells[_editor.Columns[spec.Header].Index].Value;
+            _editBlank = !(raw is CellValue) || ((CellValue)raw).IsBlank;
+            _editShown = grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value as string ?? string.Empty;
+        }
+
+        private void ShowEditor(DataGridViewEditingControlShowingEventArgs e)
+        {
+            // A blank value with a fallback shows its italic choice; the editor opens empty, so typing replaces it and Enter
+            // keeps the blank, as in the table (TableEditor.OnEditingControlShowing).
+            if (_editBlank && e.Control is TextBox) e.Control.Text = string.Empty;
+            e.Control.Font = _font;
+        }
+
+        // A value the platform's check refuses keeps the editor open, the row in the error's colour with the words on its
+        // tooltip, as the record shows a read's problem; Escape takes the value back.
+        private void CheckTyping(DataGridView grid, DataGridViewCellValidatingEventArgs e)
+        {
+            if (!grid.IsCurrentCellInEditMode) return;
+            ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
+            // No row to type into (a read with none, a load) or a table that takes nothing now: nothing to check, and
+            // EndTyping sends nothing.
+            int row = RowShown();
+            if (spec == null || row < 0 || !_editor.TakesTyping(row, spec.Header)) return;
+            TableProblem refused = _editor.CheckTyped(row, spec.Header, e.FormattedValue as string);
+            if (refused == null) return;
+            DataGridViewRow line = grid.Rows[e.RowIndex];
+            line.Tag = new List<TableProblem> { refused };
+            line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText = Said(refused);
+            ColourProblems();
+            e.Cancel = true;
+        }
+
+        private void EndTyping(DataGridView grid, int rowIndex)
+        {
+            ColumnSpec spec = TypedSpec(grid, rowIndex, grid.Columns[ValueName].Index);
+            if (spec == null) return;
+            DataGridViewRow line = grid.Rows[rowIndex];
+            string text = line.Cells[ValueName].Value as string ?? string.Empty;
+            int row = RowShown();
+            // Escape, or the text the cell showed: nothing leaves it; nor does anything with no row to take it. Otherwise the
+            // grid's commit; EndEdit closes the editor without validating (as when focus leaves), so a refused value never
+            // leaves, and the row says why.
+            TableProblem refused = text != _editShown && row >= 0 && _editor.TakesTyping(row, spec.Header) ? _editor.CommitTyped(row, spec.Header, text) : null;
+            List<TableProblem> own;
+            if (!_readOwn.TryGetValue(line, out own)) own = new List<TableProblem>();
+            if (refused != null) own = new List<TableProblem> { refused };
+            line.Tag = own.Count > 0 ? own : null;
+            // What the grid holds now, in its own format.
+            ShowValue(line, spec, own, row);
+            ColourProblems();
+        }
+
+        /// <summary>
+        /// Shows the value of <paramref name="spec"/> from the table's grid's row <paramref name="row"/>, formatted by it, or
+        /// a blank for -1 (no row, or a load); its unit, its tooltips with <paramref name="own"/> problems, and whether it
+        /// takes typing. Fill and EndTyping both show a value through it.
+        /// </summary>
+        private void ShowValue(DataGridViewRow line, ColumnSpec spec, List<TableProblem> own, int row)
+        {
+            DataGridViewCell value = line.Cells[ValueName];
+            DataGridViewCell unit = line.Cells[UnitName];
+            value.Style = new DataGridViewCellStyle();
+            FollowTyping(line, spec);
+            if (row < 0)
+            {
+                value.Value = string.Empty;
+                value.ToolTipText = Tip(own, null);
+                unit.Value = _loading ? string.Empty : UnitOf(spec, null);
+            }
+            else
+            {
+                int column = _editor.Columns[spec.Header].Index;
+                object raw = _editor.Rows[row].Cells[column].Value;
+                DataGridViewCellFormattingEventArgs shown = _editor.FormatCell(column, row, raw, new DataGridViewCellStyle(_editor.DefaultCellStyle));
+                value.Value = shown.Value as string ?? string.Empty;
+                value.Style.Alignment = shown.CellStyle.Alignment;
+                if (shown.CellStyle.Font != null && shown.CellStyle.Font.Italic) value.Style.Font = _italic;
+                value.ToolTipText = Tip(own, _editor.ToolTipOf(column, row));
+                unit.Value = UnitOf(spec, value.Value as string);
+            }
+            // A blank value draws no colour, so the row's label says the problem too, with the same tooltip.
+            line.Cells[ColumnName].ToolTipText = own.Count > 0 ? value.ToolTipText : string.Empty;
         }
 
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)
