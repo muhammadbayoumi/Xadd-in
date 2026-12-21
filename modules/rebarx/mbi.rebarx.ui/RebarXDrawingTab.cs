@@ -432,7 +432,7 @@ namespace mbi.rebarx.ui
             if (type == null) return null;
             try
             {
-                _sheet = RebarXSheet2.Of(type, project.Title, project.Notes, SheetsOfAType, project.Version);
+                _sheet = RebarXSheet2.Of(type, project.Title, project.Notes, project.Parties, project.Revisions, project.References, SheetsOfAType, project.Version);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
@@ -636,7 +636,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// What one read of the tables gives the tab: the drawings the body shows, and what every sheet 2 of the read is made
-        /// of, the schedule, the title block, the notes and the version.
+        /// of, the schedule, the title block, the notes, the parties, the revisions, the references and the version.
         /// </summary>
         private sealed class TabRead
         {
@@ -645,6 +645,9 @@ namespace mbi.rebarx.ui
                 Schedule = schedule;
                 Drawings = drawings;
                 Notes = input.ProjectNotes;
+                Parties = input.Parties;
+                Revisions = input.Revisions;
+                References = input.References;
                 Version = version;
                 Name = input.SettingText(RebarXTables.ProjectName);
                 // The values Settings has a column for; the legal owner, the client and the drawing number's prefix are blank
@@ -656,6 +659,9 @@ namespace mbi.rebarx.ui
             internal PileSchedule Schedule { get; }
             internal PileDrawings Drawings { get; }
             internal IReadOnlyList<string> Notes { get; }
+            internal IReadOnlyList<Party> Parties { get; }
+            internal IReadOnlyList<Revision> Revisions { get; }
+            internal IReadOnlyList<Reference> References { get; }
             internal string Version { get; }
             internal string Name { get; }
             internal TitleBlock Title { get; }
