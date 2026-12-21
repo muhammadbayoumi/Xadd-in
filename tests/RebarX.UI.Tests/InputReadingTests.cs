@@ -427,8 +427,9 @@ namespace RebarX.UI.Tests
                 for (int column = 0; column < table.Columns.Count; column++)
                 {
                     object[][] rows = Example.Rows()[table.TableId];
-                    // A column past the example's row, such as the drawing sheet's (#1188), is blank already.
-                    if (column < rows[0].Length) rows[0][column] = null;
+                    // A column past the example's row, such as the drawing sheet's (#1188), is blank already, and so is a
+                    // table the example leaves empty, such as the sheet's blocks' (#1264).
+                    if (rows.Length > 0 && column < rows[0].Length) rows[0][column] = null;
                     PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(table, rows)));
 
                     foreach (Issue issue in PileSchedule.Build(input.Project).Issues)

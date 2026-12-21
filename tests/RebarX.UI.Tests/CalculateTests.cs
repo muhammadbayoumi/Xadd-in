@@ -67,9 +67,33 @@ namespace RebarX.UI.Tests
         {
             var calculate = new RebarXCalculate(new Sheets(), TextHasher.Instance, Workbook, () => Pressed);
 
-            // Each of the seven in turn is the table Excel refused; the other six were read.
-            foreach (TableSchema schema in RebarXTables.All)
+            // Each of the seven pile tables in turn is the table Excel refused; the others were read.
+            foreach (TableSchema schema in RebarXTables.BbsTables)
                 Assert.False(calculate.CanRun(Reads(refused: schema.TableId, outcome: outcome)), schema.TableId);
+        }
+
+        [Theory]
+        [InlineData(PileTables.Parties)]
+        [InlineData(PileTables.Revisions)]
+        [InlineData(PileTables.References)]
+        public void Calculate_runs_while_a_sheet_block_table_is_busy(string table)
+        {
+            // The BBS never reads the sheet's blocks' tables (#1264): Excel refusing one does not stop Calculate.
+            var calculate = new RebarXCalculate(new Sheets(), TextHasher.Instance, Workbook, () => Pressed);
+
+            Assert.True(calculate.CanRun(Reads(refused: table, outcome: WriteOutcome.Busy)));
+            Assert.Equal(RebarXTables.All.Take(7), RebarXTables.BbsTables);
+        }
+
+        [Fact]
+        public void A_revision_edit_leaves_Calculates_fingerprint_unchanged()
+        {
+            var calculate = new RebarXCalculate(new Sheets(), TextHasher.Instance, Workbook, () => Pressed);
+            TableSnapshot revision = Sheet.Read(RebarXTables.Revisions, Sheet.Row("0", 45999, "Issued for approval"));
+
+            // A revision added, or the table refused: the BBS's inputs are the same, and so is their fingerprint.
+            Assert.Equal(calculate.FingerprintOf(Reads()), calculate.FingerprintOf(Reads(instead: revision)));
+            Assert.Equal(calculate.FingerprintOf(Reads()), calculate.FingerprintOf(Reads(refused: PileTables.Revisions)));
         }
 
         [Fact]
@@ -407,7 +431,7 @@ namespace RebarX.UI.Tests
         // ---- What the tests stand on ----
 
         /// <summary>
-        /// The seven tables as <see cref="RebarXContent"/> reads them: each found as the example has it, unless the table
+        /// The ten tables as <see cref="RebarXContent"/> reads them: each found as the example has it, unless the table
         /// <paramref name="refused"/> names was refused with <paramref name="outcome"/>, or the table <paramref name="missing"/>
         /// names is not in the workbook. A table of <paramref name="instead"/> takes the example's place.
         /// </summary>
