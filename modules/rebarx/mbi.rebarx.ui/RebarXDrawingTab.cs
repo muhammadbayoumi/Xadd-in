@@ -20,7 +20,7 @@ namespace mbi.rebarx.ui
     /// The body of RebarX's Drawing tab in the side pane (T6b of study #1167; #310 -7881637742 step 3): a list of the drawn
     /// pile types' marks, and under it the chosen type's elevation and a section at each of its cuts, one canvas each, from
     /// <see cref="PileDrawings"/> of the tables read. When nothing can be drawn, the body says so in the canvas's own words
-    /// (<see cref="DrawingCanvas.EmptyText"/>). <see cref="RebarXContent"/> makes the body when the window asks for the tab's,
+    /// (<see cref="DrawingCanvas.EmptyText"/>), under the types left out and their reasons. <see cref="RebarXContent"/> makes the body when the window asks for the tab's,
     /// and fills it again at each Recognize. The window owns the body and disposes it; the content disposes the controls it
     /// replaces in it. UI thread.
     /// <para>
@@ -209,7 +209,7 @@ namespace mbi.rebarx.ui
         }
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
-        // canvases; or the one label that says nothing can be drawn.
+        // canvases; or the label that says nothing can be drawn, under the types left out when there are any.
         private void Fill(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark)
         {
             foreach (Control old in _body.Controls.Cast<Control>().ToArray()) old.Dispose();
@@ -226,7 +226,10 @@ namespace mbi.rebarx.ui
             PileDrawings drawings = Current(reads)?.Drawings;
             if (drawings == null || drawings.Types.Count == 0)
             {
-                _body.Controls.Add(new Label { Text = DrawingCanvas.EmptyText, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
+                // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
+                // the empty state, which is in front so that it docks last and fills what the list leaves.
+                if (drawings != null && drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
+                Stack(new Label { Text = DrawingCanvas.EmptyText, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
                 return;
             }
             _drawings = drawings;
@@ -235,14 +238,7 @@ namespace mbi.rebarx.ui
             _picker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = PickerName };
             foreach (PileTypeDrawing type in drawings.Types) _picker.Items.Add(type.Mark);
             Stack(_picker);
-            if (drawings.LeftOut.Count > 0)
-            {
-                Stack(new Label
-                {
-                    Text = string.Join(Environment.NewLine, drawings.LeftOut.Select(t => "Not drawn: " + t.Mark + " (" + t.Reason + ")")),
-                    Dock = DockStyle.Top, AutoSize = true,
-                });
-            }
+            if (drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
 
             Stack(Views(keepSheet));
 
@@ -253,6 +249,13 @@ namespace mbi.rebarx.ui
             _picker.SelectedIndex = Math.Max(0, index);
             _picker.SelectedIndexChanged += (sender, e) => Choose();
         }
+
+        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657).
+        private static Label LeftOutList(PileDrawings drawings) => new Label
+        {
+            Text = string.Join(Environment.NewLine, drawings.LeftOut.Select(t => "Not drawn: " + t.Mark + " (" + t.Reason + ")")),
+            Dock = DockStyle.Top, AutoSize = true,
+        };
 
         // The choice of the two views, the sheet's chosen when it was before a Recognize.
         private Control Views(bool sheet)
