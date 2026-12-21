@@ -466,12 +466,16 @@ namespace Platform.Tests.Window
         public void The_split_s_main_part_and_chevron_take_the_keyboard_and_carry_their_names()
         {
             var pressed = new List<string>();
-            var page = new WindowPage("rebarx.drawing", "Drawing", export: ExportOf(() => pressed.Add("pdf"), () => pressed.Add("cad")));
+            // A main action before the split, so the split does not start its strip and its chevron's place is offset.
+            var page = new WindowPage("rebarx.drawing", "Drawing",
+                actions: new[] { new PageAction("rebarx.write", "Write", null, new ButtonAction(() => { }, emphasis: ButtonEmphasis.Primary)) },
+                export: ExportOf(() => pressed.Add("pdf"), () => pressed.Add("cad")));
             using (var window = new TestWindow())
             using (WindowView view = OpenView(window, 1100, Content(page)))
             {
                 TopRow top = Top(view);
                 var split = (ExportSplit)top.A2End.Items[WindowButtons.ShareId];
+                Assert.True(split.Bounds.Left > 0);
                 // F6 and Tab reach A2.end, a tab stop, and the split is one of its items the arrows move to.
                 Assert.True(top.A2End.TabStop);
                 Assert.True(split.CanSelect);
