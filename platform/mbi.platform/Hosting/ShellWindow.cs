@@ -232,8 +232,24 @@ namespace mbi.platform.hosting
         {
             base.OnHandleCreated(e);
             ApplyMinimum(Dpi);
-            // Once, for the window's life: the route follows the window, not one handle, so a re-creation keeps it (#1332).
-            if (_keys == null && !_destroyed) _keys = _api.RouteKeys(this);
+        }
+
+        /// <summary>
+        /// While the window is active its keys are routed past Excel's loop (#1332; design-shell 3.7, option B: "installed
+        /// only while a shell window is active"). Option A, the host's filter forwarding <c>QueryService</c>, cannot work
+        /// on .NET Framework 4.8: a form shown outside <c>Application.Run</c> never asks for a component manager.
+        /// </summary>
+        protected override void OnActivated(EventArgs e)
+        {
+            if (_keys == null && !_destroyed && IsHandleCreated) _keys = _api.RouteKeys(this);
+            base.OnActivated(e);
+        }
+
+        /// <summary>Ends the key route: an inactive window gets no keys, and Excel's loop is left as it was.</summary>
+        protected override void OnDeactivate(EventArgs e)
+        {
+            EndKeyRoute();
+            base.OnDeactivate(e);
         }
 
         /// <inheritdoc/>
@@ -258,8 +274,7 @@ namespace mbi.platform.hosting
             base.OnHandleDestroyed(e);
             if (RecreatingHandle || _destroyed) return;
             _destroyed = true;
-            _keys?.Dispose();
-            _keys = null;
+            EndKeyRoute();
             Destroyed?.Invoke(this, EventArgs.Empty);
         }
 
@@ -301,6 +316,13 @@ namespace mbi.platform.hosting
             }
 
             base.WndProc(ref m);
+        }
+
+        private void EndKeyRoute()
+        {
+            IDisposable keys = _keys;
+            _keys = null;
+            keys?.Dispose();
         }
 
         private void OnDpiChangedMessage(ref Message m)

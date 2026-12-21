@@ -21,6 +21,11 @@ namespace mbiXaddin.PlatformBridge
     /// message, and every key aimed at another window (Excel's own included), goes on to the loop untouched. A message
     /// only peeked at (<c>PM_NOREMOVE</c>) stays in the queue, so it is left alone.
     /// </para>
+    /// <para>
+    /// The shell window holds a route only while it is active (design-shell 3.7, option B). A failure inside the hook, or
+    /// a hook Windows refuses, is reported through <see cref="Failed"/>, never thrown into Windows. A route still live
+    /// when the add-in's AppDomain unloads is unhooked then, so Excel's thread never calls into an unloaded domain.
+    /// </para>
     /// Platform.Tests and the gallery link this file (C# 7.3).
     /// </summary>
     public sealed class NativeKeyRoute : IDisposable
@@ -31,6 +36,13 @@ namespace mbiXaddin.PlatformBridge
         private const int WM_KEYFIRST = 0x0100;
         private const int WM_KEYLAST = 0x0109;
         private const uint GA_ROOT = 2;
+
+        /// <summary>
+        /// Where a failure goes: a key that threw inside the hook, or a hook Windows refused. The host sets it to its log at
+        /// start-up; until then it goes to <see cref="System.Diagnostics.Trace"/>. A reporter that throws is not asked again
+        /// for that failure, which then goes to <c>Trace</c>.
+        /// </summary>
+        public static Action<string, Exception> Failed { get; set; }
 
         private readonly Control _window;
         // Held for the hook's life: Windows calls it through a pointer the garbage collector cannot see.
@@ -45,6 +57,14 @@ namespace mbiXaddin.PlatformBridge
             _window = window;
             _proc = OnMessage;
             _hook = SetWindowsHookEx(WH_GETMESSAGE, _proc, IntPtr.Zero, GetCurrentThreadId());
+            if (_hook == IntPtr.Zero)
+            {
+                Report("Windows refused the hook that routes the window's keys; Excel's loop keeps them (#1332).",
+                    new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()));
+                return;
+            }
+
+            AppDomain.CurrentDomain.DomainUnload += OnDomainUnload;
         }
 
         /// <summary>Whether the hook is in place: false once disposed, or when Windows refused it.</summary>
@@ -55,8 +75,13 @@ namespace mbiXaddin.PlatformBridge
         {
             IntPtr hook = _hook;
             _hook = IntPtr.Zero;
-            if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
+            if (hook == IntPtr.Zero) return;
+            UnhookWindowsHookEx(hook);
+            AppDomain.CurrentDomain.DomainUnload -= OnDomainUnload;
         }
+
+        // A route that outlived its window: Excel's thread must never call into the unloaded domain (#1337, risk SHOULD-2).
+        private void OnDomainUnload(object sender, EventArgs e) => Dispose();
 
         private IntPtr OnMessage(int code, IntPtr wParam, IntPtr lParam)
         {
@@ -66,18 +91,40 @@ namespace mbiXaddin.PlatformBridge
                 {
                     Route(lParam);
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // Nothing may cross back into Windows from a hook; a key that failed here is lost, as a key to a
-                    // window that throws is in WinForms' own loop.
+                    // Nothing may cross back into Windows from a hook: the key is lost, and the failure is reported.
+                    Report("A key typed into the window failed while it was routed past Excel's loop (#1332).", ex);
                 }
             }
 
             return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
         }
 
+        private static void Report(string message, Exception ex)
+        {
+            Action<string, Exception> failed = Failed;
+            if (failed != null)
+            {
+                try
+                {
+                    failed(message, ex);
+                    return;
+                }
+                catch (Exception reporterFailed)
+                {
+                    System.Diagnostics.Trace.TraceError("NativeKeyRoute: the reporter failed: " + reporterFailed);
+                }
+            }
+
+            System.Diagnostics.Trace.TraceError("NativeKeyRoute: " + message + " " + ex);
+        }
+
         private void Route(IntPtr lParam)
         {
+            // The message id first (MSG.message follows the window handle), so every other message costs one read.
+            int id = Marshal.ReadInt32(lParam, IntPtr.Size);
+            if (id < WM_KEYFIRST || id > WM_KEYLAST) return;
             var msg = (RoutedMsg)Marshal.PtrToStructure(lParam, typeof(RoutedMsg));
             if (msg.message < WM_KEYFIRST || msg.message > WM_KEYLAST || !Owns(msg.hwnd)) return;
 

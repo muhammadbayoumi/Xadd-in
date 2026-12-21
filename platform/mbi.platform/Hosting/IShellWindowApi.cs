@@ -62,8 +62,9 @@ namespace mbi.platform.hosting
         /// returned handle is disposed (#1332). The window is modeless on Excel's thread, and Excel's own loop takes every
         /// keystroke it pumps for itself ("Message Hooks in Add-ins", Andrew Whitechapel, Microsoft): without this, a key
         /// typed into a focused cell goes to the active worksheet cell behind the window. Keys aimed at any other window,
-        /// Excel's included, are left to the loop as they were. Called on the window's thread once its first handle
-        /// exists.
+        /// Excel's included, are left to the loop as they were. Called on the window's thread each time
+        /// it is activated; the handle is disposed when it is deactivated or destroyed. Keys in a modeless window that this
+        /// one owns (its own root) are not routed.
         /// </summary>
         IDisposable RouteKeys(System.Windows.Forms.Control window);
     }

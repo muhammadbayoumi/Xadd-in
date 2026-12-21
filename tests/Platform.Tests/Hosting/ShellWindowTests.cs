@@ -39,6 +39,10 @@ namespace Platform.Tests.Hosting
 
             public void Kill() => DestroyHandle();
 
+            public void RaiseActivated() => OnActivated(EventArgs.Empty);
+
+            public void RaiseDeactivate() => OnDeactivate(EventArgs.Empty);
+
             protected override void ShowCore(IWin32Window owner) => ShownWith = owner;
         }
 
@@ -561,27 +565,37 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
-        public void Its_keys_are_routed_from_its_first_handle_until_it_is_destroyed()
+        public void Its_keys_are_routed_only_while_it_is_active()
         {
-            // #1332: Excel's loop keeps the keys it pumps, so the window asks the host to route its own once it has a
-            // handle; a re-creation keeps the one route, and the end of the window ends it.
+            // #1332, design-shell 3.7 option B: Excel's loop keeps the keys it pumps, so the window asks the host to route
+            // its own while it is active, and ends the route when it is deactivated or destroyed.
             var api = new FakeShellWindowApi();
-            var w = Create(api, withHandle: false);
+            var w = Create(api);
             Assert.Empty(api.Routed);
 
-            Assert.NotEqual(IntPtr.Zero, w.Handle);
+            w.RaiseActivated();
             Assert.Equal(new Control[] { w }, api.Routed);
-
-            w.Recreate();
+            w.RaiseActivated();
             Assert.Single(api.Routed);
-            Assert.Equal(0, api.RoutesEnded);
+
+            w.RaiseDeactivate();
+            Assert.Equal(1, api.RoutesEnded);
+            w.RaiseDeactivate();
+            Assert.Equal(1, api.RoutesEnded);
+
+            w.RaiseActivated();
+            Assert.Equal(2, api.Routed.Count);
+            // A re-creation keeps the route: the hook follows the window, not one handle.
+            w.Recreate();
+            Assert.Equal(2, api.Routed.Count);
+            Assert.Equal(1, api.RoutesEnded);
 
             w.Kill();
-            Assert.Equal(1, api.RoutesEnded);
-            Assert.NotEqual(IntPtr.Zero, w.Handle); // a later touch makes a handle the window no longer lives in
-            Assert.Single(api.Routed);
+            Assert.Equal(2, api.RoutesEnded);
+            w.RaiseActivated(); // a destroyed window asks for no route
+            Assert.Equal(2, api.Routed.Count);
             w.Dispose();
-            Assert.Equal(1, api.RoutesEnded);
+            Assert.Equal(2, api.RoutesEnded);
         }
 
         [Fact]
