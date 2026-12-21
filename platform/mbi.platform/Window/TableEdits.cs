@@ -309,9 +309,10 @@ namespace mbi.platform.window
                     Forget(row);
                     continue;
                 }
-                // Written: the service read the table back before it ended the ticket, so its Current holds the row, or the
-                // table waits to be read and takes no batch. Either way the row is no longer placed, and an Excel delete
-                // before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
+                // Written: the service read the table back before it ended the ticket, so its Current holds the row. Where
+                // that read failed, the table waits to be read, and the next batch reads it first (EditService's stale
+                // reads; a fill asked before that sees the old read, #1363). Either way the row is no longer placed, and an
+                // Excel delete before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
                 _placed.RemoveAll(placed => placed.Row == row);
                 // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
                 // deleted meanwhile stays struck through until its delete is written.
