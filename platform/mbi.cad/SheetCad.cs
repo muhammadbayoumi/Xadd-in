@@ -40,7 +40,7 @@ namespace mbi.cad
     /// (<see cref="PrintPalette"/>). A stroke's own width is not used on paper (#1106, the note "For T3 and T4" from #1133's gate).</item>
     /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>.</item>
     /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text, its text's side
-    /// (<see cref="Dimension.TextSide"/>) in its dimension style; a
+    /// (<see cref="Dimension.TextSide"/>) in its dimension style and its text set where the screen stands it; a
     /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
     /// <item>An optional coordinate-system name (#1206) is kept in the XRECORD <see cref="CoordinateSystemKey"/> of the
     /// drawing's named-object dictionary, the place DWG and DXF both give an application's own data.</item>
@@ -380,10 +380,10 @@ namespace mbi.cad
             }
 
             // A dimension: a native aligned DIMENSION between From and To on paper, its line through the paper point of the
-            // scene's offset line, and the module's text. Under an exaggeration that line stays parallel to From → To.
-            // ACadSharp builds a dimension's *D block with the line on the left of its first point → second point only,
-            // so a line on the right is written with the two points the other way round: the text is the module's, and
-            // the distance is the same either way.
+            // scene's offset line, and the module's text where the screen stands it. Under an exaggeration that line stays
+            // parallel to From → To. ACadSharp builds a dimension's *D block with the line on the left of its first point →
+            // second point only, so a line on the right is written with the two points the other way round: the text is the
+            // module's, and the distance is the same either way.
             private void Measure(Dimension dimension, Layer layer, PaperTransform paper)
             {
                 Point2 from = paper.ToPaper(dimension.From), to = paper.ToPaper(dimension.To);
@@ -418,6 +418,36 @@ namespace mbi.cad
                     cad.TextMiddlePoint = XYZ(paper.ToPaper(dimension.TextAt.Value));
                     cad.UpdateBlock();
                 }
+                else
+                {
+                    // ACadSharp's block stands the text a gap off the line toward the definition point, and reads neither the
+                    // style's side nor the two points written the other way round: its text lies under a line the screen puts
+                    // it over, over a line the screen puts it under, and the line runs through it. So the text's place is made
+                    // the dimension's own, and the block is built again from it.
+                    Point2? middle = TextMiddle(dimension, paper);
+                    if (middle.HasValue)
+                    {
+                        cad.IsTextUserDefinedLocation = true;
+                        cad.TextMiddlePoint = XYZ(middle.Value);
+                        cad.UpdateBlock();
+                    }
+                }
+            }
+
+            // The middle of a dimension's text box on paper, where its text stands beside its line (#1328 part a1): the anchor
+            // DimensionLayout gives the text, Label.HaloDip off the line's middle on the text's side, moved half the text's
+            // height up as the text reads for text above the line and down for text below it. Null when the view lays out no
+            // parts, a dimension too small for its paper view to draw: the text then has no place of its own.
+            private static Point2? TextMiddle(Dimension dimension, PaperTransform paper)
+            {
+                IReadOnlyList<Primitive> parts = dimension.Parts(paper.View);
+                if (parts.Count == 0) return null;
+                Label text = (Label)parts[parts.Count - 1];
+                double half = paper.PaperLength(text.Size, text.Unit) / 2;
+                if (dimension.TextSide == DimensionTextSide.Below) half = -half;
+                double angle = paper.ToPaperAngle(text.Angle);
+                Point2 anchor = paper.ToPaper(text.Anchor);
+                return new Point2(anchor.X - half * Math.Sin(angle), anchor.Y + half * Math.Cos(angle));
             }
 
             // A marker on paper: a dot is a SOLID hatch round, a ring a CIRCLE, a cross two LINEs.
@@ -516,7 +546,10 @@ namespace mbi.cad
             // One dimension style a text height and a text side (#1328 part a1), "RX-DIM-" and the height in millimetres, and
             // "-BELOW" for text that stands below its line: the text above or below the line as it reads, ticks, not arrows,
             // and DimensionLayout's gap and overshoot, in the Segoe UI text style. CAD's above and below are in the text's
-            // reading frame, as DimensionTextSide's are, so the two points written the other way round keep the side.
+            // reading frame, as DimensionTextSide's are, so the style keeps the side when a CAD program recomputes a dimension
+            // whose two points are written the other way round. The block ACadSharp stores does not read the style's side:
+            // Measure sets the text's place itself (TextMiddlePoint), so the stored block keeps that side too, until the
+            // dimension is recomputed.
             private DimensionStyle DimensionStyleOf(double height, DimensionTextSide side)
             {
                 double key = Math.Round(height, 3);
