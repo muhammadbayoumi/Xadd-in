@@ -23,6 +23,12 @@ column with the upper line breaking up; Q3 A, plain bar ends; Q4, the toe's own 
 example until #1304), drawn in the two places it can stand: A, beside the head's detail in the top row; S3, on
 sheet 3. Rev 6 keeps A, the owner's choice (#1230 -7904580659).
 
+Rev 7 (2026-12-21) builds the owner's second round of output notes (#1230 -7905334065, -7905370459, -7905425590,
+-7905486710, -7905520498): the spiral drawn as the real helix; levels' markers in one column on their true levels,
+filled in a detail, only the text moving; callouts clear of the cut marks, checked for lines over symbols; one label
+form for every bar; real dimension lines on the ring and spiral details. It also redraws the elevation's main bars and
+lap and renumbers the elevation's and sections' marks from this page's schedule, which step 11's drawings predated.
+
 Every bar number comes from tools/rebarx/pile_model.py's schedule of the vector "example-p1-whole-mm", the case the
 sheet's drawings use; the drawings themselves are step 11's (docs/rebarx/pages/2026-12-18-drawing-sheet-arranged).
 
@@ -150,11 +156,13 @@ def one(pattern, s, repl, count=1):
     return re.sub(pattern, repl, s)
 
 
-def level(name, value_svg, xm, y):
+def level(name, value_svg, xm, y, ytext=None, cls="lvl"):
     """A level as the owner chose (note 2, «المنسوب افضل طريقة عرض Soffit»; note 3, one display for all): the name
-    and value on one line, standing on the level's line, then the ▽ with its tip on the line."""
-    return (f'<text x="{xm - GAP_MARK:.2f}" y="{y - BASE_UP:.2f}" font-size="{TH}" text-anchor="end" data-level="{name}">'
-            f'{name} {value_svg}</text><path d="M{xm:.2f} {y:.2f}l-1.6 -2.24h3.2z" class="lvl"/>')
+    and value on one line, standing on the level's line, then the ▽ with its tip on the line. Rev 7 (round 2, note
+    2): the ▽'s tip always on its true level, only the text moves (ytext); filled (cls "lvlf") in a detail."""
+    yt = y - BASE_UP if ytext is None else ytext
+    return (f'<text x="{xm - GAP_MARK:.2f}" y="{yt:.2f}" font-size="{TH}" text-anchor="end" data-level="{name}">'
+            f'{name} {value_svg}</text><path d="M{xm:.2f} {y:.2f}l-1.6 -2.24h3.2z" class="{cls}"/>')
 
 
 def level_w(name, value):
@@ -268,7 +276,7 @@ LIFT_GAP = TH + 2.5      # two labels' baselines at least this far apart (the se
 RUN, JOG = 3.0, 3.0      # a lifted level's line: 3 mm level, then up across 3 mm, then on to its label
 
 
-def levels_column(side, x_edge, items):
+def levels_column_r5(side, x_edge, items):
     """Q1 (owner: «Text فى عممود واهد الخط يمشى افقى شوية ثم ينكسر للاعلى»): the labels stand in one column; a level
     too close over the one under it keeps its line level for RUN mm, breaks up, and runs on to its label.
     items: (name, value_svg, value, y). side: "right" (the column right of x_edge) or "left". Returns svg, far edge."""
@@ -292,6 +300,35 @@ def levels_column(side, x_edge, items):
         else:
             path = f"M{x_edge:.2f} {y:.2f}H{end:.2f}"
         out.append(f'<path d="{path}" class="tick" fill="none" stroke-width="0.35"/>' + level(name, vs, xm, yl))
+    return "".join(out), far
+
+
+HANG = BASE_UP + 2.6     # a text hung under its line: its baseline this far under it (2.6 mm, a capital's height at 3.5)
+
+
+def levels_column(side, x_edge, items, cls="lvlf"):
+    """Rev 7 (round 2, note 2, #1230 -7905370459): «مش على خط واحد وايضا المثلث يجب ان يكون فى منسوب الصحيح text بس
+    هو الى يتظبط والمثلث يكون filled». Every ▽ stands in one column, its tip on its own level's straight line; the
+    texts stand in one column too, ending GAP_MARK before the ▽s. A level closer than LIFT_GAP over the one under it
+    keeps its text over its line, and the lower one's text hangs under its own line: only the text moves.
+    items: (name, value_svg, value, y). Returns svg, far edge."""
+    items = sorted(items, key=lambda it: it[3])                          # from the highest down
+    wmax = max(level_w(n, v) for n, _, v, _ in items)
+    xm = x_edge + 2.0 + wmax + GAP_MARK if side == "right" else x_edge - 2.0 - 1.6
+    out, below = [], set()
+    for i in range(1, len(items)):
+        if items[i][3] - items[i - 1][3] < LIFT_GAP:
+            assert i - 1 not in below, "three close levels: not drawn yet"
+            below.add(i)
+    for i, (name, vs, v, y) in enumerate(items):
+        w = level_w(name, v)
+        if side == "right":
+            path = f"M{x_edge:.2f} {y:.2f}H{xm + 1.6:.2f}"
+        else:
+            path = f"M{x_edge:.2f} {y:.2f}H{xm - GAP_MARK - w - 0.5:.2f}"
+        yt = y + HANG if i in below else None
+        out.append(f'<path d="{path}" class="tick" fill="none" stroke-width="0.35"/>' + level(name, vs, xm, y, yt, cls))
+    far = xm + 1.6 if side == "right" else xm - GAP_MARK - wmax - 0.5
     return "".join(out), far
 
 
@@ -341,6 +378,35 @@ A_SP = SP_BOT[0]["A"]
 assert abs(A_SP - (D_PILE - 2 * COVER)) < 1e-6, A_SP
 
 
+RING_SPACING = CASE["ring"][0]["spacing"]
+
+
+def label(mark, *parts):
+    """Round 2, note 4 (#1230 -7905486710): one form for a bar's label, «01 · 10 T25 · L = 12,000»: its mark, then
+    its count and bar (and spacing), then its length; a callout may leave the end off, never change the order."""
+    return " · ".join([mark] + [p for p in parts if p])
+
+
+def helix(xl, xr, za, zb, p, yz, w, n=12):
+    """Round 2, note 1 (#1230 -7905334065, «يجب الرسمم يكون حقيقى حتى لو فى section»): the spiral as it is, a helix
+    seen from the side. Each turn's front half, from the left edge to the right, is the curve x = centre − r·cos θ
+    while the bar climbs half a pitch, drawn solid; its back half returns, hidden, dashed. za to zb in mm, yz maps
+    mm to paper, w the bar's width on paper."""
+    turns = int(round((zb - za) / p))
+    assert abs(za + turns * p - zb) < 1e-6, (za, zb, p)
+    cx, r = (xl + xr) / 2, (xr - xl) / 2
+    halves = [[], []]
+    for k in range(turns):
+        for half in (0, 1):
+            pts = []
+            for i in range(n + 1):
+                t = half + i / n
+                pts.append(f"{cx - r * math.cos(math.pi * t):.2f} {yz(za + p * (k + t / 2)):.2f}")
+            halves[half].append("M" + "L".join(pts))
+    return (f'<path d="{"".join(halves[0])}" class="sp" fill="none" stroke-width="{w:.2f}"/>'
+            f'<path d="{"".join(halves[1])}" class="sp" fill="none" stroke-width="{w * 0.7:.2f}" stroke-dasharray="1.2 0.8"/>')
+
+
 def toe_detail():
     """The pile's lowest 1500 mm at 1:20: the cage stops BOTTOM_COVER over the toe; its main bars end there, the
     spiral closes with its extra 1.5 turns flat, the ring stands at the cage's bottom."""
@@ -348,7 +414,7 @@ def toe_detail():
     ds, db = SP_BOT[0]["bar"], LONG_BOT["d"]
     pw = D_PILE / sc
     cb = TOE_LV + BOTTOM_COVER / 1000
-    lv_room = max(level_w("TOE", TOE_LV), level_w("CAGE BOTTOM", cb)) + GAP_MARK + 1.6 + RUN + JOG + 1.0 + 1.0
+    lv_room = max(level_w("TOE", TOE_LV), level_w("CAGE BOTTOM", cb)) + GAP_MARK + 1.6 + 2.0 + 1.0 + 1.0
     X0, Y0 = 2.0 + lv_room, 6.0
     yb = lambda z: Y0 + (show - z) / sc
     x_of = lambda off: X0 + pw / 2 + off / sc
@@ -361,12 +427,8 @@ def toe_detail():
         o.append(f'<line x1="{x_of(s * xb):.2f}" y1="{Y0:.2f}" x2="{x_of(s * xb):.2f}" y2="{y_cb:.2f}" class="bar" stroke-width="{db / sc:.2f}"/>')
     xs = (A_SP - ds) / 2
     z0 = BOTTOM_COVER + ds / 2 + 2 * ds * 1.2
-    k = 0
-    while z0 + (k + 1) * PITCH_BOT <= show:
-        za = z0 + k * PITCH_BOT
-        o.append(f'<line x1="{x_of(-xs):.2f}" y1="{yb(za):.2f}" x2="{x_of(xs):.2f}" y2="{yb(za + PITCH_BOT / 2):.2f}" class="sp" stroke-width="{ds / sc:.2f}"/>')
-        o.append(f'<line x1="{x_of(xs):.2f}" y1="{yb(za + PITCH_BOT / 2):.2f}" x2="{x_of(-xs):.2f}" y2="{yb(za + PITCH_BOT):.2f}" class="spb" stroke-width="{ds / sc * 0.7:.2f}" stroke-dasharray="1.2 0.8"/>')
-        k += 1
+    turns = int((show - z0) // PITCH_BOT)
+    o.append(helix(x_of(-xs), x_of(xs), z0, z0 + turns * PITCH_BOT, PITCH_BOT, yb, ds / sc))
     for j in range(2):
         zz = BOTTOM_COVER + ds / 2 + j * ds * 1.2
         o.append(f'<line x1="{x_of(-xs):.2f}" y1="{yb(zz):.2f}" x2="{x_of(xs):.2f}" y2="{yb(zz):.2f}" class="{"sp" if j == 0 else "spb"}" stroke-width="{ds / sc:.2f}"/>')
@@ -386,9 +448,9 @@ def toe_detail():
                                          ("CAGE BOTTOM", f"{MINUS}{abs(cb):.3f}", cb, y_cb)])
     o.append(body)
     xc = xd + 12
-    calls = [(yb(800), f"{LONG_BOT['lines']}{T(db)}-{num(LONG_BOT['pieces'][-1][2]['mark'])}", "", x_of(xb)),
-             (yb(z0 + PITCH_BOT * 3.5), f"{T(ds)} @{PITCH_BOT:g} {', '.join(num(b['mark']) for b in SP_BOT)}", "sp-t", x_of(xs)),
-             (yb(zr) - 5.5, f"RING {num(RING['mark'])} {T(RING['bar'])}", "ring-t", x_of(xr)),
+    calls = [(yb(800), label(num(LONG_BOT['pieces'][-1][2]['mark']), f"{LONG_BOT['lines']} {T(db)}"), "", x_of(xb)),
+             (yb(z0 + PITCH_BOT * 3.5), label(", ".join(num(b['mark']) for b in SP_BOT), f"{T(ds)} @{PITCH_BOT:g}"), "sp-t", x_of(xs)),
+             (yb(zr) - 5.5, label(num(RING['mark']), f"{RING['perPile']} {T(RING['bar'])} @{RING_SPACING:g}"), "ring-t", x_of(xr)),
              (yb(BOTTOM_COVER + ds / 2), "+1.5 TURNS AT TOE", "sp-t", x_of(xs))]
     used = []
     for y, s, cls, xa in calls:
@@ -398,7 +460,7 @@ def toe_detail():
         o.append(f'<path d="M{xa:.2f} {y:.2f}H{xc - 1:.2f}" class="lead" stroke-width="0.25"/><circle cx="{xa:.2f}" cy="{y:.2f}" r="0.5" class="dotk"/>')
         o.append(f'<text x="{xc:.2f}" y="{y + 1.2:.2f}" font-size="{TH}"{f" class={chr(34)}{cls}{chr(34)}" if cls else ""}>{esc(s)}</text>')
     w = xc + max(s11.width(s, TH) for _, s, _, _ in calls) + 2
-    h = max(used + [y_toe]) + 10
+    h = max(used + [y_toe + HANG]) + 10
     o.append(f'<text x="2.00" y="{h - 2:.2f}" font-size="{TH}" class="mut">{DETAIL_TOE} 1:{TOE_SC:g}</text>')
     return f'<svg viewBox="0 0 {w:.2f} {h:.2f}" role="img" aria-label="Pile toe">' + "".join(o) + "</svg>"
 
@@ -418,6 +480,164 @@ def toe_box(e, label):
            f'<text x="{lx + 2.5:.2f}" y="{ly + 1.2:.2f}" font-size="{TH}" font-weight="700">{esc(label)}</text>')
     i = e.rindex("</svg>")
     return e[:i] + add + e[i:]
+
+
+# ---- rev 7: the owner's second round of output notes (2026-12-21, #1230) --------------------------------------------
+# Step 11's elevation and sections were drawn from step 11's own schedule, run without the projection into the cap; with
+# it (as above) the first run of 0–11,500 no longer fits one stock bar, so the schedule gains a bar, 04, and the marks
+# after it move up by one, and the outer run's lap moves 1,000 mm up. The elevation and the sections still showed step
+# 11's marks and lap, out of step with the bars drawn beside them. Rev 7 maps each of step 11's marks to this
+# schedule's, redraws the elevation's main bars and lap from RUNS, and writes every label in note 4's form.
+def _mark_map():
+    old, new = s11.BARS, BARS
+    m = {}
+    for role in ("spiral", "ring"):
+        o = [b for b in old if b["role"] == role]
+        n = [b for b in new if b["role"] == role]
+        assert [b["length"] for b in o] == [b["length"] for b in n], role
+        m.update({num(a["mark"]): num(b["mark"]) for a, b in zip(o, n)})
+    # the main bars: step 11's 01 and 02 are this run's 01 and 02 (to the toe); its 03, one bar to 11,500, is this
+    # schedule's 03, the run's top bar, which is the one the sections A and B cut
+    lo = [b for b in old if b["role"] == "longitudinal"]
+    assert [num(b["mark"]) for b in lo] == ["01", "02", "03"]
+    top = {r["pieces"][-1][1]: r for r in RUNS}
+    m.update({"01": num(top[TYPE["cageLength"]]["pieces"][0][2]["mark"]), "02": num(top[TYPE["cageLength"]]["pieces"][1][2]["mark"]),
+              "03": num(top[11500.0]["pieces"][0][2]["mark"])})
+    return m
+
+
+MARK = _mark_map()
+assert MARK == {"01": "01", "02": "02", "03": "03", "04": "05", "05": "06", "06": "07", "07": "08", "08": "09"}, MARK
+
+
+def relabel(svg):
+    """Note 4's form for step 11's labels, in the elevation and the sections: «01 · 10 T25», «05, 06 · T12 @100»,
+    «09 · 10 T20 @2000». A spiral's marks line and a ring's spacing line are no longer needed; a spiral's end-turns
+    note («+1.5 TURNS» / «AT TOP») moves up into the freed line, on one line. Returns the svg and the labels changed."""
+    svg, n1 = re.subn(r'(<text [^>]*>)(<tspan data-key="bar\.P1-\d\d\.n">\d+</tspan>)T(<tspan data-key="bar\.P1-\d\d\.d">\d+</tspan>)'
+                      r'-<tspan data-name="">(?:P1-)?(\d\d)</tspan></text>',
+                      lambda m: f'{m.group(1)}<tspan data-name="">{MARK[m.group(4)]}</tspan> · {m.group(2)} T{m.group(3)}</text>', svg)
+
+    def spiral(m):
+        marks = ", ".join(MARK[k] for k in m.group(5).replace("P1-", "").split(", "))
+        head = f'{m.group(1)}<tspan data-name="">{marks}</tspan> · T{m.group(2)} @{m.group(3)}</text>'
+        if m.group(6):
+            return head + f'<text x="{m.group(7)}" y="{m.group(4)}" font-size="3.5" class="sp-t">{m.group(8)} {m.group(9)}</text>'
+        return head
+    svg, n2 = re.subn(r'(<text x="[\d.]+" y="[\d.]+" font-size="3.5" class="sp-t">)T(<tspan data-key="sp\.d">\d+</tspan>) '
+                      r'@(<tspan data-key="sp\d\.pitch">\d+</tspan>)</text>\s*<text x="[\d.]+" y="([\d.]+)" font-size="3.5" '
+                      r'class="sp-t"><tspan data-name="">((?:P1-)?\d\d, (?:P1-)?\d\d)</tspan></text>'
+                      r'(\s*<text x="([\d.]+)" y="[\d.]+" font-size="3.5" class="sp-t">(\+<tspan data-key="endturns">[\d.]+</tspan> TURNS)</text>'
+                      r'\s*<text x="[\d.]+" y="[\d.]+" font-size="3.5" class="sp-t">(AT T\w\w)</text>)?', spiral, svg)
+    svg, n3 = re.subn(r'(<text [^>]*class="ring-t">)(<tspan data-key="ring\.n">\d+</tspan>)T(<tspan data-key="ring\.d">\d+</tspan>)'
+                      r'-<tspan data-name="">(?:P1-)?(\d\d)</tspan></text>\s*<text [^>]*class="ring-t">@(<tspan data-key="ring\.s">\d+</tspan>)</text>',
+                      lambda m: f'{m.group(1)}<tspan data-name="">{MARK[m.group(4)]}</tspan> · {m.group(2)} T{m.group(3)} @{m.group(5)}</text>', svg)
+    return svg, (n1, n2, n3)
+
+
+def fix_elevation_r7(e):
+    """The elevation: note 4's labels, the main bars and lap from RUNS, the real helix (note 1), and the callouts placed
+    clear of the cut marks (note 3: the spiral's leader ran through A's)."""
+    y = lambda z: EL_TOP + z * EL_SU
+    e, n = relabel(e)
+    assert n == (3, 2, 1), n
+    # the main bars: the outer run's two bars and the inner run's two, with their lap, from RUNS
+    full, short = [r for r in RUNS if r["pieces"][-1][1] == TYPE["cageLength"]][0], [r for r in RUNS if r["pieces"][-1][1] == 11500.0][0]
+    (_, f1, _), (f2a, _, _) = full["pieces"]
+    (_, s1, _), (s2a, s2b, _) = short["pieces"]
+    assert f1 == s1 and f2a == s2a
+    e = one(r'<line x1="88\.75" y1="68\.44" x2="88\.75" y2="392\.15"', e, f'<line x1="88.75" y1="68.44" x2="88.75" y2="{y(f1):.2f}"')
+    e = one(r'<line x1="138\.80" y1="68\.44" x2="138\.80" y2="392\.15"', e, f'<line x1="138.80" y1="68.44" x2="138.80" y2="{y(f1):.2f}"')
+    e = one(r'<line x1="90\.75" y1="351\.68"', e, f'<line x1="90.75" y1="{y(f2a):.2f}"')
+    e = one(r'<line x1="136\.80" y1="351\.68"', e, f'<line x1="136.80" y1="{y(f2a):.2f}"')
+    e = one(r'<line x1="101\.26" y1="68\.44" x2="101\.26" y2="378\.66"', e, f'<line x1="101.26" y1="68.44" x2="101.26" y2="{y(s1):.2f}"')
+    e = one(r'<line x1="126\.29" y1="68\.44" x2="126\.29" y2="378\.66"', e, f'<line x1="126.29" y1="68.44" x2="126.29" y2="{y(s1):.2f}"')
+    lap_h = full["lap"] * EL_SU
+    e = one(r'<rect x="88\.12" y="351\.68" width="51\.30" height="40\.46" class="lap"/>', e,
+            f'<rect x="88.12" y="{y(f2a):.2f}" width="51.30" height="{lap_h:.2f}" class="lap"/>')
+    add = [f'<line x1="{x:.2f}" y1="{y(s2a):.2f}" x2="{x:.2f}" y2="{y(s2b):.2f}" class="bar" stroke-width="0.5"/>' for x in (103.26, 124.29)]
+    # the spiral: the real helix in place of the straight lines
+    e, k = re.subn(r'<line [^>]*class="spb?" stroke-width="0\.12"/>', "", e)
+    assert k == 2 * sum(round((z["to"] - z["from"]) / z["pitch"]) for z in CASE["spiral"]), k
+    for z in CASE["spiral"]:
+        add.append(helix(87.83, 139.73, z["from"], z["to"], z["pitch"], y, 0.12).replace('stroke-dasharray="1.2 0.8"', 'stroke-dasharray="0.8 0.6"'))
+    # the callouts on the right: each moved to a height clear of the cut marks and of each other
+    cuts = [float(v) for v in re.findall(r'<path d="M[\d.]+ ([\d.]+)H[\d.]+M[\d.]+ [\d.]+H[\d.]+" class="cut"', e)]
+    assert len(cuts) == 3
+    def move(text_start, z_new, x_dot=None):
+        """Move the callout whose first line starts with text_start (and its leader and dot) to the height z_new."""
+        nonlocal e
+        m = re.search(r'<text x="154\.94" y="([\d.]+)" font-size="3\.5"[^>]*>' + text_start, e)
+        assert m, text_start
+        y_old = float(m.group(1)) - 1.22
+        lead = re.search(rf'<path d="M([\d.]+) [\d.]+L151\.94 ({y_old:.2f}|{y_old + 0.01:.2f}|{y_old - 0.01:.2f})H154\.14" class="lead" stroke-width="0\.25"/>'
+                         rf'\s*<circle cx="[\d.]+" cy="[\d.]+" r="0\.6" class="dotk"/>', e)
+        assert lead, (text_start, y_old)
+        xd = float(lead.group(1)) if x_dot is None else x_dot
+        yn = y(z_new)
+        assert all(abs(yn - c) > 4.0 for c in cuts), (text_start, yn)
+        e = e.replace(lead.group(0), f'<path d="M{xd:.2f} {yn:.2f}L151.94 {yn:.2f}H154.14" class="lead" stroke-width="0.25"/>'
+                                     f'<circle cx="{xd:.2f}" cy="{yn:.2f}" r="0.6" class="dotk"/>')
+        # every line of the callout moves by the same amount
+        dy = yn - y_old
+        lines = []
+        for t in re.finditer(r'<text x="154\.94" y="([\d.]+)"', e):
+            yt = float(t.group(1))
+            if yt >= y_old + 1.0 and yt <= y_old + 1.3 + 5.08 * 3:
+                lines.append(t)
+        first = [t for t in lines if abs(float(t.group(1)) - y_old - 1.22) < 0.05]
+        assert len(first) == 1
+        group = [first[0]]
+        for t in lines:
+            if t is not first[0] and any(abs(float(t.group(1)) - float(g.group(1)) - 5.07) < 0.1 for g in group):
+                group.append(t)
+        spans = [(t.start(), t.end(), float(t.group(1))) for t in group]
+        for a, b, yt in sorted(spans, reverse=True):
+            e = e[:a] + f'<text x="154.94" y="{yt + dy:.2f}"' + e[b:]
+    move(r'<tspan data-name="">05, 06', 750.0, 139.73)
+    move(r'<tspan data-name="">03</tspan>', 3500.0)
+    move(r'<tspan data-name="">01</tspan>', 5000.0)
+    move(r'<tspan data-name="">09</tspan>', 8000.0, 137.68)
+    move(r'<tspan data-name="">07, 08', 9000.0, 139.73)
+    move(r'LAP <tspan data-key="lap.len">', (f2a + f1) / 2, 139.42)
+    # the lap's callout: its unit and its share of Ø, as on the bars beside the pile, and its top from RUNS
+    e = one(r'LAP <tspan data-key="lap.len">1500</tspan></text>', e,
+            f'LAP <tspan data-key="lap.len">{full["lap"]:.0f}</tspan> mm ({PREF["lapLongitudinal"]:g}Ø)</text>')
+    e = one(r'TOP <tspan data-key="lap.top">[^<]*</tspan>', e,
+            f'TOP <tspan data-key="lap.top">{MINUS}{abs(s11.s10.CUT_OFF - f2a / 1000):.3f}</tspan>')
+    move(r'<tspan data-name="">02</tspan>', 15500.0)
+    # 04, the inner run's second bar, has a callout of its own
+    y4 = y((s2a + s2b) / 2 + 250)
+    assert all(abs(y4 - c) > 4.0 for c in cuts)
+    add.append(f'<path d="M124.29 {y4:.2f}L151.94 {y4:.2f}H154.14" class="lead" stroke-width="0.25"/>'
+               f'<circle cx="124.29" cy="{y4:.2f}" r="0.6" class="dotk"/>'
+               f'<text x="154.94" y="{y4 + 1.22:.2f}" font-size="3.5"><tspan data-name="">{num(short["pieces"][1][2]["mark"])}</tspan> · '
+               f'{short["lines"]} T{short["d"]:g}</text>')
+    i = e.rindex("</svg>")
+    return e[:i] + "".join(add) + e[i:]
+
+
+ELEV_SVG = fix_elevation_r7(ELEV_SVG)
+
+
+def fix_cap_r7(c):
+    """The head's detail: its spiral as the real helix (note 1), its bars' label in note 4's form."""
+    m = re.findall(r'<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)" class="sp" stroke-width="([\d.]+)"/>', c)
+    assert len(m) == 2, m
+    (xl, y0, xr, y1, w), (_, y2, _, _, _) = [tuple(float(v) for v in t) for t in m]
+    p = y2 - y0
+    assert abs(p - SP_TOP_PITCH / 20.0) < 0.02 and abs(y1 - y0 - p / 2) < 0.02, (p, y0, y1)     # the head's detail is at 1:20
+    c = re.sub(r'<line [^>]*class="sp" stroke-width="[\d.]+"/>', "", c)
+    c = c.replace('class="conc"/><path d="M116.00', 'class="conc"/>' + helix(xl, xr, 0.0, 2 * p, p, lambda z: y0 + z, w) + '<path d="M116.00', 1)
+    tops = sorted({num(r["pieces"][0][2]["mark"]) for r in RUNS})
+    n = sum(r["lines"] for r in RUNS)
+    c = one(r'(<text x="183\.00" y="[\d.]+" font-size="3\.5">)(<tspan data-key="s11\.cap\.n">)20(</tspan>)T(<tspan data-key="s11\.cap\.d">25</tspan>)</text>',
+            c, rf'\g<1><tspan data-name="">{", ".join(tops)}</tspan> · \g<2>{n}\g<3> T\g<4></text>')
+    return c
+
+
+SP_TOP_PITCH = [z for z in CASE["spiral"] if z["from"] == 0][0]["pitch"]
+CAP_SVG = fix_cap_r7(CAP_SVG)
 
 
 BAR_GAP = TH          # a lapped bar stands one text height off the bar it laps (owner 2026-12-21)
@@ -462,6 +682,28 @@ def main_bars(x0):
 
 
 # ---- the spiral and the ring on their own --------------------------------------------------------------------------
+def tick(x, y, deg):
+    """A dimension's end: the sheet's oblique tick, 45° to its line (deg, the line's direction), 2.4 mm long."""
+    a = math.radians(deg + 45)
+    dx, dy = 1.2 * math.cos(a), 1.2 * math.sin(a)
+    return f"M{x - dx:.2f} {y - dy:.2f}L{x + dx:.2f} {y + dy:.2f}"
+
+
+def dim_h(x0, x1, y, y_from):
+    """A horizontal dimension line from x0 to x1 at y, ticked, with extension lines from y_from when given."""
+    d = f"M{x0:.2f} {y:.2f}H{x1:.2f}" + tick(x0, y, 0) + tick(x1, y, 0)
+    if y_from is not None:
+        d += f"M{x0:.2f} {y_from:.2f}V{y + 1.0:.2f}M{x1:.2f} {y_from:.2f}V{y + 1.0:.2f}"
+    return f'<path d="{d}" class="dim" fill="none" stroke-width="0.3"/>'
+
+
+def dim_v(x, y0, y1, x_from):
+    """A vertical dimension line at x from y0 to y1, ticked, with extension lines from x_from."""
+    d = (f"M{x:.2f} {y0:.2f}V{y1:.2f}" + tick(x, y0, 90) + tick(x, y1, 90)
+         + f"M{x_from:.2f} {y0:.2f}H{x + 1.0:.2f}M{x_from:.2f} {y1:.2f}H{x + 1.0:.2f}")
+    return f'<path d="{d}" class="dim" fill="none" stroke-width="0.3"/>'
+
+
 def spiral_detail(g, x, y, zone, scale):
     """The spiral drawn to the sections' scale (owner 2026-12-21: «sections و التفريد يجب ان يكون بنفس scale»): its
     outside diameter A across, three turns of its pitch B down."""
@@ -472,20 +714,20 @@ def spiral_detail(g, x, y, zone, scale):
     top = y + 9
     g.t(x, y + 4.5, f"SPIRAL {', '.join(num(b['mark']) for b in bars)}   1:{scale:g}", TT, bold=True)
     g.raw(f'<path d="M{x:.2f} {top - 1:.2f}V{top + turns * p + 1:.2f}M{x + w:.2f} {top - 1:.2f}V{top + turns * p + 1:.2f}" class="faint" stroke-width="0.18" stroke-dasharray="1.5 1"/>')
-    for k in range(turns):
-        y1 = top + k * p
-        g.raw(f'<line x1="{x:.2f}" y1="{y1:.2f}" x2="{x + w:.2f}" y2="{y1 + p / 2:.2f}" class="sp" stroke-width="0.5"/>')
-        g.raw(f'<line x1="{x + w:.2f}" y1="{y1 + p / 2:.2f}" x2="{x:.2f}" y2="{y1 + p:.2f}" class="spb" stroke-width="0.35"/>')
+    g.raw(helix(x, x + w, 0.0, turns * p, p, lambda z: top + z, d / scale))       # round 2, note 1: the real helix
     bot = top + turns * p
-    g.raw(f'<path d="M{x:.2f} {bot + 2.5:.2f}H{x + w:.2f}M{x:.2f} {bot + 1.5:.2f}v2M{x + w:.2f} {bot + 1.5:.2f}v2" class="dim" stroke-width="0.25"/>')
-    g.t(x + w / 2, bot + 7, f"A = {A:,.0f}", TH, "middle", "dimt")
+    # round 2, note 5: real dimension lines, their text standing on them and aligned with them
+    ya = bot + 7.0
+    g.raw(dim_h(x, x + w, ya, bot + 1.0))
+    g.t(x + w / 2, ya - 1.0, f"A = {A:,.0f}", TH, "middle", "dimt")
     # note 9: B spans two successive turns on the right edge, where its dimension stands («B تقاس من الجهة الى فيها dimention»)
     b0, b1 = top + p / 2, top + 3 * p / 2
-    g.raw(f'<path d="M{x + w + 2.5:.2f} {b0:.2f}V{b1:.2f}M{x + w + 1.5:.2f} {b0:.2f}h2M{x + w + 1.5:.2f} {b1:.2f}h2" class="dim" stroke-width="0.25"/>')
-    g.t(x + w + 4, (b0 + b1) / 2 + 1.2, f"B = {B:g}", TH, "start", "dimt")
-    yy = bot + 13
+    xb = x + w + 2.5
+    g.raw(dim_v(xb, b0, b1, x + w + 0.5))
+    g.t(xb + 4.4, (b0 + b1) / 2, f"B = {B:g}", TH, "middle", "dimt", rot=-90)
+    yy = ya + 9.5
     for b in bars:
-        g.t(x, yy, f"{num(b['mark'])}: {b['perPile']} × {T(d)}, L = {b['length']:,}", TH); yy += 5.2
+        g.t(x, yy, label(num(b['mark']), f"{b['perPile']} {T(d)}", f"L = {b['length']:,}"), TH); yy += 5.2
     ends = []
     if zone["from"] == 0:
         ends.append("TOP")
@@ -506,16 +748,30 @@ def ring_detail(g, x, y, zone, scale):
     g.t(x, y + 4.5, f"RING {num(b['mark'])}   1:{scale:g}", TT, bold=True)
     g.raw(f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="none" class="ring" stroke-width="0.6"/>')
     frac = b["B"] / (math.pi * (b["A"] - b["bar"]))            # the lap's share of the ring's centre line
-    a0, a1 = -math.pi / 2, -math.pi / 2 + 2 * math.pi * frac
+    # the lap stands on the ring's right side, centred on its axis (round 2, note 5): its dimension's text, standing
+    # inside its arc, then reads from the right, as a vertical dimension's does
+    a0, a1 = -math.pi * frac, math.pi * frac
     ri = r - 1.0
     g.raw(f'<path d="M{cx + ri * math.cos(a0):.2f} {cy + ri * math.sin(a0):.2f}A{ri:.2f} {ri:.2f} 0 0 1 '
           f'{cx + ri * math.cos(a1):.2f} {cy + ri * math.sin(a1):.2f}" fill="none" class="ring" stroke-width="0.6"/>')
+    # the lap's dimension: an arc 9 mm outside the ring, ticked at the lap's two ends, extension lines out to it
+    rd = r + 9.0
+    arc = (f'M{cx + rd * math.cos(a0):.2f} {cy + rd * math.sin(a0):.2f}A{rd:.2f} {rd:.2f} 0 0 1 '
+           f'{cx + rd * math.cos(a1):.2f} {cy + rd * math.sin(a1):.2f}')
+    for a in (a0, a1):
+        arc += (f'M{cx + (r + 0.8) * math.cos(a):.2f} {cy + (r + 0.8) * math.sin(a):.2f}'
+                f'L{cx + (rd + 1.0) * math.cos(a):.2f} {cy + (rd + 1.0) * math.sin(a):.2f}')
+        tx, ty = cx + rd * math.cos(a), cy + rd * math.sin(a)
+        arc += tick(tx, ty, math.degrees(a) + 90)
+    g.raw(f'<path d="{arc}" class="dim" fill="none" stroke-width="0.3"/>')
     am = (a0 + a1) / 2
-    g.t(cx + (r + 2) * math.cos(am), cy + (r + 2) * math.sin(am) + 1.2, lap_text(b["B"], PREF["lapRing"]), TH, "start", "dimt")
-    g.raw(f'<path d="M{cx - r:.2f} {cy:.2f}H{cx + r:.2f}" class="dim" stroke-width="0.25"/>')
-    g.t(cx, cy - 1.2, f"A = {b['A']:,.0f}", TH, "middle", "dimt")
+    rt = rd - 3.6      # inside the arc by the arc's sag over the text's half length, clear of the ring
+    rot = math.degrees(am) - 90
+    g.t(cx + rt * math.cos(am), cy + rt * math.sin(am), lap_text(b["B"], PREF["lapRing"]), TH, "middle", "dimt", rot=round(rot, 2))
+    g.raw(dim_h(cx - r, cx + r, cy, None))
+    g.t(cx, cy - 1.0, f"A = {b['A']:,.0f}", TH, "middle", "dimt")
     yy = cy + r + 6.5
-    g.t(x, yy, f"{num(b['mark'])}: {b['perPile']} × {T(b['bar'])} @{zone['spacing']:g}, L = {b['length']:,}", TH)
+    g.t(x, yy, label(num(b['mark']), f"{b['perPile']} {T(b['bar'])} @{zone['spacing']:g}", f"L = {b['length']:,}"), TH)
     return yy + 1.5 - y
 
 
@@ -526,7 +782,8 @@ def units(scale, key):
     for i, c in enumerate(s3.CUTS_CHANGE):
         u = s11.Out()
         w, bottom = s3.unit(u, c, i, s3.EDGE, st, f"{key}.u{i}")
-        body = "".join(x for x, _ in u.items)
+        body, n = relabel("".join(x for x, _ in u.items))
+        assert n[1] == 1 and n[2] == 1 and n[0] >= 1, n
         out.append(dict(c=c, w=w + 2 * s3.EDGE, h=bottom + s3.EDGE, body=body))
     return out
 
@@ -615,7 +872,7 @@ SHEETS = {"A": sheet("A")}       # the owner chose A for the toe (#1230 -7904580
 TPL = open(os.path.join(PAGES, "2026-12-18-drawing-sheet-arranged", "template.html"), encoding="utf-8").read()
 ROOT = re.search(r":root\{color-scheme[^\n]*", TPL).group(0)
 CSS = ROOT + "\n" + "\n".join(l for l in TPL.split("\n") if l.startswith("svg .") or l.startswith(".sblk"))
-CSS += "\n:root{color-scheme:light} svg .blk{fill:none;stroke:none} svg .cblk{fill:none} svg .faint{fill:#9a9a9a} svg .ink{fill:#111} svg .fl{stroke:#9a9a9a} svg .ln{stroke:#111} svg .edge{stroke:#bbb}"
+CSS += "\n:root{color-scheme:light} svg .blk{fill:none;stroke:none} svg .cblk{fill:none} svg .faint{fill:#9a9a9a} svg .ink{fill:#111} svg .fl{stroke:#9a9a9a} svg .ln{stroke:#111} svg .edge{stroke:#bbb} svg .lvlf{fill:var(--ink);stroke:var(--ink);stroke-width:.4}"
 
 # The layout check, run on load. Besides what rev 3 checked (the details' and main bars' words against other words,
 # the sheet's edge and the drawings), it holds the owner's rule of 2026-12-21 for every word of every drawing: no line
@@ -644,7 +901,13 @@ for(const s of shapes){let L=0;try{L=s.getTotalLength();}catch(e){continue;}if(!
  const m=inv.multiply(s.getScreenCTM());const k=Math.hypot(m.a,m.b)||1;const step=0.2/k;const p=svg.createSVGPoint();
  for(let d=0;d<=L;d+=step){const q=s.getPointAtLength(d);p.x=q.x;p.y=q.y;const r=p.matrixTransform(m);walked++;
   for(const t of near){if(r.x>t.x0&&r.x<t.x1&&r.y>t.y0&&r.y<t.y1){res.push('line over text: '+t.n.textContent+' | '+(s.getAttribute('class')||s.tagName)+' in '+(s.closest('g[data-part]').dataset.part));t.x1=-1e9;}}}}
-out[svg.dataset.option]={texts:words.length,shapes:shapes.length,walked,problems:[...new Set(res)]};svg.style.width=keep[0];svg.style.maxWidth=keep[1];}
+const sym=drawing.flatMap(g=>[...g.querySelectorAll('.cut,.lvl,.lvlf')]).map(s=>({s,b:box(s)}));
+for(const s of drawing.flatMap(g=>[...g.querySelectorAll('.lead,.dim')])){let L=0;try{L=s.getTotalLength();}catch(e){continue;}if(!(L>0))continue;
+ const sb=box(s);const near=sym.filter(t=>t.b.x<sb.x+sb.w+0.3&&sb.x-0.3<t.b.x+t.b.w&&t.b.y<sb.y+sb.h+0.3&&sb.y-0.3<t.b.y+t.b.h);if(!near.length)continue;
+ const m=inv.multiply(s.getScreenCTM());const k=Math.hypot(m.a,m.b)||1;const step=0.2/k;const p=svg.createSVGPoint();
+ for(let d=0;d<=L;d+=step){const q=s.getPointAtLength(d);p.x=q.x;p.y=q.y;const r=p.matrixTransform(m);
+  for(const t of near){const b=t.b;if(r.x>b.x-0.3&&r.x<b.x+b.w+0.3&&r.y>b.y-0.3&&r.y<b.y+b.h+0.3){res.push('line over symbol: '+(s.getAttribute('class'))+' | '+t.s.getAttribute('class')+' in '+s.closest('g[data-part]').dataset.part);t.b={x:-1e9,y:-1e9,w:0,h:0};}}}}
+out[svg.dataset.option]={texts:words.length,shapes:shapes.length,symbols:sym.length,walked,problems:[...new Set(res)]};svg.style.width=keep[0];svg.style.maxWidth=keep[1];}
 window.__layout=out;document.getElementById('lc').textContent=JSON.stringify(Object.fromEntries(Object.entries(out).map(([k,v])=>[k,v.problems.length])));})();
 """
 for k in SHEETS:
@@ -657,13 +920,20 @@ h1{{font-size:22px;font-weight:500;margin:0 0 6px}} h2{{font-size:18px;font-weig
 .rec{{color:#2b7a3d;font-weight:600}} .wait{{color:#9a6a00;font-weight:600}} .sheet{{background:#fff;box-shadow:0 0 0 1px #ccc;max-width:1500px}}
 svg{{direction:ltr;display:block;width:100%;height:auto;font-family:Segoe UI,Arial,sans-serif}} #lc{{font-size:12px;color:#888}}
 {CSS}</style></head><body>
-<h1>اللوحة 2 لنوع P1: تفصيلة قاع الخازوق بجانب تفصيلة الرأس</h1>
-<p>نفّذت هنا اختياراتك من صفحة الاختيارات (#1230، 2026-12-21):</p>
-<p><b>Q1:</b> المناسيب المتقاربة تقف أسماؤها في عمود واحد، وخط المنسوب الأعلى يمشي أفقياً {RUN:g} مم ثم ينكسر لأعلى. هذا في تفصيلة الرأس (CUT-OFF وSOFFIT) وفي تفصيلة القاع (CAGE BOTTOM وTOE).<br>
-<b>Q2:</b> الوحدة على الوصلة فقط، كما في rev 4.<br>
-<b>Q3:</b> نهاية السيخ بلا علامة.<br>
-<b>Q4:</b> تفصيلة مستقلة باسم {DETAIL_TOE} بمقياس 1:{TOE_SC:g}، وحولها في الـ elevation مربع منقّط وخط إشارة إلى اسمها، مثل الرأس. الغطاء السفلي فيها {BOTTOM_COVER:g} مم كمثال فقط، لأنك اخترت له مدخلاً خاصاً، والنموذج لا يحمله بعد (#1304). لذلك ما زال الـ elevation يرسم القفص نازلاً حتى قاع الخازوق، إلى أن يحمل النموذج هذا المدخل.</p>
-<p>العمود الأوسط كان ممتلئاً، فاخترت أن تقف تفصيلة القاع بجانب تفصيلة الرأس في الصف العلوي («A: بجانب تفصيلة الرأس (موصى به)»). تفصيلة الرأس كان على يسارها هامش فارغ، قصصته ولم أحذف منها شيئاً. الاختيار الآخر، أي اللوحة 3، محفوظ في rev 5.</p>
+<h1>اللوحة 2 لنوع P1، rev 7: الجولة الثانية من ملاحظات الإخراج</h1>
+<p>نفّذت هنا ملاحظاتك الخمس من الجولة الثانية (#1230، 2026-12-21):</p>
+<p><b>1. الرسم حقيقي:</b> الـ spiral مرسوم كحلزون فعلي في الـ elevation وفي تفصيلتي الرأس والقاع وفي تفريدة الـ spiral. نصف اللفة الأمامي منحنى متصل من حافة القفص إلى الأخرى، والنصف الخلفي متقطع، وسُمك السيخ بالمقياس.<br>
+<b>2. المناسيب:</b> كل المثلثات في عمود واحد، وسنّ كل مثلث على منسوبه الصحيح، والخطوط مستقيمة. الذي يتحرك هو الـ text فقط: لو منسوبان متقاربان، يبقى text الأعلى فوق خطه، ويُكتب text الأسفل تحت خطه. المثلث مملوء ▼ في التفاصيل، ومفرّغ ▽ في الـ elevation.<br>
+<b>3. التداخل:</b> نقلت إشارة الـ spiral العليا بعيداً عن علامة القطاع A، وكل إشارات الـ elevation صارت بعيدة عن علامات القطع. وأضفت للفحص الآلي قاعدة جديدة: لا يمر خط إشارة أو خط dimension فوق رمز، سواء علامة قطع أو مثلث منسوب.<br>
+<b>4. التسمية:</b> صيغة واحدة في كل اللوحة: <span dir="ltr">01 · 10 T25 · L = 12,000</span>. الإشارات تكتب جزءاً منها، بنفس الترتيب.<br>
+<b>5. الـ dimensions:</b> في تفريدة الحلقة صار A خط dimension بعلامات عند طرفيه، والوصلة لها dimension على شكل قوس، والـ text فوق خطه وaligned معه. ونفس الشيء لـ A وB في تفريدة الـ spiral.</p>
+<div><b>إصلاح لم تطلبه:</b> الـ elevation والقطاعات كانت تأخذ أرقام الأسياخ وموضع الوصلة من جدول الخطوة 11 القديم، الذي لا يحسب دخول الأسياخ في الـ pile cap. لذلك كانت تختلف عن تفريد الحديد الرئيسي بجانبها:
+<ul>
+<li>وصلة الحديد الخارجي كانت مرسومة على عمق 10,500 إلى 12,000، وصحيحها 9,500 إلى 11,000.</li>
+<li>السيخ 04 لم يكن مرسوماً.</li>
+<li>أرقام الـ spiral والحلقة كانت متأخرة رقماً.</li>
+</ul>
+الآن كل الرسومات تأخذ من جدول واحد.</div>
 <div class="sheet">{SHEETS['A']}</div>
 <div id="lc"></div>
 <script>{CHECK}</script></body></html>"""
