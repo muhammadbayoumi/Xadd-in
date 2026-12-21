@@ -40,6 +40,8 @@
   <ItemGroup>
     <!-- The drawn frame's parts are internal; their tests drive them directly (W-S6 part 1, #306). -->
     <InternalsVisibleTo Include="Platform.Tests" />
+    <!-- The CAD writer reads the drawing core's own sizes and rules (DimensionLayout), never a copy (#1200, #1106 -7886163835). -->
+    <InternalsVisibleTo Include="mbi.cad" />
   </ItemGroup>
 
 </Project>

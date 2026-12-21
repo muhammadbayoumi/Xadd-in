@@ -503,12 +503,12 @@ namespace mbi.platform.drawing
             {
                 if (symbol.Kind == SymbolKind.NorthArrow)
                 {
-                    g.FillPolygon(brush, new[]
-                    {
-                        new PointF(x, y - s / 2), new PointF(x + s / 4, y + s / 2), new PointF(x, y + s / 4), new PointF(x - s / 4, y + s / 2),
-                    });
-                    if (s * 0.4 >= SmallestEm)
-                        g.DrawString("N", FontOf(s * 0.4), brush, new PointF(x, y - 0.5f * s), format);
+                    // SymbolLayout's shares, y up; the device's y runs down.
+                    g.FillPolygon(brush, Array.ConvertAll(SymbolLayout.NorthArrowHead,
+                                                          p => new PointF(x + (float)(p.Across * s), y - (float)(p.Up * s))));
+                    double em = s * SymbolLayout.NorthEm;
+                    if (em >= SmallestEm)
+                        g.DrawString("N", FontOf(em), brush, new PointF(x, y - (float)(SymbolLayout.NorthArrowHead[0].Up * s)), format);
                     return;
                 }
 
@@ -517,13 +517,14 @@ namespace mbi.platform.drawing
 
                 // 1 DIP in snapped whole pixels, as every axis-aligned stroke (#677).
                 double width = Whole(view.DeviceLength(Marker.OutlineWidth, SizeUnit.Device), view.Dpi, false);
-                float pen = (float)width, tick = s / 6;
+                float pen = (float)width, tick = (float)(s * SymbolLayout.ScaleBarTick);
                 Pen line = pens.Get(colour, width, LineKind.Solid);
                 Snapped(g, line, width, x + pen / 2, y, x + s - pen / 2, y);
                 Snapped(g, line, width, x + pen / 2, y - tick, x + pen / 2, y + tick);
                 Snapped(g, line, width, x + s - pen / 2, y - tick, x + s - pen / 2, y + tick);
-                if (s / 3 >= SmallestEm)
-                    g.DrawString(ScaleBarText(view, s), FontOf(s / 3), brush, new PointF(x + s / 2, y - s / 6), format);
+                double textEm = s * SymbolLayout.ScaleBarEm;
+                if (textEm >= SmallestEm)
+                    g.DrawString(ScaleBarText(view, s), FontOf(textEm), brush, new PointF(x + s / 2, y - (float)(s * SymbolLayout.ScaleBarTextLift)), format);
             }
         }
 
@@ -543,8 +544,7 @@ namespace mbi.platform.drawing
         public static bool LabelDrawn(double emPixels, double dpi)
             => emPixels >= Math.Max(SmallestEm, LeastLabelDip * dpi / 96) && emPixels <= LargestEm;
 
-        internal static string ScaleBarText(ViewTransform view, double pixels)
-            => Math.Round(view.DeviceToWorldLength(pixels), 3, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture) + " m";
+        internal static string ScaleBarText(ViewTransform view, double pixels) => SymbolLayout.ScaleBarText(view.DeviceToWorldLength(pixels));
 
         private static StringFormat Format(LabelAlignment alignment)
         {
