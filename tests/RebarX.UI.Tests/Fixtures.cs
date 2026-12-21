@@ -106,6 +106,10 @@ namespace RebarX.UI.Tests
                 [PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 20, 2000) },
                 [PileTables.Piles] = PileCells().ToArray(),
                 [PileTables.Caps] = new[] { Sheet.Row("PC1", 1500) },
+                // The sheet's blocks' tables (#1264), empty as creation leaves them.
+                [PileTables.Parties] = new object[0][],
+                [PileTables.Revisions] = new object[0][],
+                [PileTables.References] = new object[0][],
             };
         }
 
@@ -114,7 +118,7 @@ namespace RebarX.UI.Tests
 
         public static TableSnapshot Table(string table) => Sheet.Read(RebarXTables.Find(table), Rows()[table]);
 
-        /// <summary>The seven tables; a table given replaces the example's of its id.</summary>
+        /// <summary>The ten tables; a table given replaces the example's of its id.</summary>
         public static WorkbookSnapshot Workbook(params TableSnapshot[] instead)
         {
             return Sheet.Workbook(RebarXTables.All.Select(t => instead.FirstOrDefault(i => i.TableId == t.TableId) ?? Table(t.TableId)).ToArray());
