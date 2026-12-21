@@ -133,6 +133,26 @@ namespace mbiXaddin.PlatformBridge
             // The button names the action (SX-367, #778); a bad label throws ArgumentException before any dialog.
             public bool Confirm(string title, string message, string confirmLabel)
                 => DialogHelper.ShowConfirmAction(message, title, confirmLabel);
+
+            // The system's save dialog, owned by the window the user pressed in (the mbi window when the press was there),
+            // else by Excel (#1315). It asks before it replaces a file; null when cancelled.
+            public string SaveFile(string title, string fileName, string filter)
+            {
+                using (var dialog = new SaveFileDialog
+                {
+                    Title = title,
+                    FileName = fileName,
+                    Filter = filter,
+                    OverwritePrompt = true,
+                    AddExtension = true,
+                    RestoreDirectory = true,
+                })
+                {
+                    IWin32Window owner = Form.ActiveForm ?? DialogHelper.GetExcelOwner();
+                    DialogResult result = owner == null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
+                    return result == DialogResult.OK ? dialog.FileName : null;
+                }
+            }
         }
 
         internal sealed class UiDispatcherAdapter : IUiDispatcher
