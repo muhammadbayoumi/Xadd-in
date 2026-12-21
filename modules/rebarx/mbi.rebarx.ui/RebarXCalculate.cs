@@ -9,7 +9,7 @@ using mbi.rebarx.ui.results;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's Calculate (plan #310, part R4 step 2b; #1095): the press that builds the bar bending schedule from the seven
+    /// RebarX's Calculate (plan #310, part R4 step 2b; #1095): the press that builds the bar bending schedule from the ten
     /// tables as they were read and writes the sheet "RebarX BBS" through the host's <see cref="IResultSheets"/> (#638). It is
     /// an item of the window's status line, where the owner chose it ("In the status bar", #310 -7749859719):
     /// <see cref="RebarXContent"/> puts it there, asks whether it can run and presses it. All of it runs on the window's
@@ -76,7 +76,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Whether a press can run: the host gives its result sheets and its hasher, the press gives a workbook, and each of
-        /// the seven tables was read or is missing from the workbook. A table Excel refused (Busy, Locked, Failed) stops the
+        /// the ten tables was read or is missing from the workbook. A table Excel refused (Busy, Locked, Failed) stops the
         /// press: the core would read it as one the workbook lacks, and the sheet would be written of half the inputs.
         /// </summary>
         internal bool CanRun(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>

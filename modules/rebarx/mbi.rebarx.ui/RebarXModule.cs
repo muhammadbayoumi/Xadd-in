@@ -70,7 +70,7 @@ namespace mbi.rebarx.ui
             IContentHasher hasher;
             _host.TryGetService(out sheets);
             _host.TryGetService(out hasher);
-            // What Choose element › Pile creates the seven tables through (#1221); null where the host has none, and its item
+            // What Choose element › Pile creates the ten tables through (#1221); null where the host has none, and its item
             // then cannot run.
             IWorkbookTableCreation creation;
             _host.TryGetService(out creation);

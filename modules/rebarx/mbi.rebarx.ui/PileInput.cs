@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.validation;
@@ -8,7 +10,7 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// What one press read from RebarX's seven tables, as the core takes it, and where each row it read sits (plan #310,
+    /// What one press read from RebarX's ten tables, as the core takes it, and where each row it read sits (plan #310,
     /// part R1). The core cites a row by its 0-based place in its table's read, so every row the platform read becomes a
     /// core row in the same place, in the same order: the platform skips a fully blank row, and keeps a row with findings,
     /// a row without a key and a row whose key another shares (#310 issuecomment-7645429423, after #303
@@ -30,6 +32,8 @@ namespace mbi.rebarx.ui
     /// The platform reports some of the same cells in its own words, such as a blank lap. The owner chose one finding per
     /// cell, the platform's with the core's folded under it, repeated keys included; R3 builds it, where findings are
     /// first shown (#335 issuecomment-7671650049, #334).
+    /// The sheet's blocks' three tables, the parties, the revisions and the references (#1264), are read apart from the
+    /// project, into lists in the sheet's order (<see cref="Parties"/>, <see cref="Revisions"/>, <see cref="References"/>).
     /// </summary>
     public sealed class PileInput
     {
@@ -44,16 +48,20 @@ namespace mbi.rebarx.ui
         /// </summary>
         private readonly IReadOnlyDictionary<string, int[]> _before;
 
-        private PileInput(PileProject project, IReadOnlyList<string> projectNotes, IReadOnlyDictionary<string, TableSnapshot> tables,
-                          IReadOnlyDictionary<string, int[]> before)
+        private PileInput(PileProject project, IReadOnlyList<string> projectNotes, IReadOnlyList<Party> parties,
+                          IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                          IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
             ProjectNotes = projectNotes;
+            Parties = parties;
+            Revisions = revisions;
+            References = references;
             _tables = tables;
             _before = before;
         }
 
-        /// <summary>The seven tables as the core takes them.</summary>
+        /// <summary>The piles' seven tables as the core takes them.</summary>
         public PileProject Project { get; }
 
         /// <summary>
@@ -61,6 +69,25 @@ namespace mbi.rebarx.ui
         /// the cell read as a mark is: a number as its text, an error as blank. None without a Settings row.
         /// </summary>
         public IReadOnlyList<string> ProjectNotes { get; }
+
+        /// <summary>
+        /// The parties the sheet prints a block for (#1264), in the order of their roles, bottom block first
+        /// (<see cref="PartyRole"/>). A row whose Role is blank or none of the six, or whose Name is blank, is left out.
+        /// None without the table.
+        /// </summary>
+        public IReadOnlyList<Party> Parties { get; }
+
+        /// <summary>
+        /// The revisions (#1264), the oldest first (<see cref="Revision.CompareRevs"/>). A row whose Rev or Description is
+        /// blank is left out. None without the table.
+        /// </summary>
+        public IReadOnlyList<Revision> Revisions { get; }
+
+        /// <summary>
+        /// The references (#1264), in the order of their document numbers, ordinal, ignoring case. A row whose Type or
+        /// Document no. is blank is left out. None without the table.
+        /// </summary>
+        public IReadOnlyList<Reference> References { get; }
 
         /// <summary>The tables the read held, by table id, with the platform's own findings on each.</summary>
         internal IReadOnlyDictionary<string, TableSnapshot> Tables => _tables;
@@ -75,7 +102,7 @@ namespace mbi.rebarx.ui
         internal bool HasError => _tables.Values.SelectMany(t => t.Problems).Any(p => !IsWarning(p));
 
         /// <summary>
-        /// Maps a read of the seven tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
+        /// Maps a read of the ten tables, each found by its table id (<see cref="RebarXTables"/>). A table the read lacks is
         /// an empty table. The Settings table is read from its first row; without one, its numbers are blank and its
         /// options take their recommended choices. The platform's own findings say what is wrong with either.
         /// </summary>
@@ -123,7 +150,74 @@ namespace mbi.rebarx.ui
             // Without a Settings row the cell is blank, which gives no notes.
             IReadOnlyList<string> notes = mbi.rebarx.core.ProjectNotes.Lines(Mark(setting(RebarXTables.Notes)));
 
-            return new PileInput(project, notes, tables, before);
+            // The sheet's blocks' tables (#1264). A row with a blank required cell is left out, and the core raises nothing of
+            // its own on it: the platform's own Error on the cell (table.missing-key, value.missing, value.not-a-choice) is the
+            // report (the task owner's answer 2 on #1264). A workbook made before them lacks them, which reads as none.
+            IReadOnlyList<Party> parties = SheetRows(tables, PileTables.Parties, (i, cell) =>
+            {
+                int? role = RoleOf(cell(PileTables.Role));
+                string name = Text(cell(PileTables.Name));
+                return role == null || name.Length == 0
+                    ? null
+                    : new Party(i, (PartyRole)role.Value, name, Text(cell(PileTables.ArabicName)), Text(cell(PileTables.Address)));
+            }, (a, b) => a.Role.CompareTo(b.Role));
+            IReadOnlyList<Revision> revisions = SheetRows(tables, PileTables.Revisions, (i, cell) =>
+            {
+                string rev = Text(cell(PileTables.Rev)), description = Text(cell(PileTables.Description));
+                return rev.Length == 0 || description.Length == 0
+                    ? null
+                    : new Revision(i, rev, DateOf(cell(PileTables.Date)), description, Text(cell(PileTables.By)),
+                                   Text(cell(PileTables.Checked)), Text(cell(PileTables.Approved)));
+            }, (a, b) => Revision.CompareRevs(a.Rev, b.Rev));
+            IReadOnlyList<Reference> references = SheetRows(tables, PileTables.References, (i, cell) =>
+            {
+                string type = Text(cell(PileTables.Type)), document = Text(cell(PileTables.Document));
+                return type.Length == 0 || document.Length == 0 ? null : new Reference(i, type, document);
+            }, (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Document, b.Document));
+
+            return new PileInput(project, notes, parties, revisions, references, tables, before);
+        }
+
+        /// <summary>
+        /// The rows of one of the sheet's blocks' tables in the sheet's order: each row built with its place in the read, a
+        /// row built as null left out, and the rest sorted by <paramref name="order"/>. The rows are first put in the order
+        /// of their cells (<see cref="ByCells"/>), never the table's, since the platform's fingerprint sorts a table's rows
+        /// (design 3.6.6) and so their order in the table must change nothing; the sort keeps that order between rows
+        /// <paramref name="order"/> calls equal, such as two that share a key, which the platform reports.
+        /// </summary>
+        private static IReadOnlyList<T> SheetRows<T>(IReadOnlyDictionary<string, TableSnapshot> tables, string table,
+                                                     Func<int, Func<string, CellValue>, T> build, Comparison<T> order) where T : class
+        {
+            IReadOnlyList<RowSnapshot> rows = RowsOf(tables, table);
+            Func<string, CellValue>[] cells = rows.Select(row => (Func<string, CellValue>)(column => Cell(row, table, column))).ToArray();
+            List<T> built = Enumerable.Range(0, cells.Length).OrderBy(i => i, new ByCells(cells, RebarXTables.CoreColumns(table)))
+                                      .Select(i => build(i, cells[i])).Where(row => row != null)
+                                      .OrderBy(row => row, Comparer<T>.Create(order)).ToList();
+            return new ReadOnlyCollection<T>(built);
+        }
+
+        /// <summary>A party's role in its Role cell, or null when the cell is blank or holds none of the six.</summary>
+        private static int? RoleOf(CellValue cell)
+            => cell.IsBlank ? null : RebarXTables.ChoiceNumber(PileTables.Parties, PileTables.Role, cell);
+
+        /// <summary>
+        /// A text cell of the sheet's blocks' tables, as Settings' text columns are read (<see cref="Mark"/>): a number as its
+        /// text, an error as blank; then trimmed.
+        /// </summary>
+        private static string Text(CellValue cell) => Mark(cell).Trim();
+
+        /// <summary>
+        /// A revision's Date as the sheet prints it: a number is an OLE Automation date, as Excel keeps a date, printed
+        /// yyyy-MM-dd, its time of day dropped; text is kept as typed, trimmed. A number that is no OLE date (NaN, or outside
+        /// the range DateTime.FromOADate takes) reads as its text, as any other number in a text cell does, and raises no
+        /// issue: the cell is the engineer's to fix, and the sheet prints what was typed.
+        /// </summary>
+        internal static string DateOf(CellValue cell)
+        {
+            // FromOADate takes a number greater than -657435 and less than 2958466 (years 100 to 9999).
+            if (cell.Kind == CellKind.Number && cell.Number > -657435.0 && cell.Number < 2958466.0)
+                return DateTime.FromOADate(cell.Number).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return Text(cell);
         }
 
         /// <summary>
