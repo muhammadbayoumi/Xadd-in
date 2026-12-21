@@ -119,6 +119,28 @@ namespace Platform.Tests.Drawing
             Assert.Equal("\U0001F600", VisualText.LettersFor(0x1F600));
         }
 
+        [Theory]
+        // طول (drawn FEDD FEEE FEC3) after a European number: W4 keeps "1.5" and "1+2" whole, W5 keeps "45%" whole.
+        [InlineData("1.5 \u0637\u0648\u0644", "1.5")]
+        [InlineData("1+2 \u0637\u0648\u0644", "1+2")]
+        [InlineData("45% \u0637\u0648\u0644", "45%")]
+        public void A_number_with_a_separator_or_percent_stays_whole_in_a_right_to_left_line(string line, string number)
+            => Shows(Text(0xFEDD, 0xFEEE, 0xFEC3, ' ') + number, line);
+
+        [Fact]
+        public void A_number_after_an_Arabic_letter_is_Arabic_so_its_percent_sign_goes_left()
+        {
+            // W2: 5 after طول is AN, so W5 does not join % to it; N1 gives % the line's level, drawn left of 5.
+            Shows("%5 " + Text(0xFEDD, 0xFEEE, 0xFEC3), "\u0637\u0648\u0644 5%");
+        }
+
+        [Fact]
+        public void A_superscript_digit_stays_with_its_unit()
+        {
+            // عزم 1200 mm⁴: ⁴ is EN, so it follows mm as ² does.
+            Shows("mm\u2074 1200 " + Text(0xFEE1, 0xFEB0, 0xFECB), "\u0639\u0632\u0645 1200 mm\u2074");
+        }
+
         [Fact]
         public void Null_is_refused()
             => Assert.Throws<ArgumentNullException>(() => VisualText.Of(null));

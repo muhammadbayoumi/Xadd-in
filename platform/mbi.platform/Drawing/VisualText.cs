@@ -254,6 +254,9 @@ namespace mbi.platform.drawing
             if (point == ArabicLetterMark) return BidiClass.AL;
             if (point >= '0' && point <= '9') return BidiClass.EN;
             if (point == 0x00B2 || point == 0x00B3 || point == 0x00B9 || (point >= 0x06F0 && point <= 0x06F9)) return BidiClass.EN;
+            // Superscript and subscript digits (mm⁴) and fullwidth digits are EN too (DerivedBidiClass.txt).
+            if (point == 0x2070 || (point >= 0x2074 && point <= 0x2079) || (point >= 0x2080 && point <= 0x2089) || (point >= 0xFF10 && point <= 0xFF19))
+                return BidiClass.EN;
             if ((point >= 0x0660 && point <= 0x0669) || point == 0x066B || point == 0x066C || (point >= 0x0600 && point <= 0x0605) || point == 0x06DD)
                 return BidiClass.AN;
             if (point == '+' || point == '-' || point == 0x2212) return BidiClass.ES;
