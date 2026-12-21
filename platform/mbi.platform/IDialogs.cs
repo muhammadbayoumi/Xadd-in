@@ -26,5 +26,15 @@ namespace mbi.platform
         /// (#778, the owner's answer C).
         /// </summary>
         bool Confirm(string title, string message, string confirmLabel);
+
+        /// <summary>
+        /// Asks the user where to save a file, as the system's save dialog does, and answers the full path they chose, or
+        /// null when they cancelled. The dialog asks before it replaces a file that is there. Nothing is written here: the
+        /// caller writes the file (#1315, RebarX's export of sheet 2).
+        /// </summary>
+        /// <param name="title">The dialog's title, such as the action's label ("Export PDF").</param>
+        /// <param name="fileName">The file name the dialog starts with, its extension included.</param>
+        /// <param name="filter">The kinds of file the dialog offers, as a WinForms filter ("PDF files (*.pdf)|*.pdf").</param>
+        string SaveFile(string title, string fileName, string filter);
     }
 }

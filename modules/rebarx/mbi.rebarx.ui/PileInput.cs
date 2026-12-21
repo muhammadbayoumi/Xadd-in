@@ -89,6 +89,17 @@ namespace mbi.rebarx.ui
         /// </summary>
         public IReadOnlyList<Reference> References { get; }
 
+        /// <summary>
+        /// A text column of the Settings row, such as the project's name or who drew the sheet (<see cref="RebarXTables.ProjectName"/>,
+        /// <see cref="RebarXTables.DrawnBy"/>), read as the sheet's blocks' text cells are (<see cref="Text"/>): a number as its
+        /// text, an error as blank, trimmed. Blank without a Settings row.
+        /// </summary>
+        internal string SettingText(string column)
+        {
+            RowSnapshot row = RowsOf(_tables, PileTables.Settings).FirstOrDefault();
+            return row == null ? string.Empty : Text(Cell(row, PileTables.Settings, column));
+        }
+
         /// <summary>The tables the read held, by table id, with the platform's own findings on each.</summary>
         internal IReadOnlyDictionary<string, TableSnapshot> Tables => _tables;
 
