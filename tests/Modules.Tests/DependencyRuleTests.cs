@@ -27,7 +27,7 @@ namespace Modules.Tests
     public class DependencyRuleTests
     {
         /// <summary>A referenced assembly, by the table's columns.</summary>
-        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, Core, Ui, AddIn, CadLibrary, NotInTheTable }
+        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, Core, Ui, AddIn, CadLibrary, CadAssembly, NotInTheTable }
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
@@ -37,12 +37,14 @@ namespace Modules.Tests
         /// which take StationX's rows: its core, which its own guard (RebarX.Core.Tests' CoreRuleGuardTests) also holds to
         /// the base library, and its ui (plan #310, part R1). A module's Core and Ui are its own: no module references
         /// another's (<see cref="No_assembly_references_another_modules_assemblies"/>). The CAD assembly's row (#1106 T4a)
-        /// takes ACadSharp in its own column, so that no other assembly may reference it.
+        /// takes ACadSharp in its own column, so that no other assembly may reference it. The CAD assembly itself has a column
+        /// of its own too, which RebarX's ui alone may reference, to export its sheets as DWG and DXF (#1315): a module reaches
+        /// ACadSharp only through it.
         /// </summary>
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
-            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.Core },
+            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.Core, Column.CadAssembly },
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
             ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.WindowCore },
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.Core },
@@ -165,6 +167,8 @@ namespace Modules.Tests
         [InlineData("mbi.rebarx.ui", Column.Ui)]
         [InlineData("ACadSharp", Column.CadLibrary)]
         [InlineData("ACadSharp.Extra", Column.NotInTheTable)]
+        [InlineData("mbi.cad", Column.CadAssembly)]
+        [InlineData("mbi.cad.extra", Column.NotInTheTable)]
         [InlineData("mbiXaddin", Column.AddIn)]
         [InlineData("MBIXADDIN", Column.AddIn)]
         [InlineData("mbi.platform.extra", Column.NotInTheTable)]
@@ -285,6 +289,7 @@ namespace Modules.Tests
             if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
             if (Is(name, "mbiXaddin")) return Column.AddIn;
             if (Is(name, "ACadSharp")) return Column.CadLibrary;
+            if (Is(name, "mbi.cad")) return Column.CadAssembly;
 
             if (Is(name, "office") || Is(name, "stdole") || Is(name, "Extensibility")
                 || StartsWith(name, "Microsoft.Office.") || StartsWith(name, "Microsoft.Vbe.")

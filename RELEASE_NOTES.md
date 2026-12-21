@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, the Pile types, Cage and Piles pages can now export the chosen pile type's sheet 2: Export PDF writes it as a PDF, and Export CAD writes a DWG with a DXF beside it. The Drawing tab can also show the sheet itself.
 - In RebarX's Drawing tab, the mouse wheel now scrolls the side pane and Ctrl+wheel zooms a drawing about the pointer. Clicking a drawing no longer makes the pane jump. Zooming out stops when the whole drawing fits.
 - The SBC button in Codes & Standards now shows a map of Saudi Arabia in place of the Saudi flag.
 - In the Module tab, the RebarX button now shows RebarX's icon: reinforcing bars over broken concrete, the same mark as in the RebarX window.

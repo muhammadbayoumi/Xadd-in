@@ -145,7 +145,12 @@ namespace mbi.rebarx.ui
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
             _create = new RebarXCreate(creation, workbook);
-            _drawing = new RebarXDrawingTab(context, hasher);
+            // The tab's export writes the sheet of the tables read now, and its "Saved" item joins the status line (#1315).
+            _drawing = new RebarXDrawingTab(context, hasher, () => _reads, () =>
+            {
+                BuildContent();
+                _context?.Redraw();
+            });
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
@@ -238,6 +243,7 @@ namespace mbi.rebarx.ui
 
         public void Dispose()
         {
+            _drawing.Dispose();
         }
 
         // Recognize, and Recognize again: reads the seven tables once more and shows what the workbook holds now, by the
@@ -442,7 +448,7 @@ namespace mbi.rebarx.ui
                     new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
                 },
                 tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle) },
-                statusItems: new[] { _calculateItem });
+                statusItems: _drawing.Saved == null ? new[] { _calculateItem } : new[] { _calculateItem, _drawing.Saved });
         }
 
         // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one
@@ -454,7 +460,9 @@ namespace mbi.rebarx.ui
             // Each page makes its own Recognize again. Secondary, so the window puts it in ⋯ More (A2.5) and A2.2 stays empty.
             var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId),
                 actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) },
-                opensWithTab: opensWithTab, section: section);
+                opensWithTab: opensWithTab, section: section,
+                // A page that opens with the Drawing tab exports the sheet of the type it shows (#1315).
+                export: opensWithTab == RebarXDrawingTab.TabId ? _drawing.Export : null);
             if (tables.Count == 1 && id != SettingsPage)
             {
                 ReadResult read = _reads[tables[0].Schema];

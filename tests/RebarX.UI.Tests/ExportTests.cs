@@ -211,11 +211,14 @@ namespace RebarX.UI.Tests
             using (RebarXContent content = Content(context))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
-                ComboBox view = body.Controls.OfType<ComboBox>().Single(c => c.AccessibleName == "View");
-                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, view.Items.Cast<string>());
-                Assert.Equal(0, view.SelectedIndex);
+                Control views = body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View");
+                RadioButton[] choices = views.Controls.OfType<RadioButton>().ToArray();
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, choices.Select(c => c.Text));
+                Assert.Equal(new[] { true, false }, choices.Select(c => c.Checked));
+                Assert.Empty(body.Controls.OfType<DrawingCanvas>().Where(c => c.AccessibleName == "Sheet 2, P1"));
 
-                view.SelectedIndex = 1;
+                choices[1].Checked = true;
+                Assert.Equal(new[] { false, true }, choices.Select(c => c.Checked));
 
                 DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1");
                 Scene expected = SheetScene.Of(ExpectedSheet());
@@ -223,11 +226,11 @@ namespace RebarX.UI.Tests
                 Assert.Equal(expected.Layers.Count, sheet.Scene.Layers.Count);
                 // A sheet's world unit is the paper's millimetre: the zoom is capped for paper (#1306 item 2).
                 Assert.Equal(DrawingCanvas.MostScaleDipPerMillimetre, sheet.MostScaleDipPerUnit);
-                // The elevation and the sections give way to the sheet, and come back with the other view.
-                Assert.All(body.Controls.OfType<DrawingCanvas>().Where(c => c != sheet), c => Assert.False(c.Visible));
-
-                view.SelectedIndex = 0;
-                Assert.False(sheet.Visible);
+                // Back to the other view: the elevation still shows the type. (A control of a body never shown reads Visible
+                // false whatever it was set to, so which canvases show is left to the owner's check in Excel.)
+                choices[0].Checked = true;
+                Assert.Equal(new[] { true, false }, choices.Select(c => c.Checked));
+                Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Elevation, P1").Scene);
             }
         }
 
