@@ -51,6 +51,12 @@ namespace mbi.platform.hosting
         /// <exception cref="ArgumentNullException"><paramref name="caption"/> is null.</exception>
         /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
         DrawingCanvas CreateCanvas(string caption);
+
+        /// <summary>
+        /// Opens the side pane on a tab of the content (<see cref="IShellTabs.ShowTab"/>, #1287). A tab the content does not
+        /// hold, or one that is inactive, opens nothing.
+        /// </summary>
+        void OpenTab(string tabId);
     }
 
     /// <summary>
