@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX's window, the Settings page now takes typing: click a value, type, and press Enter, and the value is written to the Settings sheet. A value the sheet would refuse stays in the window with the reason on its tooltip.
 - Arabic names now print correctly in exported PDF sheets: their letters are joined and read right to left, with Latin marks and numbers on the same line kept in order.
 - In RebarX, Choose element › Pile now also creates three empty tables for the drawing sheet's blocks: Parties, Revisions and References.
 - In RebarX's Drawing tab, the mouse wheel now scrolls the side pane and Ctrl+wheel zooms a drawing about the pointer. Clicking a drawing no longer makes the pane jump. Zooming out stops when the whole drawing fits.
