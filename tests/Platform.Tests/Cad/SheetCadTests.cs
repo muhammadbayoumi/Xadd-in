@@ -155,7 +155,8 @@ namespace Platform.Tests.Cad
 
             MText label = On(read, Dimensions, "dims").OfType<MText>().Single(t => t.Value.StartsWith("P1", StringComparison.Ordinal));
             Assert.Equal("P1\\PØ1000", label.Value);
-            Assert.Equal(3.5 * 1434 / 2048, label.Height, 9);
+            // A label's 3.5 mm is its capital-letter height, as ISO 3098-1 measures text (owner, #1200 2026-12-21).
+            Assert.Equal(3.5, label.Height, 9);
             Assert.Equal(AttachmentPointType.BottomCenter, label.AttachmentPoint);
             Assert.Equal(140, label.InsertPoint.X, 9);
             Assert.Equal(210, label.InsertPoint.Y, 9);
@@ -179,9 +180,9 @@ namespace Platform.Tests.Cad
             Assert.Equal(120, dimension.DefinitionPoint.X, 9);
             Assert.Equal(110, dimension.DefinitionPoint.Y, 9);
             Assert.Equal(LineWeightType.ByLayer, dimension.LineWeight);
-            // 3.5 × 1434 / 2048 = 2.4507 mm, kept to the micrometre in the style's name and height.
-            Assert.Equal("RX-DIM-2.451", dimension.Style.Name);
-            Assert.Equal(3.5 * 1434 / 2048, dimension.Style.TextHeight, 3);
+            // A dimension's 3.5 mm is its text's capital height (owner, #1200 2026-12-21), in the style's name and height.
+            Assert.Equal("RX-DIM-3.5", dimension.Style.Name);
+            Assert.Equal(3.5, dimension.Style.TextHeight, 9);
             Assert.Equal(LineWeightType.W25, dimension.Style.DimensionLineWeight);
             Assert.Equal(LineWeightType.W25, dimension.Style.ExtensionLineWeight);
             Assert.Equal(SheetCad.TextStyleName, dimension.Style.Style.Name);

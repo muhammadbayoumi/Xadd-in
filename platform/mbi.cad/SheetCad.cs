@@ -60,8 +60,10 @@ namespace mbi.cad
 
         /// <summary>
         /// A CAD text height per em: Segoe UI's capital height, 1434 of its 2048 units (the OS/2 table's sCapHeight in
-        /// Windows 11's segoeui.ttf). A CAD text height is the height of the capitals, and a label's size is its em, so a
-        /// label of 3.5 mm to the em is 2.45 mm high in the file and prints as large as on the screen and in the PDF.
+        /// Windows 11's segoeui.ttf). A CAD text height is the height of the capitals. A label's and a dimension's size is
+        /// already that height: 3.5 mm text is 3.5 mm capitals, as ISO 3098-1 measures text (owner, #1200 2026-12-21), so
+        /// they are written as they are. Only a symbol's caption, whose size is an em share of the symbol
+        /// (<see cref="SymbolLayout"/>), goes through this ratio, to keep the proportions the screen draws.
         /// </summary>
         public const double CapHeightPerEm = 1434.0 / 2048;
 
@@ -354,7 +356,7 @@ namespace mbi.cad
             // A label: an MTEXT whose attachment point is the label's alignment, over a background mask for a halo.
             private void Text(Label label, Layer layer, PaperTransform paper)
             {
-                double height = paper.PaperLength(label.Size, label.Unit) * CapHeightPerEm, angle = paper.ToPaperAngle(label.Angle);
+                double height = paper.PaperLength(label.Size, label.Unit), angle = paper.ToPaperAngle(label.Angle);
                 var text = new MText
                 {
                     InsertPoint = XYZ(paper.ToPaper(label.Anchor)),
@@ -398,12 +400,12 @@ namespace mbi.cad
                 }
 
                 double nx = -uy / along, ny = ux / along;
-                double em = paper.PaperLength(dimension.Size, dimension.Unit);
+                double height = paper.PaperLength(dimension.Size, dimension.Unit);
                 var cad = new DimensionAligned(XYZ(from), XYZ(to))
                 {
                     DefinitionPoint = new XYZ(to.X + nx * offset, to.Y + ny * offset, 0),
                     Text = MTextValue(dimension.Text),
-                    Style = DimensionStyleOf(em * CapHeightPerEm),
+                    Style = DimensionStyleOf(height),
                 };
                 Add(cad, layer, null, LineKind.Solid);
                 // Its anonymous *D block: the geometry a CAD program shows until it recomputes the dimension itself.
