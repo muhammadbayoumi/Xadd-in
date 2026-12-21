@@ -103,7 +103,12 @@ namespace mbi.platform.drawing
                     if (Shows(label, paper, window)) drawn.Add(Text(label, paper));
                     return;
                 case Dimension dimension:
-                    if (Shows(dimension, paper, window)) Measure(dimension, paper, drawn);
+                    if (Shows(dimension, paper, window))
+                        Measure(dimension.Parts(paper.View), dimension.Entity, dimension.Role, paper, window, drawn);
+                    return;
+                case ArcDimension arcDimension:
+                    if (Shows(arcDimension, paper, window))
+                        Measure(arcDimension.Parts(paper.View), arcDimension.Entity, arcDimension.Role, paper, window, drawn);
                     return;
                 case Marker marker:
                     if (Shows(marker, paper, window)) drawn.Add(Mark(marker, paper));
@@ -136,8 +141,11 @@ namespace mbi.platform.drawing
 
         // An arc: still an arc where the viewport holds it whole and draws it round; else its chords, cut to the viewport.
         private static void Curve(Arc arc, PaperTransform paper, Bounds window, List<Primitive> drawn)
+            => Curve(arc, Printed(arc.Stroke), paper, window, drawn);
+
+        // An arc printed with `stroke`, on paper as the other Curve draws it.
+        private static void Curve(Arc arc, StrokeStyle stroke, PaperTransform paper, Bounds window, List<Primitive> drawn)
         {
-            StrokeStyle stroke = Printed(arc.Stroke);
             if (paper.VerticalExaggeration == 1 && window.Contains(arc.Bounds))
             {
                 drawn.Add(new Arc(arc.Entity, paper.ToPaper(arc.Centre), paper.PaperLength(arc.Radius, SizeUnit.World),
@@ -182,16 +190,20 @@ namespace mbi.platform.drawing
             }
         }
 
-        // A dimension: the parts the screen draws, laid out on the viewport's paper view, its lines thin and unclipped.
-        private static void Measure(Dimension dimension, PaperTransform paper, List<Primitive> drawn)
+        // A dimension, straight or an arc's: the parts the screen draws, laid out on the viewport's paper view, its lines
+        // thin and unclipped. An arc among them is drawn as any arc is, with the dimension's thin stroke (#1328 part a2).
+        private static void Measure(IReadOnlyList<Primitive> parts, EntityRef entity, string role, PaperTransform paper,
+                                    Bounds window, List<Primitive> drawn)
         {
-            StrokeStyle thin = Thin(dimension.Role);
-            foreach (Primitive part in dimension.Parts(paper.View))
+            StrokeStyle thin = Thin(role);
+            foreach (Primitive part in parts)
             {
                 if (part is Label label)
                     drawn.Add(Text(label, paper));
                 else if (part is Polyline line)
-                    drawn.Add(new Polyline(dimension.Entity, line.Points.Select(paper.ToPaper).ToList(), line.Closed, thin));
+                    drawn.Add(new Polyline(entity, line.Points.Select(paper.ToPaper).ToList(), line.Closed, thin));
+                else if (part is Arc arc)
+                    Curve(arc, thin, paper, window, drawn);
             }
         }
 

@@ -7,9 +7,11 @@ namespace mbi.platform.drawing
     /// <summary>
     /// Lays a dimension out as the parts the drawing core draws (#141 phase 2, D3): extension lines, the dimension
     /// line, two ticks, an optional leader and the text with a halo, standing beside the line on the side the module
-    /// chooses (<see cref="DimensionTextSide"/>). Lengths on the device are in device-independent pixels, taken from
-    /// the additions page the owner approved (docs/platform/pages/2026-12-10-drawing-additions/build.py); the value is
-    /// the module's text, never measured from the drawing.
+    /// chooses (<see cref="DimensionTextSide"/>). An arc dimension is laid out the same way round its arc (#1328
+    /// part a2): extension lines, the arc, two ticks and its text outside the arc. Lengths on the device are in
+    /// device-independent pixels, taken from the additions page the owner approved
+    /// (docs/platform/pages/2026-12-10-drawing-additions/build.py); the value is the module's text, never measured
+    /// from the drawing.
     /// </summary>
     internal static class DimensionLayout
     {
@@ -34,6 +36,16 @@ namespace mbi.platform.drawing
 
         /// <summary>A leader's width: the page's `.ldr` is 0.8, and the renderer draws no line under 1 DIP.</summary>
         internal const double LeaderWidthDip = 1;
+
+        /// <summary>
+        /// The shortest dimension, in metres, that the line or the arc of a dimension may be: on either axis for a line,
+        /// and in length for an arc. A line's ticks take their direction from its length on the device, squared and
+        /// rooted in double, and a length that underflows when squared leaves them none: the parts then hold points
+        /// that are not numbers. At the least scale a view draws (<see cref="ViewTransform.LeastScale"/>), the square
+        /// root of double.Epsilon metres is the least whose square is not 0. A length is held to this bound and not to
+        /// its square's underflow, which is not one answer on every build.
+        /// </summary>
+        internal static readonly double LeastLength = Math.Sqrt(double.Epsilon) / ViewTransform.LeastScale;
 
         /// <summary>
         /// The dimension line's ends: from and to moved by offset along the unit normal to the left of from → to in the scene.
@@ -69,59 +81,36 @@ namespace mbi.platform.drawing
                                                         string text, double size, SizeUnit unit, Point2? textAt,
                                                         DimensionTextSide side, string role, ViewTransform view)
         {
-            // Differences go to the device and back in double, the device's y axis running down.
-            double Px(double dip) => dip * view.Dpi / 96;
-            (double X, double Y) ToDevice(double across, double up) => (across * view.Scale, -up * view.ScaleUp);
-            (double X, double Y) ToWorld(double across, double up) => (across / view.Scale, -up / view.ScaleUp);
-            Point2 Moved(Point2 point, (double X, double Y) by) => new Point2(point.X + by.X, point.Y + by.Y);
-            Polyline Line(Point2 start, Point2 end, double width)
-                => new Polyline(entity, new[] { start, end }, false,
-                                new StrokeStyle(role, LineKind.Solid, width, SizeUnit.Device));
-
-            // The extension line from the object at `at` to past `end` on the dimension line. Its length is measured
-            // on the device and it is turned back along itself, so it stays square to the dimension in the scene
-            // under an exaggeration. Null when it is no longer than its gap.
-            Polyline Extension(Point2 at, Point2 end)
-            {
-                (double X, double Y) e = ToDevice(end.X - at.X, end.Y - at.Y);
-                double m = Math.Sqrt(e.X * e.X + e.Y * e.Y);
-                if (m <= Px(GapDip)) return null;
-                double ex = e.X / m, ey = e.Y / m;
-                return Line(Moved(at, ToWorld(ex * Px(GapDip), ey * Px(GapDip))),
-                            Moved(end, ToWorld(ex * Px(OvershootDip), ey * Px(OvershootDip))), LineWidthDip);
-            }
-
             (Point2 A, Point2 B) ends = Ends(from, to, offset);
             Point2 a = ends.A, b = ends.B;
 
             var parts = new List<Primitive>(7);
             if (offset != 0)
             {
-                Polyline extension = Extension(from, a);
+                Polyline extension = Extension(view, entity, role, from, a);
                 if (extension != null) parts.Add(extension);
-                extension = Extension(to, b);
+                extension = Extension(view, entity, role, to, b);
                 if (extension != null) parts.Add(extension);
             }
 
-            parts.Add(Line(a, b, LineWidthDip));
+            parts.Add(Line(entity, role, a, b, LineWidthDip));
 
             // A tick runs along u + v: u is the dimension line's direction on the device, and v the same turned a
             // quarter turn anticlockwise on the screen, whose y axis runs down. So it rises to the right, as on the
             // additions page.
-            (double X, double Y) d = ToDevice(b.X - a.X, b.Y - a.Y);
+            (double X, double Y) d = ToDevice(view, b.X - a.X, b.Y - a.Y);
             double span = Math.Sqrt(d.X * d.X + d.Y * d.Y);
             double ux = d.X / span, uy = d.Y / span;
             double vx = uy, vy = -ux;
-            var tick = ToWorld((ux + vx) * Px(TickDip), (uy + vy) * Px(TickDip));
-            parts.Add(Line(Moved(a, (-tick.X, -tick.Y)), Moved(a, tick), TickWidthDip));
-            parts.Add(Line(Moved(b, (-tick.X, -tick.Y)), Moved(b, tick), TickWidthDip));
+            parts.Add(Tick(view, entity, role, a, ux, uy));
+            parts.Add(Tick(view, entity, role, b, ux, uy));
 
             var mid = new Point2((a.X + b.X) / 2, (a.Y + b.Y) / 2);
             if (textAt.HasValue)
             {
                 // The text hangs level from where it is placed, over a leader from the middle of the line.
                 Point2 placed = textAt.Value;
-                if (placed != mid) parts.Add(Line(mid, placed, LeaderWidthDip));
+                if (placed != mid) parts.Add(Line(entity, role, mid, placed, LeaderWidthDip));
                 parts.Add(new Label(entity, placed, text, size, unit, LabelAlignment.BottomCentre, 0, role, true));
             }
             else
@@ -144,12 +133,128 @@ namespace mbi.platform.drawing
                 // line and top centre for text below it.
                 bool below = side == DimensionTextSide.Below;
                 double lift = (below ? -1 : 1) * (turned ? -1 : 1);
-                (double X, double Y) stand = ToWorld(lift * vx * Px(Label.HaloDip), lift * vy * Px(Label.HaloDip));
+                (double X, double Y) stand = ToWorld(view, lift * vx * Px(view, Label.HaloDip), lift * vy * Px(view, Label.HaloDip));
                 parts.Add(new Label(entity, Moved(mid, stand), text, size, unit,
                                     below ? LabelAlignment.TopCentre : LabelAlignment.BottomCentre, angle, role, true));
             }
 
             return new ReadOnlyCollection<Primitive>(parts);
+        }
+
+        /// <summary>
+        /// The parts of an arc dimension (#1328 part a2), in the order they are drawn: the extension line at each end
+        /// of the measured arc, the dimension arc, a tick at each of its ends, and the text. The measured arc is
+        /// <paramref name="radius"/> metres round <paramref name="centre"/>, from <paramref name="startAngle"/>
+        /// turning <paramref name="sweepAngle"/> radians; the dimension arc has the same centre, angles and sweep, and
+        /// a radius of <paramref name="radius"/> + <paramref name="offset"/>, so a positive offset puts it outside
+        /// the measured arc. Each extension line runs out from the measured arc at its end angle to past the
+        /// dimension arc, by the rule a straight dimension's takes (<see cref="Extension"/>), and neither is laid out
+        /// when the offset is 0. A tick follows the straight rule through the arc's end, along the arc's tangent
+        /// there, pointing the way the sweep turns. The text stands outside the dimension arc at its middle, a halo's
+        /// band (<see cref="Label.HaloDip"/>) off it on the device, laid along the tangent there and turned to read;
+        /// as the text reads, outward is its up or its down, and its box stands on its anchor from that side.
+        /// </summary>
+        /// <remarks>
+        /// It trusts what it is given: the <c>ArcDimension</c> primitive that calls it makes the checks. It takes the
+        /// sweep not to be 0 and the view not to be null, and computes in double throughout, as <see cref="Parts"/> does.
+        /// </remarks>
+        internal static IReadOnlyList<Primitive> ArcParts(EntityRef entity, Point2 centre, double radius, double startAngle,
+                                                          double sweepAngle, double offset, string text, double size,
+                                                          SizeUnit unit, string role, ViewTransform view)
+        {
+            double reach = radius + offset, endAngle = startAngle + sweepAngle;
+            Point2 start = Arc.PointAt(centre, radius, startAngle), end = Arc.PointAt(centre, radius, endAngle);
+            Point2 a = Arc.PointAt(centre, reach, startAngle), b = Arc.PointAt(centre, reach, endAngle);
+
+            var parts = new List<Primitive>(6);
+            if (offset != 0)
+            {
+                Polyline extension = Extension(view, entity, role, start, a);
+                if (extension != null) parts.Add(extension);
+                extension = Extension(view, entity, role, end, b);
+                if (extension != null) parts.Add(extension);
+            }
+
+            parts.Add(new Arc(entity, centre, reach, startAngle, sweepAngle, new StrokeStyle(role, LineKind.Solid, LineWidthDip, SizeUnit.Device)));
+
+            // A tick follows the straight rule through each end of the arc, along u + v there: u is the arc's unit
+            // tangent on the device at that end, pointing the way the sweep turns, counter-clockwise for a positive
+            // sweep and clockwise for a negative one.
+            double way = Math.Sign(sweepAngle);
+            (double X, double Y) first = Tangent(view, way, startAngle), last = Tangent(view, way, endAngle);
+            parts.Add(Tick(view, entity, role, a, first.X, first.Y));
+            parts.Add(Tick(view, entity, role, b, last.X, last.Y));
+
+            // The text stands outside the arc at its middle. Its anchor is the middle of the arc moved Label.HaloDip on
+            // the device along the direction out from the centre, measured there and taken back to the world as the
+            // ticks are, so the gap keeps its size under an exaggeration. Its angle is the tangent's there, that way
+            // too, turned by π where it would read upside down, by the sign rule of a straight dimension's text.
+            double middle = startAngle + sweepAngle / 2;
+            Point2 mid = Arc.PointAt(centre, reach, middle);
+            (double X, double Y) outward = ToDevice(view, Math.Cos(middle), Math.Sin(middle));
+            double span = Math.Sqrt(outward.X * outward.X + outward.Y * outward.Y);
+            double halo = Px(view, Label.HaloDip);
+            Point2 anchor = Moved(mid, ToWorld(view, outward.X / span * halo, outward.Y / span * halo));
+
+            double run = -way * Math.Sin(middle), rise = way * Math.Cos(middle);
+            double angle = Math.Atan2(rise, run);
+            bool turned = run < 0 || run == 0 && rise < 0;
+            if (turned) angle += angle < 0 ? Math.PI : -Math.PI;
+
+            // As the text reads, up is (-sin a, cos a). Across its reading the arc turns one way or the other: outward
+            // is up as it reads, and the box's bottom centre stands on the anchor, or it is down, and its top centre
+            // does. Either way the text lies outside the arc, which curves away from it (#1328 part a2).
+            bool outwardIsUp = Math.Cos(middle) * -Math.Sin(angle) + Math.Sin(middle) * Math.Cos(angle) > 0;
+            parts.Add(new Label(entity, anchor, text, size, unit,
+                                outwardIsUp ? LabelAlignment.BottomCentre : LabelAlignment.TopCentre, angle, role, true));
+
+            return new ReadOnlyCollection<Primitive>(parts);
+        }
+
+        // Differences go to the device and back in double, the device's y axis running down.
+        private static double Px(ViewTransform view, double dip) => dip * view.Dpi / 96;
+
+        private static (double X, double Y) ToDevice(ViewTransform view, double across, double up)
+            => (across * view.Scale, -up * view.ScaleUp);
+
+        private static (double X, double Y) ToWorld(ViewTransform view, double across, double up)
+            => (across / view.Scale, -up / view.ScaleUp);
+
+        private static Point2 Moved(Point2 point, (double X, double Y) by) => new Point2(point.X + by.X, point.Y + by.Y);
+
+        private static Polyline Line(EntityRef entity, string role, Point2 start, Point2 end, double width)
+            => new Polyline(entity, new[] { start, end }, false, new StrokeStyle(role, LineKind.Solid, width, SizeUnit.Device));
+
+        // The extension line from the object at `at` to past `end` on the dimension's line or arc. Its length is
+        // measured on the device and it is turned back along itself, so it stays square to the dimension in the scene
+        // under an exaggeration. Null when it is no longer than its gap.
+        private static Polyline Extension(ViewTransform view, EntityRef entity, string role, Point2 at, Point2 end)
+        {
+            (double X, double Y) e = ToDevice(view, end.X - at.X, end.Y - at.Y);
+            double m = Math.Sqrt(e.X * e.X + e.Y * e.Y);
+            if (m <= Px(view, GapDip)) return null;
+            double ex = e.X / m, ey = e.Y / m;
+            return Line(entity, role, Moved(at, ToWorld(view, ex * Px(view, GapDip), ey * Px(view, GapDip))),
+                        Moved(end, ToWorld(view, ex * Px(view, OvershootDip), ey * Px(view, OvershootDip))), LineWidthDip);
+        }
+
+        // A tick through `at`, a point of the dimension's line or arc: 4 DIP each way along u + v from it, where u is
+        // the line's unit direction on the device and v the same turned a quarter turn anticlockwise on the screen,
+        // whose y axis runs down. So it rises to the right, as on the additions page.
+        private static Polyline Tick(ViewTransform view, EntityRef entity, string role, Point2 at, double ux, double uy)
+        {
+            double vx = uy, vy = -ux;
+            var tick = ToWorld(view, (ux + vx) * Px(view, TickDip), (uy + vy) * Px(view, TickDip));
+            return Line(entity, role, Moved(at, (-tick.X, -tick.Y)), Moved(at, tick), TickWidthDip);
+        }
+
+        // The arc's unit tangent on the device at `angle`, pointing the way `way` turns, +1 or -1: in the scene that
+        // is (-sin, cos) or its opposite, and on the device it is the same turned by the view, as a line's direction is.
+        private static (double X, double Y) Tangent(ViewTransform view, double way, double angle)
+        {
+            (double X, double Y) t = ToDevice(view, -way * Math.Sin(angle), way * Math.Cos(angle));
+            double span = Math.Sqrt(t.X * t.X + t.Y * t.Y);
+            return (t.X / span, t.Y / span);
         }
     }
 }

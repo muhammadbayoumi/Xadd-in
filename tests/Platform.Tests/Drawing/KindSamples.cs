@@ -43,6 +43,9 @@ namespace Platform.Tests.Drawing
                 // text on the line; and one a tenth of a metre long, whose text hangs half a metre up over a leader.
                 new Dimension(Entity("dimension"), P(0, 0), P(2, 0), -0.5, "2000", Pick(unit, 12, 3, 0.4), unit, null, "drawing.annotation"),
                 new Dimension(Entity("dimension-away"), P(0, 0), P(0.1, 0), 0, "75", Pick(unit, 12, 3, 0.4), unit, P(0.05, 0.5), "drawing.annotation"),
+                // An arc dimension (#1328 part a2): the length of an arc of a metre's radius turning π/3, its dimension
+                // arc 0.4 m outside it and its text outside that, at the arc's middle.
+                new ArcDimension(Entity("arc-dimension"), P(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.4, "LAP = 600", Pick(unit, 12, 3, 0.4), unit, "drawing.annotation"),
             };
         }
 
@@ -82,6 +85,14 @@ namespace Platform.Tests.Drawing
                     double across = text.Max(line => line.Length) * 1.36 * size, up = text.Length * 1.33 * size;
                     return Math.Max(Pixels(6.5, SizeUnit.Device, view),
                                     Math.Sqrt(across * across + up * up) + Pixels(Label.HaloDip, SizeUnit.Device, view));
+                case ArcDimension arcDimension:
+                    // The dimension's rule (#141 phase 2), its text's term with the anchor's lift too: it stands
+                    // Label.HaloDip off the dimension arc's middle, which lies in the bounds (#1328 part a2).
+                    string[] words = arcDimension.Text.Split('\n');
+                    double font = Pixels(arcDimension.Size, arcDimension.Unit, view);
+                    double wide = words.Max(line => line.Length) * 1.36 * font, tall = words.Length * 1.33 * font;
+                    return Math.Max(Pixels(6.5, SizeUnit.Device, view),
+                                    Math.Sqrt(wide * wide + tall * tall) + 3 * Pixels(Label.HaloDip, SizeUnit.Device, view));
                 default:
                     throw new InvalidOperationException("No drawing rule for " + primitive.GetType().Name + ".");
             }
@@ -164,6 +175,21 @@ namespace Platform.Tests.Drawing
                     };
                     if (dimension.TextAt.HasValue) points.Add(dimension.TextAt.Value);
                     return Bounds.Of(points);
+                case ArcDimension arcDimension:
+                    // Its two arcs by hand, not through ArcDimension or Arc.BoundsOf: the rectangle of points along each,
+                    // its ends and the quadrant point it passes among them. Sized in metres, its text's box joins it, as
+                    // a world-sized label's bounds hold its own: about the dimension arc's middle, by Label's own rule.
+                    var arcs = new List<Point2>();
+                    foreach (double radius in new[] { arcDimension.Radius, arcDimension.Radius + arcDimension.Offset })
+                        for (int i = 0; i <= 64; i++)
+                            arcs.Add(new Point2(arcDimension.Centre.X + radius * Math.Cos(arcDimension.StartAngle + arcDimension.SweepAngle * i / 64),
+                                                arcDimension.Centre.Y + radius * Math.Sin(arcDimension.StartAngle + arcDimension.SweepAngle * i / 64)));
+                    Bounds geometry = Bounds.Of(arcs);
+                    if (arcDimension.Unit != SizeUnit.World) return geometry;
+                    double box = Math.Sqrt(Math.Pow(arcDimension.Text.Length * 1.5 * arcDimension.Size, 2) + Math.Pow(1.5 * arcDimension.Size, 2));
+                    double outer = arcDimension.Radius + arcDimension.Offset, half = arcDimension.StartAngle + arcDimension.SweepAngle / 2;
+                    Point2 middle = new Point2(arcDimension.Centre.X + outer * Math.Cos(half), arcDimension.Centre.Y + outer * Math.Sin(half));
+                    return geometry.Union(Bounds.Of(middle).Inflate(box, box));
                 default:
                     throw new InvalidOperationException("No geometry for " + primitive.GetType().Name + ".");
             }

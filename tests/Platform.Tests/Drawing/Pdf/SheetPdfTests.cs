@@ -347,6 +347,47 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.True(stroked < content.IndexOf("BT\n", StringComparison.Ordinal), "The text is written before the leader is stroked.");
         }
         [Fact]
+        public void An_arc_dimension_is_written_as_its_parts()
+        {
+            // The dimension arc, 30 mm round (70, 70) from -30° to +30°, is one curve of at most a quarter turn, from
+            // (95.9808, 55) to (95.9808, 85). The text is written once; two extension lines, the arc and two ticks are
+            // stroked, each at the thin width of a dimension's lines, the one width the page writes.
+            Sheet sheet = ArcSheet();
+            string content = ContentOf(sheet);
+
+            Assert.Equal("1047", SheetPdf.TextOf(sheet));
+            Assert.Equal(1, Count(content, "BT\n"));
+            Assert.Equal(1, Count(content, " c\n"));
+            Assert.Contains(N(70 + 30 * Math.Cos(-Math.PI / 6)) + " 55 m\n", content);
+            Assert.Contains(N(70 + 30 * Math.Cos(Math.PI / 6)) + " 85 c\nS\n", content);
+            Assert.Equal(5, Count(content, "S\n"));
+            Assert.Equal(1, Count(content, " w\n"));
+            Assert.Contains("0.25 w\n", content);
+        }
+
+        [Fact]
+        public void An_arc_dimensions_text_is_written_before_its_lines_in_the_PDF()
+        {
+            // The text stands outside the arc with no TextAt, its halo reaching back to the arc it stands 2 DIP off. So it
+            // is written first, its halo under its glyphs, and the extension lines, the arc and the ticks are stroked after
+            // it, as a straight dimension's are (#1335, #1328 part a2): the arc prints whole under the text.
+            string content = ContentOf(ArcSheet());
+
+            int halo = content.IndexOf("h\nf\n", StringComparison.Ordinal), text = content.IndexOf("BT\n", StringComparison.Ordinal);
+            int lines = content.IndexOf("S\n", StringComparison.Ordinal), arc = content.IndexOf(" c\nS\n", StringComparison.Ordinal);
+            Assert.True(halo >= 0 && halo < text, "The text's halo is painted at " + halo + " and its glyphs at " + text + ".");
+            Assert.True(text < lines, "The text is written at " + text + " and the first line stroked at " + lines + ".");
+            Assert.True(text < arc, "The text is written at " + text + " and the arc stroked at " + arc + ".");
+            Assert.EndsWith("S\nQ\n", content);
+        }
+
+        // A sheet of one arc dimension: the length of an arc of a metre's radius turning π/3, to the millimetre, shown on
+        // an arc 0.5 m outside it, 30 mm round (70, 70), its text outside that at its middle.
+        private static Sheet ArcSheet()
+            => ModelOnly(Dimensions, 1, new ArcDimension(new EntityRef("pile", "P1"), new Point2(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.5,
+                                                          "1047", 3.5, SizeUnit.Paper, Dimensions));
+
+        [Fact]
         public void Text_wholly_outside_its_viewport_is_left_out()
         {
             Sheet sheet = ModelOnly(Dimensions, 1,

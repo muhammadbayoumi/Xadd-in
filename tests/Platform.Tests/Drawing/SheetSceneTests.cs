@@ -432,6 +432,50 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void An_arc_dimension_is_laid_on_paper_as_its_parts()
+        {
+            // The length of an arc of a metre's radius turning π/3, to the millimetre, shown on an arc 0.5 m outside it:
+            // 20 mm round (70, 70) measured and 30 mm drawn. The parts the screen draws, on paper: two extension lines,
+            // the arc, two ticks and the text, the lines and the arc at a dimension's thin stroke whatever the role.
+            var arcDimension = new ArcDimension(Pile, new Point2(0, 0), 1, -Math.PI / 6, Math.PI / 3, 0.5, "1047", 3.5, SizeUnit.Paper, Dimensions);
+            Sheet sheet = ModelOnly(Dimensions, 1, arcDimension);
+            Scene scene = SheetScene.Of(sheet);
+
+            IReadOnlyList<Primitive> parts = arcDimension.Parts(sheet.Viewports[0].Transform.View);
+            List<Primitive> drawn = Drawn(scene);
+            Assert.Equal(6, drawn.Count);
+            Assert.Equal(new[] { typeof(Polyline), typeof(Polyline), typeof(Arc), typeof(Polyline), typeof(Polyline), typeof(Label) },
+                         drawn.Select(p => p.GetType()));
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Assert.Equal(Pile, drawn[i].Entity);
+                if (drawn[i] is Polyline line)
+                {
+                    Assert.Equal(((Polyline)parts[i]).Points.Count, line.Points.Count);
+                    Assert.Equal(Dimensions, line.Stroke.Role);
+                    Assert.Equal(0.25, line.Stroke.Width);
+                    Assert.Equal(SizeUnit.World, line.Stroke.Unit);
+                }
+            }
+
+            // The arc stays an arc: whole in the viewport at no exaggeration, 30 mm round (70, 70) over the measured
+            // angles, with the thin stroke of a dimension's lines. The text keeps its em, in millimetres.
+            Arc arc = Assert.IsType<Arc>(drawn[2]);
+            AssertPoint(arc.Centre, 70, 70);
+            Assert.Equal(30, arc.Radius, Digits);
+            Assert.Equal(-Math.PI / 6, arc.StartAngle);
+            Assert.Equal(Math.PI / 3, arc.SweepAngle);
+            Assert.Equal(Dimensions, arc.Stroke.Role);
+            Assert.Equal(0.25, arc.Stroke.Width);
+            Assert.Equal(SizeUnit.World, arc.Stroke.Unit);
+
+            Label label = Assert.IsType<Label>(drawn[5]);
+            Assert.Equal("1047", label.Text);
+            Assert.Equal(3.5, label.Size, Digits);
+            Assert.Equal(SizeUnit.World, label.Unit);
+        }
+
+        [Fact]
         public void Marker_SizeOnPaper()
         {
             Scene scene = SheetScene.Of(ModelOnly(Bars, 1, new Marker(Pile, new Point2(1, 1), MarkerKind.Ring, 8, SizeUnit.Device, Bars)));

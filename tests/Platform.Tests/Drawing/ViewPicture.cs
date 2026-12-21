@@ -157,6 +157,7 @@ namespace Platform.Tests.Drawing
                     SvgPicture.SymbolAt(svg, place.X, place.Y, size, view.DeviceToWorldLength(size), symbol);
                     return 0;
                 case Dimension dimension: return dimension.Parts(view).Sum(part => Shape(svg, view, window, part));
+                case ArcDimension arcDimension: return arcDimension.Parts(view).Sum(part => Shape(svg, view, window, part));
                 default:
                     throw new InvalidOperationException("No picture for " + primitive.GetType().Name + ".");
             }
