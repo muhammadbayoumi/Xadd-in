@@ -75,6 +75,8 @@ namespace RebarX.UI.Tests
                 DrawingCanvas[] canvases = Canvases(body);
                 Assert.All(canvases.Skip(1), c => Assert.True(canvases[0].Height > c.Height));
                 Assert.Equal(canvases.Select(c => c.AccessibleName), context.Captions);
+                // in the pane, the wheel scrolls the pane and Ctrl+wheel zooms (the owner, 2026-12-21, #1288 Q1)
+                Assert.All(canvases, c => Assert.False(c.PlainWheelZooms));
             }
         }
 
@@ -272,6 +274,7 @@ namespace RebarX.UI.Tests
                 Assert.NotSame(before[2], after[2]);
                 AssertDraws(Expected(Sheet.Workbook(TwoTypes(twoSpirals: true).ToArray())).Types[1], after);
                 Assert.All(after, c => Assert.Null(c.Message));
+                Assert.All(after, c => Assert.False(c.PlainWheelZooms));   // a canvas made again is set as the first (#1288)
             }
         }
 
