@@ -176,6 +176,26 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Two_types_left_out_and_none_drawn_are_listed_one_to_a_line_in_full()
+        {
+            // No spiral zone for either type (Z-02): P1 and P2 are both left out, the usual case when Settings stops them all.
+            TableSnapshot[] tables = TwoTypes().Select(t => t.TableId == PileTables.Spiral ? Sheet.Read(RebarXTables.SpiralZones) : t).ToArray();
+            PileDrawings expected = Expected(Sheet.Workbook(tables));
+            Assert.Empty(expected.Types);
+            Assert.Equal(new[] { "P1", "P2" }, expected.LeftOut.Select(t => t.Mark));
+
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Label list = Assert.IsType<Label>(Shown(body)[0]);
+                Assert.Equal("Not drawn: P1 (Error)" + Environment.NewLine + "Not drawn: P2 (Error)", list.Text);
+                // Tall enough for both lines: none is cut off.
+                Assert.True(list.PreferredHeight >= 2 * list.Font.Height, "preferred " + list.PreferredHeight);
+                Assert.True(list.Height >= list.PreferredHeight, "height " + list.Height + " < preferred " + list.PreferredHeight);
+            }
+        }
+
+        [Fact]
         public void An_exception_while_drawing_is_logged_by_type_and_draws_nothing()
         {
             var context = new Context();

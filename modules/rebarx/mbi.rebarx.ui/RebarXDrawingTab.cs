@@ -20,7 +20,7 @@ namespace mbi.rebarx.ui
     /// The body of RebarX's Drawing tab in the side pane (T6b of study #1167; #310 -7881637742 step 3): a list of the drawn
     /// pile types' marks, and under it the chosen type's elevation and a section at each of its cuts, one canvas each, from
     /// <see cref="PileDrawings"/> of the tables read. When nothing can be drawn, the body says so in the canvas's own words
-    /// (<see cref="DrawingCanvas.EmptyText"/>). <see cref="RebarXContent"/> makes the body when the window asks for the tab's,
+    /// (<see cref="DrawingCanvas.EmptyText"/>), under the types left out and their reasons. <see cref="RebarXContent"/> makes the body when the window asks for the tab's,
     /// and fills it again at each Recognize. The window owns the body and disposes it; the content disposes the controls it
     /// replaces in it. UI thread.
     /// <para>
@@ -209,7 +209,7 @@ namespace mbi.rebarx.ui
         }
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
-        // canvases; or the one label that says nothing can be drawn.
+        // canvases; or the label that says nothing can be drawn, under the types left out when there are any.
         private void Fill(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark)
         {
             foreach (Control old in _body.Controls.Cast<Control>().ToArray()) old.Dispose();
