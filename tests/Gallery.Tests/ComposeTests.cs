@@ -77,7 +77,7 @@ namespace Gallery.Tests
         {
             string path;
             using (Bitmap picture = CaptureRun.CopyArea(new Rectangle(0, 0, 4, 3), a => new Bitmap(a.Width, a.Height),
-                a => { throw new System.InvalidOperationException("composed"); }, out path))
+                a => { throw new System.InvalidOperationException("composed"); }, true, out path))
             {
                 Assert.Equal("screen", path);
                 Assert.Equal(new Size(4, 3), picture.Size);
@@ -89,32 +89,48 @@ namespace Gallery.Tests
         {
             string path;
             using (Bitmap picture = CaptureRun.CopyArea(new Rectangle(0, 0, 4, 3), a => { throw new ScreenCopyException(5); },
-                a => new Bitmap(a.Width, a.Height), out path))
+                a => new Bitmap(a.Width, a.Height), true, out path))
             {
                 Assert.Equal("composed", path);
             }
         }
 
         [Fact]
-        public void Any_other_refusal_of_the_screen_is_a_failure_and_nothing_is_composed()
+        public void Any_other_refusal_of_the_users_screen_is_a_failure_and_nothing_is_composed()
         {
             bool composed = false;
             string path = "unset";
             var ex = Assert.Throws<ScreenCopyException>(() => CaptureRun.CopyArea(new Rectangle(0, 0, 4, 3),
-                a => { throw new ScreenCopyException(6); }, a => { composed = true; return new Bitmap(1, 1); }, out path));
+                a => { throw new ScreenCopyException(6); }, a => { composed = true; return new Bitmap(1, 1); }, true, out path));
             Assert.Equal(6, ex.Error);
             Assert.False(composed);
         }
 
-        // Only the refusal a desktop of its own gives (ERROR_ACCESS_DENIED) switches to composing; any other failure of the
-        // screen copy stays a failure, so a picture on the user's desktop never loses its shadows unseen.
-        [Theory]
-        [InlineData(5, true)]
-        [InlineData(6, false)]
-        [InlineData(0, false)]
-        public void Only_access_denied_composes_instead_of_copying_the_screen(int error, bool composes)
+        [Fact]
+        public void On_a_desktop_of_its_own_any_refusal_is_composed_and_named_composed()
         {
-            Assert.Equal(composes, CaptureRun.ComposesInstead(new ScreenCopyException(error)));
+            // #1369: a burst of ERROR_NOT_ENOUGH_MEMORY (8) on the capture's own desktop failed six states of a run.
+            string path;
+            using (Bitmap picture = CaptureRun.CopyArea(new Rectangle(0, 0, 4, 3), a => { throw new ScreenCopyException(8); },
+                a => new Bitmap(a.Width, a.Height), false, out path))
+            {
+                Assert.Equal("composed", path);
+            }
+        }
+
+        // On the user's desktop only the refusal a desktop of its own gives (ERROR_ACCESS_DENIED) switches to composing, so a
+        // picture there never loses its shadows unseen; on a desktop of its own, where the screen is never read, any refusal.
+        [Theory]
+        [InlineData(5, true, true)]
+        [InlineData(6, true, false)]
+        [InlineData(0, true, false)]
+        [InlineData(8, true, false)]
+        [InlineData(5, false, true)]
+        [InlineData(8, false, true)]
+        [InlineData(6, false, true)]
+        public void The_users_desktop_composes_only_on_access_denied_and_a_desktop_of_its_own_on_any_refusal(int error, bool onInputDesktop, bool composes)
+        {
+            Assert.Equal(composes, CaptureRun.ComposesInstead(new ScreenCopyException(error), onInputDesktop));
         }
     }
 }
