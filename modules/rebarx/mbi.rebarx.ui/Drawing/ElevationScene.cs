@@ -72,22 +72,39 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's bar lines, laps and rings, as the core computed them.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
+        /// <param name="exaggeration">
+        /// The scene's vertical exaggeration, when its caller gives one (#1313: sheet 2 draws the cage at its builder's
+        /// height), or <c>null</c> for <see cref="Exaggeration"/>'s, the Drawing tab's. The page's offsets down, the cap's
+        /// marks and the note on the cage's proportion all follow it.
+        /// </param>
         /// <returns>The elevation's scene.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         /// <exception cref="ArgumentException">
         /// An Error stopped one of the type's bar types, the spiral's inside diameter is unknown, or the elevation's
-        /// vertical exaggeration is not one a scene takes (<see cref="Scene.TakesExaggeration"/>).
+        /// vertical exaggeration, <paramref name="exaggeration"/> or <see cref="Exaggeration"/>'s, is not one a scene takes
+        /// (<see cref="Scene.TakesExaggeration"/>).
         /// </exception>
-        public static Scene Draw(PileTypeSchedule type, string version)
+        public static Scene Draw(PileTypeSchedule type, string version, double? exaggeration = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             PileLeftOutReason? refusal = PileScenes.Refusal(type);
             if (refusal == PileLeftOutReason.Error)
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
-            if (refusal == PileLeftOutReason.Proportion)
-                throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(type));
-            double exaggeration = Exaggeration(type.Row);
+            if (exaggeration == null)
+            {
+                if (refusal == PileLeftOutReason.Proportion)
+                    throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(type));
+                return Drawn(type, version, Exaggeration(type.Row), Tall);
+            }
+            if (!Scene.TakesExaggeration(exaggeration.Value))
+                throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(exaggeration));
+            // How many times as tall as wide the cage is drawn under it: Tall, in general.
+            return Drawn(type, version, exaggeration.Value, exaggeration.Value * type.Row.CageLength / type.Row.Diameter);
+        }
 
+        // The elevation under an exaggeration already checked, the cage drawn tall times as tall as the pile is wide.
+        private static Scene Drawn(PileTypeSchedule type, string version, double exaggeration, double tall)
+        {
             double inside = type.SpiralInsideDiameter.Value;      // mm
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double across = type.Row.Diameter / PageWidth;       // mm: one of the R2 drawing page's pixels, across
@@ -96,7 +113,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type);
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
-            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration);
+            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall);
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, new Primitive[]
@@ -106,8 +123,8 @@ namespace mbi.rebarx.ui.drawing
             };
             if (type.Cap != null)
             {
-                layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, across), 0));
-                texts.AddRange(CapTexts(pile, type, across));
+                layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, across, tall), 0));
+                texts.AddRange(CapTexts(pile, type, across, tall));
             }
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));
             if (type.Laps.Count > 0)
@@ -299,12 +316,13 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="stretches">The type's spiral stretches (<see cref="SpiralStretches"/>).</param>
         /// <param name="cuts">The type's cuts, read once (<see cref="PileSections.Cuts"/>).</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
-        /// <param name="exaggeration">The scene's vertical exaggeration (<see cref="Exaggeration"/>).</param>
+        /// <param name="exaggeration">The scene's vertical exaggeration (<see cref="Exaggeration"/>, or the caller's).</param>
+        /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
         private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<ScheduleBar> stretches,
-                                             IReadOnlyList<SectionCut> cuts, double across, double exaggeration)
+                                             IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall)
         {
             double halfWidth = type.Row.Diameter / 2, length = type.Row.CageLength;      // mm
-            double down = length / (Tall * PageWidth);                                   // mm: a page pixel, down
+            double down = Down(type, tall);                                              // mm: a page pixel, down
             var texts = new List<Primitive>();
 
             foreach (double at in Levels(type))
@@ -329,7 +347,7 @@ namespace mbi.rebarx.ui.drawing
 
             texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre));
             texts.Add(Text(pile, 0, length + 34 * down,
-                           "drawn " + Number(Tall) + "\u00D7 as tall as wide \u00B7 vertical " + TwoDecimals(exaggeration),
+                           "drawn " + Number(Math.Round(tall, 2)) + "\u00D7 as tall as wide \u00B7 vertical " + TwoDecimals(exaggeration),
                            LabelAlignment.Centre));
             return texts;
         }
@@ -345,10 +363,11 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="pile">What the cap stands for: the type.</param>
         /// <param name="type">The pile type's schedule, with its cap.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
-        private static List<Primitive> Cap(EntityRef pile, PileTypeSchedule type, double across)
+        /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
+        private static List<Primitive> Cap(EntityRef pile, PileTypeSchedule type, double across, double tall)
         {
             double half = CapHalfWidth(type, across), top = CapTop(type.Cap), soffit = Soffit(type.Cap);      // mm
-            double down = Down(type), middle = (top + soffit) / 2;                                               // mm
+            double down = Down(type, tall), middle = (top + soffit) / 2;                                               // mm
             var cap = new List<Primitive>
             {
                 new Polygon(pile, new[]
@@ -384,10 +403,11 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="pile">What each text stands for: the type.</param>
         /// <param name="type">The pile type's schedule, with its cap.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
-        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double across)
+        /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
+        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double across, double tall)
         {
             double half = CapHalfWidth(type, across), top = CapTop(type.Cap), soffit = Soffit(type.Cap);      // mm
-            double down = Down(type), face = type.Row.Diameter / 2;                                              // mm
+            double down = Down(type, tall), face = type.Row.Diameter / 2;                                              // mm
             double left = -half + 8 * across, right = half - 8 * across;                                         // mm: the marks' points
             return new List<Primitive>
             {
@@ -430,8 +450,8 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The cap's soffit as a depth below the cut-off, mm: the embedment.</summary>
         private static double Soffit(PileTypeCap cap) => cap.Embedment;
 
-        /// <summary>One of the page's pixels down, mm: the cage is 4 × 110 of them tall.</summary>
-        private static double Down(PileTypeSchedule type) => type.Row.CageLength / (Tall * PageWidth);
+        /// <summary>One of the page's pixels down, mm: the cage is tall × 110 of them tall (4 × 110 at the fixed proportion).</summary>
+        private static double Down(PileTypeSchedule type, double tall) => type.Row.CageLength / (tall * PageWidth);
 
         /// <summary>
         /// The depths the levels stand at, in mm, shallowest first: those of <see cref="PileSections.Levels"/>, between

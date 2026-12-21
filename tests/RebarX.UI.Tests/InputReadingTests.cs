@@ -599,8 +599,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_zone_table_sorted_another_way_schedules_as_before()
         {
-            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Example.Rows()[PileTables.Longitudinal].Reverse().ToArray());
-            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Example.Rows()[PileTables.Spiral].Reverse().ToArray());
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Enumerable.Reverse(Example.Rows()[PileTables.Longitudinal]).ToArray());
+            TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Enumerable.Reverse(Example.Rows()[PileTables.Spiral]).ToArray());
 
             Assert.Equal(Show.Schedule(PileSchedule.Build(Example.InCode())),
                          Show.Schedule(PileSchedule.Build(PileInput.Read(Example.Workbook(longitudinal, spiral)).Project)));
@@ -710,7 +710,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_from_or_to_the_core_cites_is_the_length_it_came_from()
         {
-            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Example.Rows()[PileTables.Longitudinal].Reverse().ToArray());
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Enumerable.Reverse(Example.Rows()[PileTables.Longitudinal]).ToArray());
             PileInput input = PileInput.Read(Example.Workbook(longitudinal));
 
             Assert.Equal("LongitudinalZones RebarX_LongitudinalZones 6 'P1 / 1' Length",
