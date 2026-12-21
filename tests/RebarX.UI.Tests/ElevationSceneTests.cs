@@ -608,6 +608,32 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Sheet_2_s_exaggeration_rounds_the_proportion_and_draws_the_cap_s_breaks_at_its_pixel()
+        {
+            // Sheet 2's own exaggeration on the capped P1: the cage 524 / (1 + 1425 / 18000) mm tall at 1:20 across, so
+            // 8.0927... times as tall as wide; the note rounds it to two places.
+            PileTypeSchedule type = Capped();
+            double exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double tall = exaggeration * 18000 / 1200;
+            Assert.InRange(tall, 8.09, 8.10);
+            Scene scene = ElevationScene.Draw(type, "v1", exaggeration);
+
+            Assert.Equal("drawn 8.09\u00D7 as tall as wide \u00B7 vertical 0.54",
+                         Assert.IsType<Label>(Layer(scene, "annotation").Primitives[19]).Text);
+
+            // The break lines take the given exaggeration's pixel down, not the Drawing tab's 4.
+            double across = 1.2 / 110, down = 18.0 / (tall * 110), half = 1.8;      // m
+            IReadOnlyList<Primitive> cap = Layer(scene, "cap").Primitives;
+            foreach ((int i, int side) in new[] { (3, -1), (4, 1) })
+            {
+                double x = side * half;
+                AssertPoints(Assert.IsType<Polyline>(cap[i]).Points, (x, 1.425 + 6 * down), (x, 0.675 + 6 * down),
+                    (x - side * 4 * across, 0.675 + 2 * down), (x + side * 4 * across, 0.675 - 2 * down), (x, 0.675 - 6 * down),
+                    (x, -0.075 - 6 * down));
+            }
+        }
+
+        [Fact]
         public void A_given_exaggeration_a_scene_does_not_take_is_refused()
         {
             Assert.False(Scene.TakesExaggeration(0));

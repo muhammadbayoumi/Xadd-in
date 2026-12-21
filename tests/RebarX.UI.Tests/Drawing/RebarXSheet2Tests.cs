@@ -351,6 +351,59 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Sheet2_Of_RefusesOverlappingBoxes_NamingBoth()
+        {
+            // A 2100 mm pile with one cut: its unit is 47.04 + 210 = 257.04 wide, so its details slot (s2:593, s2:606) starts at
+            // 292.68 + 257.04 + 6 and reaches past 681 with the spiral's A at 1:10 and 20: into the blocks column.
+            PileTypeSchedule type = Type(2100, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 30, 25) },
+                                         new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
+            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(type, Title, Notes, 3, "v1"));
+            Assert.Contains("\"details-A\"", e.Message);
+            Assert.Contains("\"blocks\"", e.Message);
+            Assert.Contains("overlap", e.Message);
+        }
+
+        [Fact]
+        public void Sheet2_Blocks_HoldTheirContent()
+        {
+            PlatformSheet sheet = Sheet2();
+            Scene paper = sheet.Viewports[0].Scene;
+            Layer frames = paper.Layers.Single(l => l.Id == "sheet.blocks");
+            List<Bounds> boxes = frames.Primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points)).ToList();
+            Bounds BoxOf(string label) => boxes.Single(b => b.Contains(frames.Primitives.OfType<Label>().Single(l => l.Text == label).Anchor));
+            string[] Texts(IEnumerable<Primitive> primitives) => primitives.OfType<Label>().Select(l => l.Text).ToArray();
+            IReadOnlyList<Primitive> Content(string id) => paper.Layers.Single(l => l.Id == "block." + id).Primitives;
+
+            // Each block's height from its content (SheetBlockContent's), and what it holds: the project's name; the
+            // revisions' header and five blank rows (blk:89); the references' header; the notes given.
+            Bounds project = BoxOf("PROJECT"), revisions = BoxOf("REVISIONS"), references = BoxOf("REFERENCE DRAWINGS AND DOCUMENTS"), notes = BoxOf("NOTES");
+            Near(SheetBlockContent.ProjectHeightMm(), project.Height);
+            Near(SheetBlockContent.RevisionsHeightMm(5, 0), revisions.Height);
+            Near(SheetBlockContent.ReferencesHeightMm(0), references.Height);
+            Near(SheetBlockContent.NotesHeightMm(Notes.Count), notes.Height);
+
+            IReadOnlyList<Primitive> expectedProject = SheetBlockContent.Project(project, "[Project]", null, null);
+            Assert.Equal(expectedProject.Count, Content("project").Count);
+            Assert.Equal(Texts(expectedProject), Texts(Content("project")));
+            Assert.Contains("[Project]", Texts(Content("project")));
+
+            IReadOnlyList<Primitive> expectedRevisions = SheetBlockContent.Revisions(revisions, Array.Empty<SheetRevision>(), RevisionColumns.All, 5);
+            Assert.Equal(expectedRevisions.Count, Content("revisions").Count);
+            Assert.Equal(Texts(expectedRevisions), Texts(Content("revisions")));
+            Assert.Contains("REV", Texts(Content("revisions")));
+
+            IReadOnlyList<Primitive> expectedReferences = SheetBlockContent.References(references, Array.Empty<(string, string)>());
+            Assert.Equal(expectedReferences.Count, Content("references").Count);
+            Assert.Equal(Texts(expectedReferences), Texts(Content("references")));
+            Assert.Contains("DOCUMENT NO.", Texts(Content("references")));
+
+            // The title block: its subtitle (blk:224) and its scale (blk:228).
+            string[] title = Texts(Content("title"));
+            Assert.Contains("24 PILES \u00B7 DIA. 1,200 \u00B7 CAGE 18,000 \u00B7 ELEVATION, SECTIONS AND BAR SCHEDULE", title);
+            Assert.Contains("AS SHOWN", title);
+        }
+
+        [Fact]
         public void Sheet2_WritesAPdf_AndADwg()
         {
             PlatformSheet sheet = Sheet2();
