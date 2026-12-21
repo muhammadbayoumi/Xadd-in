@@ -191,6 +191,25 @@ namespace Platform.Tests.Editing
             }
         }
 
+        // An empty table's ListColumn.DataBodyRange is null in Excel, its blank row being the insert row, not a body
+        // row (probed 2026-12-21 on Excel 16, invisible instance); every column is formatted on that row instead.
+        [Fact]
+        public void A_draft_without_rows_formats_the_blank_row_under_the_header()
+        {
+            TableSheetDraft draft = TableSheetDraft.For(S);
+
+            Assert.Equal(draft.FirstBodyRow, draft.FormatLastRow);
+            Assert.True(draft.FormatLastRow > draft.HeaderRow);
+        }
+
+        [Fact]
+        public void A_draft_with_rows_formats_its_body_rows()
+        {
+            TableSheetDraft draft = TableSheetDraft.For(S, new[] { Cells(("Type", CellValue.FromText("Z1"))), Cells(("Type", CellValue.FromText("Z2"))) });
+
+            Assert.Equal(draft.TableLastRow, draft.FormatLastRow);
+        }
+
         [Fact]
         public void Each_starting_value_is_put_under_its_column()
         {
