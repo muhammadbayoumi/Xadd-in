@@ -637,6 +637,30 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Fact]
+        public void Recognize_again_reads_Bar_schedule_again_with_a_store()
+        {
+            // In Excel the module always gives the host's store (#1285), and Recognize then reads the ten tables through the
+            // service: the schedule is read again on that path too, and the page counts the new read (#1416's gate, tests
+            // SHOULD-2).
+            RebarXEditingTests.Store store = StoreWithSchedule();
+            WithWindow(context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Book, store: store), (content, form) =>
+            {
+                int reads = store.Counted.ReadsOf(BbsTable.Schema.TableId);
+                IReadOnlyList<IReadOnlyList<CellValue>> rows = BbsSchedule.Of(PileInput.Read(Example.Workbook())).Table.Rows;
+                Assert.Equal(rows.Count, content.Content.Page(RebarXContent.SchedulePage).Count);
+
+                // The sheet's schedule changes outside the window: its last row is gone.
+                store.Tables.Remove(BbsTable.Schema.TableId);
+                store.Tables.Add(BbsTable.Schema.TableId, BbsTable.Schema.DefaultName, Sheet.HeaderRow,
+                                 BbsTable.Schema.Columns.Select(c => c.Header).ToArray(), rows.Take(rows.Count - 1));
+                RecognizeAgain(content, RebarXContent.SchedulePage);
+
+                Assert.Equal(reads + 1, store.Counted.ReadsOf(BbsTable.Schema.TableId));
+                Assert.Equal(rows.Count - 1, content.Content.Page(RebarXContent.SchedulePage).Count);
+            });
+        }
+
         // The editing rig's store, which holds the example's ten tables, with the example's schedule as Calculate wrote it.
         private static RebarXEditingTests.Store StoreWithSchedule()
         {

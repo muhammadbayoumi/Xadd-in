@@ -333,6 +333,10 @@ namespace RebarX.UI.Tests
                 Assert.Null(content.Content.Page(RebarXContent.SchedulePage).Count);
                 int reads = reader.ReadsOf(BbsTable.Schema.TableId);
                 StatusItem calculate = Assert.Single(content.Content.StatusItems);
+                // The window reads a page's count when it redraws (WindowPage.Count only stores it), so the count is set before
+                // the press's one redraw, not after it (#1416's gate, tests SHOULD-1).
+                int? countAtRedraw = null;
+                context.Redrawn = () => countAtRedraw = content.Content.Page(RebarXContent.SchedulePage).Count;
 
                 // A press that writes the sheet: the page reads the schedule the host now holds, and counts it, before the
                 // press's one redraw.
@@ -340,6 +344,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(reads + 1, reader.ReadsOf(BbsTable.Schema.TableId));
                 Assert.Equal(ExampleSchedule().Rows.Count, content.Content.Page(RebarXContent.SchedulePage).Count);
                 Assert.Equal(1, context.Redraws);
+                Assert.Equal(ExampleSchedule().Rows.Count, countAtRedraw);
 
                 // A press the host refuses writes nothing, and reads nothing again.
                 sheets.Refuse = true;
@@ -459,7 +464,9 @@ namespace RebarX.UI.Tests
             public mbi.platform.hosting.IShellDispatcher Dispatcher => null;
             public mbi.platform.IDialogs Dialogs => null;
             public mbi.platform.modules.IModuleLog Log => this;
-            public void Redraw() => Redraws++;
+            // Runs at each redraw, so a test reads what the window would read then (#1416's gate, tests SHOULD-1).
+            public Action Redrawn { get; set; }
+            public void Redraw() { Redraws++; Redrawn?.Invoke(); }
             public mbi.platform.window.TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window.");
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => throw new InvalidOperationException("No window.");
 
