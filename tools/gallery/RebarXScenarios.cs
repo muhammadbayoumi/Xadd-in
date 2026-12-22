@@ -499,9 +499,16 @@ namespace mbi.gallery
                     started.Add(form, content.Findings.Current.InputFingerprint);
                     InMemoryTableStore tables;
                     Stores.TryGetValue(form, out tables);
+                    // MOCK ONLY (#1438 round 6): the edit and the edit service's reload are timed, as they run on the window's
+                    // thread between two of the list's ticks.
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
                     change(tables);
+                    double changed = clock.Elapsed.TotalMilliseconds;
                     var edits = (EditService)typeof(RebarXContent).GetField("_edits", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(content);
                     edits.Reload();
+                    MockLook.Log(form.Text + ": the edit took " + changed.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                                 + " ms in the store, and the edit service's reload " + (clock.Elapsed.TotalMilliseconds - changed).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                                 + " ms, in one task on the window's thread");
                     return false;
                 }
                 if (string.Equals(content.Findings.Current.InputFingerprint, was, StringComparison.Ordinal)) return false;
@@ -639,8 +646,11 @@ namespace mbi.gallery
         {
             MockLook.Reset();
             RebarXContent made = null;
-            Form form = Open(theme, view => made = new RebarXContent(new Context(view, Checks.Run), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
-                                                                     workbook: Workbook, store: new Store(new Refusing(tables))));
+            // Every read is refused, the content's own included, so its pages show what the product shows then: each table
+            // could not be read, and no page has a count (#1438 round 5, review B optional 4).
+            var refusing = new Refusing(tables);
+            Form form = Open(theme, view => made = new RebarXContent(new Context(view, Checks.Run), refusing, new Sheets(), TableEditorSamples.Hasher.Instance,
+                                                                     workbook: Workbook, store: new Store(refusing)));
             Contents.Add(form, made);
             Stores.Add(form, tables);
             return form;
