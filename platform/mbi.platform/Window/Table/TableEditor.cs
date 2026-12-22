@@ -515,16 +515,16 @@ namespace mbi.platform.window
             // (TableCellWords.Shown). A row's role colour, set after (FormatAnswers), wins on the text: the italics and the
             // mark still tell the kind.
             e.CellStyle.Tag = kind;
-            bool italic = kind != ValueKind.Typed;
-            if (italic)
+            ValueLook look = _colours.LookOf(kind);
+            if (look.Italic)
             {
-                e.CellStyle.ForeColor = _colours.TextOf(kind);
+                e.CellStyle.ForeColor = look.Text;
                 e.CellStyle.Font = Italic();
             }
             DerivedColumn derived;
             if (kind == ValueKind.Derived && _derived.TryGetValue(column.Name, out derived) && derived.Numeric)
                 e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            FormatAnswers(e, row, italic);
+            FormatAnswers(e, row, look.Italic);
             // Record row 10 (#1377): the current cell's own selection is not drawn while the grid has neither the focus nor
             // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Any other selected cell, such
             // as the rest of a Shift+arrow block, and a row selected whole keep Windows' highlight, as DataGridView draws them
@@ -579,8 +579,15 @@ namespace mbi.platform.window
                     return fallback.Kind == FallbackKind.Derived ? ValueKind.Derived : ValueKind.Inherited;
                 }
             }
-            return _derived.ContainsKey(columnName) || _filled.Contains(columnName) ? ValueKind.Derived : ValueKind.Typed;
+            return WorkedOut(columnName) ? ValueKind.Derived : ValueKind.Typed;
         }
+
+        // A column whose values the window works out, so none is typed: a derived column, or one the page fills (#986).
+        private bool WorkedOut(string column) => _derived.ContainsKey(column) || _filled.Contains(column);
+
+        // A column whose cells can show a kind of value other than typed (KindOf): one worked out, or one whose blanks show
+        // a fallback. The legend's count reads only these (KindsShown).
+        private bool ShowsKinds(string column) => WorkedOut(column) || _fallbacks.ContainsKey(column);
 
         /// <summary>
         /// Which kinds of value other than typed the grid shows (#1377 Q1 A), for the page's legend
@@ -593,7 +600,7 @@ namespace mbi.platform.window
             foreach (DataGridViewColumn column in Columns)
             {
                 if (!column.Visible || column.Name == DeleteColumnName) continue;
-                if (!_fallbacks.ContainsKey(column.Name) && !_derived.ContainsKey(column.Name) && !_filled.Contains(column.Name)) continue;
+                if (!ShowsKinds(column.Name)) continue;
                 for (int r = 0; r < Rows.Count; r++)
                 {
                     TableEditorRow row = TableRowAt(r);

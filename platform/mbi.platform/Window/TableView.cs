@@ -185,17 +185,23 @@ namespace mbi.platform.window
             TableEditorColours colours = _editor.Colours;
             void Word(string text, Font face, Color colour) =>
                 _legend.Controls.Add(new Label { Text = text, AutoSize = true, Font = face, ForeColor = colour, Margin = Padding.Empty, UseMnemonic = false });
-            // Each kind's word in the kind's own look (TableEditor.OnCellFormatting): a typed value's, then the others'.
-            Word("Typed", _font, colours.Foreground);
+            // Each kind's word in the kind's own look, as the cells take it (TableEditorColours.LookOf): a typed value's,
+            // then the others'.
+            void KindWord(string name, ValueKind kind)
+            {
+                ValueLook look = colours.LookOf(kind);
+                Word(name + look.Mark, look.Italic ? _legendItalic : _font, look.Text.IsEmpty ? colours.Foreground : look.Text);
+            }
+            KindWord("Typed", ValueKind.Typed);
             if (inherited)
             {
                 Word(LegendBetween, _font, colours.DerivedText);
-                Word("Inherited" + TableEditor.InheritedMark, _legendItalic, colours.TextOf(ValueKind.Inherited));
+                KindWord("Inherited", ValueKind.Inherited);
             }
             if (derived)
             {
                 Word(LegendBetween, _font, colours.DerivedText);
-                Word("Derived", _legendItalic, colours.TextOf(ValueKind.Derived));
+                KindWord("Derived", ValueKind.Derived);
             }
             _legend.BackColor = _theme.Background;
             // The page's first line keeps a caption's gap above it and half of it under it, as LookCaption does; half is

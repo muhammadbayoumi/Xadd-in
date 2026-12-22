@@ -285,5 +285,104 @@ namespace Platform.Tests.Window
                 Assert.NotEqual(focused.BackColor, focused.SelectionBackColor);
             }, show: true);
         }
+
+        [Theory]
+        [MemberData(nameof(TableEditorColoursTests.Packs), MemberType = typeof(TableEditorColoursTests))]
+        public void A_derived_value_takes_muted_foreground_and_an_inherited_one_tertiary_foreground(string id)
+        {
+            // Q1 A's two greys, from the pack's own tokens (-7954919905): swapped, they would break the owner's choice.
+            Pack pack = PackRegistry.All.Single(p => p.Id == id);
+            var t = new WinFormsColors(pack.Colors);
+            TableEditorColours colours = TableEditorColours.From(pack);
+            Assert.Equal(PackColours.Over(t.Background, t.MutedForeground), colours.DerivedText);
+            Assert.Equal(PackColours.Over(t.Background, t.TertiaryForeground), colours.InheritedText);
+            Assert.NotEqual(colours.DerivedText, colours.InheritedText);
+        }
+
+        [Fact]
+        public void Each_kind_s_look_is_given_in_one_place_its_italics_its_colour_and_its_mark()
+        {
+            TableEditorColours colours = TableEditorColours.From(PackRegistry.ClayLight);
+            ValueLook typed = colours.LookOf(ValueKind.Typed);
+            Assert.False(typed.Italic);
+            Assert.Equal(Color.Empty, typed.Text);
+            Assert.Equal(string.Empty, typed.Mark);
+            ValueLook derived = colours.LookOf(ValueKind.Derived);
+            Assert.True(derived.Italic);
+            Assert.Equal(colours.DerivedText, derived.Text);
+            Assert.Equal(string.Empty, derived.Mark);
+            ValueLook inherited = colours.LookOf(ValueKind.Inherited);
+            Assert.True(inherited.Italic);
+            Assert.Equal(colours.InheritedText, inherited.Text);
+            Assert.Equal(Mark, inherited.Mark);
+        }
+
+        [Fact]
+        public void The_current_cell_s_selection_is_drawn_while_its_row_menu_is_open_without_the_focus()
+        {
+            With(editor =>
+            {
+                Control elsewhere = Elsewhere(editor);
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(elsewhere.Focused);
+                Assert.False(editor.SelectionShown);
+                editor.OpenRowMenu(0);
+                try
+                {
+                    Assert.True(editor.RowMenu.Visible);
+                    Assert.False(editor.ContainsFocus);
+                    Assert.True(editor.SelectionShown);
+                    DataGridViewCellStyle open = editor.Style(0, "Pile");
+                    Assert.NotEqual(open.BackColor, open.SelectionBackColor);
+                }
+                finally
+                {
+                    editor.RowMenu.Close();
+                }
+                Assert.False(editor.SelectionShown);
+                DataGridViewCellStyle closed = editor.Style(0, "Pile");
+                Assert.Equal(closed.BackColor, closed.SelectionBackColor);
+            }, show: true);
+        }
+
+        [Fact]
+        public void The_current_cell_is_drawn_again_when_its_row_menu_opens_or_closes_and_when_the_focus_leaves()
+        {
+            With(editor =>
+            {
+                Control elsewhere = Elsewhere(editor);
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Rectangle cell = editor.GetCellDisplayRectangle(editor.CurrentCell.ColumnIndex, 0, false);
+                var drawn = new List<Rectangle>();
+                editor.Invalidated += (s, e) => drawn.Add(e.InvalidRect);
+                bool DrawnAgain()
+                {
+                    bool again = drawn.Any(r => r.IntersectsWith(cell));
+                    drawn.Clear();
+                    return again;
+                }
+
+                drawn.Clear();
+                editor.OpenRowMenu(0);
+                Assert.True(DrawnAgain(), "the menu opened");
+                editor.RowMenu.Close();
+                Assert.True(DrawnAgain(), "the menu closed");
+                editor.Focus();
+                drawn.Clear();
+                elsewhere.Focus();
+                Assert.True(DrawnAgain(), "the focus left");
+            }, show: true);
+        }
+
+        // A box beside the grid that takes the focus, so the grid has none (record row 10).
+        private static Control Elsewhere(Editor editor)
+        {
+            Form form = editor.FindForm();
+            var box = new TextBox { Dock = DockStyle.Bottom };
+            form.Controls.Add(box);
+            form.Activate();
+            box.Focus();
+            return box;
+        }
     }
 }

@@ -104,7 +104,7 @@ namespace mbi.platform.window
             {
                 // The ×, a derived column and one the page fills stay read-only.
                 foreach (DataGridViewColumn column in Columns)
-                    column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
+                    column.ReadOnly = column.Name == DeleteColumnName || WorkedOut(column.Name);
                 foreach (DataGridViewRow gridRow in Rows) LockIfDeleting(gridRow);
             }
             // A table that cannot be changed has no «*» row; one that can again has it back (#1285 rule 6).

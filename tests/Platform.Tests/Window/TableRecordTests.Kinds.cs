@@ -157,6 +157,24 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_column_the_page_fills_is_named_derived_in_the_legend()
+        {
+            WithPage(Light, (piles, steel) =>
+            {
+                piles.SetFilled("Length");
+                piles.Bind(ReadOf(Piles, new[] { T("A-01"), CellValue.Empty }));
+                steel.ShowAsRecord(SteelSections);
+                steel.Bind(ReadOf(Steel, new[] { N(50), T("B500"), T("x") }));
+                Control legend = piles.MakeLegend(new[] { piles, steel });
+                // The filled column shows only a blank: no kind to name.
+                Assert.Null(Words(legend));
+
+                piles.Bind(ReadOf(Piles, new[] { T("A-01"), N(12) }));
+                Assert.Equal("Typed \u00B7 Derived", Words(legend));
+            });
+        }
+
+        [Fact]
         public void The_legend_names_both_kinds_in_order_and_a_record_s_by_what_the_record_shows()
         {
             WithPage(Light, (piles, steel) =>

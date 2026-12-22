@@ -76,9 +76,9 @@ namespace mbi.platform.window
         /// kind on the style.
         /// </summary>
         internal static object Shown(object formatted, DataGridViewCellStyle style, DataGridViewDataErrorContexts context) =>
-            formatted is string text && style?.Tag is ValueKind kind && kind == ValueKind.Inherited
+            formatted is string text && style?.Tag is ValueKind kind
             && (context & (DataGridViewDataErrorContexts.Display | DataGridViewDataErrorContexts.PreferredSize)) != 0
-                ? text + TableEditor.InheritedMark
+                ? text + ValueLook.MarkOf(kind)
                 : formatted;
     }
 

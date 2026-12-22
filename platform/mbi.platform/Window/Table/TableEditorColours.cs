@@ -199,6 +199,12 @@ namespace mbi.platform.window
         internal Color TextOf(ValueKind kind) =>
             kind == ValueKind.Derived ? DerivedText : kind == ValueKind.Inherited ? InheritedText : Color.Empty;
 
+        /// <summary>
+        /// A kind of value's whole look (<see cref="ValueLook"/>): its italics, its text (<see cref="TextOf"/>) and its mark.
+        /// The table's cells and the page's legend both read it (#1377 row 6).
+        /// </summary>
+        internal ValueLook LookOf(ValueKind kind) => new ValueLook(kind, TextOf(kind));
+
         /// <summary><c>popover</c>: the row menu's fill.</summary>
         public Color MenuBack { get; }
 
@@ -282,5 +288,33 @@ namespace mbi.platform.window
         }
 
         private static Color Over(Color under, Color over) => PackColours.Over(under, over);
+    }
+
+    /// <summary>
+    /// How a kind of value looks (#1377 Q1 A; row 6, «the value looks are defined once»): italic or upright, its text's
+    /// colour, and the mark after its words where they are drawn. <see cref="TableEditorColours.LookOf"/> gives it; the
+    /// table's cells, the words they show (<see cref="TableCellWords.Shown"/>) and the page's legend read it, so none
+    /// decides a look again.
+    /// </summary>
+    internal readonly struct ValueLook
+    {
+        internal ValueLook(ValueKind kind, Color text)
+        {
+            Italic = kind != ValueKind.Typed;
+            Text = text;
+            Mark = MarkOf(kind);
+        }
+
+        /// <summary>Whether the value is italic: any value the table does not hold.</summary>
+        internal bool Italic { get; }
+
+        /// <summary>The value's text colour, or <see cref="Color.Empty"/> for a typed one, which keeps the grid's.</summary>
+        internal Color Text { get; }
+
+        /// <summary>The mark after the value's words where they are drawn: «↓» for an inherited one, else none.</summary>
+        internal string Mark { get; }
+
+        /// <summary>The mark after a kind of value's words where they are drawn (<see cref="Mark"/>).</summary>
+        internal static string MarkOf(ValueKind kind) => kind == ValueKind.Inherited ? TableEditor.InheritedMark : string.Empty;
     }
 }
