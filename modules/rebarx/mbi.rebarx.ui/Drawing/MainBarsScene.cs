@@ -86,6 +86,7 @@ namespace mbi.rebarx.ui.drawing
             var texts = new List<Primitive>();
             string linesRole = null;                       // the lines' layer takes the first run's role; each line keeps its own
             double top = double.NegativeInfinity;          // the highest piece's top
+            IReadOnlyList<BarLap> laps = Laps(type);
             int i = 0;
             foreach (IGrouping<(double From, double To, double Bar), ScheduleBar> run in Runs(type))
             {
@@ -124,16 +125,17 @@ namespace mbi.rebarx.ui.drawing
                                         PileRoles.Annotation));
 
                     top = Math.Max(top, from);
-                    if (j == 0) continue;
 
-                    // s2:672-678: the lap, from this bar's top to the bar above's end, drawn 1.5 to 2.5 mm right of the run's line,
-                    // and its length along it: the two bars' overlap in millimetres, and how many bar diameters it is.
-                    CageBar above = pieces[j - 1];
-                    double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, low = Metres(-above.To);
-                    texts.Add(new Polyline(pile, new[] { new Point2(x1, from), new Point2(x2, from), new Point2(x2, low), new Point2(x1, low) },
-                                           false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
-                    texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, (from + low) / 2), BarLabels.Lap(above.To - piece.From, piece.Bar),
-                                        TextMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
+                    // s2:672-678: the lap this bar starts with the run's bar above it (Laps), from this bar's top to that bar's
+                    // end, drawn 1.5 to 2.5 mm right of the run's line, and its words along it.
+                    foreach (BarLap lap in laps.Where(started => Same(started.Below, piece) && pieces.Any(other => Same(other, started.Above))))
+                    {
+                        double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, low = Metres(-lap.To);
+                        texts.Add(new Polyline(pile, new[] { new Point2(x1, from), new Point2(x2, from), new Point2(x2, low), new Point2(x1, low) },
+                                               false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
+                        texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, (from + low) / 2), lap.Words,
+                                            TextMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
+                    }
                 }
                 i++;
             }
@@ -193,19 +195,31 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The type's laps as its main bars draw them (s2:672-678), each a run's piece and the piece above it, run by run
-        /// (<see cref="Runs"/>, <see cref="Pieces"/>): the lap runs from the piece's top to the end of the one above, and
-        /// <see cref="Draw"/> draws it as a bracket beside the run. A run's bars are one size, so the lap's length over that
-        /// size is its Ø. A lap where a bar line changes size lies between two runs, and is not among them (#1583).
+        /// The type's laps (s2:672-678): on each of its bar lines (<see cref="PileTypeSchedule.Lines"/>, top down), a bar and the
+        /// bar above it, where the two overlap and are one size; each lap once, top first. A line that stops at a zone change and
+        /// is added again lower down laps itself there, between two runs, as the core makes it. A lap where a bar line changes
+        /// size is not among them: its Ø is the core's to give (#1583). <see cref="Draw"/> brackets those whose two bars are of
+        /// one run, beside the run, and the elevation calls out each (<see cref="ElevationScene"/>).
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
-        internal static IEnumerable<(CageBar Above, CageBar Piece)> Laps(PileTypeSchedule type)
+        /// <returns>The laps, in order of where they start.</returns>
+        internal static IReadOnlyList<BarLap> Laps(PileTypeSchedule type)
         {
-            foreach (IGrouping<(double From, double To, double Bar), ScheduleBar> run in Runs(type))
-            {
-                IReadOnlyList<CageBar> pieces = Pieces(run.ToList(), type.Lines);
-                for (int j = 1; j < pieces.Count; j++) yield return (pieces[j - 1], pieces[j]);
-            }
+            var laps = new List<BarLap>();
+            foreach (CageLine line in type.Lines)
+                for (int j = 1; j < line.Bars.Count; j++)
+                {
+                    CageBar above = line.Bars[j - 1], below = line.Bars[j];
+                    if (below.From < above.To && below.Bar == above.Bar && !laps.Any(lap => Same(lap.Above, above) && Same(lap.Below, below)))
+                        laps.Add(new BarLap(above, below));
+                }
+            return laps.OrderBy(lap => lap.From).ThenBy(lap => lap.Below.Mark, StringComparer.Ordinal).ToList();
+        }
+
+        // Whether two stock bars are one piece: of one mark, from and to one place. The bar lines of a run repeat its pieces.
+        private static bool Same(CageBar one, CageBar other)
+        {
+            return string.Equals(one.Mark, other.Mark, StringComparison.Ordinal) && one.From == other.From && one.To == other.To;
         }
 
         // The type's longitudinal runs, each its bars of one start, end and size, in the schedule's order: as RebarXSheet2 sizes
@@ -226,5 +240,34 @@ namespace mbi.rebarx.ui.drawing
         {
             return millimetres / 1000.0;
         }
+    }
+
+    /// <summary>
+    /// A lap of a pile type's main bars (<see cref="MainBarsScene.Laps"/>): a bar of a bar line and the bar above it on that
+    /// line, of one size, where the two overlap. Its words are the one place a lap's length and Ø are written, for the bars
+    /// beside the pile and the elevation alike.
+    /// </summary>
+    internal sealed class BarLap
+    {
+        internal BarLap(CageBar above, CageBar below)
+        {
+            Above = above;
+            Below = below;
+        }
+
+        /// <summary>The bar above: the lap ends where it ends.</summary>
+        internal CageBar Above { get; }
+
+        /// <summary>The bar below: the lap starts at its top.</summary>
+        internal CageBar Below { get; }
+
+        /// <summary>Where the lap starts, mm down from the top of the cage: the bar below's top.</summary>
+        internal double From => Below.From;
+
+        /// <summary>Where the lap ends, mm down from the top of the cage: the bar above's end.</summary>
+        internal double To => Above.To;
+
+        /// <summary>The lap's words: the two bars' overlap in millimetres and how many of their diameters it is (<see cref="BarLabels.Lap"/>).</summary>
+        internal string Words => BarLabels.Lap(To - From, Below.Bar);
     }
 }
