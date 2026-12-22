@@ -355,7 +355,8 @@ namespace mbi.rebarx.ui.drawing
             // The cap reaches no further from the pile's axis than the elevation's box lets it on its nearer side (#1329's
             // break-line answer): that room on paper, in the model's millimetres at the type's scale across.
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
-            Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach);
+            // Printed at the type's scale across, so the elevation names itself as sheet 2 writes it (#1361).
+            Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach, ratio);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
             // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
