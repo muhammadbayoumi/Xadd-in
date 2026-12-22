@@ -128,5 +128,27 @@ namespace mbi.window.core
         {
             get { return Reason == InactiveReason.None; }
         }
+
+        /// <summary>
+        /// The count D1 shows after the tab's title, such as its number of issues, or null for none (#1438). The product
+        /// sets it while the window is open, and the window reads it again when it redraws, as for
+        /// <see cref="WindowPage.Count"/>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">A value below 0 is set.</exception>
+        public int? Count
+        {
+            get { return count; }
+            set
+            {
+                if (value < 0)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(value), value, "A count a tab shows is 0 or more.");
+                }
+                count = value;
+            }
+        }
+
+        private int? count;
     }
 }

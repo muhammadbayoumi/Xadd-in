@@ -2,6 +2,7 @@ using System;
 using System.Windows.Forms;
 using mbi.platform.drawing;
 using mbi.platform.editing;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
 
@@ -57,6 +58,21 @@ namespace mbi.platform.hosting
         /// hold, or one that is inactive, opens nothing.
         /// </summary>
         void OpenTab(string tabId);
+
+        /// <summary>
+        /// Opens a page of the content in C (<see cref="IShellPages.ShowPage"/>, #1438), as a press of its row in B1b does. A
+        /// page the content does not hold opens nothing.
+        /// </summary>
+        void OpenPage(string pageId);
+
+        /// <summary>
+        /// Makes a list of findings in the window's colours and at its DPI, and draws it again whenever they change, until it
+        /// is disposed (<see cref="IShellFindings.CreateFindingsList"/>, #1438). The caller puts it in a body, which the view
+        /// owns.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="findings"/> is null.</exception>
+        /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
+        FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place);
     }
 
     /// <summary>

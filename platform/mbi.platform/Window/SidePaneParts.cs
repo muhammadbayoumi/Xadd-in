@@ -23,7 +23,7 @@ namespace mbi.platform.window
         private const int ItemGap = 4;
 
         private readonly ToolStrip _tabs;
-        private readonly List<ToolStripButton> _tabButtons = new List<ToolStripButton>();
+        private readonly List<TabButton> _tabButtons = new List<TabButton>();
         private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
         private readonly ToolStrip _header;
         private readonly ToolStripLabel _title;
@@ -32,6 +32,10 @@ namespace mbi.platform.window
         private readonly Panel _body;
         private readonly List<Image> _images = new List<Image>();
         private Font _bold;
+        // A tab's count sign, B1b's (PageTree.SignTextSize), made at each DPI. Each is kept until the pane goes: a font freed
+        // at a DPI change could still be drawn by a paint already queued, as PageTree keeps its own.
+        private Font _sign;
+        private readonly List<Font> _signFonts = new List<Font>();
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private ButtonSlot _menuSlot;
@@ -113,8 +117,9 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// D1's tabs: one for each active tab, its title only, the open one raised (checked) and never under the overflow.
-        /// A tab whose use is not decided is not drawn here: it waits in G5 (RebarX's Drawing).
+        /// D1's tabs: one for each active tab, its title then its count (<see cref="SideTab.Count"/>) as B1b's sign, the open
+        /// one raised (checked) and never under the overflow. A tab whose use is not decided is not drawn here: it waits in
+        /// G5 (RebarX's Drawing).
         /// </summary>
         public void ShowTabs(IReadOnlyList<SideTab> tabs, string open, Action<string> pick)
         {
@@ -129,7 +134,7 @@ namespace mbi.platform.window
             {
                 if (!tab.IsActive) continue;
                 string id = tab.Id;
-                var button = new ToolStripButton(tab.Title)
+                var button = new TabButton(tab.Title, tab.Count, () => _theme, () => _dpi, () => _sign)
                 {
                     Name = id,
                     DisplayStyle = ToolStripItemDisplayStyle.Text,
@@ -194,6 +199,8 @@ namespace mbi.platform.window
                 foreach (Image i in _images) i.Dispose();
                 _images.Clear();
                 _bold?.Dispose();
+                foreach (Font f in _signFonts) f.Dispose();
+                _signFonts.Clear();
             }
             base.Dispose(disposing);
         }
@@ -209,10 +216,18 @@ namespace mbi.platform.window
             int margin = Math.Max(0, (strip - size) / 2);
             _tabs.Height = strip;
             _tabs.Padding = new Padding(Px(8), 0, Px(4), 0);
-            foreach (ToolStripButton tab in _tabButtons)
+            var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Px(PageTree.SignTextSize), FontStyle.Bold, GraphicsUnit.Pixel);
+            if (sign.Equals(_sign)) sign.Dispose();
+            else
+            {
+                _sign = sign;
+                _signFonts.Add(sign);
+            }
+            foreach (TabButton tab in _tabButtons)
             {
                 tab.AutoSize = true;
-                tab.Padding = new Padding(Px(6), 0, Px(6), 0);
+                // The sign sits in the tab's end padding, B1b's width (PageTree.SignWidth) after the title.
+                tab.Padding = new Padding(Px(6), 0, Px(6) + (tab.Sign == null ? 0 : Px(PageTree.SignWidth)), 0);
                 tab.Margin = new Padding(0, margin, Px(ItemGap), margin);
                 tab.Font = Font;
             }
@@ -242,6 +257,45 @@ namespace mbi.platform.window
         private void DrawMain()
         {
             if (_mainSlot != null) SlotLook.PutState(_main, _mainSlot, _main.Text);
+        }
+    }
+
+    /// <summary>
+    /// A tab in D1 (#1438): its title as a native strip button draws it, then its count where it has one, as B1b draws a
+    /// page's (PageTree's sign): semibold 12, centred in a box <see cref="PageTree.SignWidth"/> wide that the tab's end
+    /// padding holds, in the title's colour. The count is in the tab's accessible name too, after its title.
+    /// </summary>
+    internal sealed class TabButton : ToolStripButton
+    {
+        private readonly Func<WindowTheme> _theme;
+        private readonly Func<int> _dpi;
+        private readonly Func<Font> _font;
+
+        internal TabButton(string title, int? count, Func<WindowTheme> theme, Func<int> dpi, Func<Font> font) : base(title)
+        {
+            _theme = theme;
+            _dpi = dpi;
+            _font = font;
+            Sign = count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
+            AccessibleName = Sign == null ? title : title + ", " + Sign;
+        }
+
+        /// <summary>The count's words, or null where the tab has none.</summary>
+        internal string Sign { get; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Font font = _font();
+            if (Sign == null || font == null) return;
+            int dpi = _dpi();
+            int end = DpiScale.ToPixels(6, dpi);
+            var box = new Rectangle(Width - end - DpiScale.ToPixels(PageTree.SignWidth, dpi), 0, DpiScale.ToPixels(PageTree.SignWidth, dpi), Height);
+            WindowTheme theme = _theme();
+            // The title's colour, as WindowRenderer gives it: the hover foreground over a hovered or pressed fill.
+            Color ink = Selected || Pressed ? theme.HoverForeground : theme.Foreground;
+            TextRenderer.DrawText(e.Graphics, Sign, font, box, ink,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
     }
 

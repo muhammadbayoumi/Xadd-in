@@ -6,6 +6,7 @@ using System.Windows.Forms;
 using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.window.core;
 
 namespace mbi.platform.window
@@ -56,6 +57,8 @@ namespace mbi.platform.window
         private readonly List<TableView> _tables = new List<TableView>();
         // The modules' drawing canvases it made (CreateCanvas; T6a, #1167), redrawn the same way.
         private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
+        // The modules' lists of findings it made (CreateFindingsList, #1438), redrawn the same way.
+        private readonly List<FindingsList> _lists = new List<FindingsList>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
@@ -289,6 +292,22 @@ namespace mbi.platform.window
             return canvas;
         }
 
+        /// <inheritdoc/>
+        public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place)
+        {
+            if (findings == null) throw new ArgumentNullException(nameof(findings));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            var list = new FindingsList(findings, place, _theme, _dpi);
+            _lists.Add(list);
+            list.Disposed += OnListDisposed;
+            return list;
+        }
+
+        /// <summary>The lists of findings the view draws again at each theme and DPI: those it made and not disposed.</summary>
+        internal IReadOnlyList<FindingsList> FindingsLists => _lists.AsReadOnly();
+
+        private void OnListDisposed(object sender, EventArgs e) => _lists.Remove((FindingsList)sender);
+
         /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
         internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
 
@@ -320,6 +339,7 @@ namespace mbi.platform.window
             foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
             // And the modules' drawing canvases, wherever they wait (T6a, #1167).
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Palette = theme.Drawing;
+            foreach (FindingsList list in _lists.ToList()) list.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -344,6 +364,8 @@ namespace mbi.platform.window
             _tables.Clear();
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Dispose();
             _canvases.Clear();
+            foreach (FindingsList list in _lists.ToList()) list.Dispose();
+            _lists.Clear();
             _root.Dispose();
         }
 
@@ -520,10 +542,13 @@ namespace mbi.platform.window
             if (_width.SidebarOverPage) ToggleSidebar();
         }
 
-        // Opens a page in C: its body, made the first time, and its row marked in B1b.
-        private void OpenPage(string pageId)
+        /// <summary>
+        /// Opens a page of the content in C, as a press of its row in B1b does (<see cref="IShellPages.ShowPage"/>, #1438): its
+        /// body, made the first time, and its row marked in B1b. A page the content does not hold opens nothing.
+        /// </summary>
+        public void OpenPage(string pageId)
         {
-            if (pageId == null || _content == null) return;
+            if (pageId == null || _content == null || _shown?.Page(pageId) == null) return;
             if (pageId != _openPage)
             {
                 Control body;
@@ -663,6 +688,7 @@ namespace mbi.platform.window
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             foreach (TableView table in _tables.ToList()) table.ApplyDpi(_dpi);
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.ApplyDpi(_dpi);
+            foreach (FindingsList list in _lists.ToList()) list.ApplyDpi(_dpi);
             _top.ApplyDpi(dpi);
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);

@@ -314,6 +314,8 @@ namespace Platform.Tests.Hosting
             public ShellViewInfo ShownInfo;
             public readonly List<ShellViewInfo> Redraws = new List<ShellViewInfo>();
             public readonly List<string> TabsOpened = new List<string>();
+            public readonly List<string> PagesOpened = new List<string>();
+            public readonly List<IFindingsView> ListsAsked = new List<IFindingsView>();
 
             public Control Root => RootControl;
 
@@ -321,6 +323,18 @@ namespace Platform.Tests.Hosting
             {
                 _trail.Add("view-tab");
                 TabsOpened.Add(tabId);
+            }
+
+            public void OpenPage(string pageId)
+            {
+                _trail.Add("view-page");
+                PagesOpened.Add(pageId);
+            }
+
+            public mbi.platform.window.FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place)
+            {
+                ListsAsked.Add(findings);
+                return null;
             }
 
             public IWindowFrame Frame => FrameHook;

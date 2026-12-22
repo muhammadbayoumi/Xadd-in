@@ -161,6 +161,8 @@ namespace mbi.rebarx.ui
         // (ValidateAsync), run after each change once the host's debounce ends. Null where there is no service, or the context
         // gives no scheduler (tests, the gallery), and then nothing is checked.
         private readonly Validator _validator;
+        // The Issues tab and its status item (#1438), where the tables are checked; null where they are not.
+        private readonly RebarXIssuesTab _issues;
         // Each table view's connection to the service, disposed with its view or with the content.
         private readonly List<IDisposable> _attached = new List<IDisposable>();
         // Asks the module whether this workbook has had its undo notice in this Excel session (#1285 rule 9): true once.
@@ -239,6 +241,7 @@ namespace mbi.rebarx.ui
                 if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
                     _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
                                                ShellContextValidation.Debounce);
+                if (_validator != null) _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf);
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
@@ -369,9 +372,29 @@ namespace mbi.rebarx.ui
             return page;
         }
 
-        /// <summary>The Drawing tab's body (<see cref="RebarXDrawingTab"/>); null for any other tab.</summary>
+        /// <summary>
+        /// The Drawing tab's body (<see cref="RebarXDrawingTab"/>), and the Issues tab's (<see cref="RebarXIssuesTab"/>);
+        /// null for any other tab.
+        /// </summary>
         public Control CreateTabBody(string tabId) =>
-            string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads) : null;
+            string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads)
+            : _issues != null && string.Equals(tabId, RebarXIssuesTab.TabId, StringComparison.Ordinal) ? _issues.CreateBody()
+            : null;
+
+        // A page's title, as the tree shows it.
+        private string TitleOf(string pageId) => Content?.Page(pageId)?.Title;
+
+        // A table's caption on its page, where the page holds several tables (Cage's zones); null where it holds only it.
+        private static string CaptionOf(string tableId)
+        {
+            foreach (IReadOnlyList<(TableSchema Schema, string Caption)> tables in PageTables.Values)
+            {
+                if (tables.Count < 2) continue;
+                foreach ((TableSchema Schema, string Caption) table in tables)
+                    if (string.Equals(table.Schema.TableId, tableId, StringComparison.Ordinal)) return table.Caption;
+            }
+            return null;
+        }
 
         /// <summary>RebarX's checks, stage 2 (#870 part 2): the core's issues as findings. Pure, so it runs off the UI thread.</summary>
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation)
@@ -383,6 +406,7 @@ namespace mbi.rebarx.ui
             if (_disposed) return;
             _disposed = true;
             // Before the service: a run in progress is cancelled, and a result that comes back later is dropped.
+            _issues?.Dispose();
             _validator?.Dispose();
             _drawing.Dispose();
             _watch?.Dispose();
@@ -982,8 +1006,9 @@ namespace mbi.rebarx.ui
                 {
                     new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
                 },
-                tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle) },
-                statusItems: _drawing.Saved == null ? new[] { _calculateItem } : new[] { _calculateItem, _drawing.Saved });
+                // Issues after Drawing, as concept v26 puts it (#1438), where RebarX's tables are checked.
+                tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle), _issues?.Tab }.Where(t => t != null).ToArray(),
+                statusItems: new[] { _calculateItem, _issues?.Item, _drawing.Saved }.Where(i => i != null).ToArray());
         }
 
         // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one

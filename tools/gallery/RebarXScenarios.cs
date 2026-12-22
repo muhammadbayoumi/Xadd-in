@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -82,7 +85,38 @@ namespace mbi.gallery
                 // Start page; it takes the window's focus ring, never Windows' highlight.
                 yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
                     () => Open(theme, Samples(all: false, none: true)), form => form.Visible, Markers, form => FocusRow(form, RebarXContent.GroupId));
+                // The Issues tab (#1438): the samples' findings, RebarX's checks run as the host runs them; before their first
+                // run; and when they fail, so only the tables' own findings are shown.
+                foreach (Scenario issues in Issues(pack.Item1, theme)) yield return issues;
             }
+        }
+
+        // The Issues tab's states at the window's working size and at its smallest (#1438). Each is settled once the
+        // checks' run it waits for has been shown: the list holds its rows, and the tab and the status line their counts.
+        private static IEnumerable<Scenario> Issues(string pack, WindowTheme theme)
+        {
+            ScenarioSize[] sizes = { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight) };
+            yield return new Scenario(Surface, pack + "-issues", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-none", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, Tables(newWorkbook: false), Checks.Run), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-checking", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Never), form => form.Visible, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, Markers, OpenIssues);
+        }
+
+        private static void OpenIssues(Form form)
+        {
+            Pick(form, RebarXContent.PileTypesPage);
+            ((WindowView)form.Tag).OpenTab(RebarXIssuesTab.TabId);
+        }
+
+        // Settled once the checks have published a run, which the tab and the status line then show (the content redraws).
+        private static bool Checked(Form form)
+        {
+            RebarXContent content;
+            return form.Visible && Contents.TryGetValue(form, out content) && content.Findings?.Current.InputFingerprint != null;
         }
 
         private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>
@@ -247,6 +281,42 @@ namespace mbi.gallery
                                                          workbook: Workbook, store: new Store(tables)));
         }
 
+        // RebarX as the host makes it in Excel with its checks (#870): the window's dispatcher, a log and a scheduler, the
+        // host's (ValidationScheduler) or one whose checks never end or fail.
+        private static Form OpenChecked(WindowTheme theme, InMemoryTableStore tables, Checks checks)
+        {
+            RebarXContent made = null;
+            Form form = Open(theme, view => made = new RebarXContent(new Context(view, checks), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
+                                                                     workbook: Workbook, store: new Store(tables)));
+            Contents.Add(form, made);
+            return form;
+        }
+
+        // The samples, and a pile type P4 with no zones and no piles: its own findings beside the samples'.
+        private static InMemoryTableStore IssueTables()
+        {
+            InMemoryTableStore tables = Tables(newWorkbook: false);
+            TableSchema types = RebarXTables.PileTypes;
+            List<CellValue[]> rows = SampleRows(types).ToList();
+            rows.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty });
+            var issues = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
+            foreach (TableSchema schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
+                issues.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
+                           schema == types ? rows : SampleRows(schema));
+            return issues;
+        }
+
+        // The content each checked state opened, for its settle (Checked).
+        private static readonly ConditionalWeakTable<Form, RebarXContent> Contents = new ConditionalWeakTable<Form, RebarXContent>();
+
+        /// <summary>How a checked state's checks run: as the host runs them, never to their end, or failing.</summary>
+        private enum Checks
+        {
+            Run,
+            Never,
+            Fail,
+        }
+
         private static Form Open(WindowTheme theme, Func<WindowView, RebarXContent> make)
         {
             var owner = new Form { ShowInTaskbar = false };
@@ -261,7 +331,7 @@ namespace mbi.gallery
                     IntPtr unused = window.Handle;
                     view = new WindowView(window, theme, NativeWindowFrameApi.Instance, NativeControlThemeApi.Instance);
                     content = make(view);
-                    ShellViews.Mount(window, view, content.Content, content, new ShellViewInfo("RebarX", null, "Piles.xlsx", WindowScenarios.FixtureAccount));
+                    ShellViews.Mount(window, view, content.Content, content, Info);
                     window.Tag = view;
                 }
                 WindowView shown = view;
@@ -310,27 +380,49 @@ namespace mbi.gallery
             }
         }
 
-        /// <summary>The window's side of RebarX's content: its tables are the view's, as ShellContext makes them.</summary>
-        private sealed class Context : IShellContext
+        /// <summary>
+        /// The window's side of RebarX's content: its tables are the view's, as ShellContext makes them. A checked context
+        /// (#1438) gives what the host's does for RebarX's checks: the window's dispatcher, a log, a scheduler, the view's
+        /// list of findings, its tabs and pages, and a redraw of the view.
+        /// </summary>
+        private sealed class Context : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellValidation
         {
             private readonly WindowView _view;
+            private readonly Checks? _checks;
 
-            public Context(WindowView view)
+            public Context(WindowView view, Checks? checks = null)
             {
                 _view = view;
+                _checks = checks;
+                if (checks != null)
+                {
+                    Dispatcher = new UiDispatcher();
+                    Log = new GalleryLog();
+                    Scheduler = new GalleryScheduler(checks.Value);
+                }
             }
 
             public IWorkbookInfo Workbook => null;
 
-            public IShellDispatcher Dispatcher => null;
+            public IShellDispatcher Dispatcher { get; }
 
             public mbi.platform.IDialogs Dialogs => null;
 
-            public mbi.platform.modules.IModuleLog Log => null;
+            public mbi.platform.modules.IModuleLog Log { get; }
 
+            public IValidationScheduler Scheduler { get; }
+
+            // Only a checked context redraws: the other states' pictures stay as they were drawn before it.
             public void Redraw()
             {
+                if (_checks != null) _view.Redraw(Info);
             }
+
+            public void ShowTab(string tabId) => _view.OpenTab(tabId);
+
+            public void ShowPage(string pageId) => _view.OpenPage(pageId);
+
+            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place) => _view.CreateFindingsList(findings, place);
 
             public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);
 
@@ -338,6 +430,73 @@ namespace mbi.gallery
             // changes of either (#1375's gate: a bare canvas drew Clay dark on Clay light's paper, at 96 DPI). Named in
             // full: a using of mbi.platform.drawing would make the file's Label (the control's) ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => _view.CreateCanvas(caption);
+        }
+
+        // What the window shows of the workbook and the account, at the open and at each redraw.
+        private static readonly ShellViewInfo Info = new ShellViewInfo("RebarX", null, "Piles.xlsx", WindowScenarios.FixtureAccount);
+
+        /// <summary>
+        /// The window's dispatcher: a post runs on the window's thread, after what is queued there. It posts through a control
+        /// of its own, made on that thread with its handle, as the content's first run may post before the view is mounted.
+        /// </summary>
+        private sealed class UiDispatcher : IShellDispatcher
+        {
+            private readonly Control _marshal = new Control();
+
+            public UiDispatcher()
+            {
+                IntPtr made = _marshal.Handle;
+            }
+
+            public bool IsUiThread => !_marshal.InvokeRequired;
+
+            public void Post(Action action) => _marshal.BeginInvoke(action);
+        }
+
+        /// <summary>The module's log: kept in memory, as the gallery has no log file.</summary>
+        private sealed class GalleryLog : mbi.platform.modules.IModuleLog
+        {
+            public readonly List<string> Lines = new List<string>();
+
+            public void Info(string message) => Lines.Add("Info: " + message);
+
+            public void Warning(string message) => Lines.Add("Warning: " + message);
+
+            public void Error(string message, Exception exception) => Lines.Add("Error: " + message + " " + exception?.Message);
+        }
+
+        /// <summary>
+        /// A validation scheduler as the host's (ValidationScheduler): a WinForms timer for the debounce, the thread pool for
+        /// the module's checks, never inline. <see cref="Checks.Never"/> never ends the checks, and <see cref="Checks.Fail"/>
+        /// fails them.
+        /// </summary>
+        private sealed class GalleryScheduler : IValidationScheduler
+        {
+            private readonly Checks _checks;
+
+            public GalleryScheduler(Checks checks)
+            {
+                _checks = checks;
+            }
+
+            public IDisposable After(TimeSpan delay, Action action)
+            {
+                var timer = new Timer { Interval = Math.Max(1, (int)Math.Ceiling(delay.TotalMilliseconds)) };
+                timer.Tick += (s, e) =>
+                {
+                    timer.Dispose();
+                    action();
+                };
+                timer.Start();
+                return timer;
+            }
+
+            public Task<T> Background<T>(Func<Task<T>> work)
+            {
+                if (_checks == Checks.Never) return new TaskCompletionSource<T>().Task;
+                if (_checks == Checks.Fail) return Task.Run(new Func<T>(() => throw new InvalidOperationException("The gallery fails RebarX's checks.")));
+                return Task.Run(work);
+            }
         }
 
         /// <summary>
