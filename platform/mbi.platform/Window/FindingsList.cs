@@ -73,7 +73,9 @@ namespace mbi.platform.window
         /// of <see cref="NoAnswerText"/>, which only a run that started may say (#1438 round 4). A table that couldn't be read
         /// says so under its headers on its page (RebarXContent.Unread).
         /// </summary>
-        public const string UnreadText = "The checks start once the tables are read. A table that couldn't be read says so on its page.";
+        /// It says what reads them again, as the writing guide's error words do: what went wrong, then what comes next
+        /// (copywriting.mdx@86c813ec:64-73; #1438 round 5, review B optional 4).
+        public const string UnreadText = "The checks start once the tables are read. They're read again at your next change, and a table that couldn't be read says so on its page.";
 
         /// <summary>
         /// How long the list waits for the checks' first answer before it says they are taking long: the session's own value,
@@ -348,13 +350,20 @@ namespace mbi.platform.window
         /// <summary>What the list says when a set could not be shown: what went wrong, then what comes next.</summary>
         internal const string NotUpdatedText = "The list couldn't be updated. It tries again after your next change to the tables.";
 
-        // The rows' posted measure threw: logged and said, never lost, as a fill's throw is; the next set fills again (round 4).
+        /// <summary>
+        /// What the list says when a tick of its rows' measuring threw: the rows stand, updated, and only some of their heights
+        /// are missing, so their words may be cut (#1438 round 5, review B optional 4).
+        /// </summary>
+        internal const string NotSizedText = "Some rows couldn't be sized, and their words may be cut. They're sized again after your next change to the tables.";
+
+        // A tick of the rows' measuring threw: logged and said, never lost, as a fill's throw is; the next set fills again
+        // (round 4). The rows were updated before it, so it says only their heights (round 5, review B optional 4).
         private void MeasureFailed(Exception ex)
         {
             if (IsDisposed) return;
             _stale = true;
             _options.Log?.Error("The findings list could not measure its rows.", ex);
-            Say(NotUpdatedText);
+            Say(NotSizedText);
         }
 
         private void Fill(bool remake = false)
@@ -856,11 +865,12 @@ namespace mbi.platform.window
                 IReadOnlyList<FindingItem> after = items ?? new FindingItem[0];
                 _hot = -1;
                 _ring = -1;
-                // One slice of the measuring now, the rows on screen first, so a set's rows come at their heights where the
-                // slice reaches them; the rest are measured a slice at a time after, each on a tick of the grid's timer, so the
-                // window takes keys and paints between them (round 5, the freeze rule; PostStep).
+                // The rows on screen are measured now, FewRows at most, so a set's rows come at their heights there; the rest
+                // are measured a slice at a time after, each on a tick of the grid's timer, so the window takes keys and paints
+                // between them (round 5, the freeze rule; PostStep). The fill's own task stays the rows on screen and a count
+                // of rows (#1438 round 5, review B should 2).
                 int width = RowsWidth();
-                bool known = MeasureSlice(after, width);
+                bool known = MeasureSlice(after, width, FewRows);
                 KeepPlace(() =>
                 {
                     if (!Update(before, after, width)) Remake(after, width);
@@ -878,6 +888,9 @@ namespace mbi.platform.window
             /// grid out again. The session's own value (#1438 round 4, cost).
             /// </summary>
             internal const int FewRows = 16;
+
+            /// <summary>Measures a row's words at a width in place of the list's own, for a test.</summary>
+            internal Func<FindingItem, int, int> HeightOf;
 
             /// <summary>How many rows' words were measured, for a test.</summary>
             internal int Measures { get; private set; }
@@ -1003,8 +1016,8 @@ namespace mbi.platform.window
             }
 
             // Measures the rows whose height at this width is not known, from the first row on screen on, until the slice's time
-            // is spent, one row at least: whether every row's height is then known (round 5).
-            private bool MeasureSlice(IReadOnlyList<FindingItem> items, int width)
+            // is spent or it has measured most, one row at least: whether every row's height is then known (round 5).
+            private bool MeasureSlice(IReadOnlyList<FindingItem> items, int width, int most = int.MaxValue)
             {
                 if (items.Count == 0) return true;
                 if (width <= 0) return false;
@@ -1016,12 +1029,12 @@ namespace mbi.platform.window
                     FindingItem item = items[(first + n) % items.Count];
                     string key = HeightKey(item, width);
                     if (_heights.ContainsKey(key)) continue;
-                    if (measured > 0 && System.Diagnostics.Stopwatch.GetTimestamp() - start >= budget)
+                    if (measured > 0 && (measured >= most || System.Diagnostics.Stopwatch.GetTimestamp() - start >= budget))
                     {
                         known = false;
                         break;
                     }
-                    _heights[key] = _list.HeightOf(item, width);
+                    _heights[key] = HeightOf != null ? HeightOf(item, width) : _list.HeightOf(item, width);
                     Measures++;
                     measured++;
                 }

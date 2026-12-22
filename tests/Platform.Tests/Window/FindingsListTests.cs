@@ -516,6 +516,51 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_set_s_own_task_measures_the_rows_on_screen_and_leaves_the_rest_to_the_timer()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)"), Found("K-01 Error", Severity.Error, "B-01")));
+                Assert.True(Until(() => list.Grid.Settled));
+
+                // The slice's time is no limit here: the set's own task measures the rows on screen, FewRows at most, and
+                // the timer's ticks the rest (#1438 round 5, review B should 2). The 300 rows bring the scroll bar, which
+                // narrows the rows: each is measured once at that width, and those the set's task measured before it came,
+                // once more.
+                list.Grid.SliceBudgetMs = 10000;
+                int was = list.Grid.Measures;
+                findings.Raise(Set(false, Many(300)));
+                int first = list.Grid.Measures - was;
+                Assert.InRange(first, 1, FindingsList.FindingsGrid.FewRows);
+                Assert.False(list.Grid.Settled);
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.InRange(list.Grid.Measures - was, 300, 300 + first);
+            }
+        }
+
+        [Fact]
+        public void A_tick_of_the_measuring_that_throws_says_only_the_rows_heights_and_keeps_the_rows()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)"), Found("K-01 Error", Severity.Error, "B-01")));
+                Assert.True(Until(() => list.Grid.Settled));
+
+                // A new width measures on a tick, and that throws: the rows stand, updated, and the note says only their
+                // heights (#1438 round 5, review B optional 4).
+                list.Grid.HeightOf = (item, width) => throw new InvalidOperationException("The words could not be measured.");
+                form.Width = 800;
+                Assert.True(Until(() => list.Note == FindingsList.NotSizedText));
+                Assert.Equal(2, list.Shown.Count);
+                Assert.Equal(2, list.Grid.Rows.Count);
+            }
+        }
+
+        [Fact]
         public void A_long_list_keeps_its_rows_shared_however_its_heights_change()
         {
             var findings = new Findings();
