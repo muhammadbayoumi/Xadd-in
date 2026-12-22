@@ -2,16 +2,17 @@
 
 This is mbi-design's stage 4, drawn again after stage 5's sixth round (-7969841129), which found no must fix and no should fix. Its dispositions are -7969940328. The earlier rounds' reviews are -7958190804, -7961105501, -7963381028, -7965342838 and -7968035777, with their dispositions -7958658008, -7961218563, -7964026691, -7966465997 and -7968717133. Stages 1 to 3 are -7955014568. Stage 4's earlier drawings are -7956352109, -7959289881, -7961738822, -7964027656, -7966497959 and -7968733231.
 
-**The mock: `mock/1132-step3-columns` at `57ed668a`.** It never merges. It holds today's main, `0e05b212`, merged in last round as `e5b61b50`; main has not moved since. Since `258718ad`, main has gained:
+**The mock: `mock/1132-step3-columns` at `9952c953`.** It never merges. It holds today's main, `ee298ae9`, merged in this round as `9952c953`; last round merged `0e05b212` as `e5b61b50`. Since `258718ad`, main has gained:
 - #1562 (`33c58b82`): #1377's second part. A value worked out takes the derived look, Pile count's among them, and a legend line, «Typed · Inherited ↓ · Derived», stands above a page whose values take those looks.
 - #1602 (`46dcc895`): Bar shape reference holds BS 8666:2020, now a new project's choice, beside 2005.
 - #1630 (`919c1127`): the legend also counts a page's other parts. No page drawn here has one.
 - #1582 (`0e05b212`): #1501's bundles in the core. Its two columns are not read by the window yet (`TableDefinitionTests`' list of them).
 - #1546 and #1585, sheet 2's drawings; #1588, the dialogs' card; documentation pages (#1601).
+- #1606 (#788's schedule page), #1620 (#1521 part 1, sheet 2's sections sheet) and #1605 (#1574, the Drawing tab's first press), merged this round. None touches the mock's files, and no captured page draws the Drawing tab.
 
-The vectors are main's; the mock never changed them. Line numbers are the mock's at `57ed668a`, unless a line names another commit.
+The vectors are main's; the mock never changed them. Line numbers are the mock's at `9952c953`, unless a line names another commit.
 - **Round 7 changes** (round 6's dispositions, and the coordinator's ruling):
-  - **Platform** goes with the levels, after Toe (`RebarXTables.cs:308`), as concept v26 keeps them. This is the coordinator's ruling under the owner's rule (#1644; #1132 -7969869990, word for word), which RebarX UI quality's read recommends too (-7969736447). Its sentence in the Piles line moves to its column's place (`:295`), and the gallery's sample rows put it there (`tools/gallery/TableEditorSamples.cs:154`). The code reads Piles by name (`PileInput.cs:211-213`), so no reader moves; 19 rows in 6 UI test files write Piles rows by position and take a blank in its place in the UI PR.
+  - **Platform** goes with the levels, after Toe (`RebarXTables.cs:308`), as concept v26 keeps them. This is the coordinator's ruling under the owner's rule (#1644; #1132 -7969869990, word for word), which RebarX UI quality's read recommends too (-7969736447). Its sentence in the Piles line moves to its column's place (`:295`), and the gallery's sample rows put it there (`tools/gallery/TableEditorSamples.cs:154`). The code reads Piles by name (`PileInput.cs:211-213`), so no reader moves; 21 rows in 7 UI test files write Piles rows by position past Toe and take a blank in its place in the UI PR, the example table's row (`tests/RebarX.UI.Tests/Fixtures.cs:167`) among them.
   - **R6-1:** marker 2 says derived (`tools/gallery/RebarXScenarios.cs:218`); `RebarXDerived.cs:12-13` names the CSL count among the values worked out.
   - **R6-2:** Q1 B's cost counts the Sources these pictures draw (the page).
   - **R6-3:** #1607 is among the collisions below.
@@ -49,7 +50,7 @@ The vectors are main's; the mock never changed them. Line numbers are the mock's
 | Before #1504 | `settings-problems-top` and `-design` with today's fit: at 1100 Source is gone; at 600 the numbers are pushed past the edge. |
 | `marked-…`, seven states | Clay light only: the markers below |
 
-All four runs are at `57ed668a`: A, B, C and #1504's before, made by `capture.ps1` beside the page. `measure.py` measured them again: every width, line count and cut below is round 6's, unchanged.
+All four runs are at `9952c953`: A, B, C and #1504's before, made by `capture.ps1` beside the page. `measure.py` measured them again: every width, line count and cut below is round 6's, unchanged. They equal round 7's own runs at `57ed668a`, before main's merge, pixel for pixel.
 
 **Measured** (`measure.py` on the Clay light captures, in their own pixels at 150 %):
 - **The columns.** In Design and code, options A and C and a named project agree. Value, Unit and Source are 209, 168 and 543 px at 1100, and 209, 168 and 273 px at 600. Under B they are 237, 168 and 515, and 237, 168 and 245. Each option's Drawing sheet with its other title picked, with a title it refuses, and its Design and code from the top, has the same columns as its Design and code, and so has Detailing with Ring distribution on its second choice: no pick and no refused value moves a column. These are round 5's widths: no merge moved one.
@@ -176,3 +177,5 @@ Every row of the reference map, classed again:
 - #1610: a refused value, typed or pasted, says nothing to a screen reader.
 
 **Next:** stage 5's seventh round, a new independent reviewer.
+
+*Edited after posting, the same night: main moved to `ee298ae9`, merged in as `9952c953`, and every picture was captured again, the same pixel for pixel. The count of test rows that write Piles by position is 21 in 7 files, not 19 in 6.*

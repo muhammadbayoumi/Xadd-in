@@ -25,7 +25,7 @@ Round 6's review is -7969841129. It found no must fix and no should fix, so the 
 - **Platform goes with the levels, after Toe.**
   - Concept v26's Piles keeps the levels together: Cut-off, Toe, Cap top. The coordinator ruled on 2026-12-23, under the owner's rule on #1644, that Platform matches v26. RebarX UI quality's independent read recommends the same (-7969736447).
   - Its sentence in the Piles line moves to its column's place, and the gallery's sample rows put the value there.
-  - The cost, measured: the code reads Piles by name (`PileInput.cs:211-213`), so no reader moves. 19 rows in 6 UI test files write Piles rows by position, with On key plan 7th and Cap 8th. Each takes a blank in Platform's place in the UI PR.
+  - The cost, measured: the code reads Piles by name (`PileInput.cs:211-213`), so no reader moves. 21 rows in 7 UI test files write Piles rows by position past Toe, with On key plan 7th and Cap 8th. Each takes a blank in Platform's place in the UI PR. One is the example table's row (`tests/RebarX.UI.Tests/Fixtures.cs:167`), which makes its 24 piles. The others are in CalculateTests (1), DrawingTabTests (2), ExportTests (6), InputReadingTests (7), PageBodyTests (1) and RebarXFindingsTests (3). A row that stops at Toe needs nothing. *Corrected after posting: this said 19 rows in 6 files. `count_piles_rows.py`, beside the page, lists each row.*
   - Old workbooks are no constraint: the owner is the only user (2026-12-20).
 - **The concept check, corrected by that read.**
   - Thousands separators are already #1395, which is open. Only the true minus and the grouped coordinate digits are new on #1289, so the #1289 comment is corrected.

@@ -93,8 +93,12 @@ swap("This is mbi-design's stage 4, drawn again after stage 5's fifth round (-79
      "-7966497959 and -7968733231." % (review, disp))
 swap("**The mock: `mock/1132-step3-columns` at `e5b61b50`.** It never merges. It holds today's main, `0e05b212`, merged in "
      "twice this round: `85eb62cd` as `da3735ef`, then `0e05b212` as `e5b61b50`.",
-     "**The mock: `mock/1132-step3-columns` at `%s`.** It never merges. It holds today's main, `%s`, merged in last round "
-     "as `e5b61b50`; main has not moved since." % (head, main))
+     "**The mock: `mock/1132-step3-columns` at `%s`.** It never merges. It holds today's main, `%s`, merged in this "
+     "round as `%s`; last round merged `0e05b212` as `e5b61b50`." % (head, main, head))
+swap("- #1546 and #1585, sheet 2's drawings; #1588, the dialogs' card; documentation pages (#1601).",
+     "- #1546 and #1585, sheet 2's drawings; #1588, the dialogs' card; documentation pages (#1601).\n"
+     "- #1606 (#788's schedule page), #1620 (#1521 part 1, sheet 2's sections sheet) and #1605 (#1574, the Drawing "
+     "tab's first press), merged this round. None touches the mock's files, and no captured page draws the Drawing tab.")
 swap("Line numbers are the mock's at `e5b61b50`, unless a line names another commit.",
      "Line numbers are the mock's at `%s`, unless a line names another commit." % head)
 swap_block("- **Round 6 changes**", "- **Switches:**", "\n".join([
@@ -103,8 +107,8 @@ swap_block("- **Round 6 changes**", "- **Switches:**", "\n".join([
     "coordinator's ruling under the owner's rule (#1644; #1132 -7969869990, word for word), which RebarX UI quality's read "
     "recommends too (-7969736447). Its sentence in the Piles line moves to its column's place (`:%d`), and the gallery's "
     "sample rows put it there (`tools/gallery/TableEditorSamples.cs:%d`). The code reads Piles by name "
-    "(`PileInput.cs:%d-%d`), so no reader moves; 19 rows in 6 UI test files write Piles rows by position and take a blank "
-    "in its place in the UI PR." % (line["platform"], line["sentence"], line["sample"], line["read_first"], line["read_last"]),
+    "(`PileInput.cs:%d-%d`), so no reader moves; 21 rows in 7 UI test files write Piles rows by position past Toe and "
+    "take a blank in its place in the UI PR, the example table's row (`tests/RebarX.UI.Tests/Fixtures.cs:167`) among them." % (line["platform"], line["sentence"], line["sample"], line["read_first"], line["read_last"]),
     "  - **R6-1:** marker 2 says derived (`tools/gallery/RebarXScenarios.cs:%d`); `RebarXDerived.cs:%d-%d` names the CSL "
     "count among the values worked out." % (line["m_derived"], line["derived_summary"] - 1, line["derived_summary"]),
     "  - **R6-2:** Q1 B's cost counts the Sources these pictures draw (the page).",
@@ -125,7 +129,8 @@ swap("All four runs are at `e5b61b50`, after the merge of main: A, B, C and #150
      "page. Round 5's other folders, `cap5-1132-Bdesign` and `-Cdesign` (B's and C's blank Design and code) and `-Btop`, "
      "were made to check a claim and are not on this page.",
      "All four runs are at `%s`: A, B, C and #1504's before, made by `capture.ps1` beside the page. `measure.py` measured "
-     "them again: every width, line count and cut below is round 6's, unchanged." % head)
+     "them again: every width, line count and cut below is round 6's, unchanged. They equal round 7's own runs at "
+     "`57ed668a`, before main's merge, pixel for pixel." % head)
 swap("| marked-pile-types | 1 | The two new columns' headers | 1 to 3 | N (owner); S |",
      "| marked-pile-types | 1 | CSL tube count's header; Test pile's beside it | 1 to 3 | N (owner); S |")
 swap("| marked-piles | 1 | Platform, after Cap | 1, 20 | N (owner) |",
@@ -148,5 +153,8 @@ swap("- **#1595** (open, a draft) touches `PileScheduleBuilder.cs`; **#1599** (a
      "draws later inputs after Checks). Whichever lands second draws Pile types again.")
 swap("**Next:** stage 5's sixth round, a new independent reviewer.",
      "**Next:** stage 5's seventh round, a new independent reviewer.")
+s = s.rstrip("\n") + ("\n\n*Edited after posting, the same night: main moved to `ee298ae9`, merged in as `9952c953`, "
+                        "and every picture was captured again, the same pixel for pixel. The count of test rows that write "
+                        "Piles by position is 21 in 7 files, not 19 in 6.*\n")
 (record / "stage4-r7.md").write_text(s, encoding="utf-8", newline="\n")
 print("stage4-r7.md:", len(s), "characters")

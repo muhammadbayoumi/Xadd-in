@@ -38,7 +38,7 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 ## Where the pictures come from
 
 The model is the window itself and its code.
-- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `57ed668a`. That branch holds main at `0e05b212`, merged in as `e5b61b50`, and it never merges.
+- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `9952c953`. That branch holds main at `ee298ae9`, merged in as `9952c953`, and it never merges.
 - **The states** are the `-1132-` scenarios in `tools/gallery/RebarXScenarios.cs` on that branch. Each one opens `RebarXContent` the way the host does.
 
 **The captures.** `capture.ps1` took them on a hidden desktop at 150 %, through `docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1`. Build the gallery on that branch first:
@@ -73,14 +73,19 @@ python -I v26/render.py <v26.html> <a folder outside the repository>
 python -I compose_v26.py --v26 <that folder> --capture <Out>/A --shots shots
 ```
 
-The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r6`, with the gallery's `capture.json` and `markers.md`.
+The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r7`, with the gallery's `capture.json` and `markers.md`.
+
+**The cost of Platform's place.** `count_piles_rows.py` lists each test row that writes Piles by position past Toe, and so takes a blank in Platform's place:
+```
+python -I count_piles_rows.py <checkout> 9952c953
+```
 
 ## Rebuilding the page
 
 From this folder:
 
 ```
-python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 57ed668a --out index.html
+python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 9952c953 --out index.html
 ```
 
 It also writes `question.json`: the questions in the question tool's form, with each option's words taken from the same values the page shows.
