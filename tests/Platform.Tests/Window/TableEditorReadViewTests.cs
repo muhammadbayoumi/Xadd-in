@@ -615,5 +615,27 @@ namespace Platform.Tests.Window
                 Assert.NotSame(at192, editor.Font);
             });
         }
+
+        [Fact]
+        public void The_same_DPI_twice_leaves_the_grid_and_its_menu_a_font_they_can_draw_with()
+        {
+            // #1366: WinForms' Control.Font keeps a font equal to the one it holds, so a second pass at the DPI the grid already
+            // had disposed the font the grid and its row menu still held, and a grid drawn after it would paint a red X.
+            With(Piles, editor =>
+            {
+                editor.ApplyDpi(96);
+                editor.ApplyDpi(96);
+                Assert.True(DeleteFontHandle(editor.Font.ToHfont()));
+                Assert.True(DeleteFontHandle(editor.RowMenu.Font.ToHfont()));
+
+                editor.ApplyDpi(144);
+                Assert.True(DeleteFontHandle(editor.Font.ToHfont()));
+                Assert.Equal(GraphicsUnit.Pixel, editor.Font.Unit);
+            });
+        }
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll", EntryPoint = "DeleteObject")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool DeleteFontHandle(IntPtr handle);
     }
 }

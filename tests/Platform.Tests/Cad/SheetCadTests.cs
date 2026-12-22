@@ -330,6 +330,131 @@ namespace Platform.Tests.Cad
 
         [Theory]
         [MemberData(nameof(Formats))]
+        public void An_arc_dimension_is_a_native_arc_dimension(string format)
+        {
+            ArcDimension lap = Lap();
+            Sheet sheet = With(1, lap);
+            PaperTransform paper = sheet.Find("pile").Transform;
+            DimensionArc dimension = On(RoundTrip(format, sheet), Bars, "only").OfType<DimensionArc>().Single();
+
+            // The measured arc's centre and its two ends on paper: (140, 160), and 10 mm from it at -π/6 and at π/6.
+            Point2 centre = paper.ToPaper(lap.Centre);
+            double start = lap.StartAngle, end = start + lap.SweepAngle;
+            Point2[] points = { centre, paper.ToPaper(Arc.PointAt(lap.Centre, lap.Radius, start)), paper.ToPaper(Arc.PointAt(lap.Centre, lap.Radius, end)) };
+            CSMath.XYZ[] held = { dimension.Center, dimension.FirstPoint, dimension.SecondPoint };
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.Equal(points[i].X, held[i].X, 6);
+                Assert.Equal(points[i].Y, held[i].Y, 6);
+            }
+
+            // The two angles turned into [0, 2π), the smaller end first, as a CAD arc takes them.
+            Assert.Equal(start + 2 * Math.PI, dimension.StartAngle, 9);
+            Assert.Equal(end, dimension.EndAngle, 9);
+
+            // The text stands outside the dimension arc, 11.8 mm on paper from the centre: the middle of its box is
+            // Label.HaloDip, 2 DIP, off the arc and half its height further out, where the box hangs outward as the text
+            // reads from below.
+            double reach = paper.PaperLength(lap.Radius + lap.Offset, SizeUnit.World);
+            double distance = Math.Sqrt(Math.Pow(dimension.TextMiddlePoint.X - centre.X, 2) + Math.Pow(dimension.TextMiddlePoint.Y - centre.Y, 2));
+            Assert.True(distance > reach, "The text's middle point is " + distance + " mm from the centre, not outside the dimension arc at " + reach + " mm.");
+            Assert.Equal(reach + 2 * 25.4 / 96 + 3.5 / 2, distance, 6);
+            Assert.True(dimension.IsTextUserDefinedLocation);
+
+            // The dimension arc runs through its definition point, its middle: 0.59 m out at 0 rad, (151.8, 160) on paper.
+            Assert.Equal(centre.X + reach, dimension.DefinitionPoint.X, 6);
+            Assert.Equal(centre.Y, dimension.DefinitionPoint.Y, 6);
+
+            Assert.Equal(lap.Text, dimension.Text);
+            Assert.Equal("RX-DIM-3.5", dimension.Style.Name);
+        }
+
+        [Fact]
+        public void An_arc_dimensions_block_holds_its_parts()
+        {
+            BlockRecord block = RoundTrip("dxf", With(1, Lap())).Entities.OfType<DimensionArc>().Single().Block;
+
+            // The extension line at each end of the measured arc, the dimension arc, a tick at each of its ends and the
+            // text, and nothing else: ACadSharp does not generate an arc dimension's block, so the writer fills it.
+            // ACadSharp's own anonymous dimension block, *D and a number, as a straight dimension's.
+            Assert.StartsWith("*D", block.Name, StringComparison.Ordinal);
+            Assert.True(block.Flags.HasFlag(ACadSharp.Blocks.BlockTypeFlags.Anonymous));
+            Assert.Equal(4, block.Entities.OfType<LwPolyline>().Count());
+            // The dimension arc's radius: 0.5 m and the 0.09 m offset, at 20 mm a metre.
+            Assert.Equal(11.8, Assert.Single(block.Entities.OfType<ACadSharp.Entities.Arc>()).Radius, 9);
+            Assert.Equal(Lap().Text, Assert.Single(block.Entities.OfType<MText>()).Value);
+            Assert.Equal(6, block.Entities.Count);
+            // The block's entities print as the dimension does, whatever their scene layer's weight and colour: thin, ByBlock.
+            Assert.All(block.Entities, e => Assert.Equal(LineWeightType.W25, e.LineWeight));
+            Assert.All(block.Entities, e => Assert.True(e.Color.IsByBlock, e.GetType().Name + " is not ByBlock."));
+        }
+
+        [Fact]
+        public void An_arc_dimension_under_an_exaggeration_is_written_as_its_parts()
+        {
+            CadDocument read = RoundTrip("dxf", With(2, Lap()));
+
+            // No native arc dimension: the parts the screen draws as plain entities on the scene layer's CAD layer, the two
+            // extension lines, the two ticks and the arc's chords as LWPOLYLINEs, and the one text.
+            Assert.Empty(read.Entities.OfType<DimensionArc>());
+            List<Entity> parts = On(read, Bars, "only").ToList();
+            Assert.Equal(Lap().Text, Assert.Single(parts.OfType<MText>()).Value);
+            Assert.Equal(5, parts.OfType<LwPolyline>().Count());
+            Assert.Equal(6, parts.Count);
+            Assert.Equal(parts.Count, read.Entities.Count());
+        }
+
+        [Fact]
+        public void A_clockwise_arc_dimension_starts_at_its_smaller_end()
+        {
+            // The same arc swept the other way, from π/6 turning -π/3: the CAD dimension is the counter-clockwise one.
+            var clockwise = new ArcDimension(default(EntityRef), new Point2(0, 0), 0.5, Math.PI / 6, -Math.PI / 3, 0.09,
+                                             Lap().Text, 3.5, SizeUnit.Paper, Dimensions);
+            DimensionArc dimension = SheetCad.Build(With(1, clockwise)).Entities.OfType<DimensionArc>().Single();
+            DimensionArc forward = SheetCad.Build(With(1, Lap())).Entities.OfType<DimensionArc>().Single();
+
+            Assert.Equal(forward.StartAngle, dimension.StartAngle, 9);
+            Assert.Equal(forward.EndAngle, dimension.EndAngle, 9);
+            Assert.Equal(forward.FirstPoint.Y, dimension.FirstPoint.Y, 9);
+            Assert.Equal(forward.SecondPoint.Y, dimension.SecondPoint.Y, 9);
+            Assert.Equal(forward.DefinitionPoint.X, dimension.DefinitionPoint.X, 9);
+            Assert.Equal(forward.DefinitionPoint.Y, dimension.DefinitionPoint.Y, 9);
+
+            // Its block's arc is the same 60° arc, not the 300° one the other way round.
+            ACadSharp.Entities.Arc arc = dimension.Block.Entities.OfType<ACadSharp.Entities.Arc>().Single();
+            ACadSharp.Entities.Arc forwardArc = forward.Block.Entities.OfType<ACadSharp.Entities.Arc>().Single();
+            Assert.Equal(forwardArc.StartAngle, arc.StartAngle, 9);
+            Assert.Equal(forwardArc.EndAngle, arc.EndAngle, 9);
+        }
+
+        [Fact]
+        public void An_arc_dimension_the_viewport_cuts_is_written_as_its_parts_cut()
+        {
+            // The lap moved to (4.45, 0): its dimension arc's ends stand at x = 4.96 m, inside the viewport's right edge at
+            // 5 m (240 mm on paper), and its middle at 5.04 m, past it. So it is no native dimension, and its arc is cut there.
+            var cut = new ArcDimension(default(EntityRef), new Point2(4.45, 0), 0.5, -Math.PI / 6, Math.PI / 3, 0.09,
+                                       Lap().Text, 3.5, SizeUnit.Paper, Dimensions);
+            CadDocument read = RoundTrip("dxf", With(1, cut));
+
+            Assert.Empty(read.Entities.OfType<DimensionArc>());
+            List<LwPolyline> lines = On(read, Bars, "only").OfType<LwPolyline>().ToList();
+            Assert.NotEmpty(lines);
+            Assert.All(lines.SelectMany(l => l.Vertices), v => Assert.True(v.Location.X <= ModelPaper.MaxX + 1e-9, "a vertex at x = " + v.Location.X));
+            // Some part reaches the edge itself: the cut, not a part left out.
+            Assert.Contains(lines.SelectMany(l => l.Vertices), v => Math.Abs(v.Location.X - ModelPaper.MaxX) < 1e-6);
+        }
+
+        // U+00D8 LATIN CAPITAL LETTER O WITH STROKE, made from its code point: an "O" must not stand in for it.
+        private static readonly string Diameter = char.ConvertFromUtf32(0x00D8);
+
+        // The arc dimension of #1371's tests (#1328 part a2): centre (0, 0), radius 0.5 m, from -π/6 turning π/3, its arc
+        // 0.09 m outside it, and the module's text at 3.5 mm.
+        private static ArcDimension Lap()
+            => new ArcDimension(default(EntityRef), new Point2(0, 0), 0.5, -Math.PI / 6, Math.PI / 3, 0.09,
+                                "LAP 1200 mm (60" + Diameter + ")", 3.5, SizeUnit.Paper, Dimensions);
+
+        [Theory]
+        [MemberData(nameof(Formats))]
         public void Each_fill_is_a_HATCH_of_its_pattern(string format)
         {
             CadDocument read = RoundTrip(format, Sample());

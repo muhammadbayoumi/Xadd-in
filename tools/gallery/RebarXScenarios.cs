@@ -7,6 +7,7 @@ using mbi.platform.hosting;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using mbiXaddin.PlatformBridge;
 using Oxygen.Tokens;
@@ -22,7 +23,8 @@ namespace mbi.gallery
     /// are the window as the user has it in Excel (#1357 part 2): RebarX given the host's store over the tables in memory,
     /// so its pages take data (each table's Add, the «*» row, the ×), and given the add-in's hashing, so the Drawing tab
     /// draws the tables read; each page with the samples, Pile types and Cage in a workbook just given its tables, and the
-    /// Drawing tab open, on its drawings and on Sheet 2.
+    /// Drawing tab open, on its drawings and on Sheet 2. Bar schedule (#1097) shows the schedule Calculate writes for the
+    /// samples, read-only in the "data" states too, and says so where the workbook holds none, as before the first Calculate.
     /// </summary>
     public static class RebarXScenarios
     {
@@ -35,8 +37,12 @@ namespace mbi.gallery
 
         private static readonly string[] Pages =
         {
-            RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage, RebarXContent.SettingsPage,
+            RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage, RebarXContent.PileCapsPage, RebarXContent.SchedulePage,
+            RebarXContent.SettingsPage,
         };
+
+        // The moment of the samples' Calculate: fixed, so the schedule's pictures are the same from run to run (#1097).
+        private static readonly DateTimeOffset Calculated = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
 
         // Settings as its record (#1022) at the window's smallest size too, where the sections are narrowest. Project specs,
         // the last section, is pictured scrolled into view (settings-end): a window tall enough to show it whole is taller
@@ -70,6 +76,8 @@ namespace mbi.gallery
                 yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
                 yield return Make(pack.Item1 + "-pile-caps-missing", () => Open(theme, Samples(all: false)), RebarXContent.PileCapsPage);
+                // Bar schedule before the first Calculate: the workbook holds no RebarX_BBS (#1097).
+                yield return Make(pack.Item1 + "-schedule-missing", () => Open(theme, Samples(all: true, bbs: false)), RebarXContent.SchedulePage);
                 // The owner's finding (#1027): the RebarX row selected by the keyboard, with focus cues shown, over the open
                 // Start page; it takes the window's focus ring, never Windows' highlight.
                 yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
@@ -265,11 +273,13 @@ namespace mbi.gallery
         private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
         /// <summary>
-        /// The seven tables read from the gallery's samples; without <paramref name="all"/> Pile caps is missing, and with
-        /// <paramref name="none"/> every table is; without <paramref name="settings"/> Settings is; <paramref name="settingsRows"/> in
-        /// place of Settings' sample row.
+        /// The seven tables read from the gallery's samples, and the schedule Calculate writes for them; without
+        /// <paramref name="all"/> Pile caps is missing, and with <paramref name="none"/> every table is; without
+        /// <paramref name="settings"/> Settings is; <paramref name="settingsRows"/> in place of Settings' sample row; without
+        /// <paramref name="bbs"/> the schedule is, as before the first Calculate.
         /// </summary>
-        private static Reader Samples(bool all, bool none = false, bool settings = true, IReadOnlyList<CellValue[]> settingsRows = null)
+        private static Reader Samples(bool all, bool none = false, bool settings = true, IReadOnlyList<CellValue[]> settingsRows = null,
+                                      bool bbs = true)
         {
             var reader = new Reader();
             if (none) return reader;
@@ -277,6 +287,7 @@ namespace mbi.gallery
             foreach (TableSchema schema in new[] { RebarXTables.PileTypes, RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones, RebarXTables.Piles })
                 reader.Add(schema, SampleRows(schema));
             if (all) reader.Add(RebarXTables.PileCaps, SampleRows(RebarXTables.PileCaps));
+            if (bbs) reader.Add(BbsTable.Schema, SampleRows(BbsTable.Schema));
             return reader;
         }
 
@@ -295,13 +306,27 @@ namespace mbi.gallery
             if (schema == RebarXTables.Piles) return TableEditorSamples.PilesRows();
             // Cap, Thickness.
             if (schema == RebarXTables.PileCaps) return new[] { Row("PC1", 1500), Row("PC2", 1200) };
+            if (schema == BbsTable.Schema) return ScheduleRows();
             return new CellValue[0][];
         }
 
         /// <summary>
-        /// Every one of RebarX's tables in memory, as the host holds them in Excel: with the samples' rows, or with
-        /// <paramref name="newWorkbook"/> as Choose element › Pile leaves a workbook, each input table empty and Settings in
-        /// its starting row.
+        /// RebarX_BBS's rows as Calculate writes them for the samples (#1097): the schedule's table of the set
+        /// <see cref="RebarXBbs.Of"/> makes from the seven sample tables, at <see cref="Calculated"/>.
+        /// </summary>
+        private static IReadOnlyList<CellValue[]> ScheduleRows()
+        {
+            IEnumerable<TableSnapshot> tables = RebarXTables.BbsTables.Select(t => TableEditorSamples.Read(t, SampleRows(t)));
+            PileInput input = PileInput.Read(new WorkbookSnapshot(tables, 1, TableEditorSamples.Hasher.Instance));
+            ResultSheetSet set = RebarXBbs.Of(BbsSchedule.Of(input), Calculated, Workbook.DisplayName);
+            ResultTable table = set.Sheets.SelectMany(s => s.Blocks).Select(b => b.Table).Single(t => t != null && t.Name == BbsSchedule.TableName);
+            return table.Rows.Select(row => row.ToArray()).ToArray();
+        }
+
+        /// <summary>
+        /// Every one of RebarX's tables in memory, as the host holds them in Excel: with the samples' rows and the schedule
+        /// Calculate writes for them, or with <paramref name="newWorkbook"/> as Choose element › Pile leaves a workbook, each
+        /// input table empty, Settings in its starting row, and no schedule, as Calculate has not run in it.
         /// </summary>
         private static InMemoryTableStore Tables(bool newWorkbook)
         {
@@ -313,6 +338,11 @@ namespace mbi.gallery
                     : schema == RebarXTables.Settings ? new[] { schema.Columns.Select(c => start[c.Header]).ToArray() }
                     : new CellValue[0][];
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
+            }
+            if (!newWorkbook)
+            {
+                TableSchema bbs = BbsTable.Schema;
+                tables.Add(bbs.TableId, bbs.DefaultName, TableSheetLayout.HeaderRow, bbs.Columns.Select(c => c.Header).ToArray(), SampleRows(bbs));
             }
             return tables;
         }

@@ -701,8 +701,17 @@ namespace mbi.platform.window
                 _textPoints = Font.SizeInPoints;
                 _textFamily = Font.FontFamily;
             }
+            var made = new Font(_textFamily, _textPoints * _dpi / 72f, FontStyle.Regular, GraphicsUnit.Pixel);
+            // A font equal to the one held is dropped instead, as TopRow's, TableView's and PageArea's are: WinForms'
+            // Control.Font keeps its font when it is given an equal one, so the grid and its menu would draw with the old one
+            // once it was disposed (#1366).
+            if (made.Equals(_text))
+            {
+                made.Dispose();
+                return;
+            }
             Font old = _text;
-            _text = new Font(_textFamily, _textPoints * _dpi / 72f, FontStyle.Regular, GraphicsUnit.Pixel);
+            _text = made;
             Font = _text;
             _menu.Font = _text;
             old?.Dispose();
