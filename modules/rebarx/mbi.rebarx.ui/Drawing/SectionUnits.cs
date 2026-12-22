@@ -37,7 +37,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
-        /// coordinator's ruling on its Q2). Sheet 2's middle column and the sections sheet both step down them.
+        /// coordinator's ruling on its Q2). The sections sheet (<see cref="RebarXSheet3"/>) steps down them.
         /// </summary>
         internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio };
 
