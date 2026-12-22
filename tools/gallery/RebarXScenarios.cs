@@ -182,6 +182,10 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.PlainTitles = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountInfo = true), Checked, Markers, OpenIssues);
+            // Q3 B's longest status: two-digit counts with Info (round 2, A10).
+            yield return new Scenario(Surface, pack + "-issues-q3b-counts", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 24, typesWithoutZones: 12), Checks.Run, () => MockLook.CountInfo = true),
+                Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-native", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true), Checked, Markers, OpenIssues);
             // MOCK ONLY (#1438 stage 4): the reference sheet's numbered markers, in Clay light.
