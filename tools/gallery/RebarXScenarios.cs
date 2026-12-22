@@ -105,8 +105,9 @@ namespace mbi.gallery
         /// the row's two lines and scroll, with the first chosen as the open chooses it, and with the last chosen and kept in
         /// view after Recognize again; a type the drawings leave out for an error (P3 typed twice), chosen and not chosen;
         /// nothing drawn at all, as Pile caps could not be read; the chosen choice focused; a mark cut at the cap with its
-        /// tooltip open; one type; and P2 still chosen after Recognize again. In look A alone, Pile types not in the workbook,
-        /// and a chosen type with no zones, whose tables name it. In A and B at the usual size, a choice under the pointer and
+        /// tooltip open; one type; and P2 still chosen after Recognize again. In look A alone, Pile types not in the workbook;
+        /// a chosen type with no zones, whose tables name it; and a chosen type of no pile, its count typed 0, whose mass per
+        /// pile the line shows as the dash (#1378 study row 4). In A and B at the usual size, a choice under the pointer and
         /// pressed. Three types in Mint light and dark, and in a contrast theme (simulated, as TableEditorScenarios does: this
         /// machine's SystemColors), where B draws as A.
         /// </summary>
@@ -150,6 +151,8 @@ namespace mbi.gallery
                 yield return RowState(a + "-types-not-read", pack.Item2, ChoiceRowLook.A, null, null);
                 yield return RowState(a + "-filtered-to-nothing", pack.Item2, ChoiceRowLook.A, three.Concat(new[] { Marked(three[0], "P4") }).ToList(),
                                       form => Choose(form, "P4"), noZones: new[] { "P4" });
+                yield return RowState(a + "-no-piles", pack.Item2, ChoiceRowLook.A, new[] { three[0], Counted(three[1], 0), three[2] },
+                                      form => Choose(form, "P2"), noPiles: new[] { "P2" });
             }
             foreach (var pack in new[] { ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)) })
                 foreach (ChoiceRowLook look in Looks)
@@ -162,12 +165,14 @@ namespace mbi.gallery
         private static string Lower(ChoiceRowLook look) => look.ToString().ToLowerInvariant();
 
         // A state of the row: RebarX as the host makes it, with Pile types holding typeRows (null: not in the workbook), the
-        // types in noZones with no zones, and the table refused not read, on Cage, the row drawn in the look, then the step.
+        // types in noZones with no zones, those in noPiles with no pile, and the table refused not read, on Cage, the row
+        // drawn in the look, then the step.
         // The look again after it: a step that makes Cage's body again (a Recognize) makes a new row.
         private static Scenario RowState(string state, WindowTheme theme, ChoiceRowLook look, IReadOnlyList<CellValue[]> typeRows, Action<Form> step,
                                          Func<Form, IEnumerable<Marker>> markers = null, ScenarioSize[] sizes = null,
-                                         IReadOnlyCollection<string> noZones = null, TableSchema refused = null) =>
-            new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows, noZones), refused), form => form.Visible, markers ?? RowMarkers, form =>
+                                         IReadOnlyCollection<string> noZones = null, TableSchema refused = null,
+                                         IReadOnlyCollection<string> noPiles = null) =>
+            new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows, noZones, noPiles), refused), form => form.Visible, markers ?? RowMarkers, form =>
             {
                 Pick(form, RebarXContent.CagePage);
                 SetLook(form, look);
@@ -243,6 +248,14 @@ namespace mbi.gallery
         {
             CellValue[] copy = row.ToArray();
             copy[0] = CellValue.FromText(mark);
+            return copy;
+        }
+
+        // A Pile types row with its Pile count typed, the fifth column (RebarXTables.PileTypes).
+        private static CellValue[] Counted(CellValue[] row, int count)
+        {
+            CellValue[] copy = row.ToArray();
+            copy[4] = CellValue.FromNumber(count);
             return copy;
         }
 
@@ -422,12 +435,15 @@ namespace mbi.gallery
         /// <summary>
         /// Every one of RebarX's tables with the samples' rows, Pile types holding <paramref name="typeRows"/>, or missing from
         /// the workbook where that is null. Each type in it has zones: the first type the samples' P1's, the second P2's, the
-        /// third P3's, the fourth P1's again, and so on; and piles the same way, so that no type is left out of the drawings
-        /// for having none (a pile count of 0 stops a type). A type the samples hold keeps their piles; any other takes copies
-        /// of its sample's piles, marked with its own mark first, and set 10 m further east for each type before it, so that
-        /// no two piles stand in one place. A type in <paramref name="noZones"/> has piles and no zones, as one just added.
+        /// third P3's, the fourth P1's again, and so on; and piles the same way, as the samples type no Pile count: a type with
+        /// no pile and no count typed has no count, an Error (V-01) that stops every bar of it. A type the samples hold keeps
+        /// their piles; any other takes copies of its sample's piles, marked with its own mark first, and set 10 m further
+        /// east for each type before it, so that no two piles stand in one place. A type in <paramref name="noZones"/> has
+        /// piles and no zones, as one just added; a type in <paramref name="noPiles"/> has no pile, and its row types its
+        /// count (Counted): a count of 0 is an Info alone (P-03).
         /// </summary>
-        private static InMemoryTableStore Tables(IReadOnlyList<CellValue[]> typeRows, IReadOnlyCollection<string> noZones = null)
+        private static InMemoryTableStore Tables(IReadOnlyList<CellValue[]> typeRows, IReadOnlyCollection<string> noZones = null,
+                                                 IReadOnlyCollection<string> noPiles = null)
         {
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             List<string> marks = typeRows?.Select(r => r[0].Text).Distinct().ToList();
@@ -443,7 +459,8 @@ namespace mbi.gallery
                     rows = marks.SelectMany((mark, k) => noZones != null && noZones.Contains(mark) ? Enumerable.Empty<CellValue[]>()
                                                          : SampleRows(schema).Where(r => r[0].Text == "P" + (k % 3 + 1)).Select(r => Marked(r, mark))).ToList();
                 else if (marks != null && schema == RebarXTables.Piles)
-                    rows = marks.SelectMany((mark, k) => SampleRows(schema).Where(r => r[1].Text == "P" + (k % 3 + 1)).Select(r => PileOf(r, mark, k))).ToList();
+                    rows = marks.SelectMany((mark, k) => noPiles != null && noPiles.Contains(mark) ? Enumerable.Empty<CellValue[]>()
+                                                         : SampleRows(schema).Where(r => r[1].Text == "P" + (k % 3 + 1)).Select(r => PileOf(r, mark, k))).ToList();
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
             }
             return tables;

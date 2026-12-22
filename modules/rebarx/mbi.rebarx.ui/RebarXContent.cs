@@ -1061,9 +1061,9 @@ namespace mbi.rebarx.ui
         }
 
         // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words
-        // its own page says that with (Unread), «Not drawn: the table Pile caps could not be read (Busy)», where Recognize
-        // again reads it again (#992); else that RebarX could not read which types it draws, as the log says it with the
-        // cause's type (RebarXDrawingTab.LeftOut).
+        // its own page says that with (Unread), «Not drawn: the table RebarX_PileCaps could not be read (Busy)», where
+        // Recognize again reads it again (#992); else that RebarX could not read which types it draws, as the log says it
+        // with the cause's type (RebarXDrawingTab.ReadAlone).
         private string NothingDrawn()
         {
             TableSchema refused = RebarXTables.All.FirstOrDefault(s =>
