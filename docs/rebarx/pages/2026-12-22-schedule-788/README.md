@@ -119,9 +119,22 @@ Rev 4 draws both corrections for CS-09 C and asks the open point again:
 
 The numbers for each option are as in rev 3: per pile 1,973.5 kg and a product gap of at most 0.1 kg; all piles 15,788.2 kg and up to 0.9 kg.
 
-## Not done yet
+## The owner's answer to rev 4: #788 is settled
 
-1. Record the owner's answer to rev 4 here and on #788, and tell the coordinator whether #788 is then buildable.
-2. Merge, once that answer is recorded.
+2026-12-23, word for word (#788, comment 7969601119, which also sets out the agreed result):
 
-Waits on muhammadbayoumi/Xadd-in#788: the owner's answer to rev 4 (the bars' mass, per pile or for all piles).
+> «A · للخازوق الواحد، 9 أعمدة (مُوصى به)»
+
+RebarX produces three schedules:
+1. **The detailed BBS on A4, conforming to BS 8666:2020**, in Figure 1's full form: rev 1's option A, with masses to 0.1 kg and bar marks as the code writes them.
+2. **The A1 sheet's bar schedule**, rev 4's option A, in 9 columns:
+   - bar mark, type and size, no. in each, length and shape code;
+   - the shape with its dimensions' values on the sketch;
+   - the mass of one bar, to 0.01 kg;
+   - the bars' mass in each pile, to 0.1 kg;
+   - the remark, last.
+
+   The member and the number of piles go in its title. It refers to the A4 schedule and claims no conformity.
+3. **The A1 sheet's summary**, as wide as the schedule. It has two rows, per pile and for all the piles. Its first column is the widest, and the others are equal.
+
+The record is #788. The coordinator decides how the build splits between the tracks.
