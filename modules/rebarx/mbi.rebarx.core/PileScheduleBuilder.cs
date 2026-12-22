@@ -1288,25 +1288,27 @@ namespace mbi.rebarx.core
                     if (2 * lap >= last.Length - Tol)
                     {
                         Add(PileRules.LastBarHalfLap, IssueSeverity.Info, cells, null,
-                            new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("mark", last.Mark), IssueText.Pair("length", (long)last.Length),
-                                    IssueText.Pair("lap", lap), IssueText.Pair("excess", last.Length - lap), IssueText.Pair("bar", group.Bar),
-                                    IssueText.Pair("run", run), IssueText.Pair("stock", stock) });
+                            new[] { IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.Mark, last.Mark),
+                                    IssueText.Pair(CuttingKeys.Length, (long)last.Length), IssueText.Pair(CuttingKeys.Lap, lap),
+                                    IssueText.Pair(CuttingKeys.Excess, last.Length - lap), IssueText.Pair(CuttingKeys.Bar, group.Bar),
+                                    IssueText.Pair(CuttingKeys.Run, run), IssueText.Pair(CuttingKeys.Stock, stock) });
                     }
                     else
                     {
-                        int laps = BarCutting.Cut(run, stock, lap, _step).Bars - 1;
+                        // Lap j joins stock bar j - 1 to bar j, where StockPieces cuts them for the drawn cage lines too.
+                        List<Piece> pieces = StockPieces(new Piece(group.Start, group.End, group.Bar)).ToList();
+                        int laps = pieces.Count - 1;
                         var data = new List<KeyValuePair<string, string>>
                         {
-                            IssueText.Pair("type", type.Mark), IssueText.Pair("first", marks[0].Mark), IssueText.Pair("last", last.Mark),
-                            IssueText.Pair("bar", group.Bar), IssueText.Pair("run", run), IssueText.Pair("stock", stock),
-                            IssueText.Pair("laps", (long)laps),
+                            IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.First, marks[0].Mark),
+                            IssueText.Pair(CuttingKeys.Last, last.Mark), IssueText.Pair(CuttingKeys.Bar, group.Bar),
+                            IssueText.Pair(CuttingKeys.Run, run), IssueText.Pair(CuttingKeys.Stock, stock),
+                            IssueText.Pair(CuttingKeys.Laps, (long)laps),
                         };
-                        // Lap j joins stock bar j - 1 to bar j, as StockPieces cuts them.
                         for (int j = 1; j <= laps; j++)
                         {
-                            string at = j.ToString(CultureInfo.InvariantCulture);
-                            data.Add(IssueText.Pair("from" + at, group.Start + j * (stock - lap)));
-                            data.Add(IssueText.Pair("to" + at, group.Start + (j - 1) * (stock - lap) + stock));
+                            data.Add(IssueText.Pair(CuttingKeys.LapFrom(j), pieces[j].From));
+                            data.Add(IssueText.Pair(CuttingKeys.LapTo(j), pieces[j - 1].To));
                         }
                         Add(PileRules.RunOverStock, IssueSeverity.Info, cells, null, data);
                     }
@@ -1315,8 +1317,9 @@ namespace mbi.rebarx.core
                 {
                     if (!onLap.TryGetValue(mark, out LapBeside found)) continue;
                     Add(PileRules.LapOnLap, IssueSeverity.Info, cells, null,
-                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("mark", mark), IssueText.Pair("lapped", found.Lapped),
-                                IssueText.Pair("beside", found.Beside), IssueText.Pair("from", found.From), IssueText.Pair("to", found.To) });
+                        new[] { IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.Mark, mark),
+                                IssueText.Pair(CuttingKeys.Lapped, found.Lapped), IssueText.Pair(CuttingKeys.Beside, found.Beside),
+                                IssueText.Pair(CuttingKeys.From, found.From), IssueText.Pair(CuttingKeys.To, found.To) });
                 }
             }
         }

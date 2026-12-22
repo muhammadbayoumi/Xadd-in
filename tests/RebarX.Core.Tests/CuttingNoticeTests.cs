@@ -101,6 +101,22 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Two_bars_beside_one_lap_name_the_first_in_mark_order_whichever_line_is_read_first()
+        {
+            // The tie above, with p-03 on the other side of the read: the T20 bars run up 1,500 past the size change at 12,000,
+            // so three T20 marks stand beside p-02's lap over 10,500 to 11,000: p-03 on the 5 lines that stop at 24,000, p-05
+            // on the 10 that go on into the T16, and p-07 on the 5 that stop at 16,000. A tie that the last line read wins
+            // names another (#1492's tests review, round 2, SHOULD-1).
+            PileSchedule schedule = Example(zones: new double[] { 0, 12000, 20, 25, 12000, 16000, 20, 20, 16000, 24000, 15, 20,
+                                                                  24000, 30000, 10, 16 },
+                                            position: SizeChangeLapPosition.LowerBarsRunUp);
+
+            Issue onLap = Assert.Single(Notices(schedule, OnLap), i => i.Data["mark"] == "p-02");
+            IsNotice(onLap, 0);
+            Has(onLap, "type", "p", "mark", "p-02", "lapped", "p-01", "beside", "p-03", "from", "10500", "to", "11000");
+        }
+
+        [Fact]
         public void K04_judges_the_last_bar_as_cut_at_a_1_mm_step()
         {
             // 10 T16 bars with a lap of 60 diameters typed in Settings, 960 mm, so two laps are 1,920. The 12,301 mm cage and

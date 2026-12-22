@@ -308,6 +308,71 @@ namespace mbi.rebarx.core
         public const string CapThicknessesDiffer = "C-04";
     }
 
+    /// <summary>
+    /// The data keys of the cutting notices, K-04 to K-06 (<see cref="PileRules.LastBarHalfLap"/>): the core writes them
+    /// and the window's words read them, so each is named once, here (#1492's gate, code quality SHOULD-2). The reference
+    /// model writes the same strings, and the vector theories compare every pair.
+    /// </summary>
+    public static class CuttingKeys
+    {
+        /// <summary>Every cutting notice: the pile type's mark.</summary>
+        public const string Type = "type";
+
+        /// <summary>K-04: the last bar's mark. K-05: the bar that laps two bars at once.</summary>
+        public const string Mark = "mark";
+
+        /// <summary>K-04: the last bar's cut length, in whole mm.</summary>
+        public const string Length = "length";
+
+        /// <summary>K-04: the lap, in mm.</summary>
+        public const string Lap = "lap";
+
+        /// <summary>K-04: the last bar's length less the lap, all it adds to the run.</summary>
+        public const string Excess = "excess";
+
+        /// <summary>K-04 and K-06: the bar's diameter, in mm.</summary>
+        public const string Bar = "bar";
+
+        /// <summary>K-04 and K-06: the run's length, in mm.</summary>
+        public const string Run = "run";
+
+        /// <summary>K-04 and K-06: the stock bar's length, in mm.</summary>
+        public const string Stock = "stock";
+
+        /// <summary>K-06: the mark of every bar but the last, each a whole stock bar.</summary>
+        public const string First = "first";
+
+        /// <summary>K-06: the last bar's mark.</summary>
+        public const string Last = "last";
+
+        /// <summary>K-06: how many laps the run has.</summary>
+        public const string Laps = "laps";
+
+        /// <summary>K-05: where the third bar starts to overlap the lap. K-06 numbers it: <see cref="LapFrom"/>.</summary>
+        public const string From = "from";
+
+        /// <summary>K-05: where that overlap ends. K-06 numbers it: <see cref="LapTo"/>.</summary>
+        public const string To = "to";
+
+        /// <summary>K-05: the bar above, the one the mark laps in its own run.</summary>
+        public const string Lapped = "lapped";
+
+        /// <summary>K-05: the third bar, beside the lap.</summary>
+        public const string Beside = "beside";
+
+        /// <summary>Where K-06's lap <paramref name="j"/> starts, counted from 1, top down: from1, from2 and on.</summary>
+        public static string LapFrom(int j)
+        {
+            return From + j.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Where K-06's lap <paramref name="j"/> ends: to1, to2 and on.</summary>
+        public static string LapTo(int j)
+        {
+            return To + j.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
     /// <summary>Builds issue data written in the invariant culture.</summary>
     internal static class IssueText
     {

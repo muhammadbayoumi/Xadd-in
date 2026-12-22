@@ -122,6 +122,13 @@ def pieces(total, stock, lap, step=1):
     return n, n - 1, ceil_mm(last, step)
 
 
+def stock_pieces(a, b, stock, lap):
+    """The run from `a` to `b` cut as its bars are, as (from, to): full stock bars from its top, each lapped by the next,
+    the last at its bottom. The core's StockPieces: lap_spacing and cutting_notices both read it (#1492's gate)."""
+    n = pieces(b - a, stock, lap)[0]
+    return [(a + j * (stock - lap), b if j == n - 1 else a + j * (stock - lap) + stock) for j in range(n)]
+
+
 def workbook_spiral(D, c, d, B, dist, L, lap_phi):
     """The workbook's own formulas (sheet 'Shape Code 77'), cell by cell, kept as the record of what it computes."""
     A = D - c - c                                      # D28
@@ -271,10 +278,7 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
             if stock is None:
                 parts.append((a, b, d))
                 continue
-            n = pieces(b - a, stock, lap_phi * d)[0]
-            step = stock - lap_phi * d
-            for j in range(n):
-                parts.append((a + j * step, b if j == n - 1 else a + j * step + stock, d))
+            parts += [(top, bottom, d) for top, bottom in stock_pieces(a, b, stock, lap_phi * d)]
         lines.append(parts)
     cuts = []
     for x in sorted(v for parts in lines for p in parts for v in (p[0], p[1])):
@@ -352,12 +356,11 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
     for chain in chains:
         line = []       # (from, to, mark, place in its run, whether it is the run's last bar)
         for a, b, d in chain:
-            _, _, _, n, own = run_of(a, b, d)
-            gap = stock - lap_phi * d
-            for j in range(n):
-                top = a + j * gap
-                line.append((top, b if j == n - 1 else top + stock, own[-1]["mark"] if j == n - 1 else own[0]["mark"], j,
-                             j == n - 1))
+            own = run_of(a, b, d)[4]
+            cut = stock_pieces(a, b, stock, lap_phi * d)
+            for j, (top, bottom) in enumerate(cut):
+                is_last = j == len(cut) - 1
+                line.append((top, bottom, own[-1]["mark"] if is_last else own[0]["mark"], j, is_last))
         for k, (top, _, m, j, is_last) in enumerate(line):
             if j == 0 or not is_last:
                 continue
@@ -380,12 +383,13 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
                 notices.append(issue("K-04", "Info", type=mark, mark=own[-1]["mark"], length=last, lap=lap,
                                      excess=last - lap, bar=d, run=end - start, stock=stock))
             else:
+                cut = stock_pieces(start, end, stock, lap)      # lap j joins piece j - 1 to piece j
                 where = {}
-                for j in range(1, n):
-                    where["from%d" % j] = start + j * (stock - lap)
-                    where["to%d" % j] = start + (j - 1) * (stock - lap) + stock
+                for j in range(1, len(cut)):
+                    where["from%d" % j] = cut[j][0]
+                    where["to%d" % j] = cut[j - 1][1]
                 notices.append(issue("K-06", "Info", type=mark, first=own[0]["mark"], last=own[-1]["mark"], bar=d,
-                                     run=end - start, stock=stock, laps=n - 1, **where))
+                                     run=end - start, stock=stock, laps=len(cut) - 1, **where))
         for b in own:
             if b["mark"] in beside:
                 lo, hi, _, lapped, third = beside[b["mark"]]
