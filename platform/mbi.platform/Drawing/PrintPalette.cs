@@ -9,7 +9,9 @@ namespace mbi.platform.drawing
     /// line group 0.5's two weights, as the owner chose (#1106 issuecomment-7886138002, Q1). The reinforcement prints
     /// thick and the concrete outline thin, as ISO 3766 draws them (the coordinator's ruling, #1106
     /// issuecomment-7886184799). A hatch's lines, a dimension's lines and a leader print at <see cref="ThinMm"/>
-    /// whatever their role. The screen's widths are not used on paper.
+    /// whatever their role. The screen's widths are not used on paper. The one exception is a line of
+    /// <see cref="OwnWidthRoles"/>, the spiral (#1518, the owner's choice D). It prints at its own width wherever its
+    /// drawing sizes it on paper or at scale: <see cref="PrintedMm"/>.
     /// </summary>
     public static class PrintPalette
     {
@@ -39,6 +41,37 @@ namespace mbi.platform.drawing
         /// <see cref="ThickRoles"/>, else <see cref="ThinMm"/>, a role it does not know and null included.
         /// </summary>
         public static double WeightMm(string role) => role != null && ThickSet.Contains(role) ? ThickMm : ThinMm;
+
+        /// <summary>
+        /// The roles whose lines print at their own width wherever their drawing sizes them on paper
+        /// (<see cref="SizeUnit.Paper"/>) or at scale (<see cref="SizeUnit.World"/>), not at <see cref="WeightMm"/>. There is
+        /// one: the spiral, as the owner chose on #1518 (issuecomment-7963469031, choice D). RebarX's sheet 2 sizes its
+        /// elevation's helix on paper, and the spiral's detail at the bar's width at the detail's scale. A line of these
+        /// roles sized in device pixels for the screen, such as a section's cut spiral, still prints at <see cref="WeightMm"/>.
+        /// </summary>
+        public static readonly IReadOnlyList<string> OwnWidthRoles = new[] { "drawing.spiral" };
+
+        // PrintedMm's look-up: OwnWidthRoles by ordinal comparison, as ThickSet.
+        private static readonly HashSet<string> OwnWidthSet = new HashSet<string>(OwnWidthRoles, StringComparer.Ordinal);
+
+        /// <summary>
+        /// The width <paramref name="stroke"/> prints at in <paramref name="paper"/>'s viewport, in paper millimetres. Where
+        /// its role is one of <see cref="OwnWidthRoles"/> and it is sized in <see cref="SizeUnit.Paper"/> or
+        /// <see cref="SizeUnit.World"/>, that is its own width on paper (<see cref="PaperTransform.PaperLength"/>), a width
+        /// in metres taken at the scale across. Otherwise it is <see cref="WeightMm"/> of its role, which for
+        /// <c>default(StrokeStyle)</c> is thin. The PDF page, the CAD file and the sheet's scene all print a line, an arc
+        /// and a fill's outline at this width.
+        /// </summary>
+        /// <param name="stroke">The stroke.</param>
+        /// <param name="paper">The transform of the viewport the stroke is drawn in.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="paper"/> is null.</exception>
+        public static double PrintedMm(StrokeStyle stroke, PaperTransform paper)
+        {
+            if (paper == null) throw new ArgumentNullException(nameof(paper));
+            bool own = stroke.Role != null && OwnWidthSet.Contains(stroke.Role)
+                       && (stroke.Unit == SizeUnit.Paper || stroke.Unit == SizeUnit.World);
+            return own ? paper.PaperLength(stroke.Width, stroke.Unit) : WeightMm(stroke.Role);
+        }
 
         /// <summary>
         /// The colours a drawing prints in: every role in black on white paper, the concrete's area in the paper's
