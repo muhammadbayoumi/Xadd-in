@@ -46,8 +46,9 @@ namespace mbi.rebarx.ui
         internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
 
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
-        // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity). From the code's
-        // rows lead Design and code since #1291 Q4 grouped the page by who decides.
+        // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
+        // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
+        // #1291 Q4 grouped the page by who decides.
         internal const string DensityLabel = "Steel density, \u03C1";
         internal static readonly string DensityValue = BarCutting.SteelDensity.ToString(CultureInfo.InvariantCulture);
         internal const string DensityUnit = "kg/m\u00B3";
@@ -55,7 +56,8 @@ namespace mbi.rebarx.ui
         internal const string MassLabel = "Bar mass, \u03BC";
         internal const string MassValue = "\u03C1 \u00D7 \u03C0 \u00D7 (d / 1000)\u00B2 / 4";
         internal const string MassUnit = "kg/m";
-        internal const string MassSource = "Steel density 7850 kg/m\u00B3 times the bar's nominal area; d in mm";
+        internal static readonly string MassSource =
+            "Steel density " + DensityValue + " " + DensityUnit + " times the bar's nominal area; d in mm";
 
         /// <summary>
         /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's

@@ -442,7 +442,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(RebarXSettings.MassLabel, mass.Cells["Column"].Value);
                 Assert.Equal("\u03C1 \u00D7 \u03C0 \u00D7 (d / 1000)\u00B2 / 4", mass.Cells["Value"].Value);
                 Assert.Equal("kg/m", mass.Cells["Unit"].Value);
-                Assert.Equal(RebarXSettings.MassSource, mass.Cells["Source"].Value);
+                // The formula's source names the density and unit the row above shows, the core's own, in the ruled words.
+                Assert.Equal("Steel density " + density.Cells["Value"].Value + " " + density.Cells["Unit"].Value
+                             + " times the bar's nominal area; d in mm", mass.Cells["Source"].Value);
             });
         }
 
