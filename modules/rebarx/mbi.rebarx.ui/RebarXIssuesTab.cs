@@ -116,7 +116,8 @@ namespace mbi.rebarx.ui
         internal string Place(Finding finding)
         {
             var parts = new List<string>();
-            if (!StartsWithRule(finding)) parts.Add(finding.RuleId);
+            string rule = RuleShown(finding);
+            if (rule != null) parts.Add(rule);
             string tableId, key, header;
             if (finding.Subjects.Count > 0 && TableEntities.TryRead(finding.Subjects[0], out tableId, out key, out header))
             {
@@ -292,6 +293,21 @@ namespace mbi.rebarx.ui
         }
 
         // The core's raw words begin with the rule (BbsSummary.Item: "K-01 Error (...)"), which the place line then leaves out.
+        // The ids of the tables' own checks (TableRuleIds) name nothing a person can look up, as "table.missing-key": a row
+        // of theirs names no rule. Supabase's row line names the entity, never the lint's id (AdvisorPanel.utils.ts@86c813ec:
+        // 133-139). Read from the class, so an id added there is left out here too.
+        private static readonly HashSet<string> TablesOwnRules = new HashSet<string>(
+            typeof(TableRuleIds).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                .Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()),
+            StringComparer.Ordinal);
+
+        /// <summary>
+        /// The rule a row's place line names, or null: a module's rule where the title does not begin with it; never an id of
+        /// the tables' own checks (<see cref="TableRuleIds"/>).
+        /// </summary>
+        internal static string RuleShown(Finding finding) =>
+            string.IsNullOrEmpty(finding.RuleId) || StartsWithRule(finding) || TablesOwnRules.Contains(finding.RuleId) ? null : finding.RuleId;
+
         private static bool StartsWithRule(Finding finding) =>
             !string.IsNullOrEmpty(finding.RuleId) && finding.Title != null
             && finding.Title.StartsWith(finding.RuleId + " ", StringComparison.Ordinal);
