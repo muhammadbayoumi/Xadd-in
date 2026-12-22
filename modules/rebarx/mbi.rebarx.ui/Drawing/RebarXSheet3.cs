@@ -226,12 +226,17 @@ namespace mbi.rebarx.ui.drawing
             return refusal == null ? sections : null;
         }
 
-        // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail drawn.
-        // A type drawn always has spiral details: its spiral's inside diameter is known (PileScenes.Drawable), which takes a
-        // spiral bar, and each spiral zone stands beside the first cut it shows in (RebarXSheet2.Assign).
-        private static string Shows(SectionsLayout sections)
-            => sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Ring))
-                   ? "SECTIONS, SPIRAL AND RING DETAILS"
-                   : "SECTIONS AND SPIRAL DETAILS";
+        // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it
+        // draws beside them, each named only where the sheet draws it, in the words and order of the owner's line, «SECTIONS,
+        // SPIRAL AND RING DETAILS» (the coordinator's ruling on #1521, -7968882412). The line says what the layout holds, so it
+        // stays true of a type with no spiral or no ring detail, though every type drawn today has a spiral (PileScenes.Drawable).
+        internal static string Shows(SectionsLayout sections)
+        {
+            bool spiral = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Spiral));
+            bool ring = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Ring));
+            if (spiral && ring) return "SECTIONS, SPIRAL AND RING DETAILS";
+            if (spiral) return "SECTIONS AND SPIRAL DETAILS";
+            return ring ? "SECTIONS AND RING DETAILS" : "SECTIONS";
+        }
     }
 }

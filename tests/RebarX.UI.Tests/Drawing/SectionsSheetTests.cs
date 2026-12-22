@@ -327,6 +327,29 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "details-A", "details-B", "details-D" }, Named(sheet, "details-").Select(v => v.Id));
         }
 
+        // The line under the title names the details the sheet draws, and only those (the coordinator's ruling on #1521,
+        // -7968882412): Four's details as Assign places them, its spirals alone, its ring alone, or none. A type drawn today
+        // always has a spiral, so the last two are laid out here by hand; the first two are drawn whole above and below.
+        [Theory]
+        [InlineData(true, true, "SECTIONS, SPIRAL AND RING DETAILS")]
+        [InlineData(true, false, "SECTIONS AND SPIRAL DETAILS")]
+        [InlineData(false, true, "SECTIONS AND RING DETAILS")]
+        [InlineData(false, false, "SECTIONS")]
+        public void Sheet3_NamesOnlyTheDetailsItDraws(bool spirals, bool rings, string shows)
+        {
+            PileTypeSchedule type = Four(1200);
+            IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
+            Assert.Contains(details, items => items.Any(d => d.Kind == DetailKind.Spiral));
+            Assert.Contains(details, items => items.Any(d => d.Kind == DetailKind.Ring));
+
+            var sections = new SectionsLayout(RebarXSheet2.SectionRatio, RebarXSheet3.Number);
+            var box = new Bounds(0, 0, 1, 1);
+            for (int i = 0; i < cuts.Count; i++)
+                sections.Add(cuts[i], box, details[i].Where(d => d.Kind == DetailKind.Spiral ? spirals : rings).ToList(), box);
+            Assert.Equal(shows, RebarXSheet3.Shows(sections));
+        }
+
         [Fact]
         public void ATypeAnErrorStopped_IsRefused_ByTheSectionsSheet_AsBySheet2()
         {
