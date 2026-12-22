@@ -143,6 +143,25 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_pages_legend_counts_every_table_on_the_page_not_only_the_first()
+        {
+            // Cage with no longitudinal zone: its first table works nothing out, while Spiral's and Rings' From–to are.
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones);
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.LongitudinalZones ? longitudinal : Example.Table(t.TableId))),
+                       (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                body.PerformLayout();
+                Assert.True(Grid(CageTables(body)[0]).Rows.Cast<DataGridViewRow>().All(r => r.IsNewRow));
+                FlowLayoutPanel legend = Legend(body);
+                Assert.True(VisibleSet(legend));
+                Assert.Equal("Typed \u00B7 Derived", Words(legend));
+            });
+        }
+
+        [Fact]
         public void A_page_that_shows_typed_values_alone_hides_its_legend()
         {
             WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
@@ -212,6 +231,7 @@ namespace RebarX.UI.Tests
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 TableView before = Child<TableView>(body);
+                FlowLayoutPanel legendBefore = Legend(body);
                 Assert.Equal(Example.Rows()[PileTables.Piles].Length, Grid(before).RowCount);
 
                 // The workbook keeps one pile of its 24 while the page's body stays the window's.
@@ -221,6 +241,10 @@ namespace RebarX.UI.Tests
                 TableView after = Child<TableView>(body);
                 Assert.Equal(1, Grid(after).RowCount);
                 Assert.True(before.IsDisposed);
+                // The legend line is made again with the tables, and still comes after them, so it is docked above them
+                // (#1377 Q1 A).
+                Assert.True(legendBefore.IsDisposed);
+                Assert.Same(Legend(body), body.Controls[1]);
             });
         }
 
@@ -840,7 +864,7 @@ namespace RebarX.UI.Tests
 
         // The one control a container holds. A page's body also holds the page's legend line, which is not counted.
         private static T Child<T>(Control container) where T : Control =>
-            Assert.IsType<T>(Assert.Single(container.Controls.Cast<Control>().Where(c => !(c is FlowLayoutPanel))));
+            Assert.IsType<T>(Assert.Single(container.Controls.Cast<Control>(), c => !(c is FlowLayoutPanel)));
 
         // A page's legend line (#1377 Q1 A), in the page's body beside its tables.
         private static FlowLayoutPanel Legend(Control body) => Assert.Single(body.Controls.OfType<FlowLayoutPanel>());
