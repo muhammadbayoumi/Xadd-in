@@ -979,7 +979,7 @@ def cases():
         id="bottom-cover",
         note="The bottom cover (#1304), P1's cage and zones under four marks, the preferences' bottom cover blank, so 75. "
              "B1: 18000 between a cut-off of -2.5 and a toe of -20.5, so 18075 > 18000: P-05 for each pile. B2 gives its "
-             "own 0: no P-05. B3's toe is -20.575: 18075 fits. B4 gives -1: refused (V-01), and P-05 does not check it.",
+             "own 0: no P-05. B3's toe is -20.575: 18075 fits. B4 gives -1: refused (V-01), and P-05 does not check it, though its toe of -20.45 leaves only 17950.",
         input=dict(preferences=preferences(bottom_cover=None),
                    types=[dict(mark="B1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2),
                           dict(mark="B2", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, bottomCover=0.0),
@@ -988,7 +988,7 @@ def cases():
                    longitudinal=sum((z["longitudinal"] for z in zones), []),
                    spiral=sum((z["spiral"] for z in zones), []),
                    ring=sum((z["ring"] for z in zones), []),
-                   piles=grid("A", "B1", 2) + grid("B", "B2", 2) + grid("C", "B3", 2, toe=-20.575) + grid("D", "B4", 2)))
+                   piles=grid("A", "B1", 2) + grid("B", "B2", 2) + grid("C", "B3", 2, toe=-20.575) + grid("D", "B4", 2, toe=-20.45)))
     yield dict(
         id="bottom-cover-refused",
         note="example-p1 with the preferences' bottom cover 600, over 500: refused once on Settings (V-01), and P-05 "

@@ -9510,7 +9510,7 @@
   },
   {
    "id": "bottom-cover",
-   "note": "The bottom cover (#1304), P1's cage and zones under four marks, the preferences' bottom cover blank, so 75. B1: 18000 between a cut-off of -2.5 and a toe of -20.5, so 18075 > 18000: P-05 for each pile. B2 gives its own 0: no P-05. B3's toe is -20.575: 18075 fits. B4 gives -1: refused (V-01), and P-05 does not check it.",
+   "note": "The bottom cover (#1304), P1's cage and zones under four marks, the preferences' bottom cover blank, so 75. B1: 18000 between a cut-off of -2.5 and a toe of -20.5, so 18075 > 18000: P-05 for each pile. B2 gives its own 0: no P-05. B3's toe is -20.575: 18075 fits. B4 gives -1: refused (V-01), and P-05 does not check it, though its toe of -20.45 leaves only 17950.",
    "input": {
     "preferences": {
      "stockLength": 12000.0,
@@ -9764,7 +9764,7 @@
       "x": 1000.0,
       "y": 2000.0,
       "cutOff": -2.5,
-      "toe": -20.5
+      "toe": -20.45
      },
      {
       "mark": "D2",
@@ -9772,7 +9772,7 @@
       "x": 1003.6,
       "y": 2000.0,
       "cutOff": -2.5,
-      "toe": -20.5
+      "toe": -20.45
      }
     ]
    },
