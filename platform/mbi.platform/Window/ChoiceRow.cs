@@ -903,45 +903,61 @@ namespace mbi.platform.window
             if (segment.Item == null) return;
             bool chosen = segment.Checked;
             bool hot = segment.Hot || segment.Pressed;
+            bool ringed = segment.Focused && segment.Cues;
             var group = new Rectangle(segment.GroupLeft, 0, Math.Max(1, segment.GroupRight - segment.GroupLeft), box.Height);
             int radius = Px(Radius);
             int edge = Math.Max(1, Px(1));
             SmoothingMode smoothing = graphics.SmoothingMode;
             PixelOffsetMode offset = graphics.PixelOffsetMode;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            // With this mode a pixel is the square from its corner, not the square round its centre. A pen edge/2 inside a
-            // shape then covers whole rows of pixels, and fills end on pixel edges. Before, a 1-px edge at 100 % was spread
-            // over two rows by halves: 1.69 to 1.83:1 for A's edge, under WCAG 1.4.11's 3:1 (stage 5, must fix 2).
+            // With this mode a pixel is the square from its corner, not the square round its centre, so a shape whose sides
+            // lie on whole pixels fills whole rows of them. Before, a 1-px edge at 100 % was spread over two rows by halves:
+            // 1.69 to 1.83:1 for A's edge, under WCAG 1.4.11's 3:1 (stage 5, must fix 2).
             graphics.PixelOffsetMode = PixelOffsetMode.Half;
+            // An edge is its shape filled whole, and what it holds is the same shape an edge inside it, on the same corner
+            // centres, filled on top: round a corner, as along a side, a pixel of the edge's outer rim is then the edge and
+            // what lies outside it only, and one of its inner rim the edge and the face only. A pen half its width inside the
+            // shape, on the shape's own radius, lay inside the fill's outline round the corners, and the fill showed outside
+            // it (stage 5 round 3).
             Color words;
             if (_look == ChoiceRowLook.A || c.IsContrast)
             {
                 if (chosen || hot)
                 {
-                    using (GraphicsPath fill = Rounded(group, radius, 0f))
+                    using (GraphicsPath shape = Rounded(group, radius))
+                    using (var brush = new SolidBrush(c.Edge))
+                        graphics.FillPath(brush, shape);
+                    using (GraphicsPath face = Rounded(Rectangle.Inflate(group, -edge, -edge), Math.Max(1, radius - edge)))
                     using (var brush = new SolidBrush(chosen ? c.ChosenFill : c.Hover))
-                        graphics.FillPath(brush, fill);
+                        graphics.FillPath(brush, face);
                 }
-                using (GraphicsPath line = Rounded(group, radius, edge / 2f))
-                using (var pen = new Pen(c.Edge, edge))
-                    graphics.DrawPath(pen, line);
+                else
+                {
+                    using (GraphicsPath line = Frame(group, radius, edge, true, true))
+                    using (var brush = new SolidBrush(c.Edge))
+                        graphics.FillPath(brush, line);
+                }
                 words = chosen ? c.ChosenWords : hot ? c.HoverWords : c.Words;
             }
             else
             {
-                using (GraphicsPath track = Rounded(group, radius, 0f))
+                using (GraphicsPath track = Rounded(group, radius))
                 using (var brush = new SolidBrush(c.Track))
                     graphics.FillPath(brush, track);
                 if (chosen)
                 {
                     Rectangle raised = Rectangle.Inflate(box, -Px(Inset), -Px(Inset));
                     int inner = Math.Max(1, radius - Px(Inset));
-                    using (GraphicsPath fill = Rounded(raised, inner, 0f))
-                    using (var brush = new SolidBrush(c.Raised))
-                        graphics.FillPath(brush, fill);
-                    using (GraphicsPath line = Rounded(raised, inner, edge / 2f))
-                    using (var pen = new Pen(c.RaisedEdge, edge))
-                        graphics.DrawPath(pen, line);
+                    // The keyboard's band, where it is drawn, lies where the edge is, the ring round it, so the face then fills
+                    // the whole shape: an edge under the band showed at its corners (stage 5 round 3).
+                    bool banded = ringed && _focusBand;
+                    using (GraphicsPath shape = Rounded(raised, inner))
+                    using (var brush = new SolidBrush(banded ? c.Raised : c.RaisedEdge))
+                        graphics.FillPath(brush, shape);
+                    if (!banded)
+                        using (GraphicsPath face = Rounded(Rectangle.Inflate(raised, -edge, -edge), Math.Max(1, inner - edge)))
+                        using (var brush = new SolidBrush(c.Raised))
+                            graphics.FillPath(brush, face);
                 }
                 words = chosen ? c.RaisedWords : hot ? c.Strong : c.TrackWords;
             }
@@ -971,11 +987,11 @@ namespace mbi.platform.window
             // (FrameworkElement.FocusVisualPrimaryThickness and FocusVisualSecondaryThickness). The focus is always on the chosen
             // choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark (1.84)
             // and Mint dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground. In B the band lies
-            // on the raised choice's edge, which has the same corners. The ring takes the choice's own corners, as an outline
+            // where the raised choice's edge is, and takes its place. The ring takes the choice's own corners, as an outline
             // takes its element's: A's choice is its part of the group, square where it touches the next choice and rounded only
             // at the line's ends (stage 5 round 3 found the fill's square corners showing outside a ring rounded at every
             // corner); B's raised choice is rounded all round.
-            if (segment.Focused && segment.Cues)
+            if (ringed)
             {
                 int ring = Math.Max(1, Px(2)), band = Math.Max(1, Px(1));
                 var whole = new Rectangle(0, 0, box.Width, box.Height);
@@ -1003,18 +1019,17 @@ namespace mbi.platform.window
         private static GraphicsPath Frame(Rectangle r, int radius, int width, bool left, bool right)
         {
             var frame = new GraphicsPath(FillMode.Alternate);
-            using (GraphicsPath outside = Rounded(r, radius, 0f, left, right))
+            using (GraphicsPath outside = Rounded(r, radius, left, right))
                 frame.AddPath(outside, false);
-            using (GraphicsPath inside = Rounded(Rectangle.Inflate(r, -width, -width), Math.Max(1, radius - width), 0f, left, right))
+            using (GraphicsPath inside = Rounded(Rectangle.Inflate(r, -width, -width), Math.Max(1, radius - width), left, right))
                 frame.AddPath(inside, false);
             return frame;
         }
 
-        // A rounded rectangle, its edge inset by inset so that a pen of twice that width lies inside the rectangle; the corners
-        // on a side not rounded are square.
-        private static GraphicsPath Rounded(Rectangle r, int radius, float inset, bool left = true, bool right = true)
+        // A rounded rectangle; the corners on a side not rounded are square.
+        private static GraphicsPath Rounded(Rectangle r, int radius, bool left = true, bool right = true)
         {
-            var box = new RectangleF(r.X + inset, r.Y + inset, Math.Max(1f, r.Width - 2 * inset), Math.Max(1f, r.Height - 2 * inset));
+            var box = new RectangleF(r.X, r.Y, Math.Max(1, r.Width), Math.Max(1, r.Height));
             float d = Math.Max(1f, Math.Min(radius * 2f, Math.Min(box.Width, box.Height)));
             var path = new GraphicsPath();
             if (left) path.AddArc(box.X, box.Y, d, d, 180, 90);
