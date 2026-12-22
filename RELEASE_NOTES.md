@@ -16,7 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- RebarX now tells you how each run of main bars is cut from stock bars: where a run longer than a stock bar laps, when the run's last bar is mostly lap and adds little length, and when that bar's lap overlaps another bar's lap. These notes appear on the BBS sheet's summary; they never stop a calculation.
+- RebarX now tells you how each run of main bars is cut from stock bars: where a run longer than a stock bar laps, when the run's last bar is mostly lap and adds little length, and when that bar's lap overlaps another bar's lap. These notes appear on the BBS sheet's summary now, and will appear in the window once its Issues tab is added. They never stop a calculation.
 - In RebarX's window, RebarX's checks now mark the cell, row or column they are about, as Excel's own problems are marked: a pile type with no zones, for one, shows on its row in Pile types. Where two meet on one place, the graver shows and both are listed.
 - In RebarX, Settings and Pile types have a Bottom cover: the clear cover from the bottom of the cage to the pile's toe, 75 mm when left blank. A pile whose cage and bottom cover do not fit between its cut-off and toe is warned, and the warning names the Bottom cover cell. A pile type may give its own; a blank one shows Settings' value in italics.
 - In RebarX's window tables, when Excel takes only part of a paste, only the cells and rows it refused are marked. Before, a cell it had written showed the refusal too, and kept it. A cell you type into again while a paste waits for Excel now keeps "Waiting for Excel" until what you typed is written. Before, it showed the paste's result instead.
