@@ -544,7 +544,7 @@ namespace mbi.rebarx.core
     public sealed class PileTypeSchedule
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
-                                  IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
+                                  double ringLapInBars, IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
@@ -556,6 +556,7 @@ namespace mbi.rebarx.core
             ShapeReference = shapeReference;
             Piles = piles;
             Cover = cover;
+            RingLapInBars = ringLapInBars;
             Bars = new ReadOnlyCollection<ScheduleBar>(bars.ToList());
             Blocked = new ReadOnlyCollection<BarRole>(blocked.Distinct().OrderBy(r => r).ToList());
             SpiralInsideDiameter = spiralInsideDiameter;
@@ -599,6 +600,14 @@ namespace mbi.rebarx.core
         /// notes print it (#1450).
         /// </summary>
         public double Cover { get; }
+
+        /// <summary>
+        /// The rings' lap as Settings asks for it, in bar diameters (<see cref="PilePreferences.LapInBars"/>): the typed lap, or
+        /// the code's where it is blank, the same for every ring size. A ring's B meets it: B is this times the bar, rounded up
+        /// to the dimension step where the schedule rounds as the code says (#1556), so B over the bar can be more. Sheet 2's
+        /// ring detail writes it after B, «LAP 770 mm (48Ø)» (the owner's answer on #1556, 2026-12-23).
+        /// </summary>
+        public double RingLapInBars { get; }
 
         /// <summary>
         /// The bars, in mark order: longitudinal run by run (from the top, the longest first), then spiral zone by zone,

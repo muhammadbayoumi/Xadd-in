@@ -55,6 +55,25 @@ namespace RebarX.Core.Tests
             Assert.All(r1.Rings, r => Assert.Equal(1515 - 16, r.Diameter));
         }
 
+        /// <summary>
+        /// A type carries the rings' lap as Settings asks for it, in bar diameters, which sheet 2's ring detail writes after B
+        /// (the owner's «LAP 770 mm (48Ø)» on #1556, 2026-12-23): the typed lap, and the code's where it is blank. Ticked, B is
+        /// that lap times the bar up to 5 mm; not ticked, the lap times the bar.
+        /// </summary>
+        [Theory]
+        [InlineData(48.0, true, 48.0, 770.0)]
+        [InlineData(48.0, false, 48.0, 768.0)]
+        [InlineData(double.NaN, true, PilePreferences.DefaultLapRing, 770.0)]
+        [InlineData(43.75, true, 43.75, 700.0)]
+        public void A_type_carries_the_rings_lap_settings_ask_for_which_its_B_meets(double typed, bool roundAsCode, double asked, double b)
+        {
+            Input input = Pile(roundAsCode);
+            input.Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: typed, roundAsCode: roundAsCode);
+            PileTypeSchedule r1 = Expect.Type(input.Build(), "R1");
+            Assert.Equal(asked, r1.RingLapInBars);
+            Assert.Equal(b, Expect.Bars(r1, BarRole.Ring).Single().B);
+        }
+
         [Fact]
         public void Ticked_the_lengths_and_the_turns_follow_from_the_rounded_dimensions()
         {

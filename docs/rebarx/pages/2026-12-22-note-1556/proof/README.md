@@ -40,4 +40,17 @@ python -I docs/rebarx/pages/2026-12-22-edition-1555/proof/compare_facts.py <main
   - the lap labels;
   - the preference's name in the facts (`rounding`: `TwentyFiveMm` became `AsCode`).
 
-**The ring detail's lap label** became "LAP 770 mm (48.125Ø)" where B rounds up from 768. It is put to the owner on #1556 (record 4).
+**The ring detail's lap label.** With B rounded up from 768, it read "LAP 770 mm (48.125Ø)". The owner chose «LAP 770 mm (48Ø)» on 2026-12-23 (#1556): B, then the lap Settings asks for, which B meets. `DetailsSceneTests` holds H12 (580 mm, 48Ø) and H16 (770 mm, 48Ø).
+
+## The vectors against main
+
+`vectors-diff-main.txt` compares the model's vectors with main's at 0e05b212, after #1582, case by case (`vectors_diff.py`, run from the repository's root: `python -I <this folder>/vectors_diff.py 0e05b212 0e05b212 <out>`). Main's `CutLengthRounding` is read as the box: `TwentyFiveMm` ticked, `OneMm` not.
+- **Added:** #1556's own two cases, `round-as-code` and `round-as-code-not-ticked`.
+- **Gone:** none. **Inputs changed** beyond the rounding key: none.
+- **Unchanged:** 37 cases, every case not ticked among them.
+- **Changed:** 16 cases, every one ticked. Each change is a dimension to 5 mm (2020 7.2), with the turns, lengths and weights that follow from it:
+  - a ring's A, 976 → 975: `example-p1`, `example-p1-projection`, `example-p1-one-lap`, `caps-example-p1`, `bottom-cover` (its four types), `bottom-cover-refused`, `model-fields`, `model-fields-low`, `model-fields-high`, `model-fields-refused`;
+  - rings' A, 962 → 960 and 976 → 975: `projection-reaches-the-cut-off`, `size-change`;
+  - a ring's A, 1266 → 1265: `long-cage`;
+  - `spiral-sizes-and-ring-zones`: spirals' A 842 → 845, their turns and one length (10,675 → 11,225); rings' A 778 → 775 and 648 → 645, and one ring's length (2,375 → 2,350);
+  - #1582's two 25 mm cases, `bundle-count-drop-25-mm` and `bundle-first-bar-whole-25-mm`: the spirals' A 792 → 795, their turns and closing piece (750 → 1,025; 4,350 → 4,625). Their bundle bars, what the cases test, are unchanged.

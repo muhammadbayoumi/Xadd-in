@@ -286,9 +286,12 @@ namespace mbi.rebarx.ui.drawing
             lines.Add(new Arc(entity, centre, (r - LapInsideMm) * Mm, start, sweep, stroke));
 
             // s2:755-766, decision 5: the lap's arc dimension 9 mm outside the ring, its text outside the arc (the owner's QB1
-            // on #1338, «Outside (Recommended)», which replaces s2:768's text inside it), written as MainBarsScene writes a lap.
+            // on #1338, «Outside (Recommended)», which replaces s2:768's text inside it). Its words are B, the lap the ring is
+            // bent with, then the lap Settings asks for, which B meets (the owner's «LAP 770 mm (48Ø)» on #1556, 2026-12-23):
+            // rounded as the code says, B goes up to 5 mm, so B over the bar is no longer the lap asked for, 770 being 48.125
+            // H16s. The main bars write their lap's own multiple (BarLabels.Lap), as their laps are not rounded.
             string lap = "LAP " + b.ToString("0", CultureInfo.InvariantCulture) + " mm ("
-                         + (b / bar).ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
+                         + type.RingLapInBars.ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
             dims.Add(new ArcDimension(entity, centre, r * Mm, start, sweep, LapOutMm * Mm, lap, TextMm, SizeUnit.Paper, PileRoles.Annotation));
 
             // s2:769-770: A across the ring's diameter, on it.

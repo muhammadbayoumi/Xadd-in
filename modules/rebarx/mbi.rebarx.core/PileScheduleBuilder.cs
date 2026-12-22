@@ -882,7 +882,9 @@ namespace mbi.rebarx.core
                                                              ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral))
                                                              : new CageZone(z, null, null, null, MarksOf(z, BarRole.Spiral))))
                          .Concat(ringZones.Select(z => new CageZone(z, null, null, null, MarksOf(z, BarRole.Ring))));
-            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover, schedule, type.Blocked,
+            // A ring's lap in bar diameters takes no size (PilePreferences.LapInBars): the typed lap, or the code's.
+            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover,
+                                        _preferences.LapInBars(BarRole.Ring, double.NaN), schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap);
