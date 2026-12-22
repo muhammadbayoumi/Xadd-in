@@ -126,7 +126,7 @@ namespace Window.Core.Tests
         [Fact]
         public void A_page_refuses_an_export_or_an_alternative_that_asks_first()
         {
-            var asks = new ButtonAction(() => { }, confirmText: "Export now?");
+            var asks = new ButtonAction(() => { }, confirm: new ConfirmRequest("Export now?", null, "Export"));
             var mainAsks = new PageAction("rebarx.export-pdf", "Export PDF", null, asks, new[] { Cad() });
             var optionAsks = Export(new PageAction("rebarx.export-cad", "Export CAD", null, asks));
 

@@ -971,6 +971,7 @@ namespace RebarX.UI.Tests
             public bool IsMaximized(IntPtr hwnd) => false;
             public void FrameChanged(IntPtr hwnd) { }
             public bool SetEdgeColour(IntPtr hwnd, Color colour) => true;
+            public bool SetCorner(IntPtr hwnd) => true;
             public void SystemCommand(IntPtr hwnd, int command) { }
             public void TrackNonClientLeave(IntPtr hwnd) { }
             public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) { }

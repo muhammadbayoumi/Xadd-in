@@ -1,0 +1,100 @@
+{
+ "source": "ACI MNL-66(20), ACI Detailing Manual",
+ "dpi": 2400,
+ "scans": [
+  {
+   "key": "fnd150.across",
+   "figure": "FND-150",
+   "pdfPage": 265,
+   "what": "elevation across the shaft: outline, bar, centre line, bar, outline",
+   "widthsPt": [
+    0.5384,
+    0.7247,
+    0.3451,
+    0.7235,
+    0.5382
+   ]
+  },
+  {
+   "key": "fnd150.ties",
+   "figure": "FND-150",
+   "pdfPage": 265,
+   "what": "elevation down the shaft: its ties",
+   "widthsPt": [
+    0.4526,
+    0.4555,
+    0.4671,
+    0.4528,
+    0.4584,
+    0.454,
+    0.4548,
+    0.4599,
+    0.4516,
+    0.4555,
+    0.4558,
+    0.4948,
+    0.4912,
+    0.4964,
+    0.4932,
+    0.4918,
+    0.4984,
+    0.4908,
+    0.492,
+    0.4951
+   ]
+  },
+  {
+   "key": "fnd150.pier",
+   "figure": "FND-150",
+   "pdfPage": 265,
+   "what": "pier tie detail across the tie",
+   "widthsPt": [
+    2.3754,
+    0.4384,
+    0.4925,
+    1.8369
+   ]
+  },
+  {
+   "key": "fnd150.circular",
+   "figure": "FND-150",
+   "pdfPage": 265,
+   "what": "circular tie detail across the tie",
+   "widthsPt": [
+    2.0898,
+    0.4868,
+    2.0884,
+    0.4899,
+    0.5698
+   ]
+  },
+  {
+   "key": "col201.across",
+   "figure": "COL-201",
+   "pdfPage": 153,
+   "what": "elevation across the column: outline, bar, spiral crossed along, bar, outline",
+   "widthsPt": [
+    1.0029,
+    1.6882,
+    12.0722,
+    1.7088,
+    1.0029
+   ]
+  },
+  {
+   "key": "col201.spiral",
+   "figure": "COL-201",
+   "pdfPage": 153,
+   "what": "elevation down the column: the spiral's lines",
+   "widthsPt": [
+    1.1374,
+    1.1723,
+    1.2188,
+    1.1461,
+    1.211,
+    1.2188,
+    1.1141
+   ]
+  }
+ ]
+}

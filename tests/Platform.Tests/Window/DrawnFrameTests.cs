@@ -63,6 +63,14 @@ namespace Platform.Tests.Window
                 Edges.Add(colour);
                 return true;
             }
+            // How many windows were asked to round their corners, and whether Windows rounds them (false before Windows 11).
+            public int CornersAsked;
+            public bool Rounds = true;
+            public bool SetCorner(IntPtr hwnd)
+            {
+                CornersAsked++;
+                return Rounds;
+            }
             public void SystemCommand(IntPtr hwnd, int command) => Commands.Add(command);
             public void TrackNonClientLeave(IntPtr hwnd) => TrackAsked++;
             // Each call: "off", "light" or "dark".

@@ -58,6 +58,8 @@ namespace mbi.platform.window
         private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
+        // The confirm card open over the window, if any: an Office theme change rethemes it at once (#994).
+        private AlertCard _openCard;
         private int _dpi = DpiScale.Default;
         private IShellContent _content;
         // The content the window shows: Show's, then the product's own at each Redraw.
@@ -73,13 +75,21 @@ namespace mbi.platform.window
         /// Windows' call that gives a table's native parts the dark look (guard G13), which the host gives; null leaves them in
         /// Windows' default look.
         /// </param>
+        /// <param name="dpiApi">Windows' thread DPI calls, which the host gives (guard G13): the confirm card is made inside a
+        /// Per-Monitor v2 <see cref="DpiContext"/> with it (#545, #994); null leaves the thread's context as it is.</param>
         /// <exception cref="ArgumentNullException"><paramref name="window"/>, <paramref name="theme"/> or <paramref name="api"/> is null.</exception>
-        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api, IControlThemeApi controlTheme = null)
+        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api, IControlThemeApi controlTheme = null, IDpiApi dpiApi = null)
         {
             _window = window ?? throw new ArgumentNullException(nameof(window));
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _controlTheme = controlTheme;
+            // G2: a press on a button that asks first shows the confirm card over this window (#887, #994).
+            SlotPress.SetAsker(window, (request, emphasis) =>
+            {
+                try { return AlertCard.AskOver(window, window.Dpi, _theme, _api, request, emphasis, card => _openCard = card, dpiApi); }
+                finally { _openCard = null; }
+            });
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
@@ -316,6 +326,7 @@ namespace mbi.platform.window
             _activity.ApplyTheme(theme);
             if (_sidebar.Pages.IsHandleCreated) TakeExplorerLook();
             _status.ApplyTheme(theme);
+            _openCard?.Retheme(theme);
             // The modules' tables, shown or waiting in a body not open now (R4, #310).
             foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
             // And the modules' drawing canvases, wherever they wait (T6a, #1167).

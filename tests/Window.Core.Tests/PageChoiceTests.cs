@@ -171,7 +171,7 @@ namespace Window.Core.Tests
             var choose = new PageChoice("rebarx.choose-element", "Choose element", null, new[]
             {
                 Item("rebarx.element.pile", "Pile"),
-                new PageAction("rebarx.element.raft", "Raft", null, new ButtonAction(() => { }, confirmText: "Replace the raft?")),
+                new PageAction("rebarx.element.raft", "Raft", null, new ButtonAction(() => { }, confirm: new ConfirmRequest("Replace the raft?", null, "Replace"))),
             });
 
             var error = Assert.Throws<ArgumentException>(() => new WindowPage("rebarx.piles", "Piles", emptyChoice: choose));
@@ -184,7 +184,7 @@ namespace Window.Core.Tests
         public void A_choice_alone_keeps_an_item_that_asks_first()
         {
             // The choice is data until a page's empty state takes it: the refusal is the page's.
-            var raft = new PageAction("rebarx.element.raft", "Raft", null, new ButtonAction(() => { }, confirmText: "Replace the raft?"));
+            var raft = new PageAction("rebarx.element.raft", "Raft", null, new ButtonAction(() => { }, confirm: new ConfirmRequest("Replace the raft?", null, "Replace")));
 
             var choice = new PageChoice("rebarx.choose-element", "Choose element", null, new[] { raft });
 

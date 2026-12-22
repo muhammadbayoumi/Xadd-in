@@ -9,6 +9,10 @@ Revision 3 checks question 2's answer again under #1500, and asks a third questi
 
 3. When a suggested end cuts another run from one more stock bar, what does the message say?
 
+Revision 4 works out the case the owner rejected on revision 3, at the size change at 22,000, with the owner's two ideas for it, and asks a fourth question:
+
+4. Does K-04's message offer the owner's two ideas, and how?
+
 Before the questions, the page shows two things. First, why the core cut the owner's example into a full stock bar plus a short bar. Second, what seven changes give, each drawn as a cage elevation with its bars, its weight and its warnings. In each question the recommended option comes first.
 
 - **Artifact:** https://claude.ai/artifact/UsJ2oHvUo89AShvVnPf2PE
@@ -18,7 +22,15 @@ Before the questions, the page shows two things. First, why the core cut the own
 
 Every revision stays beside the page, as the owner's rule of 2026-12-21 asks. A strip at the top of the page links them.
 
-- **Revision 3 (2026-12-22), `index.html`.** The owner chose, on #1494, that bars that stop end at the zone's end: «A · عند حد الـ zone (موصى به)» (-7954944071). #1500 builds that as the Settings option «Bars past a zone change». The coordinating session asked for question 2 to be checked again under it. This revision:
+- **Revision 4 (2026-12-22), `index.html`.** The owner rejected revision 3's case, not its drawing. Their three lines on revision 3 are on #1447 (-7961263318), word for word, in order: «الشكل دا غير مقبول»; «احنا كان عندنا ان القطر الكبير بيكمل يمكن ايضا عرض اقتراح ان الصغير هو الى يككمل او زوون 2 هى الى تربط مع zone 1»; «انا مختلف على الحالة مش طريقة الرسم والتوضيح مش دى المشكلة». This revision:
+  - Names the case the owner's picture shows: p-04, at the size change at 22,000, on the 10 lines that go on into the H18. There the H20 bars run one lap past the change, and their last bar is all lap.
+  - Works out today's rule and the owner's two ideas. Idea (i): the H18 bars start one lap up at 22,000. Idea (ii): the H20 bars start one lap up at 10,000, into zone 1. Each case is drawn with its kg a pile, bars, stock bars, laps under #1368, and K-04, K-05 and K-06.
+  - Shows that each idea is a zone Length today. Idea (ii) cuts exactly the bars of zone 1 Length 8,500, and idea (i) the bars of zone 2 Length 10,800 on the lines that go on. Settings «Size change lap position: Lower bars run up» gives both ideas, at every change in a project.
+  - Checks every case against ACI 318-19: the lap splice of bars of different sizes, in tension (§25.5.2.2) and in compression (§25.5.5), and §25.4.1.1 for the larger bar, which each idea ends at the change. Both ideas hold the lap clauses, and each needs the designer's word that the smaller bar suffices there. «Size change lap bar: Smaller» is 38.1 short of §25.5.2.2 at 22,000 (#1558).
+  - Asks question 4, with options A (recommended), B and C. The options the code rejects are shown as rejected, each with its reason. `question-rev4.json` holds the question.
+  - Finds that the base rule, which bar continues at a size change, is #231's decision 2 (issuecomment-7517656844, 2026-12-08), which #1494 kept. So it is not question 4. That the rule goes by place, not by size, is #1559.
+  - Keeps revision 3's drawings: the owner said the drawing is not the problem.
+- **Revision 3 (2026-12-22), `rev-3.html`.** It was `index.html` until revision 4, and is kept unchanged. The owner chose, on #1494, that bars that stop end at the zone's end: «A · عند حد الـ zone (موصى به)» (-7954944071). #1500 builds that as the Settings option «Bars past a zone change». The coordinating session asked for question 2 to be checked again under it. This revision:
   - Draws the owner's pile under the zone end, beside today's one lap past it.
   - Draws what K-04 suggests under the zone end, for p-02's H25 run and for p-04's H20 run on the lines that go on, each pile with its kg and its notices.
   - Finds that question 2's answer, «Zone end only» (-7953917413), stands: every suggestion is still a zone Length.
@@ -32,6 +44,12 @@ Every revision stays beside the page, as the owner's rule of 2026-12-21 asks. A 
 - **Revision 1 (2026-12-22), `rev-1.html`.** Both questions as first asked. It is kept unchanged.
 
 ## Where the numbers come from
+
+**Revision 4.** Every number comes from RebarX's reference model, `tools/rebarx/pile_model.py` at `0009a1c4` (#1534's merge), which holds #1500's «Bars past a zone change».
+- `model_rev4.py` runs it on the same pile, with «Bars past a zone change» at its default, the zone's end. It also sets «Size change lap bar» and «Size change lap position» by name.
+- The owner's ideas take the position at one size change only, which no setting does. For them, `model_rev4.py` compiles `runs()` again in memory, with its one line about the position reading the change's level. It refuses to run when that line is not in the model as read. The model's file is never changed.
+- The lap constants come from `Inputs.cs` at the same commit. Before it writes a word, the builder checks that every lap the page shows is the lap #1368 gives the core, and that under one lap the model cuts revision 2's core bars.
+- The code's figures come from ACI 318-19's formulas on #1368's basis, f′c 30 MPa and fy 420 MPa, as `Inputs.cs` states it beside the lap defaults.
 
 **Revision 3.** Every number comes from RebarX's reference model, `tools/rebarx/pile_model.py` at `340b0861` (#1492's head), run on the same pile.
 - The vectors tie the model to the core: `PileVectorTheories` checks that the core reproduces it.
@@ -63,7 +81,17 @@ Every revision stays beside the page, as the owner's rule of 2026-12-21 asks. A 
 
 ## Rebuilding the page
 
-Both revisions rebuild byte for byte.
+Every revision rebuilds byte for byte.
+
+**Revision 4:** from this folder, run `python -I build_rev4.py --out index.html`. It also writes `question-rev4.json`.
+- **Where it reads the model.** It reads the model and `Inputs.cs` at `0009a1c4` from the repository's history, with `git show`. `--model` and `--inputs` take copies instead.
+- **What it checks:**
+  - every number on the page against the model (676 numbers);
+  - every name (193 names);
+  - that every notice and warning the model gave for a case the page shows is on the page;
+  - what the page says of each case. For example, it checks that idea (ii) cuts exactly the bars of zone 1 Length 8,500, that each lap is #1368's, and that «Smaller» falls short of §25.5.2.2 only at 22,000.
+- **Planted errors.** `python -I -B planted_rev4.py` plants eight errors and confirms that each one stops the build: a wrong value, a code figure off by 0.1, a typed number, a dropped notice, a wrong mark, a key never given, the owner's ideas ignored, and a lap constant changed.
+- **The layout check.** On 2026-12-22 it reported "layout: clean, nothing overlaps in 5 drawings" in headless Chrome with a 1,280-pixel window, and at 375 and 420 pixels inside frames. Headless Chrome kept its window at least 512 pixels wide, so a phone width is checked in a frame: `phone-check.html` loads the page at both widths and prints each frame's result after five seconds. Open it with `--allow-file-access-from-files`.
 
 **Revision 3:** from this folder, run `python -I build_rev3.py --out index.html`. It also writes `question-rev3.json`.
 - **Where it reads the model.** It reads the model at `340b0861` from the repository's history, with `git show`, so it runs in a clone that holds that commit. `--model` takes a copy of the file instead.
@@ -72,7 +100,7 @@ Both revisions rebuild byte for byte.
   - every name (157 names);
   - that every notice and warning the model gave for a pile the page draws is on the page;
   - what the page says of each suggestion. For example, it checks that p-02's suggestion grows exactly one other run past a stock bar, and that moving the next end too gives the grown run's own suggestion.
-- **The layout check.** On 2026-12-22 it reported "layout: clean, nothing overlaps in 7 drawings", at widths of 1,280 and 420 pixels in headless Chrome.
+- **The layout check.** On 2026-12-22 it reported "layout: clean, nothing overlaps in 7 drawings", at widths of 1,280 and 420 pixels in headless Chrome. Headless Chrome kept its window at least 512 pixels wide, so the narrow check ran at 512, not 420.
 
 **Revision 2:** from this folder, run `python -I build.py --dump dump.json --out rev-2.html`. It also writes `question.json`.
 
@@ -101,6 +129,6 @@ When the page loads, `checkLayout()` runs. It comes from `overlap.js`, inlined i
 
 The project has no `.claude/mbi-ask-profile.md`. The page follows the skill's own skeleton, and its model is RebarX's core (`PileSchedule.Build`).
 
-`question.json` holds question 2 in the question tool's form, with each option's numbers. `question-rev3.json` holds question 3 the same way. Questions 1 and 2 are answered. The owner agreed with question 3's recommendation, asked for a plainer explanation, and asked to be asked again before the build (#1447 -7958877657).
+`question.json` holds question 2 in the question tool's form, with each option's numbers. `question-rev3.json` holds question 3 the same way. `question-rev4.json` holds question 4. Questions 1 and 2 are answered. The owner agreed with question 3's recommendation, asked for a plainer explanation, and asked to be asked again before the build (#1447 -7958877657). Question 3 stays open as it was asked: revision 4 does not change it.
 
-Revision 3's model is the core's reference model, `tools/rebarx/pile_model.py`.
+Revisions 3 and 4 read the core's reference model, `tools/rebarx/pile_model.py`.
