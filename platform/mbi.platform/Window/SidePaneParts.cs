@@ -314,8 +314,10 @@ namespace mbi.platform.window
             // MOCK: Q2 C draws its two lines itself, on a button kept across counts too.
             if (MockLook.CountWords) DisplayStyle = count != null ? ToolStripItemDisplayStyle.None : ToolStripItemDisplayStyle.Text;
             Text = title;
-            Sign = count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
-            AccessibleName = Sign == null ? title : title + ", " + (string.IsNullOrEmpty(countWords) ? Sign : countWords);
+            // Grouped, as the rows' numbers are; the name says the count's words, which may stand without a count, as "issue
+            // checks failed" does (#1438 round 3).
+            Sign = count?.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+            AccessibleName = !string.IsNullOrEmpty(countWords) ? title + ", " + countWords : Sign == null ? title : title + ", " + Sign;
             // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
             // in the end padding, follows it, as B1b's words end where its sign's box starts.
             TextAlign = Sign != null ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;

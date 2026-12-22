@@ -300,7 +300,19 @@ namespace mbi.platform.window
             var list = new FindingsList(findings, place, options, _theme, _dpi, _controlTheme);
             _lists.Add(list);
             list.Disposed += OnListDisposed;
+            list.FocusLeft += (sender, e) => FocusOpenTab();
             return list;
+        }
+
+        // A list whose last row went from under the focus gives it to its tab's button in D1, which names where the focus was,
+        // whatever the order Tab takes through the pane (#1438 round 3). A strip takes the focus on an item, as F6 gives it.
+        private void FocusOpenTab()
+        {
+            ToolStrip strip = _pane.Tabs;
+            ToolStripItem button = strip.Items.Cast<ToolStripItem>()
+                .FirstOrDefault(i => i.Visible && string.Equals(i.Name, _openTab, StringComparison.Ordinal));
+            if (button == null || !strip.Focus()) return;
+            button.Select();
         }
 
         /// <summary>The lists of findings the view draws again at each theme and DPI: those it made and not disposed.</summary>

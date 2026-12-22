@@ -436,7 +436,9 @@ namespace mbi.platform.window
                     return TableGoTo.Shown;
                 }
             }
-            return TableGoTo.Gone;
+            // No line names the column: the record is in view and the cursor stays, as GoTo's summary says of a column the grid
+            // does not show. Gone is said of a row (#1438 round 3).
+            return TableGoTo.Shown;
         }
 
         // The cursor on the cell, the grid with the keys, and the cell in view: the grid shows it, and the scrolling part the

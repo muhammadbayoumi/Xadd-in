@@ -189,5 +189,36 @@ namespace Platform.Tests.Window
             {
             }
         }
+
+        [Fact]
+        public void A_column_no_line_of_a_record_names_is_in_view_and_never_gone()
+        {
+            var settings = new TableSchema("settings", "Settings", new string[0], new[]
+            {
+                new ColumnSpec("Cover", ColumnType.Number, false),
+                new ColumnSpec("Note", ColumnType.Text, false),
+            }, new TableSheetLayout("Settings"));
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add(settings.TableId, settings.DefaultName, TableSheetLayout.HeaderRow, new[] { "Cover", "Note" },
+                      new[] { new[] { CellValue.FromNumber(75), CellValue.FromText("site") } });
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi(), new FakeControlThemeApi()))
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(800, 400) })
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                TableView table = view.CreateTable(settings);
+                table.Dock = DockStyle.Fill;
+                form.Controls.Add(table);
+                IntPtr made = form.Handle;
+                table.ShowAsRecord(new[] { new RecordSection("Bars", null, new[] { RecordRow.Column("Cover", null) }) });
+                table.Bind(store.Read(settings).Snapshot);
+
+                // Note is the table's column, and no line of the record names it: the record is in view, and the row is
+                // not "no longer" there (#1438 round 3).
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Column("settings", "Note")));
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Column("settings", "Cover")));
+            }
+        }
     }
 }

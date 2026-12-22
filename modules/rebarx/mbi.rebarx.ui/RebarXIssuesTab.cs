@@ -39,17 +39,14 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal const string ChecksFailedText = "Issue checks failed";
 
-        /// <summary>The list's banner while RebarX's checks gave nothing and the tables' own findings are listed under it.</summary>
-        internal const string ListFailedText = "RebarX's checks failed, so only problems with the tables' values are listed.";
+        /// <summary>
+        /// The list's banner while RebarX's checks gave nothing and the tables' own findings are listed under it: it names the
+        /// checks that ran, and claims nothing of what only RebarX's checks look at, such as a value's range (#1438 round 3).
+        /// </summary>
+        internal const string ListFailedText = "RebarX's checks failed, so this lists only what the tables' own checks found: headers, keys, required cells and kinds of value.";
 
         /// <summary>The list's banner while RebarX's checks gave nothing and the tables' own checks found nothing.</summary>
-        internal const string ListFailedNoneText = "RebarX's checks failed. The tables' values have no problems.";
-
-        /// <summary>
-        /// The status item's words while the checks have not answered within the list's wait (<see cref="FindingsList.NoAnswer"/>),
-        /// in the Error tone, as <see cref="ChecksFailedText"/>; the next set replaces them.
-        /// </summary>
-        internal const string NoAnswerStatusText = "Issue checks didn't answer";
+        internal const string ListFailedNoneText = "RebarX's checks failed. The tables' own checks found nothing wrong with headers, keys, required cells or kinds of value.";
 
         private readonly IShellContext _context;
         private readonly IFindingsView _findings;
@@ -58,6 +55,7 @@ namespace mbi.rebarx.ui
         private readonly Func<string, string> _captionOf;
         private readonly Func<EntityRef, TableGoTo> _goTo;
         private readonly Action _checkAgain;
+        private readonly Func<bool> _cageShowsTypes;
         private bool _disposed;
 
         /// <param name="context">The window's context: its list, its pages, its redraw, its log.</param>
@@ -67,8 +65,10 @@ namespace mbi.rebarx.ui
         /// <param name="captionOf">A table's caption on its page, by the table's id, or null where its page holds only it.</param>
         /// <param name="goTo">Goes to the cell an entity names, and says what came of it.</param>
         /// <param name="checkAgain">Runs RebarX's checks again, the list's Check again.</param>
+        /// <param name="cageShowsTypes">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
         internal RebarXIssuesTab(IShellContext context, IFindingsView findings, Func<string, string> pageOf, Func<string, string> titleOf,
-                                 Func<string, string> captionOf, Func<EntityRef, TableGoTo> goTo, Action checkAgain)
+                                 Func<string, string> captionOf, Func<EntityRef, TableGoTo> goTo, Action checkAgain,
+                                 Func<bool> cageShowsTypes = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -77,6 +77,7 @@ namespace mbi.rebarx.ui
             _captionOf = captionOf ?? throw new ArgumentNullException(nameof(captionOf));
             _goTo = goTo ?? throw new ArgumentNullException(nameof(goTo));
             _checkAgain = checkAgain;
+            _cageShowsTypes = cageShowsTypes ?? (() => false);
             Tab = new SideTab(TabId, TabTitle);
             Item = new StatusItem(TabId, CheckingText, StatusTone.Neutral, opensTab: TabId);
             Count();
@@ -97,7 +98,6 @@ namespace mbi.rebarx.ui
             if (list != null)
             {
                 list.Chosen += (sender, chosen) => GoTo(list, chosen.Finding);
-                list.NoAnswer += (sender, e) => SayNoAnswer();
             }
             return list;
         }
@@ -161,7 +161,12 @@ namespace mbi.rebarx.ui
                     }
                     return (row ?? "The row") + " isn't shown in " + table + ".";
                 default:
-                    // The page opened but holds no view of the table: nothing here says why.
+                    // Cage shows Pile types in place of its zones while Pile types holds no type (RebarXContent.CageShowsTypes):
+                    // a zone row has no view to go to until a type is added (#1438 round 3).
+                    if (_cageShowsTypes() && string.Equals(_pageOf(tableId ?? string.Empty), RebarXContent.CagePage, StringComparison.Ordinal))
+                        return _titleOf(RebarXContent.CagePage) + " shows its zones once " + _titleOf(RebarXContent.PileTypesPage)
+                               + " holds a type. Add one, then choose the issue again.";
+                    // The page opened but holds no view of the table, for a reason nothing here knows.
                     return "The list couldn't open " + table + " at the issue. Open its page from the sidebar.";
             }
         }
@@ -220,6 +225,8 @@ namespace mbi.rebarx.ui
                 }
                 else if (set.ChecksFailed && !MockLook.NoFailedLine)
                 {
+                    // The tab's name says the checks failed too, as the status line does (#1438 round 3).
+                    countWords = (countWords == null ? string.Empty : countWords + ", ") + "issue checks failed";
                     text = ChecksFailedText;
                     tone = StatusTone.Error;
                 }
@@ -238,23 +245,6 @@ namespace mbi.rebarx.ui
             Item.Text = text;
             Item.Tone = tone;
             return changed;
-        }
-
-        // The checks have not answered within the list's wait: the item says so until the next set (Count).
-        private void SayNoAnswer()
-        {
-            if (_disposed) return;
-            try
-            {
-                if (string.Equals(Item.Text, NoAnswerStatusText, StringComparison.Ordinal) && Item.Tone == StatusTone.Error) return;
-                Item.Text = NoAnswerStatusText;
-                Item.Tone = StatusTone.Error;
-                _context.Redraw();
-            }
-            catch (Exception ex)
-            {
-                _context.Log?.Error("The Issues tab could not say the checks have not answered.", ex);
-            }
         }
 
         /// <summary>What the list says when going to a finding's place threw: what went wrong, then what to do.</summary>
@@ -312,7 +302,8 @@ namespace mbi.rebarx.ui
             !string.IsNullOrEmpty(finding.RuleId) && finding.Title != null
             && finding.Title.StartsWith(finding.RuleId + " ", StringComparison.Ordinal);
 
+        // Grouped, as the rows' own numbers are ("12,000 mm"; #1438 round 3).
         private static string Plural(int count, string word) =>
-            count.ToString(CultureInfo.CurrentCulture) + " " + (count == 1 ? word : word + "s");
+            count.ToString("N0", CultureInfo.CurrentCulture) + " " + (count == 1 ? word : word + "s");
     }
 }
