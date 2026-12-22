@@ -77,8 +77,8 @@ namespace mbi.rebarx.ui.drawing
         public const double CoarserSectionRatio = 20;
 
         /// <summary>
-        /// The most cuts a type draws without a sections sheet. A type with more has every section, each with its details beside
-        /// it, on its sections sheet (<see cref="RebarXSheet3"/>): the owner's answers (c) «لا، كلها على لوحة القطاعات» and (d)
+        /// The most cuts a type can have without a sections sheet (<see cref="RebarXSheet3.Needed"/>): a type with more has one,
+        /// every section on it with its details beside it, the owner's answers (c) «لا، كلها على لوحة القطاعات» and (d)
         /// «دائمًا عند أكثر من 3» on #1521 (-7961376045).
         /// </summary>
         public const int MostSections = 3;
@@ -86,6 +86,14 @@ namespace mbi.rebarx.ui.drawing
         // ---- the builders' places ---------------------------------------------------------------------------------------
 
         private const double Margin = SheetFrame.DefaultMarginMm;                          // blk:27, M = 10.0
+
+        // The sheet's size and its frame's drawing area, the margin in from its edges: the sections sheet's too (#1521).
+        internal static SheetSize Size => SheetSize.A1;
+
+        internal static Bounds Inside => SheetFrame.Inside(Size, Margin);
+
+        // The blocks column's name in a box check's words.
+        internal const string BlocksBoxId = "blocks";
 
         // The main bars, per type (s2:431-462, main_bars(x0)): drawn from x0 = M + 16 (s2:567), one line COL_W = 38 apart for
         // each longitudinal run (s2:424, s2:441), a run being the type's longitudinal bars of one from, to and size, in the
@@ -209,7 +217,7 @@ namespace mbi.rebarx.ui.drawing
         {
             get
             {
-                Bounds inside = SheetFrame.Inside(SheetSize.A1, Margin);
+                Bounds inside = Inside;
                 return new Bounds(inside.MaxX - ColumnWidthMm, inside.MinY, inside.MaxX, inside.MaxY);
             }
         }
@@ -351,8 +359,9 @@ namespace mbi.rebarx.ui.drawing
                     "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0.##} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
                     type.Row.CageLength, CageHeight(type), ratio, exaggeration), nameof(type));
 
-            SheetSize size = SheetSize.A1;
+            SheetSize size = Size;
             Layout layout = Layout.Of(type);
+            Check(layout.Boxes(), Inside);
 
             var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS", "ELEVATION, SECTIONS AND BAR SCHEDULE", 2);
             var viewports = new List<Viewport>
@@ -678,23 +687,22 @@ namespace mbi.rebarx.ui.drawing
 
             // The middle column: the sections with their details beside them at 1:10; else, where the details make the column
             // too tall, the sections at 1:10 without them, each details box reserved and empty and the reason kept (the
-            // coordinator's ruling on #1406, 2026-12-22, so no sheet that printed is taken away). A type that fits neither is
-            // refused, the last step saying why.
+            // coordinator's ruling on #1406, 2026-12-22, so no sheet that printed is taken away). A column too tall even so is
+            // refused. The boxes are checked after, by Of (Check), so Slots and DetailsLeftOut answer for the layout chosen.
             public static Layout Of(PileTypeSchedule type)
             {
-                Bounds inside = SheetFrame.Inside(SheetSize.A1, Margin);
+                Bounds inside = Inside;
                 IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
                 IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
                 Layout with = Place(type, cuts, details, SectionRatio, inside);
-                string refusal = with.Refusal(inside);
+                string refusal = with.TooTall(inside);
                 if (refusal == null) return with;
-                if (with.Stack > inside.Height + 1e-6 && details.Any(items => items.Count > 0))
+                if (details.Any(items => items.Count > 0))
                 {
-                    // The details make the column too tall. A step that fails for any other reason is refused with its own
-                    // words, as before #1521.
+                    // The details make the column too tall.
                     IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
                     Layout without = Place(type, cuts, none, SectionRatio, inside);
-                    if ((refusal = without.Refusal(inside)) == null)
+                    if ((refusal = without.TooTall(inside)) == null)
                     {
                         without.DetailsLeftOut = string.Format(CultureInfo.InvariantCulture,
                             "The spiral and ring details do not fit the middle column ({0:0.##} of {1:0.##} mm); sheet 2 is drawn without them.",
@@ -757,16 +765,15 @@ namespace mbi.rebarx.ui.drawing
                 return layout;
             }
 
-            // Why this step does not fit, said as the sheet refuses it, or null where it fits: the column too tall for the frame's
-            // drawing area, naming the head's box, the sections and their scale; or two boxes that overlap or one that passes the
-            // frame (Check's words).
-            private string Refusal(Bounds inside)
+            // Why the middle column does not fit, said as the sheet refuses it, or null where it fits: the column too tall for the
+            // frame's drawing area, naming the head's box and the sections' heights.
+            private string TooTall(Bounds inside)
             {
                 if (Stack > inside.Height + 1e-6)
                     return string.Format(CultureInfo.InvariantCulture,
                         "The box \"{0}\" and {1} sections, {2} mm tall, need {3:0.##} mm down the middle column and the frame's drawing area has {4:0.##} mm: the pile type does not fit sheet 2.",
                         HeadDetailSlot, Units.Count, Heights(Units), Stack, inside.Height);
-                return Conflict(Boxes(), inside);
+                return null;
             }
 
             // The units' heights for a message: one height when they are all alike, as "each 150.25", or each in turn.
@@ -800,7 +807,7 @@ namespace mbi.rebarx.ui.drawing
                 var boxes = new List<(string, Bounds)> { (ElevationId, Elevation), (MainBarsSlot, MainBars) };
                 boxes.AddRange(Sections.Drawn());
                 boxes.AddRange(Slots.Select(s => (s.Id, s.Paper)));
-                boxes.Add(("blocks", BlocksColumn));
+                boxes.Add((BlocksBoxId, BlocksColumn));
                 return boxes;
             }
         }

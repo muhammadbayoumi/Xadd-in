@@ -13,9 +13,9 @@ using PlatformSheet = mbi.platform.drawing.Sheet;
 namespace RebarX.UI.Tests.Drawing
 {
     /// <summary>
-    /// Where a pile type's sections and their details go (#1521). Sheet 2's middle column takes them at 1:10, else at 1:20
-    /// (the owner's choice A), the details always at their sections' scale. A type of more than three cuts has them all on
-    /// its sections sheet, its sheet 3 (<see cref="RebarXSheet3"/>), the owner's answers (a) to (d) of 2026-12-22.
+    /// A pile type's sections sheet, its sheet 3 (<see cref="RebarXSheet3"/>, #1521): a type of more than three cuts has every
+    /// section on it, each with its details beside it at the section's scale, 1:10, else 1:20 (the owner's answers (a) to (d)
+    /// of 2026-12-22). Sheet 2 lays its sections out with the same units and keeps main's behaviour.
     /// </summary>
     public class SectionsSheetTests
     {
@@ -88,7 +88,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(box.Success, e.Message);
             double height = double.Parse(box.Groups[4].Value, CultureInfo.InvariantCulture) - double.Parse(box.Groups[2].Value, CultureInfo.InvariantCulture);
             Assert.InRange(height, with - 0.011, with + 0.011);
-            Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type));
+            // Main's answers for the layout, though Of refuses its boxes: the details are not left out, and its slots are kept.
+            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            Assert.NotEmpty(RebarXSheet2.Slots(type));
         }
 
         [Fact]
