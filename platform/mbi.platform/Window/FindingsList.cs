@@ -1054,32 +1054,37 @@ namespace mbi.platform.window
                 _settled = false;
             }
 
-            // A slice of the measuring at the rows' width; once every row's height there is known, the rows take them. Until
-            // then the rows on screen take theirs (round 5).
+            // A slice of the measuring at the rows' width, as its own message. Until every row's height there is known, the
+            // rows on screen take theirs; once it is, the rows take theirs on the next message, apart from any measuring, as
+            // a remake of the rows is the one step the slices don't split: one AddRange of the list, 30 to 90 ms at 1,007
+            // rows in #1438 round 5's captures (round 5, the freeze rule).
             private void Step()
             {
                 if (MockLook.TableRows || MockLook.Native) return;   // MOCK: the grid sizes those looks' rows itself.
                 int width = RowsWidth();
                 if (width <= 0 || (_settled && width == _measuredWidth)) return;
-                if (!MeasureSlice(_items, width))
+                int was = Measures;
+                bool known = MeasureSlice(_items, width);
+                if (known && Measures == was)
                 {
-                    _settled = false;
-                    ShowOnScreen(width);
-                    PostStep();
+                    ApplyHeights(width);
                     return;
                 }
-                ApplyHeights(width);
+                _settled = false;
+                if (!known) ShowOnScreen(width);
+                PostStep();
             }
 
-            // The rows on screen take the heights known so far, a few at most: each set lays the grid out again.
+            // The rows on screen take the heights known so far, those the pane's height shows and a few at most: each set lays
+            // the grid out again.
             private void ShowOnScreen(int width)
             {
-                int top = Math.Max(0, FirstDisplayedScrollingRowIndex);
-                int end = Math.Min(_items.Count, top + Math.Min(DisplayedRowCount(true) + 1, FewRows));
-                for (int i = top; i < end; i++)
+                int top = Math.Max(0, FirstDisplayedScrollingRowIndex), shown = 0;
+                for (int i = top; i < _items.Count && i < top + FewRows && shown < ClientSize.Height; i++)
                 {
                     int h = Known(_items[i], width);
                     if (h > 0 && Rows[i].Height != h) Rows[i].Height = h;
+                    shown += Rows[i].Height;
                 }
             }
 
