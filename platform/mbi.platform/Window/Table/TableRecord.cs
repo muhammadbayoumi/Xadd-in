@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
@@ -425,6 +426,9 @@ namespace mbi.platform.window
                         DataGridViewCellStyle style = line.Cells[name].Style;
                         style.ForeColor = style.SelectionForeColor = colour ?? Color.Empty;
                     }
+                    // A value with no problem's colour takes its kind's, as the table's does (#1377 Q1 A); selected, the grid's.
+                    DataGridViewCellStyle shown = line.Cells[ValueName].Style;
+                    if (colour == null && shown.Tag is ValueKind kind) shown.ForeColor = _colours.TextOf(kind);
                 }
             }
         }
@@ -491,7 +495,9 @@ namespace mbi.platform.window
                 Name = "grid:" + section.Title,
             };
             grid.Columns.Add(TextColumn(ColumnName, ColumnHeader, DataGridViewAutoSizeColumnMode.None));
-            grid.Columns.Add(TextColumn(ValueName, ValueHeader, DataGridViewAutoSizeColumnMode.None));
+            DataGridViewTextBoxColumn values = TextColumn(ValueName, ValueHeader, DataGridViewAutoSizeColumnMode.None);
+            values.CellTemplate = new RecordValueCell();
+            grid.Columns.Add(values);
             grid.Columns.Add(TextColumn(UnitName, UnitHeader, DataGridViewAutoSizeColumnMode.None));
             grid.Columns.Add(TextColumn(SourceName, SourceHeader, DataGridViewAutoSizeColumnMode.Fill));
             grid.Columns[ValueName].HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
@@ -695,6 +701,9 @@ namespace mbi.platform.window
                 value.Value = shown.Value as string ?? string.Empty;
                 value.Style.Alignment = shown.CellStyle.Alignment;
                 if (shown.CellStyle.Font != null && shown.CellStyle.Font.Italic) value.Style.Font = _italic;
+                // The value's kind (#1377 Q1 A), as the table's cell has it: its colour (ColourProblems) and an inherited
+                // value's mark (RecordValueCell) follow from it.
+                value.Style.Tag = shown.CellStyle.Tag;
                 value.ToolTipText = Tip(own, _editor.ToolTipOf(column, row));
                 unit.Value = UnitOf(spec, value.Value as string);
             }
@@ -709,6 +718,25 @@ namespace mbi.platform.window
             else _moduleOwn.Remove(line);
             // A blank value draws no colour, so the row's label says the problem too, with the same tooltip.
             line.Cells[ColumnName].ToolTipText = own.Count > 0 || module ? value.ToolTipText : string.Empty;
+        }
+
+        /// <summary>
+        /// Which kinds of value other than typed the record shows (#1377 Q1 A), for the page's legend
+        /// (<see cref="TableView.MakeLegend"/>): an inherited one, a derived one, or both. A blank shows none.
+        /// </summary>
+        internal void KindsShown(out bool inherited, out bool derived)
+        {
+            inherited = derived = false;
+            foreach (Part part in _parts)
+            {
+                foreach (DataGridViewRow line in part.Grid.Rows)
+                {
+                    DataGridViewCell value = line.Cells[ValueName];
+                    if (!value.HasStyle || !(value.Style.Tag is ValueKind kind) || string.IsNullOrEmpty(value.Value as string)) continue;
+                    inherited |= kind == ValueKind.Inherited;
+                    derived |= kind == ValueKind.Derived;
+                }
+            }
         }
 
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)
@@ -990,6 +1018,20 @@ namespace mbi.platform.window
         {
             base.OnClientSizeChanged(e);
             FitColumns();
+        }
+
+        /// <summary>
+        /// A record's value: an inherited one carries its «↓» where it is drawn or measured, and nowhere it is copied, edited
+        /// or read out, as the table's cell does (<see cref="TableCellWords.Shown"/>, #1377 Q1 A).
+        /// </summary>
+        internal sealed class RecordValueCell : DataGridViewTextBoxCell
+        {
+            /// <inheritdoc />
+            protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
+                                                        TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
+                                                        DataGridViewDataErrorContexts context) =>
+                TableCellWords.Shown(base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter, formattedValueTypeConverter, context),
+                                     cellStyle, context);
         }
 
         /// <summary>
