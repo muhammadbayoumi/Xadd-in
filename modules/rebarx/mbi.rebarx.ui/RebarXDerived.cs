@@ -66,14 +66,27 @@ namespace mbi.rebarx.ui
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             return new[]
             {
-                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, TableEditorWords.Pending),
+                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, CoverDescription),
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover), row => bottomCover,
                                   TableEditorWords.Pending),
                 // Piles' piles hold the count only where Piles names the type; a type it does not name shows nothing.
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row => count(row[typeColumn]),
-                                  TableEditorWords.Pending, FallbackKind.Derived),
+                                  PileCountDescription, FallbackKind.Derived),
             };
         }
+
+        /// <summary>
+        /// What a pile type's blank Cover says of the cover it shows besides the value: where it comes from. Its cell says it
+        /// as its tooltip and to a screen reader (<see cref="BlankFallback.Description"/>), and Cage's type line says it after
+        /// the same value (#1299 stage 5 round 6), so both read it here. The words are #296's; until then the placeholder.
+        /// </summary>
+        internal const string CoverDescription = TableEditorWords.Pending;
+
+        /// <summary>
+        /// What a pile type's blank Pile count says of the count it shows besides the value, in its cell and on Cage's type
+        /// line, as <see cref="CoverDescription"/>.
+        /// </summary>
+        internal const string PileCountDescription = TableEditorWords.Pending;
 
         /// <summary>
         /// The Cover a type with a blank Cover takes: Settings' Cover where it holds a number, else none (an empty value). The

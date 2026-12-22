@@ -61,10 +61,10 @@ namespace mbi.platform.window
     /// <summary>
     /// One part of the line under a <see cref="ChoiceRow"/>: words, then a value. The value takes its kind's look, as the
     /// tables draw a value of that kind (#1377 Q1 A, -7954919905):
-    /// - a typed value is upright, in the line's colour;
+    /// - a typed value is upright, in the grid's text colour, <c>foreground</c>;
     /// - a value worked out is italic, as a derived column's are;
     /// - another table's value taken as it is is italic and lighter, with «↓» after it.
-    /// The row puts « · » between parts.
+    /// The words around the values are drawn in the line's colour. The row puts « · » between parts.
     /// </summary>
     public sealed class ChoiceRowRun
     {
@@ -75,13 +75,24 @@ namespace mbi.platform.window
         /// Where the value comes from where nobody typed it (<see cref="FallbackKind"/>): another table's value taken as it is,
         /// or a value worked out. Null draws the value as a typed one.
         /// </param>
-        /// <exception cref="ArgumentException">Both <paramref name="words"/> and <paramref name="value"/> are empty.</exception>
-        public ChoiceRowRun(string words, string value = null, FallbackKind? kind = null)
+        /// <param name="description">
+        /// What the value's own cell says of it besides the value, such as where a value nobody typed comes from
+        /// (<see cref="BlankFallback.Description"/>, <see cref="DerivedColumn.Description"/>). A screen reader hears it after
+        /// the value, as it hears a cell's (#1299 stage 5 round 6). Null or empty says nothing more.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Both <paramref name="words"/> and <paramref name="value"/> are empty, or a <paramref name="description"/> is
+        /// given with no value to describe.
+        /// </exception>
+        public ChoiceRowRun(string words, string value = null, FallbackKind? kind = null, string description = null)
         {
             Words = words ?? string.Empty;
             Value = value ?? string.Empty;
             if (Words.Length + Value.Length == 0) throw new ArgumentException("A part of the line has words or a value.", nameof(words));
             Kind = kind;
+            Description = string.IsNullOrEmpty(description) ? null : description;
+            if (Description != null && Value.Length == 0)
+                throw new ArgumentException("A part's description says what its cell says of its value, so it needs a value.", nameof(description));
         }
 
         /// <summary>What comes before the value.</summary>
@@ -93,8 +104,15 @@ namespace mbi.platform.window
         /// <summary>Where the value comes from where nobody typed it, which decides its look; null for a typed value.</summary>
         public FallbackKind? Kind { get; }
 
-        /// <summary>The part's words and value, as a screen reader reads them: a value without its mark, as a cell's.</summary>
-        public override string ToString() => Words + Value;
+        /// <summary>What the value's own cell says of it besides the value, or null where it says nothing more.</summary>
+        public string Description { get; }
+
+        /// <summary>
+        /// The part as a screen reader reads it: its words and value, a value without its mark, as a cell's; then, after a
+        /// comma, what the value's cell says of it (<see cref="Description"/>), where Narrator pauses as it does between a
+        /// cell's value and its description (#1299 stage 5 round 6).
+        /// </summary>
+        public override string ToString() => Description == null ? Words + Value : Words + Value + ", " + Description;
     }
 
     /// <summary>
@@ -682,14 +700,17 @@ namespace mbi.platform.window
                     OneLine | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         }
 
-        // A piece of the line's font and colour, from its kind's look (#1377 Q1 A, TableEditorColours.LookOf). A typed value
-        // keeps the line's colour, as do the words and separators around the values.
-        private Font FontOf(ValueKind kind) => _values.LookOf(kind).Italic ? _italic : _words;
+        // A piece of the line's font and colour. A value's come from its kind's look (#1377 Q1 A, TableEditorColours.LookOf),
+        // and a typed value, which that look gives no colour, keeps the grid's, foreground, as the tables draw it and the
+        // legend draws «Typed» (TableView.MakeLegend; #1299 stage 5 round 6, reviewer 1's N1). The words and separators
+        // around the values are no value (kind null): upright, in the line's colour.
+        private Font FontOf(ValueKind? kind) => kind != null && _values.LookOf(kind.Value).Italic ? _italic : _words;
 
-        private Color ColourOf(ValueKind kind)
+        private Color ColourOf(ValueKind? kind)
         {
-            Color text = _values.LookOf(kind).Text;
-            return text.IsEmpty ? _colours.Words : text;
+            if (kind == null) return _colours.Words;
+            Color text = _values.LookOf(kind.Value).Text;
+            return text.IsEmpty ? _values.Foreground : text;
         }
 
         // A part's value's kind, as the tables name it (TableEditor.KindAt): a value with no fallback kind is typed.
@@ -790,9 +811,9 @@ namespace mbi.platform.window
                     }
                     if (place)
                     {
-                        if (separator > 0) _placed.Add(new Placed(Separator, ValueKind.Typed, new Rectangle(x, y, separator, lineHeight)));
+                        if (separator > 0) _placed.Add(new Placed(Separator, null, new Rectangle(x, y, separator, lineHeight)));
                         int at = x + separator;
-                        if (words > 0) _placed.Add(new Placed(run.Words, ValueKind.Typed, new Rectangle(at, y, Math.Min(words, Math.Max(1, width - at)), lineHeight)));
+                        if (words > 0) _placed.Add(new Placed(run.Words, null, new Rectangle(at, y, Math.Min(words, Math.Max(1, width - at)), lineHeight)));
                         at += words;
                         if (value > 0) _placed.Add(new Placed(shown, kind, new Rectangle(at, y, Math.Min(value, Math.Max(1, width - at)), lineHeight)));
                     }
@@ -1274,11 +1295,11 @@ namespace mbi.platform.window
             }
         }
 
-        // A piece of the line where the row draws it: its words, and the kind whose look they take (FontOf, ColourOf). The words
-        // and separators around the values take a typed value's look.
+        // A piece of the line where the row draws it: its words, and the kind of value whose look they take (FontOf, ColourOf),
+        // or none for the words and separators around the values, which take the line's.
         private struct Placed
         {
-            internal Placed(string text, ValueKind kind, Rectangle box)
+            internal Placed(string text, ValueKind? kind, Rectangle box)
             {
                 Text = text;
                 Kind = kind;
@@ -1286,7 +1307,7 @@ namespace mbi.platform.window
             }
 
             internal string Text { get; }
-            internal ValueKind Kind { get; }
+            internal ValueKind? Kind { get; }
             internal Rectangle Box { get; }
         }
 

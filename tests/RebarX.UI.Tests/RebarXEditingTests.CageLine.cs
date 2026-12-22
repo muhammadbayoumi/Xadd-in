@@ -21,8 +21,12 @@ namespace RebarX.UI.Tests
     // The line ends with the type's Mass per pile (#1378 study row 4, which the coordinator moved into #1299's line, #1378
     // -7960577236). It is what Calculate prints for the type in the sheet's by-type table, for the tables as they stand, in
     // that column's words and format and in kg (#1378 Q2, -7945365417), derived. Where it prints none, the line shows the dash
-    // (#1449 A, -7957299383; the study's row 15), upright, as no value (#1299 stage 5 round 5, reviewer 1's O3). It follows
-    // the type's pile count, and comes before why the type is not drawn, where it is not.
+    // (#1449 A, -7957299383; the study's row 15) as words, upright in the line's colour, as no value (#1299 stage 5 round 5,
+    // reviewer 1's O3; round 6, reviewer 1's N1). It follows the type's pile count, and comes before why the type is not
+    // drawn, where it is not.
+    //
+    // Each value nobody typed says, after it, what its cell says of it, so a screen reader hears where it comes from, as it
+    // hears it of the cell (#1299 stage 5 round 6, reviewer 2's S1).
     public partial class RebarXEditingTests
     {
         // The words the sheet's by-type table heads the column with (BbsMasses.ByTypeColumns).
@@ -46,7 +50,7 @@ namespace RebarX.UI.Tests
                     Assert.True(printed.Number > 0);
 
                     ChoiceRowRun mass = MassPart(row);
-                    Assert.Equal("mass per pile ", mass.Words);
+                    Assert.Equal(MassWords, mass.Words);
                     Assert.Equal(printed.Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg", mass.Value);
                     Assert.Equal(FallbackKind.Derived, mass.Kind);
                 }
@@ -70,10 +74,7 @@ namespace RebarX.UI.Tests
 
                 ChoiceRowRun mass = MassPart(row);
                 Assert.Equal("0 piles", row.Line[row.Line.ToList().IndexOf(mass) - 1].Value);
-                Assert.Equal("mass per pile ", mass.Words);
-                Assert.Equal("\u2013", mass.Value);
-                // No value, so no kind: the dash is upright (#1299 stage 5 round 5, reviewer 1's O3).
-                Assert.Null(mass.Kind);
+                ShowsTheDash(mass);
             });
         }
 
@@ -96,7 +97,7 @@ namespace RebarX.UI.Tests
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
 
                 rig.Content.ChooseCageType("P2");
-                Assert.Equal("\u2013", MassPart(row).Value);
+                ShowsTheDash(MassPart(row));
 
                 rig.Content.ChooseCageType("P1");
                 Assert.Equal(SheetMassPerPile(store, "P1").Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg",
@@ -120,7 +121,7 @@ namespace RebarX.UI.Tests
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
 
                 Assert.Equal(new[] { "P1", "P2" }, row.Items.Select(i => i.Text));
-                Assert.Equal("\u2013", MassPart(row).Value);
+                ShowsTheDash(MassPart(row));
             });
         }
 
@@ -210,6 +211,50 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it()
+        {
+            // A screen reader hears where a value on the line comes from, as it hears it of the same value's cell (#1299 stage 5
+            // round 6, reviewer 2's S1; #1377 Q1 A: «UI Automation's description keeps saying where a blank's value comes
+            // from»). P1's Cover and Pile count are blank: their cells in Pile types show Settings' cover and the counted piles
+            // in italics, and say where each comes from, as their tooltips. The line says the same words after the same values.
+            // Its mass per pile, worked out, says what Pile types' Mass per pile column says of it. That column comes with #1378
+            // part 2 (#1607), whose description is the placeholder until #296, as here. P2 types its values and says nothing
+            // more of them, as a typed cell says nothing.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Types] = new[] { Sheet.Row("P1", 1200, null, 18000, null), rows[PileTables.Types][1] };
+            With(new Store(rows), rig =>
+            {
+                DataGridViewRow p1 = Grid(rig.Open(RebarXContent.PileTypesPage).Single()).Rows[0];
+                string coverSays = p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)].ToolTipText;
+                string countSays = p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].ToolTipText;
+                Assert.False(string.IsNullOrEmpty(coverSays), "P1's blank Cover says nothing of its value");
+                Assert.False(string.IsNullOrEmpty(countSays), "P1's blank Pile count says nothing of its value");
+
+                rig.Open(RebarXContent.CagePage);
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+                rig.Content.ChooseCageType("P1");
+                ChoiceRowRun cover = Part(row, "cover ");
+                ChoiceRowRun count = CountPart(row);
+                ChoiceRowRun mass = MassPart(row);
+                Assert.Equal(coverSays, cover.Description);
+                Assert.Equal(countSays, count.Description);
+                Assert.Equal(TableEditorWords.Pending, mass.Description);
+                string said = row.AccessibilityObject.Description;
+                Assert.Contains("cover " + cover.Value + ", " + coverSays + Dot, said);
+                Assert.Contains(Dot + count.Value + ", " + countSays + Dot, said);
+                Assert.EndsWith(Dot + "mass per pile " + mass.Value + ", " + TableEditorWords.Pending, said);
+                // The typed Diameter and Cage length say nothing more.
+                Assert.StartsWith("P1" + Dot + "\u00d8" + "1200 mm" + Dot + "cover ", said);
+                Assert.Contains(Dot + "cage length 18000 mm" + Dot, said);
+
+                rig.Content.ChooseCageType("P2");
+                Assert.Null(Part(row, "cover ").Description);
+                Assert.Null(CountPart(row).Description);
+                Assert.All(row.Line, part => Assert.True(part.Kind != null || part.Description == null, part + " says more of a typed value"));
+            });
+        }
+
+        [Fact]
         public void Cage_legend_names_the_kinds_the_line_shows_at_each_choice_and_after_a_Recognize()
         {
             // The page's legend line names each kind of value Cage shows, its type line's among them (#1596, the legend's parts).
@@ -252,17 +297,34 @@ namespace RebarX.UI.Tests
         // The line's part that holds the type's pile count: the one right before its Mass per pile.
         private static ChoiceRowRun CountPart(ChoiceRow row) => row.Line[row.Line.ToList().IndexOf(MassPart(row)) - 1];
 
-        // The line's part that holds the type's Mass per pile: the one part with its words, right after the type's pile count,
-        // and followed only by why the type is not drawn, where it is not.
+        // The line's part that holds the type's Mass per pile: the one part whose words start with the column's, right after the
+        // type's pile count, and followed only by why the type is not drawn, where it is not.
         private static ChoiceRowRun MassPart(ChoiceRow row)
         {
             List<ChoiceRowRun> parts = row.Line.ToList();
-            Assert.Single(parts, p => p.Words == "mass per pile ");
-            int at = parts.FindIndex(p => p.Words == "mass per pile ");
+            Assert.Single(parts, p => p.Words.StartsWith(MassWords, System.StringComparison.Ordinal));
+            int at = parts.FindIndex(p => p.Words.StartsWith(MassWords, System.StringComparison.Ordinal));
             Assert.Matches("^[0-9]+ piles?$", parts[at - 1].Value);
             Assert.All(parts.Skip(at + 1), p => Assert.StartsWith("Not drawn", p.Words));
             return parts[at];
         }
+
+        // The Mass per pile's part where Calculate prints none: the dash after the column's words, as words, so it is drawn in
+        // the line's colour, upright, as no value; it has no kind, and says nothing more (#1299 stage 5 round 5, reviewer 1's
+        // O3; round 6, reviewer 1's N1).
+        private static void ShowsTheDash(ChoiceRowRun mass)
+        {
+            Assert.Equal(MassWords + "\u2013", mass.Words);
+            Assert.Equal(string.Empty, mass.Value);
+            Assert.Null(mass.Kind);
+            Assert.Null(mass.Description);
+        }
+
+        // The words before the line's Mass per pile: the sheet's header, lowercased as the line takes a header.
+        private const string MassWords = "mass per pile ";
+
+        // What the row puts between the line's parts, as a screen reader hears it (ChoiceRow's separator).
+        private static readonly string Dot = " " + (char)0xB7 + " ";
 
         // The store's seven tables as one workbook, as Calculate reads them.
         private static WorkbookSnapshot WorkbookOf(Store store) =>

@@ -12,12 +12,15 @@ namespace Platform.Tests.Window
     /// <summary>
     /// Each value on the line under a <see cref="ChoiceRow"/> takes its kind's look, as the tables draw a value of that kind
     /// (#1377 Q1 A, -7954919905; #1299 stage 5 round 5, reviewer 1's should fix 1):
-    /// - a typed value is upright, in the line's colour;
+    /// - a typed value is upright, in foreground, the grid's text colour, as the legend draws «Typed» (round 6, reviewer 1's
+    ///   N1; Q1 A: «typed: upright, in foreground»);
     /// - a derived one is italic, in muted-foreground;
     /// - an inherited one is italic, in tertiary-foreground, with «↓» after it.
-    /// Each look comes from <see cref="TableEditorColours.LookOf"/>, so the line decides none of its own. The mark is measured
-    /// with its value, and a screen reader hears the value without it, as it hears a cell's. The row tells the page's legend
-    /// line which kinds its line shows (<see cref="IShowsValueKinds"/>, #1596), so the legend names the line's kinds too.
+    /// Each look comes from <see cref="TableEditorColours.LookOf"/>, and a typed value keeps the grid's colour, as that look
+    /// says. The words around the values are no value: they take the line's colour, upright. The mark is measured with its
+    /// value. A screen reader hears the value without it, then what the value's cell says of it, as it hears a cell's (round 6,
+    /// reviewer 2's S1). The row tells the page's legend line which kinds its line shows (<see cref="IShowsValueKinds"/>,
+    /// #1596), so the legend names the line's kinds too.
     /// </summary>
     public class ChoiceRowLookTests
     {
@@ -38,14 +41,15 @@ namespace Platform.Tests.Window
                 {
                     IReadOnlyList<ChoiceRowPiece> pieces = row.LinePieces;
                     Color words = window.Choice.Words;
-                    // The type, the words before each value, and a typed value: upright, in the line's colour.
+                    // The type and the words before each value: no value, upright, in the line's colour.
                     Piece(pieces, "P2", false, words);
                     Piece(pieces, "\u00d8", false, words);
-                    Piece(pieces, "900 mm", false, words);
                     Piece(pieces, "cover ", false, words);
                     Piece(pieces, "cage length ", false, words);
-                    Piece(pieces, "14000 mm", false, words);
                     Piece(pieces, "mass per pile ", false, words);
+                    // A typed value: upright, in the grid's text colour, as the tables and the legend's «Typed» draw it.
+                    Piece(pieces, "900 mm", false, values.Foreground);
+                    Piece(pieces, "14000 mm", false, values.Foreground);
                     // Settings' cover, taken as it is: inherited, with its mark.
                     Piece(pieces, "75 mm" + Mark, true, values.LookOf(ValueKind.Inherited).Text);
                     // The count and the mass, worked out: derived.
@@ -88,17 +92,31 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_screen_reader_hears_each_value_without_its_mark()
+        public void A_screen_reader_hears_each_value_without_its_mark_then_what_its_cell_says_of_it()
         {
+            // A cell says where an italic value comes from after the value (TableEditor.DescribeCell), and the line says the
+            // same after the same value, so a screen reader tells the kinds apart on the line too (#1299 stage 5 round 6,
+            // reviewer 2's S1). A comma comes between them, where Narrator pauses as it does between a cell's value and its
+            // description. A typed value says nothing more, as a typed cell says nothing.
             Sta.Run(() =>
             {
                 using (ChoiceRow row = RowWith(WindowTheme.From(PackRegistry.ClayLight), Line(FallbackKind.Inherited)))
                 {
-                    Assert.Equal("P2" + Dot + "\u00d8" + "900 mm" + Dot + "cover 75 mm" + Dot + "cage length 14000 mm" + Dot + "2 piles"
-                                 + Dot + "mass per pile 512.3 kg", row.AccessibilityObject.Description);
+                    Assert.Equal("P2" + Dot + "\u00d8" + "900 mm" + Dot + "cover 75 mm, " + CoverSays + Dot + "cage length 14000 mm" + Dot
+                                 + "2 piles, " + CountSays + Dot + "mass per pile 512.3 kg, " + MassSays, row.AccessibilityObject.Description);
                     Assert.DoesNotContain("\u2193", row.AccessibilityObject.Description);
                 }
             });
+        }
+
+        [Fact]
+        public void A_part_s_description_needs_its_value()
+        {
+            // The description says what the value's cell says of it, so words alone carry none; an empty one says nothing.
+            Assert.Throws<ArgumentException>(() => new ChoiceRowRun("P2", null, null, CoverSays));
+            Assert.Throws<ArgumentException>(() => new ChoiceRowRun("mass per pile \u2013", string.Empty, null, MassSays));
+            Assert.Null(new ChoiceRowRun("cover ", "75 mm", FallbackKind.Inherited, string.Empty).Description);
+            Assert.Equal(CoverSays, new ChoiceRowRun("cover ", "75 mm", FallbackKind.Inherited, CoverSays).Description);
         }
 
         [Fact]
@@ -116,7 +134,8 @@ namespace Platform.Tests.Window
                     IReadOnlyList<ChoiceRowPiece> pieces = row.LinePieces;
                     Piece(pieces, "75 mm" + Mark, true, values.LookOf(ValueKind.Inherited).Text);
                     Piece(pieces, "2 piles", true, values.LookOf(ValueKind.Derived).Text);
-                    Piece(pieces, "900 mm", false, dark.Choice.Words);
+                    Piece(pieces, "900 mm", false, values.Foreground);
+                    Piece(pieces, "cover ", false, dark.Choice.Words);
                 }
             });
         }
@@ -145,8 +164,8 @@ namespace Platform.Tests.Window
                     Assert.Equal(1, told);
                     Shows(part, inherited: false, derived: true);
 
-                    // Typed values, words alone and the dash show neither kind.
-                    row.SetLine(new[] { new ChoiceRowRun("P2"), new ChoiceRowRun("cover ", "75 mm"), new ChoiceRowRun("mass per pile ", "\u2013") });
+                    // Typed values, words alone and the dash, which is words, show neither kind.
+                    row.SetLine(new[] { new ChoiceRowRun("P2"), new ChoiceRowRun("cover ", "75 mm"), new ChoiceRowRun("mass per pile \u2013") });
                     Assert.Equal(2, told);
                     Shows(part, inherited: false, derived: false);
 
@@ -172,16 +191,21 @@ namespace Platform.Tests.Window
         }
 
         // The line Cage's type line is made of for a type whose Cover and Pile count are blank (#1299 part c): its cover, of
-        // the kind given, and its count and mass worked out.
+        // the kind given, and its count and mass worked out, each saying what its cell says of it.
         private static IReadOnlyList<ChoiceRowRun> Line(FallbackKind cover) => new[]
         {
             new ChoiceRowRun("P2"),
             new ChoiceRowRun("\u00d8", "900 mm"),
-            new ChoiceRowRun("cover ", "75 mm", cover),
+            new ChoiceRowRun("cover ", "75 mm", cover, CoverSays),
             new ChoiceRowRun("cage length ", "14000 mm"),
-            new ChoiceRowRun(string.Empty, "2 piles", FallbackKind.Derived),
-            new ChoiceRowRun("mass per pile ", "512.3 kg", FallbackKind.Derived),
+            new ChoiceRowRun(string.Empty, "2 piles", FallbackKind.Derived, CountSays),
+            new ChoiceRowRun("mass per pile ", "512.3 kg", FallbackKind.Derived, MassSays),
         };
+
+        // What each value's cell says of it, as test words.
+        private const string CoverSays = "(the cover's words)";
+        private const string CountSays = "(the count's words)";
+        private const string MassSays = "(the mass's words)";
 
         // A row wide enough for the whole line on one line of words, at 100 %, P2 chosen.
         private static ChoiceRow RowWith(WindowTheme theme, IReadOnlyList<ChoiceRowRun> line)

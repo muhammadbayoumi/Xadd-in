@@ -1093,7 +1093,10 @@ namespace mbi.rebarx.ui
         // - a blank Pile count shows the piles Piles names the type with, worked out, derived.
         // A typed count stays as typed where Piles counts otherwise: the masses go by the counted piles, and only P-06 says so
         // (Q1 A's own words). A blank value with no fallback is left out, as is a blank Diameter or Cage length. Then the
-        // type's Mass per pile (MassPerPile), and why the type is not drawn, where it is not.
+        // type's Mass per pile (MassPerPile), and why the type is not drawn, where it is not. Each value nobody typed says
+        // what its cell says of it, so a screen reader hears where it comes from on the line as in the table (#1299 stage 5
+        // round 6, reviewer 2's S1): Cover's and Pile count's words are read where their fallbacks read them
+        // (RebarXDerived), and the mass's as MassPerPileDescription says. A typed one says nothing more, as a typed cell.
         private IReadOnlyList<ChoiceRowRun> LineOf(string type, string notDrawn)
         {
             if (type == null) return null;
@@ -1103,12 +1106,14 @@ namespace mbi.rebarx.ui
             {
                 AddLength(runs, "\u00d8", row, PileTables.Diameter);
                 AddLength(runs, "cover ", row, PileTables.Cover, RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)),
-                          FallbackKind.Inherited);
+                          FallbackKind.Inherited, RebarXDerived.CoverDescription);
                 AddLength(runs, "cage length ", row, PileTables.CageLength);
                 CellValue typed = row[TypeHeader(PileTables.PileCount)];
                 bool counted = IsBlank(typed);
                 CellValue count = counted ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
-                if (!IsBlank(count)) runs.Add(new ChoiceRowRun(string.Empty, Piles(count), counted ? FallbackKind.Derived : (FallbackKind?)null));
+                if (!IsBlank(count))
+                    runs.Add(new ChoiceRowRun(string.Empty, Piles(count), counted ? FallbackKind.Derived : (FallbackKind?)null,
+                                              counted ? RebarXDerived.PileCountDescription : null));
                 runs.Add(MassPerPile(type));
             }
             if (notDrawn != null) runs.Add(new ChoiceRowRun(notDrawn));
@@ -1118,11 +1123,16 @@ namespace mbi.rebarx.ui
         // The words of the sheet's by-type column the line's last value is (BbsMasses.ByTypeColumns).
         private const string MassPerPileHeader = "Mass per pile";
 
+        // What the line's Mass per pile says of its value, as Pile types' Mass per pile column says it of each type's: #1378
+        // part 2 (#1607) gives that column the placeholder until #296. At the build the line reads that column's description,
+        // which this branch does not hold yet.
+        private const string MassPerPileDescription = TableEditorWords.Pending;
+
         // The type's Mass per pile (#1378 study row 4, moved here by the coordinator, #1378 -7960577236). It is what Calculate
         // prints for the type for the tables as they stand, read where every place that shows it reads it (BbsMasses.KgPerPile,
         // #1449). It is drawn in the column's format, after its words lowercased as the line takes a header, with kg (#1378
-        // Q2), and derived (#1377 Q1 A). The dash, upright as no value (#1299 stage 5 round 5, reviewer 1's O3), stands where
-        // Calculate prints none (#1449 A; the study's row 15):
+        // Q2), and derived (#1377 Q1 A). The dash stands where Calculate prints none (#1449 A; the study's row 15). It is no
+        // value, so it is words, in the line's colour (#1299 stage 5 round 5, reviewer 1's O3; round 6, reviewer 1's N1):
         // - a type of no pile, as the pile count before it shows;
         // - a type the sheet leaves out, whose Errors the Issues tab shows;
         // - a type the core builds none of;
@@ -1133,8 +1143,9 @@ namespace mbi.rebarx.ui
             string words = column.Header.ToLowerInvariant() + " ";
             double? kg = KgPerPileOf(type);
             return kg.HasValue
-                ? new ChoiceRowRun(words, kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg", FallbackKind.Derived)
-                : new ChoiceRowRun(words, "\u2013");
+                ? new ChoiceRowRun(words, kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg", FallbackKind.Derived,
+                                   MassPerPileDescription)
+                : new ChoiceRowRun(words + "\u2013");
         }
 
         // The Mass per pile Calculate prints for the type, for the tables as they stand, or null where it prints none. The
@@ -1156,18 +1167,19 @@ namespace mbi.rebarx.ui
 
         // One length of the line with no fallback: the typed value, else nothing.
         private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column) =>
-            AddLength(runs, words, row, column, CellValue.Empty, FallbackKind.Inherited);
+            AddLength(runs, words, row, column, CellValue.Empty, FallbackKind.Inherited, null);
 
-        // One length of the line: the typed value, upright; else the fallback, in its kind's look (#1377 Q1 A); else nothing.
+        // One length of the line: the typed value, upright; else the fallback, in its kind's look (#1377 Q1 A), saying what its
+        // cell says of it; else nothing.
         private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, CellValue fallback,
-                                      FallbackKind fallbackKind)
+                                      FallbackKind fallbackKind, string fallbackDescription)
         {
             CellValue typed = row[TypeHeader(column)];
             bool blank = IsBlank(typed);
             CellValue shown = blank ? fallback : typed;
             if (IsBlank(shown)) return;
             runs.Add(new ChoiceRowRun(words, shown.Kind == CellKind.Number ? Number(shown.Number) + " mm" : shown.ToString(),
-                                      blank ? fallbackKind : (FallbackKind?)null));
+                                      blank ? fallbackKind : (FallbackKind?)null, blank ? fallbackDescription : null));
         }
 
         // «1 pile», «24 piles»; a value that is not a number as the table shows it.
