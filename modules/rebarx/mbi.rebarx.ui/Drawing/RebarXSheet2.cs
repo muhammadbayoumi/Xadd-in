@@ -701,7 +701,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 Bounds inside = SheetFrame.Inside(SheetSize.A1, Margin);
                 IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
-                if (cuts.Count > MostSections)
+                if (RebarXSheet3.Needed(type))
                 {
                     string see = "SECTIONS " + cuts[0].Letter + " TO " + cuts[cuts.Count - 1].Letter + ": SEE SHEET "
                                  + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
@@ -714,7 +714,7 @@ namespace mbi.rebarx.ui.drawing
                 IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
                 IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
                 string refusal = null;
-                foreach (double ratio in new[] { SectionRatio, CoarserSectionRatio })
+                foreach (double ratio in SectionUnits.Ratios)
                 {
                     Layout with = Place(type, cuts, details, ratio, inside);
                     if ((refusal = with.Refusal(inside)) == null) return with;
@@ -726,7 +726,7 @@ namespace mbi.rebarx.ui.drawing
                     if ((refusal = without.Refusal(inside)) != null) continue;
                     without.DetailsLeftOut = string.Format(CultureInfo.InvariantCulture,
                         "The spiral and ring details do not fit the middle column{0} ({1:0.##} of {2:0.##} mm); sheet 2 is drawn without them.",
-                        ratio == SectionRatio ? "" : " at " + Scale(ratio), with.Stack, inside.Height);
+                        At(ratio), with.Stack, inside.Height);
                     return without;
                 }
                 throw new InvalidOperationException(refusal);
@@ -800,12 +800,12 @@ namespace mbi.rebarx.ui.drawing
                 if (Stack > inside.Height + 1e-6)
                     return string.Format(CultureInfo.InvariantCulture,
                         "The box \"{0}\" and {1} sections{2}, {3} mm tall, need {4:0.##} mm down the middle column and the frame's drawing area has {5:0.##} mm: the pile type does not fit sheet 2.",
-                        HeadDetailSlot, Units.Count, Sections.Ratio == SectionRatio ? "" : " at " + Scale(Sections.Ratio), Heights(Units), Stack, inside.Height);
+                        HeadDetailSlot, Units.Count, At(Sections.Ratio), Heights(Units), Stack, inside.Height);
                 return Conflict(Boxes(), inside);
             }
 
-            // A scale as the sheet writes it, 1:20.
-            private static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
+            // The scale in a message where it is not the sections' first one: "" at 1:10, " at 1:20" at 1:20.
+            private static string At(double ratio) => ratio == SectionRatio ? "" : " at " + SectionUnits.Scale(ratio);
 
             // The units' heights for a message: one height when they are all alike, as "each 150.25", or each in turn.
             private static string Heights(List<double> units)

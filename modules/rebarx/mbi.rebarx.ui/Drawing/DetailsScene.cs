@@ -330,7 +330,7 @@ namespace mbi.rebarx.ui.drawing
             internal double Mm { get; }
 
             // s2:714, s2:746: the title's scale, three spaces after its marks: the scale the details are drawn at.
-            internal string Scale => "   1:" + Ratio.ToString("g", CultureInfo.InvariantCulture);
+            internal string Scale => "   " + SectionUnits.Scale(Ratio);
 
             // A point given in mm of paper, in the scene's metres.
             internal Point2 P(double x, double y) => new Point2(x * Mm, y * Mm);

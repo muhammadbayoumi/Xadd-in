@@ -35,7 +35,7 @@ namespace mbi.rebarx.ui.drawing
         {
             get
             {
-                Bounds inside = SheetFrame.Inside(SheetSize.A1, SheetFrame.DefaultMarginMm);
+                Bounds inside = Inside;
                 return new Bounds(inside.MinX, inside.MinY, RebarXSheet2.BlocksColumn.MinX, inside.MaxY);
             }
         }
@@ -145,6 +145,9 @@ namespace mbi.rebarx.ui.drawing
             return new Sheet(size, viewports);
         }
 
+        // The frame's drawing area, as sheet 2's: A1 and its margin.
+        private static Bounds Inside => SheetFrame.Inside(SheetSize.A1, SheetFrame.DefaultMarginMm);
+
         private const string NoSectionsSheet = "The pile type has no sections sheet: its sheet 2 draws its 3 cuts or fewer.";
 
         // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as sheet 2's middle column takes
@@ -154,7 +157,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
             string refusal = null;
-            foreach (double ratio in new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio })
+            foreach (double ratio in SectionUnits.Ratios)
             {
                 SectionsLayout sections = Place(type, cuts, details, ratio, out refusal);
                 if (refusal == null) return sections;
@@ -174,8 +177,8 @@ namespace mbi.rebarx.ui.drawing
                 if (heights[i] > room.Height + 1e-6)
                 {
                     refusal = string.Format(CultureInfo.InvariantCulture,
-                        "The box \"{0}\" and its details, {1:0.##} mm tall at 1:{2:g}, need more than the frame's drawing area has, {3:0.##} mm: the pile type does not fit its sections sheet.",
-                        RebarXSheet2.SectionId(cuts[i]), heights[i], ratio, room.Height);
+                        "The box \"{0}\" and its details, {1:0.##} mm tall at {2}, need more than the frame's drawing area has, {3:0.##} mm: the pile type does not fit its sections sheet.",
+                        RebarXSheet2.SectionId(cuts[i]), heights[i], SectionUnits.Scale(ratio), room.Height);
                     return null;
                 }
 
@@ -218,9 +221,8 @@ namespace mbi.rebarx.ui.drawing
             // The columns too wide for the room pass the frame or the blocks column: sheet 2's check says which box.
             var boxes = sections.Drawn().Concat(sections.Slots().Select(slot => (slot.Id, slot.Paper))).ToList();
             boxes.Add(("blocks", RebarXSheet2.BlocksColumn));
-            refusal = RebarXSheet2.Conflict(boxes, SheetFrame.Inside(SheetSize.A1, SheetFrame.DefaultMarginMm));
-            if (refusal != null)
-                refusal += string.Format(CultureInfo.InvariantCulture, " The sections at 1:{0:g} do not fit the pile type's sections sheet.", ratio);
+            refusal = RebarXSheet2.Conflict(boxes, Inside);
+            if (refusal != null) refusal += " The sections at " + SectionUnits.Scale(ratio) + " do not fit the pile type's sections sheet.";
             return refusal == null ? sections : null;
         }
 

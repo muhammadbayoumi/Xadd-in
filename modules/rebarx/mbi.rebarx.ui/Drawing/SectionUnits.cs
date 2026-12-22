@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
@@ -33,6 +34,15 @@ namespace mbi.rebarx.ui.drawing
         // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
         // room kept is P1's, 167.04 - 141 = 26.04 mm.
         private const double CallOutRoom = 26.04;
+
+        /// <summary>
+        /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
+        /// coordinator's ruling on its Q2). Sheet 2's middle column and the sections sheet both step down them.
+        /// </summary>
+        internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio };
+
+        /// <summary>A scale as the sheets write it, "1:20", in a detail's title or a refusal's words.</summary>
+        internal static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
 
         /// <summary>Two units, or the head/toe row and a unit, stand 2 mm apart down a column (s2:591, s2:604).</summary>
         internal const double GapMm = 2;

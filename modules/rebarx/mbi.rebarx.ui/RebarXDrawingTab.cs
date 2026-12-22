@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -48,8 +49,12 @@ namespace mbi.rebarx.ui
         internal const string ViewPickerName = "View";
         internal const string DrawingsView = "Elevation and sections";
         internal const string SheetView = "Sheet 2";
+        // The sections sheet's number as the tab writes it, from the one place that decides it (#1521).
+        private static readonly string SectionsSheet = RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
         // The sections sheet's view, there while the type shown has one (#1521, the coordinator's ruling on its Q5).
-        internal const string SectionsSheetView = "Sheet 3";
+        internal static readonly string SectionsSheetView = "Sheet " + SectionsSheet;
+        // What ends a sheet's file name, before the sheet's number: "Bridge - P1 - Sheet 2".
+        private const string SheetFileSuffix = " - Sheet ";
 
         // The export split (#1191's core API): Export PDF, with Export CAD (DWG + DXF) in its menu.
         internal const string ExportPdfAction = "rebarx.export-pdf";
@@ -358,7 +363,7 @@ namespace mbi.rebarx.ui
             }
             catch (InvalidOperationException ex)
             {
-                _context?.Log?.Warning("RebarX could not show sheet " + (sections ? "3" : "2") + " of pile type " + _shownMark
+                _context?.Log?.Warning("RebarX could not show sheet " + (sections ? SectionsSheet : "2") + " of pile type " + _shownMark
                                        + " (" + ex.GetType().Name + ").");
             }
             _sheetCanvas.Scene = scene;
@@ -446,7 +451,7 @@ namespace mbi.rebarx.ui
 
         internal static string SheetCaption(string mark) => "Sheet 2, " + mark;
 
-        internal static string SectionsSheetCaption(string mark) => "Sheet 3, " + mark;
+        internal static string SectionsSheetCaption(string mark) => SectionsSheetView + ", " + mark;
 
         // ---- Sheet 2 and its export (#1315) ----
 
@@ -523,18 +528,18 @@ namespace mbi.rebarx.ui
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The type alone: a message may hold a cell's text.
-                _context?.Log?.Warning("RebarX has no sheet 3 of pile type " + mark + " (" + ex.GetType().Name + ").");
+                _context?.Log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + mark + " (" + ex.GetType().Name + ").");
             }
             return _sectionsSheet;
         }
 
-        // The sections sheet's file beside the chosen one: its name with the "Sheet 2" FileBaseName ends it with made
-        // "Sheet 3", or else " - Sheet 3" after it, in the same folder with the same extension.
+        // The sections sheet's file beside the chosen one: its name with the " - Sheet 2" FileBaseName ends it with made
+        // " - Sheet 3", or else " - Sheet 3" after it, in the same folder with the same extension.
         internal static string SectionsSheetPath(string path)
         {
-            const string Two = " - Sheet 2", Three = " - Sheet 3";
+            string two = SheetFileSuffix + "2", three = SheetFileSuffix + SectionsSheet;
             string name = Path.GetFileNameWithoutExtension(path);
-            name = name.EndsWith(Two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - Two.Length) + Three : name + Three;
+            name = name.EndsWith(two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - two.Length) + three : name + three;
             return Path.Combine(Path.GetDirectoryName(path) ?? "", name + Path.GetExtension(path));
         }
 
@@ -605,7 +610,7 @@ namespace mbi.rebarx.ui
             }
             catch (Exception ex)
             {
-                _context?.Log?.Warning("RebarX could not write " + (sections == null ? "sheet 2" : "sheets 2 and 3") + " of pile type " + mark
+                _context?.Log?.Warning("RebarX could not write " + (sections == null ? "sheet 2" : "sheets 2 and " + SectionsSheet) + " of pile type " + mark
                                        + " (" + ex.GetType().Name + ").");
                 dialogs.Error(title, ex.Message);
                 return;
@@ -722,7 +727,7 @@ namespace mbi.rebarx.ui
                 string workbook = _context?.Workbook?.DisplayName;
                 name = string.IsNullOrWhiteSpace(workbook) ? null : Path.GetFileNameWithoutExtension(workbook.Trim());
             }
-            string full = (string.IsNullOrWhiteSpace(name) ? "" : name.Trim() + " - ") + mark + " - Sheet 2";
+            string full = (string.IsNullOrWhiteSpace(name) ? "" : name.Trim() + " - ") + mark + SheetFileSuffix + "2";
             char[] invalid = Path.GetInvalidFileNameChars();
             return new string(full.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
         }
