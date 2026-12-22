@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
@@ -540,6 +541,11 @@ namespace mbi.platform.window
                 if (grid.IsCurrentCellDirty && grid.CurrentCell is RecordBoxCell) grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
             };
             grid.CellValueChanged += (s, e) => { if (!_showing) Tick(grid, e.RowIndex, e.ColumnIndex); };
+            grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Space && !e.Alt && !e.Control && !e.Shift) EditBox(grid); };
+            grid.CellMouseDown += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)) EditBox(grid);
+            };
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };
             grid.CellPainting += (s, e) => PaintCell(grid, e);
             return grid;
@@ -685,6 +691,7 @@ namespace mbi.platform.window
             {
                 // No row (a read with none, a load): no value, and a box draws none (PaintCell).
                 value.Value = value is RecordBoxCell ? null : (object)string.Empty;
+                if (value is RecordBoxCell none) none.Neither = false;
                 value.ToolTipText = Tip(own, null);
                 unit.Value = _loading ? string.Empty : UnitOf(spec, null);
             }
@@ -693,7 +700,11 @@ namespace mbi.platform.window
                 int column = _editor.Columns[spec.Header].Index;
                 object raw = _editor.Rows[row].Cells[column].Value;
                 DataGridViewCellFormattingEventArgs shown = _editor.FormatCell(column, row, raw, new DataGridViewCellStyle(_editor.DefaultCellStyle));
-                if (value is RecordBoxCell) value.Value = Ticked(shown.Value as string);
+                if (value is RecordBoxCell box)
+                {
+                    box.Value = Ticked(shown.Value as string);
+                    box.Neither = box.Value == null;
+                }
                 else value.Value = shown.Value as string ?? string.Empty;
                 value.Style.Alignment = shown.CellStyle.Alignment;
                 if (shown.CellStyle.Font != null && shown.CellStyle.Font.Italic) value.Style.Font = _italic;
@@ -736,6 +747,16 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// The current box in its edit, so that Space or a click ticks it (#1556's design review, 8): a check box ticks only
+        /// in its edit, which the grid begins as the box becomes current with the grid focused, and ends on Enter on the last
+        /// row, where the box stays current. A box the table takes no press for begins none (BeginTyping).
+        /// </summary>
+        private static void EditBox(DataGridView grid)
+        {
+            if (grid.CurrentCell is RecordBoxCell box && !box.ReadOnly && !grid.IsCurrentCellInEditMode) grid.BeginEdit(false);
+        }
+
+        /// <summary>
         /// A box the grid holds in its edit, as it holds the current box so that Space and a click tick it, shows the value
         /// just set rather than the one it began with.
         /// </summary>
@@ -746,8 +767,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// A box's value from what the table's grid shows (#1556): ticked for TRUE, cleared for FALSE, as the cell holds it or
-        /// as its fallback fills a blank; null, no box, for a blank with no fallback or a value that is neither, which the
-        /// read names as wrong.
+        /// as its fallback fills a blank; null, Windows' mixed box (<see cref="RecordBoxCell.Neither"/>), for a blank with no
+        /// fallback or a value that is neither, which the read names as wrong.
         /// </summary>
         private static object Ticked(string shown) =>
             string.Equals(shown, "TRUE", StringComparison.OrdinalIgnoreCase) ? true
@@ -761,8 +782,18 @@ namespace mbi.platform.window
                 _colours.PaintHeaderEdge(e);
                 return;
             }
-            // A box with no value (no row, or neither TRUE nor FALSE) draws no box: the record says nothing it does not hold.
-            if (!_loading && e.ColumnIndex >= 0 && e.Value == null && grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is RecordBoxCell)
+            // A box draws Windows' disabled box where the table takes no press now, as the editor says when it is drawn: the
+            // cell's ReadOnly follows it only as the cell is entered (FollowTyping), so it can be stale.
+            if (e.ColumnIndex >= 0 && grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is RecordBoxCell drawn)
+            {
+                ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
+                int shown = RowShown();
+                drawn.Pressable = !_loading && spec != null && shown >= 0 && _editor.TakesTyping(shown, spec.Header);
+            }
+            // A box with no row draws no box: the record says nothing it does not hold. A value that is neither TRUE nor FALSE
+            // draws Windows' mixed box (RecordBoxCell.Paint).
+            if (!_loading && e.ColumnIndex >= 0 && e.Value == null && grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is RecordBoxCell none
+                && !none.Neither)
             {
                 e.Paint(e.ClipBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.Border | DataGridViewPaintParts.SelectionBackground);
                 e.Handled = true;
@@ -828,15 +859,76 @@ namespace mbi.platform.window
                 ValueType = typeof(bool);
             }
 
+            /// <summary>
+            /// The row's value is neither TRUE nor FALSE (a wrong value, or a blank with no fallback): the box draws Windows'
+            /// mixed box, which says so, and a press sets TRUE (#1556's design review, 6). False for no row, which draws none.
+            /// </summary>
+            internal bool Neither { get; set; }
+
+            /// <summary>
+            /// The table takes a press on the box now (TableEditor.TakesTyping, read as the record draws the box): where it takes
+            /// none (a read-only workbook, a table with no store, a value worked out), the box draws Windows' disabled box.
+            /// </summary>
+            internal bool Pressable { get; set; } = true;
+
             /// <inheritdoc />
             /// <remarks>
-            /// No value (no row shown) formats as a cleared box, which PaintCell does not draw: the grid's own null value, an
-            /// empty text, is no bool and would raise its DataError.
+            /// No value formats as a cleared box: the grid's own null value, an empty text, is no bool and would raise its
+            /// DataError. PaintCell draws no box for no row, and Paint the mixed box for a value that is neither.
             /// </remarks>
             protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                         TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
                                                         DataGridViewDataErrorContexts context) =>
                 base.GetFormattedValue(value ?? false, rowIndex, ref cellStyle, valueTypeConverter, formattedValueTypeConverter, context);
+
+            /// <inheritdoc />
+            /// <remarks>
+            /// Windows draws a check box in each state (#1556's design review, 5 and 6): the mixed box for a value that is neither,
+            /// and the disabled box where the table takes no press now (<see cref="Pressable"/>), which a live box would hide;
+            /// its grid draws a read-only check box cell as a live one.
+            /// </remarks>
+            protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                          DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                          DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                          DataGridViewPaintParts paintParts)
+            {
+                if (Neither && value == null) formattedValue = CheckState.Indeterminate;
+                if (Pressable || (paintParts & DataGridViewPaintParts.ContentForeground) == 0)
+                {
+                    base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                               advancedBorderStyle, paintParts);
+                    return;
+                }
+                base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                           advancedBorderStyle, paintParts & ~DataGridViewPaintParts.ContentForeground);
+                CheckBoxState state = formattedValue is CheckState mixed && mixed == CheckState.Indeterminate ? CheckBoxState.MixedDisabled
+                                    : formattedValue is bool ticked && ticked ? CheckBoxState.CheckedDisabled
+                                    : CheckBoxState.UncheckedDisabled;
+                Rectangle edge = BorderWidths(advancedBorderStyle);
+                var room = new Rectangle(cellBounds.X + edge.X, cellBounds.Y + edge.Y,
+                                         cellBounds.Width - edge.X - edge.Width, cellBounds.Height - edge.Y - edge.Height);
+                Size glyph = CheckBoxRenderer.GetGlyphSize(graphics, state);
+                CheckBoxRenderer.DrawCheckBox(graphics, new Point(room.X + (room.Width - glyph.Width) / 2,
+                                                                  room.Y + (room.Height - glyph.Height) / 2), state);
+            }
+
+            /// <inheritdoc />
+            /// <remarks>
+            /// A screen reader names the box as its row's label, as it would a check box beside its words (#1556's design
+            /// review, 2; WCAG 2.5.3 and 4.1.2): the grid's own name, "Value Row n", says neither what it sets nor why.
+            /// </remarks>
+            protected override AccessibleObject CreateAccessibilityInstance() => new BoxAccessible(this);
+
+            private sealed class BoxAccessible : DataGridViewCheckBoxCellAccessibleObject
+            {
+                internal BoxAccessible(DataGridViewCell owner)
+                    : base(owner)
+                {
+                }
+
+                public override string Name =>
+                    Owner.OwningRow?.Cells[ColumnName].Value as string is string label && label.Length > 0 ? label : base.Name;
+            }
         }
 
         /// <summary>

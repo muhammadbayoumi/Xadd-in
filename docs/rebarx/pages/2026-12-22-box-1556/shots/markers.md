@@ -2,28 +2,70 @@
 
 Each picture in this folder carries numbered markers. Each row names what a marker points at.
 
-## RebarX / clay-light-data-settings (RebarX-clay-light-data-settings.png)
+## RebarX / clay-light-data-settings-box-ticked, 1100x640 (RebarX-clay-light-data-settings-box-ticked-1100x640.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-light-data-settings-box-cleared (RebarX-clay-light-data-settings-box-cleared.png)
+## RebarX / clay-light-data-settings-box-ticked, 600x400 (RebarX-clay-light-data-settings-box-ticked-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-light-data-settings-box-blank (RebarX-clay-light-data-settings-box-blank.png)
+## RebarX / clay-light-data-settings-box-cleared, 1100x640 (RebarX-clay-light-data-settings-box-cleared-1100x640.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-light-data-settings-box-wrong (RebarX-clay-light-data-settings-box-wrong.png)
+## RebarX / clay-light-data-settings-box-cleared, 600x400 (RebarX-clay-light-data-settings-box-cleared-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-light-data-settings-box-blank, 1100x640 (RebarX-clay-light-data-settings-box-blank-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-light-data-settings-box-blank, 600x400 (RebarX-clay-light-data-settings-box-blank-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-light-data-settings-box-wrong, 1100x640 (RebarX-clay-light-data-settings-box-wrong-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-light-data-settings-box-wrong, 600x400 (RebarX-clay-light-data-settings-box-wrong-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-light-data-settings-box-readonly, 1100x640 (RebarX-clay-light-data-settings-box-readonly-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-light-data-settings-box-readonly, 600x400 (RebarX-clay-light-data-settings-box-readonly-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|
@@ -37,35 +79,77 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-light-data-settings-box-focused, 700x480 (RebarX-clay-light-data-settings-box-focused-700x480.png)
+## RebarX / clay-light-data-settings-box-focused, 600x400 (RebarX-clay-light-data-settings-box-focused-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-dark-data-settings (RebarX-clay-dark-data-settings.png)
+## RebarX / clay-dark-data-settings-box-ticked, 1100x640 (RebarX-clay-dark-data-settings-box-ticked-1100x640.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-dark-data-settings-box-cleared (RebarX-clay-dark-data-settings-box-cleared.png)
+## RebarX / clay-dark-data-settings-box-ticked, 600x400 (RebarX-clay-dark-data-settings-box-ticked-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-dark-data-settings-box-blank (RebarX-clay-dark-data-settings-box-blank.png)
+## RebarX / clay-dark-data-settings-box-cleared, 1100x640 (RebarX-clay-dark-data-settings-box-cleared-1100x640.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-dark-data-settings-box-wrong (RebarX-clay-dark-data-settings-box-wrong.png)
+## RebarX / clay-dark-data-settings-box-cleared, 600x400 (RebarX-clay-dark-data-settings-box-cleared-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-dark-data-settings-box-blank, 1100x640 (RebarX-clay-dark-data-settings-box-blank-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-dark-data-settings-box-blank, 600x400 (RebarX-clay-dark-data-settings-box-blank-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-dark-data-settings-box-wrong, 1100x640 (RebarX-clay-dark-data-settings-box-wrong-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-dark-data-settings-box-wrong, 600x400 (RebarX-clay-dark-data-settings-box-wrong-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-dark-data-settings-box-readonly, 1100x640 (RebarX-clay-dark-data-settings-box-readonly-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+
+## RebarX / clay-dark-data-settings-box-readonly, 600x400 (RebarX-clay-dark-data-settings-box-readonly-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|
@@ -79,7 +163,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 1 | The window | ShellWindow |
 | 2 | TableView | TableView |
 
-## RebarX / clay-dark-data-settings-box-focused, 700x480 (RebarX-clay-dark-data-settings-box-focused-700x480.png)
+## RebarX / clay-dark-data-settings-box-focused, 600x400 (RebarX-clay-dark-data-settings-box-focused-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|

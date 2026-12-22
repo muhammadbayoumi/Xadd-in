@@ -21,6 +21,7 @@ namespace Platform.Tests.Window
     {
         private const int WM_KEYDOWN = 0x0100;
         private const int WM_KEYUP = 0x0101;
+        private const int WM_CHAR = 0x0102;
 
         private static readonly TableSchema Rounding = new TableSchema("rounding", "Rounding", new string[0], new[]
         {
@@ -100,9 +101,13 @@ namespace Platform.Tests.Window
         {
             WithBox(CellValue.FromBoolean(true), (store, edits, view) =>
             {
+                Assert.Empty(Drawn(view));
+                Assert.True(((TableRecord.RecordBoxCell)Box(view)).Pressable);
                 view.Editor.SetReadOnly("The workbook is read-only.");
                 view.Bind(edits.Current.Tables[Rounding.TableId]);
                 Assert.True(Box(view).ReadOnly);
+                Assert.Empty(Drawn(view));
+                Assert.False(((TableRecord.RecordBoxCell)Box(view)).Pressable);
                 Press(view);
                 Assert.Equal(0, store.Calls);
                 Assert.Equal(true, Box(view).Value);
@@ -122,11 +127,12 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_blank_with_no_fallback_draws_no_box_and_a_press_ticks_it()
+        public void A_blank_with_no_fallback_draws_the_mixed_box_and_a_press_ticks_it()
         {
             WithBox(CellValue.Empty, (store, edits, view) =>
             {
                 Assert.Null(Box(view).Value);
+                Assert.True(((TableRecord.RecordBoxCell)Box(view)).Neither);
                 Assert.Empty(Drawn(view));
                 Press(view);
                 Assert.Equal(1, store.Calls);
@@ -135,12 +141,13 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_value_that_is_neither_draws_no_box_and_the_row_says_why()
+        public void A_value_that_is_neither_draws_the_mixed_box_and_the_row_says_why()
         {
             WithBox(CellValue.FromText("Yes"), (store, edits, view) =>
             {
                 DataGridViewRow row = view.Record.Grids[0].Rows[Round];
                 Assert.Null(row.Cells[TableRecord.ValueName].Value);
+                Assert.True(((TableRecord.RecordBoxCell)Box(view)).Neither);
                 Assert.Contains("needs TRUE or FALSE", row.Cells[TableRecord.ValueName].ToolTipText);
                 Assert.NotNull(row.Tag);
                 Assert.Empty(Drawn(view));
@@ -158,11 +165,81 @@ namespace Platform.Tests.Window
                 edits.Reload();
                 view.Bind(edits.Current.Tables[Rounding.TableId]);
                 Assert.Null(Box(view).Value);
+                Assert.False(((TableRecord.RecordBoxCell)Box(view)).Neither);
                 Assert.True(Box(view).ReadOnly);
                 Assert.Empty(Drawn(view));
                 Press(view);
                 Assert.Equal(calls, store.Calls);
             });
+        }
+
+        /// <summary>
+        /// A screen reader names the box as its row's label (#1556's design review, 2): the grid's own name, "Value Row n",
+        /// says neither what the box sets nor why.
+        /// </summary>
+        [Fact]
+        public void A_screen_reader_names_the_box_as_its_rows_label()
+        {
+            WithBox(CellValue.FromBoolean(true), (store, edits, view) =>
+            {
+                Assert.Equal("Round", Box(view).AccessibilityObject.Name);
+                Assert.Equal("True", Box(view).AccessibilityObject.Value);
+            });
+        }
+
+        /// <summary>
+        /// The keyboard's walk on the box (#1556's design review, 8): F2, a letter, Enter and Tab set nothing; the arrows
+        /// leave the box and come back to it; Space ticks it each time, and the box stays current after each press. Shift+Tab
+        /// is Tab's walk back: a sent key carries no Shift.
+        /// </summary>
+        [Fact]
+        public void Only_Space_sets_the_box_and_the_box_stays_current_after_each_press()
+        {
+            WithBox(CellValue.FromBoolean(true), (store, edits, view) =>
+            {
+                DataGridView grid = view.Record.Grids[0];
+                grid.Focus();
+                grid.CurrentCell = Box(view);
+                Application.DoEvents();
+                Key(grid, Keys.F2);
+                Key(grid, Keys.T, 't');
+                Assert.Equal(0, store.Calls);
+                Key(grid, Keys.Up);
+                Assert.Equal(Round - 1, grid.CurrentCell.RowIndex);
+                Key(grid, Keys.Down);
+                Assert.Same(Box(view), grid.CurrentCell);
+                Key(grid, Keys.Space);
+                Assert.Equal(1, store.Calls);
+                Assert.Equal(false, Box(view).Value);
+                Assert.Same(Box(view), grid.CurrentCell);
+                Key(grid, Keys.Enter);
+                Assert.Equal(1, store.Calls);
+                Assert.Same(Box(view), grid.CurrentCell);
+                Key(grid, Keys.Space);
+                Assert.Equal(2, store.Calls);
+                Assert.Equal(true, Box(view).Value);
+                Assert.Equal(CellValue.FromBoolean(true), store.Read(Rounding).Snapshot.Rows[0]["Round"]);
+                Key(grid, Keys.Tab);
+                Assert.Equal(2, store.Calls);
+            });
+        }
+
+        /// <summary>
+        /// The box's own drawing, in a bare grid so nothing else differs (#1556's design review, 5 and 6): Windows' mixed box
+        /// for a value that is neither TRUE nor FALSE, not a cleared one; Windows' disabled box where the table takes no
+        /// press, not a live one.
+        /// </summary>
+        [Fact]
+        public void The_box_draws_the_mixed_box_for_neither_and_the_disabled_box_where_no_press_is_taken()
+        {
+            string cleared = Lone(false, neither: false, readOnly: false);
+            string mixed = Lone(null, neither: true, readOnly: false);
+            string ticked = Lone(true, neither: false, readOnly: false);
+            Assert.NotEqual(cleared, mixed);
+            Assert.NotEqual(ticked, mixed);
+            Assert.NotEqual(ticked, Lone(true, neither: false, readOnly: true));
+            Assert.NotEqual(cleared, Lone(false, neither: false, readOnly: true));
+            Assert.NotEqual(mixed, Lone(null, neither: true, readOnly: true));
         }
 
 
@@ -189,6 +266,42 @@ namespace Platform.Tests.Window
         /// Draws the record's section and returns the grid's DataErrors and the box's formatted value if it was asked for one
         /// that is no bool: none, when the record shows a box with no value as it should.
         /// </summary>
+        private static void Key(DataGridView grid, Keys key, char typed = '\0')
+        {
+            SendMessage(grid.Handle, WM_KEYDOWN, (IntPtr)(int)key, (IntPtr)1);
+            if (typed != '\0') SendMessage(grid.Handle, WM_CHAR, (IntPtr)typed, (IntPtr)1);
+            SendMessage(grid.Handle, WM_KEYUP, (IntPtr)(int)key, new IntPtr(unchecked((int)0xC0000001)));
+            Application.DoEvents();
+        }
+
+        /// <summary>A grid of one box, drawn: its pixels, to tell one drawn state from another.</summary>
+        private static string Lone(object value, bool neither, bool readOnly)
+        {
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(300, 200) })
+            using (var grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = false, RowHeadersVisible = false })
+            {
+                form.Controls.Add(grid);
+                grid.Columns.Add(new DataGridViewTextBoxColumn { Name = TableRecord.ValueName });
+                grid.Rows.Add();
+                var box = new TableRecord.RecordBoxCell { Neither = neither, Pressable = !readOnly };
+                grid.Rows[0].Cells[0] = box;
+                box.Value = value;
+                box.ReadOnly = readOnly;
+                IntPtr made = form.Handle;
+                IntPtr own = grid.Handle;
+                grid.CurrentCell = null;
+                using (var bitmap = new Bitmap(grid.Width, grid.Height))
+                {
+                    grid.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+                    var pixels = new List<int>();
+                    for (int y = 0; y < bitmap.Height; y++)
+                        for (int x = 0; x < bitmap.Width; x++)
+                            pixels.Add(bitmap.GetPixel(x, y).ToArgb());
+                    return string.Join(",", pixels);
+                }
+            }
+        }
+
         private static List<string> Drawn(TableView view)
         {
             DataGridView grid = view.Record.Grids[0];
