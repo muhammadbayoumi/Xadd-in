@@ -319,7 +319,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[]
                 {
                     "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
-                    H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
+                    H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
                 }, Column(sections[0]));
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
@@ -405,6 +405,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48Ø" },
                     { H(PileTables.LapRing), "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
+                    { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
                     { H(PileTables.StockLength), "The supplier" },
                 };
