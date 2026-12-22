@@ -36,10 +36,11 @@ namespace mbi.rebarx.ui.drawing
         private static readonly StrokeStyle Tick = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 1, SizeUnit.Device);
 
         // On paper, the elevation's name (#1361) as step 2's elevation block writes it, and rev 7 keeps it
-        // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): «ELEVATION P1 · NTS», 5 mm, its line 7 mm
-        // over the block's foot, at 574 - 7 = 567 mm of its 574 (:116). The cage's foot stands TOP + ROOM = 30 + 524 = 554 mm
-        // down the block (:117-118, sheet 2's RoomTop and Room), so the name's line is 13 mm under it.
-        private const double NameMm = 5, NameUnderFootMm = 13;
+        // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): «ELEVATION P1 · NTS», 5 mm (sheet 2's
+        // title size), its line 7 mm over the block's foot, at 574 - 7 = 567 mm of its 574 (:116). The cage's foot stands
+        // TOP + ROOM = 30 + 524 = 554 mm down the block (:117-118, sheet 2's RoomTop and Room), so the name's line is 13 mm
+        // under it. RebarXSheet2Tests holds the name's box inside the elevation's box and under the foot.
+        private const double NameMm = RebarXSheet2.TitleMm, NameUnderFootMm = 13;
 
         private static readonly Point2 Origin = new Point2(0, 0);
         private static readonly int[] Sides = { -1, 1 };

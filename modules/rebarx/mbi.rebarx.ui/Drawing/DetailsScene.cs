@@ -73,8 +73,8 @@ namespace mbi.rebarx.ui.drawing
         // s2:855-858: the details 6 mm apart, one under the other.
         private const double GapMm = 6;
 
-        // s2:113, TT and TH: the titles and every other text.
-        private const double TitleMm = 5, TextMm = 3.5;
+        // s2:113, TT and TH: the titles and every other text, sheet 2's.
+        private const double TitleMm = RebarXSheet2.TitleMm, TextMm = RebarXSheet2.TextMm;
 
         // s2:714 and s2:746: the title's line 4.5 mm under the detail's top, its body 9 mm under it.
         private const double TitleDownMm = 4.5, BodyTopMm = 9;

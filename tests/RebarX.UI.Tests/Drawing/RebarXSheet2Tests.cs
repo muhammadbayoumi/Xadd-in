@@ -174,6 +174,10 @@ namespace RebarX.UI.Tests.Drawing
             // type. The name is centred on the pile's axis, 68.68 + 113.775 for P1. The screen's title and its note on the cage's
             // proportion are not printed. P1 has no cap and is drawn at 1:20; the capped D1500 at 1:37.07 names itself in the same
             // place on paper, on its own axis.
+            // The name's box, as the PDF lays it out, stands inside the elevation's box, which runs from the frame's inside
+            // line up (Sheet2_Elevation_AtTheBuildersScaleAndPlace), and under the cage's foot (#1361 -7948222100: the caption
+            // it replaces passed the frame by 0.48 mm, and the composer's check, Holding, counts no label).
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             (PlatformSheet Sheet, double? Axis)[] cases =
             {
                 (Sheet2(), 68.68 + 113.775),
@@ -192,7 +196,26 @@ namespace RebarX.UI.Tests.Drawing
                 Level(30, elevation.Transform.ToPaper(new Point2(0, -18)).Y);
                 Level(17, at.Y);
                 Assert.DoesNotContain(labels, l => l.Text.StartsWith("drawn ", StringComparison.Ordinal) || l.Text.StartsWith("P1 \u00B7", StringComparison.Ordinal));
+
+                Bounds box = PdfBox(name, elevation.Transform, font);
+                Assert.True(elevation.Paper.Contains(box), "The name's box " + box + " passes the elevation's " + elevation.Paper + ".");
+                Assert.True(box.MaxY < 30, "The name's box " + box + " reaches the cage's foot, 30 mm up.");
             }
+        }
+
+        // A one-line, unturned label's box on paper as SheetPdf lays it out (SheetPdf.cs:367-371): the font's ascent plus its
+        // descent tall, as wide as its glyphs' advances, set on its anchor by Label.BoxOffset.
+        private static Bounds PdfBox(Label label, PaperTransform paper, TrueTypeFont font)
+        {
+            Assert.Equal(0, label.Angle);
+            Assert.DoesNotContain('\n', label.Text);
+            double em = paper.PaperLength(label.Size, label.Unit);
+            double width = label.Text.Sum(ch => (double)font.Advance(font.GlyphOf(ch))) * em / font.UnitsPerEm;
+            double height = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
+            (double across, double down) = Label.BoxOffset(label.Alignment);
+            Point2 at = paper.ToPaper(label.Anchor);
+            double left = at.X + across * width, top = at.Y - down * height;
+            return new Bounds(left, top - height, left + width, top);
         }
 
         private static Polyline Line(Polyline[] pieces, string mark) => Assert.Single(pieces, p => p.Entity.Key == mark);
