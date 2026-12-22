@@ -232,7 +232,7 @@ namespace Window.Core.Tests
         // by the window's confirm (W-S6 part 3, #903).
         private static PageAction AsksFirst(string id)
         {
-            return new PageAction(id, "Overwrite the schedule", null, new ButtonAction(() => { }, confirmText: "Overwrite the schedule?"));
+            return new PageAction(id, "Overwrite the schedule", null, new ButtonAction(() => { }, confirm: new ConfirmRequest("Overwrite the schedule?", null, "Overwrite")));
         }
 
         [Fact]

@@ -108,12 +108,12 @@ namespace Gallery.Tests
         {
             Open(Find("Longitudinal zones, From and To derived, clay-light"), (host, editor) =>
             {
-                int from = editor.Columns[mbi.rebarx.core.PileTables.From].Index, to = editor.Columns[mbi.rebarx.core.PileTables.To].Index;
-                Assert.Equal(editor.Columns["Length"].Index + 1, from);
-                Assert.True(editor.Columns[from].ReadOnly && editor.Columns[to].ReadOnly);
+                // One From–to column after Length (#1377 Q1 A), the header RebarXDerived.SpanHeader gives it.
+                int span = editor.Columns["From\u2013to"].Index;
+                Assert.Equal(editor.Columns["Length"].Index + 1, span);
+                Assert.True(editor.Columns[span].ReadOnly);
                 // P1's zones: 10000 from the top, then 8000 below it.
-                Assert.Equal(new[] { "0", "10000", "0", "8000", "0" }, Shown(editor, from));
-                Assert.Equal(new[] { "10000", "18000", "8000", "14000", "10000" }, Shown(editor, to));
+                Assert.Equal(new[] { "0\u201310000", "10000\u201318000", "0\u20138000", "8000\u201314000", "0\u201310000" }, Shown(editor, span));
             });
         }
 

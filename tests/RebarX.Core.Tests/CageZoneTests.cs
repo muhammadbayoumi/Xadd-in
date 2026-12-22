@@ -9,7 +9,8 @@ namespace RebarX.Core.Tests
 {
     /// <summary>
     /// The results the core gives each zone row of a pile type, <see cref="PileTypeSchedule.Zones"/> (#1422, #1378 part 1):
-    /// a longitudinal zone's clear spacing, and a spiral zone's turns and spiral length. Every expected value is worked out by
+    /// a longitudinal zone's clear spacing, a spiral zone's turns and spiral length, and the marks of the bars each spiral and
+    /// ring zone made (#1532). Every expected value is worked out by
     /// hand beside it, on <see cref="Input"/>'s P1: a 1000 mm pile, cover 75, T10 spiral, so the spiral's inside diameter is
     /// 1000 − 2 × 75 − 2 × 10 = 830 mm and the helix's centre-line diameter 830 + 10 = 840 mm.
     /// </summary>
@@ -151,6 +152,7 @@ namespace RebarX.Core.Tests
             {
                 Assert.Null(Zone(schedule, PileTables.Spiral, row).Turns);
                 Assert.Null(Zone(schedule, PileTables.Spiral, row).SpiralLength);
+                Assert.Null(Zone(schedule, PileTables.Spiral, row).Marks);         // #1532
             }
             Assert.False(p1.IsBlocked(BarRole.Longitudinal));
             Assert.Equal(138.02316083306, Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing.Value, 8);
@@ -254,6 +256,77 @@ namespace RebarX.Core.Tests
                              (PileTables.Rings, 1, 0.0, 6000.0), (PileTables.Rings, 0, 6000.0, 12000.0),
                          },
                          Expect.Type(schedule, "P1").Zones.Select(z => (z.Table, z.Row, z.From, z.To)));
+        }
+
+        // ---- The marks of the bars a zone made (#1532) ------------------------------------------------------------------
+
+        [Fact]
+        public void A_spiral_zone_lists_its_full_stock_bars_then_its_last_bar()
+        {
+            // 16T20 is P1-01. The spiral zones make their bars top down, rows 1, 2 and 0, each longer than a 12 m stock bar
+            // (their lengths above: 56,778, 92,628 and 70,004 mm), so each makes its full stock bars, then its last bar:
+            // P1-02 to P1-07. The rings make P1-08.
+            PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf).Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { "P1-02", "P1-03" }, Zone(schedule, PileTables.Spiral, 1).Marks);
+            Assert.Equal(new[] { "P1-04", "P1-05" }, Zone(schedule, PileTables.Spiral, 2).Marks);
+            Assert.Equal(new[] { "P1-06", "P1-07" }, Zone(schedule, PileTables.Spiral, 0).Marks);
+            Assert.Equal(new[] { "P1-08" }, Zone(schedule, PileTables.Rings, 0).Marks);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            foreach (CageZone zone in p1.Zones.Where(z => z.Table == PileTables.Spiral))
+            {
+                ScheduleBar[] bars = zone.Marks.Select(mark => p1.Bars.Single(b => b.Mark == mark)).ToArray();
+                Assert.All(bars, bar => Assert.Equal((BarRole.Spiral, zone.From, zone.To), (bar.Role, bar.From, bar.To)));
+                Assert.Equal(1, bars[1].PerPile);                                   // the last bar is one bar
+            }
+        }
+
+        [Fact]
+        public void A_ring_zone_lists_the_rings_it_placed_and_a_ring_on_a_boundary_is_the_zone_that_placed_it()
+        {
+            // 16T25 to 6 m, then 16T20: the T25 bars lap 1000 down to 7 m. Rings from the top alone, T16, in three zones
+            // (RuleTests' «a zone whose one ring is the zone above's»); 16T25, 16T20 and the spiral's two bars are P1-01 to P1-04.
+            //   0–6000 at 2000 places 0, 2000, 4000 and 6000, all of one size: P1-05, 4 rings.
+            //   6000–7000 at 2000 has one ring, at 6000, and the zone above has a ring there, so it places none.
+            //   7000–12000 at 2500 places 7000, 9500 and 12000. 7000, where the T25 lap ends, is the larger bar's: P1-06, one
+            //   ring from 7000 to 7000; 9500 and 12000 sit inside the T20 bars: P1-07, 2 rings.
+            // P1-06 lies inside the middle zone too (6000–7000). By position it is that zone's; the bottom zone placed it.
+            var input = new Input { Preferences = Input.With(rings: RingDistribution.FromTop) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+            input.Rings.Clear();
+            input.Rings.Add(new RingZoneRow(0, "P1", 0, 6000, 16, 2000));
+            input.Rings.Add(new RingZoneRow(1, "P1", 6000, 7000, 16, 2000));
+            input.Rings.Add(new RingZoneRow(2, "P1", 7000, 12000, 16, 2500));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { "P1-05" }, Zone(schedule, PileTables.Rings, 0).Marks);
+            Assert.Empty(Zone(schedule, PileTables.Rings, 1).Marks);
+            Assert.Equal(new[] { "P1-06", "P1-07" }, Zone(schedule, PileTables.Rings, 2).Marks);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            ScheduleBar boundary = p1.Bars.Single(b => b.Mark == "P1-06");
+            Assert.Equal((BarRole.Ring, 7000.0, 7000.0, 1), (boundary.Role, boundary.From, boundary.To, boundary.PerPile));
+            Assert.Equal(new[] { 4, 0, 3 }, p1.Zones.Where(z => z.Table == PileTables.Rings)
+                                                 .Select(z => z.Marks.Sum(mark => p1.Bars.Single(b => b.Mark == mark).PerPile)));
+        }
+
+        [Fact]
+        public void A_longitudinal_zone_has_no_marks_nor_has_a_zone_whose_bar_type_an_Error_stopped()
+        {
+            // A refused ring spacing stops the rings alone; the spiral zone keeps its marks, P1-02 and P1-03 after 16T20's P1-01.
+            var input = new Input();
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 16, double.NaN);
+
+            PileSchedule schedule = input.Build();
+
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.True(p1.IsBlocked(BarRole.Ring));
+            Assert.False(p1.IsBlocked(BarRole.Spiral));
+            Assert.Null(Zone(schedule, PileTables.Longitudinal, 0).Marks);
+            Assert.Null(Zone(schedule, PileTables.Rings, 0).Marks);
+            Assert.Equal(new[] { "P1-02", "P1-03" }, Zone(schedule, PileTables.Spiral, 0).Marks);
         }
 
         // ---- Helpers ------------------------------------------------------------------------------------------------

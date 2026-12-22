@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>phone host</title>
+<style>body{margin:0;background:#888}iframe{border:0;display:block;float:left;margin-right:8px;background:#fff}</style></head>
+<body>
+<iframe id="f375" src="index.html" width="375" height="9000"></iframe>
+<iframe id="f420" src="index.html" width="420" height="9000"></iframe>
+<pre id="report">waiting</pre>
+<script>
+function look() {
+  const out = [];
+  for (const id of ["f375", "f420"]) {
+    try {
+      const d = document.getElementById(id).contentDocument;
+      const st = d.getElementById("layout-check");
+      const wide = d.documentElement.scrollWidth;
+      out.push(id + ": " + d.documentElement.getAttribute("data-layout") + " | " + (st ? st.textContent : "no report") +
+               " | scrollWidth " + wide + " | table at " + Math.round(d.querySelector("table.cases").getBoundingClientRect().top) + " | q4 at " + Math.round(d.getElementById("question-4").getBoundingClientRect().top));
+    } catch (e) { out.push(id + ": " + e); }
+  }
+  document.getElementById("report").textContent = out.join("\n");
+}
+setTimeout(look, 5000);
+</script>
+</body></html>

@@ -298,7 +298,13 @@ namespace Gallery.Tests
                     using (Form form = ScenarioHost.Build(scenario, size))
                     {
                         int dpi = ((ShellWindow)form).Dpi;
-                        Assert.Equal(size.PixelsAt(dpi), form.ClientSize);
+                        // The client Windows gave the window is its scenario's size (#1526). A CI runner's 1,024-pixel screen
+                        // caps the 1,100-wide window, as for D5 above: there only its width falls short, at the desktop's width.
+                        Size asked = size.PixelsAt(dpi);
+                        Assert.Equal(asked.Height, form.ClientSize.Height);
+                        int desktop = Native.Monitors().Select(m => m.Bounds).Aggregate(Rectangle.Union).Width;
+                        Assert.True(form.ClientSize.Width == asked.Width || (form.ClientSize.Width < asked.Width && form.Width >= desktop),
+                            $"{size}: the client is {form.ClientSize} in a window {form.Width} wide, on a desktop {desktop} wide.");
                         bool shown = size.LogicalSize.Value.Width > 700;
                         Marker[] sidebar = scenario.Markers(form).Where(m => m.Element == "Sidebar").ToArray();
                         Assert.Equal(shown ? 1 : 0, sidebar.Length);

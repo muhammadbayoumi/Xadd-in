@@ -37,7 +37,7 @@ namespace mbi.window.core
         /// </param>
         /// <param name="action">
         /// What pressing the item runs, or null where it runs nothing: a job or background work, as a button's, with its
-        /// condition, confirm text and run (<see cref="Place"/>).
+        /// condition, confirm request and run (<see cref="Place"/>).
         /// </param>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> or <paramref name="text"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">
@@ -92,7 +92,7 @@ namespace mbi.window.core
             OpensTab = opensTab;
             OpensPage = opensPage;
             // Fixed: what the item runs never changes, as a ButtonAction's job never does. The place gives the item a
-            // button's rules: inactive while the action cannot run or its work runs, a confirm text, and the last run.
+            // button's rules: inactive while the action cannot run or its work runs, a confirm request, and the last run.
             Place = action == null ? null : new ButtonSlot(ButtonScope.Fixed, id, null, action);
         }
 
@@ -147,7 +147,7 @@ namespace mbi.window.core
         /// The place that holds the item's action, with the item's id and no glyph, or null where the item has no action.
         /// The window draws the item as this place says (<see cref="ButtonSlot.State"/>, <see cref="ButtonSlot.Reason"/>,
         /// <see cref="ButtonSlot.Running"/>) and presses it with <see cref="ButtonSlot.Press"/>, or with
-        /// <see cref="ButtonSlot.PressConfirmed"/> once it has asked the action's confirm text. The place is fixed: a
+        /// <see cref="ButtonSlot.PressConfirmed"/> once it has asked the action's confirm request. The place is fixed: a
         /// product changes what an item runs by giving the content another item.
         /// </summary>
         public ButtonSlot Place { get; }

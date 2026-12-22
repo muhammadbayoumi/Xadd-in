@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.window;
@@ -9,14 +10,21 @@ namespace mbi.rebarx.ui
 {
     /// <summary>
     /// The values RebarX's read views show in italics, which no table holds (#986; the concept, #508 -7748761179): each
-    /// zone's From and To, and a pile type's blank Cover and Pile count. Each is worked out as the reading works it out
+    /// zone's From–to, and a pile type's blank Cover, Bottom cover and Pile count. Each is worked out as the reading works it out
     /// (<see cref="PileInput"/>), by the same code, never a copy of it. The window and the gallery's samples both use these.
     /// </summary>
     internal static class RebarXDerived
     {
         /// <summary>
-        /// A zone table's From and To, after its Length, as <see cref="PileInput.ZoneSpans"/> works them out from the rows
-        /// the window holds now. A zone the reading cannot place (a blank or wrong Length) shows no To.
+        /// The header of a zone table's span column (<see cref="ZoneSpans"/>), the window's own: no table holds the column.
+        /// Its unit comes with the units of every header (#1377 Q2 A).
+        /// </summary>
+        internal const string SpanHeader = "From\u2013to";
+
+        /// <summary>
+        /// A zone table's From–to, after its Length (#1377 Q1 A): each zone's span, «0–10000», from the From and To that
+        /// <see cref="PileInput.ZoneSpans"/> works out from the rows the window holds now, set on the right as numbers are.
+        /// A zone whose Length is blank or not a number has no To, and shows none.
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="zones"/> is not one of the three zone tables.</exception>
         internal static IReadOnlyList<DerivedColumn> ZoneSpans(TableSchema zones)
@@ -29,20 +37,18 @@ namespace mbi.rebarx.ui
             Func<IReadOnlyList<TableEditorRow>, PileInput.ZoneSpan[]> spans = rows => PileInput.ZoneSpans(
                 table, rows.Select(row => (Func<string, CellValue>)(column => row[RebarXTables.HeaderOf(table, column)])).ToList());
             string length = RebarXTables.HeaderOf(table, RebarXTables.Length);
-            // The headers are the core's names of the two values; no table holds them, so RebarXTables names no header.
             return new[]
             {
-                new DerivedColumn(PileTables.From, length, rows => spans(rows).Select(s => Number(s.From)).ToList(),
-                                  description: TableEditorWords.Pending),
-                new DerivedColumn(PileTables.To, length, rows => spans(rows).Select(s => Number(s.To)).ToList(),
-                                  description: TableEditorWords.Pending),
+                new DerivedColumn(SpanHeader, length, rows => spans(rows).Select(s => Span(s.From, s.To)).ToList(),
+                                  description: TableEditorWords.Pending, numeric: true),
             };
         }
 
         /// <summary>
         /// Pile types' italic values: a blank Cover shows the Cover of Settings' row, as a type takes it; a blank Bottom cover
         /// shows Settings' Bottom cover, or 75 mm where that row's is blank too, as the core takes it (#1304); a blank Pile count
-        /// shows how many rows of Piles name the type, matched as the core matches marks (<see cref="PileMarks"/>).
+        /// shows how many rows of Piles name the type, matched as the core matches marks (<see cref="PileMarks"/>). The covers
+        /// are Settings' values as they are, so they look inherited; the count is worked out, so it looks derived (#1377 Q1 A).
         /// </summary>
         /// <param name="settings">Settings as read, or null where it was not read.</param>
         /// <param name="piles">Piles as read, or null where it was not read.</param>
@@ -77,7 +83,7 @@ namespace mbi.rebarx.ui
                     int count;
                     string mark = PileMarks.Normalize(PileInput.MarkOf(row[typeColumn]));
                     return mark.Length > 0 && counts.TryGetValue(mark, out count) ? CellValue.FromNumber(count) : CellValue.Empty;
-                }, TableEditorWords.Pending),
+                }, TableEditorWords.Pending, FallbackKind.Derived),
             };
         }
 
@@ -90,6 +96,12 @@ namespace mbi.rebarx.ui
                         .Select(choice => new BlankFallback(choice.Key, row => choice.Value, TableEditorWords.Pending))
                         .ToList();
 
-        private static CellValue Number(double value) => double.IsNaN(value) ? CellValue.Empty : CellValue.FromNumber(value);
+        // A zone's span, «0–10000»: its From and To in the format the grid gives a number whose column gives none, Length's
+        // among them, and in the separators the grid takes by default (TableEditor.NumberFormat), so the span reads as Length
+        // does (#1395). Blank where the reading gives no To. A From always has a value: 0, or the To of a zone placed above.
+        private static CellValue Span(double from, double to) =>
+            double.IsNaN(to) ? CellValue.Empty
+            : CellValue.FromText(from.ToString(TableEditor.GeneralNumberFormat, CultureInfo.CurrentCulture) + "\u2013"
+                                 + to.ToString(TableEditor.GeneralNumberFormat, CultureInfo.CurrentCulture));
     }
 }
