@@ -7,13 +7,17 @@ This is problem 4 of the verification track's series, one problem at a time (#15
 The page is https://claude.ai/artifact/YNzMg4DFgNGj7WfCbqC4Pu.
 - **Rev 1** asked where the conforming schedule lives. It is kept as `rev-1.html`, and the owner answered it (below).
 - **Rev 2** asked what the A1 sheet's two tables carry. It is kept as `rev-2.html`, and the owner answered it (below).
-- **Rev 3**, `index.html`, draws the A1 table with the owner's four changes and asks the one point left open.
+- **Rev 3** drew the A1 table with the owner's four changes as the session read them. It is kept as `rev-3.html`, and the owner corrected one reading (below).
+- **Rev 4**, `index.html`, has three changes:
+  - A, B and C's values are written in the symbol column;
+  - the summary's first column is the widest;
+  - it asks the open point again.
 
 ## Rebuild
 
     python -P build.py --model model.py --work runs --out index.html > question.json
 
-- **`build.py`** makes rev 3. It is #1555's machinery, with #1561's page as its base. Rev 1 was built by this file at 19c3a0db and rev 2 at 4b965795; `rev-1.html` and `rev-2.html` are those pages as they were served.
+- **`build.py`** makes rev 4. It is #1555's machinery, with #1561's page as its base. This file built rev 1 at 19c3a0db, rev 2 at 4b965795 and rev 3 at 52b4c983; `rev-1.html` to `rev-3.html` are those pages as they were served.
   - It checks every number the page shows against the model: 158 numbers.
   - `checkLayout()` reports clean in both drawings.
   - A rebuild from this folder gives the same bytes.
@@ -89,9 +93,35 @@ The session's reading of the four changes, drawn on the page and stated there fo
   - That the weight is the cage's is the session's own reasoning.
 - **B: all the piles.** The column equals the A4's Weight, so Total no. returns: 13 columns, 247 mm wide. The column adds up to 15,788.2 kg, and a reader's product can be up to 0.9 kg from the printed figure.
 
+## The owner's answer to rev 3, and his message after it
+
+2026-12-23, word for word (#788, comments 7969398334 and 7969474926):
+
+> «A B,C  تبقى قيم فى عمود symbol ليست اعمدة منفصلة»
+
+> «ايضا عرض الجدول المختصر لا تكون الاعمدة بالتساوى بل عمود الاول من الشمال هو الاعرض وباقى الاعمدة بالتساوى»
+
+**What they settle:**
+- **The symbol column.** A, B and C are values written in it, on the bar's sketch, not separate columns. The session's reading of rev 2's answer was wrong. The forms are rev 2 option C's:
+  - Ø for the outside diameter;
+  - @ for shape 77's pitch;
+  - T for its turns;
+  - LAP for shape 75's B, which `pile_model.py` makes the lap.
+- **The summary.** Its first column from the left, the row labels, is the widest, and the others are equal. That it is twice each of the others is the session's own choice.
+
+**Still open:** the answer chose neither per pile nor all piles. Its leading «A» is read as the letter A, not as the option.
+
+## Rev 4
+
+Rev 4 draws both corrections for CS-09 C and asks the open point again:
+- **A (recommended): the bars' mass for one pile.** The table has 9 columns and is 211 mm wide: bar mark, type and size, no. in each, length, shape code, shape and its dimensions, mass of one bar, bars' mass in each, and remark.
+- **B: the bars' mass for all the piles.** Total no. returns, giving 10 columns 226 mm wide.
+
+The numbers for each option are as in rev 3: per pile 1,973.5 kg and a product gap of at most 0.1 kg; all piles 15,788.2 kg and up to 0.9 kg.
+
 ## Not done yet
 
-1. Record the owner's answer to rev 3 here and on #788, and tell the coordinator whether #788 is then buildable.
+1. Record the owner's answer to rev 4 here and on #788, and tell the coordinator whether #788 is then buildable.
 2. Merge, once that answer is recorded.
 
-Waits on muhammadbayoumi/Xadd-in#788: the owner's answer to rev 3 (the bars' mass, per pile or for all piles).
+Waits on muhammadbayoumi/Xadd-in#788: the owner's answer to rev 4 (the bars' mass, per pile or for all piles).
