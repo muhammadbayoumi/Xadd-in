@@ -92,8 +92,25 @@ namespace mbi.platform.window
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
+            // MOCK ONLY (#1379 stage 4, P2 = #1432; never merges): the current row, once per change of row.
+            _editor.CurrentCellChanged += (s, e) =>
+            {
+                TableEditorRow row = CurrentRow;
+                if (ReferenceEquals(row, _mockLastRow) && row != null) return;
+                _mockLastRow = row;
+                CurrentRowChanged?.Invoke(this, EventArgs.Empty);
+            };
             ApplyDpi(dpi);
         }
+
+        // MOCK ONLY (#1379 P2): the row last raised.
+        private TableEditorRow _mockLastRow;
+
+        /// <summary>MOCK ONLY (#1379 stage 4, P2 = #1432): raised when the grid's current row changes.</summary>
+        public event EventHandler CurrentRowChanged;
+
+        /// <summary>MOCK ONLY (#1379 P2): the grid's current row, or null where there is none or it is Windows' own new row.</summary>
+        public TableEditorRow CurrentRow => _editor.CurrentRow?.Tag as TableEditorRow;
 
         /// <summary>
         /// The grid, for tests and the window. A module reaches it only through the members below, so that every read passes

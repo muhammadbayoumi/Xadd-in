@@ -28,7 +28,8 @@ namespace mbi.gallery
         /// <summary>The backdrop: a neutral grey the white surfaces and their shadows stand out on.</summary>
         public static readonly Color BackdropColour = Color.FromArgb(222, 222, 222);
 
-        private static readonly Color MarkerColour = Color.FromArgb(194, 24, 91);
+        // MOCK ONLY (#1379 stage 4): an orange away from the spiral's #C2185B and #D91B66 (DrawingPalettes.cs:49, 68).
+        private static readonly Color MarkerColour = Color.FromArgb(230, 81, 0);
 
         /// <summary>Captures every scenario into <paramref name="folder"/>; 0 when every one was captured settled.</summary>
         public static int Run(IReadOnlyList<Scenario> scenarios, string folder)

@@ -29,7 +29,7 @@ namespace mbi.rebarx.ui
     /// or as a DWG with a DXF beside it, where the save dialog says.
     /// </para>
     /// </summary>
-    internal sealed class RebarXDrawingTab : IDisposable
+    internal sealed partial class RebarXDrawingTab : IDisposable
     {
         internal const string TabId = "rebarx.drawing";
         internal const string TabTitle = "Drawing";
@@ -212,6 +212,12 @@ namespace mbi.rebarx.ui
         // canvases; or the label that says nothing can be drawn, under the types left out when there are any.
         private void Fill(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark)
         {
+            // MOCK ONLY (#1379 stage 4): O1 A's layout (RebarXDrawingTab.MockO1A.cs).
+            if (MockO1A)
+            {
+                FillO1A(reads);
+                return;
+            }
             foreach (Control old in _body.Controls.Cast<Control>().ToArray()) old.Dispose();
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
             _picker = null;
@@ -365,8 +371,12 @@ namespace mbi.rebarx.ui
             canvas.Dock = DockStyle.Top;
             // The body scrolls: its wheel scrolls it, and Ctrl+wheel zooms a drawing (the owner, 2026-12-21, #1288 Q1).
             canvas.PlainWheelZooms = false;
-            canvas.Height = DpiScale.ToPixels(heightDip, canvas.Dpi);
-            canvas.Invalidated += (sender, e) => FitHeight(canvas, heightDip);
+            // MOCK ONLY (#1379): a height of 0 is O1 A's, set by its layout (LayoutO1A).
+            if (heightDip > 0)
+            {
+                canvas.Height = DpiScale.ToPixels(heightDip, canvas.Dpi);
+                canvas.Invalidated += (sender, e) => FitHeight(canvas, heightDip);
+            }
             canvas.DrawFailed += (sender, e) =>
             {
                 _failed.Add(canvas);

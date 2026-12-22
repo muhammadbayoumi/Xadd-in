@@ -152,6 +152,8 @@ namespace mbi.rebarx.ui
         private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
         // The Drawing tab's body: made when the window asks for it, and filled again at each Recognize.
         private readonly RebarXDrawingTab _drawing;
+        // MOCK ONLY (#1379 stage 4, P1 = #1431): the tab the tree was made with last, whose heading follows the type shown.
+        private SideTab _tab;
         // What the window writes through (#1285): null where the host has no table store, or the press no workbook, and the
         // window then only reads.
         private readonly EditService _edits;
@@ -217,6 +219,12 @@ namespace mbi.rebarx.ui
                 _context?.Redraw();
             });
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
+            // MOCK ONLY (#1379 P1): D2 names the type shown; the window reads the heading again when it redraws.
+            _drawing.HeadingChanged = () =>
+            {
+                if (_tab != null) _tab.Heading = _drawing.Heading;
+                _context?.Redraw();
+            };
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
                 ButtonEmphasis.Primary);
@@ -595,6 +603,9 @@ namespace mbi.rebarx.ui
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
             if (caption != null) view.Caption = caption;
+            // MOCK ONLY (#1379 stage 4, P2 = #1432): Pile types' and Piles' current row goes to its page's selection.
+            if (schema == RebarXTables.PileTypes || schema == RebarXTables.Piles)
+                view.CurrentRowChanged += (s, e) => PublishRow(schema, view);
             // The values the reading derives, in italics (#986): a zone's From and To; a type's blank Cover and Pile count.
             if (IsZoneTable(schema))
             {
@@ -974,6 +985,9 @@ namespace mbi.rebarx.ui
                 // Last, under neither heading, after a line (v22).
                 Page(SettingsPage),
             };
+            // MOCK ONLY (#1379 stage 4, P2 = #1432): the tab follows the selection of each page that opens with it.
+            foreach (WindowPage page in pages.Where(p => p.OpensWithTab == RebarXDrawingTab.TabId))
+                page.Selection.Changed += (s, e) => { if (e.Source != SelectionSource.Pane) _drawing.Follow(MarkOf(e.Selection)); };
             // Calculate is the tree's one item in the status line. Its words are set as the tree is made, at the open and at
             // each Recognize, and again after each of its presses.
             SetCalculateText();
@@ -982,7 +996,7 @@ namespace mbi.rebarx.ui
                 {
                     new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
                 },
-                tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle) },
+                tabs: new[] { _tab = new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle) { Heading = RebarXDrawingTab.MockO1A ? _drawing.Heading : null } },
                 statusItems: _drawing.Saved == null ? new[] { _calculateItem } : new[] { _calculateItem, _drawing.Saved });
         }
 
@@ -1006,6 +1020,31 @@ namespace mbi.rebarx.ui
                 if (read.Found) page.Count = read.Snapshot.Rows.Count;
             }
             return page;
+        }
+
+        // MOCK ONLY (#1379 P2): a table's current row as its page's selection; the «*» row and Windows' own new row clear it.
+        private void PublishRow(TableSchema schema, TableView view)
+        {
+            string pageId = schema == RebarXTables.Piles ? PilesPage : PileTypesPage;
+            TableEditorRow row = view.CurrentRow;
+            PageSelection selection = row == null || row.SheetRow <= 0 ? null : new PageSelection(schema.TableId, row.Key, row.SheetRow);
+            Content?.Page(pageId)?.Selection.Select(selection, SelectionSource.Page);
+        }
+
+        // MOCK ONLY (#1379 P2): the pile type a selection names: Pile types' row's Type, or Piles' row's Type; null for none.
+        private string MarkOf(PageSelection selection)
+        {
+            if (selection == null) return null;
+            TableSchema schema = selection.TableId == RebarXTables.Piles.TableId ? RebarXTables.Piles
+                               : selection.TableId == RebarXTables.PileTypes.TableId ? RebarXTables.PileTypes : null;
+            if (schema == null || !_reads[schema].Found) return null;
+            RowSnapshot row = _reads[schema].Snapshot.Rows.FirstOrDefault(r => selection.SheetRow.HasValue
+                ? r.SheetRow == selection.SheetRow.Value : string.Equals(r.Key, selection.Key, StringComparison.Ordinal));
+            if (row == null) return null;
+            string header = schema == RebarXTables.Piles ? RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type)
+                                                         : RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            string mark = PileInput.MarkOf(row[header]);
+            return mark.Length == 0 ? null : mark;
         }
 
         private WindowContent NoElement()

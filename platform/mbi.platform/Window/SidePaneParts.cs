@@ -149,7 +149,8 @@ namespace mbi.platform.window
         public void Show(SideTab tab, ButtonSlot menu, Control body)
         {
             _menuSlot = menu;
-            _title.Text = tab?.Title ?? "";
+            // MOCK ONLY (#1379 P1, #1431): D2 names what the body shows.
+            _title.Text = tab?.Heading ?? tab?.Title ?? "";
             PageAction main = tab?.MainButton;
             _mainSlot = main == null ? null : ActionButton.SlotOf(main);
             _main.Visible = main != null;

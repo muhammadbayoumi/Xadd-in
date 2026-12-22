@@ -27,7 +27,7 @@ namespace mbi.gallery
     /// Drawing tab open, on its drawings and on Sheet 2. Bar schedule (#1097) shows the schedule Calculate writes for the
     /// samples, read-only in the "data" states too, and says so where the workbook holds none, as before the first Calculate.
     /// </summary>
-    public static class RebarXScenarios
+    public static partial class RebarXScenarios
     {
         public const string Surface = "RebarX";
 
@@ -69,6 +69,8 @@ namespace mbi.gallery
                 // MOCK ONLY (#1379 stage 3): the spiral's density options at the pane's fit, and (c) zoomed in.
                 foreach (string density in new[] { "a", "b", "c", "c-zoom", "v26" })
                     yield return Density(pack.Item1, density, theme);
+                // MOCK ONLY (#1379 stage 4): O1 A's states (RebarXScenarios.Mock1379.cs).
+                foreach (Scenario state in O1AStates(pack.Item1, theme, every: pack.Item1 == "clay-light")) yield return state;
                 yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
                 yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
                 // #1022's review: the states with no picture yet. Every option blank, each in italics as the choice RebarX
@@ -87,6 +89,9 @@ namespace mbi.gallery
                 yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
                     () => Open(theme, Samples(all: false, none: true)), form => form.Visible, Markers, form => FocusRow(form, RebarXContent.GroupId));
             }
+            // MOCK ONLY (#1379 stage 4): O1 A in Mint and in a contrast theme.
+            foreach (Scenario state in O1AStates("mint-light", WindowTheme.From(PackRegistry.SupabaseLight), every: false)) yield return state;
+            foreach (Scenario state in O1AStates("contrast", WindowTheme.Contrast(), every: false)) yield return state;
         }
 
         // MOCK ONLY (#1379 stage 3, never merges): the density scenarios, at the issue's size and the window's least.
@@ -282,7 +287,7 @@ namespace mbi.gallery
             IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
             foreach (TableSchema schema in RebarXTables.All)
             {
-                IReadOnlyList<CellValue[]> rows = !newWorkbook ? SampleRows(schema)
+                IReadOnlyList<CellValue[]> rows = !newWorkbook ? (MockRows?.Invoke(schema) ?? SampleRows(schema))
                     : schema == RebarXTables.Settings ? new[] { schema.Columns.Select(c => start[c.Header]).ToArray() }
                     : new CellValue[0][];
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);

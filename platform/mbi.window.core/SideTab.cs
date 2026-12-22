@@ -98,6 +98,13 @@ namespace mbi.window.core
         public string Title { get; }
 
         /// <summary>
+        /// MOCK ONLY (#1379 stage 4, P1 = #1431; branch claude/1379-drawing-pane-mock, never merges): what D2 shows in place
+        /// of <see cref="Title"/> while it is set, such as «Elevation and sections · P1»; null shows the title. D1's tab keeps
+        /// the title. Set on the UI thread, as <c>WindowPage.Count</c> is; the window reads it again when it redraws.
+        /// </summary>
+        public string Heading { get; set; }
+
+        /// <summary>
         /// All the tab's own buttons, in the order given. D2 draws only <see cref="MainButton"/> beside the tab's title;
         /// <see cref="OtherButtons"/> go in the menu its title's ⌄ opens (#413 item 32).
         /// </summary>
