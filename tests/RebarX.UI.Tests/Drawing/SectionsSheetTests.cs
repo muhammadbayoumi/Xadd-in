@@ -38,10 +38,11 @@ namespace RebarX.UI.Tests.Drawing
             => RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(), new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 18000, 150) });
 
         // P1's zones with the spiral closed up again over the last 3 m: four cuts, A to D. Each shows a detail: the three
-        // spiral zones beside A, B and D, and the ring beside C, the first cut with none (Assign).
-        private static PileTypeSchedule Four(double diameter)
+        // spiral zones beside A, B and D, and the ring beside C, the first cut with none (Assign). Its ring zones are P1's,
+        // unless a test gives its own.
+        private static PileTypeSchedule Four(double diameter, RingZoneRow[] rings = null)
             => RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(),
-                                      new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
+                                      new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, null, rings);
 
         private static PlatformSheet Sheet2(PileTypeSchedule type, int sheets)
             => RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1");
@@ -99,9 +100,12 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule p1 = RebarXSheet2Tests.P1();
             Assert.Equal(3, PileSections.CutsOf(p1).Count);
             Assert.False(RebarXSheet3.Needed(p1));
-            Assert.Equal("type", Assert.Throws<ArgumentException>(() => Sheet3(p1)).ParamName);
+            var three = Assert.Throws<ArgumentException>(() => Sheet3(p1));
+            Assert.Equal("type", three.ParamName);
+            Assert.StartsWith("The pile type has no sections sheet: it has 3 cuts or fewer.", three.Message);
             Assert.Throws<ArgumentException>(() => RebarXSheet3.SectionRatioOf(p1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Sheet3(Four(1200), 2));
+            Assert.StartsWith("The sections sheet is one of 3 sheets or more.",
+                              Assert.Throws<ArgumentOutOfRangeException>(() => Sheet3(Four(1200), 2)).Message);
             Assert.Throws<ArgumentNullException>(() => RebarXSheet3.Needed(null));
             Assert.Throws<ArgumentNullException>(() => RebarXSheet3.Of(Four(1200), null, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
                                                                         Array.Empty<Reference>(), null, 4, "v1"));
@@ -142,6 +146,92 @@ namespace RebarX.UI.Tests.Drawing
             Point2 axis = sections[0].Transform.ToPaper(new Point2(0, 0));
             Near(left + 72, axis.X);
             Near(top - 73, axis.Y);
+        }
+
+        [Fact]
+        public void Sheet3_StartsAColumn_WhereTheNextUnitWithItsGapWouldPassTheRoom()
+        {
+            // Four cuts of a 1120 mm pile: units 30.25 + 112 = 142.25 mm tall. Three take 3 x 142.25 + 2 x 2 = 430.75 mm of the
+            // room's 574; the fourth with its 2 mm gap would take it to 575, so it starts a second column, and the type keeps
+            // 1:10. Each column is 159.04 + 6 + 970 / 10 + 20 = 282.04 mm wide: the two take 570.08 mm of the room's 671.
+            PileTypeSchedule type = Four(1120);
+            PlatformSheet sheet = Sheet3(type);
+            Near(10, RebarXSheet3.SectionRatioOf(type));
+            Viewport[] sections = Named(sheet, "section-");
+            double left = 10 + (671 - 570.08) / 2, top = 584 - (574 - 430.75) / 2;
+            for (int i = 0; i < 3; i++)
+                Box(left, top - i * 144.25 - 142.25, left + 159.04, top - i * 144.25, sections[i].Paper);
+            double second = left + 282.04 + 6;
+            Box(second, top - 142.25, second + 159.04, top, sections[3].Paper);
+        }
+
+        [Fact]
+        public void Sheet3_AUnitItsDetailsGrow_StandsInTheColumnsAtItsGrownHeight_ItsDetailsBoxAsTall()
+        {
+            // Four spiral zones, one a cut: every cut holds a detail, so the ring stands beside the last cut, D, with its spiral
+            // (Assign), and D's unit grows to hold both. At 1110 mm a unit is 30.25 + 111 = 141.25 mm: four would stand in one
+            // column, 4 x 141.25 + 3 x 2 = 571 mm of the room's 574, but D grown does not, and starts a second column. Its
+            // section's box stays the unit's at the column's top; its details box is its grown height.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1110, 18000, TwoRuns(),
+                new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 10000, 150), Spiral(2, 10000, 15000, 200), Spiral(3, 15000, 18000, 100) });
+            IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
+            Assert.Equal(new[] { 1, 1, 1, 2 }, assigned.Select(items => items.Count));
+            double grown = SectionUnits.HeightWith(type, assigned[3], 10);
+            Assert.InRange(grown, 181.5 - 1e-3, 181.5 + 1e-3);
+
+            PlatformSheet sheet = Sheet3(type);
+            Near(10, RebarXSheet3.SectionRatioOf(type));
+            Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
+            // Two columns, 158.04 + 6 + 960 / 10 + 20 = 280.04 mm wide, take 566.08 mm of the room's 671; the first column,
+            // 3 x 141.25 + 2 x 2 = 427.75 mm, is the taller.
+            double left = 10 + (671 - 566.08) / 2, top = 584 - (574 - 427.75) / 2, second = left + 280.04 + 6;
+            Box(left, top - 2 * 143.25 - 141.25, left + 158.04, top - 2 * 143.25, sections[2].Paper);
+            Box(second, top - 141.25, second + 158.04, top, sections[3].Paper);
+            Box(second + 164.04, top - grown, second + 280.04, top, details[3].Paper);
+        }
+
+        [Fact]
+        public void Sheet3_OfATypeWithNoRing_NamesItsSpiralDetailsOnly()
+        {
+            // Four's zones with no ring zone: C shows no detail, and keeps its details box empty, a slot.
+            PlatformSheet sheet = Sheet3(Four(1200, Array.Empty<RingZoneRow>()));
+            Assert.Contains("24 PILES \u00B7 DIA. 1,200 \u00B7 CAGE 18,000 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
+            Assert.Equal(new[] { "details-A", "details-B", "details-D" }, Named(sheet, "details-").Select(v => v.Id));
+        }
+
+        [Fact]
+        public void ATypeAnErrorStopped_IsRefused_ByTheSectionsSheet_AsBySheet2()
+        {
+            // At 3700 mm an Error stops the ring bars (the type's Blocked list), so no scene draws the type (PileScenes.Drawable).
+            PileTypeSchedule four = Four(3700), three = Three(3700);
+            Assert.NotEmpty(four.Blocked);
+            Assert.Equal(PileLeftOutReason.Error, PileScenes.Refusal(four));
+            foreach (ArgumentException e in new[] { Assert.Throws<ArgumentException>(() => Sheet3(four)),
+                                                    Assert.Throws<ArgumentException>(() => Sheet2(three, 3)) })
+            {
+                Assert.Equal("type", e.ParamName);
+                Assert.StartsWith("The pile type is not drawn: an Error stopped it.", e.Message);
+            }
+        }
+
+        [Fact]
+        public void Holding_NamesTheSheet_ItsDrawingDoesNotFit()
+        {
+            // A drawing that passes its box is refused, never clipped, on the sheet it is on: P1's section in a box 100 mm wide.
+            PileTypeSchedule p1 = RebarXSheet2Tests.P1();
+            SectionCut cut = PileSections.CutsOf(p1)[0];
+            var small = new Bounds(300, 100, 400, 250);
+            var drawn = new Viewport("section-A", SectionScene.Draw(p1, cut, "v1"), PaperTransform.AtRatio(small, 10, 1, new Point2(-0.02, 0)));
+            Assert.EndsWith(": the pile type does not fit sheet 2.", Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Holding(drawn)).Message);
+            Assert.EndsWith(": the pile type does not fit sheet 3.",
+                            Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Holding(drawn, RebarXSheet3.Number)).Message);
+
+            // The sections sheet lays its sections out as its own, and holds each drawing on it.
+            Assert.Equal(RebarXSheet3.Number, RebarXSheet3.Layout(Four(1200)).Sheet);
+            var sections = new SectionsLayout(RebarXSheet2.SectionRatio, RebarXSheet3.Number);
+            sections.Add(cut, small, Array.Empty<DetailItem>(), new Bounds(406, 100, 531, 250));
+            Assert.EndsWith(": the pile type does not fit sheet 3.",
+                            Assert.Throws<InvalidOperationException>(() => sections.Viewports(p1, "v1").ToList()).Message);
         }
 
         [Fact]
