@@ -317,6 +317,13 @@ namespace mbi.platform.window
             // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
             // in the end padding, follows it, as B1b's words end where its sign's box starts.
             TextAlign = Sign != null ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;
+            // MOCK: Q2 D, the count in the button's own text, which the strip draws as any title: no sign of ours.
+            if (MockLook.TabText && Sign != null)
+            {
+                Text = title + " " + Sign;
+                Sign = null;
+                TextAlign = ContentAlignment.MiddleCenter;
+            }
             Invalidate();
         }
 
@@ -352,9 +359,12 @@ namespace mbi.platform.window
                 using (var small = new Font(font.FontFamily, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
                 {
                     int pad = DpiScale.ToPixels(8, dpi), top = DpiScale.ToPixels(4, dpi);
-                    TextRenderer.DrawText(e.Graphics, Text, Font, new Point(pad, top), Selected || Pressed ? look.HoverForeground : look.Foreground, TextFormatFlags.NoPrefix);
+                    TextRenderer.DrawText(e.Graphics, Text, Font, new Point(pad, top), Selected || Pressed || Checked ? look.HoverForeground : look.Foreground, TextFormatFlags.NoPrefix);
+                    // Supabase's count line: foreground-muted, foreground-lighter on the open tab (LintPageTabs.tsx@86c813ec:43),
+                    // both tertiary-foreground (compat.css:16-18): InactiveForeground; HighlightText over Highlight in contrast.
+                    Color wordsInk = look.IsContrast && (Selected || Pressed || Checked) ? look.HoverForeground : look.InactiveForeground;
                     if (MockLook.TabWords != null)
-                        TextRenderer.DrawText(e.Graphics, MockLook.TabWords, small, new Point(pad, top + Font.Height), look.MutedForeground, TextFormatFlags.NoPrefix);
+                        TextRenderer.DrawText(e.Graphics, MockLook.TabWords, small, new Point(pad, top + Font.Height), wordsInk, TextFormatFlags.NoPrefix);
                 }
                 return;
             }

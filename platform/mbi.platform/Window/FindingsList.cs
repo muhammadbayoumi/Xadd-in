@@ -122,6 +122,8 @@ namespace mbi.platform.window
             Controls.Add(_grid);
             _findings.Changed += OnChanged;
             _wait.Tick += OnNoAnswer;
+            // MOCK: a capture draws the wait's end sooner than the product's 10 seconds.
+            if (MockLook.AnswerWaitMs.HasValue) _wait.Interval = MockLook.AnswerWaitMs.Value;
             Fill();
         }
 
@@ -304,7 +306,7 @@ namespace mbi.platform.window
             FindingSet set = _findings.Current;
             bool checkedOnce = set.InputFingerprint != null;
             List<FindingItem> items = checkedOnce
-                ? Ordered(set).Select(f => new FindingItem(f, PlaceOf(f), CanGoTo(f))).ToList()
+                ? Ordered(set).Select(f => MockLook.PlainTitles ? MockLook.Plain(f) : f).Select(f => new FindingItem(f, PlaceOf(f), CanGoTo(f))).ToList()
                 : new List<FindingItem>();
             bool failed = checkedOnce && set.ChecksFailed && !MockLook.NoFailedLine;
             bool hadFocus = ContainsFocus;

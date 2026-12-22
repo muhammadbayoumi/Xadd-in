@@ -30,6 +30,15 @@ namespace mbi.platform.window
         /// <summary>Q3 B: the counts hold Info too.</summary>
         public static bool CountInfo;
 
+        /// <summary>Q2 D: the count in the tab button's own text, drawn by the strip as any title (round 2, A8).</summary>
+        public static bool TabText;
+
+        /// <summary>Q4 B: a few titles in words written for the user, as #296's plan would write them (round 2, B10).</summary>
+        public static bool PlainTitles;
+
+        /// <summary>A shorter wait for the checks' answer than the product's 10 seconds, so a capture can draw it.</summary>
+        public static int? AnswerWaitMs;
+
         /// <summary>Today, before #1438: no banner for failed checks; the log only.</summary>
         public static bool NoFailedLine;
 
@@ -42,10 +51,41 @@ namespace mbi.platform.window
         /// <summary>How many rows the list's last fill drew.</summary>
         public static int LastFillRows;
 
+        /// <summary>
+        /// Q4 B's example: a title in words written for the user, from what its rule checks (concept v26's RULES, the core's
+        /// Issues.cs) and the finding's own values; a title it has no words for stays the core's. These words are this
+        /// session's example of B, not #296's, which would write every rule's.
+        /// </summary>
+        public static mbi.platform.validation.Finding Plain(mbi.platform.validation.Finding f)
+        {
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(f.Title ?? string.Empty, @"^[A-Z]-\d\d \w+ \((?<p>.*)\)$");
+            if (!m.Success) return f;
+            var values = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.Ordinal);
+            foreach (string part in m.Groups["p"].Value.Split(new[] { ", " }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                int space = part.IndexOf(' ');
+                if (space > 0) values[part.Substring(0, space)] = part.Substring(space + 1);
+            }
+            string type, role, pile, words = null;
+            values.TryGetValue("type", out type);
+            values.TryGetValue("role", out role);
+            values.TryGetValue("pile", out pile);
+            switch (f.RuleId)
+            {
+                case "Z-02": if (type != null && role != null) words = "Pile type " + type + " has no " + role + " zones."; break;
+                case "P-03": if (type != null) words = "Pile type " + type + " has 0 piles: its bars are listed for one pile."; break;
+                case "P-05": if (pile != null) words = "Pile " + pile + " is too short to hold its type's cage."; break;
+                case "P-07": if (type != null) words = "Pile type " + type + "'s piles are not all one length."; break;
+            }
+            return words == null ? f
+                : new mbi.platform.validation.Finding(f.RuleId, f.Severity, words, f.Detail, f.SectionId, f.Subjects, f.Fixes, f.Blocks);
+        }
+
         /// <summary>Back to the recommended options.</summary>
         public static void Reset()
         {
-            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = NoFailedLine = false;
+            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = NoFailedLine = TabText = PlainTitles = false;
+            AnswerWaitMs = null;
             TabWords = null;
             GoToResult = null;
         }

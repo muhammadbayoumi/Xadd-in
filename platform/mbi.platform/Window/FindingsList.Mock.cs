@@ -162,20 +162,78 @@ namespace mbi.platform.window
 
             private int Px(int v) => _list.Px(v);
 
-            private int HeaderHeight => Px(12) * 2 + Math.Max(Px(28), _list._heading.Height + (_item.Place == null ? 0 : _list._text.Height)) + 1;
+            // The header as AdvisorPanelHeader.tsx@86c813ec:30-50 draws it: back, then the title (heading-default) and the line
+            // under it (text-xs, foreground-light), both wrapped, never cut; the kind's badge and the close at its end.
+            private int HeaderWords(out int titleHeight, out int placeHeight, out int left, out int right, out Rectangle badge)
+            {
+                int button = Px(28);
+                string label = WordOf(_item.Finding.Severity);
+                Size words = TextRenderer.MeasureText(label, _list._text, Size.Empty, TextFormatFlags.NoPadding);
+                left = Px(16) + button + Px(8);
+                int badgeWidth = words.Width + Px(20);
+                right = Width - Px(16) - button - Px(8) - badgeWidth - Px(8);
+                int span = Math.Max(1, right - left);
+                titleHeight = _list.Measure(_item.Finding.Title, _list._heading, span);
+                placeHeight = _item.Place == null ? 0 : _list.Measure(_item.Place, _list._text, span);
+                int head = Px(12) * 2 + Math.Max(Px(28), titleHeight + placeHeight) + 1;
+                int mid = (head - 1) / 2;
+                badge = new Rectangle(right + Px(8), mid - (words.Height + Px(4)) / 2, badgeWidth, words.Height + Px(4));
+                return head;
+            }
 
             protected override void OnLayout(LayoutEventArgs e)
             {
                 base.OnLayout(e);
-                int y = BodyBottom();
-                _go.Location = new Point(Px(24), y + Px(12));
+                _go.Location = new Point(Px(24), Body(null));
             }
 
-            private int BodyBottom()
+            // LintDetail.tsx@86c813ec:54-82: Entity (a chip), Issue, Description, Resolve; each heading text-sm mb-2, each part
+            // mb-6. Here the place is the entity, the core's title the issue, the detail the description, and Go to cell
+            // resolves. Draws where a graphics is given; returns where Resolve's buttons go.
+            private int Body(Graphics g)
             {
-                int words = Math.Max(0, Width - Px(48));
-                int y = HeaderHeight + Px(24) + _list.Measure(_item.Finding.Title, _list._heading, words);
-                if (!string.IsNullOrWhiteSpace(_item.Finding.Detail)) y += Px(8) + _list.Measure(_item.Finding.Detail, _list._heading, words);
+                WindowTheme theme = _list._theme;
+                int th, ph, left, right;
+                Rectangle badge;
+                int y = HeaderWords(out th, out ph, out left, out right, out badge) + Px(24);
+                int x = Px(24), width = Math.Max(0, Width - Px(48));
+                Func<string, int> heading = words =>
+                {
+                    if (g != null) TextRenderer.DrawText(g, words, _list._heading, new Point(x, y), theme.Foreground, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                    return _list._heading.Height + Px(8);
+                };
+                if (_item.Place != null)
+                {
+                    y += heading("Entity");
+                    int chipWords = _list.Measure(_item.Place, _list._text, Math.Max(1, width - Px(16) - 2));
+                    Size one = TextRenderer.MeasureText(_item.Place, _list._text, Size.Empty, TextFormatFlags.NoPadding);
+                    int chipWidth = Math.Min(width, one.Width + Px(16) + 2);
+                    var chip = new Rectangle(x, y, chipWidth, chipWords + Px(4) + 2);
+                    if (g != null)
+                    {
+                        using (System.Drawing.Drawing2D.GraphicsPath path = SkeletonBlock.Rounded(chip, Px(8)))
+                        using (var fill = new SolidBrush(theme.Hover))
+                        using (var edge = new Pen(theme.Border))
+                        {
+                            g.FillPath(fill, path);
+                            g.DrawPath(edge, path);
+                        }
+                        TextRenderer.DrawText(g, _item.Place, _list._text, new Rectangle(x + Px(8) + 1, y + Px(2) + 1, chipWidth - Px(16) - 2, chipWords), theme.Foreground, Words);
+                    }
+                    y += chip.Height + Px(24);
+                }
+                y += heading("Issue");
+                int issue = _list.Measure(_item.Finding.Title, _list._heading, width);
+                if (g != null) TextRenderer.DrawText(g, _item.Finding.Title, _list._heading, new Rectangle(x, y, width, issue), theme.MutedForeground, Words);
+                y += issue + Px(24);
+                if (!string.IsNullOrWhiteSpace(_item.Finding.Detail))
+                {
+                    y += heading("Description");
+                    int d = _list.Measure(_item.Finding.Detail, _list._heading, width);
+                    if (g != null) TextRenderer.DrawText(g, _item.Finding.Detail, _list._heading, new Rectangle(x, y, width, d), theme.MutedForeground, Words);
+                    y += d + Px(24);
+                }
+                y += heading("Resolve");
                 return y;
             }
 
@@ -184,35 +242,24 @@ namespace mbi.platform.window
                 WindowTheme theme = _list._theme;
                 Graphics g = e.Graphics;
                 g.Clear(theme.Background);
-                int head = HeaderHeight, button = Px(28), icon = Px(16);
+                int th, ph, left, right;
+                Rectangle badge;
+                int head = HeaderWords(out th, out ph, out left, out right, out badge), button = Px(28), icon = Px(16);
                 int mid = (head - 1) / 2;
                 g.DrawImage(_list.Icon("chevron-left", theme.Foreground), Px(16) + (button - icon) / 2, mid - icon / 2, icon, icon);
                 g.DrawImage(_list.Icon("x", theme.Foreground), Width - Px(16) - button + (button - icon) / 2, mid - icon / 2, icon, icon);
                 BannerKind kind = KindOf(_item.Finding.Severity);
-                string label = WordOf(_item.Finding.Severity);
-                Size words = TextRenderer.MeasureText(label, _list._text, Size.Empty, TextFormatFlags.NoPadding);
-                var badge = new Rectangle(Width - Px(16) - button - Px(12) - words.Width - Px(20), mid - (words.Height + Px(4)) / 2, words.Width + Px(20), words.Height + Px(4));
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using (var fill = new SolidBrush(theme.Page.Fill(kind)))
                 using (System.Drawing.Drawing2D.GraphicsPath path = SkeletonBlock.Rounded(badge, badge.Height / 2)) g.FillPath(fill, path);
-                TextRenderer.DrawText(g, label, _list._text, badge, theme.Page.Text(kind),
+                TextRenderer.DrawText(g, WordOf(_item.Finding.Severity), _list._text, badge, theme.Page.Text(kind),
                                       TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-                int left = Px(16) + button + Px(12), right = badge.Left - Px(12);
-                int top = mid - (_list._heading.Height + (_item.Place == null ? 0 : _list._text.Height)) / 2;
-                TextRenderer.DrawText(g, _item.Finding.Title, _list._heading, new Rectangle(left, top, Math.Max(0, right - left), _list._heading.Height), theme.Foreground, Cut);
+                int top = mid - (th + ph) / 2, span = Math.Max(0, right - left);
+                TextRenderer.DrawText(g, _item.Finding.Title, _list._heading, new Rectangle(left, top, span, th), theme.Foreground, Words);
                 if (_item.Place != null)
-                    TextRenderer.DrawText(g, _item.Place, _list._text, new Rectangle(left, top + _list._heading.Height, Math.Max(0, right - left), _list._text.Height), theme.MutedForeground, Cut);
+                    TextRenderer.DrawText(g, _item.Place, _list._text, new Rectangle(left, top + th, span, ph), theme.MutedForeground, Words);
                 using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, 0, head - 1, Width, 1);
-                int x = Px(24), width = Math.Max(0, Width - Px(48)), y = head + Px(24);
-                int h = _list.Measure(_item.Finding.Title, _list._heading, width);
-                TextRenderer.DrawText(g, _item.Finding.Title, _list._heading, new Rectangle(x, y, width, h), theme.Foreground, Words);
-                y += h;
-                if (!string.IsNullOrWhiteSpace(_item.Finding.Detail))
-                {
-                    y += Px(8);
-                    int d = _list.Measure(_item.Finding.Detail, _list._heading, width);
-                    TextRenderer.DrawText(g, _item.Finding.Detail, _list._heading, new Rectangle(x, y, width, d), theme.MutedForeground, Words);
-                }
+                Body(g);
             }
         }
 
@@ -244,15 +291,20 @@ namespace mbi.platform.window
                     head.SelectionBackColor = theme.Background;
                     head.SelectionForeColor = theme.MutedForeground;
                     head.Padding = DefaultCellStyle.Padding;
-                    Columns.Add(MockText("Rule", "Rule", 16));
+                    // The column that names a row keeps its words whole: as wide as its longest cell (round 2, A9).
+                    DataGridViewTextBoxColumn rule = MockText("Rule", "Rule", 16);
+                    rule.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+                    Columns.Add(rule);
                     Columns.Add(MockText("Found", "What it found · what the rule checks", 44));
                     Columns.Add(MockText("Stands", "If it stands", 22));
                     Columns.Add(MockText("Source", "Source", 18));
                     return;
                 }
-                // The grid's own selection, in the pack's colours where the grid takes them (DefaultCellStyle.Selection*).
+                // The grid's own selection, in the pack's colours where the grid takes them (DefaultCellStyle.Selection*): the
+                // words take the hover foreground, HighlightText over Highlight in a contrast theme (round 2, A3). Its image
+                // cells keep their bitmaps' colours: a native image cell cannot recolour its marks on the selected row.
                 DefaultCellStyle.SelectionBackColor = theme.Hover;
-                DefaultCellStyle.SelectionForeColor = theme.Foreground;
+                DefaultCellStyle.SelectionForeColor = theme.HoverForeground;
                 var sign = new DataGridViewImageColumn { Name = "Sign", ImageLayout = DataGridViewImageCellLayout.Normal, Width = _list.Px(PadX + Sign + Gap),
                                                          AutoSizeMode = DataGridViewAutoSizeColumnMode.None, SortMode = DataGridViewColumnSortMode.NotSortable };
                 sign.DefaultCellStyle.Alignment = DataGridViewContentAlignment.TopCenter;
@@ -290,7 +342,8 @@ namespace mbi.platform.window
                         row.Cells["Rule"].Value = item.Finding.RuleId + "\n" + WordOf(item.Finding.Severity);
                         row.Cells["Found"].Value = item.Finding.Title + (string.IsNullOrWhiteSpace(item.Finding.Detail) ? string.Empty : "\n" + item.Finding.Detail);
                         row.Cells["Stands"].Value = MockLook.Stands(item.Finding);
-                        row.Cells["Source"].Value = MockLook.SourceOf(item.Finding.RuleId);
+                        // The checks carry no source: the column stands empty, as the product would fill it (round 2, B10).
+                        row.Cells["Source"].Value = null;
                     }
                     else
                     {
