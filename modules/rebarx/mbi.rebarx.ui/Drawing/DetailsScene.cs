@@ -103,7 +103,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule: its spiral and ring bars.</param>
         /// <param name="items">The details, in their order down: one or more.</param>
-        /// <param name="ratio">The scale, as 1:this: the section's (<see cref="RebarXSheet2.SectionRatio"/>, or 1:20 where sheet 2 needs it).</param>
+        /// <param name="ratio">The scale, as 1:this: the section's (<see cref="RebarXSheet2.SectionRatio"/>, or 1:20 where the sections step down to it).</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         /// <returns>
         /// The scene: "details" with the helixes, the rings and the laps, "details.dims" with the dimensions and the faint

@@ -79,14 +79,14 @@ namespace mbi.rebarx.ui.drawing
         internal const double TitleMm = 5, TextMm = 3.5;
 
         /// <summary>
-        /// The sections' scale where they do not fit the middle column at 1:10, their details' too: 1:20 (#1521, the owner's
+        /// The sections' scale where they do not fit their room at 1:10, their details' too: 1:20 (#1521, the owner's
         /// choice A, «الاختيار A الموصى به»), the next of ISO 5455's series as #736 cites it for the key plan.
         /// </summary>
         public const double CoarserSectionRatio = 20;
 
         /// <summary>
-        /// The most cuts whose sections sheet 2 draws. A type with more has every section, each with its details beside it, on
-        /// its sections sheet (<see cref="RebarXSheet3"/>): the owner's answers (c) «لا، كلها على لوحة القطاعات» and (d)
+        /// The most cuts a type draws without a sections sheet. A type with more has every section, each with its details beside
+        /// it, on its sections sheet (<see cref="RebarXSheet3"/>): the owner's answers (c) «لا، كلها على لوحة القطاعات» and (d)
         /// «دائمًا عند أكثر من 3» on #1521 (-7961376045).
         /// </summary>
         public const int MostSections = 3;
