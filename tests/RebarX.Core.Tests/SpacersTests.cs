@@ -16,6 +16,7 @@ namespace RebarX.Core.Tests
         [InlineData(600, 4, 4)]       // under 2 feet: the fewest decides
         [InlineData(1200, 4, 4)]      // just under 4 feet
         [InlineData(1219.2, 4, 4)]    // exactly 4 feet: 4, never 5
+        [InlineData(9448.800000000001, 4, 31)]  // 31 feet as 304.8 * 31 computes it: the division lands a hair above 31
         [InlineData(1220, 4, 5)]      // a part of a foot past 4 counts as a whole one
         [InlineData(1500, 4, 5)]      // 4.92 feet
         [InlineData(2400, 4, 8)]      // 7.87 feet
