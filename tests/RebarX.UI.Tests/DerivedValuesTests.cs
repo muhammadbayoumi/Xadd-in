@@ -127,6 +127,31 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>
+        /// A blank Bottom cover shows what the type takes (#1304): Settings' own, 75 mm where that is blank too, as the core
+        /// takes it, and nothing where Settings' is not a number or no row was read.
+        /// </summary>
+        [Fact]
+        public void A_blank_bottom_cover_shows_settings_or_75_mm()
+        {
+            IReadOnlyList<TableEditorRow> rows = Rows(RebarXTables.PileTypes, Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200)));
+            string header = RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover);
+            int at = RebarXTables.Settings.Columns.ToList().FindIndex(c => c.Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover));
+            CellValue Shown(TableSnapshot settings) => RebarXDerived.TypeFallbacks(settings, null).Single(f => f.Header == header).Value(rows[0]);
+            TableSnapshot With(object cell)
+            {
+                var row = new object[RebarXTables.Settings.Columns.Count];
+                Array.Copy(Example.SettingsRow(), row, Example.SettingsRow().Length);
+                row[at] = cell;
+                return Example.Settings(row);
+            }
+
+            Assert.Equal(CellValue.FromNumber(50), Shown(With(50)));
+            Assert.Equal(CellValue.FromNumber(PilePreferences.DefaultBottomCover), Shown(With(null)));
+            Assert.Equal(CellValue.Empty, Shown(With("seventy")));
+            Assert.Equal(CellValue.Empty, Shown(Sheet.Read(RebarXTables.Settings)));
+        }
+
         private static IReadOnlyList<PileZoneRow> Zones(PileProject project, string table)
         {
             if (table == PileTables.Longitudinal) return project.Longitudinal;
