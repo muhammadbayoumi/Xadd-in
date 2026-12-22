@@ -57,11 +57,13 @@ namespace RebarX.Core.Tests.Support
                                         KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN,
                                         double embedment = double.NaN,
                                         BarsPastZoneChange pastChange = BarsPastZoneChange.None,
-                                        double pastChangeLength = double.NaN)
+                                        double pastChangeLength = double.NaN,
+                                        BundleLapStagger stagger = BundleLapStagger.OnePointThreeLaps)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
                                     rings, endTurns, rounding, shapes, keyPlan, projection: projection, embedment: embedment,
-                                    barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength);
+                                    barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
+                                    bundleLapStagger: stagger);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>

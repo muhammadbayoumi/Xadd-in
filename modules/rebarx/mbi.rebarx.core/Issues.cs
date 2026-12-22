@@ -139,7 +139,8 @@ namespace mbi.rebarx.core
         /// <summary>
         /// V-01, Error: a number is missing, not finite, or outside its range (data: field, value, min, max, and above or whole
         /// where they apply); or the stock length is not a whole number of the cut-length rounding's step (data: field, value,
-        /// step; #697).
+        /// step; #697); or a longitudinal zone's count is not a whole number of its bars per bundle (data: field = Count,
+        /// value, bundle; #1501).
         /// </summary>
         public const string ValueImpossible = "V-01";
 
@@ -173,12 +174,26 @@ namespace mbi.rebarx.core
         public const string NoZones = "Z-02";
 
         /// <summary>
+        /// Z-03, Error: where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes on would
+        /// change its place, or the bar size changes (data: problem = places or size; from, where the zone below starts;
+        /// above and below, the two counts; aboveBundle and belowBundle, their bars per bundle). A bundle stands for one bar
+        /// (EN 1992-1-1 §8.9.1), so a bar that goes on stays in its bundle: the two zones have as many places, or only the
+        /// first bar of each bundle goes on. A size change laps every bar that goes on at one section, which a bundle's bars
+        /// are not (§8.9.3(3)). It stops the longitudinal bars' arrangement. The session's own rule (#1501).
+        /// </summary>
+        public const string BundleChange = "Z-03";
+
+        /// <summary>
         /// F-01, Error: the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
         /// </summary>
         public const string NoRoom = "F-01";
 
-        /// <summary>K-01, Error: a lap takes half a stock bar or more, so the run cannot be cut.</summary>
+        /// <summary>
+        /// K-01, Error: a lap takes half a stock bar or more, so the run cannot be cut (data: type, role, lap, stock); or, in
+        /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to stagger its laps
+        /// from those of the bundle's first bar further on (data: bundle; stagger, the laps' stagger, mm; #1501).
+        /// </summary>
         public const string LapTooLong = "K-01";
 
         /// <summary>K-02, Error: a ring is longer than a stock bar (data: length, of the zone's longest ring; stock).</summary>
@@ -214,16 +229,19 @@ namespace mbi.rebarx.core
         /// <summary>
         /// K-06, Info: a longitudinal run is cut from more than one stock bar, and less than half of its last bar is lap
         /// (data: type; first, the mark of every bar but the last, each a whole stock bar; last, the last bar's mark; bar;
-        /// run; stock; laps, how many; from1, to1, from2, to2 and on, where each lap runs, top down). It cites as K-04 does
-        /// (#1447).
+        /// run; stock; laps, how many; from1, to1, from2, to2 and on, where each lap runs, top down). In the run of a
+        /// bundle's bar whose laps are staggered, first is its first bar's mark alone, and full the mark of its whole stock
+        /// bars, where it has any (#1501). It cites as K-04 does (#1447).
         /// </summary>
         public const string RunOverStock = "K-06";
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
-        /// count, clear, minimum): in a zone, with its own count and bar; or at a lap, with every bar there (data: lap =
-        /// pairs, each bar line's lapped bars counted as one bar, or bars, each bar alone; count, the bars so counted;
-        /// clear, the smallest over the lap). One of the two checks the v0.1 draft lists (#231, issuecomment-7507302329).
+        /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:
+        /// bundle, where the zone bundles its bars; #1501); or at a lap, with every bar there (data: lap = pairs, the bars
+        /// at each place, a bundle's and those lapping them, counted as one bar, or bars, each bar alone; count, the bars so
+        /// counted; clear, the smallest over the lap). One of the two checks the v0.1 draft lists (#231,
+        /// issuecomment-7507302329).
         /// </summary>
         public const string ClearSpacing = "S-01";
 
@@ -339,8 +357,17 @@ namespace mbi.rebarx.core
         /// <summary>K-04 and K-06: the stock bar's length, in mm.</summary>
         public const string Stock = "stock";
 
-        /// <summary>K-06: the mark of every bar but the last, each a whole stock bar.</summary>
+        /// <summary>
+        /// K-06: the mark of every bar but the last, each a whole stock bar; in the run of a bundle's bar whose laps are
+        /// staggered, the mark of its first bar alone, which is shorter (#1501).
+        /// </summary>
         public const string First = "first";
+
+        /// <summary>
+        /// K-06, in the run of a bundle's bar whose laps are staggered: the mark of its whole stock bars, between its first
+        /// and its last, where it has any (#1501).
+        /// </summary>
+        public const string Full = "full";
 
         /// <summary>K-06: the last bar's mark.</summary>
         public const string Last = "last";

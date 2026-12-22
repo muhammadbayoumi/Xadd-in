@@ -154,6 +154,18 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
+        /// A length rounded down to a multiple of <paramref name="step"/> mm; a length within <see cref="Tolerance"/> below a
+        /// multiple is that multiple. Where a bundle's laps are staggered, each bar's first stock bar is so rounded (#1501).
+        /// </summary>
+        /// <param name="length">The length, mm.</param>
+        /// <param name="step">The step, mm: 1 or more.</param>
+        public static int RoundDown(double length, int step)
+        {
+            if (step < 1) throw new ArgumentOutOfRangeException(nameof(step), step, "A step is 1 mm or more.");
+            return (int)Math.Floor((length + Tolerance) / step) * step;
+        }
+
+        /// <summary>
         /// Cuts a run from stock bars lapped by <paramref name="lap"/>: a run no longer than a stock bar is one bar;
         /// a longer one takes as few bars as cover it, every bar but the last a full stock bar, and the last no longer
         /// than <paramref name="stock"/> at the whole mm. The count is cut at the whole mm, and the last bar's length is then
