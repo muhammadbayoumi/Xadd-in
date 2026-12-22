@@ -252,6 +252,14 @@ namespace RebarX.UI.Tests.Drawing
             sections.Add(cut, small, Array.Empty<DetailItem>(), new Bounds(406, 100, 531, 250));
             Assert.EndsWith(": the pile type does not fit sheet 3.",
                             Assert.Throws<InvalidOperationException>(() => sections.Viewports(p1, "v1").ToList()).Message);
+
+            // So are its details: A's spiral in a box 20 mm wide, beside a unit that holds its section.
+            var unit = new Bounds(300, 100, 300 + SectionUnits.Width(p1, 10), 100 + SectionUnits.Height(p1, 10));
+            var details = new SectionsLayout(RebarXSheet2.SectionRatio, RebarXSheet3.Number);
+            details.Add(cut, unit, RebarXSheet2.Assign(PileSections.CutsOf(p1))[0], new Bounds(unit.MaxX + 6, unit.MinY, unit.MaxX + 26, unit.MaxY));
+            var narrow = Assert.Throws<InvalidOperationException>(() => details.Viewports(p1, "v1").ToList());
+            Assert.StartsWith("The box \"details-A\" ", narrow.Message);
+            Assert.EndsWith(": the pile type does not fit sheet 3.", narrow.Message);
         }
 
         [Fact]
