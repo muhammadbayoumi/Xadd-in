@@ -202,7 +202,11 @@ namespace mbi.rebarx.core
             return (int)Math.Ceiling((length - Tolerance) / step) * step;
         }
 
-        /// <summary>A length rounded down to a multiple of <paramref name="step"/> mm; one within the tolerance below a multiple is that multiple.</summary>
+        /// <summary>
+        /// A length rounded down to a multiple of <paramref name="step"/> mm; a length within <see cref="Tolerance"/> below a
+        /// multiple is that multiple. Where a bundle's laps are staggered, each bar's first stock bar is so rounded (#1501);
+        /// rounded as the code says, so is a ring's A, to 5 mm, so it stays inside the bars (#1556).
+        /// </summary>
         /// <param name="length">The length, mm.</param>
         /// <param name="step">The step, mm: 1 or more.</param>
         public static int RoundDown(double length, int step)
@@ -380,12 +384,13 @@ namespace mbi.rebarx.core
     /// <summary>One stock bar of a longitudinal bar line, where it stands in the cage.</summary>
     public sealed class CageBar
     {
-        internal CageBar(string mark, double from, double to, double bar)
+        internal CageBar(string mark, double from, double to, double bar, int run)
         {
             Mark = mark;
             From = from;
             To = to;
             Bar = bar;
+            Run = run;
         }
 
         /// <summary>The mark of the <see cref="ScheduleBar"/> it is counted in, such as "P1-02".</summary>
@@ -399,6 +404,15 @@ namespace mbi.rebarx.core
 
         /// <summary>The bar diameter, mm.</summary>
         public double Bar { get; }
+
+        /// <summary>
+        /// The run it is cut for, numbered from 1 in the pile type's mark order: the bar lines that start and end together
+        /// at one size and are cut alike. A line can hold more than one, as where its size changes. The bars of a bundle
+        /// start, end and are sized together but are cut apart, each its own run (#1501), and identical bars of two runs
+        /// are to share one mark (#1459), so a reader that chains a run's bars keys on this, not on <see cref="Mark"/>, nor
+        /// on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
+        /// </summary>
+        public int Run { get; }
     }
 
     /// <summary>One longitudinal bar line.</summary>

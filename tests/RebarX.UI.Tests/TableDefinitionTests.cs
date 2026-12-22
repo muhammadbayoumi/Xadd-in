@@ -241,14 +241,14 @@ namespace RebarX.UI.Tests
         }
 
         // #1132's inputs the core holds (#1488) before the workbook gives them: #1132's build plan step 3 adds their
-        // columns and takes this list away.
+        // columns and takes this list away. #1501's bundles too: its second part adds their column and setting.
         private static readonly string[] NotReadYet =
         {
             PileTables.CslTubeDiameter, PileTables.CslAboveCutOff, PileTables.SpacerFewest, PileTables.SpacerSpacing,
             PileTables.OverCasting, PileTables.PositionTolerance, PileTables.VerticalityTolerance, PileTables.ConcreteGrade,
             PileTables.Slump, PileTables.ConcreteMethod, PileTables.ConcreteTests, PileTables.SteelGrade,
             PileTables.TestPileTitle, PileTables.SettingOutPiles, PileTables.CoordinateGrid, PileTables.CslTubes,
-            PileTables.TestPile, PileTables.Platform,
+            PileTables.TestPile, PileTables.Platform, PileTables.BarsPerBundle, PileTables.BundleLapStagger,
         };
 
         [Fact]

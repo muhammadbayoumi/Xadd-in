@@ -47,6 +47,9 @@ namespace mbi.rebarx.core
         private static readonly ValueRange BarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
         private static readonly ValueRange CountRange = new ValueRange(1, false, MaxCount, true);
 
+        // The bars a longitudinal zone may bundle, blank being 1 (#1501): V-01's range, which Z-03 and K-01 read too.
+        private static readonly ValueRange BundleRange = new ValueRange(1, false, PileTables.MaxBarsPerBundle, true);
+
         private static readonly BarRole[] AllRoles = { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring };
 
         private readonly PileProject _project;
@@ -57,6 +60,7 @@ namespace mbi.rebarx.core
         private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while the reference is refused
         private int _dimension;         // the step dimensions go to, mm (#1556); 0 leaves them as worked out
         private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
+        private bool _staggerOk;        // the BundleLapStagger option passed V-01: K-01 checks a bundle's laps (#1501)
         private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
         private double _projection;     // bar diameters the runs that reach the cut-off start above it; 0 blank or refused
         private double? _embedment;     // mm the piles' heads enter their caps; 0 blank, null refused: no type has a cap
@@ -129,6 +133,7 @@ namespace mbi.rebarx.core
                                    types.Where(t => t.SizesVary));
             CheckArrangementOption(PileTables.AddedBarsStart, _preferences.AddedBarsStart, types.Where(CountRises));
             CheckArrangementOption(PileTables.BarsPastZoneChange, _preferences.BarsPastZoneChange, types.Where(CountDrops));
+            _staggerOk = CheckArrangementOption(PileTables.BundleLapStagger, _preferences.BundleLapStagger, types.Where(Bundles));
             CheckBarsPastZoneChangeLength(types);
             // S-01 is a Warning, so a refused LapClearSpacing stops that check alone. The rings' spread and the spiral's end
             // turns shape those bars: refused, either stops its bars in every type that has zones of them.
@@ -328,6 +333,7 @@ namespace mbi.rebarx.core
                 {
                     ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Count), type.Mark, longitudinalZone.Count,
                                   CountRange, placed);
+                    ownOk &= CheckBundle(longitudinalZone, type.Mark, ownOk, placed);
                 }
                 else if (spiral != null)
                 {
@@ -355,6 +361,24 @@ namespace mbi.rebarx.core
                     else type.SpiralBarsOk = false;
                 }
             }
+        }
+
+        /// <summary>
+        /// V-01 on a longitudinal zone's bars per bundle (#1501): blank, single bars, or a whole number 1 to
+        /// <see cref="PileTables.MaxBarsPerBundle"/>; and, where the count passed, a count that is a whole number of bundles
+        /// (data: field = Count, value, bundle). Refused, the zone is refused, as for its count.
+        /// </summary>
+        private bool CheckBundle(LongitudinalZoneRow zone, string type, bool countOk, OutputKey[] placed)
+        {
+            double bundle = zone.BarsPerBundle;
+            if (double.IsNaN(bundle)) return true;
+            if (!Check(Cell(zone.Table, zone.Row, PileTables.BarsPerBundle), type, bundle, BundleRange, placed)) return false;
+            if (!countOk || zone.Count % bundle == 0) return true;
+            Add(PileRules.ValueImpossible, IssueSeverity.Error,
+                Cells(Cell(zone.Table, zone.Row, PileTables.Count), Cell(zone.Table, zone.Row, PileTables.BarsPerBundle)), placed,
+                new[] { IssueText.Pair("type", type), IssueText.Pair("field", PileTables.Count), IssueText.Pair("value", zone.Count),
+                        IssueText.Pair("bundle", bundle) });
+            return false;
         }
 
         /// <summary>
@@ -697,6 +721,7 @@ namespace mbi.rebarx.core
             List<PileZoneRow> longZones = sorted[BarRole.Longitudinal];
             List<PileZoneRow> spiralZones = sorted[BarRole.Spiral];
             List<PileZoneRow> ringZones = sorted[BarRole.Ring];
+            BundleChanges(type, longZones);
 
             // Laps shorter than the minimum with a zone's bar (K-03), before the arrangement, which the longitudinal lap shapes.
             LapMinimum(type, BarRole.Longitudinal, longZones);
@@ -732,8 +757,10 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
-            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, stockOk);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength, stockOk);
+            // The bars whose bundles cannot stagger their laps: K-01 refuses their cutting, so S-01 does not cut them (#1501).
+            var unstaggered = new HashSet<double>(stockOk ? UnstaggeredZones(longZones).Select(z => z.Bar) : Enumerable.Empty<double>());
+            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, stockOk, unstaggered);
 
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
             // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
@@ -831,7 +858,7 @@ namespace mbi.rebarx.core
             if (!type.IsBlocked(BarRole.Longitudinal))
             {
                 Dictionary<Group, List<ScheduleBar>> barsOf = BarsOf(bars, schedule);
-                cageLines = CageLines(arrangement, barsOf);
+                cageLines = CageLines(arrangement, barsOf, RunsOf(bars));
                 CuttingNotices(type, arrangement, bars, barsOf);
             }
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
@@ -859,6 +886,40 @@ namespace mbi.rebarx.core
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap);
+        }
+
+        /// <summary>
+        /// Z-03 (#1501): where two neighbouring longitudinal zones whose values are valid meet and either bundles its bars,
+        /// a bar that goes on keeps its place, so the two have as many places, or only the first bar of each bundle goes on
+        /// (problem = places); and the bar size does not change (problem = size). Either stops the bars' arrangement.
+        /// </summary>
+        private void BundleChanges(TypeState type, List<PileZoneRow> zones)
+        {
+            for (int i = 1; i < zones.Count; i++)
+            {
+                var above = (LongitudinalZoneRow)zones[i - 1];
+                var below = (LongitudinalZoneRow)zones[i];
+                if (type.InvalidZones.Contains(above) || type.InvalidZones.Contains(below)) continue;
+                int aboveBundle = BarsPerBundle(above), belowBundle = BarsPerBundle(below);
+                if (aboveBundle == 1 && belowBundle == 1) continue;
+                int aboveCount = (int)above.Count, belowCount = (int)below.Count;
+                int abovePlaces = aboveCount / aboveBundle, belowPlaces = belowCount / belowBundle;
+                bool size = above.Bar != below.Bar;
+                if (!size && (abovePlaces == belowPlaces || Math.Min(aboveCount, belowCount) <= Math.Min(abovePlaces, belowPlaces)))
+                    continue;
+                var cells = new List<SourceRef>();
+                foreach (LongitudinalZoneRow zone in new[] { above, below })
+                {
+                    cells.Add(Cell(zone.Table, zone.Row, size ? PileTables.Bar : PileTables.Count));
+                    cells.Add(Cell(zone.Table, zone.Row, PileTables.BarsPerBundle));
+                }
+                Add(PileRules.BundleChange, IssueSeverity.Error, cells, ArrangementKeys(type),
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", size ? "size" : "places"),
+                            IssueText.Pair("from", below.From), IssueText.Pair("above", (long)aboveCount),
+                            IssueText.Pair("aboveBundle", (long)aboveBundle), IssueText.Pair("below", (long)belowCount),
+                            IssueText.Pair("belowBundle", (long)belowBundle) });
+                StopArrangement(type);
+            }
         }
 
         /// <summary>
@@ -922,13 +983,88 @@ namespace mbi.rebarx.core
             Lap lap = _laps[role];
             if (!lap.Ok) return;
             List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && !LapCuts(role, z.Bar)).ToList();
-            if (over.Count == 0) return;
+            if (over.Count == 0)
+            {
+                if (role == BarRole.Longitudinal) BundleLapCheck(type, zones, lap);
+                return;
+            }
             var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
             cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
                         IssueText.Pair("lap", over.Max(z => LapLength(role, z.Bar))), IssueText.Pair("stock", _preferences.StockLength) });
             type.Blocked.Add(role);
+        }
+
+        /// <summary>
+        /// K-01 for a bundle's laps (#1501): a zone whose bundles <see cref="StaggerCuts"/> refuses stops the bars (data, of
+        /// the zone with the longest lap: bundle; stagger).
+        /// </summary>
+        private void BundleLapCheck(TypeState type, List<PileZoneRow> zones, Lap lap)
+        {
+            List<LongitudinalZoneRow> tight = UnstaggeredZones(zones);
+            if (tight.Count == 0) return;
+            LongitudinalZoneRow worst = tight.OrderByDescending(z => LapLength(BarRole.Longitudinal, z.Bar))
+                                             .ThenByDescending(z => z.BarsPerBundle).First();
+            var cells = new List<SourceRef>
+            {
+                Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength),
+                Cell(PileTables.Settings, 0, PileTables.BundleLapStagger),
+            };
+            cells.AddRange(tight.SelectMany(z => new[] { Cell(z.Table, z.Row, PileTables.Bar),
+                                                         Cell(z.Table, z.Row, PileTables.BarsPerBundle) }));
+            Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, BarRole.Longitudinal),
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(BarRole.Longitudinal)),
+                        IssueText.Pair("lap", LapLength(BarRole.Longitudinal, worst.Bar)),
+                        IssueText.Pair("stock", _preferences.StockLength), IssueText.Pair("bundle", (long)worst.BarsPerBundle),
+                        IssueText.Pair("stagger", Stagger(worst.Bar)) });
+            type.Blocked.Add(BarRole.Longitudinal);
+        }
+
+        /// <summary>
+        /// K-01's limit for a bundle's laps (#1501). Each bar after a bundle's first starts its first stock bar one stagger
+        /// shorter than the bar before it, rounded down to the step (<see cref="FirstStockBar"/>), so its laps sit a stagger or
+        /// more above that bar's. The last bar's first stock bar, less its lap, must still be a stagger long, so that each of
+        /// its next laps starts a stagger or more below the lap of the bundle's first bar above it. K-01 reads it for each zone
+        /// of <paramref name="bundle"/> bars of <paramref name="bar"/> mm, and S-01 for each run of the bar, as it reads
+        /// <see cref="LapCuts"/>. Single bars, and a stagger V-01 refused, have no such limit.
+        /// </summary>
+        private bool StaggerCuts(double bundle, double bar)
+        {
+            if (!_staggerOk || !BundleRange.Contains(bundle) || bundle < 2) return true;
+            double room = FirstStockBar((int)bundle - 1, bar) - LapLength(BarRole.Longitudinal, bar);
+            return !(room < Stagger(bar) - Tol);        // a NaN refuses nothing, as K-01 read it before
+
+        }
+
+        /// <summary>The zones with a valid bar whose bundles <see cref="StaggerCuts"/> refuses (#1501).</summary>
+        private List<LongitudinalZoneRow> UnstaggeredZones(List<PileZoneRow> zones)
+        {
+            return zones.Cast<LongitudinalZoneRow>().Where(z => IsValidBar(z.Bar) && !StaggerCuts(z.BarsPerBundle, z.Bar)).ToList();
+        }
+
+        /// <summary>
+        /// The length of the first stock bar of a bundle's bar of <paramref name="rank"/>, 0 for its first bar, counted from
+        /// the top of the run of the bundle's first bar (#1501): a whole stock bar for the first, then each one stagger,
+        /// rounded down to the step, shorter than the one before, so the laps of the bars of a bundle are a stagger apart or
+        /// more.
+        /// </summary>
+        private double FirstStockBar(int rank, double bar)
+        {
+            double first = _preferences.StockLength;
+            for (int k = 0; k < rank; k++)
+                first = BarCutting.RoundDown(first - Stagger(bar), _step);
+            return first;
+        }
+
+        /// <summary>
+        /// How far apart the laps of a bundle's bars of <paramref name="bar"/> mm are staggered, start to start, mm
+        /// (<see cref="mbi.rebarx.core.BundleLapStagger"/>, #1501).
+        /// </summary>
+        private double Stagger(double bar)
+        {
+            double lap = LapLength(BarRole.Longitudinal, bar);
+            return _preferences.BundleLapStagger == BundleLapStagger.OneLap ? lap : 1.3 * lap;
         }
 
         /// <summary>
@@ -962,17 +1098,19 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The clear spacing of each longitudinal zone of 2 bars or more whose values are valid, mm: the clear distance
-        /// between neighbouring bars, along the chord, its bars on the circle <paramref name="inner"/> − their size. S-01
-        /// checks these values and the schedule gives them (#1422).
+        /// The clear spacing of each longitudinal zone of 2 places or more whose values are valid, mm: the clear distance
+        /// between neighbouring bars, along the chord, its bars on the circle <paramref name="inner"/> − their size; where
+        /// the zone bundles its bars, between neighbouring bundles, each a bundle's bars wide (#1501). S-01 checks these
+        /// values and the schedule gives them (#1422).
         /// </summary>
         private static Dictionary<PileZoneRow, double> ClearSpacings(TypeState type, IEnumerable<PileZoneRow> zones, double inner)
         {
             var clear = new Dictionary<PileZoneRow, double>();
             foreach (PileZoneRow zone in zones.Where(z => !type.InvalidZones.Contains(z)))
             {
-                int count = (int)((LongitudinalZoneRow)zone).Count;
-                if (count >= 2) clear[zone] = (inner - zone.Bar) * Math.Sin(Math.PI / count) - zone.Bar;
+                int bundle = BarsPerBundle((LongitudinalZoneRow)zone);
+                int places = (int)((LongitudinalZoneRow)zone).Count / bundle;
+                if (places >= 2) clear[zone] = (inner - zone.Bar) * Math.Sin(Math.PI / places) - bundle * zone.Bar;
             }
             return clear;
         }
@@ -985,11 +1123,16 @@ namespace mbi.rebarx.core
             {
                 double spacing;
                 if (!clear.TryGetValue(zone, out spacing) || spacing >= minimum - Tol) continue;
+                int bundle = BarsPerBundle((LongitudinalZoneRow)zone);
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
+                    IssueText.Pair("count", (long)((LongitudinalZoneRow)zone).Count), IssueText.Pair("clear", spacing),
+                    IssueText.Pair("minimum", minimum),
+                };
+                if (bundle > 1) data.Add(IssueText.Pair("bundle", (long)bundle));      // the spacing is between bundles (#1501)
                 Add(PileRules.ClearSpacing, IssueSeverity.Warning, Cells(Cell(PileTables.Longitudinal, zone.Row, PileTables.Count)),
-                    null,
-                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
-                            IssueText.Pair("count", (long)((LongitudinalZoneRow)zone).Count), IssueText.Pair("clear", spacing),
-                            IssueText.Pair("minimum", minimum) });
+                    null, data);
             }
         }
 
@@ -997,21 +1140,26 @@ namespace mbi.rebarx.core
         /// S-01 wherever bars stand side by side (#231 issuecomment-7550283817, issuecomment-7564656022): where a bar line's
         /// bars overlap, at a stock-length lap, at the lap where the bar size changes, or where a bar added stands beside the
         /// one that stopped in its place, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
-        /// there: each line's lapped bars as one bar as wide as they are together, or each bar alone
-        /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="stockOk"/>, each run whose own bar's lap
-        /// cuts it (<see cref="LapCuts"/>) is cut as its bars are, full stock bars from its top; any other run is one bar,
-        /// and its stock-length laps are not found. Neighbouring stretches with a lap are one lap, at its smallest clear
-        /// spacing.
+        /// there: the bars at each place, a bundle's and those lapping them (#1501), as one bar as wide as they are together,
+        /// or each bar alone (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="stockOk"/>, each run whose
+        /// own bar's lap cuts it (<see cref="LapCuts"/>), and whose bar is not in <paramref name="unstaggered"/>, the bars
+        /// whose bundles cannot stagger their laps (<see cref="StaggerCuts"/>), is cut as its bars are, full stock bars from
+        /// its top, a staggered bundle bar's first bar first; any other run is one bar, and its stock-length laps are not
+        /// found, as K-01 refuses its cutting. Neighbouring stretches with a lap are one lap, at its smallest clear spacing.
         /// </summary>
-        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, bool stockOk)
+        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, bool stockOk, ICollection<double> unstaggered)
         {
             bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
-            List<List<Piece>> lines = arrangement.Lines
-                .Select(line => line.Runs.SelectMany(run => stockOk && LapCuts(BarRole.Longitudinal, run.Bar)
-                                                            ? StockPieces(run) : new[] { run }).ToList())
+            // Each line's pieces, with the place each stands at: its run's (#1501).
+            List<List<KeyValuePair<int, Piece>>> lines = arrangement.Lines
+                .Select(line => line.Runs.SelectMany((run, r) => (stockOk && LapCuts(BarRole.Longitudinal, run.Bar)
+                                                                  && !unstaggered.Contains(run.Bar)
+                                                                     ? StockPieces(run, line.Groups[r].First) : new[] { run })
+                                                                 .Select(p => new KeyValuePair<int, Piece>(line.Places[r], p)))
+                                         .ToList())
                 .ToList();
             var ends = new List<double>();
-            foreach (double at in lines.SelectMany(line => line).SelectMany(p => new[] { p.From, p.To }).OrderBy(x => x))
+            foreach (double at in lines.SelectMany(line => line).SelectMany(p => new[] { p.Value.From, p.Value.To }).OrderBy(x => x))
             {
                 if (ends.Count == 0 || at - ends[ends.Count - 1] >= Tol) ends.Add(at);
             }
@@ -1021,24 +1169,23 @@ namespace mbi.rebarx.core
             for (int i = 1; i < ends.Count; i++)
             {
                 double middle = (ends[i - 1] + ends[i]) / 2;
-                int present = 0, bars = 0;
-                double largest = 0, widest = 0;
+                var widths = new Dictionary<int, double>();     // each place's bars there, as wide as they are together
+                int bars = 0;
+                double largest = 0;
                 bool lapped = false;
-                foreach (List<Piece> line in lines)
+                foreach (List<KeyValuePair<int, Piece>> line in lines)
                 {
                     int here = 0;
-                    double width = 0;
-                    foreach (Piece piece in line)
+                    foreach (KeyValuePair<int, Piece> placed in line)
                     {
+                        Piece piece = placed.Value;
                         if (!(piece.From < middle && middle < piece.To)) continue;
                         here++;
-                        width += piece.Bar;
                         largest = Math.Max(largest, piece.Bar);
+                        widths.TryGetValue(placed.Key, out double width);
+                        widths[placed.Key] = width + piece.Bar;
                     }
-                    if (here == 0) continue;
-                    present++;
                     bars += here;
-                    widest = Math.Max(widest, width);
                     lapped |= here > 1;
                 }
                 if (!lapped)
@@ -1046,7 +1193,8 @@ namespace mbi.rebarx.core
                     lap = null;
                     continue;
                 }
-                int count = pairs ? present : bars;
+                double widest = widths.Values.Max();
+                int count = pairs ? widths.Count : bars;
                 double clear = count < 2
                     ? double.PositiveInfinity
                     : (inner - largest) * Math.Sin(Math.PI / count) - (pairs ? widest : largest);
@@ -1095,11 +1243,20 @@ namespace mbi.rebarx.core
             }
         }
 
-        /// <summary>A run cut as its bars are: full stock bars from its top, each lapped by the next, the last at its bottom.</summary>
-        private IEnumerable<Piece> StockPieces(Piece run)
+        /// <summary>
+        /// A run cut as its bars are: full stock bars from its top, each lapped by the next, the last at its bottom. With
+        /// <paramref name="first"/>, the run of a bundle's bar whose laps are staggered (#1501), its first bar is that long,
+        /// and the rest is cut so from that bar's lap.
+        /// </summary>
+        private IEnumerable<Piece> StockPieces(Piece run, double first = double.NaN)
         {
             double stock = _preferences.StockLength;
             double lap = LapLength(BarRole.Longitudinal, run.Bar);
+            if (!double.IsNaN(first))
+            {
+                yield return new Piece(run.From, run.From + first, run.Bar);
+                run = new Piece(run.From + first - lap, run.To, run.Bar);
+            }
             int bars = BarCutting.Cut(run.To - run.From, stock, lap, 1).Bars;     // the count alone: no step changes it
             for (int j = 0; j < bars; j++)
             {
@@ -1120,9 +1277,12 @@ namespace mbi.rebarx.core
         /// (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>). No run starts above the top, save by the projection into the
         /// pile cap of the runs that start there (<see cref="PilePreferences.Projection"/>), or ends past the bottom; bar
         /// lines of one run and size are one group (#231 issuecomment-7517656844). Each bar line keeps its runs, for S-01 at
-        /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022).
+        /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022). Where a
+        /// zone bundles its bars, bar line i stands in the bundle at place i modulo the zone's places, the bundle's bar of
+        /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps staggered from those of its bundle's
+        /// first bar, where <paramref name="stockOk"/> lets the runs be cut (#1501).
         /// </summary>
-        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage)
+        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage, bool stockOk)
         {
             bool larger = _preferences.SizeChangeLapBar == SizeChangeLapBar.Larger;
             bool upperRunDown = _preferences.SizeChangeLapPosition == SizeChangeLapPosition.UpperBarsRunDown;
@@ -1134,6 +1294,7 @@ namespace mbi.rebarx.core
             {
                 var zone = (LongitudinalZoneRow)zones[j];
                 int count = (int)zone.Count;
+                int places = count / BarsPerBundle(zone);
                 double start = 0;
                 if (j > 0)
                 {
@@ -1145,7 +1306,7 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(groups, last, Math.Min(cage, end + StoppingRunOn(last.Bar)), _projection, above);
+                        EndRun(groups, last, Math.Min(cage, end + StoppingRunOn(last.Bar)), above, stockOk);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -1153,10 +1314,12 @@ namespace mbi.rebarx.core
                         double lap = LapLength(BarRole.Longitudinal, larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
                         foreach (Line line in lines)
                         {
-                            EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end, _projection, above);
+                            EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end, above, stockOk);
                             line.Start = upperRunDown ? start : Math.Max(0, start - lap);
                             line.Bar = zone.Bar;
                         }
+                        foreach (Line line in lines)
+                            StartRun(line, lines, places);
                     }
                     if (lapAbove) start = Math.Max(0, start - LapLength(BarRole.Longitudinal, zone.Bar));
                 }
@@ -1171,54 +1334,128 @@ namespace mbi.rebarx.core
                     }
                     else
                     {
-                        lines.Add(new Line(start, zone.Bar));
+                        lines.Add(new Line(lines.Count, start, zone.Bar));
                     }
+                    StartRun(lines[lines.Count - 1], lines, places);
                 }
             }
             double bottom = zones[zones.Count - 1].To;
             foreach (Line line in lines)
-                EndRun(groups, line, bottom, _projection, zones[zones.Count - 1]);
+                EndRun(groups, line, bottom, zones[zones.Count - 1], stockOk);
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
             return new Arrangement(groups, every);
         }
 
         /// <summary>
-        /// A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it. A run that starts at
-        /// the top of the cage, the cut-off, starts <paramref name="projection"/> of its own bar's diameters above it, into
-        /// the pile cap (#788).
+        /// A bar line starts a run in a zone of <paramref name="places"/> places (#1501): it stands at its index among the
+        /// lines modulo the places, the bundle's bar of rank its index over them, its laps staggered from those of the run of
+        /// the line at that place, the bundle's first bar, which is running there. Single bars are each of rank 0.
         /// </summary>
-        private static void EndRun(List<Group> groups, Line line, double end, double projection, PileZoneRow zone)
+        private void StartRun(Line line, List<Line> lines, int places)
         {
-            double start = line.Start > Tol ? line.Start : 0.0 - projection * line.Bar;
-            line.Groups.Add(AddRun(groups, start, end, line.Bar, zone));
-            line.Runs.Add(new Piece(start, end, line.Bar));
-        }
-
-        private static Group AddRun(List<Group> groups, double start, double end, double bar, PileZoneRow zone)
-        {
-            Group same = groups.FirstOrDefault(g => Math.Abs(g.Start - start) < Tol && Math.Abs(g.End - end) < Tol && g.Bar == bar);
-            if (same != null) same.Lines++;
-            else groups.Add(same = new Group(start, end, bar, zone));
-            return same;
+            line.Place = line.Index % places;
+            line.Rank = line.Index / places;
+            line.Anchor = line.Rank == 0 ? double.NaN : RunStart(lines[line.Place]);
         }
 
         /// <summary>
-        /// Each run cut from stock bars lapped by its own bar's lap; runs from the top first, the longest first. A run that
-        /// projects into the pile cap is ordered as starting at the top, so a projection renumbers no mark.
+        /// Where a bar line's run starts: where the line started it, or, at the top of the cage, the cut-off,
+        /// <see cref="_projection"/> of its own bar's diameters above it, into the pile cap (#788).
+        /// </summary>
+        private double RunStart(Line line)
+        {
+            return line.Start > Tol ? line.Start : 0.0 - _projection * line.Bar;
+        }
+
+        /// <summary>
+        /// A bar line's run ends: it joins the group of bar lines that run alike, the length of a staggered first bar
+        /// included (#1501), and the line keeps it, with its place.
+        /// </summary>
+        private void EndRun(List<Group> groups, Line line, double end, PileZoneRow zone, bool stockOk)
+        {
+            double start = RunStart(line);
+            double first = stockOk ? StaggeredFirst(line, start, end) : double.NaN;
+            line.Groups.Add(AddRun(groups, start, end, line.Bar, first, zone));
+            line.Runs.Add(new Piece(start, end, line.Bar));
+            line.Places.Add(line.Place);
+        }
+
+        /// <summary>
+        /// The length of the first stock bar of the run of a bundle's bar of rank 1 or more, from <paramref name="start"/> to
+        /// <paramref name="end"/> (#1501); NaN for a bar of rank 0, a run no longer than a stock bar, or a lap of half a stock
+        /// bar or more (K-01). The bars of the line's rank end their first stock bar <see cref="FirstStockBar"/> below the
+        /// start of the run of their bundle's first bar, then a stock bar less a lap further on each time: the run's first
+        /// bar ends at the first such end more than a lap below its start.
+        /// </summary>
+        private double StaggeredFirst(Line line, double start, double end)
+        {
+            double stock = _preferences.StockLength;
+            if (line.Rank == 0 || end - start <= stock + Tol || !LapCuts(BarRole.Longitudinal, line.Bar)) return double.NaN;
+            double lap = LapLength(BarRole.Longitudinal, line.Bar);
+            double pitch = stock - lap;
+            double ends = line.Anchor + FirstStockBar(line.Rank, line.Bar);
+            double n = Math.Floor((start + lap - ends + Tol) / pitch) + 1;
+            return ends + n * pitch - start;
+        }
+
+        private static Group AddRun(List<Group> groups, double start, double end, double bar, double first, PileZoneRow zone)
+        {
+            Group same = groups.FirstOrDefault(g => Math.Abs(g.Start - start) < Tol && Math.Abs(g.End - end) < Tol && g.Bar == bar
+                                                    && SameFirst(g.First, first));
+            if (same != null) same.Lines++;
+            else groups.Add(same = new Group(start, end, bar, first, zone));
+            return same;
+        }
+
+        /// <summary>Two first bars alike: both whole stock bars (NaN), or both staggered and as long.</summary>
+        private static bool SameFirst(double one, double other)
+        {
+            return double.IsNaN(one) ? double.IsNaN(other) : !double.IsNaN(other) && Math.Abs(one - other) < Tol;
+        }
+
+        /// <summary>A longitudinal zone's bars per bundle: 1 when blank, single bars (#1501). Read where V-01 passed it.</summary>
+        private static int BarsPerBundle(LongitudinalZoneRow zone)
+        {
+            return double.IsNaN(zone.BarsPerBundle) ? 1 : (int)zone.BarsPerBundle;
+        }
+
+        /// <summary>A longitudinal zone of the type bundles its bars: 2 or more to a bundle, as V-01 lets them (#1501).</summary>
+        private static bool Bundles(TypeState type)
+        {
+            return type.Zones(BarRole.Longitudinal).Cast<LongitudinalZoneRow>()
+                       .Any(z => BundleRange.Contains(z.BarsPerBundle) && z.BarsPerBundle >= 2);
+        }
+
+        /// <summary>
+        /// Each run cut from stock bars lapped by its own bar's lap; runs from the top first, the longest first, the larger
+        /// bar first, the run whose first bar is a whole stock bar first, then the longest first bar (#1501). A run that
+        /// projects into the pile cap is ordered as starting at the top, so a projection renumbers no mark. A staggered
+        /// bundle bar's run has its first bar, its cut length rounded up to the step, then the rest cut from that bar's lap;
+        /// a first bar cut as long as the run's whole stock bars is one of them (<see cref="OwnFirst"/>).
         /// </summary>
         private IEnumerable<Pending> LongitudinalBars(List<Group> runs)
         {
             double stock = _preferences.StockLength;
             var bars = new List<Pending>();
-            foreach (Group group in runs.OrderBy(g => Math.Max(0, g.Start)).ThenByDescending(g => g.End).ThenByDescending(g => g.Bar))
+            foreach (Group group in runs.OrderBy(g => Math.Max(0, g.Start)).ThenByDescending(g => g.End).ThenByDescending(g => g.Bar)
+                                        .ThenByDescending(g => double.IsNaN(g.First) ? double.PositiveInfinity : g.First))
             {
-                BarRun cut = BarCutting.Cut(group.End - group.Start, stock, LapLength(BarRole.Longitudinal, group.Bar),
-                                             _step);
+                double lap = LapLength(BarRole.Longitudinal, group.Bar);
+                bool staggered = !double.IsNaN(group.First);
+                BarRun cut = BarCutting.Cut(group.End - (staggered ? group.Start + group.First - lap : group.Start), stock, lap, _step);
+                bool ownFirst = OwnFirst(group, cut);
+                if (ownFirst)
+                {
+                    int first = BarCutting.RoundUp(group.First, _step);
+                    bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, first, group.Lines, first, null, null,
+                                         group.Start, group.End) { Group = group });
+                }
                 if (cut.FullBars > 0)
                 {
                     int full = BarCutting.RoundUp(stock, _step);
-                    bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, full, group.Lines * cut.FullBars,
+                    int perLine = cut.FullBars + (staggered && !ownFirst ? 1 : 0);
+                    bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, full, group.Lines * perLine,
                                          full, null, null, group.Start, group.End) { Group = group });
                 }
                 bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, cut.LastLength, group.Lines,
@@ -1228,15 +1465,41 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
-        /// <see cref="ScheduleBar"/> each is counted in.
+        /// A staggered bundle bar's first stock bar has a mark of its own (#1501), but for one whose cut length, rounded up
+        /// to the step, is a whole stock bar's where <paramref name="cut"/>, the rest of its run, takes whole stock bars too:
+        /// that bar is one of them, under their mark, so no two marks are one bar (#1582's review). Its place on the line,
+        /// and its laps, stay where the stagger puts them.
         /// </summary>
-        private List<CageLine> CageLines(Arrangement arrangement, Dictionary<Group, List<ScheduleBar>> barsOf)
+        private bool OwnFirst(Group group, BarRun cut)
+        {
+            return !double.IsNaN(group.First)
+                   && !(cut.FullBars > 0 && BarCutting.RoundUp(group.First, _step) == BarCutting.RoundUp(_preferences.StockLength, _step));
+        }
+
+        /// <summary>
+        /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
+        /// <see cref="ScheduleBar"/> each is counted in, and numbered with the run it is cut for (<see cref="CageBar.Run"/>).
+        /// </summary>
+        private List<CageLine> CageLines(Arrangement arrangement, Dictionary<Group, List<ScheduleBar>> barsOf,
+                                         Dictionary<Group, int> runs)
         {
             var lines = new List<CageLine>(arrangement.Lines.Count);
             foreach (Line line in arrangement.Lines)
-                lines.Add(new CageLine(StockBars(line, barsOf).Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar))));
+                lines.Add(new CageLine(StockBars(line, barsOf).Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar,
+                                                                                      runs[b.Group]))));
             return lines;
+        }
+
+        /// <summary>
+        /// Each longitudinal run's number (<see cref="CageBar.Run"/>), from 1, in the order its first bar comes among the
+        /// schedule's marks (bars[i] is schedule[i]).
+        /// </summary>
+        private static Dictionary<Group, int> RunsOf(List<Pending> bars)
+        {
+            var runs = new Dictionary<Group, int>();
+            foreach (Pending p in bars)
+                if (p.Group != null && !runs.ContainsKey(p.Group)) runs.Add(p.Group, runs.Count + 1);
+            return runs;
         }
 
         /// <summary>Each group's longitudinal bars, in mark order, from the bars it gave (bars[i] is schedule[i]).</summary>
@@ -1255,17 +1518,23 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// A bar line's stock bars, top down, run by run: each with the mark it is counted in, its group's last mark for a
-        /// run's last bar and its first for the others, and its place in its run.
+        /// run's last bar and its first for the others, but in a staggered bundle bar's run whose first bar has a mark of its
+        /// own (<see cref="OwnFirst"/>), its second for the whole stock bars after that bar (#1501); and its place in its run.
+        /// Only such a run gives three marks.
         /// </summary>
         private IEnumerable<StockBar> StockBars(Line line, Dictionary<Group, List<ScheduleBar>> barsOf)
         {
             for (int r = 0; r < line.Runs.Count; r++)
             {
-                List<ScheduleBar> marks = barsOf[line.Groups[r]];
-                List<Piece> pieces = StockPieces(line.Runs[r]).ToList();
+                Group group = line.Groups[r];
+                List<ScheduleBar> marks = barsOf[group];
+                List<Piece> pieces = StockPieces(line.Runs[r], group.First).ToList();
                 for (int i = 0; i < pieces.Count; i++)
-                    yield return new StockBar(pieces[i], (i == pieces.Count - 1 ? marks[marks.Count - 1] : marks[0]).Mark, i,
-                                              i == pieces.Count - 1);
+                {
+                    bool last = i == pieces.Count - 1;
+                    ScheduleBar mark = last ? marks[marks.Count - 1] : i > 0 && marks.Count == 3 ? marks[1] : marks[0];
+                    yield return new StockBar(pieces[i], mark.Mark, group, i, last);
+                }
             }
         }
 
@@ -1327,7 +1596,7 @@ namespace mbi.rebarx.core
                     else
                     {
                         // Lap j joins stock bar j - 1 to bar j, where StockPieces cuts them for the drawn cage lines too.
-                        List<Piece> pieces = StockPieces(new Piece(group.Start, group.End, group.Bar)).ToList();
+                        List<Piece> pieces = StockPieces(new Piece(group.Start, group.End, group.Bar), group.First).ToList();
                         int laps = pieces.Count - 1;
                         var data = new List<KeyValuePair<string, string>>
                         {
@@ -1336,6 +1605,8 @@ namespace mbi.rebarx.core
                             IssueText.Pair(CuttingKeys.Run, run), IssueText.Pair(CuttingKeys.Stock, stock),
                             IssueText.Pair(CuttingKeys.Laps, (long)laps),
                         };
+                        if (!double.IsNaN(group.First) && marks.Count == 3)       // a staggered run's whole stock bars (#1501)
+                            data.Add(IssueText.Pair(CuttingKeys.Full, marks[1].Mark));
                         for (int j = 1; j <= laps; j++)
                         {
                             data.Add(IssueText.Pair(CuttingKeys.LapFrom(j), pieces[j].From));
@@ -1617,12 +1888,13 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
-        private void CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum
+        private bool CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum
         {
             List<TypeState> types = fed.ToList();
-            if (CheckOption(column, value, types.SelectMany(ArrangementKeys))) return;
+            if (CheckOption(column, value, types.SelectMany(ArrangementKeys))) return true;
             foreach (TypeState type in types)
                 StopArrangement(type);
+            return false;
         }
 
         /// <summary>An option one bar type's bars are cut by: refused, it stops those bars in every type with zones of them.</summary>
@@ -1962,14 +2234,17 @@ namespace mbi.rebarx.core
             internal bool Ok { get; set; }
         }
 
-        /// <summary>Bar lines that run alike: from <see cref="Start"/> to <see cref="End"/>, in one size.</summary>
+        /// <summary>
+        /// Bar lines that run alike: from <see cref="Start"/> to <see cref="End"/>, in one size, with the same first bar.
+        /// </summary>
         private sealed class Group
         {
-            internal Group(double start, double end, double bar, PileZoneRow endZone)
+            internal Group(double start, double end, double bar, double first, PileZoneRow endZone)
             {
                 Start = start;
                 End = end;
                 Bar = bar;
+                First = first;
                 EndZone = endZone;
                 Lines = 1;
             }
@@ -1981,6 +2256,13 @@ namespace mbi.rebarx.core
             internal double Bar { get; }
 
             /// <summary>
+            /// The length of its first stock bar, in the run of a bundle's bar whose laps are staggered, a whole stock bar's
+            /// at most (#1501); NaN in every other run. A first bar cut as long as a whole one is counted with the run's whole
+            /// stock bars, where it has any (<see cref="OwnFirst"/>).
+            /// </summary>
+            internal double First { get; }
+
+            /// <summary>
             /// The zone its first bar line's run ended in: the zone above where a line stops or the size changes, else the
             /// last. Its To moves the run's end, so the cutting notices cite it (#1447).
             /// </summary>
@@ -1989,24 +2271,46 @@ namespace mbi.rebarx.core
             internal int Lines { get; set; }
         }
 
-        /// <summary>One bar line, from where it starts to where it stops: where its run started, its size, and its runs.</summary>
+        /// <summary>
+        /// One bar line, from where it starts to where it stops: its index among the lines, where its run started, its size,
+        /// where its run stands, and its runs.
+        /// </summary>
         private sealed class Line
         {
-            internal Line(double start, double bar)
+            internal Line(int index, double start, double bar)
             {
+                Index = index;
                 Start = start;
                 Bar = bar;
             }
 
+            /// <summary>Its place among the lines, 0 first: a bar added where one stopped takes the line it stopped on.</summary>
+            internal int Index { get; }
+
             internal double Start { get; set; }
 
             internal double Bar { get; set; }
+
+            /// <summary>
+            /// The place its run stands at around the cage, from 0 to its zone's places less 1: its index for single bars, and
+            /// for a bundle's bar, its bundle's (#1501).
+            /// </summary>
+            internal int Place { get; set; }
+
+            /// <summary>Which bar of its bundle its run is, 0 for the first and for single bars (#1501).</summary>
+            internal int Rank { get; set; }
+
+            /// <summary>Where the run of its bundle's first bar starts, for a bar of rank 1 or more; NaN otherwise (#1501).</summary>
+            internal double Anchor { get; set; }
 
             /// <summary>The runs the line has ended, top down.</summary>
             internal List<Piece> Runs { get; } = new List<Piece>();
 
             /// <summary>The group each of <see cref="Runs"/> joined, beside it.</summary>
             internal List<Group> Groups { get; } = new List<Group>();
+
+            /// <summary>The place each of <see cref="Runs"/> stood at, beside it (#1501).</summary>
+            internal List<int> Places { get; } = new List<int>();
         }
 
         /// <summary>One bar's stretch of the cage: a run, or a stock bar cut from it.</summary>
@@ -2027,15 +2331,16 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// A stock bar on a bar line: where it runs, the mark it is counted in, its place in its run, 0 at the top, and whether
-        /// it is the run's last bar.
+        /// A stock bar on a bar line: where it runs, the mark it is counted in, the group of its run, its place in its run, 0
+        /// at the top, and whether it is the run's last bar.
         /// </summary>
         private readonly struct StockBar
         {
-            internal StockBar(Piece piece, string mark, int place, bool last)
+            internal StockBar(Piece piece, string mark, Group group, int place, bool last)
             {
                 Piece = piece;
                 Mark = mark;
+                Group = group;
                 Place = place;
                 Last = last;
             }
@@ -2043,6 +2348,8 @@ namespace mbi.rebarx.core
             internal Piece Piece { get; }
 
             internal string Mark { get; }
+
+            internal Group Group { get; }
 
             internal int Place { get; }
 
