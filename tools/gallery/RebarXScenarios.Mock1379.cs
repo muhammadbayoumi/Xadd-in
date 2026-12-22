@@ -38,7 +38,13 @@ namespace mbi.gallery
         private static IEnumerable<Scenario> O1AStates(string pack, WindowTheme theme, bool every)
         {
             yield return O1A(pack, "o1a-types-p1", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"), sweep: true);
-            if (!every) yield break;
+            if (!every)
+            {
+                // The module's native Labels in each theme: O1 A's left-out words, and today's (#1315) beside them.
+                yield return O1A(pack, "o1a-left-out", theme, LeftOutRows, RebarXContent.PileTypesPage, f => ChooseRow(f, "P3"));
+                yield return O1A(pack, "today-left-out", theme, LeftOutRows, RebarXContent.PileTypesPage, f => ChooseRow(f, "P3"), o1a: false, density: null);
+                yield break;
+            }
             yield return O1A(pack, "o1a-types-p2", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"));
             yield return O1A(pack, "o1a-types-star-keep", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P2"); ChooseNewRow(f); });
             yield return O1A(pack, "o1a-types-star-blank", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P2"); ChooseNewRow(f); }, noMark: "blank");
@@ -237,6 +243,7 @@ namespace mbi.gallery
                 json.Append(",\"body\":[").Append(body.ClientSize.Width).Append(',').Append(body.ClientSize.Height).Append(']');
                 json.Append(",\"bodyScrolls\":").Append(body is ScrollableControl scroll && scroll.VerticalScroll.Visible ? "true" : "false");
                 json.Append(",\"elevationPx\":[").Append(elevation.Width).Append(',').Append(elevation.Height).Append(']');
+                json.Append(",\"cageShown\":").Append(CageShown(elevation, body));
                 List<Canvas> sections = Sections(form);
                 json.Append(",\"sections\":[");
                 for (int i = 0; i < sections.Count; i++)
@@ -245,7 +252,7 @@ namespace mbi.gallery
                     json.Append(SectionJson(sections[i], form));
                 }
                 json.Append(']');
-                if (sweep && form.ClientSize.Width > 800) json.Append(",\"sweep\":").Append(Sweep(elevation));
+                if (sweep) json.Append(",\"sweep\":").Append(Sweep(elevation));
             }
             json.Append('}');
             File.AppendAllText(LogPath, json.ToString() + "\n");
@@ -292,48 +299,128 @@ namespace mbi.gallery
             return json.Append('}').ToString();
         }
 
-        // 9: the elevation's labels laid out as the renderer draws them, at each height from 100 to 700 DIP; for each height
-        // with two labels overlapping, the first such pair. The canvas is put back at its height after.
+        // 9: the elevation's labels laid out as the renderer draws them, at each height from 100 to 700 DIP. Two labels
+        // collide where their ink does: a label's box is its glyphs' outline, the path its halo strokes (SceneRenderer.Text),
+        // not its line box, whose leading overlaps where no glyph does. For each pair that collides at some height, the
+        // heights it collides at, as ranges; and the elevation's vertical scale in DIP a metre every 50 DIP, which stops
+        // growing once the pane's width bounds the fit. The canvas is put back at its height after.
         private static string Sweep(Canvas canvas)
         {
             int saved = canvas.Height;
-            var json = new StringBuilder("{\"overlaps\":[");
-            bool first = true;
-            using (var renderer = new mbi.platform.drawing.SceneRenderer(canvas.Palette))
+            var pairs = new SortedDictionary<string, List<int>>(StringComparer.Ordinal);
+            var deepest = new Dictionary<string, double>(StringComparer.Ordinal);
+            var unmeasured = new List<int>();
+            var scale = new StringBuilder();
+            // O1 A lays the elevation out again whenever the body resizes, which a height that shows or hides the body's
+            // scroll bar makes it do; held off here, so each height is the one asked for.
+            bool o1a = RebarXDrawingTab.MockO1A;
+            RebarXDrawingTab.MockO1A = false;
+            try
             {
-                for (int dip = 100; dip <= 700; dip += 2)
+                using (var renderer = new mbi.platform.drawing.SceneRenderer(canvas.Palette))
                 {
-                    canvas.Height = (int)Math.Round(dip * canvas.Dpi / 96.0);
-                    canvas.Refresh();
-                    mbi.platform.drawing.ViewTransform view = canvas.View;
-                    if (view == null || canvas.Scene == null) continue;
-                    List<SceneLabel> labels = canvas.Scene.Layers.SelectMany(l => l.Primitives).OfType<SceneLabel>().Where(l => l.Angle == 0).ToList();
-                    List<RectangleF> boxes = labels.Select(l => Box(l, view, renderer)).ToList();
-                    string pair = null;
-                    for (int i = 0; i < boxes.Count && pair == null; i++)
-                        for (int j = i + 1; j < boxes.Count && pair == null; j++)
+                    for (int dip = 100; dip <= 700; dip += 2)
+                    {
+                        int asked = (int)Math.Round(dip * canvas.Dpi / 96.0);
+                        canvas.Height = asked;
+                        canvas.Refresh();
+                        mbi.platform.drawing.ViewTransform view = canvas.View;
+                        if (view == null || canvas.Scene == null || canvas.Height != asked || view.Device.Height != asked)
                         {
-                            RectangleF both = RectangleF.Intersect(boxes[i], boxes[j]);
-                            if (both.Width > 0.5f && both.Height > 0.5f) pair = labels[i].Text + " | " + labels[j].Text;
+                            unmeasured.Add(dip);
+                            continue;
                         }
-                    if (pair == null) continue;
-                    if (!first) json.Append(',');
-                    first = false;
-                    json.Append("[").Append(dip).Append(',').Append(Q(pair)).Append(']');
+                        if (dip % 50 == 0)
+                            scale.Append(scale.Length > 0 ? "," : "").Append('[').Append(dip).Append(',').Append(F(view.ScaleUp * 96.0 / view.Dpi)).Append(']');
+                        List<SceneLabel> labels = canvas.Scene.Layers.SelectMany(l => l.Primitives).OfType<SceneLabel>().Where(l => l.Angle == 0).ToList();
+                        List<RectangleF> boxes = labels.Select(l => Ink(l, view, renderer)).ToList();
+                        for (int i = 0; i < boxes.Count; i++)
+                            for (int j = i + 1; j < boxes.Count; j++)
+                            {
+                                if (boxes[i].IsEmpty || boxes[j].IsEmpty) continue;
+                                RectangleF both = RectangleF.Intersect(boxes[i], boxes[j]);
+                                if (!(both.Width > 0.5f && both.Height > 0.5f)) continue;
+                                string key = labels[i].Text + " | " + labels[j].Text;
+                                if (!pairs.TryGetValue(key, out List<int> at)) pairs.Add(key, at = new List<int>());
+                                at.Add(dip);
+                                double depth = Math.Min(both.Width, both.Height) * 96.0 / view.Dpi;
+                                if (!deepest.TryGetValue(key, out double was) || depth > was) deepest[key] = depth;
+                            }
+                    }
                 }
             }
-            canvas.Height = saved;
-            canvas.Refresh();
+            finally
+            {
+                RebarXDrawingTab.MockO1A = o1a;
+                canvas.Height = saved;
+                canvas.Refresh();
+            }
+            var json = new StringBuilder("{\"dipPerMm\":[").Append(scale).Append("],\"unmeasured\":").Append(Q(Ranges(unmeasured))).Append(",\"pairs\":[");
+            bool first = true;
+            foreach (KeyValuePair<string, List<int>> pair in pairs)
+            {
+                if (!first) json.Append(',');
+                first = false;
+                json.Append("{\"pair\":").Append(Q(pair.Key)).Append(",\"heights\":").Append(Q(Ranges(pair.Value)))
+                    .Append(",\"deepestDip\":").Append(F(deepest[pair.Key])).Append('}');
+            }
             return json.Append("]}").ToString();
         }
 
-        private static RectangleF Box(SceneLabel label, mbi.platform.drawing.ViewTransform view, mbi.platform.drawing.SceneRenderer renderer)
+        // The share of the cage's height, from its top level («0.00») to its lowest level label, that shows inside the body
+        // as it opens, before any scroll: stage 3 measured 56 % for today's layout at 600 × 400 (#1379 -7948907845).
+        private static string CageShown(Canvas canvas, Control body)
         {
-            PointF at = view.ToDevice(label.Anchor);
+            canvas.Refresh();
+            mbi.platform.drawing.ViewTransform view = canvas.View;
+            if (view == null || canvas.Scene == null) return "null";
+            List<float> levels = canvas.Scene.Layers.SelectMany(l => l.Primitives).OfType<SceneLabel>()
+                .Where(l => l.Angle == 0 && System.Text.RegularExpressions.Regex.IsMatch(l.Text, @"^\d+\.\d\d$"))
+                .Select(l => view.ToDevice(l.Anchor).Y).ToList();
+            if (levels.Count < 2) return "null";
+            Point origin = body.PointToClient(canvas.PointToScreen(Point.Empty));
+            float top = origin.Y + levels.Min(), bottom = origin.Y + levels.Max();
+            double shown = (Math.Min(bottom, body.ClientSize.Height) - Math.Max(top, 0)) / (bottom - top);
+            return F(Math.Max(0, Math.Min(1, shown)));
+        }
+
+        // Heights in steps of 2 as ranges: "100-238,300".
+        private static string Ranges(List<int> heights)
+        {
+            var text = new StringBuilder();
+            for (int i = 0; i < heights.Count; i++)
+            {
+                int from = heights[i];
+                while (i + 1 < heights.Count && heights[i + 1] == heights[i] + 2) i++;
+                if (text.Length > 0) text.Append(',');
+                text.Append(from);
+                if (heights[i] != from) text.Append('-').Append(heights[i]);
+            }
+            return text.ToString();
+        }
+
+        // A label's ink in device pixels: its glyphs' outline laid out as SceneRenderer.Text lays it (the same box offset,
+        // format and font size), so the bounds are where its ink falls. Empty when the renderer would not draw it.
+        private static RectangleF Ink(SceneLabel label, mbi.platform.drawing.ViewTransform view, mbi.platform.drawing.SceneRenderer renderer)
+        {
             double em = view.DeviceLength(label.Size, label.Unit);
-            SizeF size = renderer.Measure(label, em);
+            SizeF box = renderer.Measure(label, em);
+            if (box.IsEmpty) return RectangleF.Empty;
             (double across, double down) = SceneLabel.BoxOffset(label.Alignment);
-            return new RectangleF((float)(at.X + across * size.Width), (float)(at.Y + down * size.Height), size.Width, size.Height);
+            float dx = (float)(across * box.Width), dy = (float)(down * box.Height);
+            using (var format = new StringFormat(StringFormat.GenericTypographic))
+            using (var family = new FontFamily(mbi.platform.drawing.SceneRenderer.LabelTypeface))
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                format.FormatFlags |= StringFormatFlags.NoClip | StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces;
+                format.Alignment = across == 0 ? StringAlignment.Near : across == -1 ? StringAlignment.Far : StringAlignment.Center;
+                float x = format.Alignment == StringAlignment.Near ? dx : format.Alignment == StringAlignment.Far ? dx + box.Width : dx + box.Width / 2;
+                path.AddString(label.Text, family, (int)FontStyle.Regular, (float)(Math.Round(em * 10) / 10), new PointF(x, dy), format);
+                RectangleF ink = path.GetBounds();
+                PointF at = view.ToDevice(label.Anchor);
+                ink.Offset(at);
+                return ink;
+            }
         }
 
         private static string Q(string text) => text == null ? "null"

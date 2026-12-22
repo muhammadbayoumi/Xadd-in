@@ -35,8 +35,13 @@ namespace mbi.rebarx.ui
         /// <summary>MOCK: what a row with no drawn mark does (row 4d): "keep" the type shown, the study's, or "blank" the pane.</summary>
         internal static string MockNoMark = "keep";
 
-        /// <summary>MOCK: the floor of the elevation's height, DIP (row 9), from measurement 9.</summary>
-        internal static int MockFloorDip = 240;
+        /// <summary>
+        /// MOCK: the floor of the elevation's height, DIP (row 9), from measurement 9 (the gallery's ink sweep, 2026-12-22):
+        /// the least height above the last at which two of the elevation's labels' glyphs overlap, 364 for both P1 and the
+        /// five-cut P1. The cage's two title lines set it (they overlap up to 362); without them, 258 for P1 and 348 for the
+        /// five-cut P1, whose lap letters «10.00 / D / 11.00» overlap up to 346.
+        /// </summary>
+        internal static int MockFloorDip = 364;
 
         // Row 8: the body's padding and the gap between its parts, Studio's preview pane (p-4) and card grid (gap-4).
         private const int PadDip = 16, GapDip = 16;

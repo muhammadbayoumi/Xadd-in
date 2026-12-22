@@ -171,6 +171,9 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             _body.BackColor = theme.Background;
+            // MOCK (#1379 stage 4; P3, #1503): the body's text colour too, which a module's native text takes by
+            // inheritance; without it, a Label under D3 keeps Windows' black on the dark pane (1.39:1).
+            _body.ForeColor = theme.Foreground;
             foreach (ToolStrip strip in new[] { _tabs, _header })
             {
                 strip.BackColor = theme.Background;
