@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - RebarX now tells you how each run of main bars is cut from stock bars: where a run longer than a stock bar laps, when the run's last bar is mostly lap and adds little length, and when that bar's lap overlaps another bar's lap. These notes appear in the window's findings and on the BBS sheet's summary; they never stop a calculation.
+- In RebarX's window, RebarX's checks now mark the cell, row or column they are about, as Excel's own problems are marked: a pile type with no zones, for one, shows on its row in Pile types. Where two meet on one place, the graver shows and both are listed.
 - In RebarX, Settings and Pile types have a Bottom cover: the clear cover from the bottom of the cage to the pile's toe, 75 mm when left blank. A pile whose cage and bottom cover do not fit between its cut-off and toe is warned, and the warning names the Bottom cover cell. A pile type may give its own; a blank one shows Settings' value in italics.
 - In RebarX's window tables, when Excel takes only part of a paste, only the cells and rows it refused are marked. Before, a cell it had written showed the refusal too, and kept it. A cell you type into again while a paste waits for Excel now keeps "Waiting for Excel" until what you typed is written. Before, it showed the paste's result instead.
 - In RebarX, sheet 2 now draws wide piles under a pile cap, which it used to refuse. When a pile drawn at 1:20 would look wider than its cap is thick, the elevation and the main bars beside it are drawn at a smaller scale across, so the pile is drawn no wider than the cap is thick. A cap wider than the elevation's space stops at its edges, between break lines.
@@ -31,6 +32,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, the section headings on the Cage page (Longitudinal, Spiral, Rings) now show their names instead of red boxes with an X.
 - In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
 - In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.
+- A menu built from the data, such as Sika Egypt, can show an image on each item and on its "export all" items.
 
 ## 1.0.1.90
 

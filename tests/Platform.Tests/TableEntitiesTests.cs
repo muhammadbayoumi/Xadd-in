@@ -307,5 +307,35 @@ namespace Platform.Tests
             Assert.Equal(TableEntities.Table("piles"), Repoint(TableEntities.Table("piles"), rekey));
             Assert.Equal(TableEntities.Column("piles", "A"), Repoint(TableEntities.Column("piles", "A"), Rekey("piles", "A", "B")));
         }
+
+        [Theory]
+        [InlineData("A-01")]
+        [InlineData("")]
+        [InlineData("a/b\\c/")]
+        public void TryRead_ReadsBackEachKindOfReference(string key)
+        {
+            Assert.True(TableEntities.TryRead(TableEntities.Cell("piles", key, " Bar "), out string table, out string read, out string header));
+            Assert.Equal(("piles", key, "Bar"), (table, read, header));
+            Assert.True(TableEntities.TryRead(TableEntities.Row("piles", key), out table, out read, out header));
+            Assert.Equal(("piles", key, (string)null), (table, read, header));
+            Assert.True(TableEntities.TryRead(TableEntities.Column("piles", "Bar"), out table, out read, out header));
+            Assert.Equal(("piles", (string)null, "Bar"), (table, read, header));
+            Assert.True(TableEntities.TryRead(TableEntities.Table("piles"), out table, out read, out header));
+            Assert.Equal(("piles", (string)null, (string)null), (table, read, header));
+        }
+
+        [Fact]
+        public void TryRead_RefusesAReferenceOfAnotherForm()
+        {
+            foreach (EntityRef other in new[]
+            {
+                default(EntityRef), new EntityRef("point", "piles/A-01"), new EntityRef("cell", "piles/A-01"),
+                new EntityRef("cell", "piles/A-01/"), new EntityRef("row", "piles"), new EntityRef("column", "piles/"),
+                new EntityRef("table", "a/b"),
+            })
+            {
+                Assert.False(TableEntities.TryRead(other, out string table, out string key, out string header));
+            }
+        }
     }
 }

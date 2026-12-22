@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 
 namespace mbi.platform.window
 {
@@ -59,6 +60,8 @@ namespace mbi.platform.window
         private bool _loading;
         // Each line's own problems as the read gave them, so a refusal shown while typing goes back to them.
         private readonly Dictionary<DataGridViewRow, List<TableProblem>> _readOwn = new Dictionary<DataGridViewRow, List<TableProblem>>();
+        // Each line's module mark (TableEditor.TryModuleMark), which colours it beside its read's problems (#870 part 4).
+        private readonly Dictionary<DataGridViewRow, Severity> _moduleOwn = new Dictionary<DataGridViewRow, Severity>();
         // The value being typed into stood for a blank cell: its editor opens empty, as the table's does.
         private bool _editBlank;
         // What the value being typed into showed as its editor opened: the same text as it closes is no edit.
@@ -397,6 +400,8 @@ namespace mbi.platform.window
                 {
                     var own = line.Tag as List<TableProblem>;
                     Color? colour = own == null ? null : RoleOf(own);
+                    if (_moduleOwn.TryGetValue(line, out Severity module) && !_colours.IsContrast && colour != _colours.Error)
+                        colour = module == Severity.Error ? _colours.Error : _colours.Warning;
                     // The label and the value; a row with no colour goes back to the grid's, so a new theme recolours it.
                     foreach (string name in new[] { ColumnName, ValueName })
                     {
@@ -633,8 +638,17 @@ namespace mbi.platform.window
                 value.ToolTipText = Tip(own, _editor.ToolTipOf(column, row));
                 unit.Value = UnitOf(spec, value.Value as string);
             }
+            // The module's findings on the value (TableEditor.ShowFindings), which the hidden grid alone would keep.
+            bool module = _editor.TryModuleMark(row, spec.Header, out Severity severity, out string text);
+            if (module)
+            {
+                _moduleOwn[line] = severity;
+                if (!value.ToolTipText.Split(new[] { Environment.NewLine }, StringSplitOptions.None).Contains(text))
+                    value.ToolTipText = value.ToolTipText.Length == 0 ? text : value.ToolTipText + Environment.NewLine + text;
+            }
+            else _moduleOwn.Remove(line);
             // A blank value draws no colour, so the row's label says the problem too, with the same tooltip.
-            line.Cells[ColumnName].ToolTipText = own.Count > 0 ? value.ToolTipText : string.Empty;
+            line.Cells[ColumnName].ToolTipText = own.Count > 0 || module ? value.ToolTipText : string.Empty;
         }
 
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)

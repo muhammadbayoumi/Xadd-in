@@ -625,6 +625,8 @@ namespace mbi.rebarx.ui
                 _listViews.Add((view, schema));
                 view.Disposed += (s, e) => _listViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
+            // The validator's findings on the table's cells, rows and columns (#870 part 4), set before the first Bind.
+            if (_validator != null) view.Follow(_validator);
             ReadResult read = ReadOf(schema);
             RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
