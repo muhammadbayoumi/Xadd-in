@@ -356,7 +356,10 @@ namespace mbi.rebarx.ui.drawing
         /// 34 pixels under it. Each is 11 px, level, and stands for the type. On paper the elevation's name takes the title's
         /// and the note's place (#1361: the note is the screen's, and rev 7 has neither): «ELEVATION P1 · NTS», 5 mm of
         /// paper, centred on the pile's axis, its line 13 mm of paper under the cage's foot (<see cref="NameUnderFootMm"/>).
-        /// The ring zones the title lists are written on sheet 2 by the rings' details.
+        /// The ring zones the title lists are not written on paper. Sheet 2's RING details give the zones they draw, and rev
+        /// 7's ring callouts (#1412) are to give every zone. Until they are drawn, no ring's bar and spacing is given on
+        /// sheet 2 in two cases: a #1406 fallback sheet, which draws no details, and a second spacing of one ring bar,
+        /// which gets no detail of its own (#1507, the requirements pass's should fix 1).
         /// </summary>
         /// <param name="pile">What each text stands for: the type.</param>
         /// <param name="type">The pile type's schedule: its cage and its zones.</param>
