@@ -439,6 +439,60 @@ namespace Platform.Tests.Hosting
             }, table => table.AddDerived(Twice()));
         }
 
+        [Fact]
+        public void Tab_moves_on_when_no_cell_is_edited()
+        {
+            // After Add the new row's first cell is current and not edited: Tab goes past the × to Length.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                table.SetAdd("Add pile");
+                PumpLikeExcel();
+                Click(table.AddButton);
+                TableEditor grid = table.Editor;
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+            }, table => table.AddDerived(Twice()));
+        }
+
+        [Fact]
+        public void A_refused_value_keeps_the_cell_on_Tab()
+        {
+            // #1401's gate, MUST-1: Tab runs the check the grid's own Tab runs, so a value it refuses stays in its cell.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                table.SetAdd("Add pile");
+                PumpLikeExcel();
+                Click(table.AddButton);
+                TableEditor grid = table.Editor;
+                List<int> taken = Type("7");
+                taken.AddRange(Press(Keys.Tab));
+                taken.AddRange(Type("1A"));
+                taken.AddRange(Press(Keys.Tab));
+                Assert.Empty(taken);
+                Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.Equal("1a", grid.EditingControl.Text);
+            }, table => table.AddDerived(Twice()));
+        }
+
+        [Fact]
+        public void Tab_from_the_last_cell_that_takes_input_leaves_the_grid()
+        {
+            // #1401's gate, SHOULD-1: past the last row's Length lies only the derived column; Tab goes on to the window's
+            // next control, the Add button, never onto the derived cell.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                table.SetAdd("Add pile");
+                PumpLikeExcel();
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 1, "Length");
+                Assert.Empty(Press(Keys.Tab));
+                Assert.False(grid.ContainsFocus);
+                Assert.NotEqual("Twice", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+            }, table => table.AddDerived(Twice()));
+        }
+
         // A column the window works out from Length, read-only as every derived column is.
         private static DerivedColumn Twice() =>
             new DerivedColumn("Twice", "Length", rows => rows.Select(r => CellValue.Empty).ToList());

@@ -407,7 +407,7 @@ namespace mbi.platform.window
             if (spec == null || row == null) return;
 
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
-            TableProblem refused = TableReading.CheckCell(_schema, spec.Header, Typed(e.FormattedValue as string, spec), row.Key, row.SheetRow);
+            TableProblem refused = TypedRefusal(e.RowIndex, e.ColumnIndex, e.FormattedValue);
             if (refused == null)
             {
                 if (_refusal == cell) ClearRefusal();
@@ -415,6 +415,16 @@ namespace mbi.platform.window
             }
             ShowRefusal(cell, refused.Message, quietIfStanding: _leaving);
             if (!_leaving) e.Cancel = true;
+        }
+
+        // The stage-1 check a typed value meets as the grid validates it: the cell's refusal, or null when the value passes or
+        // the cell is not one of the schema's. One check for OnCellValidating and Tab (#1401's gate, MUST-1).
+        private TableProblem TypedRefusal(int rowIndex, int columnIndex, object formattedValue)
+        {
+            ColumnSpec spec = _schema.FindColumn(Columns[columnIndex].Name);
+            TableEditorRow row = TableRowAt(rowIndex);
+            if (spec == null || row == null) return null;
+            return TableReading.CheckCell(_schema, spec.Header, Typed(formattedValue as string, spec), row.Key, row.SheetRow);
         }
 
         /// <inheritdoc />
@@ -518,20 +528,39 @@ namespace mbi.platform.window
         /// Tab and Shift+Tab move between the cells that take input (#1389; #1377 b): past the ×, the derived columns and the
         /// page-filled ones, which Windows' Tab stops on, so a value typed after Tab always lands in a cell that takes it.
         /// W-S7 chose Tab because it matches Excel (#147 -7747853481, row 30), and Excel's Tab on a protected sheet moves
-        /// between unlocked cells only. A cell being edited is committed first, as Windows' Tab commits it; a commit refused
-        /// keeps the cell. False when no cell that takes input lies that way: Windows' Tab then does what it does today, and
-        /// leaves the grid at its last cell.
+        /// between unlocked cells only. A cell being edited meets the check Windows' Tab runs, then is committed; a value the
+        /// check refuses keeps the cell. Past the last cell that takes input Tab goes on to the window's next control; a grid
+        /// with no cell that takes input keeps Windows' Tab (false).
         /// </summary>
         private bool TabToInputCell(bool back)
         {
-            if (CurrentCell == null) return false;
-            if (NextInputCell(CurrentCell, back) == null) return false;
-            if (IsCurrentCellInEditMode && !EndEdit()) return true;
+            // A grid with no cell that takes input (read-only) keeps Windows' Tab, as today.
+            if (CurrentCell == null || !Rows.Cast<DataGridViewRow>().Any(r => r.Visible && r.Cells.Cast<DataGridViewCell>().Any(c => c.Visible && !c.ReadOnly)))
+                return false;
+            if (IsCurrentCellInEditMode)
+            {
+                // EndEdit commits without the check the grid's own Tab runs (OnCellValidating), so the check runs first: a
+                // value it refuses keeps the cell and says why, and nothing moves (#1401's gate, MUST-1).
+                DataGridViewCell editing = CurrentCell;
+                TableProblem refused = TypedRefusal(editing.RowIndex, editing.ColumnIndex, editing.EditedFormattedValue);
+                if (refused != null)
+                {
+                    ShowRefusal(editing, refused.Message, quietIfStanding: false);
+                    return true;
+                }
+                if (!EndEdit()) return true;
+            }
             // The commit may have written the row (a new row's first value): the way on is read from the grid as it is now.
             DataGridViewCell next = CurrentCell == null ? null : NextInputCell(CurrentCell, back);
-            if (next == null) return false;
-            CurrentCell = next;
-            return true;
+            if (next != null)
+            {
+                CurrentCell = next;
+                return true;
+            }
+            // Past the last cell that takes input, or before the first: on to the window's next control, as Windows' Tab
+            // leaves a grid at its last cell, never onto the cells after it that take none (#1401's gate, SHOULD-1).
+            Form form = FindForm();
+            return form != null && form.SelectNextControl(this, !back, true, true, true);
         }
 
         // The next cell that takes input, in reading order: along the row in display order, then the next visible row.
