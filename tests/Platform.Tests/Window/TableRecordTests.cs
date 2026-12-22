@@ -611,6 +611,61 @@ namespace Platform.Tests.Window
             }
         }
 
+        [Fact]
+        public void Follow_ShowsTheSetAndEachChange_AndLetsGoOfTheViewWhenDisposedOrRepointed()
+        {
+            var first = new Findings();
+            var second = new Findings();
+            With(Light, (view, table) =>
+            {
+                table.Bind(OneRow());
+                TableEditor grid = table.Controls.OfType<TableEditor>().Single();
+                string header = Settings.Columns[0].Header;
+                first.Current = Set(new mbi.platform.validation.Finding("Z-01", mbi.platform.validation.Severity.Error, "Too long.", null, null,
+                    new[] { mbi.platform.TableEntities.Column(Settings.TableId, header) }, null, null));
+
+                table.Follow(first);
+                Assert.Equal(1, first.Handlers);
+                Assert.Equal("Error: Too long.", grid.Columns[header].HeaderCell.ErrorText);
+
+                first.Raise(Set());
+                Assert.Equal(string.Empty, grid.Columns[header].HeaderCell.ErrorText);
+
+                // Following another lets go of the first.
+                table.Follow(second);
+                Assert.Equal(0, first.Handlers);
+                Assert.Equal(1, second.Handlers);
+
+                table.Dispose();
+                Assert.Equal(0, second.Handlers);
+            });
+        }
+
+        private static mbi.platform.validation.FindingSet Set(params mbi.platform.validation.Finding[] findings) =>
+            new mbi.platform.validation.FindingSet(findings, 0, null);
+
+        private sealed class Findings : mbi.platform.validation.IFindingsView
+        {
+            private EventHandler<mbi.platform.validation.FindingsChanged> _changed;
+
+            public mbi.platform.validation.FindingSet Current { get; set; } = mbi.platform.validation.FindingSet.Empty;
+
+            public int Handlers => _changed?.GetInvocationList().Length ?? 0;
+
+            public event EventHandler<mbi.platform.validation.FindingsChanged> Changed
+            {
+                add { _changed += value; }
+                remove { _changed -= value; }
+            }
+
+            public void Raise(mbi.platform.validation.FindingSet next)
+            {
+                mbi.platform.validation.FindingSet previous = Current;
+                Current = next;
+                _changed?.Invoke(this, mbi.platform.validation.FindingsDiff.Compare(previous, next, new mbi.platform.editing.ModelChange[0]));
+            }
+        }
+
         // A real hidden owner, never shown, as TableViewTests' window.
         private sealed class TestWindow : ShellWindow
         {
