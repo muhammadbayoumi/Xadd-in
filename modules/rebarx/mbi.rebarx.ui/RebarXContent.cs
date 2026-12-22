@@ -185,6 +185,10 @@ namespace mbi.rebarx.ui
         private readonly List<(TableView View, TableSchema Schema)> _listViews = new List<(TableView, TableSchema)>();
         // Cage's row of pile types now shown, above its three tables (#1299 part c); null while no Cage body holds one.
         private ChoiceRow _typeRow;
+        // The marks the sheet leaves out of the schedule Cage's line last read a mass from, split once for each schedule as the
+        // sheet splits it (KgPerPileOf).
+        private PileSchedule _sheetSplitOf;
+        private HashSet<string> _sheetLeftOut;
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
         // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
@@ -1072,7 +1076,7 @@ namespace mbi.rebarx.ui
         // The chosen type's line (reference map rows 15 to 18): its mark, then Diameter, Cover, Cage length and Pile count from
         // its row in Pile types, each length with its header's unit, mm. A blank Cover or Pile count shows in italics what the
         // table shows in italics for it, and is left out where the table shows nothing; a blank Diameter or Cage length is left
-        // out. Then why the type is not drawn, where it is not.
+        // out. Then the type's Mass per pile (MassPerPile), and why the type is not drawn, where it is not.
         private IReadOnlyList<ChoiceRowRun> LineOf(string type, string notDrawn)
         {
             if (type == null) return null;
@@ -1087,9 +1091,44 @@ namespace mbi.rebarx.ui
                 bool derived = IsBlank(typed);
                 CellValue count = derived ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
                 if (!IsBlank(count)) runs.Add(new ChoiceRowRun(string.Empty, Piles(count), derived));
+                runs.Add(MassPerPile(type));
             }
             if (notDrawn != null) runs.Add(new ChoiceRowRun(notDrawn));
             return runs;
+        }
+
+        // The words of the sheet's by-type column the line's last value is (BbsMasses.ByTypeColumns).
+        private const string MassPerPileHeader = "Mass per pile";
+
+        // The type's Mass per pile (#1378 study row 4, moved here by the coordinator, #1378 -7960577236): what the sheet prints
+        // for the type, read where every place that shows it reads it (BbsMasses.KgPerPile, #1449), in the column's format,
+        // after its words lowercased as the line takes a header, with kg (#1378 Q2), in italics as a value the reading derives
+        // (#986). The dash where the sheet prints none (#1449 A; the study's row 15): a type of no pile, as the pile count
+        // before it shows; a type the sheet leaves out, whose Errors Pile types' Checks shows; a type the core builds none of;
+        // and where no schedule could be read, as the line's end says.
+        private ChoiceRowRun MassPerPile(string type)
+        {
+            ResultColumn column = BbsMasses.ByTypeColumns.Single(c => c.Header == MassPerPileHeader);
+            double? kg = KgPerPileOf(type);
+            return new ChoiceRowRun(column.Header.ToLowerInvariant() + " ",
+                                    kg.HasValue ? kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg" : "\u2013",
+                                    derived: true);
+        }
+
+        // The sheet's Mass per pile of the type, or null where it prints none. The schedule is the one the drawings read for
+        // each change (RebarXDrawingTab.Schedule), and the sheet's split of it is made once (BbsSchedule.LeftOut); at the merge
+        // with #1378 part 2 both come from RebarXResults.Current instead, as the drawings' LeftOut will.
+        private double? KgPerPileOf(string type)
+        {
+            PileSchedule schedule = _drawing.Schedule(_reads);
+            PileTypeSchedule scheduled = schedule?.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, type));
+            if (scheduled == null) return null;
+            if (!ReferenceEquals(schedule, _sheetSplitOf))
+            {
+                _sheetLeftOut = new HashSet<string>(BbsSchedule.Of(schedule).LeftOut.Select(l => l.Mark), PileMarks.Comparer);
+                _sheetSplitOf = schedule;
+            }
+            return _sheetLeftOut.Contains(scheduled.Mark) ? null : BbsMasses.KgPerPile(scheduled);
         }
 
         // One length of the line: the typed value, else the fallback in italics, else nothing.

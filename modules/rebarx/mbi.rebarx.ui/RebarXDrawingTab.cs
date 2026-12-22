@@ -98,8 +98,10 @@ namespace mbi.rebarx.ui
         // whether it can act each time the window redraws, and the body is filled at each Recognize, from the one read.
         private IReadOnlyDictionary<TableSchema, ReadResult> _readOf;
         private TabRead _read;
-        // The types left out of the reads last asked of while the tab had not read them (LeftOut), with no scene drawn.
+        // The schedule of the reads last asked of while the tab had not read them, and the types its drawings leave out
+        // (Schedule, LeftOut), with no scene drawn.
         private IReadOnlyDictionary<TableSchema, ReadResult> _leftOutOf;
+        private PileSchedule _schedule;
         private IReadOnlyList<PileLeftOut> _leftOut;
         private string _sheetMark;
         private Sheet _sheet;
@@ -164,19 +166,42 @@ namespace mbi.rebarx.ui
         {
             if (reads == null) return null;
             if (ReferenceEquals(reads, _readOf)) return _read?.Drawings.LeftOut;
-            if (ReferenceEquals(reads, _leftOutOf)) return _leftOut;
+            ReadAlone(reads);
+            return _leftOut;
+        }
+
+        /// <summary>
+        /// The core's schedule of <paramref name="reads"/>, read with <see cref="LeftOut"/>, once for each reads: the tab's
+        /// own where it has read them. Cage's type line reads a type's Mass per pile from it (#1378 study row 4), so the line
+        /// and the drawings read one schedule. Null where <see cref="LeftOut"/> is.
+        /// </summary>
+        internal PileSchedule Schedule(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            if (reads == null) return null;
+            if (ReferenceEquals(reads, _readOf)) return _read?.Schedule;
+            ReadAlone(reads);
+            return _schedule;
+        }
+
+        // The schedule of reads and the types its drawings leave out, read once for each reads, with no scene drawn.
+        private void ReadAlone(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            if (ReferenceEquals(reads, _leftOutOf)) return;
             _leftOutOf = reads;
+            _schedule = null;
             _leftOut = null;
             try
             {
-                _leftOut = LeftOutOf(reads, _hasher);
+                _schedule = ScheduleOf(reads, _hasher);
+                if (_schedule != null) _leftOut = PileDrawings.LeftOutOf(_schedule);
             }
             catch (Exception ex)
             {
-                // The type alone: a message may hold a cell's text or a path.
+                // Neither, as the tab then draws nothing. The type alone: a message may hold a cell's text or a path.
+                _schedule = null;
+                _leftOut = null;
                 _context?.Log?.Warning("RebarX could not read which pile types it draws (" + ex.GetType().Name + ").");
             }
-            return _leftOut;
         }
 
         /// <summary>
@@ -188,6 +213,7 @@ namespace mbi.rebarx.ui
         {
             _readOf = null;
             _leftOutOf = null;
+            _schedule = null;
             _leftOut = null;
             if (_body == null) return;
             if (_body.IsDisposed)
@@ -216,13 +242,12 @@ namespace mbi.rebarx.ui
             return new TabRead(input, schedule, PileDrawings.Draw(schedule, snapshot.Fingerprint), snapshot.Fingerprint);
         }
 
-        // The types the reads' drawings leave out, read as ReadOf reads them, by the same rules, with no scene drawn. Null
-        // where ReadOf is.
-        private static IReadOnlyList<PileLeftOut> LeftOutOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
+        // The reads' schedule, read as ReadOf reads it, by the same rules, with no scene drawn. Null where ReadOf is.
+        private static PileSchedule ScheduleOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
         {
             if (hasher == null || !RebarXCalculate.Usable(reads)) return null;
             WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, hasher);
-            return PileDrawings.LeftOutOf(PileSchedule.Build(PileInput.Read(snapshot).Project));
+            return PileSchedule.Build(PileInput.Read(snapshot).Project);
         }
 
         // What the reads give the tab, read once for each reads (ReadOf): the body's drawings and the export's sheets are
