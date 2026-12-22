@@ -1,0 +1,6 @@
+width 1650 sections per type {'P1': 3, 'P2': 2, 'P3': 1}
+  clay-light-o1a-page-return       trace=P1,P1,P2,P1,P3,P2        follows make  8, log counts  8, made by other than a follow: 0
+  clay-light-o1a-hidden-rebind     trace=P1,P1,P2,P1,P3,P2,P2     follows make  8, log counts 11, made by other than a follow: 3
+width 900 sections per type {'P1': 3, 'P2': 2, 'P3': 1}
+  clay-light-o1a-page-return       trace=P1,P1,P2,P1,P3,P2        follows make  8, log counts  8, made by other than a follow: 0
+  clay-light-o1a-hidden-rebind     trace=P1,P1,P2,P1,P3,P2,P2     follows make  8, log counts 11, made by other than a follow: 3

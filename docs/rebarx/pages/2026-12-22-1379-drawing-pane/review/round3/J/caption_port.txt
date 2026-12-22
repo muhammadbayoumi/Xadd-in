@@ -1,0 +1,7 @@
+main, None (the default)           A «20H25» | B «20H25» | C «20H25» | D «10H25, lapped: 20 bars» | E «10H25»
+main, OneLap                       A «20H25» | B «20H25» | C «20H25» | D «20H25, lapped: 40 bars» | E «10H25»
+main, TypedLength 400 mm           A «20H25» | B «20H25» | C «20H25» | D «10H25, lapped: 20 bars» | E «10H25»
+main, TypedLength 800 mm           A «20H25» | B «20H25» | C «20H25» | D «20H25, lapped: 30 bars» | E «10H25»
+main, TypedLength 1200 mm          A «20H25» | B «20H25» | C «20H25» | D «20H25, lapped: 40 bars» | E «10H25»
+main, TypedLength 3000 mm          A «20H25» | B «20H25» | C «20H25» | D «20H25, lapped: 40 bars» | E «10H25»
+main, TypedLength 5000 mm          A «20H25» | B «20H25» | C «20H25» | D «20H25, lapped: 40 bars» | E «20H25»

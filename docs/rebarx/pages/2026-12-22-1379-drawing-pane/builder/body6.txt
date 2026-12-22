@@ -1,0 +1,102 @@
+    words = [
+        (row("o1a-types-p1", small)["heading"], "<code>D2</code>'s title, naming the type drawn"),
+        (row("o1a-refused", small)["heading"], "<code>D2</code>'s title while no type is drawn: the tab's own name"),
+        (said("o1a-types-star-blank"), "the «*» row, or a pile with no Type (blank)"),
+        (said("o1a-piles-type-renamed-blank"), "a pile names a type that Pile types does not have (blank)"),
+        (said("o1a-piles-type-renamed-keep"), "the type drawn was renamed or removed (keep)"),
+        (said("o1a-refused"), "a table Excel refuses while a cell is edited, in the words of Cage's row"),
+        (said("o1a-left-out"), "the type is left out; its words are <cite>#1464</cite>'s to improve"),
+        (fail, "a section that fails to paint: the canvas's own words"),
+        (caption("o1a-types-p1", "Section A"), "a section's caption, one set of bars to a line"),
+        (caption("o1a-types-p2", "lapped"), "a cut through a lap counts its bars"),
+    ]
+    words_rows = "".join(f"<tr><td><code>{html.escape(w)}</code></td><td>{where}</td></tr>" for w, where in words)
+
+    review_rows = "".join(
+        f'<tr><td>{html.escape(stage)}</td><td class="n">{v.show("review." + k + ".must")}</td>'
+        f'<td class="n">{v.show("review." + k + ".should")}</td><td class="n">{v.show("review." + k + ".optional")}</td>'
+        f"<td>{note}</td></tr>"
+        for stage, k, note in review["rows"])
+
+    def to1(key: str, digits: int = 2) -> str:
+        """A contrast ratio: its value, then «:1», which is notation and not a measured number."""
+        return f'{v.show(key, digits)}<code class="r">:1</code>'
+
+    o1a = "<code>O1 A</code>"
+    states = [
+        ("o1a-types-p1", "Pile types, on <code>P1</code>."),
+        ("o1a-piles-b02", "Piles, on <code>B-02</code>: its type, <code>P3</code>."),
+        ("o1a-cage-look-a", "Cage, with its row of pile types."),
+        ("o1a-interim-types-p2", f"The interim build, before <cite>#1415</cite>: today's switch and Export, with {o1a}."),
+        ("o1a-left-out", "A type left out."),
+        ("o1a-refused", "A table Excel refuses while a cell is being edited."),
+        ("o1a-section-fails", "A section that fails to paint."),
+        ("o1a-long-mark", "A long mark: cut with «…», whole in the tooltip."),
+        ("o1a-piles-type-renamed-blank", "A pile's type renamed in the workbook, under blank."),
+        ("o1a-piles-type-renamed-keep", "The same, under keep."),
+        ("o1a-keyboard", "A section reached by the keyboard."),
+        ("o1a-zoom", "Zoomed in: the spiral's true turns."),
+        ("clay-dark", "Clay dark."), ("mint-light", "Mint light."), ("mint-dark", "Mint dark."), ("contrast", "The contrast pack."),
+    ]
+
+    body = f"""
+<header>
+<h1>RebarX's Drawing pane: three choices, and the design to confirm</h1>
+<p class="lead"><cite>#1379, stage 6.</cite> The pane draws the pile type of the row you are on, in the page in front,
+with no picker. Every picture is the real window, captured by script at {v.show("dpi.percent")} %, at {big_size} and at
+the window's least size, {small_size}. Each choice puts the recommended option first. Nothing is built before your answers.</p>
+</header>
+<main>
+<h2 id="placement">The placement, beside today's layout (to confirm)</h2>
+<p>Today the Drawing tab has a picker and a view switch (<cite>#1315</cite>). {o1a} drops the picker: the row decides, and
+<code>D2</code>'s title names the type drawn. Before any scroll, at {small_size}, today's layout shows
+{v.show("share.today.small")} % of the cage and {o1a} shows {v.show("share.o1a.small")} %. At {big_size}, both show it
+whole: {v.show("share.today.big")} % and {v.show("share.o1a.big")} %.</p>
+<p>Export and the <code>Sheet 2</code> view stay on the Drawing tab until <cite>#1415</cite> moves them to Output › Drawing,
+in the same PR (<cite>the coordinator's ruling, #1379 -7944715267</cite>). That interim build is drawn below.</p>
+{fig("today-vs-o1a", "Today's layout (left) beside O1 A (right), at both sizes.")}
+
+<h2 id="empty">When the row has no pile type</h2>
+<p>This covers the «*» row of a table, a pile whose Type is blank, and a pile whose Type names no type.</p>
+<div class="options">
+{option("A", "Blank", '<p>The pane says what to do: «This row has no pile type yet. Enter one in Type to draw it.» <code>D2</code> reads «Drawing».</p><p class="why">The pane never draws a type the row does not name. An empty state says what to do next (<cite>Supabase, empty-states.mdx@86c813ec:31</cite>).</p>', True)}
+{option("B", "Keep", "<p>The type drawn last stays, and <code>D2</code> keeps its name, while you are on such a row. The pane then shows a type the row does not name.</p><p class=\"why\">The study's own idea: moving through new rows redraws nothing.</p>")}
+</div>
+{fig("4d-blank-vs-keep", "The «*» row on Pile types: blank (left) beside keep (right).")}
+{fig("4d-piles-blank-vs-keep", "A pile with no Type, on Piles: blank (left) beside keep (right).")}
+
+<h2 id="band">The spiral at fit</h2>
+<p>You chose a band at fit (<cite>«(c) Band at fit (Recommended)», #1379 -7948907845</cite>). The band drawn for that answer was
+filled at {v.show("alpha.percent")} %. The parts of a drawing need {to1("wcag.graphics", 0)} against what is next to them
+(<cite>WCAG 2.2, 1.4.11</cite>), and the design system ships no value that fails it (<cite>Oxygen decision 0008</cite>).</p>
+<div class="options">
+{option("A", "The band's outline, no fill", f'<p>On the concrete, the bars stand at {to1("A2.bar")} and the rings at {to1("A2.ring")}. Every colour stays the palette\'s.</p><p class="why">It keeps the system\'s values and passes: the first fix the design rules ask for.</p>', True)}
+{option("B", "The band filled, as drawn for your answer", f'<p>On the band, the bars stand at {to1("B2.bar")} and the rings at {to1("B2.ring")}: under {to1("wcag.graphics", 0)}.</p>')}
+</div>
+{fig("band-outline-vs-fill", "The outline (left) beside the fill (right), at both sizes.")}
+<p><cite>Computed from DrawingPalettes.cs and Polygon.cs at main {sha}; the window draws the concrete as {hexof(seen)}.</cite></p>
+
+<h2 id="sections">The sections</h2>
+<div class="options">
+{option("A", "Wide cells", f'<p>Cells at least {v.show("A3.least")} DIP wide, as many to a row as fit: {v.show("A3.perRow")} to a row in this pane at {big_size}, each {v.show("A3.cell")} DIP. The bars are {v.show("A3.dot", 2)} DIP across and at least {v.show("A3.gap", 2)} DIP apart.</p><p class="why">Cards go one to a row where the space is narrow (<cite>Supabase, OverviewLearnMore.tsx@86c813ec:121</cite>).</p>', True)}
+{option("B", "Three to a row", f'<p>{v.show("B3.perRow")} to a row, each {v.show("B3.cell")} DIP wide. The bars are {v.show("B3.dot", 2)} DIP across and at least {v.show("B3.gap", 2)} DIP apart: too small to tell apart.</p>')}
+</div>
+{fig("cells-wide-vs-three", "The sections: wide cells (left) beside three to a row (right).")}
+
+<h2 id="review-items">To review: the floor, the words, and every state</h2>
+<p>The elevation is never shorter than {v.show("floor.dip")} DIP. The sections follow below it, and the pane scrolls.
+The most any measured pile needs so that no two labels overlap is {v.show("floor.need")} DIP: a {v.show("floor.pile.d")} mm ×
+{v.show("floor.pile.l")} m pile at {v.show("floor.need.percent")} %. The floor adds one {v.show("floor.step")}-DIP step of the
+sweep, the study's own margin. No floor helps a {v.show("never.pile.d")} mm × {v.show("never.pile.l")} m pile: its «A» sits on
+<code>0.00</code> at every height up to {v.show("floor.top")} DIP, as it does today (<cite>#1554</cite>).</p>
+<p>A move to another type reuses the drawings already made, as today's picker does. From <code>P1</code> to <code>P2</code>,
+{v.show("cost.p1p2")} sections are made again, because their count changes. <code>D2</code>'s title is redrawn alone.</p>
+<table><tr><th>Words</th><th>Where</th></tr>{words_rows}</table>
+{"".join(fig(st, cap) for st, cap in states)}
+
+<h2 id="review">The review</h2>
+<table><tr><th>Round</th><th>Must</th><th>Should</th><th>Optional</th><th></th></tr>{review_rows}</table>
+<p>{review["text"]}</p>
+<p>The reference sheet, with every element's source and class: <cite>{html.escape(review["sheet"])}</cite>.</p>
+</main>
+"""

@@ -35,9 +35,12 @@ namespace mbi.cad
     /// symbol are not cut: each is written whole when its anchor (a dimension's two points) lies in the viewport, and left
     /// out when it does not.</item>
     /// <item>Each scene layer becomes the CAD layer <see cref="LayerName"/>: <see cref="LayerPrefix"/>, its role, a hyphen
-    /// and its id. A layer's lineweight is <see cref="PrintPalette.WeightMm"/> of its role; a shape whose own role prints
-    /// at another weight carries that weight itself, and a hatch, a dimension and a leader print thin whatever their role
-    /// (<see cref="PrintPalette"/>). A stroke's own width is not used on paper (#1106, the note "For T3 and T4" from #1133's gate).</item>
+    /// and its id. A layer's lineweight is <see cref="PrintPalette.WeightMm"/> of its role. A line, an arc and a fill's
+    /// outline carry <see cref="PrintPalette.PrintedMm"/> as the nearest standard lineweight wherever that is not the
+    /// layer's. So a shape whose own role prints at another weight carries that weight, and a spiral sized on paper or at
+    /// scale carries its own width (#1518). A hatch, a dimension and a leader print thin whatever their role
+    /// (<see cref="PrintPalette"/>). No other stroke's own width is used on paper (#1106, the note "For T3 and T4" from
+    /// #1133's gate).</item>
     /// <item>Text is MTEXT in the text style <see cref="TextStyleName"/>, Segoe UI's <see cref="FontFile"/>.</item>
     /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text, its text's side
     /// (<see cref="Dimension.TextSide"/>) in its dimension style and its text set where the screen stands it; a
@@ -266,7 +269,7 @@ namespace mbi.cad
                     List<Point2> distinct = vertices.Where((p, i) => i == 0 || p != piece[i - 1]).ToList();
                     if (distinct.Count < 2) continue;
                     var polyline = new LwPolyline(distinct.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = whole };
-                    Add(polyline, layer, stroke.Role, stroke.Kind);
+                    Add(polyline, layer, Nearest(PrintPalette.PrintedMm(stroke, paper)), stroke.Kind);
                 }
             }
 
@@ -278,14 +281,15 @@ namespace mbi.cad
                 {
                     XYZ centre = XYZ(paper.ToPaper(arc.Centre));
                     double radius = paper.PaperLength(arc.Radius, SizeUnit.World);
+                    LineWeightType weight = Nearest(PrintPalette.PrintedMm(arc.Stroke, paper));
                     if (full)
                     {
-                        Add(new Circle(centre, radius), layer, arc.Stroke.Role, arc.Stroke.Kind);
+                        Add(new Circle(centre, radius), layer, weight, arc.Stroke.Kind);
                     }
                     else
                     {
                         (double start, double end) = Counterclockwise(arc.StartAngle, arc.SweepAngle);
-                        Add(new CadArc(centre, radius, Turn(start), Turn(end)), layer, arc.Stroke.Role, arc.Stroke.Kind);
+                        Add(new CadArc(centre, radius, Turn(start), Turn(end)), layer, weight, arc.Stroke.Kind);
                     }
 
                     return;
@@ -603,9 +607,13 @@ namespace mbi.cad
             // Puts an entity on its layer, in the line type of `kind`, at `role`'s weight where that is not the layer's.
             // A null role is a hatch's, a dimension's or a leader's line, which prints thin.
             private void Add(Entity entity, Layer layer, string role, LineKind kind)
+                => Add(entity, layer, role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role), kind);
+
+            // Puts an entity on its layer, in the line type of `kind`, at `weight` where that is not the layer's: a stroke's
+            // printed width (PrintPalette.PrintedMm) as the nearest standard lineweight.
+            private void Add(Entity entity, Layer layer, LineWeightType weight, LineKind kind)
             {
                 entity.Layer = layer;
-                LineWeightType weight = role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role);
                 entity.LineWeight = weight == layer.LineWeight ? LineWeightType.ByLayer : weight;
                 if (kind != LineKind.Solid) entity.LineType = LineTypeOf(kind);
                 document.Entities.Add(entity);

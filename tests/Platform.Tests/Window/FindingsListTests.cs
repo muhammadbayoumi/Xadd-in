@@ -205,6 +205,23 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_column_s_own_check_found_as_the_table_is_read_is_listed_under_the_failed_words()
+        {
+            // Bar sizes' V-01 is run as the table is read, so a failed run's set still holds it: the words claim nothing it
+            // contradicts, as they say only that the rows are what reading the tables found (#1438 round 4, B optional 1).
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                var v01 = new Finding("V-01", Severity.Error, "V-01 Error (a bar size of 0)", null, "bars", new[] { TableEntities.Row("bars", "B0") }, null, null);
+                findings.Raise(Set(true, v01));
+                Assert.True(list.ShowsChecksFailed);
+                Assert.Equal(FindingsListOptions.Default.ChecksFailedText, list.ChecksFailedWords);
+                Assert.Equal("V-01", Assert.Single(list.Shown).RuleId);
+            }
+        }
+
+        [Fact]
         public void A_run_that_changes_nothing_the_rows_show_is_the_same_and_any_change_is_not()
         {
             FindingSet before = Set(false, Found("Z-02 Warning (type P4)"));
@@ -434,6 +451,37 @@ namespace Platform.Tests.Window
                 Assert.True(Until(() => list.ShowsNoAnswer));
                 Assert.Equal(FindingsList.NoAnswerText, list.ChecksFailedWords);
                 Assert.True(list.ShowsSkeleton);
+            }
+        }
+
+        [Fact]
+        public void A_long_list_is_measured_a_slice_at_a_time_and_each_row_once_at_each_width()
+        {
+            var findings = new Findings();
+            Finding[] many = Enumerable.Range(0, 300)
+                .Select(i => Found("Z-02 Warning (type P" + i + ")", key: "A-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)))
+                .ToArray();
+            findings.Raise(Set(false, many));
+            using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                // A slice measures one row at least, and stops once its time is spent: none here. No slice holds the window's
+                // thread for the whole list (#1438 round 5, the freeze rule).
+                list.Grid.SliceBudgetMs = 0;
+                form.Controls.Add(list);
+                form.Show();
+                Assert.True(Until(() => list.Grid.Measures >= 300));
+                Application.DoEvents();
+                Assert.Equal(300, list.Grid.Measures);
+                Assert.Equal(1, list.Grid.LongestSlice);
+                Assert.All(list.Grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Height > list.Grid.RowTemplate.Height));
+
+                // A new width measures each row again, a slice at a time.
+                form.Width = 800;
+                Assert.True(Until(() => list.Grid.Measures >= 600));
+                Application.DoEvents();
+                Assert.Equal(600, list.Grid.Measures);
+                Assert.Equal(1, list.Grid.LongestSlice);
             }
         }
 

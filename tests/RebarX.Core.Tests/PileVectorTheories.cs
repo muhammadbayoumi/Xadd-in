@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/13): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/14): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/13";
+        private const string Schema = "rebarx-pile-vectors/14";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -86,6 +86,19 @@ namespace RebarX.Core.Tests
                 { "count-drop-typed-length-blank", 154 },     // #1500: V-01 stops D1000's longitudinal bars, E1000 goes on
                 { "count-drop-typed-length-refused", 154 },
                 { "count-drop-zone-end", 146 },     // #1494: the bars that stop end at their zone
+                { "bundle-count-drop", 163 },     // #1501: #1494's pile, 13 pairs of T32 to 20,900, laps staggered 1.3 laps
+                { "bundle-count-drop-one-lap", 161 },     // #1501: staggered one lap, K-04 on the 2,800 bar
+                { "bundle-count-drop-each-bar-alone", 163 },
+                { "bundle-count-drop-25-mm", 163 },
+                { "bundle-of-three", 214 },
+                { "bundle-added-below-the-top", 163 },
+                { "bundle-refused", 122 },     // #1501: Z-03, places for D1000 and size for E1000
+                { "bundle-first-bar-whole", 149 },     // #1582's review: a staggered first bar a whole stock bar long takes their mark
+                { "bundle-first-bar-whole-25-mm", 149 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
+                { "bundle-first-bar-whole-then-last", 146 },     // with no whole bar after it, it keeps its own mark
+                { "bundle-first-bar-whole-run-over-stock", 150 },   // K-06 on a folded run: first with the whole bars, no full
+                { "bundle-comes-back-lower", 161 },
+                { "bundle-of-three-to-two", 180 },
                 { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 79 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 126 },
@@ -141,6 +154,14 @@ namespace RebarX.Core.Tests
 
         // ---- Input ----------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// The project of the vector case <paramref name="id"/>, for a test of what the vectors do not hold, such as the cage.
+        /// </summary>
+        internal static PileProject CaseInput(string id)
+        {
+            return ReadInput((JObject)Cases().Single(c => (string)c["id"] == id)["input"]);
+        }
+
         internal static PileProject ReadInput(JObject input)
         {
             var s = (JObject)input["preferences"];
@@ -172,7 +193,8 @@ namespace RebarX.Core.Tests
                                             settingOutPiles: OptionOr(s, "settingOutPiles", SettingOutPiles.KeyPlanPiles),
                                             coordinateGrid: OptionOr(s, "coordinateGrid", CoordinateGrid.Wgs84UtmZone38N),
                                             barsPastZoneChange: OptionOr(s, "barsPastZoneChange", BarsPastZoneChange.None),
-                                            barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"));
+                                            barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"),
+                                            bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],
@@ -180,7 +202,8 @@ namespace RebarX.Core.Tests
                                                                                 cslTubes: (double?)t["cslTubes"],
                                                                                 testPile: (bool?)t["testPile"] ?? false));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
-                new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"]));
+                new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"],
+                                        Blank(z["bundle"]) ? double.NaN : (double)z["bundle"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
                 new SpiralZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["pitch"]));
             var rings = Rows(input, "ring").Select((z, i) =>

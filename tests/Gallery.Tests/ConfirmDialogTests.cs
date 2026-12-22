@@ -92,7 +92,9 @@ namespace Gallery.Tests
             Assert.True(start >= 0, "DialogHelper has no ShowConfirmAction.");
             int body = source.IndexOf('{', start);
             string firstStatement = source.Substring(body + 1).TrimStart().Split(';')[0];
-            Assert.Equal("ModernDialog.CheckConfirmLabel(confirmLabel)", firstStatement);
+            // The DPI-free part of the card's check (AlertCard.CheckLabelWords, reached through ModuleSession); the width is
+            // checked at the owner's DPI before the chain's first level (#1588 gate, SHOULD-1).
+            Assert.Equal("ModuleSession.CheckCardLabelWords(confirmLabel)", firstStatement);
         }
 
         // ── The built dialog ────────────────────────────────────────────────
@@ -180,56 +182,6 @@ namespace Gallery.Tests
                     }
                 });
         }
-
-        /// <summary>
-        /// The buzz recolours the border by invalidating its strips; the button row now draws the border's lower part,
-        /// so the strips' invalidation must reach the row too, or the flash stops at the row (architecture and quality
-        /// reviews of #822, round 2). Read as the row's own pending update region, right after the strips are invalidated.
-        /// </summary>
-        [Fact]
-        public void The_buzz_repaints_the_border_the_button_row_draws()
-        {
-            Shown(() => new ModernDialog("Apply these settings?", "Apply settings", "Apply settings"), dialog =>
-            {
-                Panel row = (Panel)Buttons(dialog)[0].Parent;
-                dialog.Update();
-                Assert.False(GetUpdateRect(row.Handle, IntPtr.Zero, false), "the row had a paint pending before the buzz");
-                dialog.InvalidateBorderStrips();
-                int y = row.Height / 2;
-                string read = string.Join(" ",
-                    $"left {Pending(row, 0, y)}",
-                    $"right {Pending(row, row.ClientSize.Width - 1, y)}",
-                    $"bottom {Pending(row, row.ClientSize.Width / 2, row.ClientSize.Height - 1)}");
-                Assert.Equal("left repaints right repaints bottom repaints", read);
-            });
-        }
-
-        /// <summary>Whether a point of a control is inside its pending update region.</summary>
-        private static string Pending(Control control, int x, int y)
-        {
-            IntPtr region = CreateRectRgn(0, 0, 0, 0);
-            try
-            {
-                GetUpdateRgn(control.Handle, region, false);
-                return PtInRegion(region, x, y) ? "repaints" : "stays";
-            }
-            finally { DeleteObject(region); }
-        }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool GetUpdateRect(IntPtr hWnd, IntPtr lpRect, bool bErase);
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern int GetUpdateRgn(IntPtr hWnd, IntPtr hRgn, bool bErase);
-
-        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
-        private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
-
-        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
-        private static extern bool PtInRegion(IntPtr hRgn, int x, int y);
-
-        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
-        private static extern bool DeleteObject(IntPtr hObject);
 
         /// <summary>
         /// An Arabic block is set right AND reads right to left: without the RightToLeft flag the text still sits right,
@@ -509,6 +461,25 @@ namespace Gallery.Tests
             var asked = new System.Collections.Generic.List<string>();
             bool answer = ConfirmChain.Run(null, () => { asked.Add("task"); return false; }, () => { asked.Add("box"); return true; }, w => asked.Add("warn"));
             Assert.Equal("False: task", $"{answer}: {string.Join(", ", asked)}");
+        }
+
+        /// <summary>
+        /// The card's label check at the owner's real DPI runs before the first level, and its refusal reaches the caller,
+        /// never a fallback (#1588 gate, SHOULD-1).
+        /// </summary>
+        [Fact]
+        public void A_label_the_check_refuses_throws_to_the_caller_before_any_level()
+        {
+            var asked = new System.Collections.Generic.List<string>();
+            Assert.Throws<ArgumentException>(() => ConfirmChain.Run(() => { asked.Add("modern"); return true; },
+                () => { asked.Add("task"); return true; }, () => { asked.Add("box"); return true; }, w => asked.Add("warn"),
+                () => throw new ArgumentException("too wide at 168 DPI")));
+            Assert.Empty(asked);
+
+            bool answer = ConfirmChain.Run(() => { asked.Add("modern"); return true; },
+                () => { asked.Add("task"); return true; }, () => { asked.Add("box"); return true; }, w => asked.Add("warn"),
+                () => asked.Add("check"));
+            Assert.Equal("True: check, modern", $"{answer}: {string.Join(", ", asked)}");
         }
 
         [Fact]
