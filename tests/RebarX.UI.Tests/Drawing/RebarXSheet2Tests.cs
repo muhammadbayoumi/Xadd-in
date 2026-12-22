@@ -423,7 +423,7 @@ namespace RebarX.UI.Tests.Drawing
                 Box(465.72, A1Height - tops[i] - 150.25, 465.72 + 105 + 20, A1Height - tops[i], viewport.Paper);
                 Point2 origin = viewport.Transform.ToPaper(new Point2(0, 0));
                 Level(465.72, origin.X);
-                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i])) / 2, origin.Y);
+                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i], RebarXSheet2.SectionRatio)) / 2, origin.Y);
                 Assert.True(viewport.Paper.Inflate(1e-6, 1e-6).Contains(OnPaper(viewport, viewport.Scene.Layers.SelectMany(l => l.Primitives))));
             }
 
@@ -446,7 +446,7 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Viewport section = sheet.Find("section-A");
             Viewport details = sheet.Find("details-A");
-            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0]);
+            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0], RebarXSheet2.SectionRatio);
 
             Assert.True(height + 6 > 150.25, height + " mm");
             Near(150.25, section.Paper.Height);
