@@ -98,6 +98,11 @@ namespace mbi.rebarx.core
             foreach (BarRole role in AllRoles)
             {
                 Lap lap = _laps[role];
+                if (!lap.Typed)
+                {
+                    lap.Ok = true;      // blank: the code's lap (#1368), which no check refuses
+                    continue;
+                }
                 if (role == BarRole.Longitudinal)
                 {
                     lap.Ok = CheckArrangementPreference(lap.Column, lap.InBars, MaxLap, types);
@@ -996,7 +1001,6 @@ namespace mbi.rebarx.core
         /// </summary>
         private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage)
         {
-            double k = _laps[BarRole.Longitudinal].InBars;
             bool larger = _preferences.SizeChangeLapBar == SizeChangeLapBar.Larger;
             bool upperRunDown = _preferences.SizeChangeLapPosition == SizeChangeLapPosition.UpperBarsRunDown;
             bool lapAbove = _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove;
@@ -1018,12 +1022,12 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(groups, last, Math.Min(cage, end + k * last.Bar), _projection);
+                        EndRun(groups, last, Math.Min(cage, end + LapLength(BarRole.Longitudinal, last.Bar)), _projection);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
                     {
-                        double lap = k * (larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
+                        double lap = LapLength(BarRole.Longitudinal, larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
                         foreach (Line line in lines)
                         {
                             EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end, _projection);
@@ -1031,7 +1035,7 @@ namespace mbi.rebarx.core
                             line.Bar = zone.Bar;
                         }
                     }
-                    if (lapAbove) start = Math.Max(0, start - k * zone.Bar);
+                    if (lapAbove) start = Math.Max(0, start - LapLength(BarRole.Longitudinal, zone.Bar));
                 }
                 while (lines.Count < count)
                 {
@@ -1258,10 +1262,36 @@ namespace mbi.rebarx.core
             return inner - 2 * dl - dr;
         }
 
-        /// <summary>A bar type's lap, mm: its preference, in bar diameters, times the bar. K-01 and the cutters read it here.</summary>
+        /// <summary>
+        /// A bar type's lap, mm: its preference, in bar diameters, times the bar. A blank preference takes the code's lap for
+        /// the bar (#1368): a longitudinal or spiral one is raised to <see cref="MinLap"/>, which K-03 holds a typed one to;
+        /// a ring's has no minimum. K-01, K-03 and the cutters read it here.
+        /// </summary>
         private double LapLength(BarRole role, double bar)
         {
-            return _laps[role].InBars * bar;
+            Lap lap = _laps[role];
+            if (lap.Typed) return lap.InBars * bar;
+            double length = DefaultLap(role, bar) * bar;
+            return role == BarRole.Ring ? length : Math.Max(MinLap, length);
+        }
+
+        /// <summary>
+        /// The lap a blank preference takes, in bar diameters (#1368): ACI 318-19's for f'c 30 MPa and fy 420 MPa, 48Ø or
+        /// 60Ø for a longitudinal bar by its size and 48Ø for a spiral; a ring takes the spiral's, not from the code.
+        /// </summary>
+        private static double DefaultLap(BarRole role, double bar)
+        {
+            switch (role)
+            {
+                case BarRole.Longitudinal:
+                    return bar < PilePreferences.LargeBarFrom
+                        ? PilePreferences.DefaultLapLongitudinalSmall
+                        : PilePreferences.DefaultLapLongitudinalLarge;
+                case BarRole.Spiral:
+                    return PilePreferences.DefaultLapSpiral;
+                default:
+                    return PilePreferences.DefaultLapRing;
+            }
         }
 
         // ---- Helpers -------------------------------------------------------------------------------------------
@@ -1640,7 +1670,10 @@ namespace mbi.rebarx.core
             }
         }
 
-        /// <summary>One bar type's lap: the preference it is read from, its value in bar diameters, and whether V-01 passed it.</summary>
+        /// <summary>
+        /// One bar type's lap: the preference it is read from, its value in bar diameters (NaN when blank), and whether V-01
+        /// passed it; a blank one passes, and takes the code's lap (<see cref="LapLength"/>).
+        /// </summary>
         private sealed class Lap
         {
             internal Lap(string column, double inBars)
@@ -1652,6 +1685,9 @@ namespace mbi.rebarx.core
             internal string Column { get; }
 
             internal double InBars { get; }
+
+            /// <summary>The engineer gave a value: a blank (NaN) lap takes the code's (#1368).</summary>
+            internal bool Typed => !double.IsNaN(InBars);
 
             internal bool Ok { get; set; }
         }

@@ -34,16 +34,30 @@ namespace RebarX.UI.Tests.Drawing
         // tests/RebarX.Core.Tests/vectors/pile_schedule.json, the case "example-p1-whole-mm", built in code: P1, 1200 mm,
         // 18 m, 24 piles, its rounding to a whole mm; the vector has no cap. The projection is 40 bar diameters, as s2:68-71
         // runs the case (step 10's ANCH): its two longitudinal runs are then both lapped, as s2's main bars draw them.
-        internal static PileTypeSchedule P1()
+        internal static PileTypeSchedule P1() => Schedule().Types.Single();
+
+        // P1's 24 piles: a 6 × 4 grid 3.6 m apart from (1000, 2000), marked P1 to P24 in the table's order, west to east and
+        // then south to north.
+        private static PileRow[] Grid()
+            => Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5, -20.5)).ToArray();
+
+        // P1's project and the schedule built from it, so that a test takes both the type and its key plan (#1385):
+        // KeyPlanPile's constructor is the core's own. The piles are P1's 24 unless others of type P1 are given. With
+        // otherType, the key plan shows the whole project (KeyPlanPiles.Project), and a second type, P2, P1's type and zone
+        // rows under its own mark, has one pile, Q1, at (1030, 2000): east of P1's grid, so P1's key plan shows it open.
+        internal static PileSchedule Schedule(IReadOnlyList<PileRow> piles = null, bool otherType = false)
         {
+            piles = piles ?? Grid();
+            string[] types = otherType ? new[] { "P1", "P2" } : new[] { "P1" };
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40),
-                new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 24) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) },
-                Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5, -20.5)));
-            return PileSchedule.Build(project).Types.Single();
+                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40,
+                                    keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type),
+                types.Select((t, i) => new PileTypeRow(i, t, 1200, 75, 18000, t == "P1" ? piles.Count : 1)),
+                types.SelectMany((t, i) => new[] { new LongitudinalZoneRow(2 * i, t, 0, 10000, 20, 25), new LongitudinalZoneRow(2 * i + 1, t, 10000, 18000, 10, 25) }),
+                types.SelectMany((t, i) => new[] { new SpiralZoneRow(2 * i, t, 0, 3000, 12, 100), new SpiralZoneRow(2 * i + 1, t, 3000, 18000, 12, 150) }),
+                types.Select((t, i) => new RingZoneRow(i, t, 0, 18000, 20, 2000)),
+                otherType ? piles.Concat(new[] { new PileRow(piles.Count, "Q1", "P2", 1030, 2000, -2.5, -20.5) }) : piles);
+            return PileSchedule.Build(project);
         }
 
         private static readonly TitleBlock Title = new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]",
@@ -808,14 +822,318 @@ namespace RebarX.UI.Tests.Drawing
             // the same texts in the same order.
             Scene five = Sheet2().Viewports[0].Scene;
             Scene eight = Paper(Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>());
-            // The ids of the blocks that have a layer, in the scene's order.
-            string[] Blocks(Scene paper) => paper.Layers.Select(l => l.Id).Where(id => id.StartsWith("block.", StringComparison.Ordinal))
-                                                   .Select(id => id.Substring("block.".Length)).ToArray();
 
             string[] ids = Blocks(five);
             Assert.NotEmpty(ids);
             Assert.Equal(ids, Blocks(eight));
             foreach (string id in ids) Assert.Equal(BlockTexts(five, id), BlockTexts(eight, id));
+        }
+
+        // The ids of the blocks that have a layer, in the scene's order.
+        private static string[] Blocks(Scene paper)
+            => paper.Layers.Select(l => l.Id).Where(id => id.StartsWith("block.", StringComparison.Ordinal)).Select(id => id.Substring("block.".Length)).ToArray();
+
+        // ---- the key plan, from the schedule's key plan piles (#1385) ---------------------------------------------------
+
+        private const string KeyPlanLabel = "KEY PLAN (NTS)";
+
+        // A type's sheet 2 with the key plan given, and no parties, revisions or references: its paper scene.
+        private static Scene KeyPlanPaper(PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan)
+            => RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), keyPlan, 3, "v1").Viewports[0].Scene;
+
+        // The sheet 2 of the schedule's type of that mark, with the key plan the schedule gives it.
+        private static Scene KeyPlanPaper(PileSchedule schedule, string mark = "P1")
+        {
+            PileTypeSchedule type = schedule.Types.Single(t => t.Mark == mark);
+            return KeyPlanPaper(type, schedule.KeyPlan(type));
+        }
+
+        private static Layer KeyPlanLayer(Scene paper) => paper.Layers.Single(l => l.Id == "block.keyplan");
+
+        // The room the plan's piles are fitted in (#1385): from 25 mm right of the box's left side to 45 mm left of its right
+        // side, and from 14 mm below its top to 16 mm above its foot.
+        private static Bounds Room(Bounds box)
+            => new Bounds(box.MinX + 25, box.MaxY - 14 - (box.Height - 30), box.MinX + 25 + (box.Width - 70), box.MaxY - 14);
+
+        // A key plan's markers, in the order drawn.
+        private static Marker[] Markers(Scene paper) => KeyPlanLayer(paper).Primitives.OfType<Marker>().ToArray();
+
+        [Fact]
+        public void Sheet2_KeyPlan_DrawsEachPileWithItsMark()
+        {
+            // P1's 24 piles, all its own (the default, KeyPlanPiles.Type): a dot 3.2 mm across for each, in the table's order,
+            // and its mark centred 2.6 mm above it, 1.8 mm high.
+            Layer layer = KeyPlanLayer(KeyPlanPaper(Schedule()));
+
+            Marker[] markers = layer.Primitives.OfType<Marker>().ToArray();
+            Assert.Equal(24, markers.Length);
+            Assert.All(markers, m =>
+            {
+                Assert.Equal(MarkerKind.Dot, m.Kind);
+                Near(3.2, m.Size);
+                Assert.Equal(SizeUnit.Paper, m.Unit);
+                Assert.Equal(SheetRoles.Text, m.Role);
+            });
+            for (int i = 0; i < markers.Length; i++)
+            {
+                Label mark = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "P" + (i + 1));
+                Near(markers[i].Point.X, mark.Anchor.X);
+                Near(markers[i].Point.Y + 2.6, mark.Anchor.Y);
+                Near(1.8, mark.Size);
+                Assert.Equal(LabelAlignment.BottomCentre, mark.Alignment);
+            }
+            // No two piles of the grid share a place.
+            Assert.Equal(24, markers.Select(m => m.Point).Distinct().Count());
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_OtherTypesPilesAreOpen()
+        {
+            // The whole project's key plan: on P1's sheet, Q1, P2's pile, is a ring under its mark, and P1's 24 are dots; the
+            // caption counts P1's own. On P2's sheet it is the other way round, and the caption counts Q1 alone.
+            Layer layer = KeyPlanLayer(KeyPlanPaper(Schedule(otherType: true)));
+            Marker[] markers = layer.Primitives.OfType<Marker>().ToArray();
+            Assert.Equal(25, markers.Length);
+
+            Marker ring = Assert.Single(markers, m => m.Kind == MarkerKind.Ring);
+            Point2 q1 = Anchor(layer, "Q1");
+            Near(q1.X, ring.Point.X);
+            Near(q1.Y - 2.6, ring.Point.Y);
+            Assert.Equal(24, markers.Count(m => m.Kind == MarkerKind.Dot));
+            Assert.Equal("PILE TYPE P1: THIS DRAWING (24 PILES)", Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE TYPE", StringComparison.Ordinal)).Text);
+
+            Layer other = KeyPlanLayer(KeyPlanPaper(Schedule(otherType: true), "P2"));
+            Marker[] theirs = other.Primitives.OfType<Marker>().ToArray();
+            Marker dot = Assert.Single(theirs, m => m.Kind == MarkerKind.Dot);
+            Near(Anchor(other, "Q1").Y - 2.6, dot.Point.Y);
+            Near(Anchor(other, "Q1").X, dot.Point.X);
+            Assert.Equal(24, theirs.Count(m => m.Kind == MarkerKind.Ring));
+            Assert.Equal("PILE TYPE P2: THIS DRAWING (1 PILE)", Assert.Single(other.Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE TYPE", StringComparison.Ordinal)).Text);
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_FitsItsRoomAndIsCentred()
+        {
+            // P1's grid, 18 m east to west and 10.8 m south to north, is wider than its room for its height: it fills the
+            // room's width side to side and stands in the middle of its height.
+            Scene paper = KeyPlanPaper(Schedule());
+            Bounds room = Room(Frame(paper, KeyPlanLabel));
+            Assert.True(room.Width / 18 < room.Height / 10.8);
+            Point2[] points = Markers(paper).Select(m => m.Point).ToArray();
+            Assert.All(points, p =>
+            {
+                Assert.InRange(p.X, room.MinX - 1e-6, room.MaxX + 1e-6);
+                Assert.InRange(p.Y, room.MinY - 1e-6, room.MaxY + 1e-6);
+            });
+            Bounds plan = Bounds.Of(points);
+            Level(room.MinX, plan.MinX);
+            Level(room.MaxX, plan.MaxX);
+            Level(room.Centre.Y, plan.Centre.Y);
+            Assert.True(plan.Height < room.Height - 1);
+            // One scale both ways: P1 to P2 is 3.6 m east and P1 to P7 3.6 m north, and both are drawn as long.
+            Level(points[1].X - points[0].X, points[6].Y - points[0].Y);
+
+            // The grid's west column alone, P1, P7, P13 and P19, is a line south to north: it fills the room's height and
+            // stands on the middle of its width.
+            Scene column = KeyPlanPaper(Schedule(Grid().Where((p, i) => i % 6 == 0).ToArray()));
+            Bounds columnRoom = Room(Frame(column, KeyPlanLabel));
+            Point2[] line = Markers(column).Select(m => m.Point).ToArray();
+            Assert.Equal(4, line.Length);
+            Assert.All(line, p => Level(columnRoom.Centre.X, p.X));
+            Level(columnRoom.MinY, line.Min(p => p.Y));
+            Level(columnRoom.MaxY, line.Max(p => p.Y));
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_NorthIsUp()
+        {
+            // The whole project's key plan, P1's grid and Q1 east of it: a pile further north is drawn higher, one further east
+            // further right, and two on one line of the grid level. So Q1, the furthest east, is drawn the furthest right, and
+            // P19 to P24, the grid's north row, the highest.
+            PileSchedule schedule = Schedule(otherType: true);
+            PileTypeSchedule type = schedule.Types.Single(t => t.Mark == "P1");
+            IReadOnlyList<KeyPlanPile> plan = schedule.KeyPlan(type);
+            Marker[] markers = Markers(KeyPlanPaper(type, plan));
+            Assert.Equal(plan.Count, markers.Length);
+
+            int Sign(double d) => Math.Abs(d) < 1e-9 ? 0 : Math.Sign(d);
+            for (int a = 0; a < plan.Count; a++)
+                for (int b = 0; b < plan.Count; b++)
+                {
+                    PileRow first = plan[a].Pile.Row, second = plan[b].Pile.Row;
+                    Assert.Equal(Sign(first.X.Value - second.X.Value), Sign(markers[a].Point.X - markers[b].Point.X));
+                    Assert.Equal(Sign(first.Y.Value - second.Y.Value), Sign(markers[a].Point.Y - markers[b].Point.Y));
+                }
+
+            int q1 = plan.Select((k, i) => (k, i)).Single(p => p.k.Pile.Row.Mark == "Q1").i;
+            Assert.Equal(markers.Max(m => m.Point.X), markers[q1].Point.X);
+            double top = markers.Max(m => m.Point.Y);
+            Assert.Equal(new[] { "P19", "P20", "P21", "P22", "P23", "P24" },
+                         plan.Where((k, i) => markers[i].Point.Y == top).Select(k => k.Pile.Row.Mark));
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_HasTheNorthArrowAndCaption()
+        {
+            Scene paper = KeyPlanPaper(Schedule());
+            Bounds box = Frame(paper, KeyPlanLabel);
+            Layer layer = KeyPlanLayer(paper);
+
+            // The north arrow, 18 mm in from the box's right side: a solid head pointing up the sheet, notched at its foot.
+            Polygon arrow = Assert.Single(layer.Primitives.OfType<Polygon>());
+            double ax = box.MaxX - 18;
+            Point2[] head = { new Point2(ax, box.MaxY - 13), new Point2(ax + 3, box.MaxY - 22), new Point2(ax, box.MaxY - 19.5), new Point2(ax - 3, box.MaxY - 22) };
+            Assert.Equal(head.Length, arrow.Outer.Count);
+            for (int i = 0; i < head.Length; i++)
+            {
+                Near(head[i].X, arrow.Outer[i].X);
+                Near(head[i].Y, arrow.Outer[i].Y);
+            }
+            Assert.Empty(arrow.Holes);
+            Assert.Equal(SheetRoles.Text, arrow.FillRole);
+            Assert.Equal(FillPattern.Solid, arrow.Pattern);
+            Assert.Null(arrow.Stroke);
+
+            // N under it, 3.5 mm high.
+            Label north = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "N");
+            Near(ax, north.Anchor.X);
+            Near(box.MaxY - 26.5, north.Anchor.Y);
+            Near(3.5, north.Size);
+            Assert.Equal(LabelAlignment.BottomCentre, north.Alignment);
+
+            // The caption, centred 5 mm above the box's foot, 2.2 mm high: the type, and how many of its piles the plan shows.
+            Label caption = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text.StartsWith("PILE TYPE", StringComparison.Ordinal));
+            Assert.Equal("PILE TYPE P1: THIS DRAWING (24 PILES)", caption.Text);
+            Near(box.Centre.X, caption.Anchor.X);
+            Near(box.MinY + 5, caption.Anchor.Y);
+            Near(2.2, caption.Size);
+            Assert.Equal(LabelAlignment.BottomCentre, caption.Alignment);
+
+            // Every text as the other blocks' texts are (SheetBlockContent): paper sized, level, in the text's role. Nothing
+            // names an entity, and the block holds nothing more than the 24 dots, their marks, the arrow, N and the caption.
+            Assert.All(layer.Primitives.OfType<Label>(), l =>
+            {
+                Assert.Equal(SizeUnit.Paper, l.Unit);
+                Assert.Equal(0, l.Angle);
+                Assert.Equal(SheetRoles.Text, l.Role);
+            });
+            Assert.All(layer.Primitives, p => Assert.True(p.Entity.IsEmpty));
+            Assert.Equal(24 + 24 + 3, layer.Primitives.Count);
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_OnePile_IsCentredAndSingular()
+        {
+            // A project of one pile: its plan has no extent either way, so the pile stands in the middle of the room, and the
+            // caption counts one pile.
+            Scene paper = KeyPlanPaper(Schedule(Grid().Take(1).ToArray()));
+            Bounds room = Room(Frame(paper, KeyPlanLabel));
+            Layer layer = KeyPlanLayer(paper);
+
+            Marker pile = Assert.Single(layer.Primitives.OfType<Marker>());
+            Assert.Equal(MarkerKind.Dot, pile.Kind);
+            Level(room.Centre.X, pile.Point.X);
+            Level(room.Centre.Y, pile.Point.Y);
+            Assert.Contains(layer.Primitives.OfType<Label>(), l => l.Text == "PILE TYPE P1: THIS DRAWING (1 PILE)");
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_ABlankMark_DrawsItsDotAlone()
+        {
+            // A pile with no mark is a Warning (P-02), so it stays on the key plan: P2's mark left blank, its dot is drawn and
+            // no label for it, blank or other.
+            PileRow[] piles = Grid();
+            piles[1] = new PileRow(1, " ", "P1", 1000 + 3.6, 2000, -2.5, -20.5);
+            Layer layer = KeyPlanLayer(KeyPlanPaper(Schedule(piles)));
+
+            Assert.Equal(24, layer.Primitives.OfType<Marker>().Count());
+            Label[] labels = layer.Primitives.OfType<Label>().ToArray();
+            Assert.Equal(23 + 2, labels.Length);
+            Assert.DoesNotContain(labels, l => string.IsNullOrWhiteSpace(l.Text) || l.Text == "P2");
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_CaptionCountsThePilesOnThePlan()
+        {
+            // The caption counts the type's piles the plan shows, as #1385 says (the #1408 gate's SHOULD-2). P24 has no
+            // coordinates, so it is left off the plan: 23 dots and "(23 PILES)", while the title block still counts 24.
+            PileRow[] piles = Grid();
+            piles[23] = new PileRow(23, "P24", "P1", null, null, -2.5, -20.5);
+            Scene paper = KeyPlanPaper(Schedule(piles));
+            Layer layer = KeyPlanLayer(paper);
+
+            Assert.Equal(23, layer.Primitives.OfType<Marker>().Count());
+            Assert.Contains(layer.Primitives.OfType<Label>(), l => l.Text == "PILE TYPE P1: THIS DRAWING (23 PILES)");
+            Assert.Contains(BlockTexts(paper, "title"), t => t.StartsWith("24 PILES", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_NullOrEmpty_DrawsNothing()
+        {
+            // No key plan (an Error blocks it, PileSchedule.KeyPlan) or a key plan of no pile: the block is its frame alone,
+            // as tall as with a plan, for it takes the height the other blocks leave.
+            PileSchedule schedule = Schedule();
+            PileTypeSchedule type = schedule.Types.Single();
+            double height = Frame(KeyPlanPaper(type, schedule.KeyPlan(type)), KeyPlanLabel).Height;
+            foreach (IReadOnlyList<KeyPlanPile> none in new IReadOnlyList<KeyPlanPile>[] { null, Array.Empty<KeyPlanPile>() })
+            {
+                Scene paper = KeyPlanPaper(type, none);
+                Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan");
+                Near(height, Frame(paper, KeyPlanLabel).Height);
+            }
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_InABoxTooLow_DrawsNothing()
+        {
+            // References fill the column until the key plan's box is 30 mm high or less, too low for its room (16 mm at the
+            // foot and 14 at the top): it draws nothing. With one reference fewer it draws P1's piles.
+            PileSchedule schedule = Schedule();
+            PileTypeSchedule type = schedule.Types.Single();
+            IReadOnlyList<KeyPlanPile> plan = schedule.KeyPlan(type);
+            Scene Drawn(int references) => RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
+                                                           Enumerable.Range(0, references).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray(),
+                                                           plan, 3, "v1").Viewports[0].Scene;
+            // Each reference takes its row from the key plan's box: the fewest that bring it to 30 mm or less.
+            double height = Frame(Drawn(0), KeyPlanLabel).Height;
+            int count = 1;
+            while (height - (SheetBlockContent.ReferencesHeightMm(count) - SheetBlockContent.ReferencesHeightMm(0)) > 30) count++;
+
+            Scene low = Drawn(count), enough = Drawn(count - 1);
+            Assert.InRange(Frame(low, KeyPlanLabel).Height, SheetBlocks.LabelBandMm, 30);
+            Assert.True(Frame(enough, KeyPlanLabel).Height > 30);
+            Assert.DoesNotContain(low.Layers, l => l.Id == "block.keyplan");
+            Assert.Equal(24, Markers(enough).Length);
+        }
+
+        [Fact]
+        public void Sheet2_KeyPlan_NullItem_IsRefused()
+        {
+            // A key plan that holds a null item is refused by its name, as a list of the other blocks is
+            // (Sheet2_NullLists_AreRefused), wherever the item stands.
+            PileSchedule schedule = Schedule();
+            PileTypeSchedule type = schedule.Types.Single();
+            foreach (KeyPlanPile[] keyPlan in new[] { new KeyPlanPile[] { null }, schedule.KeyPlan(type).Concat(new KeyPlanPile[] { null }).ToArray() })
+            {
+                var e = Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
+                                                                               Array.Empty<Reference>(), keyPlan, 3, "v1"));
+                Assert.Equal("keyPlan", e.ParamName);
+            }
+        }
+
+        [Fact]
+        public void Sheet2_TheEightArgumentOf_IsTheNewOneWithNoKeyPlan()
+        {
+            // The eight-argument Of is the nine-argument one with no key plan: the same block layers, each with the same texts
+            // in the same order, and none for the key plan.
+            Scene eight = Paper(Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>());
+            Scene nine = KeyPlanPaper(P1(), null);
+
+            string[] ids = Blocks(eight);
+            Assert.NotEmpty(ids);
+            Assert.DoesNotContain("keyplan", ids);
+            Assert.Equal(ids, Blocks(nine));
+            foreach (string id in ids) Assert.Equal(BlockTexts(eight, id), BlockTexts(nine, id));
         }
 
         [Fact]

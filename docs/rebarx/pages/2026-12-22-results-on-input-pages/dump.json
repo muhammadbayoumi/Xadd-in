@@ -1,0 +1,511 @@
+{
+ "model": {
+  "main": "c46d264ac044775fe83136477d571bd6442a5cd9",
+  "patch": "probe.patch: PileScheduleProbe.Probe called at PileScheduleBuilder.cs:873 (clear) and 1156-1157 (turns, spiralLength)",
+  "path": "RebarXCalculate.Usable, RebarXCalculate.SnapshotOf, PileInput.Read, PileSchedule.Build (RebarXDrawingTab.ReadOf); BbsSchedule.Of(input), BbsMasses.Of",
+  "hasher": "TextHasher (Fixtures.cs): the gallery hashes with HashUtility; a fingerprint plays no part in the schedule"
+ },
+ "inputs": {
+  "Settings": {
+   "name": "RebarX_Settings",
+   "headers": ["Stock length", "Longitudinal lap", "Spiral lap", "Ring lap", "Minimum clear spacing", "Cover", "Size change lap bar", "Size change lap position", "Added bars start", "Lap clear spacing", "Ring distribution", "Spiral end turns", "Cut length rounding", "Bar shape reference", "Key plan piles", "Bar projection", "Embedment", "Project", "Drawn by", "Checked by", "Approved by", "Project notes", "Bar sizes"],
+   "rows": [[12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above", "Pair as one bar", "From top with bottom ring", "One and a half", "Twenty five mm", "BS 8666:2005", "Type", 40, 75, null, null, null, null, null, "8, 10, 12, 16, 20, 25, 32, 40"]]
+  },
+  "PileTypes": {
+   "name": "RebarX_PileTypes",
+   "headers": ["Type", "Diameter", "Cover", "Cage length", "Pile count"],
+   "rows": [["P1", 1200, null, 18000, null], ["P2", 900, null, 14000, null], ["P3", 600, 100, 10000, null]]
+  },
+  "LongitudinalZones": {
+   "name": "RebarX_LongitudinalZones",
+   "headers": ["Type", "No.", "Length", "Count", "Bar"],
+   "rows": [["P1", 1, 10000, 20, 25], ["P1", 2, 8000, 10, 25], ["P2", 1, 8000, 14, 20], ["P2", 2, 6000, 8, 20], ["P3", 1, 10000, 8, 16]]
+  },
+  "SpiralZones": {
+   "name": "RebarX_SpiralZones",
+   "headers": ["Type", "No.", "Length", "Bar", "Pitch"],
+   "rows": [["P1", 1, 3000, 12, 100], ["P1", 2, 15000, 12, 150], ["P2", 1, 14000, 10, 150], ["P3", 1, 10000, 10, 200]]
+  },
+  "RingZones": {
+   "name": "RebarX_RingZones",
+   "headers": ["Type", "No.", "Length", "Bar", "Spacing"],
+   "rows": [["P1", 1, 18000, 20, 2000], ["P2", 1, 14000, 16, 2000]]
+  },
+  "Piles": {
+   "name": "RebarX_Piles",
+   "headers": ["Pile", "Type", "Easting", "Northing", "Cut-off", "Toe", "On key plan", "Cap"],
+   "rows": [["A-01", "P1", 512340.2, 2731118.45, -2.5, -20.5, null, null], ["A-02", "P1", 512343.8, 2731118.45, -2.5, -20.5, null, null], ["A-03", "P2", 512347.4, 2731118.45, -2.5, -14.5, null, null], ["B-01", "P2", 512340.2, 2731122.05, -2.5, -15.5, null, null], ["B-02", "P3", 512343.8, 2731122.05, -3, -25, null, null]]
+  },
+  "PileCaps": {
+   "name": "RebarX_PileCaps",
+   "headers": ["Cap", "Thickness"],
+   "rows": [["PC1", 1500], ["PC2", 1200]]
+  }
+ },
+ "changes": [],
+ "minClearSpacing": 100,
+ "types": [{
+   "mark": "P1",
+   "piles": 2,
+   "kgPerPile": 1845.5395061728393,
+   "kgTotal": 3691.0790123456786,
+   "blocked": [],
+   "spiralInsideDiameter": 1026,
+   "sheet": {
+    "member": "P1",
+    "members": 2,
+    "massPerPile": 1845.5,
+    "mass": 3691,
+    "notCalculated": null
+   },
+   "findings": [],
+   "longitudinal": [{
+     "row": 0,
+     "no": 1,
+     "length": 10000,
+     "from": 0,
+     "to": 10000,
+     "windowFrom": 0,
+     "windowTo": 10000,
+     "bar": 25,
+     "count": 20,
+     "clear": 131.5908995052711
+    }, {
+     "row": 1,
+     "no": 2,
+     "length": 8000,
+     "from": 10000,
+     "to": 18000,
+     "windowFrom": 10000,
+     "windowTo": 18000,
+     "bar": 25,
+     "count": 10,
+     "clear": 284.32601136932232
+    }],
+   "spiral": [{
+     "row": 0,
+     "no": 1,
+     "length": 3000,
+     "from": 0,
+     "to": 3000,
+     "windowFrom": 0,
+     "windowTo": 3000,
+     "bar": 12,
+     "pitch": 100,
+     "turns": 31.5,
+     "spiralLength": 102768.94211036613,
+     "bars": 10,
+     "lastBar": 1250,
+     "barList": [{
+       "mark": "P1-05",
+       "role": "Spiral",
+       "bar": 12,
+       "length": 12000,
+       "perPile": 9,
+       "from": 0,
+       "to": 3000,
+       "c": 3.6781540437971656,
+       "kgTotal": 192
+      }, {
+       "mark": "P1-06",
+       "role": "Spiral",
+       "bar": 12,
+       "length": 1250,
+       "perPile": 1,
+       "from": 0,
+       "to": 3000,
+       "c": 0.38314104622887141,
+       "kgTotal": 2.2222222222222223
+      }]
+    }, {
+     "row": 1,
+     "no": 2,
+     "length": 15000,
+     "from": 3000,
+     "to": 18000,
+     "windowFrom": 3000,
+     "windowTo": 18000,
+     "bar": 12,
+     "pitch": 150,
+     "turns": 101.5,
+     "spiralLength": 331338.75604910927,
+     "bars": 30,
+     "lastBar": 4225,
+     "barList": [{
+       "mark": "P1-07",
+       "role": "Spiral",
+       "bar": 12,
+       "length": 12000,
+       "perPile": 29,
+       "from": 3000,
+       "to": 18000,
+       "c": 3.6759961754050723,
+       "kgTotal": 618.66666666666663
+      }, {
+       "mark": "P1-08",
+       "role": "Spiral",
+       "bar": 12,
+       "length": 4225,
+       "perPile": 1,
+       "from": 3000,
+       "to": 18000,
+       "c": 1.2942569867572027,
+       "kgTotal": 7.51111111111111
+      }]
+    }],
+   "rings": [{
+     "row": 0,
+     "no": 1,
+     "length": 18000,
+     "from": 0,
+     "to": 18000,
+     "windowFrom": 0,
+     "windowTo": 18000,
+     "bar": 20,
+     "spacing": 2000,
+     "rings": 10,
+     "cuts": [{
+       "mark": "P1-09",
+       "role": "Ring",
+       "bar": 20,
+       "length": 4225,
+       "perPile": 10,
+       "from": 0,
+       "to": 18000,
+       "c": null,
+       "kgTotal": 208.64197530864197
+      }]
+    }]
+  }, {
+   "mark": "P2",
+   "piles": 2,
+   "kgPerPile": 648.95864197530864,
+   "kgTotal": 1297.9172839506173,
+   "blocked": [],
+   "spiralInsideDiameter": 730,
+   "sheet": {
+    "member": "P2",
+    "members": 2,
+    "massPerPile": 649,
+    "mass": 1298,
+    "notCalculated": null
+   },
+   "findings": [{
+     "rule": "P-05",
+     "severity": "Warning",
+     "data": {
+      "type": "P2",
+      "pile": "A-03",
+      "problem": "cage",
+      "cutOff": "-2.5",
+      "toe": "-14.5",
+      "cage": "14000",
+      "length": "12000"
+     },
+     "blocks": []
+    }, {
+     "rule": "P-05",
+     "severity": "Warning",
+     "data": {
+      "type": "P2",
+      "pile": "B-01",
+      "problem": "cage",
+      "cutOff": "-2.5",
+      "toe": "-15.5",
+      "cage": "14000",
+      "length": "13000"
+     },
+     "blocks": []
+    }, {
+     "rule": "P-07",
+     "severity": "Warning",
+     "data": {
+      "type": "P2",
+      "lengths": "2",
+      "length1": "12000",
+      "piles1": "1",
+      "length2": "13000",
+      "piles2": "1"
+     },
+     "blocks": []
+    }],
+   "longitudinal": [{
+     "row": 2,
+     "no": 1,
+     "length": 8000,
+     "from": 0,
+     "to": 8000,
+     "windowFrom": 0,
+     "windowTo": 8000,
+     "bar": 20,
+     "count": 14,
+     "clear": 137.98986310898323
+    }, {
+     "row": 3,
+     "no": 2,
+     "length": 6000,
+     "from": 8000,
+     "to": 14000,
+     "windowFrom": 8000,
+     "windowTo": 14000,
+     "bar": 20,
+     "count": 8,
+     "clear": 251.70523697921374
+    }],
+   "spiral": [{
+     "row": 2,
+     "no": 1,
+     "length": 14000,
+     "from": 0,
+     "to": 14000,
+     "windowFrom": 0,
+     "windowTo": 14000,
+     "bar": 10,
+     "pitch": 150,
+     "turns": 96.333333333333329,
+     "spiralLength": 224419.35755307667,
+     "bars": 20,
+     "lastBar": 7825,
+     "barList": [{
+       "mark": "P2-04",
+       "role": "Spiral",
+       "bar": 10,
+       "length": 12000,
+       "perPile": 19,
+       "from": 0,
+       "to": 14000,
+       "c": 5.1510708015755649,
+       "kgTotal": 281.48148148148147
+      }, {
+       "mark": "P2-05",
+       "role": "Spiral",
+       "bar": 10,
+       "length": 7825,
+       "perPile": 1,
+       "from": 0,
+       "to": 14000,
+       "c": 3.3589274185273994,
+       "kgTotal": 9.6604938271604937
+      }]
+    }],
+   "rings": [{
+     "row": 1,
+     "no": 1,
+     "length": 14000,
+     "from": 0,
+     "to": 14000,
+     "windowFrom": 0,
+     "windowTo": 14000,
+     "bar": 16,
+     "spacing": 2000,
+     "rings": 8,
+     "cuts": [{
+       "mark": "P2-06",
+       "role": "Ring",
+       "bar": 16,
+       "length": 3100,
+       "perPile": 8,
+       "from": 0,
+       "to": 14000,
+       "c": null,
+       "kgTotal": 78.380246913580251
+      }]
+    }]
+  }, {
+   "mark": "P3",
+   "piles": 1,
+   "kgPerPile": 177.10617283950617,
+   "kgTotal": 177.10617283950617,
+   "blocked": [],
+   "spiralInsideDiameter": 380,
+   "sheet": {
+    "member": "P3",
+    "members": 1,
+    "massPerPile": 177.1,
+    "mass": 177,
+    "notCalculated": null
+   },
+   "findings": [],
+   "longitudinal": [{
+     "row": 4,
+     "no": 1,
+     "length": 10000,
+     "from": 0,
+     "to": 10000,
+     "windowFrom": 0,
+     "windowTo": 10000,
+     "bar": 16,
+     "count": 8,
+     "clear": 123.29676938089267
+    }],
+   "spiral": [{
+     "row": 3,
+     "no": 1,
+     "length": 10000,
+     "from": 0,
+     "to": 10000,
+     "windowFrom": 0,
+     "windowTo": 10000,
+     "bar": 10,
+     "pitch": 200,
+     "turns": 53,
+     "spiralLength": 65796.182440933349,
+     "bars": 6,
+     "lastBar": 8800,
+     "barList": [{
+       "mark": "P3-02",
+       "role": "Spiral",
+       "bar": 10,
+       "length": 12000,
+       "perPile": 5,
+       "from": 0,
+       "to": 10000,
+       "c": 9.6662143061407981,
+       "kgTotal": 37.037037037037031
+      }, {
+       "mark": "P3-03",
+       "role": "Spiral",
+       "bar": 10,
+       "length": 8800,
+       "perPile": 1,
+       "from": 0,
+       "to": 10000,
+       "c": 7.0885571578365854,
+       "kgTotal": 5.4320987654320989
+      }]
+    }],
+   "rings": []
+  }],
+ "issues": [{
+   "rule": "P-05",
+   "severity": "Warning",
+   "data": {
+    "type": "P2",
+    "pile": "A-03",
+    "problem": "cage",
+    "cutOff": "-2.5",
+    "toe": "-14.5",
+    "cage": "14000",
+    "length": "12000"
+   },
+   "blocks": []
+  }, {
+   "rule": "P-05",
+   "severity": "Warning",
+   "data": {
+    "type": "P2",
+    "pile": "B-01",
+    "problem": "cage",
+    "cutOff": "-2.5",
+    "toe": "-15.5",
+    "cage": "14000",
+    "length": "13000"
+   },
+   "blocks": []
+  }, {
+   "rule": "P-07",
+   "severity": "Warning",
+   "data": {
+    "type": "P2",
+    "lengths": "2",
+    "length1": "12000",
+    "piles1": "1",
+    "length2": "13000",
+    "piles2": "1"
+   },
+   "blocks": []
+  }],
+ "probeCalls": [{
+   "name": "clear",
+   "type": "P1",
+   "row": 0,
+   "from": 0,
+   "to": 10000,
+   "value": 131.5908995052711
+  }, {
+   "name": "clear",
+   "type": "P1",
+   "row": 1,
+   "from": 10000,
+   "to": 18000,
+   "value": 284.32601136932232
+  }, {
+   "name": "turns",
+   "type": "P1",
+   "row": 0,
+   "from": 0,
+   "to": 3000,
+   "value": 31.5
+  }, {
+   "name": "spiralLength",
+   "type": "P1",
+   "row": 0,
+   "from": 0,
+   "to": 3000,
+   "value": 102768.94211036613
+  }, {
+   "name": "turns",
+   "type": "P1",
+   "row": 1,
+   "from": 3000,
+   "to": 18000,
+   "value": 101.5
+  }, {
+   "name": "spiralLength",
+   "type": "P1",
+   "row": 1,
+   "from": 3000,
+   "to": 18000,
+   "value": 331338.75604910927
+  }, {
+   "name": "clear",
+   "type": "P2",
+   "row": 2,
+   "from": 0,
+   "to": 8000,
+   "value": 137.98986310898323
+  }, {
+   "name": "clear",
+   "type": "P2",
+   "row": 3,
+   "from": 8000,
+   "to": 14000,
+   "value": 251.70523697921374
+  }, {
+   "name": "turns",
+   "type": "P2",
+   "row": 2,
+   "from": 0,
+   "to": 14000,
+   "value": 96.333333333333329
+  }, {
+   "name": "spiralLength",
+   "type": "P2",
+   "row": 2,
+   "from": 0,
+   "to": 14000,
+   "value": 224419.35755307667
+  }, {
+   "name": "clear",
+   "type": "P3",
+   "row": 4,
+   "from": 0,
+   "to": 10000,
+   "value": 123.29676938089267
+  }, {
+   "name": "turns",
+   "type": "P3",
+   "row": 3,
+   "from": 0,
+   "to": 10000,
+   "value": 53
+  }, {
+   "name": "spiralLength",
+   "type": "P3",
+   "row": 3,
+   "from": 0,
+   "to": 10000,
+   "value": 65796.182440933349
+  }],
+ "sheetByTypeTotal": ["Total", null, null, 5166, null]
+}

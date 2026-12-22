@@ -1,0 +1,36 @@
+diff --git a/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs b/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
+index cd92f433..933356db 100644
+--- a/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
++++ b/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
+@@ -871,6 +871,7 @@ namespace mbi.rebarx.core
+                 int count = (int)((LongitudinalZoneRow)zone).Count;
+                 if (count < 2) continue;
+                 double clear = (inner - zone.Bar) * Math.Sin(Math.PI / count) - zone.Bar;
++                PileScheduleProbe.Probe?.Invoke("clear", zone, clear);      // scratch probe for #1378's page, never merged
+                 if (clear >= minimum - Tol) continue;
+                 Add(PileRules.ClearSpacing, IssueSeverity.Warning, Cells(Cell(PileTables.Longitudinal, zone.Row, PileTables.Count)),
+                     null,
+@@ -1155,6 +1156,8 @@ namespace mbi.rebarx.core
+                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
+                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
+                 double total = turns * perTurn;
++                PileScheduleProbe.Probe?.Invoke("turns", zone, turns);      // scratch probe for #1378's page, never merged
++                PileScheduleProbe.Probe?.Invoke("spiralLength", zone, total);
+                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
+                 if (cut.FullBars > 0)
+                 {
+@@ -1882,4 +1885,14 @@ namespace mbi.rebarx.core
+             internal double Centre { get; set; }
+         }
+     }
++
++    /// <summary>
++    /// A scratch probe for #1378's question page, on a local branch that never merges: the values the builder keeps local,
++    /// each zone's clear spacing (S-01), and each spiral zone's turns and spiral length, as each is computed.
++    /// </summary>
++    public static class PileScheduleProbe
++    {
++        /// <summary>Called with the value's name ("clear", "turns" or "spiralLength"), its zone and the value; null, nothing.</summary>
++        public static Action<string, PileZoneRow, double> Probe;
++    }
+ }
