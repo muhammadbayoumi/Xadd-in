@@ -135,7 +135,7 @@ namespace mbi.platform.editing
                 if (_queue.Remove(work)) Finish(work, false);
                 throw;
             }
-            if (_queue.Contains(work)) return work.Last ?? EditTicket.Waiting(work.Batch, WaitReason.Queued, Queued);
+            if (_queue.Contains(work)) return work.Last ?? Told(work, EditTicket.Waiting(work.Batch, WaitReason.Queued, Queued));
             _notes.Ended.Remove(work.Last);
             return work.Last;
         }
@@ -149,7 +149,7 @@ namespace mbi.platform.editing
                 {
                     foreach (Work work in _queue)
                     {
-                        _notes.Ended.Add(EditTicket.Refused(work.Batch, EditRefusal.ReadOnly, "The workbook is read-only.", work.PartlyWritten));
+                        _notes.Ended.Add(Told(work, EditTicket.Refused(work.Batch, EditRefusal.ReadOnly, "The workbook is read-only.", work.PartlyWritten)));
                         Finish(work, false);
                     }
                     _queue.Clear();
@@ -426,14 +426,14 @@ namespace mbi.platform.editing
                 if ((unknown = Known(batch, set.TableId, out table)) != null) return unknown;
                 RowSnapshot row = Find(table, set.Row, blank);
                 if (row == null) return Gone(batch, set.Row, false);
-                work.Sets.Add(new PlannedSet(set.TableId, Ref(row), set.Header, row[set.Header], set.Value));
+                work.Sets.Add(new PlannedSet(set, Ref(row), row[set.Header]));
             }
             foreach (RowDelete delete in batch.Deletes)
             {
                 if ((unknown = Known(batch, delete.TableId, out table)) != null) return unknown;
                 RowSnapshot row = Find(table, delete.Row, blank);
                 if (row == null) return Gone(batch, delete.Row, false);
-                work.Deletes.Add(new PlannedRow(delete.TableId, Ref(row)));
+                work.Deletes.Add(new PlannedDelete(delete, Ref(row)));
             }
             foreach (RowInsert insert in batch.Inserts)
             {
@@ -508,6 +508,8 @@ namespace mbi.platform.editing
                                                                     TableHeaders.Comparer.Equals(s.Header, old.Header));
                     if (set == null) continue;
                     older.Sets.Remove(old);
+                    // The older batch's ticket names the cell replaced, so its answer leaves the cell to the newer one's (#1310).
+                    older.Replaced.Add(old.Source);
                     replaced.Add((older, set, old));
                 }
             }
@@ -547,8 +549,8 @@ namespace mbi.platform.editing
                     _stale.UnionWith(_schemaOf.Keys);
                     if (work != submitted)
                     {
-                        _notes.Ended.Add(EditTicket.Refused(work.Batch, EditRefusal.Failed,
-                                                            "Excel failed while the window wrote this edit.", work.PartlyWritten));
+                        _notes.Ended.Add(Told(work, EditTicket.Refused(work.Batch, EditRefusal.Failed,
+                                                                       "Excel failed while the window wrote this edit.", work.PartlyWritten)));
                     }
                     throw;
                 }
@@ -560,7 +562,7 @@ namespace mbi.platform.editing
             for (int i = 1; i < _queue.Count; i++)
             {
                 _queue[i].WaitingFor = WaitReason.Queued;
-                _queue[i].Last = EditTicket.Waiting(_queue[i].Batch, WaitReason.Queued, Queued);
+                _queue[i].Last = Told(_queue[i], EditTicket.Waiting(_queue[i].Batch, WaitReason.Queued, Queued));
             }
         }
 
@@ -570,11 +572,25 @@ namespace mbi.platform.editing
             foreach (string tableId in work.Tables)
             {
                 EditTicket end = RunTable(work, tableId);
-                if (end != null) return end;
+                if (end != null) return Told(work, end);
             }
-            EditTicket written = EditTicket.Written(work.Batch, NoticeOf(work), InsertedRows(work));
-            if (work.InsertedAt.Count > 0) _insertedUntilFlush.Add((written, work));
-            return written;
+            return Told(work, EditTicket.Written(work.Batch, NoticeOf(work)));
+        }
+
+        /// <summary>
+        /// A ticket of a batch that ran, naming what of it was written and the cells a newer batch replaced
+        /// (<see cref="EditTicket.OutcomeOf(CellSet)"/>, #1310). One that ended, written or refused, names where the rows the
+        /// batch inserted sit (<see cref="EditTicket.Inserted"/>), followed until the call ends (<see cref="Flush"/>).
+        /// </summary>
+        private EditTicket Told(Work work, EditTicket ticket)
+        {
+            ticket.SetParts(work.WrittenParts, work.Replaced);
+            if (ticket.Status != EditStatus.Waiting && work.InsertedAt.Count > 0)
+            {
+                ticket.SetInserted(InsertedRows(work));
+                _insertedUntilFlush.Add((ticket, work));
+            }
+            return ticket;
         }
 
         /// <summary>Where each row the batch inserted sits now, in the batch's order; <c>null</c> for one a later batch deleted.</summary>
@@ -633,6 +649,7 @@ namespace mbi.platform.editing
                 else
                 {
                     work.Sets.RemoveAll(s => s.TableId == tableId);
+                    work.WrittenParts.AddRange(sets.Select(s => s.Source));
                     wrote = work.PartlyWritten = true;
                     ILookup<int, PlannedSet> setsByRow = sets.ToLookup(s => s.Row.SheetRow);
                     expected = Expected(expected, ref basis, tableId);
@@ -656,7 +673,7 @@ namespace mbi.platform.editing
             // The rows the batch inserted here in an earlier run are followed too, so its ticket names where they end.
             List<PlannedRow> tracked = step.Sets.Select(s => s.Row).Distinct()
                                            .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
-            List<PlannedRow> deletes = work.Deletes.Where(d => d.TableId == tableId).ToList();
+            List<PlannedDelete> deletes = work.Deletes.Where(d => d.TableId == tableId).ToList();
             if (end == null && deletes.Count > 0)
             {
                 WriteResult result = WithRetry(work, schema, () => _store.DeleteRows(schema, deletes.Select(d => d.Row).ToList()));
@@ -664,6 +681,7 @@ namespace mbi.platform.editing
                 else
                 {
                     work.Deletes.RemoveAll(d => d.TableId == tableId);
+                    work.WrittenParts.AddRange(deletes.Select(d => d.Source));
                     wrote = work.PartlyWritten = true;
                     int[] sheetRows = deletes.Select(d => d.Row.SheetRow).OrderBy(r => r).ToArray();
                     TableSnapshot held = _tables[tableId];
@@ -693,6 +711,7 @@ namespace mbi.platform.editing
                 else
                 {
                     work.Inserts.RemoveAll(group.Contains);
+                    work.WrittenParts.AddRange(group.Select(i => i.Source));
                     wrote = work.PartlyWritten = true;
                     int first = table.HeaderRow + 1 + group.Key, count = group.Count();
                     List<IReadOnlyDictionary<string, CellValue>> values = group.Select(i => i.Source.Values).ToList();
@@ -1099,13 +1118,17 @@ namespace mbi.platform.editing
 
         private sealed class PlannedSet : PlannedRow
         {
-            public PlannedSet(string tableId, RowRef row, string header, CellValue expected, CellValue value) : base(tableId, row)
+            public PlannedSet(CellSet source, RowRef row, CellValue expected) : base(source.TableId, row)
             {
-                Header = TableHeaders.Normalize(header);
+                Source = source;
+                Header = TableHeaders.Normalize(source.Header);
                 Expected = expected;
                 Before = expected;
-                Value = value;
+                Value = source.Value;
             }
+
+            /// <summary>The batch's own set, which its ticket names the outcome of (<see cref="EditTicket.OutcomeOf(CellSet)"/>).</summary>
+            public CellSet Source { get; }
 
             public string Header { get; }
 
@@ -1116,6 +1139,18 @@ namespace mbi.platform.editing
             public CellValue Before { get; set; }
 
             public CellValue Value { get; }
+        }
+
+        /// <summary>A row a batch deletes.</summary>
+        private sealed class PlannedDelete : PlannedRow
+        {
+            public PlannedDelete(RowDelete source, RowRef row) : base(source.TableId, row)
+            {
+                Source = source;
+            }
+
+            /// <summary>The batch's own delete, which its ticket names the outcome of (<see cref="EditTicket.OutcomeOf(RowDelete)"/>).</summary>
+            public RowDelete Source { get; }
         }
 
         private sealed class PlannedInsert
@@ -1176,8 +1211,14 @@ namespace mbi.platform.editing
                 return parts.Count == 0 ? null : new Step(Batch.Description, parts);
             }
             public List<PlannedSet> Sets { get; } = new List<PlannedSet>();
-            public List<PlannedRow> Deletes { get; } = new List<PlannedRow>();
+            public List<PlannedDelete> Deletes { get; } = new List<PlannedDelete>();
             public List<PlannedInsert> Inserts { get; } = new List<PlannedInsert>();
+
+            /// <summary>The batch's own sets, inserts and deletes written so far, as its ticket names them (#1310).</summary>
+            public List<object> WrittenParts { get; } = new List<object>();
+
+            /// <summary>The batch's own sets a newer batch replaced before this one wrote them (<see cref="Replace"/>).</summary>
+            public List<CellSet> Replaced { get; } = new List<CellSet>();
 
             /// <summary>Each row the batch inserted, where it sits now, by the insert that made it.</summary>
             public Dictionary<RowInsert, PlannedRow> InsertedAt { get; } = new Dictionary<RowInsert, PlannedRow>();
@@ -1190,7 +1231,7 @@ namespace mbi.platform.editing
             public bool IsEmpty => Sets.Count == 0 && Deletes.Count == 0 && Inserts.Count == 0;
 
             /// <summary>Every row the batch still names.</summary>
-            public IEnumerable<PlannedRow> Rows => Sets.Concat(Deletes);
+            public IEnumerable<PlannedRow> Rows => Sets.Concat<PlannedRow>(Deletes);
 
             /// <summary>The tables the batch still touches: those it sets cells in, then deletes from, then inserts into.</summary>
             public IReadOnlyList<string> Tables =>
