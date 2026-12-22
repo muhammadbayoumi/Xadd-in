@@ -145,6 +145,16 @@ namespace mbi.gallery
             // Round 2 (O6): the read in progress, the values as the skeleton, as the changed FitColumns sizes it.
             yield return Make1132(name + "-1132-settings-loading", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
                                   RebarXContent.SettingsPage, Sizes1132, Loading);
+            // Round 3 (#1132 stage 5 round 2, N3, N9): the Drawing sheet's own texts filled in at real lengths, the editor on its
+            // notes, and a Piles table made before #1132.
+            string project = RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName);
+            yield return Make1132(name + "-1132-settings-sheet-filled", () => Open1132(theme, settingsRows: SheetFilled()),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, project));
+            yield return Make1132(name + "-1132-settings-notes-editing", () => Open1132(theme, settingsRows: SheetFilled()),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, project),
+                                  settled: form => form.Visible
+                                                   && EditRecordValue(form, RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)));
+            yield return Make1132(name + "-1132-old-piles", () => Open1132(theme, old: true), RebarXContent.PilesPage, Sizes1132);
 
             // The marked states, Clay light only: numbered markers in the reference sheet's order.
             if (name != "clay-light") yield break;
@@ -169,7 +179,7 @@ namespace mbi.gallery
             yield return Make1132(name + "-1132-marked-settings-sheet", () => Open1132(theme, settingsRows: Settings1132(blank: true)),
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, sheet), form => new[]
             {
-                LineMarker(form, RebarXSettings.SheetLine, "Drawing sheet's line (new)"),
+                LineMarker(form, RebarXSettings.SheetLine, "Drawing sheet's line: today's words, kept until the sheet prints its three new rows (row 22)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Value", "A blank option: its first choice, in italics (rows 8, 17)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Unit", "The option's other choice (row 8; Q1)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles), "Value", "Setting-out piles' choices (row 7)"),
@@ -395,6 +405,39 @@ namespace mbi.gallery
                 values[PileTables.ConcreteTests] = CellValue.FromText(LongTests);
                 values[PileTables.SteelGrade] = CellValue.FromText("B500B");
             }
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                string header = RebarXTables.HeaderOf(PileTables.Settings, value.Key);
+                for (int i = 0; i < columns.Count; i++)
+                    if (columns[i].Header == header) row[i] = value.Value;
+            }
+            return new[] { row };
+        }
+
+        /// <summary>
+        /// MOCK (#1132 stage 5 round 2, N3): the row with the Drawing sheet's own texts filled in at real lengths, a long project
+        /// name, three names and six notes, one per line as Excel keeps them: samples made for this state.
+        /// </summary>
+        private static IReadOnlyList<CellValue[]> SheetFilled()
+        {
+            CellValue[] row = Settings1132(blank: false)[0].ToArray();
+            IReadOnlyList<ColumnSpec> columns = RebarXTables.Settings.Columns;
+            var values = new Dictionary<string, CellValue>(StringComparer.Ordinal)
+            {
+                [RebarXTables.ProjectName] = CellValue.FromText("Riverside Towers, plot 14: bored piles for tower B and its podium"),
+                [RebarXTables.DrawnBy] = CellValue.FromText("Rami Mansour"),
+                [RebarXTables.CheckedBy] = CellValue.FromText("Karim Adel"),
+                [RebarXTables.ApprovedBy] = CellValue.FromText("Hany Saleh"),
+                [RebarXTables.Notes] = CellValue.FromText(string.Join("\n", new[]
+                {
+                    "All dimensions are in millimetres and all levels in metres, unless noted otherwise.",
+                    "Read this drawing with the structural drawings and the specification.",
+                    "Concrete cover to the main bars is 75 mm.",
+                    "No more than half the main bars are lapped at any one section.",
+                    "Spacers are fixed at the levels shown, four to a level.",
+                    "Report any discrepancy to the engineer before cutting or bending.",
+                })),
+            };
             foreach (KeyValuePair<string, CellValue> value in values)
             {
                 string header = RebarXTables.HeaderOf(PileTables.Settings, value.Key);

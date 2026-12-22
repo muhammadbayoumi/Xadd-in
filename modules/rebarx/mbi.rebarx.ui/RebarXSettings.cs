@@ -31,8 +31,9 @@ namespace mbi.rebarx.ui
         /// <summary>The third section's heading: the drawing sheet's values (#755, #681).</summary>
         internal const string SheetTitle = "Drawing sheet";
         /// <summary>The line under <see cref="SheetTitle"/>.</summary>
-        // MOCK (#1132 step 3): the key plan, the title and the setting-out table's grid are not the title block or the notes.
-        internal const string SheetLine = "What every drawing sheet prints.";
+        // MOCK (#1132 stage 5 round 2, N10): today's line, which the UI PR keeps until the sheet prints the section's three new
+        // rows; the line then becomes "What every drawing sheet prints.".
+        internal const string SheetLine = "What every drawing sheet prints in its title block and notes.";
 
         // v26's fixed row: the shortest lap the schedule takes, rule K-03 (PilePreferences.MinimumLap; review-v26.html:607).
         // Its Source names the code clause a user can look up; the rule's id is never shown (#1022 -7883720469).

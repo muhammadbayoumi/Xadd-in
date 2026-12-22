@@ -224,7 +224,7 @@ namespace mbi.rebarx.ui
                 Text(DrawnBy),
                 Text(CheckedBy),
                 Text(ApprovedBy),
-                Text(Notes),
+                Text(Notes, longText: true), // MOCK (#1132 stage 5 round 2, N2): one note per line
                 // The project's bar sizes (#1301, part a): a list separated by commas, which starts with BS 4449's preferred
                 // sizes, each entry checked by V-01 (CheckBarSizes). Appended last, so every column before it keeps its place.
                 Text(BarSizes, CellValue.FromText(DefaultBarSizes), CheckBarSizes),
@@ -243,7 +243,7 @@ namespace mbi.rebarx.ui
                 Text(PileTables.ConcreteGrade),
                 Text(PileTables.Slump),
                 Text(PileTables.ConcreteMethod),
-                Text(PileTables.ConcreteTests),
+                Text(PileTables.ConcreteTests, longText: true), // MOCK (N2): sentences
                 Text(PileTables.SteelGrade, CellValue.FromText(PilePreferences.DefaultSteelGrade)),
                 Option<TestPileTitle>(PileTables.TestPileTitle, TestPileTitleName),
                 Option<SettingOutPiles>(PileTables.SettingOutPiles, header: "Setting-out piles"),
@@ -257,7 +257,10 @@ namespace mbi.rebarx.ui
                                               + " A blank " + Header(PileTables.CslTubes) + " takes one tube per "
                                               + CslTubes.MillimetresPerTube.ToString(CultureInfo.InvariantCulture) + " mm of the " + Header(PileTables.Diameter)
                                               + ", at least " + CslTubes.Fewest.ToString(CultureInfo.InvariantCulture) + " and at most "
-                                              + CslTubes.Most.ToString(CultureInfo.InvariantCulture) + "; 0 is none. " + Words(PileTables.TestPile)
+                                              + CslTubes.Most.ToString(CultureInfo.InvariantCulture)
+                                              // MOCK (#1132 stage 5 round 2, N11): the typed limit, PileScheduleBuilder's
+                                              // MaxCslTubes, which the core PR moves to PileTables.
+                                              + "; a typed count is 0 (none) to 16. " + Words(PileTables.TestPile)
                                               + " Yes marks a type whose piles are test piles.", new[]
             {
                 Mark(PileTables.Type),
@@ -490,8 +493,10 @@ namespace mbi.rebarx.ui
         /// An optional text column, which creation writes <paramref name="start"/> in (blank by default), with its unit, and the
         /// module's own check (<paramref name="check"/>) when it has one.
         /// </summary>
-        private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null)
-            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check), start);
+        private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null,
+                                   bool longText = false)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check,
+                                               longText: longText), start);
 
         /// <summary>
         /// V-01 on a Bar sizes cell (<see cref="BarSizes"/>), the column's own check, which the platform runs on a cell that

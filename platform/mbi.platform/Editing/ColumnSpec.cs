@@ -61,8 +61,10 @@ namespace mbi.platform.editing
         /// <param name="numberFormat">The number format the column gets when its table is created (SR-b).</param>
         /// <param name="check">The module's own rule: a problem, or <c>null</c> when the value is fine.</param>
         /// <param name="width">The column's width when its table is created, in Excel's column-width units (characters of the workbook's standard font), from 1 to 255; <c>null</c> lets the host fit the column to its header.</param>
+        /// <param name="longText">MOCK (#1132, N2): whether the values are sentences or lines, which a record wraps and does not count toward its widths.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
-                          string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null)
+                          string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
+                          bool longText = false)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
@@ -94,6 +96,7 @@ namespace mbi.platform.editing
             NumberFormat = numberFormat;
             Width = width;
             Check = check;
+            LongText = longText;
         }
 
         /// <summary>The header, trimmed. Matched ignoring case.</summary>
@@ -116,6 +119,12 @@ namespace mbi.platform.editing
 
         /// <summary>The column's width when its table is created, in Excel's column-width units, from 1 to 255; <c>null</c> when the host fits the column to its header.</summary>
         public double? Width { get; }
+
+        /// <summary>
+        /// MOCK (#1132 stage 5 round 2, N2): a text column whose values are sentences or lines, such as notes. A record wraps
+        /// them, and they do not count toward the width of its values, so typing one moves no column.
+        /// </summary>
+        public bool LongText { get; }
 
         /// <summary>
         /// The module's own rule, run only on a value that is not blank and passed the type check; <c>null</c> when the
