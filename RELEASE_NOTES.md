@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, sheet 2 now draws wide piles under a pile cap, which it used to refuse. When a pile drawn at 1:20 would look wider than its cap is thick, the elevation and the main bars beside it are drawn at a smaller scale across, so the pile is drawn no wider than the cap is thick. A cap wider than the elevation's space stops at its edges, between break lines.
 - RebarX uses the ACI 318-19 laps when a lap in Settings is left blank: 48 bar diameters for main bars up to 19 mm, 60 from 20 mm, and 48 for the spiral; a ring takes 48, which is not from the code. A new workbook now draws on its first Calculate.
 - In RebarX's window, the Output heading now has Bar schedule: the bar bending schedule Calculate wrote to the RebarX BBS sheet.
 - In RebarX's window tables, Tab now moves only between cells you can type in: it passes over × and the worked-out columns such as From and To.

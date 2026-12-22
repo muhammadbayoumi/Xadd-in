@@ -613,11 +613,13 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        // The pile is drawn 30 mm wide at 1:20, or as wide as its cap is drawn thick, 40.46 mm; the cap 1.5 D out from the axis
-        // and its break lines' zigzag 4 of the elevation's pixels, D / 110, further: 3 + 8 / 110 = 3.0727 times the pile's
-        // width, 92.18 and 124.33 mm, inside the elevation's 216.48 mm box (#1329 -7909899763). At 1:20, D1500 and D1800 drew
-        // their caps 230.45 and 276.55 mm wide and Of refused them (#1317 fix-r3 gate).
-        [InlineData(600.0, 30.0, 92.18)]
+        // The pile is drawn at 1:20, as D800 is, 40 mm wide, just under the cap's 40.46 mm; or as wide as its cap is drawn thick,
+        // 40.46 mm. The cap is 1.5 D out from the axis and its break lines' zigzag 4 of the elevation's pixels, D / 110, further:
+        // 3 + 8 / 110 = 3.0727 times the pile's width, 122.91 and 124.33 mm, inside the elevation's 216.48 mm box
+        // (#1329 -7909899763). At 1:20, D1500 and D1800 drew their caps 230.45 and 276.55 mm wide and Of refused them (#1317
+        // fix-r3 gate). The owner's page drew D600: with this type's T20 rings, its sheet 2 fails today in the ring's detail,
+        // whose lap is longer than the ring is round (#1456), whatever the elevation's scale.
+        [InlineData(800.0, 40.0, 122.91)]
         [InlineData(1500.0, 40.46, 124.33)]
         [InlineData(1800.0, 40.46, 124.33)]
         public void Sheet2_ACappedPile_IsDrawnAtItsRatio_AndItsCapFitsTheBox(double diameter, double pile, double cap)

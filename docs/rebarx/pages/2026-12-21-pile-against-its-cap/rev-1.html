@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Sheet 2: wide capped piles, and the arc dimension's text</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="claude:search" content="Two drawing questions for a pile reinforcement sheet: how a wide capped pile is drawn in the elevation, and where an arc dimension puts its text. Side-by-side outline drawings of the options at scale, with a table of widths."><style>body{font:15px/1.6 Segoe UI,system-ui,sans-serif;margin:24px;color:var(--ink);background:var(--bg)}
+:root{--ink:#1d1d1b;--bg:#faf9f5;--mut:#6b6b66;--line:#d6d3c9;--good:#2f7d4f;--bad:#b4442c;--cap:#e9e4d6;--pile:#d8d2c2;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--ink:#ecebe6;--bg:#1f1e1c;--mut:#a3a19a;--line:#45433e;--cap:#3a372f;--pile:#4a463c}}
+.row{display:flex;flex-wrap:wrap;gap:14px}.box{fill:none;stroke:var(--mut);stroke-dasharray:6 4}.cap{fill:var(--cap);stroke:var(--ink);stroke-width:.8}
+.pile{fill:var(--pile);stroke:var(--ink);stroke-width:.8}.brk{fill:none;stroke:var(--ink);stroke-width:.8}.t{font-size:13px;font-weight:600;fill:var(--ink)}
+.ok{font-size:12px;fill:var(--good)}.bad{font-size:12px;fill:var(--bad)}.ring{fill:none;stroke:var(--ink);stroke-width:1.8}
+.dim,.tick{fill:none;stroke:var(--ink);stroke-width:.8}.d{font-size:10.5px;fill:var(--ink)}table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:4px 10px;text-align:right}
+#layout-check{white-space:pre;color:var(--bad)}h2{margin-top:32px}</style></head><body>
+<h1>Sheet 2: two questions</h1>
+<p>Every number is from the RebarX model on main (ad27c09a): <code>RebarXSheet2.Of</code> and <code>ElevationScene.Draw</code>, for an 18 m cage, with and without a 1500 mm cap.</p>
+<h2>1. A capped pile of 1.5 m or more (#1329)</h2>
+<p>The elevation's box is 216.5 mm wide. Today the cap is drawn as far out from each face as the pile is wide: 31.1 mm for D600, 77.7 mm for D1500. So from D1500 the cap is wider than the box, and sheet 2 refuses the type.</p>
+<ul><li><b>B (recommended): the cap is drawn 31.1 mm out from each face for every pile, as D600 draws it today.</b> That room is there for the words CAP TOP and the level, and their size does not change with the pile. Both piles fit, and nothing else on the sheet moves. The cut-off, the soffit and the break lines are drawn as today. <i>Source: the room's own comment (ElevationScene.cs:439-442) says it is for the level text. This session's reading.</i></li>
+<li>A: the elevation's box widens to the cap, and the sections and details move right. D1500 fits; D1800's details then reach the blocks column.</li>
+<li>C: the elevation is drawn at 1:25 across when it would not fit at 1:20. D1500 fits; D1800's cap is still wider than the box.</li></ul>
+<table><tr><th>Pile</th><th>Today: cap mm</th><th>B: cap mm</th><th>A: details end, mm (blocks at 681.0)</th><th>C: cap mm</th></tr><tr><td>D1500</td><td>230.5</td><td>137.2</td><td>626.7</td><td>184.4</td></tr><tr><td>D1800</td><td>276.5</td><td>152.2</td><td>732.8</td><td>221.2</td></tr></table>
+<h3>D1500 with a 1500 mm cap</h3><div class=row><svg viewBox="0 0 378.6 208.0" width="378.6" aria-label="Today D1500"><rect x="37.8" y="18.0" width="303.1" height="168.0" class="box"/><rect x="28.0" y="42.0" width="322.6" height="35.0" class="cap"/><path d="M28.0 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M350.6 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="136.8" y="77.0" width="105.0" height="112.0" class="pile"/><text x="41.8" y="14.0" class="t">Today · D1500</text><text x="41.8" y="204.0" class="bad">cap 230.5 mm &gt; box 216.5 mm: refused</text></svg><svg viewBox="0 0 359.1 208.0" width="359.1" aria-label="B D1500"><rect x="28.0" y="18.0" width="303.1" height="168.0" class="box"/><rect x="83.5" y="42.0" width="192.1" height="35.0" class="cap"/><path d="M83.5 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M275.6 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="127.0" y="77.0" width="105.0" height="112.0" class="pile"/><text x="32.0" y="14.0" class="t">B · D1500</text><text x="32.0" y="204.0" class="ok">cap 137.2 mm ≤ box 216.5 mm: drawn</text></svg><svg viewBox="0 0 378.6 208.0" width="378.6" aria-label="A D1500"><rect x="28.0" y="18.0" width="322.6" height="168.0" class="box"/><rect x="28.0" y="42.0" width="322.6" height="35.0" class="cap"/><path d="M28.0 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M350.6 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="136.8" y="77.0" width="105.0" height="112.0" class="pile"/><text x="32.0" y="14.0" class="t">A · D1500</text><text x="32.0" y="204.0" class="ok">box 230.5 mm, details end at 626.7 mm ≤ blocks 681.0 mm</text></svg><svg viewBox="0 0 359.1 208.0" width="359.1" aria-label="C D1500"><rect x="28.0" y="18.0" width="303.1" height="168.0" class="box"/><rect x="50.5" y="42.0" width="258.1" height="35.0" class="cap"/><path d="M50.5 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M308.6 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="137.5" y="77.0" width="84.0" height="112.0" class="pile"/><text x="32.0" y="14.0" class="t">C · D1500</text><text x="32.0" y="204.0" class="ok">cap at 1:25 184.4 mm ≤ box 216.5 mm</text></svg></div><h3>D1800 with a 1500 mm cap</h3><div class=row><svg viewBox="0 0 443.2 208.0" width="443.2" aria-label="Today D1800"><rect x="70.0" y="18.0" width="303.1" height="168.0" class="box"/><rect x="28.0" y="42.0" width="387.2" height="35.0" class="cap"/><path d="M28.0 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M415.2 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="158.6" y="77.0" width="126.0" height="112.0" class="pile"/><text x="74.0" y="14.0" class="t">Today · D1800</text><text x="74.0" y="204.0" class="bad">cap 276.5 mm &gt; box 216.5 mm: refused</text></svg><svg viewBox="0 0 359.1 208.0" width="359.1" aria-label="B D1800"><rect x="28.0" y="18.0" width="303.1" height="168.0" class="box"/><rect x="73.0" y="42.0" width="213.1" height="35.0" class="cap"/><path d="M73.0 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M286.1 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="116.5" y="77.0" width="126.0" height="112.0" class="pile"/><text x="32.0" y="14.0" class="t">B · D1800</text><text x="32.0" y="204.0" class="ok">cap 152.2 mm ≤ box 216.5 mm: drawn</text></svg><svg viewBox="0 0 443.2 208.0" width="443.2" aria-label="A D1800"><rect x="28.0" y="18.0" width="387.2" height="168.0" class="box"/><rect x="28.0" y="42.0" width="387.2" height="35.0" class="cap"/><path d="M28.0 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M415.2 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="158.6" y="77.0" width="126.0" height="112.0" class="pile"/><text x="32.0" y="14.0" class="t">A · D1800</text><text x="32.0" y="204.0" class="bad">box 276.5 mm, details end at 732.8 mm &gt; blocks 681.0 mm</text></svg><svg viewBox="0 0 365.7 208.0" width="365.7" aria-label="C D1800"><rect x="31.3" y="18.0" width="303.1" height="168.0" class="box"/><rect x="28.0" y="42.0" width="309.7" height="35.0" class="cap"/><path d="M28.0 37.8V56.0l4.0 4l-8.0 4l4.0 4V81.2" class="brk"/><path d="M337.7 37.8V56.0l-4.0 4l8.0 4l-4.0 4V81.2" class="brk"/><rect x="132.5" y="77.0" width="100.8" height="112.0" class="pile"/><text x="35.3" y="14.0" class="t">C · D1800</text><text x="35.3" y="204.0" class="bad">cap at 1:25 221.2 mm &gt; box 216.5 mm</text></svg></div>
+<p><b>Separate limit (filed apart):</b> D2000 and D2500 are refused even without a cap, because the details beside the sections reach the blocks column. That is a later question; none of the options above changes it.</p>
+<h2>2. Which side of the ring's lap dimension its text stands on (#1338)</h2>
+<p>Decision 5 asks for the ring's lap as an arc dimension with its text aligned to it.</p>
+<ul><li><b>Outside the arc (recommended).</b> The text is straight, and the arc curves away from it, so they never cross. The drawing core needs no font measurement.</li>
+<li>Inside the arc, as rev 7 drew it. The arc's ends curve back toward the text, so the text has to move in by the arc's sag over half its length: about 2.2 mm here. The core can only work that out once it measures the font.</li></ul>
+<div class=row><svg viewBox="0 0 549 429" width="549" aria-label="arc outside"><circle cx="217.5" cy="214.5" r="157.5" class="ring"/><path d="M290.3 45.0A184.5 184.5 0 0 1 290.3 384.0" class="dim"/><path d="M280.6 67.6L292.1 40.8" class="dim"/><path d="M289.0 41.6L291.7 48.3" class="tick"/><path d="M280.6 361.4L292.1 388.2" class="dim"/><path d="M293.7 385.4L287.0 382.7" class="tick"/><text x="410.2" y="214.5" class="d" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 410.2 214.5)">LAP 1200 mm (60Ø)</text><text x="6" y="417" class="t">Outside (recommended)</text></svg><svg viewBox="0 0 549 429" width="549" aria-label="arc inside"><circle cx="217.5" cy="214.5" r="157.5" class="ring"/><path d="M290.3 45.0A184.5 184.5 0 0 1 290.3 384.0" class="dim"/><path d="M280.6 67.6L292.1 40.8" class="dim"/><path d="M289.0 41.6L291.7 48.3" class="tick"/><path d="M280.6 361.4L292.1 388.2" class="dim"/><path d="M293.7 385.4L287.0 382.7" class="tick"/><text x="387.1" y="214.5" class="d" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 387.1 214.5)">LAP 1200 mm (60Ø)</text><text x="6" y="417" class="t">Inside (rev 7)</text></svg></div>
+<pre id="layout-check" hidden></pre>
+<script>// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script></body></html>

@@ -14,15 +14,16 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>
     /// Sheet 2's main bars, the column left of the elevation, as a scene of their own (#1314 part a, #1106 T5b part 2). "s2"
     /// is docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 7), main_bars() at s2:651-682. The page measures on paper
-    /// in millimetres; the scene stands them in metres at the elevation's 1:20 across (<see cref="RebarXSheet2.ElevationRatio"/>),
-    /// and up under the exaggeration RebarXSheet2 draws the elevation at. The schedules are <see cref="RebarXSheet2Tests"/>' P1()
-    /// and Type(): every piece is cut by the core, none by the scene.
+    /// in millimetres; the scene stands them in metres at the elevation's scale across (<see cref="RebarXSheet2.ElevationRatioOf"/>),
+    /// 1:20 for these types, which have no cap (<see cref="RebarXSheet2.ElevationRatio"/>), and up under the exaggeration
+    /// RebarXSheet2 draws the elevation at. The schedules are <see cref="RebarXSheet2Tests"/>' P1() and Type(): every piece is
+    /// cut by the core, none by the scene. A capped type's scale is RebarXSheet2Tests' (#1329).
     /// </summary>
     public class MainBarsSceneTests
     {
         private const double Tolerance = 1e-9;
 
-        // A millimetre of paper, in metres at the elevation's 1:20 across.
+        // A millimetre of paper, in metres at the elevation's 1:20 across: the scale of a type without a cap.
         private const double Across = RebarXSheet2.ElevationRatio / 1000;
 
         // s2:644, COL_W = 38; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:670, its ring 2.6 mm left
