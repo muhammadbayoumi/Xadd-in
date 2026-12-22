@@ -1,0 +1,29 @@
+clay-light D2 heading (types-p1 1100)        box (1246, 192, 1385, 232) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light D2 chevron (types-p1 1100)        box (1378, 196, 1420, 226) ink (199, 198, 193) on (250, 249, 245): 1.62:1
+clay-light left-out words (o1a-left-out 1100x640) box (1243, 258, 1440, 290) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light left-out words (o1a-left-out 600x400) box (540, 258, 760, 290) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-dark D2 heading (types-p1 1100)         box (1246, 192, 1385, 232) ink (250, 249, 245) on (38, 38, 36): 14.39:1
+clay-dark D2 chevron (types-p1 1100)         box (1378, 196, 1420, 226) ink (83, 82, 76) on (38, 38, 36): 1.93:1
+clay-dark left-out words (o1a-left-out 1100x640) box (1243, 258, 1440, 290) ink (255, 255, 255) on (38, 38, 36): 15.16:1
+clay-dark left-out words (o1a-left-out 600x400) box (540, 258, 760, 290) ink (255, 255, 255) on (38, 38, 36): 15.16:1
+mint-light D2 heading (types-p1 1100)        box (1246, 192, 1385, 232) ink (3, 3, 3) on (253, 253, 253): 20.28:1
+mint-light D2 chevron (types-p1 1100)        box (1378, 196, 1420, 226) ink (196, 196, 196) on (253, 253, 253): 1.71:1
+mint-light left-out words (o1a-left-out 1100x640) box (1243, 258, 1440, 290) ink (3, 3, 3) on (253, 253, 253): 20.28:1
+mint-light left-out words (o1a-left-out 600x400) box (540, 258, 760, 290) ink (3, 3, 3) on (253, 253, 253): 20.28:1
+mint-dark D2 heading (types-p1 1100)         box (1246, 192, 1385, 232) ink (237, 239, 238) on (19, 20, 19): 15.99:1
+mint-dark D2 chevron (types-p1 1100)         box (1378, 196, 1420, 226) ink (69, 69, 69) on (19, 20, 19): 1.93:1
+mint-dark left-out words (o1a-left-out 1100x640) box (1243, 258, 1440, 290) ink (255, 255, 255) on (19, 20, 19): 18.47:1
+mint-dark left-out words (o1a-left-out 600x400) box (540, 258, 760, 290) ink (255, 255, 255) on (19, 20, 19): 18.47:1
+contrast D2 heading (types-p1 1100)          box (1246, 192, 1385, 232) ink (0, 0, 0) on (255, 255, 255): 21.00:1
+contrast D2 chevron (types-p1 1100)          box (1378, 196, 1420, 226) ink (146, 146, 146) on (255, 255, 255): 3.11:1
+contrast left-out words (o1a-left-out 1100x640) box (1243, 258, 1440, 290) ink (0, 0, 0) on (255, 255, 255): 21.00:1
+contrast left-out words (o1a-left-out 600x400) box (540, 258, 760, 290) ink (0, 0, 0) on (255, 255, 255): 21.00:1
+clay-light caption (section-fails 1100)      box (1250, 500, 1405, 615) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light failure words (section-fails 600) box (600, 436, 862, 462) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light failure link (section-fails 600)  box (628, 476, 830, 504) ink (174, 86, 48) on (250, 249, 245): 4.78:1
+clay-light words (o1a-refused 1100x640)      box (1240, 300, 1689, 988) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light words (o1a-refused 600x400)       box (540, 240, 939, 628) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light words (o1a-types-star-blank 1100x640) box (1266, 598, 1652, 649) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light words (o1a-types-star-blank 600x400) box (547, 240, 922, 469) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light words (o1a-piles-type-renamed-keep 1100x640) box (1332, 628, 1589, 649) ink (20, 20, 19) on (250, 249, 245): 17.50:1
+clay-light words (o1a-piles-type-renamed-keep 600x400) box (540, 240, 869, 469) ink (20, 20, 19) on (250, 249, 245): 17.50:1

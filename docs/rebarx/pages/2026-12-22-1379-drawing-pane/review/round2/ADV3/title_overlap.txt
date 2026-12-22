@@ -1,0 +1,2 @@
+types-p1 toe at y 796 | concrete at the toe less 20 px: x 1375 .. 1493 ( 119 px ) | ink bands under the toe (px from the toe): [(1, 7), (16, 31), (34, 44), (76, 76)]
+long-mark toe at y 680 | concrete at the toe less 20 px: x 1419 .. 1477 ( 59 px ) | ink bands under the toe (px from the toe): [(1, 26)]

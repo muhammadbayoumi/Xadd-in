@@ -1,0 +1,15 @@
+== the open: pane state, the row before any choice, canvases made after the open (first size)
+clay-light-o1a-types-p1 | before P1 | pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-types-star-keep | before P1 | pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-
+clay-light-o1a-types-star-blank | before P1 | pane: followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-
+== keep vs blank, the same flow: canvasesMadeAfterOpen (1100x640, 600x400)
+piles-notype keep [1, 1] blank [2, 2]
+piles-type-renamed keep [1, 1] blank [2, 2]
+cleared keep [6, 6] blank [7, 7]
+types-star keep [2, 2] blank [0, 0]
+== the elevation box in every O1 A line: (width, height) px -> count
+{(405, 606): 23, (345, 606): 23, (1095, 606): 1, (825, 606): 1} floor 404 DIP at 144 DPI = 606 px
+== today vs O1 A canvas width at each size (px)
+clay-light-today [([453, 760], [453, 720]), ([393, 400], [393, 720])]
+clay-light-o1a-types-p1 [([453, 760], [405, 606]), ([393, 400], [345, 606])]
+== Section A in view before any scroll, types-p1 1100x640 (px): body 760 - (pad 24 + elevation 606 + gap 24) = 106 of 360

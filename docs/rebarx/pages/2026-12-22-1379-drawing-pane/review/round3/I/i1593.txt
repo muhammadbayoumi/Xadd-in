@@ -1,0 +1,15 @@
+Track: OUTPUT
+
+#1379's stage-5 review found this in round 2: reviewer E's E-S7, with G-O1 and adversary 3's N2. It was seen on the Drawing pane mock, `claude/1379-drawing-pane-mock` at 798cfaf2, which never merges. The code is main's. It is filed for #1328's label work, as #1554 was.
+
+**What the picture shows.** A type whose mark has 27 characters («P4-NORTH-ABUTMENT-TEMPORARY»), in the side pane at 1100 × 640:
+- The elevation's title reads «4-NORTH-ABUTMENT-TEMPORARY · rings H20 @ 2.00 r». The canvas cuts off the leading «P» and half of the closing «m», so the drawing names a type that does not exist.
+- The title runs into «18.00», and into the note «drawn 4× as tall as wide · vertical 0.27».
+
+**Why**
+- The title is `ElevationScene.cs@e87a8009:410`. It is centred and has no width limit.
+- A long title widens the scene. The fit then shrinks the cage, so the texts under the toe run together, 1 to 26 px apart.
+- O1 A's padding (p-4) takes 48 px off today's canvas: 405 against 453 px at 1100 × 640, and 345 against 393 px at 600 × 400. So the cut comes sooner in #1379's pane than in today's.
+
+**What would close it.** At any mark length, the title fits the canvas or wraps, and never overlaps the levels or the note. The full mark stays in the canvas's accessible name.
+
