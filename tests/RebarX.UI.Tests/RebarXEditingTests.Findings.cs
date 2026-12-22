@@ -82,6 +82,29 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void Validator_NoDispatcherOrNoLog_NoneIsMade_AndTheContentWorks(bool withoutDispatcher, bool withoutLog)
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            With(store, rig =>
+            {
+                // The validator publishes through the dispatcher and records a failed run in the log: without either, none.
+                Assert.Null(rig.Content.Findings);
+                Assert.Equal(0, clock.Started);
+                Assert.Single(rig.Open(RebarXContent.PilesPage));
+            }, make: context =>
+            {
+                var editing = (EditingContext)context;
+                editing.Scheduler = clock;
+                editing.WithoutDispatcher = withoutDispatcher;
+                editing.WithoutLog = withoutLog;
+                return new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: store);
+            });
+        }
+
         [Fact]
         public void Validator_NoService_NoneIsMade()
         {

@@ -789,9 +789,15 @@ namespace RebarX.UI.Tests
         public int Posted => _posted.Count;
 
         public IWorkbookInfo Workbook => null;
-        public IShellDispatcher Dispatcher => this;
+        /// <summary>A context with no dispatcher, as a host may give (#870 part 3's gate, SHOULD-1).</summary>
+        public bool WithoutDispatcher { get; set; }
+
+        public IShellDispatcher Dispatcher => WithoutDispatcher ? null : this;
         public IDialogs Dialogs => null;
-        public IModuleLog Log => this;
+        /// <summary>A context with no log, as the test host's is (#870 part 3's gate, SHOULD-1).</summary>
+        public bool WithoutLog { get; set; }
+
+        public IModuleLog Log => WithoutLog ? null : this;
         public void Redraw() => Redraws++;
         public TableView CreateTable(TableSchema schema) =>
             _view != null ? _view.CreateTable(schema) : throw new InvalidOperationException("No window here.");
