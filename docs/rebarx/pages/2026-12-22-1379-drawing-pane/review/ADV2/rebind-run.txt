@@ -1,0 +1,16 @@
+== rename P2 to P4 in the sheet (live follow)
+   current before: key 'P2' at sheet row 6
+   ModelChanged: tables pileTypes; rekeyed P2->P4
+   CurrentRowChanged raised 3x: null , null , key 'P4' at sheet row 6
+   current after: key 'P4' at sheet row 6
+== clear P2's mark in the sheet (live follow)
+   current before: key 'P2' at sheet row 6
+   ModelChanged: tables pileTypes; rekeyed none
+   CurrentRowChanged raised 2x: null , null
+   current after: key 'P1' at sheet row 5
+== another pile's Easting changed in the sheet (live follow)
+   current before: key 'B-02' at sheet row 7
+   ModelChanged: tables piles; rekeyed none
+   CurrentRowChanged raised 3x: null , null , key 'B-02' at sheet row 7
+   current after: key 'B-02' at sheet row 7
+window handles made: 0

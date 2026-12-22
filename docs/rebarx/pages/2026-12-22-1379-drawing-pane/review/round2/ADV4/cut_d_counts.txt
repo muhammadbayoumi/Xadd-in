@@ -1,0 +1,64 @@
+== 6b861bbf (stopped bars run one lap past their zone)
+   a stopped line's run: -1000 to 11500 mm, cut as [(-1000.0, 11000.0), (9500.0, 11500.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 20, dots 40; mock caption «10H25, lapped: 40 bars»; by lines «20H25, lapped: 40 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 10, dots 10; mock caption «10H25»; by lines «10H25»
+== main, Bars past zone change None (the default)
+   a stopped line's run: -1000 to 10000 mm, cut as [(-1000.0, 10000.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 10, dots 20; mock caption «10H25, lapped: 20 bars»; by lines «10H25, lapped: 20 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 10, dots 10; mock caption «10H25»; by lines «10H25»
+== main, OneLap
+   a stopped line's run: -1000 to 11500 mm, cut as [(-1000.0, 11000.0), (9500.0, 11500.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 20, dots 40; mock caption «10H25, lapped: 40 bars»; by lines «20H25, lapped: 40 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 10, dots 10; mock caption «10H25»; by lines «10H25»
+== main, TypedLength 400 mm
+   a stopped line's run: -1000 to 10400 mm, cut as [(-1000.0, 10400.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 10, dots 20; mock caption «10H25, lapped: 20 bars»; by lines «10H25, lapped: 20 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 10, dots 10; mock caption «10H25»; by lines «10H25»
+== main, TypedLength 800 mm
+   a stopped line's run: -1000 to 10800 mm, cut as [(-1000.0, 10800.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 20, dots 30; mock caption «10H25, lapped: 30 bars»; by lines «20H25, lapped: 30 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 10, dots 10; mock caption «10H25»; by lines «10H25»
+== main, TypedLength 1200 mm
+   a stopped line's run: -1000 to 11200 mm, cut as [(-1000.0, 11000.0), (9500.0, 11200.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 20, dots 40; mock caption «10H25, lapped: 40 bars»; by lines «20H25, lapped: 40 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 10, dots 10; mock caption «10H25»; by lines «10H25»
+== main, TypedLength 3000 mm
+   a stopped line's run: -1000 to 13000 mm, cut as [(-1000.0, 11000.0), (9500.0, 13000.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 20, dots 40; mock caption «10H25, lapped: 40 bars»; by lines «20H25, lapped: 40 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 10, dots 10; mock caption «10H25»; by lines «10H25»
+== main, TypedLength 5000 mm
+   a stopped line's run: -1000 to 15000 mm, cut as [(-1000.0, 11000.0), (9500.0, 15000.0)]
+   a continuing line's run: -1000 to 18000 mm, cut as [(-1000.0, 11000.0), (9500.0, 18000.0)]
+   Section A at 1500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section B at 5000 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section C at 8500 mm: zone row 20H25; lines held 20, dots 20; mock caption «20H25»; by lines «20H25»
+   Section D at 10500 mm: zone row 10H25; lines held 20, dots 40; mock caption «10H25, lapped: 40 bars»; by lines «20H25, lapped: 40 bars»
+   Section E at 14500 mm: zone row 10H25; lines held 20, dots 20; mock caption «10H25, lapped: 20 bars»; by lines «20H25»
