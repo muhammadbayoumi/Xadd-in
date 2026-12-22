@@ -21,6 +21,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, sheet 2 now draws the main bars beside the elevation: each bar at the elevation's scale with its mark, count, size and length, and each lap with its length.
 - In RebarX's window, the section headings on the Cage page (Longitudinal, Spiral, Rings) now show their names instead of red boxes with an X.
 - In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
+- In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.
 
 ## 1.0.1.90
 
