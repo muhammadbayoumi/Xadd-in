@@ -18,7 +18,7 @@ namespace mbi.window.core
     /// <para>
     /// The window's buttons have one model, the owner's answer of 2026-12-10 (#262, option B): what the button in a
     /// place does is a <see cref="ButtonAction"/>, so an inactive button says why (<see cref="Reason"/>), and a button
-    /// carries an emphasis, a confirm text and a shortcut, and may start work in the background (<see cref="Running"/>).
+    /// carries an emphasis, a confirm request and a shortcut, and may start work in the background (<see cref="Running"/>).
     /// </para>
     /// The window sets each place's scope and the button that starts in it. A button is known by its id, text the
     /// window maps to its name. Its glyph is a Lucide name, or null where it has none. Not thread-safe: the window
@@ -127,7 +127,7 @@ namespace mbi.window.core
 
         /// <summary>
         /// What the button in this place does now, or null while its use is not decided, or while a decided button's action
-        /// has not arrived. Where it asks first, the window keeps the action whose confirm text it shows, and hands that
+        /// has not arrived. Where it asks first, the window keeps the action whose confirm request it shows, and hands that
         /// same action to <see cref="PressConfirmed"/>.
         /// </summary>
         public ButtonAction Action
@@ -178,10 +178,10 @@ namespace mbi.window.core
             get { return _action == null ? ButtonEmphasis.Secondary : _action.Emphasis; }
         }
 
-        /// <summary>The question the window asks before the job runs, or null where it runs at once or has no job.</summary>
-        public string ConfirmText
+        /// <summary>What the window asks before the job runs, or null where it runs at once or has no job.</summary>
+        public ConfirmRequest Confirm
         {
-            get { return _action == null ? null : _action.ConfirmText; }
+            get { return _action == null ? null : _action.Confirm; }
         }
 
         /// <summary>The key that presses the button, or null.</summary>
@@ -201,30 +201,30 @@ namespace mbi.window.core
         }
 
         /// <summary>
-        /// Does the button's job, or starts its work, if it is active. A job with a confirm text runs only through
+        /// Does the button's job, or starts its work, if it is active. A job with a confirm request runs only through
         /// <see cref="PressConfirmed"/>, once the window has asked.
         /// </summary>
         /// <returns>Whether the job ran or the work started.</returns>
         /// <exception cref="InvalidOperationException">
-        /// The button is active and has a confirm text, or its work returned no task.
+        /// The button is active and has a confirm request, or its work returned no task.
         /// </exception>
         public bool Press()
         {
             if (State != ButtonState.Active)
                 return false;
-            if (_action.ConfirmText != null)
-                throw new InvalidOperationException("The button '" + Id + "' asks first: the window shows its action's confirm text, then hands that action to PressConfirmed.");
+            if (_action.Confirm != null)
+                throw new InvalidOperationException("The button '" + Id + "' asks first: the window shows its action's confirm card, then hands that action to PressConfirmed.");
             Run();
             return true;
         }
 
         /// <summary>
         /// Does the job of the action the user was asked about, or starts its work, once the user has answered yes to its
-        /// confirm text: if the place still holds that action and the button is active. The window's confirm (G2) calls
+        /// confirm request: if the place still holds that action and the button is active. The window's confirm (G2) calls
         /// it. While the question is open, the window's thread still runs other work, which may put another action in the
         /// place; the yes then runs nothing, since it was not given to that action.
         /// </summary>
-        /// <param name="asked">The action whose confirm text the window showed, as <see cref="Action"/> gave it.</param>
+        /// <param name="asked">The action whose confirm request the window showed, as <see cref="Action"/> gave it.</param>
         /// <returns>Whether the job ran or the work started.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="asked"/> is null.</exception>
         /// <exception cref="InvalidOperationException">The button's work returned no task.</exception>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{PAGE_TITLE}}</title>
+<meta name="claude:search" content="A decision page for a reinforcement shop drawing set: four points on where the sections of a bored pile type and their spiral and ring details go when the type has more than three section cuts, after the owner chose to draw sections at 1:20 when 1:10 does not fit. Each option shows the real sheets the tool draws, which sheet each view lands on and at which scale, the title block under each numbering, and the labels that overlap when the details are placed at 1:20. Written in Arabic, right to left, with the drawings in English.">
+<style>
+/* The mbi-ask skeleton's page (~/.claude/skills/mbi-ask/builder/page.html), with a context section, a
+   comparison table, crops and a sources list added for #1429, and the four questions of #1521. Self-contained: no font, script or picture is
+   fetched; the sheets are PNGs written into the page. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1;--paper:#ffffff}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff;--paper:#ffffff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main,section.wide{max-width:1240px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.25;margin:0 0 8px}
+h2{font-size:19px;line-height:1.35;margin:0 0 8px}
+h3{font-size:16px;margin:14px 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{color:var(--mute)}
+/* A name (A3, ISO 3098, #1106) inside running text: not a number the page shows. */
+.outcome p.quote{font-family:ui-monospace,Consolas,monospace;font-size:.92em;margin:.2em 0;padding:.3em .6em;border-inline-start:3px solid var(--line,#ccc);text-align:left}
+[data-name],code,.ltr{unicode-bidi:isolate;direction:ltr}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+.brief{font-weight:600}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+svg.sheets text{font-size:24px}
+svg.column text{font-size:15px}
+.paper{fill:var(--paper)}
+.outline{fill:none;stroke:var(--ink);stroke-width:1.5}
+.outline.dashed{stroke-dasharray:10 7;stroke:var(--mute)}
+.block{fill:var(--concrete);stroke:var(--mute);stroke-width:.6}
+.over{fill:var(--measure);fill-opacity:.25;stroke:var(--measure);stroke-width:1}
+.hit{fill:none;stroke:var(--measure);stroke-width:.4}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.outcome p{max-width:none}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:6px 0 14px}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:start;vertical-align:top}
+thead th{background:var(--panel)}
+td.bad{color:var(--measure);font-weight:600}
+.crops{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.crops figure{background:var(--paper);color:#16202a}
+.crops figcaption{color:#56626e}
+.crops img,.crops svg{display:block;height:auto}
+.files li{margin-bottom:4px}
+.sources li{margin-bottom:6px}
+.drawings{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin:0 0 10px}
+@media (max-width:760px){.drawings{grid-template-columns:minmax(0,1fr)}}
+.crop img{display:block;max-width:100%;width:250px;height:auto}
+svg.cols text{font-size:13px}
+.frame{fill:#ffffff;stroke:#56626e;stroke-width:.6}
+.gone{fill:none;stroke:var(--measure);stroke-width:.8;stroke-dasharray:4 3}
+.edge{stroke:#16202a;stroke-width:1.6}
+.slot{fill:none;stroke:#56626e;stroke-width:.6;stroke-dasharray:3 2}
+.unit{fill:#e8ecf0;stroke:#56626e;stroke-width:.5}
+.pile{fill:#c9d1da;stroke:#16202a;stroke-width:.6}
+.details{fill:none;stroke:#1f4fd1;stroke-width:.9}
+svg text.refused{fill:var(--measure)}
+.scroll{overflow-x:auto}
+.note{color:var(--mute);font-size:14px}
+section.question{margin:0 0 28px}
+section.question>h2{font-size:21px;margin:0 0 12px}
+.option h3{font-size:17px;margin:0 0 6px}
+.crop img{display:block;max-width:100%;height:auto}
+.crop.zoom img{width:auto;max-height:420px}
+.crop.title img{width:auto;max-width:100%}
+table.views{width:auto;min-width:300px;font-size:14px}
+table.views caption{text-align:start;font-weight:600;margin-bottom:4px}
+.lead .quote{display:block;margin:6px 0;padding:4px 10px;border-inline-start:3px solid var(--accent);color:var(--ink)}
+svg.plan text{font-size:11px}
+.planfig{background:var(--panel);max-width:520px}
+.slot{fill:none;stroke:var(--mute);stroke-width:.5;stroke-dasharray:3 2}
+.unit{fill:#c9d1da;stroke:#56626e;stroke-width:.5}
+.details{fill:none;stroke:#1f4fd1;stroke-width:.8}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>{{TITLE}}</h1>
+<p class="lead">{{LEAD}}</p>
+<div class="warnings">{{WARNINGS}}</div>
+</header>
+<section class="wide">{{CONTEXT}}</section>
+<main>
+{{OPTIONS}}
+</main>
+<section class="wide">{{SOURCES}}</section>
+<script>
+{{LAYOUT_CHECK}}
+</script>
+</body>
+</html>

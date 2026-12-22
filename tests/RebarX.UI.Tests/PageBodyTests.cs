@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -78,7 +79,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_pages_show_the_values_the_reading_derives_in_italics()
         {
-            // #986: Cage's zones with their From and To; a type's blank Cover and Pile count from Settings and Piles.
+            // #986, #1377 Q1 A: Cage's zones with their From–to; a type's blank Cover and Pile count from Settings and Piles.
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null));
             WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes ? types : Example.Table(t.TableId))), (content, form) =>
             {
@@ -94,8 +95,11 @@ namespace RebarX.UI.Tests
                     for (int i = 0; i < grid.RowCount; i++)
                     {
                         PileZoneRow zone = zones[t].Single(z => z.Row == i);
-                        Assert.Equal(CellValue.FromNumber(zone.From), grid.Rows[i].Cells[PileTables.From].Value);
-                        Assert.Equal(CellValue.FromNumber(zone.To), grid.Rows[i].Cells[PileTables.To].Value);
+                        Assert.Equal(CellValue.FromText(zone.From + "\u2013" + zone.To),
+                                     grid.Rows[i].Cells[RebarXDerived.SpanHeader].Value);
+                        // Text, set on the right as the numbers beside it are.
+                        Assert.Equal(DataGridViewContentAlignment.MiddleRight,
+                                     Formatted(grid.Rows[i].Cells[RebarXDerived.SpanHeader]).Alignment);
                     }
                 }
 
@@ -105,6 +109,101 @@ namespace RebarX.UI.Tests
                 DataGridViewRow p1 = Grid(typesView).Rows[0];
                 Assert.Equal("75", p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)].FormattedValue);
                 Assert.Equal("24", p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].FormattedValue);
+            });
+        }
+
+        [Fact]
+        public void A_pages_legend_sits_above_its_first_table_and_names_the_kinds_its_tables_show()
+        {
+            // #1377 Q1 A: a blank Cover and Bottom cover show Settings' values as they are (inherited); a blank Pile count is
+            // counted from Piles, and each zone's From–to is worked out from the Lengths (derived).
+            Shows(RebarXContent.PileTypesPage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Inherited \u2193 \u00B7 Derived");
+            // Pile count alone blank: the page shows a derived value alone, so Pile count is not taken for an inherited one.
+            Shows(RebarXContent.PileTypesPage, Sheet.Row("P1", 1200, 75, 18000, null, 75), "Typed \u00B7 Derived");
+            Shows(RebarXContent.CagePage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Derived");
+
+            void Shows(string pageId, object[] type, string words)
+            {
+                TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, type);
+                WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes ? types : Example.Table(t.TableId))), (content, form) =>
+                {
+                    Panel body = Body(content, pageId);
+                    form.Controls.Add(body);
+                    IntPtr made = form.Handle;
+                    body.PerformLayout();
+                    // The tables first and the legend last, so the legend is docked first: at the top, above the tables.
+                    Control[] children = body.Controls.Cast<Control>().ToArray();
+                    Assert.Equal(2, children.Length);
+                    FlowLayoutPanel legend = Assert.IsType<FlowLayoutPanel>(children[1]);
+                    Assert.Equal(DockStyle.Top, legend.Dock);
+                    Assert.True(VisibleSet(legend), pageId);
+                    Assert.Equal(words, Words(legend));
+                    Assert.Equal(0, legend.Top);
+                    Assert.True(legend.Height > 0, pageId);
+                    Assert.Equal(legend.Bottom, children[0].Top);
+                });
+            }
+        }
+
+        [Fact]
+        public void A_pages_legend_counts_every_table_on_the_page_not_only_the_first()
+        {
+            // Cage with no longitudinal zone: its first table works nothing out, while Spiral's and Rings' From–to are.
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones);
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.LongitudinalZones ? longitudinal : Example.Table(t.TableId))),
+                       (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                body.PerformLayout();
+                Assert.True(Grid(CageTables(body)[0]).Rows.Cast<DataGridViewRow>().All(r => r.IsNewRow));
+                FlowLayoutPanel legend = Legend(body);
+                Assert.True(VisibleSet(legend));
+                Assert.Equal("Typed \u00B7 Derived", Words(legend));
+            });
+        }
+
+        [Fact]
+        public void A_page_that_shows_typed_values_alone_hides_its_legend()
+        {
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PilesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                body.PerformLayout();
+                Assert.False(VisibleSet(Legend(body)));
+                // The table takes the page from its top.
+                Assert.Equal(0, Child<TableView>(body).Top);
+            });
+        }
+
+        [Fact]
+        public void At_the_windows_least_page_the_legend_fits_and_the_first_row_shows_under_it()
+        {
+            // The least page: 320 DIP wide beside the open side pane, and as high as the least window less its top row and
+            // status line (WindowSizes), at 96 DPI. Measured here, not on the gallery's pictures, drawn 30 DIP taller (#1526).
+            var least = new Size(WindowSizes.PageFloor, WindowSizes.MinimumHeight - WindowSizes.TopRowHeight - WindowSizes.StatusLineHeight);
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null));
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.PileTypes ? types : Example.Table(t.TableId))), (content, form) =>
+            {
+                form.ClientSize = least;
+                foreach (string pageId in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage })
+                {
+                    Panel body = Body(content, pageId);
+                    form.Controls.Add(body);
+                    IntPtr made = form.Handle;
+                    body.PerformLayout();
+                    Assert.Equal(least, body.ClientSize);
+                    FlowLayoutPanel legend = Legend(body);
+                    Assert.True(VisibleSet(legend), pageId);
+                    Assert.True(legend.PreferredSize.Width <= least.Width, $"{pageId}: the legend needs {legend.PreferredSize.Width} px");
+                    DataGridView first = Grid(pageId == RebarXContent.CagePage ? CageTables(body)[0] : Child<TableView>(body));
+                    int bottom = TopIn(first, body) + first.ColumnHeadersHeight + first.Rows[0].Height;
+                    Assert.True(bottom <= least.Height, $"{pageId}: the first row ends at {bottom} px");
+                    form.Controls.Remove(body);
+                }
             });
         }
 
@@ -135,6 +234,7 @@ namespace RebarX.UI.Tests
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 TableView before = Child<TableView>(body);
+                FlowLayoutPanel legendBefore = Legend(body);
                 Assert.Equal(Example.Rows()[PileTables.Piles].Length, Grid(before).RowCount);
 
                 // The workbook keeps one pile of its 24 while the page's body stays the window's.
@@ -144,6 +244,10 @@ namespace RebarX.UI.Tests
                 TableView after = Child<TableView>(body);
                 Assert.Equal(1, Grid(after).RowCount);
                 Assert.True(before.IsDisposed);
+                // The legend line is made again with the tables, and still comes after them, so it is docked above them
+                // (#1377 Q1 A).
+                Assert.True(legendBefore.IsDisposed);
+                Assert.Same(Legend(body), body.Controls[1]);
             });
         }
 
@@ -322,6 +426,7 @@ namespace RebarX.UI.Tests
                     RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
+                    H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength),
                 }, Column(sections[0]));
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
@@ -411,6 +516,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
+                    { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
                     { H(PileTables.StockLength), "The supplier" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
@@ -474,8 +580,9 @@ namespace RebarX.UI.Tests
                     { H(PileTables.RingDistribution), "From top with bottom ring" },
                     { H(PileTables.SpiralEndTurns), "One and a half" },
                     { H(PileTables.CutLengthRounding), "Twenty five mm" },
-                    { H(PileTables.BarShapeReference), "BS 8666:2005" },
+                    { H(PileTables.BarShapeReference), "BS 8666:2020" },     // a new project's (#1555 -7963703376)
                     { H(PileTables.KeyPlanPiles), "Type" },
+                    { H(PileTables.BarsPastZoneChange), "None" },
                 };
                 Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
@@ -757,13 +864,44 @@ namespace RebarX.UI.Tests
 
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();
 
+        // The style a cell is drawn in. The editor raises DataGridView's CellFormatting first and then sets its own look
+        // on the same arguments (TableEditor.OnCellFormatting), so the arguments the event saw hold the whole style.
+        private static DataGridViewCellStyle Formatted(DataGridViewCell cell)
+        {
+            DataGridViewCellFormattingEventArgs formatted = null;
+            DataGridViewCellFormattingEventHandler capture = (s, e) => formatted = e;
+            cell.DataGridView.CellFormatting += capture;
+            try { Assert.IsType<string>(cell.FormattedValue); }
+            finally { cell.DataGridView.CellFormatting -= capture; }
+            return Assert.IsType<DataGridViewCellFormattingEventArgs>(formatted).CellStyle;
+        }
+
         // A page's body as the window gets it from the content (RebarXContent.CreatePageBody): the container the window
-        // keeps, which holds the page's tables as its one control.
+        // keeps, which holds the page's tables and, above them, the page's legend line.
         private static Panel Body(RebarXContent content, string pageId) => Assert.IsType<Panel>(content.CreatePageBody(pageId));
 
-        // The one control a container holds.
+        // The one control a container holds. A page's body also holds the page's legend line, which is not counted.
         private static T Child<T>(Control container) where T : Control =>
-            Assert.IsType<T>(Assert.Single(container.Controls.Cast<Control>()));
+            Assert.IsType<T>(Assert.Single(container.Controls.Cast<Control>(), c => !(c is FlowLayoutPanel)));
+
+        // A page's legend line (#1377 Q1 A), in the page's body beside its tables.
+        private static FlowLayoutPanel Legend(Control body) => Assert.Single(body.Controls.OfType<FlowLayoutPanel>());
+
+        // The legend's words, as its labels read in their order.
+        private static string Words(Control legend) => string.Concat(legend.Controls.Cast<Control>().Select(c => c.Text));
+
+        // A control's own Visible, set or not: the getter reads false for every control of a form never shown.
+        private static bool VisibleSet(Control control) =>
+            (bool)typeof(Control).GetMethod("GetState", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(int) }, null)
+                                 .Invoke(control, new object[] { 0x2 });
+
+        // A control's top in one of its ancestors.
+        private static int TopIn(Control control, Control ancestor)
+        {
+            int top = 0;
+            for (Control c = control; c != ancestor; c = c.Parent) top += c.Top;
+            return top;
+        }
 
         // Cage's stack of its three zone tables, in the page that scrolls.
         private static TableLayoutPanel CageStack(Control body) => Child<TableLayoutPanel>(Child<Panel>(body));
@@ -968,6 +1106,7 @@ namespace RebarX.UI.Tests
             public bool IsMaximized(IntPtr hwnd) => false;
             public void FrameChanged(IntPtr hwnd) { }
             public bool SetEdgeColour(IntPtr hwnd, Color colour) => true;
+            public bool SetCorner(IntPtr hwnd) => true;
             public void SystemCommand(IntPtr hwnd, int command) { }
             public void TrackNonClientLeave(IntPtr hwnd) { }
             public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) { }

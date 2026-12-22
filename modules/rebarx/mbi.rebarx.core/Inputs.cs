@@ -78,6 +78,17 @@ namespace mbi.rebarx.core
         /// <summary>Column: where bars added going down start (<see cref="AddedBarsStart"/>).</summary>
         public const string AddedBarsStart = "AddedBarsStart";
 
+        /// <summary>
+        /// Column: how far the longitudinal bars that stop, where a zone has fewer bars than the one above, run past the end
+        /// of the zone above (<see cref="mbi.rebarx.core.BarsPastZoneChange"/>; #1494 -7954944071).
+        /// </summary>
+        public const string BarsPastZoneChange = "BarsPastZoneChange";
+
+        /// <summary>
+        /// Column: that run, mm, read when <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/> is chosen (#1500).
+        /// </summary>
+        public const string BarsPastZoneChangeLength = "BarsPastZoneChangeLength";
+
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
 
@@ -358,7 +369,7 @@ namespace mbi.rebarx.core
     public enum SizeChangeLapPosition
     {
         /// <summary>
-        /// The bars above run one lap down past the change, as a bar that stops does: the default, the recommended choice.
+        /// The bars above run one lap down past the change, lapping the bars below: the default, the recommended choice.
         /// </summary>
         UpperBarsRunDown = 0,
 
@@ -374,6 +385,25 @@ namespace mbi.rebarx.core
 
         /// <summary>At the top of that zone, as entered.</summary>
         AtZoneTop = 1,
+    }
+
+    /// <summary>
+    /// How far the longitudinal bars that stop, where a zone has fewer bars than the zone above, run past the end of the zone
+    /// above (#1494, the owner's «A · عند حد الـ zone (موصى به)», -7954944071). That end is the design drawing's: the designer
+    /// sets where a bar is no longer needed and its anchorage past it (ACI 318-19 §9.7.3.3 and §9.7.3.4), so a shop drawing
+    /// that runs the bar on counts that anchorage twice. Where the bar size changes, the bars that go on keep
+    /// <see cref="SizeChangeLapBar"/> and <see cref="SizeChangeLapPosition"/>.
+    /// </summary>
+    public enum BarsPastZoneChange
+    {
+        /// <summary>None: the bars stop at the zone's end, as the design drawing gives it: the default, the owner's choice.</summary>
+        None = 0,
+
+        /// <summary>One lap of the bar past the zone's end, as RebarX ran them before #1494.</summary>
+        OneLap = 1,
+
+        /// <summary>The length typed in <see cref="PileTables.BarsPastZoneChangeLength"/>, mm, past the zone's end.</summary>
+        TypedLength = 2,
     }
 
     /// <summary>
@@ -479,15 +509,24 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// The standard every bar's shape code, its dimension letters and the steel's letter are read from (#669: a RebarX
-    /// setting, BS 8666 its first value, and other references may follow). <see cref="BarShapes"/> holds what each gives.
+    /// The standard every bar's shape code, its dimension letters, the steel's letter and the ring's length are read from
+    /// (#669: a RebarX setting, BS 8666 its first value; #1555: both editions stay in the settings, the owner's answer
+    /// -7963549076). <see cref="BarShapes"/> holds what each gives. The workbook keeps a project's edition by its name
+    /// (<see cref="BarShapes.Name"/>), so a project that names one keeps it whatever its number.
     /// </summary>
     public enum BarShapeReference
     {
         /// <summary>
-        /// BS 8666:2005, the owner's choice for the first reference (#669 issuecomment-7799899845): the default.
+        /// BS 8666:2020, in effect since 31 December 2020, when it withdrew 2005 (its foreword): the default, the owner's
+        /// choice for a new project (#1555 -7963703376, «2020 هي الافتراضية للمشروع الجديد»), which a blank cell takes too.
         /// </summary>
-        Bs8666Of2005 = 0,
+        Bs8666Of2020 = 0,
+
+        /// <summary>
+        /// BS 8666:2005, RebarX's first reference (#669 issuecomment-7799899845), which a project may keep: its sheet is the
+        /// one RebarX drew before #1555.
+        /// </summary>
+        Bs8666Of2005 = 1,
     }
 
     /// <summary>
@@ -630,6 +669,14 @@ namespace mbi.rebarx.core
         /// <param name="testPileTitle">How a test pile type's sheet is titled; a value outside the enum is refused.</param>
         /// <param name="settingOutPiles">Which piles the setting-out table lists; a value outside the enum is refused.</param>
         /// <param name="coordinateGrid">The setting-out table's grid; a value outside the enum is refused.</param>
+        /// <param name="barsPastZoneChange">
+        /// How far the longitudinal bars that stop where a zone has fewer bars run past the zone above (#1494); a value outside
+        /// the enum is refused.
+        /// </param>
+        /// <param name="barsPastZoneChangeLength">
+        /// That run, mm, read when <paramref name="barsPastZoneChange"/> is
+        /// <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/>; NaN when blank, which is then refused.
+        /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -638,7 +685,7 @@ namespace mbi.rebarx.core
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
-                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
+                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2020,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
                                double projection = double.NaN, double embedment = double.NaN,
                                double bottomCover = 0, double cslTubeDiameter = double.NaN,
@@ -649,7 +696,9 @@ namespace mbi.rebarx.core
                                string concreteTests = null, string steelGrade = null,
                                TestPileTitle testPileTitle = TestPileTitle.TestPileType,
                                SettingOutPiles settingOutPiles = SettingOutPiles.KeyPlanPiles,
-                               CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N)
+                               CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N,
+                               BarsPastZoneChange barsPastZoneChange = BarsPastZoneChange.None,
+                               double barsPastZoneChangeLength = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -684,6 +733,8 @@ namespace mbi.rebarx.core
             TestPileTitle = testPileTitle;
             SettingOutPiles = settingOutPiles;
             CoordinateGrid = coordinateGrid;
+            BarsPastZoneChange = barsPastZoneChange;
+            BarsPastZoneChangeLength = barsPastZoneChangeLength;
         }
 
         private static string Text(string value) => (value ?? string.Empty).Trim();
@@ -897,6 +948,18 @@ namespace mbi.rebarx.core
 
         /// <summary>The grid the setting-out table's E and N are on; a value outside the enum is refused.</summary>
         public CoordinateGrid CoordinateGrid { get; }
+
+        /// <summary>
+        /// How far the longitudinal bars that stop where a zone has fewer bars run past the zone above (#1494); a value
+        /// outside the enum is refused.
+        /// </summary>
+        public BarsPastZoneChange BarsPastZoneChange { get; }
+
+        /// <summary>
+        /// That run, mm, when <see cref="BarsPastZoneChange"/> is <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/>;
+        /// NaN when blank.
+        /// </summary>
+        public double BarsPastZoneChangeLength { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>

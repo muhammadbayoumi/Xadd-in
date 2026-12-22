@@ -121,11 +121,14 @@ namespace mbi.platform.window
         /// <param name="tip">Its description, or <c>null</c>.</param>
         /// <param name="description">What a screen reader says of each of its values besides the value, or <c>null</c>.</param>
         /// <param name="refusal">What a paste that reaches it says, or <c>null</c> for the editor's words.</param>
+        /// <param name="numeric">Whether its values are numbers, or spans of them, set on the right (#1377 Q1 A).</param>
         /// <exception cref="ArgumentException">The header or the column it follows is blank.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
         public DerivedColumn(string header, string after, Func<IReadOnlyList<TableEditorRow>, IReadOnlyList<CellValue>> values,
-                             string numberFormat = null, ColumnTip tip = null, string description = null, string refusal = null)
+                             string numberFormat = null, ColumnTip tip = null, string description = null, string refusal = null,
+                             bool numeric = false)
         {
+            Numeric = numeric;
             Refusal = refusal;
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A derived column needs a header.", nameof(header));
             if (string.IsNullOrWhiteSpace(after)) throw new ArgumentException("A derived column follows one of the table's columns.", nameof(after));
@@ -157,6 +160,9 @@ namespace mbi.platform.window
 
         /// <summary>What a paste that reaches the column says, or <c>null</c>.</summary>
         public string Refusal { get; }
+
+        /// <summary>Whether its values are numbers, or spans of them, set on the right (#1377 Q1 A).</summary>
+        public bool Numeric { get; }
     }
 
     /// <summary>
@@ -169,16 +175,23 @@ namespace mbi.platform.window
         /// <param name="header">The column's header.</param>
         /// <param name="value">The value a blank cell of a row shows.</param>
         /// <param name="description">What the italic value says besides the value, on its tooltip (#147 item 24).</param>
+        /// <param name="kind">Where the value comes from: another table's value as it is (the default), or one worked out
+        /// from another table, drawn as a derived column's values are (#1377 Q1 A).</param>
         /// <exception cref="ArgumentException">The header or the description is blank.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
-        public BlankFallback(string header, Func<TableEditorRow, CellValue> value, string description)
+        public BlankFallback(string header, Func<TableEditorRow, CellValue> value, string description,
+                             FallbackKind kind = FallbackKind.Inherited)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A fallback names its column.", nameof(header));
             if (string.IsNullOrWhiteSpace(description)) throw new ArgumentException("An italic value is described in words.", nameof(description));
             Header = TableHeaders.Normalize(header);
             Value = value ?? throw new ArgumentNullException(nameof(value));
             Description = description;
+            Kind = kind;
         }
+
+        /// <summary>Whether the value is another table's, as it is, or worked out from another table (#1377 Q1 A).</summary>
+        public FallbackKind Kind { get; }
 
         /// <summary>The column's header, normalised as <see cref="TableHeaders"/> says.</summary>
         public string Header { get; }
@@ -188,6 +201,39 @@ namespace mbi.platform.window
 
         /// <summary>What an italic value says besides the value.</summary>
         public string Description { get; }
+    }
+
+    /// <summary>
+    /// Where a blank cell's fallback comes from (#1377 Q1 A, -7954919905). An inherited value is another table's value
+    /// the row takes as it is, such as the cover Settings gives a type: italic, tertiary-foreground, with «↓». A
+    /// derived one is worked out from another table, such as a type's piles counted on Piles, and looks as a derived
+    /// column's values do: italic, muted-foreground.
+    /// </summary>
+    public enum FallbackKind
+    {
+        /// <summary>Another table's value, taken as it is.</summary>
+        Inherited,
+
+        /// <summary>A value worked out from another table.</summary>
+        Derived,
+    }
+
+    /// <summary>
+    /// Where the value a cell shows comes from, which decides its look (#1377 Q1 A, -7954919905): typed into the table,
+    /// upright in foreground; derived (a derived column, a column the page fills, a derived fallback), italic in
+    /// muted-foreground; or inherited (another table's value a blank cell shows), italic in tertiary-foreground, with
+    /// «↓». <see cref="TableEditor.ValueKindAt"/> decides it.
+    /// </summary>
+    internal enum ValueKind
+    {
+        /// <summary>A value the table holds, or a blank one.</summary>
+        Typed,
+
+        /// <summary>A value worked out from the table or from another one.</summary>
+        Derived,
+
+        /// <summary>Another table's value, which a blank cell shows until a value is typed over it.</summary>
+        Inherited,
     }
 
     /// <summary>One row the editor shows: where the table holds it, and its values as the window holds them now.</summary>

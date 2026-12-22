@@ -386,6 +386,18 @@ namespace mbi.platform.window
             };
 
             // The native looks' values: the grid draws them and sizes each row to them.
+            // MOCK: the table and native looks fill their cells and the grid sizes their rows (AllCells): each set makes every
+            // row again and measures none, as before round 5.
+            private bool MockRows(IReadOnlyList<FindingItem> after)
+            {
+                if (!MockLook.TableRows && !MockLook.Native) return false;
+                _items = after;
+                Rows.Clear();
+                if (after.Count > 0) Rows.Add(after.Count);
+                MockFill();
+                return true;
+            }
+
             private bool MockFill()
             {
                 if (!MockLook.TableRows && !MockLook.Native) return false;

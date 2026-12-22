@@ -191,12 +191,14 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void The_failed_words_name_the_checks_that_ran_and_claim_nothing_of_the_values()
+        public void The_failed_words_say_what_reading_the_tables_found_and_claim_nothing_of_the_values()
         {
+            // They list no checks, so none that ran is left out of them: a column's own check run as it is read, such as Bar
+            // sizes' V-01, is in what reading found (#1438 round 4).
             foreach (string words in new[] { FindingsListOptions.Default.ChecksFailedText, FindingsListOptions.Default.ChecksFailedNoneText })
             {
-                Assert.Contains("tables' own checks", words);
-                Assert.Contains("headers, keys, required cells", words);
+                Assert.Contains("reading the tables", words, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("headers, keys", words);
                 Assert.DoesNotContain("values have no problems", words);
                 Assert.DoesNotContain("problems with the tables' values", words);
             }
@@ -297,6 +299,163 @@ namespace Platform.Tests.Window
                 Assert.False(again.Enabled);
                 Assert.Equal(1, left);
                 Assert.Equal(FindingsList.CheckingAgainText, list.LastAnnouncement);
+            }
+        }
+
+        private static IEnumerable<Control> Descendants(Control root)
+        {
+            var open = new Stack<Control>(new[] { root });
+            while (open.Count > 0)
+                foreach (Control c in open.Pop().Controls)
+                {
+                    yield return c;
+                    open.Push(c);
+                }
+        }
+
+        // The × of the list's top banner, pressed as a click presses it: the bar posts its close to the window's thread.
+        private static void PressClose(FindingsList list)
+        {
+            BannerClose close = Descendants(list).OfType<BannerClose>().Single();
+            typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                           .Invoke(close, new object[] { EventArgs.Empty });
+        }
+
+        [Fact]
+        public void The_note_that_the_checks_take_long_closes_with_its_x_keeps_the_skeleton_and_hands_the_focus_on()
+        {
+            var findings = new Findings();
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                int left = 0;
+                list.FocusLeft += (s, e) => left++;
+                list.WaitMs = 50;
+                Assert.True(Until(() => list.ShowsNoAnswer));
+                Assert.True(Descendants(list).OfType<BannerClose>().Single().Focus());
+
+                // The × closes the note: the skeleton stays, as the list still waits, and the focus the × held goes on, to the
+                // list's tab, as no row is listed (#1438 round 4).
+                PressClose(list);
+                Assert.True(Until(() => !list.ShowsChecksFailed));
+                Assert.True(list.ShowsSkeleton);
+                Assert.Equal(1, left);
+
+                // A remake keeps it closed while the list waits as it did.
+                list.ApplyTheme(WindowTheme.From(PackRegistry.ClayDark));
+                Assert.False(list.ShowsChecksFailed);
+                Assert.True(list.ShowsSkeleton);
+
+                // The answer fills the list as it would have.
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.Single(list.Shown);
+                Assert.False(list.ShowsSkeleton);
+            }
+        }
+
+        [Fact]
+        public void When_the_failed_banner_goes_from_under_the_focus_the_focus_goes_to_the_rows_listed()
+        {
+            var findings = new Findings();
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                int left = 0;
+                list.FocusLeft += (s, e) => left++;
+                findings.Raise(Set(true, Found("Z-02 Warning (type P4)")));
+                Assert.True(CheckAgainButton(list).Focus());
+
+                // The checks answer, and the banner goes with the button that held the focus: the focus goes to the rows the
+                // set lists, not up to the list's tab (#1438 round 4).
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.False(list.ShowsChecksFailed);
+                Assert.True(list.Grid.Focused);
+                Assert.Equal(0, left);
+            }
+        }
+
+        [Fact]
+        public void A_set_that_adds_one_finding_to_many_adds_one_row_and_keeps_every_other_row()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                Finding[] many = Enumerable.Range(0, 300)
+                    .Select(i => Found("Z-02 Warning (type P" + i + ")", key: "A-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)))
+                    .ToArray();
+                findings.Raise(Set(false, many));
+                Application.DoEvents();
+                DataGridViewRow[] before = list.Grid.Rows.Cast<DataGridViewRow>().ToArray();
+
+                // One finding more: one row comes, and every row there was is the same row as before, its height kept, where
+                // the whole list was made again (#1438 round 4, cost).
+                findings.Raise(Set(false, many.Concat(new[] { Found("K-01 Error", Severity.Error, "B-01") }).ToArray()));
+                DataGridViewRow[] after = list.Grid.Rows.Cast<DataGridViewRow>().ToArray();
+                Assert.Equal(301, after.Length);
+                var kept = new HashSet<DataGridViewRow>(before);
+                Assert.Equal(300, after.Count(kept.Contains));
+            }
+        }
+
+        [Fact]
+        public void While_the_tables_were_never_read_the_list_says_so_at_once_and_waits_for_the_checks_once_they_are()
+        {
+            var findings = new Findings();
+            bool read = false;
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { }, tablesRead: () => read);
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                list.WaitMs = 50;
+                // Excel refused every read at the open: no check has started, and the list says so at once, over the skeleton,
+                // where it would have said after the wait that the checks are taking long (#1438 round 4).
+                Assert.True(list.WaitsForTables);
+                Assert.Equal(FindingsList.UnreadText, list.ChecksFailedWords);
+                Assert.True(list.ShowsSkeleton);
+                Thread.Sleep(150);
+                Application.DoEvents();
+                Assert.Equal(FindingsList.UnreadText, list.ChecksFailedWords);
+                Assert.False(list.ShowsNoAnswer);
+
+                // Its × closes it, as the wait's note.
+                PressClose(list);
+                Assert.True(Until(() => !list.ShowsChecksFailed));
+                Assert.True(list.ShowsSkeleton);
+
+                // The tables are read at last: the list waits for the checks, as at a first showing, and says it once the wait
+                // is over.
+                read = true;
+                list.TablesWereRead();
+                Assert.False(list.WaitsForTables);
+                Assert.Null(list.ChecksFailedWords);
+                Assert.True(Until(() => list.ShowsNoAnswer));
+                Assert.Equal(FindingsList.NoAnswerText, list.ChecksFailedWords);
+                Assert.True(list.ShowsSkeleton);
+            }
+        }
+
+        [Fact]
+        public void The_rows_are_measured_once_the_list_has_its_window_at_its_width_and_not_before()
+        {
+            var findings = new Findings();
+            findings.Raise(Set(false, Found("Z-02 Warning (type P4)"), Found("K-01 Error", Severity.Error, "B-01")));
+            using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                // Made with no window: its rows are listed, and none is measured at a width no one sees (#1438 round 4, cost).
+                Assert.Equal(2, list.Shown.Count);
+                Assert.Equal(0, list.Grid.Measures);
+
+                // Placed and shown: each row is measured once, at the width the window gives it.
+                form.Controls.Add(list);
+                form.Show();
+                Assert.True(Until(() => list.Grid.Measures > 0));
+                Application.DoEvents();
+                Assert.Equal(2, list.Grid.Measures);
+                Assert.All(list.Grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Height > list.Grid.RowTemplate.Height));
             }
         }
     }
