@@ -870,11 +870,11 @@ namespace Window.Core.Tests
             var done = new TaskCompletionSource<bool>();
             int started = 0;
             var write = new ButtonAction((t, p) => { started++; return done.Task; }, emphasis: ButtonEmphasis.Primary,
-                confirmText: "Write the bar schedule?");
+                confirm: new ConfirmRequest("Write the bar schedule?", null, "Write"));
             main.Put("rebarx.write-schedule", null, write);
 
             Assert.Equal(ButtonEmphasis.Primary, main.Emphasis);
-            Assert.Equal("Write the bar schedule?", main.ConfirmText);
+            Assert.Equal("Write the bar schedule?", main.Confirm.Title);
             Assert.True(main.PressConfirmed(write));
             Assert.Equal(1, started);
             Assert.True(main.Running.IsRunning);

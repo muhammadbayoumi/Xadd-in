@@ -19,6 +19,7 @@ namespace mbi.platform.window
         private TableEditorColours(string name, bool dark, bool contrast, Color background, Color foreground, Color gridLine,
             Color? headerBack, Color? headerFore, Color? headerEdge,
             Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton,
+            Color derivedText, Color inheritedText,
             Color menuBack, Color menuFore, Color menuHover, Color menuBorder, Color menuOff,
             Color waitingBack, Color waitingFore, Color? added, Color? deleted, Color? error, Color? warning)
         {
@@ -47,6 +48,8 @@ namespace mbi.platform.window
             DeletePressed = deletePressed;
             DeleteOff = deleteOff;
             Skeleton = skeleton;
+            DerivedText = derivedText;
+            InheritedText = inheritedText;
         }
 
         /// <summary>
@@ -82,6 +85,11 @@ namespace mbi.platform.window
                 Over(bg, t.TertiaryForeground),
                 // The skeleton is bg-muted (skeleton.tsx@86c813ec:4; W-S5, #181).
                 Over(bg, t.Muted),
+                // A value the table does not hold (#1377 Q1 A, -7954919905): a derived or page-filled one in
+                // muted-foreground, an inherited one in tertiary-foreground (text-foreground-muted and
+                // text-foreground-lighter, both above 4.5:1 on the background in every pack, as the tests check).
+                Over(bg, t.MutedForeground),
+                Over(bg, t.TertiaryForeground),
                 // The row menu is Windows' menu in the pack's popover colours (SHEET.md, "Row menu", class T): popover, its
                 // text foreground (Oxygen has no popover-foreground), accent on the item under the pointer or the keyboard,
                 // border for its edge, tertiary-foreground for an item a rule turns off.
@@ -113,6 +121,9 @@ namespace mbi.platform.window
                 SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
                 SystemColors.Control, SystemColors.ControlText, null,
                 SystemColors.ControlText, SystemColors.Highlight, SystemColors.Highlight, SystemColors.GrayText, SystemColors.GrayText,
+                // A derived or page-filled value keeps Windows' text colour, so its italics are its cue; an inherited one
+                // takes Windows' grey text, as the editor's other tertiary roles do here, with its «↓» (#1377 Q1 A).
+                SystemColors.WindowText, SystemColors.GrayText,
                 SystemColors.Menu, SystemColors.MenuText, SystemColors.Highlight, SystemColors.WindowFrame, SystemColors.GrayText,
                 // No fill and no role colour: a contrast theme keeps Windows' own (#147 N4); its shapes are the access part's.
                 SystemColors.Window, SystemColors.WindowText, null, null, null, null);
@@ -174,6 +185,25 @@ namespace mbi.platform.window
 
         /// <summary><c>muted</c>: the loading skeleton's blocks.</summary>
         public Color Skeleton { get; }
+
+        /// <summary><c>muted-foreground</c>: a derived or page-filled value's text (#1377 Q1 A).</summary>
+        public Color DerivedText { get; }
+
+        /// <summary><c>tertiary-foreground</c>: an inherited value's text (#1377 Q1 A).</summary>
+        public Color InheritedText { get; }
+
+        /// <summary>
+        /// A kind of value's text: <see cref="DerivedText"/>, <see cref="InheritedText"/>, or none (<see cref="Color.Empty"/>)
+        /// for a typed one, which keeps the grid's. The table's cells and the record's values both ask here.
+        /// </summary>
+        internal Color TextOf(ValueKind kind) =>
+            kind == ValueKind.Derived ? DerivedText : kind == ValueKind.Inherited ? InheritedText : Color.Empty;
+
+        /// <summary>
+        /// A kind of value's whole look (<see cref="ValueLook"/>): its italics, its text (<see cref="TextOf"/>) and its mark.
+        /// The table's cells and the page's legend both read it (#1377 row 6).
+        /// </summary>
+        internal ValueLook LookOf(ValueKind kind) => new ValueLook(kind, TextOf(kind));
 
         /// <summary><c>popover</c>: the row menu's fill.</summary>
         public Color MenuBack { get; }
@@ -258,5 +288,33 @@ namespace mbi.platform.window
         }
 
         private static Color Over(Color under, Color over) => PackColours.Over(under, over);
+    }
+
+    /// <summary>
+    /// How a kind of value looks (#1377 Q1 A; row 6, «the value looks are defined once»): italic or upright, its text's
+    /// colour, and the mark after its words where they are drawn. <see cref="TableEditorColours.LookOf"/> gives it; the
+    /// table's cells, the words they show (<see cref="TableCellWords.Shown"/>) and the page's legend read it, so none
+    /// decides a look again.
+    /// </summary>
+    internal readonly struct ValueLook
+    {
+        internal ValueLook(ValueKind kind, Color text)
+        {
+            Italic = kind != ValueKind.Typed;
+            Text = text;
+            Mark = MarkOf(kind);
+        }
+
+        /// <summary>Whether the value is italic: any value the table does not hold.</summary>
+        internal bool Italic { get; }
+
+        /// <summary>The value's text colour, or <see cref="Color.Empty"/> for a typed one, which keeps the grid's.</summary>
+        internal Color Text { get; }
+
+        /// <summary>The mark after the value's words where they are drawn: «↓» for an inherited one, else none.</summary>
+        internal string Mark { get; }
+
+        /// <summary>The mark after a kind of value's words where they are drawn (<see cref="Mark"/>).</summary>
+        internal static string MarkOf(ValueKind kind) => kind == ValueKind.Inherited ? TableEditor.InheritedMark : string.Empty;
     }
 }

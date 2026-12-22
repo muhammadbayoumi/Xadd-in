@@ -30,7 +30,7 @@ namespace mbi.platform.window
                 ImageScaling = ToolStripItemImageScaling.None,
                 AutoToolTip = false,
             };
-            button.Click += (s, e) => slot.Press();
+            button.Click += (s, e) => SlotPress.Press((ToolStripItem)s, slot);
             return button;
         }
 

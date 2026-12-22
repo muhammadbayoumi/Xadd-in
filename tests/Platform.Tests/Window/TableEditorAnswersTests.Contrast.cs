@@ -52,7 +52,9 @@ namespace Platform.Tests.Window
                 IntPtr own = editor.Handle;
                 Assert.True(editor.SetPending(editor.FindRow("A-02"), "Length", true));
                 DataGridViewCell cell = editor.Cell("A-02", "Length");
-                editor.CurrentCell = cell;
+                // Another cell is the current one: the grid has no focus here, and the current cell's selection is drawn
+                // only with it (#1377 record row 10, tested in TableEditorValueLooksTests).
+                editor.CurrentCell = editor.Cell("A-01", "Length");
                 cell.Selected = true;
                 Rectangle length = Place(editor, cell);
                 int middle = length.Top + length.Height / 2;
@@ -67,6 +69,30 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Under_a_contrast_theme_the_current_waiting_cell_without_the_focus_is_framed_as_an_unselected_one()
+        {
+            // #1377 record row 10: the current cell's selection is not drawn without the focus, so its frame is WindowText on
+            // Window, as an unselected waiting cell's is, never HighlightText on Window, which would not show.
+            With(editor =>
+            {
+                editor.Colours = TableEditorColours.Contrast();
+                IntPtr own = editor.Handle;
+                Assert.True(editor.SetPending(editor.FindRow("A-02"), "Length", true));
+                DataGridViewCell cell = editor.Cell("A-02", "Length");
+                editor.CurrentCell = cell;
+                cell.Selected = true;
+                Assert.False(editor.SelectionShown);
+                Rectangle length = Place(editor, cell);
+                int middle = length.Top + length.Height / 2;
+                using (Bitmap drawn = Drawn(editor))
+                {
+                    Assert.Equal(SystemColors.WindowText.ToArgb(), Pixel(drawn, length.Left + 2, middle));
+                    Assert.Equal(SystemColors.Window.ToArgb(), Pixel(drawn, length.Left + 5, middle));
+                }
+            });
+        }
+
+        [Fact]
         public void Under_a_contrast_theme_an_added_row_has_a_WindowText_edge()
         {
             With(editor =>
@@ -75,11 +101,12 @@ namespace Platform.Tests.Window
                 IntPtr own = editor.Handle;
                 TableEditorRow added = editor.InsertRow(new Dictionary<string, CellValue> { { "Pile", T("C-01") } }, 0);
                 Assert.True(editor.SetRowPending(added, RowPending.Added));
-                // The added row's first cell is selected (InsertRow made it current), and its edge stands on a gutter, as the
-                // code draws it. The selection is set here rather than left to that: unselected, a contrast theme's cell is
-                // Window already, so a gutter that went missing would still pass the checks below.
+                // The added row's first cell is selected, and its edge stands on a gutter, as the code draws it. The
+                // selection is set here rather than left to InsertRow, which made the cell current: the grid has no focus
+                // here, so the current cell's selection is not drawn (#1377 record row 10), and unselected, a contrast
+                // theme's cell is Window already, so a gutter that went missing would still pass the checks below.
                 DataGridViewCell first = editor.Rows[0].Cells["Pile"];
-                editor.CurrentCell = first;
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
                 first.Selected = true;
                 Rectangle pile = Place(editor, first);
                 int middle = pile.Top + pile.Height / 2;
@@ -148,16 +175,25 @@ namespace Platform.Tests.Window
                 Rectangle at = Place(editor, length);
                 int middle = at.Top + at.Height / 2;
                 int frame = editor.SelectionFrame().ToArgb();
+                int fill;
                 using (Bitmap drawn = Drawn(editor))
                 {
                     // A-02's Length is blank, so its centre shows the waiting fill, which reaches the grid lines unframed.
-                    int fill = Pixel(drawn, at.Left + at.Width / 2, middle);
+                    fill = Pixel(drawn, at.Left + at.Width / 2, middle);
                     Assert.NotEqual(frame, fill);
                     Assert.Equal(fill, Pixel(drawn, at.Left, middle));
                     Assert.Equal(fill, Pixel(drawn, at.Left + 1, middle));
                 }
 
                 editor.CurrentCell = length;
+                using (Bitmap drawn = Drawn(editor))
+                {
+                    // The current cell without the focus: its selection is not drawn (#1377 record row 10), nor its frame.
+                    Assert.Equal(fill, Pixel(drawn, at.Left, middle));
+                    Assert.Equal(fill, Pixel(drawn, at.Left + 1, middle));
+                }
+
+                editor.CurrentCell = editor.Cell("A-01", "Length");
                 length.Selected = true;
                 using (Bitmap drawn = Drawn(editor))
                 {
