@@ -334,19 +334,34 @@ namespace mbi.rebarx.ui
         {
             if (pageId == null || !PageTables.TryGetValue(pageId, out _)) return null;
             // Made first: outside a window it throws, and no container is kept.
-            Control made = MakeTables(BodyTables(pageId));
+            Control[] made = MakeBody(BodyTables(pageId));
             // The container is the window's body, which stays while a Recognize gives it other tables.
             var container = new Panel { Dock = DockStyle.Fill };
-            container.Controls.Add(made);
+            container.Controls.AddRange(made);
             _bodies[pageId] = container;
             return container;
         }
 
-        // What a page's body holds: its one table, which fills the page, or Cage's three, one under the other in a page that
-        // scrolls.
-        private Control MakeTables(IReadOnlyList<(TableSchema Schema, string Caption)> tables)
+        // What a page's body holds: its tables, then the page's legend line (#1377 Q1 A), which names the kinds of value the
+        // tables show and hides while they show typed ones alone (TableView.MakeLegend). Added last, the line is docked first:
+        // at the top, above the first table, where it stays while Cage's tables scroll under it.
+        private Control[] MakeBody(IReadOnlyList<(TableSchema Schema, string Caption)> tables)
         {
-            if (tables.Count == 1) return View(tables[0].Schema, tables[0].Caption);
+            var views = new List<TableView>();
+            Control made = MakeTables(tables, views);
+            return new[] { made, views[0].MakeLegend(views) };
+        }
+
+        // The page's tables, each also put in views: its one table, which fills the page, or Cage's three, one under the other
+        // in a page that scrolls.
+        private Control MakeTables(IReadOnlyList<(TableSchema Schema, string Caption)> tables, List<TableView> views)
+        {
+            if (tables.Count == 1)
+            {
+                TableView one = View(tables[0].Schema, tables[0].Caption);
+                views.Add(one);
+                return one;
+            }
 
             // Each table as high as its rows (the owner's fix, #310 -7881554240), one under the other; the page scrolls when
             // they are higher than it.
@@ -367,6 +382,7 @@ namespace mbi.rebarx.ui
                 view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 view.Margin = Padding.Empty;
                 stack.Controls.Add(view, 0, i);
+                views.Add(view);
             }
             var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             page.Controls.Add(stack);
@@ -448,7 +464,7 @@ namespace mbi.rebarx.ui
             }
             if (Content.Page(pageId) == null) return;
             foreach (Control old in container.Controls.Cast<Control>().ToArray()) old.Dispose();
-            container.Controls.Add(MakeTables(BodyTables(pageId)));
+            container.Controls.AddRange(MakeBody(BodyTables(pageId)));
         }
 
         // The tables a page's body holds: the page's own, save Cage with no pile type to choose, whose body is the Pile types
@@ -599,7 +615,8 @@ namespace mbi.rebarx.ui
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
             if (caption != null) view.Caption = caption;
-            // The values the reading derives, in italics (#986): a zone's From and To; a type's blank Cover and Pile count.
+            // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A): a zone's From–to; a
+            // type's blank Cover, Bottom cover and Pile count.
             if (IsZoneTable(schema))
             {
                 foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema)) view.AddDerived(derived);
