@@ -44,6 +44,18 @@ namespace RebarX.UI.Tests.Drawing
             => RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(),
                                       new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, null, rings);
 
+        // P1's zones with the spiral changing at 6 m as well: five cuts, A to E.
+        private static PileTypeSchedule Five(double diameter)
+            => RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(),
+                                      new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 6000, 150), Spiral(2, 6000, 15000, 125), Spiral(3, 15000, 18000, 100) });
+
+        // Four's spiral zones with four runs of main bars, 4.5 m each: six cuts, A to F, and a main bars' column wide enough
+        // to push sheet 2's head and toe row into its blocks column.
+        private static PileTypeSchedule FourRuns(double diameter)
+            => RebarXSheet2Tests.Type(diameter, 18000,
+                                      Enumerable.Range(0, 4).Select(i => new LongitudinalZoneRow(i, "P1", i * 4500, (i + 1) * 4500, 20 - i, 25)).ToArray(),
+                                      new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
+
         private static PlatformSheet Sheet2(PileTypeSchedule type, int sheets)
             => RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1");
 
@@ -471,6 +483,46 @@ namespace RebarX.UI.Tests.Drawing
             Assert.StartsWith("The box \"section-A\" ", e.Message);
             Assert.EndsWith(" passes the frame's drawing area (10, 10)-(831, 584). The sections at 1:20 do not fit the pile type's sections sheet.",
                             e.Message);
+        }
+        // The line names the cuts from the first to the last, however many there are: five cuts are A TO E (#1597's tests
+        // review, SHOULD-6).
+        [Fact]
+        public void Sheet2_NamesEveryCut_ItSendsToSheet3_FromTheFirstToTheLast()
+        {
+            PileTypeSchedule type = Five(1200);
+            Assert.Equal("ABCDE", string.Concat(PileSections.CutsOf(type).Select(c => c.Letter)));
+            Label see = Assert.Single(Sheet2(type, 4).Viewports[0].Scene.Layers.Single(l => l.Id == RebarXSheet2.SeeSectionsId)
+                                                     .Primitives.OfType<Label>());
+            Assert.Equal("SECTIONS A TO E: SEE SHEET 3", see.Text);
+        }
+
+        // Ø3300 with two cuts, P1's main bars and one spiral zone: every step of the ladder fits the column's height, and at
+        // every step a box runs into the blocks column. Of refuses the type, and Slots and DetailsLeftOut refuse it in the
+        // same words, the last step's (#1597's tests review, SHOULD-7).
+        [Fact]
+        public void SlotsAndDetailsLeftOut_RefuseATypeNoStepFitsForItsBoxes_InOfsWords()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(3300, 18000, TwoRuns(), new[] { Spiral(0, 0, 18000, 150) });
+            Assert.Equal("AB", string.Concat(PileSections.CutsOf(type).Select(c => c.Letter)));
+            string refused = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 3)).Message;
+            Assert.EndsWith(" overlap.", refused);
+            Assert.DoesNotContain("does not fit sheet 2", refused);
+            Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(type)).Message);
+            Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type)).Message);
+        }
+
+        // A type of more than three cuts has the head and toe row alone in sheet 2's middle column. Four runs of main bars
+        // widen the main bars' column and push the row into the blocks column: Of refuses the type, and Slots and
+        // DetailsLeftOut refuse it in the same words (#1597's tests review, SHOULD-7).
+        [Fact]
+        public void SlotsAndDetailsLeftOut_RefuseATypeWhoseRowAlonePassesTheBlocks_InOfsWords()
+        {
+            PileTypeSchedule type = FourRuns(1200);
+            Assert.True(RebarXSheet3.Needed(type));
+            string refused = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 4)).Message;
+            Assert.Contains(RebarXSheet2.ToeDetailSlot, refused);
+            Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(type)).Message);
+            Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type)).Message);
         }
     }
 }
