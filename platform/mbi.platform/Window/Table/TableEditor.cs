@@ -446,6 +446,13 @@ namespace mbi.platform.window
         /// </summary>
         public const string GeneralNumberFormat = "0.##########";
 
+        /// <summary>
+        /// The format of a whole number a module gives its column, such as a length in mm: no decimals, and no grouping, as
+        /// <see cref="GeneralNumberFormat"/> (#1395). A module that writes such numbers into text writes them in it, so the
+        /// text reads as the cells beside it do.
+        /// </summary>
+        public const string WholeNumberFormat = "0";
+
         /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
         public string Shown(CellValue value, string numberFormat)
         {
@@ -1207,7 +1214,7 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Computes every derived column again from the rows as the window holds them, and fits the columns to the new values:
+        /// Computes every derived column again from the rows as the window holds them, and fits those columns alone to their new values:
         /// for a column whose values follow something outside its table, which changed while the table did not (#1378 part 2,
         /// the study's row 18). A change to the table itself binds it again, which computes them already. Does nothing before
         /// the first <see cref="Bind"/>, while the skeleton covers the grid (<see cref="BeginLoading"/>), or with no derived
@@ -1218,8 +1225,13 @@ namespace mbi.platform.window
         {
             if (!_bound || _loading || _derived.Count == 0) return;
             Recompute();
-            // A column fitted to narrower values would cut the new ones, such as «1 error · 1 warning» where the cell was empty.
-            if (IsHandleCreated) FitColumns();
+            if (!IsHandleCreated) return;
+            // Only the derived columns took new values, so only they are fitted again: one fitted to narrower values would cut
+            // the new ones, such as «1 error · 1 warning» where the cell was empty. Every other column keeps its width, one the
+            // user gave it included, and a large table is not measured whole at each change (#1607's gate).
+            List<DataGridViewColumn> derived = _derived.Values.Select(d => Columns[d.Header]).ToList();
+            foreach (DataGridViewColumn column in derived) FitColumn(column);
+            foreach (DataGridViewCell cell in GlyphCells().Where(c => derived.Contains(c.OwningColumn))) RefreshCell(cell);
         }
 
         /// <summary>
@@ -1229,13 +1241,16 @@ namespace mbi.platform.window
         /// </summary>
         private void FitColumns()
         {
-            foreach (DataGridViewColumn column in Columns)
-            {
-                if (column.Name == DeleteColumnName) continue;
-                RoomForColumn(column, takeBack: true);
-                AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
-            }
+            foreach (DataGridViewColumn column in Columns) FitColumn(column);
             foreach (DataGridViewCell cell in GlyphCells()) RefreshCell(cell);
+        }
+
+        // One column as FitColumns lays it out: its glyph room again, then as wide as its header and its widest value.
+        private void FitColumn(DataGridViewColumn column)
+        {
+            if (column.Name == DeleteColumnName) return;
+            RoomForColumn(column, takeBack: true);
+            AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
         }
 
         /// <summary>

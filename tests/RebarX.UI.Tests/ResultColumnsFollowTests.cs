@@ -75,6 +75,36 @@ namespace RebarX.UI.Tests
             With(store, (context, open) => Assert.Equal(followed, ClearSpacing(Grid(open(RebarXContent.CagePage)))));
         }
 
+        // A page out of the window, as PageArea keeps one while another page shows, takes its results when it shows again,
+        // not at each change while it is away (#1607's gate, performance SHOULD-1).
+        [Fact]
+        public void A_page_out_of_the_window_takes_its_results_when_it_shows_again()
+        {
+            var store = new RebarXEditingTests.Store();
+            store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), CellValue.Empty);
+            With(store, (context, open) =>
+            {
+                TableView[] views = open(RebarXContent.PileTypesPage);
+                DataGridView types = Grid(views);
+                var before = (CellValue)types.Rows[0].Cells[RebarXResults.Mass].Value;
+                Control body = views[0];
+                while (!(body.Parent is Form)) body = body.Parent;
+                Form form = body.FindForm();
+                form.Controls.Remove(body);
+
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type),
+                                     CellValue.FromText("P2"));
+                store.Changed(null);
+                context.RunPosted();
+                Application.DoEvents();
+                Assert.Equal(before, types.Rows[0].Cells[RebarXResults.Mass].Value);
+
+                form.Controls.Add(body);
+                var followed = (CellValue)types.Rows[0].Cells[RebarXResults.Mass].Value;
+                Assert.True(followed.Number < before.Number, "P1's Mass follows its 23 piles once the page shows: " + before.Number + " then " + followed.Number);
+            });
+        }
+
         // P1's two zones; the «*» row after them shows no result.
         private static CellValue[] ClearSpacing(DataGridView grid) =>
             grid.Rows.Cast<DataGridViewRow>().Take(2).Select(r => (CellValue)r.Cells[RebarXResults.ClearSpacing].Value).ToArray();

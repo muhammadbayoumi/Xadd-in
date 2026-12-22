@@ -122,7 +122,7 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, ClearSpacing, "0", (read, index, row) => Number(ZoneOf(read, table, index)?.ClearSpacing)),
+                    Column(zones, ClearSpacing, TableEditor.WholeNumberFormat, (read, index, row) => Number(ZoneOf(read, table, index)?.ClearSpacing)),
                 };
             }
             if (table == PileTables.Spiral)
@@ -130,7 +130,7 @@ namespace mbi.rebarx.ui
                 return new[]
                 {
                     Column(zones, Turns, "0.0", (read, index, row) => Number(ZoneOf(read, table, index)?.Turns)),
-                    Column(zones, SpiralLength, "0", (read, index, row) => Number(ZoneOf(read, table, index)?.SpiralLength)),
+                    Column(zones, SpiralLength, TableEditor.WholeNumberFormat, (read, index, row) => Number(ZoneOf(read, table, index)?.SpiralLength)),
                     Column(zones, Bars, null, (read, index, row) => SpiralBars(BarsOf(read, PileTables.Spiral, index))),
                 };
             }
@@ -138,8 +138,8 @@ namespace mbi.rebarx.ui
             {
                 return new[]
                 {
-                    Column(zones, Rings, "0", (read, index, row) => RingCount(BarsOf(read, PileTables.Rings, index))),
-                    Column(zones, CutLength, "0", (read, index, row) => CutLengths(BarsOf(read, PileTables.Rings, index))),
+                    Column(zones, Rings, TableEditor.WholeNumberFormat, (read, index, row) => RingCount(BarsOf(read, PileTables.Rings, index))),
+                    Column(zones, CutLength, TableEditor.WholeNumberFormat, (read, index, row) => CutLengths(BarsOf(read, PileTables.Rings, index))),
                 };
             }
             throw new ArgumentException("Only a zone table shows a zone's results.", nameof(zones));
@@ -252,8 +252,9 @@ namespace mbi.rebarx.ui
         private static CellValue Number(double? value) =>
             value == null || double.IsNaN(value.Value) || double.IsInfinity(value.Value) ? Dash : CellValue.FromNumber(value.Value);
 
-        // A whole number in a cell of words, with no thousands separator, as the window shows a length today (#1395).
-        private static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);
+        // A whole number in a cell of words, as the grid writes one in a whole-number column beside it: in its format and in
+        // the separators it takes by default, as a zone's span does (RebarXDerived.Span, #1395).
+        private static string Whole(int value) => value.ToString(TableEditor.WholeNumberFormat, CultureInfo.CurrentCulture);
 
         private static string Plural(int count, string word) =>
             count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? word : word + "s");

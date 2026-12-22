@@ -46,6 +46,26 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_recompute_fits_the_derived_columns_alone_and_leaves_a_width_the_user_gave()
+        {
+            // #1607's gate, performance SHOULD-1: only the derived columns took new values, so only they are fitted again,
+            // and a column the user widened by hand keeps its width.
+            With(editor =>
+            {
+                editor.AddDerived(Outside());
+                editor.Bind(PilesRead());
+                editor.Columns["Length"].Width = 300;
+                int narrow = editor.Columns["Outside"].Width;
+                _outside = "a value far wider than its header";
+
+                editor.RecomputeDerived();
+
+                Assert.Equal(300, editor.Columns["Length"].Width);
+                Assert.True(editor.Columns["Outside"].Width > narrow, "Fitted to the new value: " + editor.Columns["Outside"].Width + " > " + narrow);
+            });
+        }
+
+        [Fact]
         public void Before_a_bind_and_under_the_skeleton_nothing_is_computed_or_fitted()
         {
             With(editor =>

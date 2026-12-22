@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Threading;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -34,9 +36,9 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { "0" })]
-        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", "0", null })]
-        [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { "0", "0" })]
+        [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { TableEditor.WholeNumberFormat })]
+        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", TableEditor.WholeNumberFormat, null })]
+        [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { TableEditor.WholeNumberFormat, TableEditor.WholeNumberFormat })]
         public void A_zone_table_shows_its_zones_results_after_its_last_column(string table, string[] headers, string[] formats)
         {
             TableSchema schema = RebarXTables.Find(table);
@@ -167,12 +169,15 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_row_with_no_mark_shows_the_dash_in_Checks()
+        public void A_type_row_with_no_mark_shows_the_dash_in_its_masses_and_Checks()
         {
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row(null, 900, 75, 12000, 1));
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(types);
 
             Assert.Equal(new[] { CellValue.Empty, Dash }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            // The core schedules no type from the row (#1607's gate, tests SHOULD-2).
+            Assert.Equal(Dash, Values(Results(reads), PileTables.Types, RebarXResults.MassPerPile, reads)[1]);
+            Assert.Equal(Dash, Values(Results(reads), PileTables.Types, RebarXResults.Mass, reads)[1]);
         }
 
         // A zone naming a type that is not there is left out (V-04): the core makes no zone of it.
@@ -217,6 +222,19 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("4175, 4225") }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
+        // Main bars of 25 mm, then 22: two ring marks, which Settings' 25 mm rounding gives one cut length. The zone shows that
+        // length once, as a number, not twice in words (#1607's gate, tests SHOULD-1).
+        [Fact]
+        public void A_ring_zone_of_two_marks_of_one_cut_length_shows_one_number()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(Sheet.Read(RebarXTables.Find(PileTables.Longitudinal),
+                Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 8000, 10, 22)));
+            Assert.Equal(new[] { (6, 4225), (4, 4225) },
+                         Schedule(reads).Types.Single().Bars.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.Length)));
+
+            Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(Results(reads), PileTables.Rings, RebarXResults.CutLength, reads));
+        }
+
         // Two ring zones meet at 10,000 mm: the lower zone's first ring there is left out, since the upper zone's last ring
         // is there (PileScheduleBuilder.RingPositions), so each zone's rings are its own.
         [Fact]
@@ -239,10 +257,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_ring_on_the_line_between_two_zones_counts_in_the_zone_that_placed_it()
         {
-            TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings), Sheet.Row("P1", 1, 11920, 16, 2000), Sheet.Row("P1", 2, 6080, 16, 2000));
-            object[] fromTop = Example.SettingsRow();
-            fromTop[10] = "From top";
-            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(SizeChange(), rings, Example.Settings(fromTop));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = BoundaryRings();
             PileTypeSchedule p1 = Schedule(reads).Types.Single();
             Assert.Equal(new[] { (6, 0.0, 11920.0), (1, 11920.0, 11920.0), (3, 11920.0, 18000.0) },
                          p1.Bars.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.From, b.To)));
@@ -251,6 +266,34 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
             Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3950, 4000") },
                          Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+        }
+
+        // A whole number in a cell of words reads as the grid writes one in a whole-number column beside it, under any culture:
+        // in TableEditor.WholeNumberFormat, in the separators the grid takes by default, as a zone's span does (#1395). A fix
+        // of #1395 that groups whole numbers changes that one constant, and the words follow the cells (#1607's gate).
+        [Fact]
+        public void A_result_in_words_writes_its_numbers_as_the_grid_writes_a_whole_number()
+        {
+            CultureInfo original = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                using (var editor = new TableEditor(RebarXTables.Find(PileTables.Rings), TableEditorColours.For(WindowTheme.Contrast())))
+                {
+                    string Cell(double value) => editor.Shown(CellValue.FromNumber(value), TableEditor.WholeNumberFormat);
+
+                    IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+                    Assert.Equal(CellValue.FromText(Cell(10) + " (last " + Cell(1250) + ")"),
+                                 Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads)[0]);
+                    reads = BoundaryRings();
+                    Assert.Equal(CellValue.FromText(Cell(3950) + ", " + Cell(4000)),
+                                 Values(Results(reads), PileTables.Rings, RebarXResults.CutLength, reads)[1]);
+                }
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = original;
+            }
         }
 
         // A 1,000 mm zone at 2,000 mm has one ring, at its top, where the zone above has its bottom ring: the zone places none
@@ -428,6 +471,29 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "RebarX could not work out the results (InvalidOperationException)." }, log.Warnings);
         }
 
+        // A failure after a good read leaves no read, so the cells show the dash and not the reads before; the Drawing tab, which
+        // draws from the same read, draws nothing (#1607's gate, tests SHOULD-3).
+        [Fact]
+        public void A_failure_after_a_good_read_leaves_no_read_and_shows_the_dash()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            bool fail = false;
+            var results = new RebarXResults(TextHasher.Instance, new Log(), () => reads)
+            {
+                Make = (r, h) => fail ? throw new InvalidOperationException("core") : RebarXRead.Of(r, h),
+            };
+            Assert.NotNull(results.Current);
+
+            reads = Reads();
+            fail = true;
+
+            Assert.Null(results.Current);
+            TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
+            IReadOnlyList<TableEditorRow> rows = Rows(spiral, reads[spiral].Snapshot);
+            foreach (DerivedColumn column in results.ZoneColumns(spiral))
+                Assert.Equal(new[] { Dash, Dash }, column.Values(rows));
+        }
+
         // ---- helpers ------------------------------------------------------------------------------------------------
 
         // The example's ten tables as the window reads them; a table given replaces the example's of its id.
@@ -452,6 +518,16 @@ namespace RebarX.UI.Tests
         // P1's main bars: 20 of 32 mm in the upper zone, 10 of 25 mm in the lower.
         private static TableSnapshot SizeChange() => Sheet.Read(RebarXTables.Find(PileTables.Longitudinal),
             Sheet.Row("P1", 1, 10000, 20, 32), Sheet.Row("P1", 2, 8000, 10, 25));
+
+        // P1's rings in two zones across its change of bar size (SizeChange), placed from the top: a ring falls on the line
+        // between the zones.
+        private static IReadOnlyDictionary<TableSchema, ReadResult> BoundaryRings()
+        {
+            TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings), Sheet.Row("P1", 1, 11920, 16, 2000), Sheet.Row("P1", 2, 6080, 16, 2000));
+            object[] fromTop = Example.SettingsRow();
+            fromTop[10] = "From top";
+            return Reads(SizeChange(), rings, Example.Settings(fromTop));
+        }
 
         private static RebarXResults Results(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
             new RebarXResults(TextHasher.Instance, null, () => reads);

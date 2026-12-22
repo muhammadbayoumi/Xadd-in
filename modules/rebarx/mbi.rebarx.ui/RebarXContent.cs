@@ -181,6 +181,9 @@ namespace mbi.rebarx.ui
         private string _cageType;
         // The zone views now shown, each with its table: their rows are the chosen type's, and follow a change of it.
         private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
+
+        // Views whose results wait for their page to show again: it was out of the window at a change (RecomputeResults).
+        private readonly HashSet<TableView> _waiting = new HashSet<TableView>();
         // The views now shown with a list column, each with its table: their lists follow the tables they come from.
         private readonly List<(TableView View, TableSchema Schema)> _listViews = new List<(TableView, TableSchema)>();
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
@@ -338,6 +341,11 @@ namespace mbi.rebarx.ui
             // The container is the window's body, which stays while a Recognize gives it other tables.
             var container = new Panel { Dock = DockStyle.Fill };
             container.Controls.AddRange(made);
+            // A page that shows again takes the results that changed while it was out of the window (RecomputeResults).
+            container.ParentChanged += (s, e) =>
+            {
+                if (container.Parent != null) RecomputeWaiting(container);
+            };
             _bodies[pageId] = container;
             return container;
         }
@@ -755,17 +763,45 @@ namespace mbi.rebarx.ui
         }
 
         // The result columns follow every change (the study's row 18; #1285 rule 10), from the reads now: a view whose own
-        // table changed is bound again by its TableEdits, which computes them; every other view computes them again here.
+        // table changed is bound again by its TableEdits, which computes them; every other view computes them again here, or,
+        // while its page is out of the window, when the page shows again (RecomputeWaiting): a large project's hidden pages
+        // are then neither read nor fitted at each change (#1607's gate).
         private void RecomputeResults(IEnumerable<string> changed)
         {
             var tables = new HashSet<string>(changed, StringComparer.Ordinal);
+            _waiting.RemoveWhere(view => view.IsDisposed);
             foreach (TableView view in _typeViews.ToList())
             {
-                if (!tables.Contains(RebarXTables.PileTypes.TableId)) view.RecomputeDerived();
+                if (!tables.Contains(RebarXTables.PileTypes.TableId)) Recompute(view);
             }
             foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
-                if (!tables.Contains(zones.TableId)) view.RecomputeDerived();
+                if (!tables.Contains(zones.TableId)) Recompute(view);
+            }
+        }
+
+        private void Recompute(TableView view)
+        {
+            if (OutOfWindow(view)) _waiting.Add(view);
+            else view.RecomputeDerived();
+        }
+
+        // Whether the view's page is out of the window: PageArea takes a page's body out while another page shows, and keeps
+        // it, so the body is then the top of the view's controls.
+        private bool OutOfWindow(Control view)
+        {
+            Control top = view;
+            while (top.Parent != null) top = top.Parent;
+            return top is Panel body && _bodies.ContainsValue(body);
+        }
+
+        // The results of a page that shows again, for each of its views that waited (RecomputeResults).
+        private void RecomputeWaiting(Control body)
+        {
+            foreach (TableView view in _waiting.Where(v => body.Contains(v)).ToList())
+            {
+                _waiting.Remove(view);
+                if (!view.IsDisposed) view.RecomputeDerived();
             }
         }
 

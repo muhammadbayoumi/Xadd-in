@@ -157,6 +157,27 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_derived_value_a_recompute_brings_is_named_in_the_legend()
+        {
+            // #1607's gate, architecture SHOULD-1: a value that follows something outside its table (RecomputeDerived) is
+            // told to the legend as a read is.
+            WithPage(Light, (piles, steel) =>
+            {
+                CellValue outside = CellValue.Empty;
+                piles.AddDerived(new DerivedColumn("Outside", "Length", rows => rows.Select(r => outside).ToList()));
+                piles.Bind(ReadOf(Piles, new[] { T("A-01"), N(12) }));
+                steel.ShowAsRecord(SteelSections);
+                steel.Bind(ReadOf(Steel, new[] { N(50), T("B500"), T("x") }));
+                Control legend = piles.MakeLegend(new[] { piles, steel });
+                Assert.Null(Words(legend));
+
+                outside = T("x");
+                piles.RecomputeDerived();
+                Assert.Equal("Typed \u00B7 Derived", Words(legend));
+            });
+        }
+
+        [Fact]
         public void A_column_the_page_fills_is_named_derived_in_the_legend()
         {
             WithPage(Light, (piles, steel) =>
