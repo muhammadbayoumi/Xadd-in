@@ -664,8 +664,9 @@ namespace mbi.platform.window
             ColourProblems();
         }
 
-        // MOCK (#1132 stage 5 round 5, R5-4): a paste read after a refusal clears it, as the grid's paste does
-        // (ClearRefusal): the row takes back its colour and the tooltips the refusal covered. So does the editor closing.
+        // MOCK (#1132 stage 5 round 5, R5-4; round 6, R6-5): any paste read that works clears a refusal, the clipboard
+        // empty or not; the grid's paste clears only when the clipboard holds text (ClearRefusal). The row takes back its
+        // colour and the tooltips the refusal covered. So does the editor closing.
         private void ClearPasteRefusal()
         {
             DataGridViewRow line = _pasteRefused;

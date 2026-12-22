@@ -150,8 +150,8 @@ namespace mbi.gallery
         {
             var row = new List<CellValue> { T(mark), T(type), N(easting), N(northing), N(cutOff), N(toe) };
             while (row.Count < RebarXTables.Piles.Columns.Count) row.Add(CellValue.Empty);
-            // MOCK (#1132 step 3): Platform, the last column.
-            if (platform.HasValue) row[row.Count - 1] = N(platform.Value);
+            // MOCK (#1132 step 3): Platform, with the levels after Toe.
+            if (platform.HasValue) row[RebarXTables.CoreColumns(PileTables.Piles).ToList().IndexOf(PileTables.Platform)] = N(platform.Value);
             return row.ToArray();
         }
 

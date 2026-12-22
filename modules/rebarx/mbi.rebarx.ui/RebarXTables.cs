@@ -290,12 +290,13 @@ namespace mbi.rebarx.ui
                             ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, Zone);
 
             Piles = Add(PileTables.Piles, "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its "
-                                          + Header(PileTables.PileCount) + ". Its " + Words(PileTables.OnKeyPlan)
+                                          + Header(PileTables.PileCount) + "."
+                                          // MOCK (#1132 step 3): row 12's sentence, in its column's place.
+                                          + " Its " + Header(PileTables.Platform) + " is the working platform's level; a blank one, none."
+                                          + " Its " + Words(PileTables.OnKeyPlan)
                                           + " is Yes for each pile the key plan shows when Settings' " + Words(PileTables.KeyPlanPiles)
                                           + " is " + Words(nameof(KeyPlanPiles.ChosenPiles)) + ". Its " + Header(PileTables.Cap)
-                                          + " names the pile cap it stands under, one of RebarX " + Words(PileTables.Caps) + "'; a blank one, none."
-                                          // MOCK (#1132 step 3): row 12's sentence.
-                                          + " Its " + Header(PileTables.Platform) + " is the working platform's level; a blank one, none.", new[]
+                                          + " names the pile cap it stands under, one of RebarX " + Words(PileTables.Caps) + "'; a blank one, none.", new[]
             {
                 Mark(PileTables.Pile),
                 Mark(PileTables.Type),
@@ -303,9 +304,10 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Y, required: false, format: Coordinate),
                 Number(PileTables.CutOff, required: false, format: Level),
                 Number(PileTables.Toe, required: false, format: Level),
+                // MOCK (#1132 step 3): with the levels, as concept v26 keeps them (the coordinator's ruling on #1644).
+                Number(PileTables.Platform, required: false, format: Level),
                 Option<OnKeyPlan>(PileTables.OnKeyPlan),
                 Mark(PileTables.Cap, required: false),
-                Number(PileTables.Platform, required: false, format: Level),     // MOCK (#1132 step 3)
             }, PileTables.Pile);
 
             PileCaps = Add(PileTables.Caps, "One row for each pile cap: its " + Header(PileTables.Cap) + ", which Piles names, and its "

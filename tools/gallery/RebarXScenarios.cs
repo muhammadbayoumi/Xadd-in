@@ -195,7 +195,7 @@ namespace mbi.gallery
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, sheet), form => new[]
             {
                 LineMarker(form, RebarXSettings.SheetLine, "Drawing sheet's line: today's words, kept until the sheet prints its three new rows (row 22)"),
-                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Value", "A blank option: its first choice, in italics (rows 8, 17)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Value", "A blank option: its first choice, in italics, with its ↓ (rows 8, 17)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Unit", "The option's other choice (row 8; Q1)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles), "Value", "Setting-out piles' choices (row 7)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid), "Source", "Coordinate grid's Source: none, as Key plan piles' (row 16)"),
@@ -214,8 +214,8 @@ namespace mbi.gallery
             yield return Make1132(name + "-1132-marked-pile-types", () => Open1132(theme, typesRows: Types1132()), RebarXContent.PileTypesPage,
                                   Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)), form => new[]
             {
-                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), -1, "The two new columns' headers (rows 1-3)"),
-                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 0, "A blank CSL tube count: the rule's count for Ø1200, inherited (row 18)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), -1, "CSL tube count's header; Test pile's beside it (rows 1-3)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 0, "A blank CSL tube count: the rule's count for Ø1200, derived (row 18)"),
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 3, "The rule's count for Ø1500 (row 18)"),
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 1, "A typed 0: none (row 10)"),
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile), 2, "Test pile Yes (row 9)"),
@@ -224,7 +224,7 @@ namespace mbi.gallery
             yield return Make1132(name + "-1132-marked-piles", () => Open1132(theme), RebarXContent.PilesPage, Sizes1132,
                                   form => ShowColumn(form, platform), form => new[]
             {
-                GridMarker(form, platform, -1, "Platform, after Cap (rows 1, 20)"),
+                GridMarker(form, platform, -1, "Platform, with the levels, after Toe (rows 1, 20)"),
                 GridMarker(form, platform, 0, "A level, m, to two decimals (row 11)"),
                 GridMarker(form, platform, 3, "A blank Platform: none (row 11)"),
             });

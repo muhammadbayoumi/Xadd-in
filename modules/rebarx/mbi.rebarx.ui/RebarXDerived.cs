@@ -10,7 +10,7 @@ namespace mbi.rebarx.ui
 {
     /// <summary>
     /// The values RebarX's read views show in italics, which no table holds (#986; the concept, #508 -7748761179): each
-    /// zone's From–to, and a pile type's blank Cover, Bottom cover and Pile count. Each is worked out as the reading works it out
+    /// zone's From–to, and a pile type's blank Cover, Bottom cover, Pile count and CSL tube count. Each is worked out as the reading works it out
     /// (<see cref="PileInput"/>), by the same code, never a copy of it. The window and the gallery's samples both use these.
     /// </summary>
     internal static class RebarXDerived
