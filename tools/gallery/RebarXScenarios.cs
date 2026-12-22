@@ -175,7 +175,7 @@ namespace mbi.gallery
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Value", "A blank option: its first choice, in italics (rows 8, 17)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Unit", "The option's other choice (row 8; Q1)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles), "Value", "Setting out piles' choices (row 7)"),
-                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid), "Source", "Coordinate grid's Source, its EPSG code (row 16)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid), "Source", "Coordinate grid's Source: none, as Key plan piles' (row 16)"),
             });
             yield return Make1132(name + "-1132-marked-settings-problems", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
                                   RebarXContent.SettingsPage, Sizes1132, form =>
@@ -244,7 +244,10 @@ namespace mbi.gallery
                     {
                         grid.Focus();
                         grid.CurrentCell = row.Cells["Value"];
-                        if (!grid.BeginEdit(false)) throw new InvalidOperationException("The record's '" + header + "' takes no typing.");
+                        if (!grid.BeginEdit(true)) throw new InvalidOperationException("The record's '" + header + "' takes no typing.");
+                        // DataGridView's editor has no border and hides its selection without focus, so the picture shows
+                        // its text selected: the editor's extent, in the Value cell.
+                        if (grid.EditingControl is TextBox box) box.HideSelection = false;
                         return;
                     }
             throw new InvalidOperationException("The record shows no row '" + header + "'.");
