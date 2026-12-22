@@ -414,6 +414,82 @@ namespace RebarX.UI.Tests
             }
         });
 
+        // A press on Sheet 3 whose change keeps the type's sections sheet ends on Sheet 3 (#1574's hold, #1521's view; #1597's
+        // requirements review): the views are kept, Sheet 3 stays chosen, and once the press is over the body shows the
+        // sections sheet of the reads the change brought.
+        [Fact]
+        public void A_press_on_Sheet_3_ends_on_it_where_the_change_keeps_the_sections_sheet() => OnSta(() =>
+        {
+            IEnumerable<TableSnapshot> changed = TwoTypes(p2CageLength: 12500, fourCuts: true);
+            Assert.NotEqual(Sheet3OfP2(TwoTypes(fourCuts: true)).Version, Sheet3OfP2(changed).Version);
+            var reader = Reader.Of(TwoTypes(fourCuts: true));
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sections = Views(body)[2];
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sections.Focus());
+                    reader.Add(changed);
+                    RecognizeAgain(content);
+                    sections.Capture = true;
+                    sections.Checked = true;
+                    LeftButton(down: false);
+                    sections.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                Assert.Same(sections, Views(body)[2]);
+                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
+            }
+        });
+
+        // A refill with Sheet 3 chosen, whose change keeps the type's sections sheet, stays on Sheet 3 and shows the sections
+        // sheet of the new reads (#1574's kept views, #1521's view; #1597's requirements review).
+        [Fact]
+        public void A_refill_on_Sheet_3_stays_on_it_where_the_change_keeps_the_sections_sheet() => OnSta(() =>
+        {
+            IEnumerable<TableSnapshot> changed = TwoTypes(p2CageLength: 12500, fourCuts: true);
+            var reader = Reader.Of(TwoTypes(fourCuts: true));
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sections = Views(body)[2];
+                sections.Checked = true;
+                AssertSame(Sheet3OfP2(TwoTypes(fourCuts: true)), Sheet3Shown(body));
+
+                reader.Add(changed);
+                RecognizeAgain(content);
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                Assert.Same(sections, Views(body)[2]);
+                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
+            }
+        });
+
         // A press holds a change, and the window lets the body go inside the press: the view's capture change comes inside
         // the body's Dispose, and the press's end makes no canvas in the body going (#1605's gate).
         [Fact]
@@ -720,6 +796,21 @@ namespace RebarX.UI.Tests
             Assert.Equal(expected.VerticalExaggeration, actual.VerticalExaggeration);
             Assert.Equal(expected.Extents, actual.Extents);
             Assert.Equal(expected.Layers.Select(l => (l.Role, l.Primitives.Count)), actual.Layers.Select(l => (l.Role, l.Primitives.Count)));
+        }
+
+        // The sections sheet the body shows: the canvas of sheet 3 of P2.
+        private static Scene Sheet3Shown(Panel body) => Canvases(body).Single(c => c.AccessibleName == "Sheet 3, P2").Scene;
+
+        // Sheet 3 of P2 as a tab of its own draws it from these reads, with Sheet 3 chosen.
+        private static Scene Sheet3OfP2(IEnumerable<TableSnapshot> tables)
+        {
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Picker(body).SelectedItem = "P2";
+                Views(body)[2].Checked = true;
+                return Sheet3Shown(body);
+            }
         }
 
         // Raises the canvas's DrawFailed, as its paint does when the renderer throws.

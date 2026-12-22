@@ -274,12 +274,16 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
         /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// one section per cut (<see cref="PileSections.Cuts"/>), each at the builders' scale and place.
+        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20 where 1:10 does not fit the middle
+        /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
+        /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
+        /// line on this sheet names.
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
         /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
-        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more.</param>
+        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more, and 3 or more for a type of more than
+        /// three cuts (RebarXSheet3.SheetsOf counts them).</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null.</exception>
@@ -287,7 +291,9 @@ namespace mbi.rebarx.ui.drawing
         /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, or the blocks do not fit the column.
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 2.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="sheets"/> is less than 2, or less than 3 for a type of more than three cuts.
+        /// </exception>
         /// <exception cref="InvalidOperationException">
         /// The type does not fit the sheet: the sections do not fit the middle column, two boxes overlap or one passes the
         /// frame, or a drawing passes its box. The message names the box. Or a detail's zone has no bar to draw: the message
@@ -299,7 +305,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
         /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// one section per cut (<see cref="PileSections.Cuts"/>), each at the builders' scale and place.
+        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20 where 1:10 does not fit the middle
+        /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
+        /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
+        /// line on this sheet names.
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
@@ -307,7 +316,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
         /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
         /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
-        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more.</param>
+        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more, and 3 or more for a type of more than
+        /// three cuts (RebarXSheet3.SheetsOf counts them).</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
@@ -316,7 +326,9 @@ namespace mbi.rebarx.ui.drawing
         /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, one of the three lists holds a null item, or the blocks do not fit the column.
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 2.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="sheets"/> is less than 2, or less than 3 for a type of more than three cuts.
+        /// </exception>
         /// <exception cref="InvalidOperationException">
         /// The type does not fit the sheet: the sections do not fit the middle column, two boxes overlap or one passes the
         /// frame, or a drawing passes its box. The message names the box. Or a detail's zone has no bar to draw: the message
@@ -329,7 +341,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
         /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// one section per cut (<see cref="PileSections.Cuts"/>), each at the builders' scale and place.
+        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20 where 1:10 does not fit the middle
+        /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
+        /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
+        /// line on this sheet names.
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
@@ -338,7 +353,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
         /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
         /// <param name="keyPlan">The piles the key plan shows (PileSchedule.KeyPlan, #736), or null for none: the block is then empty.</param>
-        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more.</param>
+        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more, and 3 or more for a type of more than
+        /// three cuts (RebarXSheet3.SheetsOf counts them).</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
@@ -347,7 +363,9 @@ namespace mbi.rebarx.ui.drawing
         /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, one of the lists holds a null item, or the blocks do not fit the column.
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 2.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="sheets"/> is less than 2, or less than 3 for a type of more than three cuts.
+        /// </exception>
         /// <exception cref="InvalidOperationException">
         /// The type does not fit the sheet: the sections do not fit the middle column, two boxes overlap or one passes the
         /// frame, or a drawing passes its box. The message names the box.
@@ -370,8 +388,9 @@ namespace mbi.rebarx.ui.drawing
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
             if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
                 throw new ArgumentException("The pile type is not drawn: an Error stopped it.", nameof(type));
-            if (RebarXSheet3.Needed(type) && sheets < 3)
-                throw new ArgumentOutOfRangeException(nameof(sheets), sheets, "A type whose sections are on its sheet 3 has 3 sheets or more.");
+            if (RebarXSheet3.Needed(type) && sheets < RebarXSheet3.Number)
+                throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
+                    "A type whose sections are on its sheet " + RebarXSheet3.Number + " has " + RebarXSheet3.Number + " sheets or more.");
             // The sheet draws the elevation under its own exaggeration, not the Drawing tab's. A cage so long or so short that
             // this exaggeration is not one a scene takes (Scene.TakesExaggeration) gets no sheet 2: Of refuses the type, as
             // ElevationScene.Draw would, before anything is composed; the type's other drawings are not touched.

@@ -63,7 +63,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// How many sheets a type has, for SHEET n OF this. Its bar schedule's sheet is its last: sheet 2 holds no bar schedule
-        /// in this build (#1315, the task owner's answer 4; docs/rebarx/pages/2026-12-20-t6-sheet-placement/build.py:309-310),
+        /// in this build (#1315, the task owner's answer 4;
+        /// docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py:309-310),
         /// so it is sheet 3, or sheet 4 where the sections sheet comes before it (the owner's answer (b) on #1521, «اللوحة 3 من 4»).
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
