@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -43,10 +44,13 @@ namespace mbi.platform.window
         private const int SectionGap = 22;
         private const int LineGap = 2;
         private const int GridGap = 8;
-        // Between the choices the Unit cell lists.
-        internal const string ChoiceSeparator = " · ";
         // MOCK (#1132 stage 5 round 2, N1): a list's choice does not break inside.
         private const char NoBreakSpace = (char)0xA0;
+        // MOCK (#1132 stage 5 round 4, R4-2): what ends each choice of a list but the last, held to it by a no-break space,
+        // so a list breaks only after a dot and no line starts with one.
+        private static readonly string ListEnd = NoBreakSpace + "·";
+        // Between the choices the Unit cell lists.
+        internal static readonly string ChoiceSeparator = ListEnd + " ";
 
         private readonly TableEditor _editor;
         private readonly IControlThemeApi _themeApi;
@@ -177,15 +181,19 @@ namespace mbi.platform.window
         /// What the Unit cell says: a number's unit; for a choice column, the choices other than the one shown, so the row
         /// says what else it could be; otherwise nothing.
         /// </summary>
-        internal static string UnitOf(ColumnSpec spec, string shown)
+        internal static string UnitOf(ColumnSpec spec, string shown, Func<string, bool> holds = null)
         {
             if (spec.Type == ColumnType.Choice)
             {
-                List<string> others = spec.Choices.Where(c => !string.Equals(c, shown, StringComparison.OrdinalIgnoreCase)).ToList();
-                // MOCK (#1132 stage 5 round 2, N1; round 3, F1): a list's choices do not break inside, so a list wraps only
-                // after a " ·"; a single choice keeps its spaces, wraps at them and grows its row, so Unit need not hold it
-                // on one line.
-                if (others.Count > 1) return string.Join(ChoiceSeparator, others.Select(c => c.Replace(' ', NoBreakSpace)));
+                // MOCK (#1132 stage 5 round 4, R4-6): the shown choice is found as the core finds it (ColumnSpec.FindChoice),
+                // so one written with a no-break space, or in other capitals, is not listed as another.
+                string found = string.IsNullOrEmpty(shown) ? shown : spec.FindChoice(CellValue.FromText(shown)) ?? shown;
+                List<string> others = spec.Choices.Where(c => !string.Equals(c, found, StringComparison.OrdinalIgnoreCase)).ToList();
+                // MOCK (#1132 stage 5 round 2, N1; round 3, F1; round 4, R4-1): a list's choice that Unit holds whole does not
+                // break inside, so the list wraps only after a dot; a wider one keeps its spaces and wraps at them
+                // (FitColumns says which). A single choice keeps its spaces, wraps at them and grows its row.
+                if (others.Count > 1)
+                    return string.Join(ChoiceSeparator, others.Select(c => holds == null || holds(c) ? c.Replace(' ', NoBreakSpace) : c));
                 return others.Count == 1 ? others[0] : string.Empty;
             }
             return spec.Unit ?? string.Empty;
@@ -409,6 +417,8 @@ namespace mbi.platform.window
                     Color? colour = own == null ? null : RoleOf(own);
                     if (_moduleOwn.TryGetValue(line, out Severity module) && !_colours.IsContrast && colour != _colours.Error)
                         colour = module == Severity.Error ? _colours.Error : _colours.Warning;
+                    // MOCK (#1132 stage 5 round 4, R4-3): a paste Windows refused, on the row being typed.
+                    if (line == _pasteRefused && !_colours.IsContrast) colour = _colours.Error;
                     // The label and the value; a row with no colour goes back to the grid's, so a new theme recolours it.
                     foreach (string name in new[] { ColumnName, ValueName })
                     {
@@ -592,7 +602,7 @@ namespace mbi.platform.window
                 // without the line break that ends it; only a text of lines, such as notes, keeps its line breaks, as main's
                 // one-line box stopped at the first.
                 PasteReader reader;
-                if (!_pastes.TryGetValue(box, out reader)) _pastes[box] = reader = new PasteReader(box);
+                if (!_pastes.TryGetValue(box, out reader)) _pastes[box] = reader = new PasteReader(box, () => RefusePaste(grid));
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
                 reader.Lines = spec != null && spec.Lines;
@@ -618,8 +628,25 @@ namespace mbi.platform.window
             e.Cancel = true;
         }
 
+        // MOCK (#1132 stage 5 round 4, R4-3): the row being typed when Windows refused a paste, until its editor closes.
+        private DataGridViewRow _pasteRefused;
+
+        // MOCK (#1132 stage 5 round 4, R4-3): a paste Windows refused because another program holds the clipboard, shown as
+        // CheckTyping shows a refusal: the row in the error's colour, the grid's words on its tooltip (TableEditor's
+        // PasteFromClipboard, #932), the editor open and its text as it was.
+        private void RefusePaste(DataGridView grid)
+        {
+            if (grid.CurrentCell == null) return;
+            DataGridViewRow line = grid.Rows[grid.CurrentCell.RowIndex];
+            _pasteRefused = line;
+            line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText =
+                _editor.Words.Prefixed(Severity.Error, _editor.Words.ClipboardBusy);
+            ColourProblems();
+        }
+
         private void EndTyping(DataGridView grid, int rowIndex)
         {
+            _pasteRefused = null;
             ColumnSpec spec = TypedSpec(grid, rowIndex, grid.Columns[ValueName].Index);
             if (spec == null) return;
             DataGridViewRow line = grid.Rows[rowIndex];
@@ -733,31 +760,54 @@ namespace mbi.platform.window
             bool before = Environment.GetEnvironmentVariable("MBIX_1504") == "before";
             if (!before)
             {
+                // MOCK (#1132 stage 5 round 4, R4-1): a choice counts as its first, the value a new project shows, so no pick
+                // and no refused value moves Value; one wider than Value wraps at its spaces, and its row grows.
                 int value = _parts.Max(p => p.Grid.Columns[ValueName].HeaderCell.PreferredSize.Width);
                 foreach (Part part in _parts)
                     foreach (DataGridViewRow line in part.Grid.Rows)
                     {
                         if (IsLong(part, line)) continue;
                         DataGridViewCell cell = line.Cells[ValueName];
-                        value = Math.Max(value, IsText(part, line) ? OneLine(cell) : cell.PreferredSize.Width);
+                        ColumnSpec choice = ChoiceOf(part, line);
+                        value = Math.Max(value, choice != null ? FirstChoice(cell, choice)
+                                                : IsText(part, line) ? OneLine(cell) : cell.PreferredSize.Width);
                     }
                 if (_loading) value = Math.Max(value, SkeletonBlock.MinimumWidth(_dpi));
-                // MOCK (#1132 stage 5, S2; round 2, N1; round 3, F1): Unit is as wide as its widest piece that may not break:
-                // a unit on one line, a list's widest choice, a single choice's widest word. A list wraps after a " ·"; a
-                // single choice wider than Unit wraps at its spaces and its row grows. So a long choice costs its own row a
-                // line and no row its Source; in RebarX's Settings, the record's one user, a list's widest choice sets it.
+                // MOCK (#1132 stage 5, S2; rounds 2 to 4, N1, F1, R4-1): Unit's width comes from the table's columns, never
+                // from the values shown: every unit on one line, every list's other choices whole as a new project shows
+                // them, and every word of every choice. A choice wider than that, such as a list's first, which Unit shows
+                // only after a pick or a refusal, keeps its spaces and wraps at them, and its row grows. So no pick and no
+                // refused value moves a column; in RebarX's Settings, the record's one user, a list's widest other choice
+                // sets it.
                 int unit = _parts.Max(p => p.Grid.Columns[UnitName].HeaderCell.PreferredSize.Width);
                 foreach (Part part in _parts)
                     foreach (DataGridViewRow line in part.Grid.Rows)
                     {
                         DataGridViewCell cell = line.Cells[UnitName];
-                        string text = cell.Value as string ?? string.Empty;
-                        unit = Math.Max(unit, text.Contains(ChoiceSeparator) ? Widest(cell, text)
-                                              : IsChoice(part, line) ? WidestWord(cell, text) : OneLine(cell));
+                        ColumnSpec choice = ChoiceOf(part, line);
+                        if (choice == null)
+                        {
+                            unit = Math.Max(unit, OneLine(cell));
+                            continue;
+                        }
+                        List<string> others = choice.Choices.Skip(1).ToList();
+                        if (others.Count > 1) unit = Math.Max(unit, others.Max(c => Piece(cell, c)));
+                        if (choice.Choices.Count > 0) unit = Math.Max(unit, choice.Choices.Max(c => WidestWord(cell, c + ListEnd)));
                     }
                 if (_loading) unit = Math.Max(unit, SkeletonBlock.MinimumWidth(_dpi));
                 widths[UnitName] = unit;
                 widths[ValueName] = Math.Min(value, (ClientSize.Width - widths[ColumnName] - unit) / 2);
+                // What each choice row's Unit shows now: a list's choice that fits is held whole.
+                if (!_loading)
+                    foreach (Part part in _parts)
+                        foreach (DataGridViewRow line in part.Grid.Rows)
+                        {
+                            ColumnSpec choice = ChoiceOf(part, line);
+                            if (choice == null) continue;
+                            DataGridViewCell cell = line.Cells[UnitName];
+                            string text = UnitOf(choice, line.Cells[ValueName].Value as string, c => Piece(cell, c) <= unit);
+                            if (!Equals(cell.Value, text)) cell.Value = text;
+                        }
             }
             foreach (Part part in _parts)
                 foreach (KeyValuePair<string, int> width in widths)
@@ -775,8 +825,9 @@ namespace mbi.platform.window
                 List<DataGridViewRow> lines = part.Grid.Rows.Cast<DataGridViewRow>().ToList();
                 foreach (DataGridViewRow line in lines) Wrap(line, false, false);
                 List<int> single = lines.Select(l => l.GetPreferredHeight(l.Index, DataGridViewAutoSizeRowMode.AllCells, true)).ToList();
+                // MOCK (#1132 stage 5 round 4, R4-1): a choice wraps in Value too, as a pick wider than its first may.
                 foreach (DataGridViewRow line in lines)
-                    Wrap(line, IsText(part, line),
+                    Wrap(line, IsText(part, line) || IsChoice(part, line),
                          (line.Cells[UnitName].Value as string ?? string.Empty).Contains(ChoiceSeparator) || IsChoice(part, line));
                 int template = part.Grid.RowTemplate.Height;
                 foreach (DataGridViewRow line in lines)
@@ -838,18 +889,35 @@ namespace mbi.platform.window
             return TextRenderer.MeasureText(text, cell.InheritedStyle.Font).Width + cell.InheritedStyle.Padding.Horizontal + 8;
         }
 
-        // MOCK (#1132 stage 5, S2): the width the widest single choice of an option's list takes in its cell, with its separator.
-        private static int Widest(DataGridViewCell cell, string text)
+        // MOCK (#1132 stage 5, S2; round 4, R4-1): the width one choice of a list takes in its cell, whole, with its dot.
+        private static int Piece(DataGridViewCell cell, string choice) =>
+            TextRenderer.MeasureText(choice + ListEnd, cell.InheritedStyle.Font).Width + cell.InheritedStyle.Padding.Horizontal + 8;
+
+        // MOCK (#1132 stage 5 round 4, R4-1): the column of a row that holds a choice, or null.
+        private ColumnSpec ChoiceOf(Part part, DataGridViewRow line)
         {
-            Font font = cell.InheritedStyle.Font;
-            int padding = cell.InheritedStyle.Padding.Horizontal + 8;
-            return text.Split(new[] { ChoiceSeparator }, StringSplitOptions.None)
-                       .Max(choice => TextRenderer.MeasureText(choice + ChoiceSeparator.TrimEnd(), font).Width) + padding;
+            RecordRow row = part.Section.Rows[line.Index];
+            if (row.IsFixed) return null;
+            ColumnSpec spec = _editor.Schema.FindColumn(row.Header);
+            return spec != null && spec.Type == ColumnType.Choice ? spec : null;
+        }
+
+        // MOCK (#1132 stage 5 round 4, R4-1): the width a choice column's first choice, the value a new project shows, takes
+        // on one line, in italics as a blank shows it or upright as a typed one.
+        private int FirstChoice(DataGridViewCell cell, ColumnSpec spec)
+        {
+            if (spec.Choices.Count == 0) return 0;
+            string first = spec.Choices[0];
+            Font upright = _font ?? cell.InheritedStyle.Font;
+            Font italic = _italic ?? upright;
+            return Math.Max(TextRenderer.MeasureText(first, upright).Width, TextRenderer.MeasureText(first, italic).Width)
+                   + cell.InheritedStyle.Padding.Horizontal + 8;
         }
 
         /// <summary>
         /// MOCK (#1132 stage 5 round 3, F2a): the text a paste puts in the record's editor, read as the grid reads Excel's
-        /// clipboard (<see cref="TableEditor.ClipboardBlock"/>): one cell, unquoted, without the line break that ends it. A
+        /// clipboard (<see cref="TableEditor.ClipboardBlock"/>): each cell unquoted, a row's cells apart by a tab, without
+        /// the line break that ends the copy. A
         /// text of lines (<see cref="ColumnSpec.Lines"/>, such as notes) takes every line, as a text from another program
         /// brings them; any other text keeps no line break, as main's one-line box stopped at the first. The box's lines end
         /// in CRLF; EndTyping keeps Excel's LF.
@@ -858,7 +926,9 @@ namespace mbi.platform.window
         {
             if (string.IsNullOrEmpty(clipboard)) return string.Empty;
             List<string[]> block = TableEditor.ClipboardBlock(clipboard);
-            string text = lines ? string.Join("\n", block.Select(cells => string.Join("\t", cells))) : block[0][0];
+            // MOCK (#1132 stage 5 round 4, R4-5): any other value takes the block's first row whole, its cells apart by a tab
+            // as Excel keeps them in a cell it edits, so no cell copied is dropped unseen.
+            string text = lines ? string.Join("\n", block.Select(cells => string.Join("\t", cells))) : string.Join("\t", block[0]);
             text = text.Replace("\r\n", "\n").Replace('\r', '\n');
             if (!lines)
             {
@@ -877,11 +947,13 @@ namespace mbi.platform.window
             private const int WmKeyDown = 0x0100;
             private const int VkInsert = 0x2D;
             private readonly TextBox _box;
+            private readonly Action _refused;
             internal bool Lines;
 
-            internal PasteReader(TextBox box)
+            internal PasteReader(TextBox box, Action refused)
             {
                 _box = box;
+                _refused = refused;
                 box.HandleCreated += (s, e) => AssignHandle(box.Handle);
                 box.HandleDestroyed += (s, e) => ReleaseHandle();
                 if (box.IsHandleCreated) AssignHandle(box.Handle);
@@ -892,7 +964,21 @@ namespace mbi.platform.window
                 bool shiftInsert = m.Msg == WmKeyDown && (int)(long)m.WParam == VkInsert && Control.ModifierKeys == Keys.Shift;
                 if (m.Msg == WmPaste || shiftInsert)
                 {
-                    if (!_box.ReadOnly && Clipboard.ContainsText()) _box.SelectedText = Pasted(Clipboard.GetText(), Lines);
+                    if (_box.ReadOnly) return;
+                    // MOCK (#1132 stage 5 round 4, R4-3, R4-4): one read, as the grid's (#979). A clipboard another program
+                    // holds refuses the paste on the row, with the grid's words, and is never thrown on Excel's thread
+                    // (Rule 6); and the paste goes in as typing does, so the box's undo takes it back.
+                    string text;
+                    try
+                    {
+                        text = TableEditor.ReadClipboard();
+                    }
+                    catch (ExternalException)
+                    {
+                        _refused();
+                        return;
+                    }
+                    if (text != null) _box.Paste(Pasted(text, Lines));
                     return;
                 }
                 base.WndProc(ref m);

@@ -338,9 +338,10 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The clipboard's text, or null when it holds none; Windows' refusal is thrown as it comes. One read: a check
-        /// first and a read after could find the text gone between them and paste nothing over the cell (#979).
+        /// first and a read after could find the text gone between them and paste nothing over the cell (#979). MOCK (#1132
+        /// stage 5 round 4, R4-3): the record's editor reads through it too.
         /// </summary>
-        private static string ReadClipboard()
+        internal static string ReadClipboard()
         {
             string text = Clipboard.GetText();
             return text.Length == 0 ? null : text;

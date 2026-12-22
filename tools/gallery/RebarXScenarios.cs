@@ -158,6 +158,14 @@ namespace mbi.gallery
             yield return Make1132(name + "-1132-settings-filled-design", () => Open1132(theme, settingsRows: SheetFilled()),
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, zone));
             yield return Make1132(name + "-1132-old-piles", () => Open1132(theme, old: true), RebarXContent.PilesPage, Sizes1132);
+            // Round 5 (#1132 stage 5 round 4, R4-1): a pick other than a list's first, and a refused title; no column moves.
+            string ring = RebarXTables.HeaderOf(PileTables.Settings, PileTables.RingDistribution);
+            yield return Make1132(name + "-1132-settings-picked-detailing", () => Open1132(theme, settingsRows: Picked(refused: false)),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, ring));
+            yield return Make1132(name + "-1132-settings-picked-sheet", () => Open1132(theme, settingsRows: Picked(refused: false)),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, sheet));
+            yield return Make1132(name + "-1132-settings-refused-sheet", () => Open1132(theme, settingsRows: Picked(refused: true)),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, sheet));
 
             // The marked states, Clay light only: numbered markers in the reference sheet's order.
             if (name != "clay-light") yield break;
@@ -441,6 +449,36 @@ namespace mbi.gallery
                     "Spacers are fixed at the levels shown, four to a level.",
                     "Report any discrepancy to the engineer before cutting or bending.",
                 })),
+            };
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                string header = RebarXTables.HeaderOf(PileTables.Settings, value.Key);
+                for (int i = 0; i < columns.Count; i++)
+                    if (columns[i].Header == header) row[i] = value.Value;
+            }
+            return new[] { row };
+        }
+
+        /// <summary>
+        /// MOCK (#1132 stage 5 round 4, R4-1): a new project's row with Ring distribution on its second choice and the Test pile
+        /// title on its other; or, <paramref name="refused"/>, the title typed as Q1's option says a user may type it, which
+        /// the list refuses: the first title with the type's own name under A, with straight quotes under B, and its first two
+        /// words under C. Values made for these states.
+        /// </summary>
+        private static IReadOnlyList<CellValue[]> Picked(bool refused)
+        {
+            CellValue[] row = NewProjectRow()[0].ToArray();
+            IReadOnlyList<ColumnSpec> columns = RebarXTables.Settings.Columns;
+            string title = RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle);
+            IReadOnlyList<string> titles = columns.Single(c => c.Header == title).Choices;
+            string q1 = Environment.GetEnvironmentVariable("MBIX_Q1") ?? "A";
+            string typed = q1 == "B" ? titles[0].Replace((char)0x201C, '"').Replace((char)0x201D, '"')
+                         : q1 == "C" ? "Test pile"
+                         : titles[0].Replace("<type>", "P3");
+            var values = new Dictionary<string, CellValue>(StringComparer.Ordinal)
+            {
+                [PileTables.RingDistribution] = CellValue.FromText("Even with both ends"),
+                [PileTables.TestPileTitle] = CellValue.FromText(refused ? typed : titles[1]),
             };
             foreach (KeyValuePair<string, CellValue> value in values)
             {
