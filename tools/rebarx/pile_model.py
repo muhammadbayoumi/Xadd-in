@@ -65,7 +65,13 @@ The rules of v0.1, as this model and the core both apply them:
   naming a cap the table lacks is warned and stands under none (C-03). A type's piles under caps of more than one
   thickness are warned, each thickness with its piles, from the thinnest (C-04, P-07's shape); the type's cap is the
   thickness most of its piles stand under, of two as common the one whose first pile comes first, with the embedment;
-  none when no pile has a thickness, or the embedment is refused.
+  none when no pile has a thickness, or the embedment is refused;
+- #1132's inputs (#1488), held and read by nothing yet: Settings gives the CSL tubes' diameter (10 to 200 mm) and
+  height above the cut-off (0 to 3000 mm), the spacers' fewest per level (1 to 12, whole) and level spacing (500 to
+  6000 mm), the over-casting (0 to 3000 mm), the position tolerance (0 to 500 mm) and the verticality tolerance's N
+  (10 to 1000); a type its CSL tube count (0 to 16, whole); a pile its working platform level (a level's range, m). A
+  typed value out of its range is refused (V-01, the session's own ranges around the owner's values) and stops nothing;
+  a blank one takes its default.
 """
 import json
 import math
@@ -76,7 +82,12 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/10"
+SCHEMA = "rebarx-pile-vectors/11"
+# #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
+MODEL_FIELDS = (("CslTubeDiameter", 10.0, 200.0, False), ("CslAboveCutOff", 0.0, 3000.0, False),
+                ("SpacerFewest", 1.0, 12.0, True), ("SpacerSpacing", 500.0, 6000.0, False),
+                ("OverCasting", 0.0, 3000.0, False), ("PositionTolerance", 0.0, 500.0, False),
+                ("VerticalityTolerance", 10.0, 1000.0, False))
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -155,6 +166,14 @@ def kinds_data(mark, count_key, value_key, found):
 
 def issue(rule, severity, **data):
     return {"rule": rule, "severity": severity, "data": data}
+
+
+def refuse(issues, value, lo, hi, whole, **data):
+    """V-01 on a typed value that stops nothing (#1488): a blank one, None, is not checked."""
+    if value is None or (lo <= value <= hi and (not whole or value == math.floor(value))):
+        return
+    extra = {"whole": "true"} if whole else {}
+    issues.append(issue("V-01", "Error", value=value, min=lo, max=hi, **data, **extra))
 
 
 def coverage(zones, cage, mark, role, issues):
@@ -405,6 +424,9 @@ def schedule(case):
         issues.append(issue("V-01", "Error", field="Embedment", value=embedment, min=0.0, max=1000.0))
         embedment = None                                # refused: no type has a cap
 
+    for field, lo, hi, whole in MODEL_FIELDS:           # #1132's inputs (#1488): checked, read by nothing yet
+        refuse(issues, s.get(field[0].lower() + field[1:]), lo, hi, whole, field=field)
+
     caps, named = {}, {}                                # cap -> thickness or None (refused); cap -> [name, rows]
     for c in case.get("caps", []):
         name = c["cap"].strip()
@@ -441,6 +463,7 @@ def schedule(case):
             issues.append(issue("V-01", "Error", type=t["mark"].strip(), field="BottomCover", value=own, min=0.0,
                                 max=500.0))
             bottoms[key(t["mark"])] = None
+        refuse(issues, t.get("cslTubes"), 0.0, 16.0, True, type=t["mark"].strip(), field="CslTubes")
     rows, coordinates, lengths, under, cut_offs = {}, {}, {}, {}, {}
     for p in case["piles"]:
         cap = (p.get("cap") or "").strip()
@@ -454,6 +477,7 @@ def schedule(case):
         t = by_key.get(key(p["type"]))
         type_mark = t["mark"].strip() if t else p["type"].strip()
         cut_off, toe = p.get("cutOff"), p.get("toe")
+        refuse(issues, p.get("platform"), -1000.0, 10000.0, False, type=p["type"].strip(), field="Platform")
         if t:                                           # the cap's levels: the cut-off all the type's piles share
             ok = cut_off is not None and -1000 <= cut_off <= 10000          # m: V-01's range of a level
             cut_offs.setdefault(key(p["type"]), []).append(cut_off if ok else None)
@@ -996,6 +1020,25 @@ def cases():
         input=dict(preferences=preferences(bottom_cover=600.0),
                    types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
                    piles=grid("P", "P1", 24), **p1_zones("P1")))
+    fields = dict(cslTubeDiameter=50.0, cslAboveCutOff=1000.0, spacerFewest=4.0, spacerSpacing=2400.0,
+                  overCasting=1000.0, positionTolerance=75.0, verticalityTolerance=75.0)
+    piles = grid("P", "P1", 2)
+    yield dict(
+        id="model-fields",
+        note="#1132's inputs (#1488) at the owner's values, P1 giving 6 CSL tubes and its two piles a platform: example-p1's "
+             "schedule, and no issue, since nothing reads them yet.",
+        input=dict(preferences=dict(preferences(), **fields),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, cslTubes=6.0)],
+                   piles=[dict(p, platform=0.5) for p in piles], **p1_zones("P1")))
+    yield dict(
+        id="model-fields-refused",
+        note="#1132's inputs (#1488) each one step outside its range, the spacers' fewest 2.5 not whole, a CSL tube count "
+             "of 17 and a platform of 10001 m: a V-01 for each, and the schedule as example-p1's, since none stops a bar.",
+        input=dict(preferences=dict(preferences(), cslTubeDiameter=201.0, cslAboveCutOff=-1.0, spacerFewest=2.5,
+                                    spacerSpacing=499.0, overCasting=3001.0, positionTolerance=-1.0,
+                                    verticalityTolerance=9.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, cslTubes=17.0)],
+                   piles=[dict(piles[0], platform=10001.0), piles[1]], **p1_zones("P1")))
 
 
 def vectors():

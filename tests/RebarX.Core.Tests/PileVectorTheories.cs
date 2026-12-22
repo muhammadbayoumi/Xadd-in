@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/10): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/11): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/10";
+        private const string Schema = "rebarx-pile-vectors/11";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -89,6 +89,8 @@ namespace RebarX.Core.Tests
                 { "rings-from-top", 199 },
                 { "bottom-cover", 558 },
                 { "bottom-cover-refused", 142 },
+                { "model-fields", 141 },
+                { "model-fields-refused", 150 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -144,11 +146,19 @@ namespace RebarX.Core.Tests
                                             cover: (double)s["cover"],
                                             projection: Blank(s["projection"]) ? double.NaN : (double)s["projection"],
                                             embedment: Blank(s["embedment"]) ? double.NaN : (double)s["embedment"],
-                                            bottomCover: Blank(s["bottomCover"]) ? double.NaN : (double)s["bottomCover"]);
+                                            bottomCover: Blank(s["bottomCover"]) ? double.NaN : (double)s["bottomCover"],
+                                            cslTubeDiameter: Number(s, "cslTubeDiameter"),
+                                            cslAboveCutOff: Number(s, "cslAboveCutOff"),
+                                            spacerFewest: Number(s, "spacerFewest"),
+                                            spacerSpacing: Number(s, "spacerSpacing"),
+                                            overCasting: Number(s, "overCasting"),
+                                            positionTolerance: Number(s, "positionTolerance"),
+                                            verticalityTolerance: Number(s, "verticalityTolerance"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],
-                                                                                bottomCover: (double?)t["bottomCover"]));
+                                                                                bottomCover: (double?)t["bottomCover"],
+                                                                                cslTubes: (double?)t["cslTubes"]));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
@@ -157,11 +167,17 @@ namespace RebarX.Core.Tests
                 new RingZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["spacing"]));
             var piles = Rows(input, "piles").Select((p, i) =>
                 new PileRow(i, (string)p["mark"], (string)p["type"], (double?)p["x"], (double?)p["y"], (double?)p["cutOff"],
-                            (double?)p["toe"], cap: (string)p["cap"]));
+                            (double?)p["toe"], cap: (string)p["cap"], platform: (double?)p["platform"]));
             var caps = input["caps"] == null ? Enumerable.Empty<PileCapRow>()
                 : Rows(input, "caps").Select((c, i) => new PileCapRow(i, (string)c["cap"], (double)c["thickness"]));
             return new PileProject(preferences, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList(),
                                    caps.ToList());
+        }
+
+        /// <summary>A Settings number the model may leave out (#1488): NaN, a blank, when absent or null.</summary>
+        private static double Number(JObject settings, string name)
+        {
+            return Blank(settings[name]) ? double.NaN : (double)settings[name];
         }
 
         /// <summary>A value the model leaves blank: absent, or null.</summary>
