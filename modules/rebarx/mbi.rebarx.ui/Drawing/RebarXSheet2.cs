@@ -59,6 +59,12 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The sections' scale, 1:10 (s11:129, SEC_SCALE).</summary>
         public const double SectionRatio = 10;
 
+        /// <summary>
+        /// The drawings' text on paper, mm: a view's title, and every other text (s2:113, TT and TH, «the drawings' text:
+        /// 3.5 and 5 mm», step 2's Q1). The one source the views sheet 2 draws read their text sizes from.
+        /// </summary>
+        internal const double TitleMm = 5, TextMm = 3.5;
+
         // ---- the builders' places ---------------------------------------------------------------------------------------
 
         private const double Margin = SheetFrame.DefaultMarginMm;                          // blk:27, M = 10.0
@@ -150,7 +156,7 @@ namespace mbi.rebarx.ui.drawing
         // down (s3:131, left = 9 with dimensions); the unit w + 2 EDGE wide (s2:530), w = left + 2R + LEAD + the widest
         // call-out (s3:166, LEAD = 6 at s3:47), and ty + 1.5 H + EDGE tall (s3:181, s2:530), ty = cy + R + 9 (s3:167, H = 3.5
         // at s3:45; the call-outs, beside the circle, end above it). P1 (R = 60): 167.04 by 150.25, the axis at (72, 73).
-        private const double UnitEdge = 3, UnitLeft = 9, UnitTop = 10, UnitLead = 6, UnitUnder = 9, UnitTextHeight = 3.5;
+        private const double UnitEdge = 3, UnitLeft = 9, UnitTop = 10, UnitLead = 6, UnitUnder = 9, UnitTextHeight = TextMm;
 
         // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
         // room kept is P1's, 167.04 - 141 = 26.04 mm.
@@ -355,7 +361,8 @@ namespace mbi.rebarx.ui.drawing
             // The cap reaches no further from the pile's axis than the elevation's box lets it on its nearer side (#1329's
             // break-line answer): that room on paper, in the model's millimetres at the type's scale across.
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
-            Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach);
+            // Printed at the type's scale across, so the elevation names itself as sheet 2 writes it (#1361).
+            Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach, ratio);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
             // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
@@ -546,10 +553,10 @@ namespace mbi.rebarx.ui.drawing
             {
                 case "title":
                     // blk:223-224: the title and the line under it.
-                    string subtitle = type.Piles.ToString(CultureInfo.InvariantCulture) + " PILES · DIA. " + Thousands(type.Row.Diameter)
+                    string subtitle = PileCount(type.Piles) + " · DIA. " + Thousands(type.Row.Diameter)
                                       + " · CAGE " + Thousands(type.Row.CageLength) + " · ELEVATION, SECTIONS AND BAR SCHEDULE";
                     return SheetBlockContent.TitleBlock(box, "PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS", subtitle,
-                                                        titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, null,
+                                                        titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),
                                                         titleBlock.DrawingNumber(type.Mark, 2), "AS SHOWN",       // blk:228, SCALE
                                                         "2 OF " + sheets.ToString(CultureInfo.InvariantCulture));  // blk:228, SHEET
                 case "project":
@@ -579,6 +586,11 @@ namespace mbi.rebarx.ui.drawing
         private static IReadOnlyList<Revision> Shown(IReadOnlyList<Revision> revisions)
             => revisions.Skip(Math.Max(0, revisions.Count - RevisionRows)).ToArray();
 
+        // The title block's DATE: the newest revision's date, the list's last, as the sheet prints it; blank with no revision.
+        // ISO 7200's identification zone dates the current revision (the owner's zones, #1106 -7902135497; ruling A on #755).
+        private static string IssueDate(IReadOnlyList<Revision> revisions)
+            => revisions.Count > 0 ? revisions[revisions.Count - 1].Date : null;
+
         // The key plan block (the agreed blocks page, blk:187-199; #736): each pile the schedule's key plan shows as a dot with
         // its mark, the type's own filled and any other open, scaled to fit the room and centred in it, north up; a north arrow
         // at the top right and a caption at the foot. Nothing without piles, or in a box too small for the room.
@@ -605,10 +617,14 @@ namespace mbi.rebarx.ui.drawing
             }, null, SheetRoles.Text, null));
             PlanText(primitives, ax, box.MaxY - 26.5, "N", 3.5);
             int own = keyPlan.Count(k => k.OwnType);
-            PlanText(primitives, box.Centre.X, box.MinY + 5, "PILE TYPE " + type.Mark + ": THIS DRAWING ("
-                     + own.ToString(CultureInfo.InvariantCulture) + (own == 1 ? " PILE)" : " PILES)"), 2.2);
+            PlanText(primitives, box.Centre.X, box.MinY + 5, "PILE TYPE " + type.Mark + ": THIS DRAWING (" + PileCount(own) + ")", 2.2);
             return primitives.AsReadOnly();
         }
+
+        // A count of piles in words, as the title block and the key plan's caption both give it (#1413): "1 PILE", and
+        // "n PILES" for any other n.
+        private static string PileCount(int piles)
+            => piles.ToString(CultureInfo.InvariantCulture) + (piles == 1 ? " PILE" : " PILES");
 
         private static void PlanText(List<Primitive> primitives, double x, double y, string text, double size)
         {

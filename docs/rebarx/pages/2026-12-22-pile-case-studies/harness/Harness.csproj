@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    #1513's case studies: each case is a RebarX project, built by main's PileSchedule.Build and exported by the calls the
+    Export button makes (SheetNotes.Lines, RebarXSheet2.Of, SheetPdf.Write, SheetCad.WriteDwg and WriteDxf). Not part of
+    the product. Set REPO to the repository root.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(REPO)\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+    <ProjectReference Include="$(REPO)\platform\mbi.cad\mbi.cad.csproj" />
+  </ItemGroup>
+
+</Project>

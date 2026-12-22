@@ -164,6 +164,60 @@ namespace RebarX.UI.Tests.Drawing
             Near(524 / (1 + 1425.0 / 18000) * 20 / 18000, elevation.Scene.VerticalExaggeration);
         }
 
+        [Fact]
+        public void Sheet2_Elevation_IsNamedUnderItsCage_AsRev7NamesIt()
+        {
+            // #1361: «ELEVATION P1 · NTS», 5 mm, as step 2's elevation block writes it and rev 7 keeps it
+            // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): its line 7 mm over the block's foot, 567 of
+            // its 574 mm, the block's top on the frame's (M = 10, s2:571), so 594 - 577 = 17 mm up the sheet. That is 13 mm under
+            // the cage's foot, which stands TOP + ROOM = 30 + 524 mm under the frame's top (s11:358-360), 30 mm up, whatever the
+            // type. The name is centred on the pile's axis, 68.68 + 113.775 for P1. The screen's title and its note on the cage's
+            // proportion are not printed. P1 has no cap and is drawn at 1:20; the capped D1500 at 1:37.07 names itself in the same
+            // place on paper, on its own axis.
+            // The name's box, as the PDF lays it out, stands inside the elevation's box, which runs from the frame's inside
+            // line up (Sheet2_Elevation_AtTheBuildersScaleAndPlace), and under the cage's foot (#1361 -7948222100: the caption
+            // it replaces passed the frame by 0.48 mm, and the composer's check, Holding, counts no label).
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            (PlatformSheet Sheet, double? Axis)[] cases =
+            {
+                (Sheet2(), 68.68 + 113.775),
+                (RebarXSheet2.Of(OneRun(1500, 18000, 1500), Title, Notes, 3, "v1"), null),
+            };
+            foreach ((PlatformSheet sheet, double? axis) in cases)
+            {
+                Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
+                Label[] labels = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+                Label name = Assert.Single(labels, l => l.Text.StartsWith("ELEVATION ", StringComparison.Ordinal));
+                Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
+                Assert.Equal((5.0, SizeUnit.Paper, LabelAlignment.BottomCentre), (name.Size, name.Unit, name.Alignment));
+                Point2 at = elevation.Transform.ToPaper(name.Anchor);
+                Level(elevation.Transform.ToPaper(new Point2(0, 0)).X, at.X);
+                if (axis.HasValue) Level(axis.Value, at.X);
+                Level(30, elevation.Transform.ToPaper(new Point2(0, -18)).Y);
+                Level(17, at.Y);
+                Assert.DoesNotContain(labels, l => l.Text.StartsWith("drawn ", StringComparison.Ordinal) || l.Text.StartsWith("P1 \u00B7", StringComparison.Ordinal));
+
+                Bounds box = PdfBox(name, elevation.Transform, font);
+                Assert.True(elevation.Paper.Contains(box), "The name's box " + box + " passes the elevation's " + elevation.Paper + ".");
+                Assert.True(box.MaxY < 30, "The name's box " + box + " reaches the cage's foot, 30 mm up.");
+            }
+        }
+
+        // A one-line, unturned label's box on paper as SheetPdf lays it out (SheetPdf.cs:367-371): the font's ascent plus its
+        // descent tall, as wide as its glyphs' advances, set on its anchor by Label.BoxOffset.
+        private static Bounds PdfBox(Label label, PaperTransform paper, TrueTypeFont font)
+        {
+            Assert.Equal(0, label.Angle);
+            Assert.DoesNotContain('\n', label.Text);
+            double em = paper.PaperLength(label.Size, label.Unit);
+            double width = label.Text.Sum(ch => (double)font.Advance(font.GlyphOf(ch))) * em / font.UnitsPerEm;
+            double height = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
+            (double across, double down) = Label.BoxOffset(label.Alignment);
+            Point2 at = paper.ToPaper(label.Anchor);
+            double left = at.X + across * width, top = at.Y - down * height;
+            return new Bounds(left, top - height, left + width, top);
+        }
+
         private static Polyline Line(Polyline[] pieces, string mark) => Assert.Single(pieces, p => p.Entity.Key == mark);
 
         private static Polyline[] MainBars(Viewport viewport)
@@ -771,6 +825,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("AS SHOWN", title);
         }
 
+        [Fact]
+        public void Sheet2_TitleBlock_IsDatedByTheNewestRevision()
+        {
+            // #755, ruling A: the DATE cell gives the newest revision's date, the table's last row's, here the seventh of seven,
+            // past the five the revisions block shows. Without a revision the cell is blank: the title block has one label
+            // fewer. A newest row with no date leaves it blank too: an older row's date is not the current revision's.
+            Revision[] revisions = Enumerable.Range(0, 7).Select(i => new Revision(i, i.ToString(CultureInfo.InvariantCulture),
+                "2026-12-" + (14 + i).ToString(CultureInfo.InvariantCulture), "ISSUE " + i, "", "", "")).ToArray();
+            string[] TitleTexts(IReadOnlyList<Revision> list) => BlockTexts(Paper(Array.Empty<Party>(), list, Array.Empty<Reference>()), "title");
+
+            string[] dated = TitleTexts(revisions), blank = TitleTexts(Array.Empty<Revision>());
+            Assert.Equal(new[] { "2026-12-20" }, dated.Except(blank));
+            Assert.Equal(blank.Length + 1, dated.Length);
+            Assert.Equal(blank, TitleTexts(revisions.Concat(new[] { new Revision(7, "7", "", "ISSUE 7", "", "", "") }).ToArray()));
+        }
+
         // ---- the parties, the revisions and the references, from their tables (#1360) ---------------------------------
 
         // The six party blocks: their id in SheetBlocks.OwnerOrder, their label and their role.
@@ -1155,7 +1225,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_KeyPlan_OnePile_IsCentredAndSingular()
         {
             // A project of one pile: its plan has no extent either way, so the pile stands in the middle of the room, and the
-            // caption counts one pile.
+            // caption counts one pile, as the title block does (#1413).
             Scene paper = KeyPlanPaper(Schedule(Grid().Take(1).ToArray()));
             Bounds room = Room(Frame(paper, KeyPlanLabel));
             Layer layer = KeyPlanLayer(paper);
@@ -1165,6 +1235,7 @@ namespace RebarX.UI.Tests.Drawing
             Level(room.Centre.X, pile.Point.X);
             Level(room.Centre.Y, pile.Point.Y);
             Assert.Contains(layer.Primitives.OfType<Label>(), l => l.Text == "PILE TYPE P1: THIS DRAWING (1 PILE)");
+            Assert.Contains(BlockTexts(paper, "title"), t => t.StartsWith("1 PILE ", StringComparison.Ordinal));
         }
 
         [Fact]

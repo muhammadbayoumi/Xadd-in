@@ -171,11 +171,28 @@ namespace RebarX.Core.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Name((BarShapeReference)1));
         }
 
-        [Fact]
-        public void A_bar_weighs_its_diameter_squared_over_162_kg_a_metre()
+        [Theory]
+        [InlineData(8, 0.395)]
+        [InlineData(10, 0.617)]
+        [InlineData(12, 0.888)]
+        [InlineData(16, 1.578)]
+        [InlineData(20, 2.466)]
+        [InlineData(25, 3.853)]
+        [InlineData(32, 6.313)]
+        [InlineData(40, 9.865)]
+        public void A_bar_weighs_the_steel_density_times_its_area_kg_a_metre(double bar, double rounded)
         {
-            Assert.Equal(144.0 / 162.0, BarCutting.KgPerMetre(12), 15);
-            Assert.Equal(625.0 / 162.0, BarCutting.KgPerMetre(25), 15);
+            double exact = 7850.0 * Math.PI * (bar / 1000.0) * (bar / 1000.0) / 4.0;
+            Assert.Equal(exact, BarCutting.KgPerMetre(bar), 12);
+            Assert.Equal(rounded, Math.Round(BarCutting.KgPerMetre(bar), 3, MidpointRounding.AwayFromZero));
+        }
+
+        [Fact]
+        public void The_steel_is_7850_kg_a_cubic_metre_and_no_longer_the_workbook_s_d_squared_over_162()
+        {
+            Assert.Equal(7850.0, BarCutting.SteelDensity);
+            // A 16 mm bar: 1.578 kg/m, where d^2 / 162 gave 1.580.
+            Assert.NotEqual(Math.Round(16.0 * 16.0 / 162.0, 3), Math.Round(BarCutting.KgPerMetre(16), 3, MidpointRounding.AwayFromZero));
         }
 
         [Fact]

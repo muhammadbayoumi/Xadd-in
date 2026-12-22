@@ -10,7 +10,7 @@ namespace mbi.platform.window
     /// colour (bg-muted), 16 px high (h-4, the skeleton's own example,
     /// apps/design-system/registry/default/example/skeleton-demo.tsx@86c813ec:8), rounded-md (skeleton.tsx@86c813ec:4, 6 px
     /// in Tailwind 4.2), 8 px in from the column's edge (p-2, Grid.tsx@86c813ec:288), three quarters of the column wide. One
-    /// copy for the table's record now; the table's grid (TableEditor.PaintSkeleton) moves to it with W-S7 (#1074).
+    /// copy for the table's record and its grid (TableEditor.PaintSkeleton, #1074).
     /// </summary>
     internal static class SkeletonBlock
     {

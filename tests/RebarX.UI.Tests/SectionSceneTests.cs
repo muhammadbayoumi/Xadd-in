@@ -434,10 +434,10 @@ namespace RebarX.UI.Tests
             return PileSchedule.Build(project);
         }
 
-        /// <summary>The schedule's one type and its cuts; the schedule holds no issue.</summary>
+        /// <summary>The schedule's one type and its cuts; the schedule holds no issue but its cutting notices.</summary>
         private static (PileTypeSchedule Type, IReadOnlyList<SectionCut> Cuts) Sectioned(PileSchedule schedule)
         {
-            Assert.Empty(schedule.Issues);
+            Assert.Empty(Cutting.ButNotices(schedule.Issues).Select(Show.Issue));
             PileTypeSchedule type = Assert.Single(schedule.Types);
             return (type, Cuts(type));
         }

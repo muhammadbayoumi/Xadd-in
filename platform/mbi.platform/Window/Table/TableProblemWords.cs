@@ -1,16 +1,23 @@
 using mbi.platform.editing;
+using mbi.platform.validation;
 
 namespace mbi.platform.window
 {
     /// <summary>
-    /// How a view of a read says one of its problems: the glyph's prefix for its role (<see cref="TableProblem.IsWarning"/>),
-    /// then its message. One rule for the table's grid and its record (#1054's gate: the record had its own copy); the
-    /// grid's twin in TableEditor.Answers.cs moves to it with W-S7 (#1074).
+    /// How the table's grid and its record say a finding: the prefix of its severity, then its message. One rule for both
+    /// (#1054's gate: the record had its own copy; the grid's went with #1074).
     /// </summary>
     internal static class TableProblemWords
     {
-        /// <summary>The problem's message after its role's prefix, as "Error: …" or "Warning: …".</summary>
+        /// <summary>
+        /// A read's problem after its severity's prefix (<see cref="TableFindings.SeverityOf"/>), as "Error: …" or
+        /// "Warning: …".
+        /// </summary>
         internal static string Prefixed(this TableEditorWords words, TableProblem problem) =>
-            (problem.IsWarning ? words.WarningPrefix : words.ErrorPrefix) + " " + problem.Message;
+            words.Prefixed(TableFindings.SeverityOf(problem), problem.Message);
+
+        /// <summary>The message after the prefix of <paramref name="severity"/>: an error's, or else a warning's.</summary>
+        internal static string Prefixed(this TableEditorWords words, Severity severity, string message) =>
+            (severity == Severity.Error ? words.ErrorPrefix : words.WarningPrefix) + " " + message;
     }
 }

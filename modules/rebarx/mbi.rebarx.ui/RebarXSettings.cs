@@ -14,8 +14,8 @@ namespace mbi.rebarx.ui
     /// docs/rebarx/pages/2026-12-21-data-entry (its group A).
     /// Each row is Column · Value · Unit · Source, as concept v26 drew it (review-v26.html:599-613; #1022). Only the record is
     /// grouped: the workbook's table keeps its columns, named and ordered as they are, and a row takes its value by its column's
-    /// header. v26's rows that no column holds (Clear space below the cap top, Toe setback, the Project reference block) are not
-    /// shown (#1024).
+    /// header. v26's bar-mass line shows as two fixed rows at the top of Design and code (#1024). v26's rows that no column
+    /// holds (Clear space below the cap top, Toe setback, the project's reference) are not shown.
     /// </summary>
     internal static class RebarXSettings
     {
@@ -45,6 +45,20 @@ namespace mbi.rebarx.ui
         internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48Ø";
         internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
 
+        // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
+        // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
+        // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
+        // #1291 Q4 grouped the page by who decides.
+        internal const string DensityLabel = "Steel density, \u03C1";
+        internal static readonly string DensityValue = BarCutting.SteelDensity.ToString(CultureInfo.InvariantCulture);
+        internal const string DensityUnit = "kg/m\u00B3";
+        internal const string DensitySource = "Nominal density of steel bars";
+        internal const string MassLabel = "Bar mass, \u03BC";
+        internal const string MassValue = "\u03C1 \u00D7 \u03C0 \u00D7 (d / 1000)\u00B2 / 4";
+        internal const string MassUnit = "kg/m";
+        internal static readonly string MassSource =
+            "Steel density " + DensityValue + " " + DensityUnit + " times the bar's nominal area; d in mm";
+
         /// <summary>
         /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
         /// and the supplier's, then the drawing sheet's. Every column of Settings is one section's row alone, and each row keeps
@@ -54,9 +68,12 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static IReadOnlyList<RecordSection> Sections { get; } = new[]
         {
-            // The engineer's: the code's minimum lap, which no column holds, first.
+            // The engineer's: the rows no column holds first, the steel's density and the bar mass (#1024), then the code's
+            // minimum lap.
             new RecordSection(DesignTitle, DesignLine, new[]
             {
+                RecordRow.Fixed(DensityLabel, DensityValue, DensityUnit, DensitySource),
+                RecordRow.Fixed(MassLabel, MassValue, MassUnit, MassSource),
                 RecordRow.Fixed(MinimumLapLabel, MinimumLapValue, MinimumLapUnit, MinimumLapSource),
                 Row(PileTables.BarShapeReference),
                 // The project's bar sizes (#1301, part a), after the standard its bars' shapes are read from: the study's order

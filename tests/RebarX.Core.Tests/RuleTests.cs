@@ -1281,7 +1281,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             Assert.Equal(new[] { (32.0, 3280, 16), (20.0, 12000, 16), (20.0, 6800, 16) },
                          Lines(schedule).Select(l => (l.Item1, l.Item2, l.Item3)));
         }
@@ -1660,7 +1660,7 @@ namespace RebarX.Core.Tests
             Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
             Assert.Equal(110.0, Number(issue, "minimum"));
             Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 0, PileTables.Count);
-            Expect.Only(schedule, PileRules.ClearSpacing);
+            Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock);
         }
 
         [Fact]
@@ -1671,7 +1671,7 @@ namespace RebarX.Core.Tests
             PileSchedule at = Cage(18000, Input.With(minimum: clear + 5e-7), 0, 18000, 16, 25).Build();     // within the tolerance
             PileSchedule under = Cage(18000, Input.With(minimum: clear + 0.01), 0, 18000, 16, 25).Build();
 
-            Assert.Empty(at.Issues);
+            Expect.Only(at, PileRules.RunOverStock);
             Assert.Equal("pairs", Expect.Single(under, PileRules.ClearSpacing).Data["lap"]);
         }
 
@@ -1772,7 +1772,7 @@ namespace RebarX.Core.Tests
             Assert.Equal((830 - 32) * Math.Sin(Math.PI / 16) - 52, Number(laps[0], "clear"), 9);
             Assert.Equal((830 - 20) * Math.Sin(Math.PI / 16) - 40, Number(laps[1], "clear"), 9);
             Expect.Cell(laps[1].Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
-            Expect.Only(schedule, PileRules.ClearSpacing);
+            Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock);
         }
 
         [Fact]
@@ -2667,7 +2667,7 @@ namespace RebarX.Core.Tests
             Assert.Null(straight.B);
             Assert.Equal(16, straight.PerPile);
             Assert.Equal(32L, straight.Total);
-            Assert.Equal(12.0 * 400.0 / 162.0, straight.KgEach, 12);
+            Assert.Equal(12.0 * 7850.0 * Math.PI * 0.020 * 0.020 / 4.0, straight.KgEach, 12);
             Assert.Equal(straight.KgEach * 32, straight.KgTotal, 9);
 
             ScheduleBar helix = p1.Bars[1];
@@ -2908,7 +2908,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.LastBarHalfLap);
             List<ScheduleBar> bars = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal).ToList();
             Assert.Equal(new[] { 12000, 1600 }, bars.Select(b => b.Length));
             Assert.All(bars, bar => Assert.Equal(-800.0, bar.From));
