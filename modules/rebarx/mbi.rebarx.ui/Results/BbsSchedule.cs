@@ -160,20 +160,12 @@ namespace mbi.rebarx.ui.results
 
         private static IList<string> RuleIds(IEnumerable<Issue> issues, string mark)
         {
-            return issues.Where(i => Stops(i, mark))
+            // Only an Error blocks an output (Issue.Blocks).
+            return issues.Where(i => i.Blocks.Any(b => b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark)))
                          .Select(i => i.RuleId)
                          .Distinct(StringComparer.Ordinal)
                          .ToList();
         }
-
-        /// <summary>
-        /// Whether <paramref name="issue"/> stops an output of the pile type <paramref name="mark"/>: one of its blocks names
-        /// the type, or every type (a null subject). Only an Error blocks an output (<see cref="Issue.Blocks"/>). The sheet
-        /// names such an issue's rule where it leaves the type out (<see cref="LeftOut"/>), and the window counts it in the
-        /// type's Checks (#1378 part 2): one test for both.
-        /// </summary>
-        internal static bool Stops(Issue issue, string mark) =>
-            issue.Blocks.Any(b => b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark));
 
         private static IReadOnlyList<CellValue> Row(PileTypeSchedule type, ScheduleBar bar)
         {

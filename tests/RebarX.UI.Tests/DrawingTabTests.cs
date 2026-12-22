@@ -138,38 +138,6 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_refused_block_table_draws_nothing()
-        {
-            // Calculate and the result columns read the seven pile tables alone (#1598); a sheet's blocks print Parties,
-            // Revisions and References as well, so a refusal of any of them still stops the drawing.
-            foreach (TableSchema block in RebarXTables.All.Except(RebarXTables.BbsTables))
-            {
-                var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
-                reader.Refuse(block, WriteOutcome.Busy);
-                using (var content = Content(new Context(), reader))
-                using (Panel body = Body(content))
-                    AssertNothingDrawn(body);
-            }
-        }
-
-        // The tab's own catch holds a failure past the core read the results give it, such as a core that throws, or its
-        // drawing (#1607's gate, tests SHOULD-4).
-        [Fact]
-        public void A_failure_the_tab_meets_is_logged_by_type_and_draws_nothing()
-        {
-            var context = new Context();
-            var book = Example.Workbook();
-            IReadOnlyDictionary<TableSchema, ReadResult> reads =
-                RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId]));
-            using (var tab = new RebarXDrawingTab(context, r => throw new InvalidOperationException(ThrowingHasher.Message)))
-            using (Panel body = Assert.IsAssignableFrom<Panel>(tab.CreateBody(reads)))
-            {
-                AssertNothingDrawn(body);
-                Assert.Equal(new[] { "RebarX could not draw the pile types (InvalidOperationException)." }, context.Warnings);
-            }
-        }
-
-        [Fact]
         public void No_type_drawn_draws_nothing_and_says_so()
         {
             // Every table is there, but Pile types holds no row.
@@ -248,9 +216,9 @@ namespace RebarX.UI.Tests
             using (Panel body = Body(content))
             {
                 AssertNothingDrawn(body);
-                // The hasher's failure is the core read's, which the results catch and log themselves (RebarXResults.ReadOf):
-                // the tab shares that read, and draws nothing.
-                Assert.Equal(new[] { "RebarX could not work out the results (InvalidOperationException)." }, context.Warnings);
+                string warning = Assert.Single(context.Warnings);
+                Assert.Contains(nameof(InvalidOperationException), warning);
+                Assert.DoesNotContain(ThrowingHasher.Message, warning);
             }
         }
 

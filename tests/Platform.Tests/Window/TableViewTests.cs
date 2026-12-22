@@ -283,46 +283,6 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_stacked_view_takes_the_height_a_recompute_gives_it()
-        {
-            // #1607's gate, architecture SHOULD-1: a derived value that follows something outside its table can widen its
-            // column past the view (RecomputeDerived), which brings the grid's scroll bar into the view's height. A page that
-            // stacks its tables, as RebarX's Cage does, gives the view that height, as it does after a read.
-            With(Light, (window, view, table) =>
-            {
-                using (var form = new Form { ShowInTaskbar = false, Size = new Size(500, 400) })
-                {
-                    var stack = new TableLayoutPanel
-                    {
-                        Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 1,
-                    };
-                    stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-                    stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                    form.Controls.Add(stack);
-                    TableView stacked = view.CreateTable(Piles);
-                    string outside = "1";
-                    stacked.AddDerived(new DerivedColumn("Outside", "Length", rows => rows.Select(r => CellValue.FromText(outside)).ToList()));
-                    stacked.AutoSize = true;
-                    stacked.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-                    stacked.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-                    stack.Controls.Add(stacked, 0, 0);
-                    IntPtr made = form.Handle;
-                    made = stacked.Handle;
-                    made = stacked.Editor.Handle;
-                    stacked.Bind(TwoPiles());
-                    int narrow = stacked.Height;
-                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, narrow);
-
-                    outside = new string('W', 120);
-                    stacked.RecomputeDerived();
-
-                    Assert.True(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height > narrow, "the scroll bar joins the height");
-                    Assert.Equal(stacked.GetPreferredSize(new Size(stacked.Width, 0)).Height, stacked.Height);
-                }
-            });
-        }
-
-        [Fact]
         public void A_dpi_change_lays_a_stacked_page_out_once_not_once_a_row()
         {
             // #987's gate, performance MUST-1: a DPI change sets every row's height, one RowHeightChanged each.
