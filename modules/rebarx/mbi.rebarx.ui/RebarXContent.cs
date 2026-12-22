@@ -222,6 +222,7 @@ namespace mbi.rebarx.ui
                 BuildContent();
                 _context?.Redraw();
             });
+            _drawing.MockNothingDrawn = NothingDrawn;     // MOCK ONLY (#1379 stage 5, C-M3)
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             // MOCK ONLY (#1379 P1): D2 names the type shown; the window reads the heading again when it redraws.
             _drawing.HeadingChanged = () =>
@@ -326,6 +327,9 @@ namespace mbi.rebarx.ui
         private void BuildContent()
         {
             Content = _reads.Values.All(r => r.Outcome == WriteOutcome.Missing) ? NoElement() : Tree();
+            // MOCK ONLY (#1379 stage 5, D-S2): Cage's choice once its page exists; KeepCageType runs before the pages are made,
+            // when Content is still the last one or none, so the open's choice reached no pane.
+            PublishCageType();
         }
 
         public WindowContent Content { get; private set; }
@@ -347,6 +351,15 @@ namespace mbi.rebarx.ui
             var container = new Panel { Dock = DockStyle.Fill };
             container.Controls.Add(made);
             _bodies[pageId] = container;
+            // MOCK ONLY (#1379 stage 5, C-M4 and D-S2; the page-opened signal is #1432's, -7955083108): a page that opens with
+            // the Drawing tab, put in front again, sends the pane its current row again, as the channel drops a repeat; the
+            // pane then shows the page in front's row, not the last row any page chose. Before the page's first row, none.
+            if (Content?.Page(pageId)?.OpensWithTab == RebarXDrawingTab.TabId)
+                container.ParentChanged += (sender, e) =>
+                {
+                    SelectionChannel selection = Content?.Page(pageId)?.Selection;
+                    if (container.Parent != null && selection?.Source != null) _drawing.Follow(MarkOf(selection.Current));
+                };
             return container;
         }
 
@@ -429,6 +442,7 @@ namespace mbi.rebarx.ui
             BuildContent();
             Refill();
             _drawing.Refill(_reads);
+            FollowFront();     // MOCK ONLY (#1379 stage 5, C-S3)
             // The window reads Content again: it keeps the open page while the new content holds it, and disposes the body of
             // a page the content no longer holds.
             _context?.Redraw();
@@ -746,6 +760,7 @@ namespace mbi.rebarx.ui
             CountRows();
             SetCalculateText();
             _drawing.Refill(_reads);
+            FollowFront();     // MOCK ONLY (#1379 stage 5, C-S3)
             // Cage's row follows every change in place (#1299 part c): its types come from Pile types, its line from Settings
             // and Piles too, and its error glyphs from the drawings of all the tables.
             ShowTypeRow();
@@ -1192,7 +1207,10 @@ namespace mbi.rebarx.ui
                 actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) },
                 opensWithTab: opensWithTab, section: section,
                 // A page that opens with the Drawing tab exports the sheet of the type it shows (#1315).
-                export: opensWithTab == RebarXDrawingTab.TabId ? _drawing.Export : null);
+                // MOCK (#1379 stage 5, C1/D1): O1 A's input pages give no Export (the ruling -7944715267 item 1; #1415 moves it
+                // to Output › Drawing); only the interim, the build before #1415, keeps it.
+                export: opensWithTab == RebarXDrawingTab.TabId && (!RebarXDrawingTab.MockO1A || RebarXDrawingTab.MockInterim)
+                    ? _drawing.Export : null);
             // The undo notice stays on its page when a Recognize makes the pages again, until Got it.
             if (_noticePage == id) page.Show(UndoNotice());
             if (tables.Count == 1 && id != SettingsPage)
@@ -1201,6 +1219,18 @@ namespace mbi.rebarx.ui
                 if (read.Found) page.Count = read.Snapshot.Rows.Count;
             }
             return page;
+        }
+
+        // MOCK ONLY (#1379 stage 5, C-S3): after the tables change, the current row of the page in front, read again: a mark
+        // renamed in place is followed, and one cleared takes 4d's rule, as the channel raises nothing for a row that stays.
+        private void FollowFront()
+        {
+            foreach (KeyValuePair<string, Panel> body in _bodies)
+            {
+                WindowPage page = Content?.Page(body.Key);
+                if (body.Value.Parent == null || page?.OpensWithTab != RebarXDrawingTab.TabId || page.Selection.Source == null) continue;
+                _drawing.Follow(MarkOf(page.Selection.Current));
+            }
         }
 
         // MOCK ONLY (#1379 P2): a table's current row as its page's selection; the «*» row and Windows' own new row clear it.

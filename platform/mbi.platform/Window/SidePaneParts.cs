@@ -32,6 +32,7 @@ namespace mbi.platform.window
         private readonly Panel _body;
         private readonly List<Image> _images = new List<Image>();
         private Font _bold;
+        private Font _text;
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private ButtonSlot _menuSlot;
@@ -80,11 +81,13 @@ namespace mbi.platform.window
                 DrawMain();
             };
             _header.Items.AddRange(new ToolStripItem[] { _title, _menu, _main });
+            _header.SizeChanged += (s, e) => FitTitle();
             _body = new Panel { Name = "D3", Dock = DockStyle.Fill, AccessibleName = "Tab body" };
             // Fill first, then the edges: WinForms docks the last added first, so D1 lies above D2.
             Controls.Add(_body);
             Controls.Add(_header);
             Controls.Add(_tabs);
+            PutFont();
             ApplyTheme(theme);
         }
 
@@ -150,7 +153,7 @@ namespace mbi.platform.window
         {
             _menuSlot = menu;
             // MOCK ONLY (#1379 P1, #1431): D2 names what the body shows.
-            _title.Text = tab?.Heading ?? tab?.Title ?? "";
+            _titleText = tab?.Heading ?? tab?.Title ?? "";
             PageAction main = tab?.MainButton;
             _mainSlot = main == null ? null : ActionButton.SlotOf(main);
             _main.Visible = main != null;
@@ -188,7 +191,25 @@ namespace mbi.platform.window
         public void ApplyDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            PutFont();
             Draw();
+        }
+
+        // MOCK (#1379 stage 5, reviewer A's must fix 1; lands in P1's PR, #1431): the pane's text in the window's text,
+        // Segoe UI at B's 14 (PageArea.NewFont, as TableView and C take it), so D1's tabs, D2's title and every D3 child
+        // inherit it; without it they draw in WinForms' default font (profile D9). A font equal to the held one is dropped
+        // instead, as TopRow does: WinForms keeps its font when given an equal one.
+        private void PutFont()
+        {
+            Font text = PageArea.NewFont(_dpi);
+            if (text.Equals(_text))
+            {
+                text.Dispose();
+                return;
+            }
+            Font = text;
+            _text?.Dispose();
+            _text = text;
         }
 
         protected override void Dispose(bool disposing)
@@ -198,6 +219,7 @@ namespace mbi.platform.window
                 foreach (Image i in _images) i.Dispose();
                 _images.Clear();
                 _bold?.Dispose();
+                _text?.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -237,9 +259,43 @@ namespace mbi.platform.window
             _menu.Size = new Size(size, size);
             if (_menuSlot != null) _images.Add(SlotLook.Put(_menu, _menuSlot, WindowWords.Of(_menuSlot.Id), _theme, _dpi));
             DrawMain();
+            FitTitle();
             foreach (Image old in previous) old.Dispose();
             _tabs.Invalidate();
             _header.Invalidate();
+        }
+
+        // MOCK ONLY (#1379 stage 5, B-S2; lands in P1's PR, #1431): the heading in the room D2 leaves it beside the ⌄ and the
+        // main button, ended with «…» where it is longer, and whole in its tooltip and its accessible name. A mark is as long
+        // as a cell holds, and D2 shows no item it cannot fit (CanOverflow is off): a long one hid the ⌄, then the heading.
+        private string _titleText = "";
+
+        private void FitTitle()
+        {
+            const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            string full = _titleText ?? "";
+            Font font = _title.Font;
+            int room = _header.DisplayRectangle.Width - _title.Margin.Horizontal - _title.Padding.Horizontal
+                       - (_menu.Available ? _menu.Width + _menu.Margin.Horizontal : 0)
+                       - (_main.Available ? _main.GetPreferredSize(Size.Empty).Width + _main.Margin.Horizontal : 0);
+            string shown = full;
+            if (font != null && room > 0 && TextRenderer.MeasureText(full, font, Size.Empty, flags).Width > room)
+            {
+                // The longest start of the heading that fits with «…» after it.
+                int low = 0, high = full.Length;
+                while (low < high)
+                {
+                    int mid = (low + high + 1) / 2;
+                    if (TextRenderer.MeasureText(full.Substring(0, mid) + "\u2026", font, Size.Empty, flags).Width <= room) low = mid;
+                    else high = mid - 1;
+                }
+                shown = full.Substring(0, low).TrimEnd() + "\u2026";
+            }
+            // A mark is free text: «&» is doubled so the strip draws it, not a mnemonic (stage 5, adversary 1, optional 2).
+            string drawn = shown.Replace("&", "&&");
+            if (_title.Text != drawn) _title.Text = drawn;
+            _title.ToolTipText = shown == full ? null : full;
+            _title.AccessibleName = full;
         }
 
         // The main button draws its place's state: inactive, with its reason, while its action cannot run.
@@ -247,6 +303,20 @@ namespace mbi.platform.window
         {
             if (_mainSlot != null) SlotLook.PutState(_main, _mainSlot, _main.Text);
         }
+    }
+
+    /// <summary>
+    /// MOCK ONLY (#1379 stage 5, A-S3; lands in P1's PR, #1431): the side pane's spacing for what a tab's body lays out, in
+    /// DIP. Supabase Studio's preview pane pads its body p-4 (PreviewPane.tsx@86c813ec:140), its cards stand gap-4 apart
+    /// (OverviewLearnMore.tsx@86c813ec:121), and a card's words sit p-4 under its picture (:137).
+    /// </summary>
+    public static class PaneSpacing
+    {
+        /// <summary>A tab body's padding, and a picture's distance to the words under it: p-4.</summary>
+        public const int PaddingDip = 16;
+
+        /// <summary>The gap between the parts of a tab's body: gap-4.</summary>
+        public const int GapDip = 16;
     }
 
     /// <summary>The bold font a part draws its heading with (D2's title, D5's heading).</summary>

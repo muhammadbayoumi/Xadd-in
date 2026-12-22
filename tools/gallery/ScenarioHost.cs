@@ -33,7 +33,7 @@ namespace mbi.gallery
             RunMessages(() => form = scenario.Open());
             try
             {
-                if (size.ClientSize.HasValue) RunMessages(() => form.ClientSize = size.ClientSize.Value);
+                if (size.ClientSize.HasValue) RunMessages(() => SetClient(form, size.ClientSize.Value));
                 else if (size.LogicalSize.HasValue) RunMessages(() => SizeLogically(form, size));
                 RunMessages(() => scenario.Arrange(form));
                 return form;
@@ -50,7 +50,29 @@ namespace mbi.gallery
         private static void SizeLogically(Form form, ScenarioSize size)
         {
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
-                form.ClientSize = size.PixelsAt(Native.WindowDpi(form.Handle));
+                SetClient(form, size.PixelsAt(Native.WindowDpi(form.Handle)), logical: true);
+        }
+
+        // #1526, corrected on #1379's mock branch only (it never merges): a window that draws its own frame moves its
+        // client's top up to the window's top on WM_NCCALCSIZE (DrawnFrame.TryNcCalcSize) once it shows, so a ClientSize
+        // set the usual way comes out taller by the caption WinForms reserved for it. The size asked is kept, and once the
+        // window shows its client is read back and its bounds corrected by the difference (ShowAt); a window with Windows'
+        // frame needs nothing.
+        private static readonly System.Collections.Generic.Dictionary<Form, (Size Size, bool Logical)> Asked =
+            new System.Collections.Generic.Dictionary<Form, (Size, bool)>();
+
+        private static void SetClient(Form form, Size wanted, bool logical = false)
+        {
+            form.ClientSize = wanted;
+            Asked[form] = (wanted, logical);
+            Correct(form, wanted);
+        }
+
+        private static void Correct(Form form, Size wanted)
+        {
+            Size got = form.ClientSize;
+            if (got != wanted)
+                form.Size = new Size(form.Width - (got.Width - wanted.Width), form.Height - (got.Height - wanted.Height));
         }
 
         /// <summary>
@@ -65,6 +87,20 @@ namespace mbi.gallery
             {
                 if (owner != null) form.Show(owner);
                 else form.Show();
+            });
+            // #1526 (mock only): the client as asked, now that the frame is drawn.
+            if (!Asked.TryGetValue(form, out (Size Size, bool Logical) asked)) return;
+            Asked.Remove(form);
+            RunMessages(Application.DoEvents);
+            RunMessages(() =>
+            {
+                if (!asked.Logical)
+                {
+                    Correct(form, asked.Size);
+                    return;
+                }
+                using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+                    Correct(form, asked.Size);
             });
         }
 

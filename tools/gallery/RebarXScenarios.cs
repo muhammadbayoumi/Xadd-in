@@ -91,6 +91,8 @@ namespace mbi.gallery
             }
             // MOCK ONLY (#1379 stage 4): O1 A in Mint and in a contrast theme.
             foreach (Scenario state in O1AStates("mint-light", WindowTheme.From(PackRegistry.SupabaseLight), every: false)) yield return state;
+            // MOCK ONLY (#1379 stage 5, C-O5): mint dark too.
+            foreach (Scenario state in O1AStates("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark), every: false)) yield return state;
             foreach (Scenario state in O1AStates("contrast", WindowTheme.Contrast(), every: false)) yield return state;
             foreach (Scenario scenario in TypeRowStates()) yield return scenario;
         }

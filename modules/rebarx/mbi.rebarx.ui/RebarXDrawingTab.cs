@@ -347,6 +347,7 @@ namespace mbi.rebarx.ui
             bool sheet = _sheetChoice.Checked;
             _elevation.Visible = !sheet;
             foreach (DrawingCanvas section in _sections) section.Visible = !sheet;
+            if (_sectionsRow != null) _sectionsRow.Visible = !sheet;     // MOCK ONLY (#1379): O1 A's row in the interim
             if (!sheet)
             {
                 if (_sheetCanvas != null) _sheetCanvas.Visible = false;
@@ -465,6 +466,9 @@ namespace mbi.rebarx.ui
         {
             string picked = _picker != null && !_picker.IsDisposed ? _picker.SelectedItem as string : null;
             if (picked != null) return picked;
+            // MOCK (#1379 stage 5, C2/D1): with no picker (O1 A), the type the pane shows, never the first drawn: a pane that
+            // shows none, or a type left out, has no sheet, so the split is off.
+            if (MockO1A) return _elevation != null && !_elevation.IsDisposed ? _shownMark : null;
             return Current(_reads?.Invoke())?.FirstDrawn;
         }
 

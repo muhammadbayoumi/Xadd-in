@@ -12,6 +12,7 @@ using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
+using mbi.window.core;
 using Canvas = mbi.platform.drawing.DrawingCanvas;
 using SceneLabel = mbi.platform.drawing.Label;
 using SceneMarker = mbi.platform.drawing.Marker;
@@ -31,6 +32,9 @@ namespace mbi.gallery
         // A table's rows in place of the samples', for the data states that need other data; null keeps the samples.
         private static Func<TableSchema, IReadOnlyList<CellValue[]>> MockRows;
 
+        // The tables the state open read, for the states that change a cell after the open (stage 5, C-S3).
+        private static InMemoryTableStore MockTables;
+
         private static readonly ScenarioSize[] O1ASizes = { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(600, 400) };
 
         private static string LogPath => Path.Combine(Path.GetTempPath(), "mbix-1379-o1a.jsonl");
@@ -46,6 +50,37 @@ namespace mbi.gallery
                 yield break;
             }
             yield return O1A(pack, "o1a-types-p2", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"));
+            // Stage 5, side by side for the owner: the band as chosen (-7948907845), tone at Polygon.FillOpacity (B-M2), and
+            // the sections three to a row as O1 A drew them (A-S2, B-M3).
+            yield return O1A(pack, "o1a-band-as-chosen", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"), density: "c");
+            yield return O1A(pack, "o1a-cells-three", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"), cells: "three");
+            // Stage 5 (C-O5, F19): the keyboard in the pane, on the first section.
+            yield return O1A(pack, "o1a-keyboard", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"),
+                             more: new Action<Form>[] { f => Descendants(f).OfType<Canvas>().FirstOrDefault(c => c.Visible && (c.AccessibleName ?? "").StartsWith("Section ", StringComparison.Ordinal))?.Focus() });
+            // Stage 5 (C-M1, C-M2, D-M1): the build before #1415, with today's switch and Export, which writes the type shown.
+            yield return O1A(pack, "o1a-interim-types-p2", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"), interim: true);
+            // Stage 5 (C-M3): a table Excel refuses while a cell is edited; the pane says which, as Cage's row and the page do.
+            yield return O1A(pack, "o1a-refused", theme, null, RebarXContent.PileTypesPage, null, refused: RebarXTables.SpiralZones);
+            // Stage 5 (C-M4, D-S2): P2 on Pile types, then B-02 (P3) on Piles, then Pile types again: the pane shows P2 again.
+            yield return O1A(pack, "o1a-page-return", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"),
+                             more: new Action<Form>[] { f => Pick(f, RebarXContent.PilesPage), f => ChooseRow(f, "B-02"), f => Pick(f, RebarXContent.PileTypesPage) });
+            // Stage 5 (B-S2): a mark longer than D2 has room for at 600 × 400 ends in «…» before the ⌄.
+            yield return O1A(pack, "o1a-long-mark", theme, LongMarkRows, RebarXContent.PileTypesPage, f => ChooseRow(f, LongMark));
+            // Stage 5 (C-S3): P2's mark renamed to P4 in its own row, then cleared there, under each 4d rule.
+            yield return O1A(pack, "o1a-rename", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"),
+                             more: new Action<Form>[] { f => ChangeCurrentType(f, "P4") });
+            yield return O1A(pack, "o1a-cleared-keep", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"),
+                             more: new Action<Form>[] { f => ChangeCurrentType(f, "") });
+            yield return O1A(pack, "o1a-cleared-blank", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"), noMark: "blank",
+                             more: new Action<Form>[] { f => ChangeCurrentType(f, "") });
+            // Stage 5 (C-S2): B-02 (P3) on Piles, then a pile whose Type is blank, under each 4d rule.
+            yield return O1A(pack, "o1a-piles-notype-keep", theme, NoTypePileRows, RebarXContent.PilesPage, f => ChooseRow(f, "B-02"),
+                             more: new Action<Form>[] { f => ChooseRow(f, NoTypePile) });
+            yield return O1A(pack, "o1a-piles-notype-blank", theme, NoTypePileRows, RebarXContent.PilesPage, f => ChooseRow(f, "B-02"), noMark: "blank",
+                             more: new Action<Form>[] { f => ChooseRow(f, NoTypePile) });
+            // Stage 5 (D-S2): P3 on Pile types, then Cage, whose open chose P1: the pane shows Cage's P1.
+            yield return O1A(pack, "o1a-cage-switch", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P3"),
+                             more: new Action<Form>[] { f => { Pick(f, RebarXContent.CagePage); SetLook(f, ChoiceRowLook.A); } });
             yield return O1A(pack, "o1a-types-star-keep", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P2"); ChooseNewRow(f); });
             yield return O1A(pack, "o1a-types-star-blank", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P2"); ChooseNewRow(f); }, noMark: "blank");
             yield return O1A(pack, "o1a-piles-b02", theme, null, RebarXContent.PilesPage, f => ChooseRow(f, "B-02"));
@@ -58,8 +93,9 @@ namespace mbi.gallery
         }
 
         private static Scenario O1A(string pack, string name, WindowTheme theme, Func<TableSchema, IReadOnlyList<CellValue[]>> rows,
-                                    string page, Action<Form> choose, bool sweep = false, string noMark = "keep", string density = "c",
-                                    bool o1a = true)
+                                    string page, Action<Form> choose, bool sweep = false, string noMark = "keep", string density = "co",
+                                    bool o1a = true, bool interim = false, TableSchema refused = null, Action<Form>[] more = null,
+                                    string cells = "wide")
         {
             string state = pack + "-" + name;
             int step = 0;
@@ -68,13 +104,16 @@ namespace mbi.gallery
                 () =>
                 {
                     RebarXDrawingTab.MockO1A = o1a;
+                    RebarXDrawingTab.MockInterim = interim;
+                    RebarXDrawingTab.MockCells = cells;
                     RebarXDrawingTab.MockNoMark = noMark;
                     ElevationScene.MockDensity = density;
                     MockRows = rows;
                     step = 0;
                     try
                     {
-                        return OpenTakingData(theme, newWorkbook: false);
+                        MockTables = Tables(false);
+                        return OpenTakingData(theme, MockTables, refused);
                     }
                     finally
                     {
@@ -84,21 +123,24 @@ namespace mbi.gallery
                 form =>
                 {
                     if (!form.Visible) return false;
-                    switch (step++)
+                    int k = step++;
+                    if (k == 0)
                     {
-                        case 0:
-                            // 4e: the page's current row before any choice, as the page opened.
-                            before = CurrentKey(form) ?? "(none)";
-                            return false;
-                        case 1:
-                            choose?.Invoke(form);
-                            // D2 shows the tab's heading again, as the window's redraw does in Excel (the gallery's context
-                            // does not redraw).
-                            OpenDrawing(form);
-                            return false;
-                        default:
-                            return true;
+                        // 4e: the page's current row before any choice, as the page opened.
+                        before = CurrentKey(form) ?? "(none)";
+                        return false;
                     }
+                    if (k == 1 || (more != null && k - 2 < more.Length))
+                    {
+                        // The choice, then each later step at a settle of its own, as clicks come one at a time.
+                        if (k == 1) choose?.Invoke(form);
+                        else more[k - 2](form);
+                        // D2 shows the tab's heading again, as the window's redraw does in Excel (the gallery's context
+                        // does not redraw).
+                        OpenDrawing(form);
+                        return false;
+                    }
+                    return true;
                 },
                 form =>
                 {
@@ -176,6 +218,40 @@ namespace mbi.gallery
             };
         }
 
+        // Stage 5 (B-S2): P1 under the gallery's long mark (Cage's row's state, RebarXScenarios.cs:167) in every table that
+        // names it; a mark is as long as a cell holds.
+        private static IReadOnlyList<CellValue[]> LongMarkRows(TableSchema schema) =>
+            SampleRows(schema).Select(row => row.Select(c => c.Text == "P1" ? CellValue.FromText(LongMark) : c).ToArray()).ToList();
+
+        // Stage 5 (C-S2): one more pile, whose Type is blank, as one just added.
+        private const string NoTypePile = "C-01";
+
+        private static IReadOnlyList<CellValue[]> NoTypePileRows(TableSchema schema)
+        {
+            if (schema != RebarXTables.Piles) return null;
+            List<CellValue[]> rows = SampleRows(schema).ToList();
+            CellValue[] pile = rows[0].ToArray();
+            pile[0] = CellValue.FromText(NoTypePile);
+            pile[1] = CellValue.FromText("");
+            rows.Add(pile);
+            return rows;
+        }
+
+        // Stage 5 (C-S3): the current row's Type changed in the workbook, as Excel's change event reaches RebarX: the cell set in
+        // the tables, then the service told, as RebarXContent.TablesChanged does through the window's dispatcher, which the
+        // gallery's context has none of.
+        private static void ChangeCurrentType(Form form, string mark)
+        {
+            if (!(Grid(form)?.CurrentRow?.Tag is TableEditorRow row) || MockTables == null) return;
+            MockTables.SetCell(RebarXTables.PileTypes.TableId, row.SheetRow, RebarXTables.HeaderOf(PileTables.Types, PileTables.Type),
+                               CellValue.FromText(mark));
+            const BindingFlags inside = BindingFlags.NonPublic | BindingFlags.Instance;
+            object content = typeof(WindowView).GetField("_content", inside).GetValue((WindowView)form.Tag);
+            var edits = (EditService)content.GetType().GetField("_edits", inside).GetValue(content);
+            edits.MarkChanged(ChangeOrigin.Manual, RebarXTables.PileTypes.TableId);
+            edits.ReadChanged();
+        }
+
         // P3 typed twice in Pile types: the drawings leave it out for an Error (V-03), as 1299c's gallery does.
         private static IReadOnlyList<CellValue[]> LeftOutRows(TableSchema schema)
         {
@@ -196,8 +272,10 @@ namespace mbi.gallery
                 () =>
                 {
                     RebarXDrawingTab.MockO1A = true;
+                    RebarXDrawingTab.MockInterim = false;
+                    RebarXDrawingTab.MockCells = "wide";
                     RebarXDrawingTab.MockNoMark = "keep";
-                    ElevationScene.MockDensity = "c";
+                    ElevationScene.MockDensity = "co";
                     MockRows = null;
                     step = 0;
                     return OpenTakingData(theme, Tables(TableEditorSamples.PileTypesRows()));
@@ -244,7 +322,7 @@ namespace mbi.gallery
                     if (!item.Visible) continue;
                     if (item is ToolStripButton tab && tab.Checked && tab.Text == RebarXDrawingTab.TabTitle)
                         found.Add(new Marker("D1 tab «" + tab.Text + "»", strip, () => tab.Bounds));
-                    else if (item is ToolStripLabel title && title.Text != null && title.Text.StartsWith(RebarXDrawingTab.HeadingWords, StringComparison.Ordinal))
+                    else if (item is ToolStripLabel title && title.Name == WindowButtons.TabTitleName && !string.IsNullOrEmpty(title.Text))
                         found.Add(new Marker("D2 heading «" + title.Text + "»", strip, () => title.Bounds));
                 }
             }
@@ -283,7 +361,7 @@ namespace mbi.gallery
             json.Append(",\"currentBeforeChoice\":").Append(Q(before));
             json.Append(",\"currentAfter\":").Append(Q(CurrentKey(form)));
             ToolStripLabel heading = Descendants(form).OfType<ToolStrip>().SelectMany(s => s.Items.OfType<ToolStripLabel>())
-                .FirstOrDefault(l => !(l is ToolStripButton) && l.Text != null && l.Text.StartsWith(RebarXDrawingTab.HeadingWords, StringComparison.Ordinal));
+                .FirstOrDefault(l => l.Name == WindowButtons.TabTitleName);
             json.Append(",\"heading\":").Append(Q(heading?.Text));
             Canvas elevation = Elevation(form);
             if (elevation != null)
@@ -473,8 +551,19 @@ namespace mbi.gallery
             }
         }
 
-        private static string Q(string text) => text == null ? "null"
-            : "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ") + "\"";
+        // A JSON string: every character under U+0020 escaped (stage 5, adversary 1, optional 1: a raw one made two lines unreadable).
+        private static string Q(string text)
+        {
+            if (text == null) return "null";
+            var json = new StringBuilder("\"");
+            foreach (char c in text)
+            {
+                if (c == '\\' || c == '"') json.Append('\\').Append(c);
+                else if (c < ' ') json.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                else json.Append(c);
+            }
+            return json.Append('"').ToString();
+        }
 
         private static string F(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
     }

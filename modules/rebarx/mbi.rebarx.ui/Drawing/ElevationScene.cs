@@ -270,7 +270,9 @@ namespace mbi.rebarx.ui.drawing
         // "a" every turn of the true helix (#1328 decision 1: front solid, back dashed, the bar's width at scale); "b" its
         // front halves only; "c" a tone band per stretch (the role's fill at Polygon.FillOpacity, outlined at the least
         // stroke), the zone's pitch label as drawn; "v26" the concept's schematic zigzag (v26.html drawing(): a turn is
-        // max(10, 14 x pitch / least pitch) px of a 400 px cage, solid, 0.9 px); null keeps main's zigzag.
+        // max(10, 14 x pitch / least pitch) px of a 400 px cage, solid, 0.9 px); "co" the band of "c" outlined only, no
+        // fill (#1379 stage 5, B-M2: the fill put the bars at 2.19:1 and the rings at 1.95:1, under 1.4.11's 3:1; without
+        // it they keep main's 3.74:1 and 3.33:1 on the concrete); null keeps main's zigzag.
         /// <summary>MOCK ONLY (#1379): the spiral density option, or null for main.</summary>
         public static string MockDensity;
 
@@ -313,9 +315,9 @@ namespace mbi.rebarx.ui.drawing
                 double radius = PileScenes.SpiralRadius(type, stretch);      // mm
                 double pitch = stretch.B.Value;                              // mm
                 var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
-                if (density == "c")
+                if (density == "c" || density == "co")
                 {
-                    turns.Add(Box(spiral, radius, stretch.From, stretch.To, PileRoles.Spiral,
+                    turns.Add(Box(spiral, radius, stretch.From, stretch.To, density == "c" ? PileRoles.Spiral : null,
                                   new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1, SizeUnit.Device)));
                     continue;
                 }

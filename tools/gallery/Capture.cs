@@ -44,9 +44,9 @@ namespace mbi.gallery
 
             using (var backdrop = new Backdrop())
             {
-                // MOCK ONLY (#1379): MBIX_ONLY keeps the scenarios whose state holds it.
+                // MOCK ONLY (#1379): MBIX_ONLY keeps the scenarios whose state holds it, or one of its parts between «|».
                 string only = Environment.GetEnvironmentVariable("MBIX_ONLY");
-                foreach (Scenario scenario in scenarios.Where(x => string.IsNullOrEmpty(only) || x.State.Contains(only)))
+                foreach (Scenario scenario in scenarios.Where(x => string.IsNullOrEmpty(only) || only.Split('|').Any(o => x.State.Contains(o))))
                 {
                     foreach (ScenarioSize size in scenario.Sizes)
                         records.Add(CaptureOne(scenario, size, backdrop, folder));
