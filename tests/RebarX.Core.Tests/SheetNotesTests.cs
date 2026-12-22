@@ -106,18 +106,31 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_blank_lap_raised_to_the_300_mm_minimum_prints_its_mm_alone_and_a_ring_s_is_not_raised()
+        public void A_blank_lap_raised_to_the_300_mm_minimum_prints_that_length_in_bar_diameters_and_in_mm_and_a_ring_s_is_not_raised()
         {
-            // A 6 mm spiral: 48d = 288 mm, raised to 300 (K-03's minimum, #1368); a 6 mm ring keeps 48d = 288 mm (no minimum).
+            // A 6 mm spiral: 48d = 288 mm, raised to 300 (K-03's minimum, #1368), which is 50d; both units, as #610 step 6 Q2
+            // asks of every lap (#1457 gate). A 6 mm ring keeps 48d = 288 mm (no minimum).
             Input input = ExampleP1(Input.With(lapLong: 60, lapSpiral: Blank, lapRing: Blank));
             input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 6, 100) };
             input.Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 6, 2000) };
 
             Assert.Equal(new[]
             {
-                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 300 mm (H6),",
+                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 50d = 300 mm (H6),",
                 " RINGS 48d = 288 mm (H6).",
             }, Laps(Notes(input)));
+        }
+
+        [Fact]
+        public void A_bar_s_size_prints_in_full_as_its_labels_write_it()
+        {
+            // A 5/8 in spiral, 15.875 mm, which V-01 accepts: its labels read H15.875 (BarShapes.TypeAndSize), and so does the
+            // laps note, never H15.88 (#1457 gate). 60 x 15.875 = 952.5 mm, half away from zero to 953.
+            Input input = ExampleP1();
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 15.875, 150) };
+
+            Assert.Equal("LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 953 mm (H15.875),", Laps(Notes(input))[0]);
+            Assert.Equal("H15.875", BarShapes.TypeAndSize(15.875, BarShapeReference.Bs8666Of2005));
         }
 
         [Fact]
@@ -159,25 +172,6 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_type_without_a_spiral_has_no_spiral_lap_and_no_end_turns_note()
-        {
-            // Without a spiral the schedule computes no rings either: the laps are the longitudinal bars' alone.
-            Input input = ExampleP1();
-            input.Spiral.Clear();
-            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
-                                                                       input.Rings, input.Piles, input.Caps));
-            PileTypeSchedule type = Expect.Type(schedule, "P1");
-
-            IReadOnlyList<string> notes = SheetNotes.Lines(type, input.Preferences, None);
-
-            Assert.Empty(Expect.Bars(type, BarRole.Spiral));
-            Assert.Empty(Expect.Bars(type, BarRole.Ring));
-            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25)." }, Laps(notes));
-            Assert.DoesNotContain(notes, l => l.Contains("SPIRAL TAKES") || l.Contains("RINGS"));
-            Assert.Equal(7, notes.Count);
-        }
-
-        [Fact]
         public void No_extra_spiral_turns_and_whole_mm_rounding_say_so()
         {
             IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60,
@@ -209,9 +203,11 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_stock_length_prints_from_Settings()
         {
-            IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(stock: 9500.5, lapLong: 60, lapSpiral: 60, lapRing: 60)));
+            // A stock off the cut-length step stops every bar (PileScheduleBuilder.CheckStockOnStep), so the notes, which take
+            // no stopped type, print a whole number of mm.
+            IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(stock: 9500, lapLong: 60, lapSpiral: 60, lapRing: 60)));
 
-            Assert.Contains("BARS ARE CUT FROM 9,500.5 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.", notes);
+            Assert.Contains("BARS ARE CUT FROM 9,500 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.", notes);
         }
 
         [Fact]
@@ -230,20 +226,38 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void An_unknown_cover_leaves_its_note_out()
+        public void A_type_an_Error_stopped_has_no_notes()
         {
-            // No cover on the type and none in Settings: V-01 stops the type, and the notes say nothing of a cover.
-            Input input = ExampleP1();
-            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, null, 18000, 2) };
+            // Sheet 2 draws no such type (PileScenes.Drawable), and its notes would mislead (#1457 gate). No cover on the type
+            // and none in Settings, or one over the maximum: V-01 stops every bar type, and the cover would still print.
+            Input unknown = ExampleP1();
+            unknown.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, null, 18000, 2) };
+            Assert.True(double.IsNaN(Refused(unknown).Cover));
+
+            Input deep = ExampleP1();
+            deep.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 600, 18000, 2) };
+            Assert.Equal(600, Refused(deep).Cover);
+
+            // A spiral pitched under its bar stops the spiral alone; the type is still refused. So is a type with no spiral.
+            Input underPitched = ExampleP1();
+            underPitched.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 12, 10) };
+            Assert.Contains(BarRole.Spiral, Refused(underPitched).Blocked);
+
+            Input noSpiral = ExampleP1();
+            noSpiral.Spiral.Clear();
+            Refused(noSpiral);
+        }
+
+        // The type as the schedule builds it, Errors and all, after showing that an Error stopped a bar type of it and that
+        // the notes refuse it by name.
+        private static PileTypeSchedule Refused(Input input)
+        {
             PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
                                                                        input.Rings, input.Piles, input.Caps));
-
             PileTypeSchedule type = Expect.Type(schedule, "P1");
-            IReadOnlyList<string> notes = SheetNotes.Lines(type, input.Preferences, None);
-
-            Assert.True(double.IsNaN(type.Cover));
-            Assert.DoesNotContain(notes, l => l.StartsWith("COVER", StringComparison.Ordinal));
-            Assert.Equal("H: STEEL GRADE B500A, B500B OR B500C TO BS 4449.", notes[2]);
+            Assert.NotEmpty(type.Blocked);
+            Assert.Equal("type", Assert.Throws<ArgumentException>(() => SheetNotes.Lines(type, input.Preferences, None)).ParamName);
+            return type;
         }
 
         [Fact]

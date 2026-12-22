@@ -95,6 +95,18 @@ namespace mbi.rebarx.core
                     throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
             }
         }
+
+        /// <summary>
+        /// A bar's type and size, BS 8666:2005's "type and size": the steel's letter (<see cref="SteelLetter"/>) and the
+        /// diameter in full, in the invariant culture, so a 25 mm bar reads H25 and a 15.875 mm one H15.875. The one writer
+        /// of it for sheet 2's labels and its notes (#1457 gate).
+        /// </summary>
+        /// <param name="bar">The bar's diameter, mm.</param>
+        /// <param name="reference">The project's reference, which gives the letter.</param>
+        public static string TypeAndSize(double bar, BarShapeReference reference)
+        {
+            return SteelLetter(reference) + bar.ToString("g", System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>The cutting rules of RebarX v0.1, alone so that each can be tested.</summary>

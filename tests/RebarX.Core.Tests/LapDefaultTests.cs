@@ -239,7 +239,9 @@ namespace RebarX.Core.Tests
         [InlineData(BarRole.Longitudinal, 6, 48, 300)]   // 48 x 6 = 288, raised to K-03's 300 mm
         [InlineData(BarRole.Spiral, 12, 48, 576)]
         [InlineData(BarRole.Spiral, 6, 48, 300)]         // raised, as the longitudinal
+        [InlineData(BarRole.Spiral, 20, 48, 960)]        // no large-bar split: that is the longitudinal's alone (#1368)
         [InlineData(BarRole.Ring, 6, 48, 288)]           // a ring's has no minimum
+        [InlineData(BarRole.Ring, 20, 48, 960)]          // nor a large-bar split
         public void A_blank_lap_is_the_code_s_in_bar_diameters_and_its_length_is_raised_to_300_mm_but_a_ring_s(
             BarRole role, double bar, double inBars, double length)
         {
