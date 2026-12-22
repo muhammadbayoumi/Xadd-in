@@ -475,7 +475,7 @@ def build(args) -> tuple[str, dict]:
         ("Settings: " + names(titles[0]), "Settings, Project specs: the project's own values, which a pile type may override. v26 keeps Cover there, and its drawing's notes say the steel grade comes from the project.", "%s, by who decides" % titles[0]),
         ("Settings: " + names(titles[1]), "Settings, Bars: stock, laps, and how the bars are cut and placed.", "%s, by who decides" % titles[1]),
         ("Settings: " + names(titles[2]), "None: v26's Settings has no rows for the sheet, whose title block v26 draws on its Drawing page. The rows follow v26's table, as every other row does.", "%s, after Key plan piles" % titles[2]),
-        ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then Steel per pile and Total, one per pile and one per type, and Checks, then the inputs v26 adds later. Inputs that nothing reads yet sit there, after Checks.", "After Checks, with Bottom cover: the mock holds #1607, whose results follow Pile count (the last item below)"),
+        ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then Steel per pile and Total, one per pile and one per type, and Checks, then the inputs v26 adds later. Inputs that nothing reads yet sit there, after Checks.", "After Checks, with Bottom cover: #1607's results, on main since #1654, follow Pile count (the last item below)"),
         ("Piles: " + ", ".join(news["Piles"]), "Piles: Pile, Type, Easting, Northing, Cut-off, Toe, Cap top. A level, so beside Cut-off, Toe and Cap top, in metres to two decimals.", "After Toe, with the levels; in metres to two decimals, as Cut-off and Toe"),
     ]
     v26_table = ('<div class="scroll"><table><thead><tr><th>New inputs</th><th>Concept v26\'s screen, and where '
@@ -496,7 +496,7 @@ def build(args) -> tuple[str, dict]:
         ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them.",
          "#1377 holds the grid's look and the units in the headers, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289 now."),
         ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
-         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. The mock holds #1607's columns to draw them: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. Main merged #1607, then reverted it when its tests failed there; #1378 part 2 brings it back as a new PR. The rule has one cost: a block pasted from Excel that spans the results is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece. The two inputs widen that: two more columns sit beyond the results."),
+         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has one cost: a block pasted from Excel that spans the results is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece. The two inputs widen that: two more columns sit beyond the results."),
     ]
     v26_cite = {"Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read",
                 "Pile types' two inputs": "#1132 -7970605970, the ruling word for word; #1607 -7969865190, #1607's order; #1643 -7970715628, the paste"}
@@ -547,8 +547,8 @@ def build(args) -> tuple[str, dict]:
             "built before your answers.</p>"
             % (counts["all"], counts["settings"], counts["types"], counts["piles"], esc(wide), esc(narrow), scale))
     footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
-              "<code>mock/1132-step3-columns</code> at <code>%s</code>, which also holds #1607's result columns to draw "
-              "Pile types' order (main merged them, then reverted them); its words are read from that code or quoted from "
+              "<code>mock/1132-step3-columns</code> at <code>%s</code>, which holds today's main, with #1607's result "
+              "columns (#1654); its words are read from that code or quoted from "
               "#1132's record (%s). <code>build.py</code> checks every quote against the record and every number against "
               "what it read, and writes no page while one fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so "
               "the page follows the skill's own defaults.</p>"

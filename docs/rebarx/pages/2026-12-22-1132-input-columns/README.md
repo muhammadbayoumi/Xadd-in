@@ -39,7 +39,7 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 ## Where the pictures come from
 
 The model is the window itself and its code.
-- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `24a0fd53`, which never merges. It holds main at `ff542c42`, and #1607's result columns: main merged #1607 as `11ae363e` and reverted it as `8e3f7bae`, and the branch reverts that revert (`987809a9`). The captures were taken at `413f0f4c`, whose code `24a0fd53` keeps but for one comment.
+- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `0e8f6afc`, which never merges. It holds main at `4f2c125b`, and with it #1607's result columns: main merged #1607 as `11ae363e`, reverted it as `8e3f7bae`, and reapplied it as #1654. The captures were taken at `413f0f4c`, whose code `0e8f6afc` keeps but for one comment; there the branch held the same #1607 code by merging its head.
 - **The states** are the `-1132-` scenarios in `tools/gallery/RebarXScenarios.cs` on that branch. Each one opens `RebarXContent` the way the host does.
 
 **The captures.** `capture.ps1` took them on a hidden desktop at 150 %, through `docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1`. Build the gallery on that branch first:
@@ -78,16 +78,16 @@ The full-size captures are not in the repository. They are in the coordinator's 
 
 **The cost of Platform's place.** `count_piles_rows.py` lists each test row that writes Piles by position past Toe, and so takes a blank in Platform's place:
 ```
-python -I count_piles_rows.py <checkout> 24a0fd53
+python -I count_piles_rows.py <checkout> 0e8f6afc
 ```
-At `24a0fd53` it lists 21 rows in 7 files. #1597 and #1651 add 2 rows each; counted on a merge of the branch with both, made by `git merge-tree`, it lists 25 rows in 8 files.
+At `0e8f6afc` it lists 21 rows in 7 files. #1597 and #1651 add 2 rows each; counted on a merge of the branch with both, made by `git merge-tree`, it lists 25 rows in 8 files.
 
 ## Rebuilding the page
 
 From this folder:
 
 ```
-python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 24a0fd53 --out index.html
+python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 0e8f6afc --out index.html
 ```
 
 It also writes `question.json`: the questions in the question tool's form, with each option's words taken from the same values the page shows.
