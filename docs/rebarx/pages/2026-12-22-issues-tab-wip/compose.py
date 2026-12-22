@@ -29,12 +29,16 @@ SIZES = ("1100x640", "600x400")
 # The states are the gallery's "-issues" scenarios (tools/gallery/RebarXScenarios.cs, Issues): "list" is the bare
 # "-issues" state, every other one is "-issues-<state>". The q states and the marked ones are the mock-up's only.
 LOOKS = ["list", "empty", "long", "checking", "failed", "failed-none", "press", "press-expanded", "gone", "many", "counts",
-         "today-failed", "failed-values", "q1b", "q1b-detail", "q1c", "q1c-wide", "q2b", "q2c", "q2d", "q3b", "q3b-counts", "q4b", "native"]
+         "today-failed", "failed-values", "q1b", "q1b-detail", "q1c", "q1c-wide", "q2b", "q2c", "q2d", "q3b", "q3b-counts", "q3c", "q3c-stock",
+         "q4b", "native", "native-focused"]
 # Round 2's behaviour states, drawn in Clay light only: what they show does not change with the look.
-BEHAVIOUR = ["note-edit", "note-hidden", "press-keyless", "no-answer", "thousand", "tick", "tick-fixed", "tick-none", "saved"]
+BEHAVIOUR = ["note-edit", "note-hidden", "press-keyless", "no-answer", "thousand", "tick", "tick-fixed", "tick-none", "saved",
+             "keys", "keys-shift-tab", "keys-enter", "keys-space", "keys-check-again", "many-edit"]
 MARKED = ["marked", "empty-marked", "checking-marked", "failed-marked"]
 # The tab's own states in the other themes the window draws, to be checked.
-OWN = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "native", "today-failed", "q2c", "q2d"]
+OWN = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "native", "native-focused", "today-failed", "q2c", "q2d"]
+# The focused row's ring in the contrast theme (round 3, A M2).
+CONTRAST_ONLY = ["tick", "tick-fixed"]
 OTHERS = ["mint-light", "mint-dark", "contrast"]
 
 
@@ -47,6 +51,8 @@ def wanted():
     for theme in OTHERS:
         for state in OWN:
             yield theme, state
+    for state in CONTRAST_ONLY:
+        yield "contrast", state
 
 
 def capture_state(theme: str, state: str) -> str:
@@ -62,9 +68,13 @@ def read_captures(folders):
             if monitor.get("primary"):
                 scales.add(monitor["scalePercent"])
         for record in log["scenarios"]:
+            key = (record["state"], record["size"])
+            # A picture that did not settle is never used, and it hides an earlier folder's picture of the same state, so
+            # a state the page wants stops the run in main (round 4: thousand-edit's 600x400 did not settle).
             if record["result"] != "captured" or not record["settled"]:
-                raise SystemExit("not settled: " + record["file"])
-            pictures[(record["state"], record["size"])] = (folder / record["file"], record)
+                pictures.pop(key, None)
+                continue
+            pictures[key] = (folder / record["file"], record)
     if len(scales) != 1:
         raise SystemExit("the captures ran at more than one scale: %r" % sorted(scales))
     return pictures, scales.pop()

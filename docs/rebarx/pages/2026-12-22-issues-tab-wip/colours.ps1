@@ -9,7 +9,7 @@ $themeType = $asm.GetTypes() | Where-Object { $_.FullName -eq 'mbi.platform.wind
 
 function Lin([double]$c) { $c = $c / 255.0; if ($c -le 0.04045) { $c / 12.92 } else { [Math]::Pow(($c + 0.055) / 1.055, 2.4) } }
 function Lum($col) { 0.2126 * (Lin $col.R) + 0.7152 * (Lin $col.G) + 0.0722 * (Lin $col.B) }
-function Ratio($a, $b) { $la = Lum $a; $lb = Lum $b; $hi = [Math]::Max($la, $lb); $lo = [Math]::Min($la, $lb); [Math]::Round(($hi + 0.05) / ($lo + 0.05), 2) }
+function Ratio($a, $b) { $la = Lum $a; $lb = Lum $b; $hi = [Math]::Max($la, $lb); $lo = [Math]::Min($la, $lb); [Math]::Round(($hi + 0.05) / ($lo + 0.05), 4) }
 function Hex($c) { '#{0:x2}{1:x2}{2:x2}' -f $c.R, $c.G, $c.B }
 
 $out = [ordered]@{}
@@ -48,6 +48,7 @@ foreach ($name in 'ClayLight', 'ClayDark', 'SupabaseLight', 'SupabaseDark', 'Con
         'Q2 C words, open tab in contrast: HoverForeground on Pressed' = @($t.HoverForeground, $t.Pressed)
         'Q2 C words, other tab: InactiveForeground on Background' = @($t.InactiveForeground, $bg)
         'Q5 B selected words: HoverForeground on Hover' = @($t.HoverForeground, $hover)
+        'Q5 B selected sign and chevron, handed over in CellFormatting: HoverForeground on Hover' = @($t.HoverForeground, $hover)
         ('Q2 B pill: white on ' + $pillHex) = @($white, $pill)
     }
     $kindType = [mbi.window.core.BannerKind]
