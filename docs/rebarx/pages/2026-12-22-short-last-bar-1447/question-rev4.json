@@ -1,0 +1,19 @@
+[
+ {
+  "question": "Question 4: Does K-04's message offer your two ideas, and how?",
+  "options": [
+   {
+    "label": "A · Your ideas, as zone Lengths the message offers (Recommended)",
+    "description": "Each message gains one line, marked. The line before it is Question 3's recommended one, as it stands until you answer it. Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's Length to 9,500 and zone 2's to 12,500 (−99.8 kg a pile). Then the H20 bars on the 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar. Or, if H20 ×20 suffices from 8,500, set zone 1's Length to 8,500 and zone 2's to 13,500 (−127.5 kg a pile): the H25 bars end at 10,000 as one stock bar, and the H20 bars lap up into zone 1. Then the H20 bars run 14,700 mm on the lines that go on and 13,500 mm on the lines that stop, two stock bars each. Goes to longitudinal zone 1, Length. Bar p-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap. The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's Length to 10,800 and zone 3's to 9,200 (−64.7 kg a pile). The H18 bars then start at 20,800, one lap above 22,000, and the 10 lines that stop end there too: use it if H18 ×10 suffices from 20,800. Goes to longitudinal zone 2, Length. Each idea reaches the designer as zone Lengths. The zone table stays the one place a requirement is typed, RebarX checks it at face value like any other, no input is added, and #231's rule stays. Your idea (ii) is exactly zone 1 Length 8,500, so its line says it in full. Your idea (i) is p-04's suggestion today on the lines that go on, so its line says what that does to the H18 bars, and that the lines that stop end at 20,800 too. B gives idea (i) exactly, but asks for a new column, its study, and a cell RebarX cannot check. C leaves your ideas unsaid where the designer reads the notice. Your lines on #1447 (2026-12-22, -7961263318); «Zone end only» (#1447 -7953917413); #231 decision 2 (issuecomment-7517656844); ACI 318-19 §25.4.1.1. The added lines are the session's own. Section Question 4 · A of the page."
+   },
+   {
+    "label": "B · A new input at each size change: which bars cross it",
+    "description": "The zone table gets a new column, read at each size change: blank keeps today's rule, the larger bars running one lap down, and the other choice runs the smaller bars one lap up. Your idea (i) is then one cell at 22,000: −35.1 kg a pile, the lines that stop keeping 22,000. Your idea (ii) is one cell at 10,000: −127.5 kg. The messages offer that cell. The table still asks the larger bar down to the change, so the cell is the designer's word, and RebarX cannot check it. It is a new column: its own design study and build, after #1459. Section Question 4 · B of the page."
+   },
+   {
+    "label": "C · Nothing more: the messages as Question 3 answers them",
+    "description": "p-02's message suggests zone 1 Length 9,500 (−99.8 kg a pile), p-04's zone 2 Length 10,800 (−64.7 kg). Your ideas stay open by hand, as zone Lengths, and for a whole project in Settings. Section Question 4 · C of the page."
+   }
+  ]
+ }
+]
