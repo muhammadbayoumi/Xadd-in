@@ -398,6 +398,7 @@ namespace mbi.platform.window
                 RestoreWaits(waits);
                 ShowProblems(snapshot.Problems);
                 MarkOffList();
+                ShowModuleMarks();
                 foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);
                 Recompute();
                 ApplyTips();
@@ -1088,7 +1089,11 @@ namespace mbi.platform.window
             _offList.Clear();
             _rowFindings.Clear();
             _tableProblems.Clear();
-            foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
+            _columnFindings.Clear();
+            // The module's marks go with the rows; ShowModuleMarks puts them on the rows a read keeps (Bind).
+            _moduleCells.Clear();
+            _moduleRows.Clear();
+            RefreshHeaders();
         }
 
         /// <summary>

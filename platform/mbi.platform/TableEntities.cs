@@ -110,6 +110,54 @@ namespace mbi.platform
             return null;
         }
 
+        /// <summary>
+        /// What a reference of this class's own form names (#870 part 4): its table, and for a row its key, for a column its
+        /// header, for a cell both; the others null. False for a reference of any other form, which names no table.
+        /// </summary>
+        internal static bool TryRead(EntityRef subject, out string tableId, out string key, out string header)
+        {
+            tableId = key = header = null;
+            if (subject.IsEmpty || subject.Key == null) return false;
+            string id = subject.Key;
+            int slash = id.IndexOf('/');
+            switch (subject.Kind)
+            {
+                case TableKind:
+                    if (slash >= 0 || id.Length == 0) return false;
+                    tableId = id;
+                    return true;
+                case RowKind:
+                case ColumnKind:
+                    if (slash <= 0) return false;
+                    tableId = id.Substring(0, slash);
+                    if (subject.Kind == RowKind) key = id.Substring(slash + 1);
+                    else header = id.Substring(slash + 1);
+                    return subject.Kind == RowKind || header.Length > 0;
+                case CellKind:
+                    string prefix = slash <= 0 ? null : CellRowPrefix(id);
+                    if (prefix == null || prefix.Length == id.Length) return false;
+                    tableId = id.Substring(0, slash);
+                    key = Unescape(id.Substring(slash + 1, prefix.Length - slash - 2));
+                    header = id.Substring(prefix.Length);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // A cell's key as CellPrefix escaped it: each '\' and '/' follows a '\'.
+        private static string Unescape(string escaped)
+        {
+            if (escaped.IndexOf('\\') < 0) return escaped;
+            var text = new System.Text.StringBuilder(escaped.Length);
+            for (int i = 0; i < escaped.Length; i++)
+            {
+                if (escaped[i] == '\\' && i + 1 < escaped.Length) i++;
+                text.Append(escaped[i]);
+            }
+            return text.ToString();
+        }
+
         private static void CheckTable(string tableId)
         {
             if (!TableSchema.IsTableId(tableId))
