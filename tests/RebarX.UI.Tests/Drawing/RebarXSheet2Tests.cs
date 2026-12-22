@@ -888,6 +888,21 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void Sheet2_KeyPlan_ABlankMark_DrawsItsDotAlone()
+        {
+            // A pile with no mark is a Warning (P-02), so it stays on the key plan: P2's mark left blank, its dot is drawn and
+            // no label for it, blank or other.
+            PileRow[] piles = Grid();
+            piles[1] = new PileRow(1, " ", "P1", 1000 + 3.6, 2000, -2.5, -20.5);
+            Layer layer = KeyPlanLayer(KeyPlanPaper(Schedule(piles)));
+
+            Assert.Equal(24, layer.Primitives.OfType<Marker>().Count());
+            Label[] labels = layer.Primitives.OfType<Label>().ToArray();
+            Assert.Equal(23 + 2, labels.Length);
+            Assert.DoesNotContain(labels, l => string.IsNullOrWhiteSpace(l.Text) || l.Text == "P2");
+        }
+
+        [Fact]
         public void Sheet2_KeyPlan_NullOrEmpty_DrawsNothing()
         {
             // No key plan (an Error blocks it, PileSchedule.KeyPlan) or a key plan of no pile: the block is its frame alone,
