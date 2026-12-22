@@ -24,18 +24,21 @@ namespace Modules.Tests.Host
         {
             OnSta(() =>
             {
-                var scheduler = new ValidationScheduler(e => throw new InvalidOperationException("no fault expected", e));
+                var faults = new List<Exception>();
+                var scheduler = new ValidationScheduler(faults.Add);
                 var runs = new List<(int Thread, long Ms)>();
                 int caller = Thread.CurrentThread.ManagedThreadId;
                 Stopwatch clock = Stopwatch.StartNew();
 
-                scheduler.After(TimeSpan.FromMilliseconds(20), () => runs.Add((Thread.CurrentThread.ManagedThreadId, clock.ElapsedMilliseconds)));
+                // 200 ms, well above the WinForms timer's ~15.6 ms step, so a delay cut in half cannot pass the bound below.
+                scheduler.After(TimeSpan.FromMilliseconds(200), () => runs.Add((Thread.CurrentThread.ManagedThreadId, clock.ElapsedMilliseconds)));
                 PumpUntil(() => runs.Count > 0);
                 Pump(TimeSpan.FromMilliseconds(100));
 
                 (int thread, long ms) = Assert.Single(runs);
                 Assert.Equal(caller, thread);
-                Assert.True(ms >= 15, "ran after " + ms + " ms");
+                Assert.True(ms >= 190, "ran after " + ms + " ms");
+                Assert.Empty(faults);
             });
         }
 
@@ -177,12 +180,15 @@ namespace Modules.Tests.Host
             return await task;
         }
 
-        // Runs the test on an STA thread of its own, which a WinForms timer ticks through, and rethrows what it threw.
+        // Runs the test on an STA thread of its own, which a WinForms timer ticks through, and rethrows what it threw. A throw
+        // out of a timer tick leaves DoEvents as itself (ThrowException mode), never as WinForms' error dialog, and a stuck
+        // test, as a background thread, cannot keep the test host alive.
         private static void OnSta(Action test)
         {
             Exception failure = null;
             var thread = new Thread(() =>
             {
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException, true);
                 try
                 {
                     test();
@@ -193,6 +199,7 @@ namespace Modules.Tests.Host
                 }
             });
             thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
             thread.Start();
             Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "the STA test did not end");
             if (failure != null) throw new Xunit.Sdk.XunitException("On the STA thread: " + failure);
