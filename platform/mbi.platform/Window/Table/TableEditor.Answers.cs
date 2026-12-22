@@ -613,7 +613,15 @@ namespace mbi.platform.window
         {
             Mark finding;
             Mark answer = cell.ColumnIndex < 0 ? null : AnswerOf(cell.OwningRow?.Tag as TableEditorRow, Columns[cell.ColumnIndex].Name);
-            return answer ?? (_findings.TryGetValue(cell, out finding) ? finding : null);
+            Mark own = answer ?? (_findings.TryGetValue(cell, out finding) ? finding : null);
+            // #1377's mock, Q3 A: with no row header, the row's own refusal or finding is on its first cell on screen, the key
+            // cell, where that cell has no mark of its own (a cell keeps its first finding).
+            if (own != null || RowHeadersVisible || !GridLookMock.On || cell.ColumnIndex < 0) return own;
+            var row = cell.OwningRow?.Tag as TableEditorRow;
+            if (row == null || cell.OwningColumn != Columns.GetFirstColumn(DataGridViewElementStates.Visible)) return null;
+            Mark rowOwn = AnswerOf(row, RowAnswer);
+            if (rowOwn == null) _rowFindings.TryGetValue(row, out rowOwn);
+            return rowOwn;
         }
 
         /// <summary>
@@ -662,6 +670,9 @@ namespace mbi.platform.window
             if (row == null || gridRow.DataGridView != this) return;
             Mark own = AnswerOf(row, RowAnswer);
             if (own == null) _rowFindings.TryGetValue(row, out own);
+            // #1377's mock, Q3 A: the key cell shows the row's own mark (MarkOf), so it is drawn again when that mark changes.
+            DataGridViewColumn keyColumn = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            if (GridLookMock.On && !RowHeadersVisible && keyColumn != null) RefreshCell(gridRow.Cells[keyColumn.Index]);
             List<Mark> cells = gridRow.Cells.Cast<DataGridViewCell>().OrderBy(c => Columns[c.ColumnIndex].DisplayIndex)
                                       .Select(MarkOf).Where(m => m != null).ToList();
             bool refused = _refusal != null && _refusal.OwningRow == gridRow;

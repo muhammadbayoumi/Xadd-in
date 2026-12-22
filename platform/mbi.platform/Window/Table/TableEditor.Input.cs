@@ -352,6 +352,14 @@ namespace mbi.platform.window
         {
             if (rowIndex < 0 || rowIndex >= Rows.Count) throw new ArgumentOutOfRangeException(nameof(rowIndex));
             Rectangle at = GetCellDisplayRectangle(-1, rowIndex, false);
+            // #1377's mock, Q3 A: with no row header the menu opens at the row's current cell, else its first cell.
+            if (!RowHeadersVisible)
+            {
+                int column = CurrentCell != null && CurrentCell.RowIndex == rowIndex ? CurrentCell.ColumnIndex
+                           : Columns.GetFirstColumn(DataGridViewElementStates.Visible).Index;
+                Rectangle cell = GetCellDisplayRectangle(column, rowIndex, false);
+                at = new Rectangle(cell.X, cell.Y, cell.Width / 2, cell.Height);
+            }
             ShowRowMenu(rowIndex, new Point(at.Right, at.Top + at.Height / 2));
         }
 
@@ -456,6 +464,8 @@ namespace mbi.platform.window
         {
             _leaving = false;
             base.OnEnter(e);
+            // #1377's mock, record row 10: the selection shows with the focus.
+            if (GridLookMock.On) Invalidate();
         }
 
         /// <inheritdoc />
@@ -463,6 +473,7 @@ namespace mbi.platform.window
         {
             _leaving = true;
             base.OnLeave(e);
+            if (GridLookMock.On) Invalidate();
         }
 
         /// <inheritdoc />

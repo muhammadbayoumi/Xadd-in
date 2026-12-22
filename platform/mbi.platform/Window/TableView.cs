@@ -181,6 +181,8 @@ namespace mbi.platform.window
                 _add = new ActionButton(new PageAction(AddActionId, text, null, new ButtonAction(PressAdd))) { Name = AddActionId };
                 _caption.Controls.Add(_add);
             }
+            // #1377's mock, Q4: «* New zone» takes its noun from the page's Add ("Add zone").
+            _editor.NewRowWords = !string.IsNullOrEmpty(text) && text.StartsWith("Add ", StringComparison.Ordinal) ? "New " + text.Substring(4) : null;
             if (_caption != null)
             {
                 _caption.Visible = CaptionLineShown;
@@ -188,6 +190,39 @@ namespace mbi.platform.window
             }
             PlaceEmpty();
             Parent?.PerformLayout();
+        }
+
+        /// <summary>
+        /// #1377's mock, Q1: the page's one legend line, «Typed · Inherited · Derived», each word in its look and only the
+        /// kinds the page shows, in native labels with the view's colours and text.
+        /// </summary>
+        public Control MakeLegend(bool inherited, bool derived)
+        {
+            TableEditorColours colours = _editor.Colours;
+            var line = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+                BackColor = _theme.Background, Margin = Padding.Empty,
+                Padding = new Padding(0, DpiScale.ToPixels(2, _dpi), 0, DpiScale.ToPixels(8, _dpi)),
+            };
+            Font font = _editor.Font;
+            var italic = new Font(font, FontStyle.Italic);
+            line.Disposed += (s, e) => italic.Dispose();
+            void Word(string text, Font face, Color colour) =>
+                line.Controls.Add(new Label { Text = text, AutoSize = true, Font = face, ForeColor = colour, Margin = Padding.Empty, UseMnemonic = false });
+            Word("Typed", font, colours.Foreground);
+            if (inherited)
+            {
+                Word(" \u00B7 ", font, colours.MutedText);
+                if (GridLookMock.Values == 'B') Word("Inherited \u2193", font, colours.TertiaryText);
+                else Word("Inherited", italic, colours.TertiaryText);
+            }
+            if (derived)
+            {
+                Word(" \u00B7 ", font, colours.MutedText);
+                Word("Derived", italic, colours.MutedText);
+            }
+            return line;
         }
 
         /// <summary>Whether <see cref="AddRow"/> can add a row now: the table is not being read and can be changed.</summary>
@@ -249,7 +284,9 @@ namespace mbi.platform.window
             int rows = _editor.RowsOtherThanNewRowLine > 0 ? _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible) : 0;
             height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
             int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
-            int columns = _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
+            // #1377's mock: filled columns need only their least widths.
+            int columns = GridLookMock.On ? _editor.ColumnsNeed()
+                          : _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
                           + (_editor.RowHeadersVisible ? _editor.RowHeadersWidth : 0);
             if (columns > width) height += SystemInformation.HorizontalScrollBarHeight;
             // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.

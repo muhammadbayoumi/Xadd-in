@@ -291,7 +291,11 @@ namespace mbi.rebarx.ui
         // scrolls.
         private Control MakeTables(IReadOnlyList<(TableSchema Schema, string Caption)> tables)
         {
-            if (tables.Count == 1) return View(tables[0].Schema, tables[0].Caption);
+            if (tables.Count == 1)
+            {
+                TableView one = View(tables[0].Schema, tables[0].Caption);
+                return WithLegend(one, one, tables);
+            }
 
             // Each table as high as its rows (the owner's fix, #310 -7881554240), one under the other; the page scrolls when
             // they are higher than it.
@@ -315,7 +319,22 @@ namespace mbi.rebarx.ui
             }
             var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             page.Controls.Add(stack);
-            return page;
+            return WithLegend(page, (TableView)stack.GetControlFromPosition(0, 0), tables);
+        }
+
+        // #1377's mock, Q1: the page's one legend line above its first table, naming the kinds of value the page shows: a
+        // zone table's derived From–to, Pile types' inherited Cover and Pile count.
+        private static Control WithLegend(Control made, TableView first, IReadOnlyList<(TableSchema Schema, string Caption)> tables)
+        {
+            if (!GridLookMock.NewValues || first == null) return made;
+            bool derived = tables.Any(t => t.Schema == RebarXTables.LongitudinalZones || t.Schema == RebarXTables.SpiralZones || t.Schema == RebarXTables.RingZones);
+            bool inherited = tables.Any(t => t.Schema == RebarXTables.PileTypes);
+            if (!derived && !inherited) return made;
+            var holder = new Panel { Dock = DockStyle.Fill };
+            holder.Controls.Add(made);
+            // Added after, so it is docked first, at the top.
+            holder.Controls.Add(first.MakeLegend(inherited, derived));
+            return holder;
         }
 
         /// <summary>The Drawing tab's body (<see cref="RebarXDrawingTab"/>); null for any other tab.</summary>

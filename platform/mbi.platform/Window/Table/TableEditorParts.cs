@@ -121,11 +121,16 @@ namespace mbi.platform.window
         /// <param name="tip">Its description, or <c>null</c>.</param>
         /// <param name="description">What a screen reader says of each of its values besides the value, or <c>null</c>.</param>
         /// <param name="refusal">What a paste that reaches it says, or <c>null</c> for the editor's words.</param>
+        /// <param name="unit">#1377's mock: the unit its header shows, or <c>null</c>.</param>
+        /// <param name="numeric">#1377's mock: whether its values sit on the right under a right header.</param>
         /// <exception cref="ArgumentException">The header or the column it follows is blank.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
         public DerivedColumn(string header, string after, Func<IReadOnlyList<TableEditorRow>, IReadOnlyList<CellValue>> values,
-                             string numberFormat = null, ColumnTip tip = null, string description = null, string refusal = null)
+                             string numberFormat = null, ColumnTip tip = null, string description = null, string refusal = null,
+                             string unit = null, bool numeric = false)
         {
+            Unit = unit;
+            Numeric = numeric;
             Refusal = refusal;
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A derived column needs a header.", nameof(header));
             if (string.IsNullOrWhiteSpace(after)) throw new ArgumentException("A derived column follows one of the table's columns.", nameof(after));
@@ -157,6 +162,12 @@ namespace mbi.platform.window
 
         /// <summary>What a paste that reaches the column says, or <c>null</c>.</summary>
         public string Refusal { get; }
+
+        /// <summary>#1377's mock: the unit its header shows, or <c>null</c>.</summary>
+        public string Unit { get; }
+
+        /// <summary>#1377's mock: whether its values are numbers or a span of them, set on the right under a right header.</summary>
+        public bool Numeric { get; }
     }
 
     /// <summary>

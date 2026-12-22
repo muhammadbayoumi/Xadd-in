@@ -18,7 +18,7 @@ namespace mbi.platform.window
     {
         private TableEditorColours(string name, bool dark, bool contrast, Color background, Color foreground, Color gridLine,
             Color? headerBack, Color? headerFore, Color? headerEdge,
-            Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton,
+            Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton, Color mutedText, Color tertiaryText,
             Color menuBack, Color menuFore, Color menuHover, Color menuBorder, Color menuOff,
             Color waitingBack, Color waitingFore, Color? added, Color? deleted, Color? error, Color? warning)
         {
@@ -47,6 +47,8 @@ namespace mbi.platform.window
             DeletePressed = deletePressed;
             DeleteOff = deleteOff;
             Skeleton = skeleton;
+            MutedText = mutedText;
+            TertiaryText = tertiaryText;
         }
 
         /// <summary>
@@ -60,6 +62,8 @@ namespace mbi.platform.window
             if (pack == null) throw new ArgumentNullException(nameof(pack));
             var t = new WinFormsColors(pack.Colors);
             bool dark = PackColours.IsDark(pack);
+            // #1377's mock: a light pack's headers flat, as a dark pack's are.
+            bool flat = dark || (GridLookMock.On && GridLookMock.FlatLightHeader);
             Color bg = t.Background;
             Color secondary = Over(bg, t.Secondary);
             Color popover = Over(bg, t.Popover);
@@ -70,9 +74,9 @@ namespace mbi.platform.window
                 bg,
                 Over(bg, t.Foreground),
                 Over(bg, t.Border),
-                dark ? secondary : (Color?)null,
-                dark ? Over(secondary, t.Foreground) : (Color?)null,
-                dark ? Over(secondary, t.Input) : (Color?)null,
+                flat ? secondary : (Color?)null,
+                flat ? Over(secondary, t.Foreground) : (Color?)null,
+                flat ? Over(secondary, t.Input) : (Color?)null,
                 // The flat × (Oxygen rule app-window-table-delete-flat, decision 0036; the owner's «(b) Flat, in Clay
                 // colours», #147 -7768873517): foreground-muted at rest, accent under the pointer («a hovered row»,
                 // Oxygen's contract/roles.json), tertiary pressed, tertiary-foreground when a rule turns it off.
@@ -82,6 +86,9 @@ namespace mbi.platform.window
                 Over(bg, t.TertiaryForeground),
                 // The skeleton is bg-muted (skeleton.tsx@86c813ec:4; W-S5, #181).
                 Over(bg, t.Muted),
+                // #1377's mock: a derived or page-filled value's text, and an inherited one's.
+                Over(bg, t.MutedForeground),
+                Over(bg, t.TertiaryForeground),
                 // The row menu is Windows' menu in the pack's popover colours (SHEET.md, "Row menu", class T): popover, its
                 // text foreground (Oxygen has no popover-foreground), accent on the item under the pointer or the keyboard,
                 // border for its edge, tertiary-foreground for an item a rule turns off.
@@ -113,6 +120,8 @@ namespace mbi.platform.window
                 SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
                 SystemColors.Control, SystemColors.ControlText, null,
                 SystemColors.ControlText, SystemColors.Highlight, SystemColors.Highlight, SystemColors.GrayText, SystemColors.GrayText,
+                // #1377's mock: a contrast theme keeps Windows' text colour; the italics stay the cue.
+                SystemColors.WindowText, SystemColors.WindowText,
                 SystemColors.Menu, SystemColors.MenuText, SystemColors.Highlight, SystemColors.WindowFrame, SystemColors.GrayText,
                 // No fill and no role colour: a contrast theme keeps Windows' own (#147 N4); its shapes are the access part's.
                 SystemColors.Window, SystemColors.WindowText, null, null, null, null);
@@ -174,6 +183,12 @@ namespace mbi.platform.window
 
         /// <summary><c>muted</c>: the loading skeleton's blocks.</summary>
         public Color Skeleton { get; }
+
+        /// <summary><c>muted-foreground</c>: a derived or page-filled value (#1377's mock).</summary>
+        public Color MutedText { get; }
+
+        /// <summary><c>tertiary-foreground</c>: an inherited value (#1377's mock).</summary>
+        public Color TertiaryText { get; }
 
         /// <summary><c>popover</c>: the row menu's fill.</summary>
         public Color MenuBack { get; }

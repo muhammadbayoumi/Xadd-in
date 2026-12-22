@@ -103,7 +103,9 @@ namespace mbi.platform.window
             MultiSelect = true;
             RightToLeft = RightToLeft.No;
             // A table of one row has no row to pick, so it shows no row header (#147 item 17).
-            RowHeadersVisible = Keyed;
+            // #1377's mock: no row header at all unless Q3 B is drawn.
+            RowHeadersVisible = Keyed && (!GridLookMock.On || GridLookMock.RowHeader);
+            if (GridLookMock.On && GridLookMock.RowLinesOnly) CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
             RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
             // The header row is as high as a row (#976): Windows' own sizing gives it the text's height only, thinner than the
             // rows under it. ApplySizes sets it at the window's DPI.
@@ -116,6 +118,9 @@ namespace mbi.platform.window
             Columns.Add(NewDeleteColumn());
             PlaceDelete();
             SetUpInput();
+            // #1377's mock: the selection shows while the row menu is open, and goes when it closes.
+            RowMenu.Opened += (s, e) => Invalidate();
+            RowMenu.Closed += (s, e) => Invalidate();
             ApplyColours();
             // Sized at 96 until the window passes its DPI (ApplyDpi); the rows need no handle, the header row takes its height with one.
             ApplySizes();
@@ -214,6 +219,8 @@ namespace mbi.platform.window
             if (after == null) throw new ArgumentException("The table has no column '" + derived.After + "'.", nameof(derived));
 
             DataGridViewTextBoxColumn column = TextColumn(derived.Header);
+            column.HeaderText = HeaderWords(derived.Header, derived.Unit);
+            AlignHeader(column, derived.Numeric);
             column.ReadOnly = true;
             column.ToolTipText = derived.Tip?.Text ?? string.Empty;
             int before = _derived.Values.Count(d => TableHeaders.Comparer.Equals(d.After, derived.After));
@@ -421,14 +428,23 @@ namespace mbi.platform.window
         protected override void OnCellFormatting(DataGridViewCellFormattingEventArgs e)
         {
             base.OnCellFormatting(e);
+            // #1377's mock: a derived column's header in italics (Q1 A and B, v26 th.lh).
+            if (e.RowIndex == -1 && e.ColumnIndex >= 0 && GridLookMock.NewValues && _derived.ContainsKey(Columns[e.ColumnIndex].Name))
+            {
+                e.CellStyle.Font = Italic();
+                return;
+            }
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.RowIndex >= Rows.Count) return;
             DataGridViewColumn column = Columns[e.ColumnIndex];
             TableEditorRow row = TableRowAt(e.RowIndex);
             if (row == null || column.Name == DeleteColumnName) return;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
+            bool derived = _derived.ContainsKey(column.Name);
+            bool filled = _filled.Contains(column.Name);
+            bool inherited = false;
             // A derived column and a column the page fills show in italics.
-            bool italic = _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
+            bool italic = derived || filled;
             BlankFallback fallback;
             // The «*» row shows no fallback: it is blank until it takes a value (#1285 rule 6).
             if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback) && !ReferenceEquals(row, NewRowLine))
@@ -438,15 +454,64 @@ namespace mbi.platform.window
                 {
                     value = shown;
                     italic = true;
+                    inherited = true;
                 }
             }
 
             e.Value = Shown(value, FormatOf(column.Name));
             e.FormattingApplied = true;
             e.CellStyle.Alignment = AlignmentOf(value.Kind);
+            // #1377's mock, Q1 A and B: italic means Excel's table holds no such value. A page-filled value is the table's,
+            // so regular, in muted; a derived one italic, in muted; an inherited one italic in tertiary (A), or regular in
+            // tertiary with v26's ↓ (B).
+            if (GridLookMock.NewValues)
+            {
+                if (filled)
+                {
+                    italic = false;
+                    e.CellStyle.ForeColor = _colours.MutedText;
+                }
+                else if (derived)
+                {
+                    e.CellStyle.ForeColor = _colours.MutedText;
+                    if (_derived[column.Name].Numeric) e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+                }
+                else if (inherited)
+                {
+                    e.CellStyle.ForeColor = _colours.TertiaryText;
+                    if (GridLookMock.Values == 'B')
+                    {
+                        italic = false;
+                        e.Value = e.Value + " \u2193";
+                    }
+                }
+            }
             if (italic) e.CellStyle.Font = Italic();
             FormatAnswers(e, row, italic);
+            // #1377's mock, record row 10: no selection drawn while the grid has neither the focus nor its menu open.
+            if (GridLookMock.On && GridLookMock.SelectionWithFocus && !SelectionShown)
+            {
+                e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
+                e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
+            }
         }
+
+        /// <summary>#1377's mock: whether the selection is drawn, while the grid holds the focus or its row menu is open.</summary>
+        internal bool SelectionShown => ContainsFocus || RowMenu.Visible;
+
+        /// <summary>#1377's mock: a header's words, with its unit after them where Q2 A is drawn.</summary>
+        private static string HeaderWords(string header, string unit) =>
+            GridLookMock.On && GridLookMock.Units && !string.IsNullOrEmpty(unit) ? header + " (" + unit + ")" : header;
+
+        /// <summary>#1377's mock, record row 9: a number column's header on the right, over its values.</summary>
+        private static void AlignHeader(DataGridViewColumn column, bool number)
+        {
+            if (GridLookMock.On && GridLookMock.NumberHeadersRight && number)
+                column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
+        }
+
+        /// <summary>#1377's mock: the words the «*» row shows across it, «* New zone», from the page's Add.</summary>
+        internal string NewRowWords { get; set; }
 
         /// <inheritdoc />
         protected override void OnCellContentClick(DataGridViewCellEventArgs e)
@@ -454,6 +519,8 @@ namespace mbi.platform.window
             base.OnCellContentClick(e);
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name != DeleteColumnName) return;
             TableEditorRow row = TableRowAt(e.RowIndex);
+            // #1377's mock, Q4: the «*» row has no ×, so a press there deletes nothing.
+            if (GridLookMock.On && row != null && ReferenceEquals(row, NewRowLine)) return;
             if (row != null) RequestDelete(new[] { row });
         }
 
@@ -501,6 +568,16 @@ namespace mbi.platform.window
                 return;
             }
             if (e.ColumnIndex < 0) return;
+            // #1377's mock, Q4: the «*» row at rest is one blank line under its words, with no line between its cells and
+            // no ×; RowPostPaint writes the words over it.
+            if (PlaceholderShown(e.RowIndex))
+            {
+                e.PaintBackground(e.ClipBounds, false);
+                using (var line = new SolidBrush(_colours.GridLine))
+                    e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
+                e.Handled = true;
+                return;
+            }
             if (Columns[e.ColumnIndex].Name == DeleteColumnName) PaintDelete(e);
             else if (ShowCellErrors && !string.IsNullOrEmpty(e.ErrorText))
             {
@@ -549,6 +626,42 @@ namespace mbi.platform.window
             base.OnCellMouseUp(e);
             TrackDelete(_deleteHoverRow, -1);
             MenuOnMouseUp(e);
+        }
+
+        /// <summary>
+        /// #1377's mock, Q4: whether a row is the «*» row with none of its cells current, so it shows its words: «* New zone»
+        /// across it (A), or the «*» alone in its first cell (B). Today's grid keeps the «*» in the row header instead.
+        /// </summary>
+        private bool PlaceholderShown(int rowIndex)
+        {
+            if (!GridLookMock.On || (GridLookMock.RowHeader && GridLookMock.Star == 'B')) return false;
+            TableEditorRow star = NewRowLine;
+            if (star == null || TableRowAt(rowIndex) != star) return false;
+            return CurrentCell == null || CurrentCell.RowIndex != rowIndex;
+        }
+
+        /// <inheritdoc />
+        protected override void OnRowPostPaint(DataGridViewRowPostPaintEventArgs e)
+        {
+            base.OnRowPostPaint(e);
+            if (!PlaceholderShown(e.RowIndex)) return;
+            DataGridViewColumn first = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            if (first == null) return;
+            Rectangle cell = GetCellDisplayRectangle(first.Index, e.RowIndex, false);
+            string words = GridLookMock.Star == 'B' || string.IsNullOrEmpty(NewRowWords) ? NewRowMark : NewRowMark + " " + NewRowWords;
+            int left = cell.X + Scaled(4);
+            var at = new Rectangle(left, e.RowBounds.Y, Math.Max(0, ClientSize.Width - left), e.RowBounds.Height - 1);
+            TextRenderer.DrawText(e.Graphics, words, Font, at, _colours.TertiaryText,
+                                  TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        }
+
+        /// <inheritdoc />
+        protected override void OnCurrentCellChanged(EventArgs e)
+        {
+            base.OnCurrentCellChanged(e);
+            // #1377's mock: the «*» row's words go while one of its cells is current, and come back after.
+            TableEditorRow star = NewRowLine;
+            if (GridLookMock.On && star != null && GridRowOf(star) != null) InvalidateRow(GridRowOf(star).Index);
         }
 
         /// <inheritdoc />
@@ -750,6 +863,8 @@ namespace mbi.platform.window
         {
             e.PaintBackground(e.ClipBounds, false);
             e.Handled = true;
+            // #1377's mock, Q4: the «*» row has no ×.
+            if (GridLookMock.On && NewRowLine != null && ReferenceEquals(TableRowAt(e.RowIndex), NewRowLine)) return;
             PushButtonState state = DeleteState(e.RowIndex);
             bool focused = ContainsFocus && CurrentCell != null && CurrentCell.RowIndex == e.RowIndex && CurrentCell.ColumnIndex == e.ColumnIndex;
             var cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
@@ -879,13 +994,20 @@ namespace mbi.platform.window
         /// <summary>A column of the table: a drop-down for a choice column (#147 item 10; map row 7), else a text column.</summary>
         private static DataGridViewColumn DataColumn(ColumnSpec spec)
         {
-            if (spec.Type != ColumnType.Choice) return TextColumn(spec.Header);
+            if (spec.Type != ColumnType.Choice)
+            {
+                DataGridViewTextBoxColumn text = TextColumn(spec.Header);
+                // #1377's mock: Q2's unit after the header, and row 9's number header on the right.
+                text.HeaderText = HeaderWords(spec.Header, spec.Unit);
+                AlignHeader(text, spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer);
+                return text;
+            }
             var column = new DataGridViewComboBoxColumn
             {
                 CellTemplate = new TableChoiceCell(),
                 HeaderCell = new TableColumnHeaderCell(),
                 Name = spec.Header,
-                HeaderText = spec.Header,
+                HeaderText = HeaderWords(spec.Header, spec.Unit),
                 ValueType = typeof(object),
                 SortMode = DataGridViewColumnSortMode.NotSortable,
                 // Windows' combo box cell: its arrow on the current cell only, so the other cells read as text (WCT: "in
@@ -1030,13 +1152,43 @@ namespace mbi.platform.window
         /// </summary>
         private void FitColumns()
         {
+            bool fill = GridLookMock.On && GridLookMock.Fill;
             foreach (DataGridViewColumn column in Columns)
             {
                 if (column.Name == DeleteColumnName) continue;
+                // #1377's mock: measured again as today, then filled.
+                if (column.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill)
+                {
+                    column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                    column.MinimumWidth = 40;
+                }
                 RoomForColumn(column, takeBack: true);
                 AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
             }
             foreach (DataGridViewCell cell in GlyphCells()) RefreshCell(cell);
+            if (!fill) return;
+            // #1377's mock, record row 13: every column that scrolls fills the width left, each kept at least as wide as its
+            // header and its widest value, in proportion to it; the frozen key and × keep their widths.
+            foreach (DataGridViewColumn column in Columns)
+            {
+                if (column.Name == DeleteColumnName || column.Frozen || !column.Visible) continue;
+                int width = column.Width;
+                column.MinimumWidth = Math.Max(2, width);
+                column.FillWeight = Math.Max(1, width);
+                column.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            }
+        }
+
+        /// <summary>#1377's mock: the width every column needs, a filled one at its least (TableView's height counts a scroll bar by it).</summary>
+        internal int ColumnsNeed()
+        {
+            int sum = RowHeadersVisible ? RowHeadersWidth : 0;
+            foreach (DataGridViewColumn column in Columns)
+            {
+                if (!column.Visible) continue;
+                sum += column.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill ? column.MinimumWidth : column.Width;
+            }
+            return sum;
         }
 
         /// <summary>

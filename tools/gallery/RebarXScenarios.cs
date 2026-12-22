@@ -75,6 +75,118 @@ namespace mbi.gallery
                 yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
                     () => Open(theme, Samples(all: false, none: true)), form => form.Visible, Markers, form => FocusRow(form, RebarXContent.GroupId));
             }
+            foreach (Scenario mock in Mock1377()) yield return mock;
+        }
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // #1377's mock-up (branch mock/1377-grid-look, never merged): the grid today and as proposed, each question's other
+        // options with the rest as proposed, and the states that move. Each sets GridLookMock before its window opens.
+
+        private static readonly ScenarioSize[] Wide = { ScenarioSize.Logical(1100, 640) };
+
+        private static readonly ScenarioSize[] BothSizes =
+        {
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight),
+        };
+
+        // Piles with two of the read's own problems (#1377 Q3): an Easting typed as text on A-02 (a cell's error), and
+        // B-01's mark typed as A-01 (the key twice: each row's own error, on no cell).
+        private static bool _marks;
+
+        private static IEnumerable<Scenario> Mock1377()
+        {
+            var looks = new (string Name, Action Set)[]
+            {
+                ("today", () => GridLookMock.Today()),
+                ("rec", () => GridLookMock.Recommended()),
+            };
+            var options = new (string Name, Action Set, string Page)[]
+            {
+                ("q1b-types", () => { GridLookMock.Recommended(); GridLookMock.Values = 'B'; }, RebarXContent.PileTypesPage),
+                ("q1b-cage", () => { GridLookMock.Recommended(); GridLookMock.Values = 'B'; }, RebarXContent.CagePage),
+                ("q1c-types", () => { GridLookMock.Recommended(); GridLookMock.Values = 'C'; }, RebarXContent.PileTypesPage),
+                ("q1c-cage", () => { GridLookMock.Recommended(); GridLookMock.Values = 'C'; }, RebarXContent.CagePage),
+                ("q2b-cage", () => { GridLookMock.Recommended(); GridLookMock.Units = false; }, RebarXContent.CagePage),
+                ("q4b-cage", () => { GridLookMock.Recommended(); GridLookMock.Star = 'B'; }, RebarXContent.CagePage),
+                ("lines-rows-cage", () => { GridLookMock.Recommended(); GridLookMock.RowLinesOnly = true; }, RebarXContent.CagePage),
+                ("header-flat-cage", () => { GridLookMock.Recommended(); GridLookMock.FlatLightHeader = true; }, RebarXContent.CagePage),
+            };
+            var themes = new[]
+            {
+                ("clay-light", WindowTheme.From(PackRegistry.ClayLight)), ("clay-dark", WindowTheme.From(PackRegistry.ClayDark)),
+            };
+            foreach (var pack in themes)
+            {
+                WindowTheme theme = pack.Item2;
+                string at = pack.Item1 + "-1377-";
+                foreach (var look in looks)
+                {
+                    Action set = () => { look.Set(); _marks = false; };
+                    yield return Make(at + look.Name + "-types", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+                    yield return Make(at + look.Name + "-cage", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes);
+                    yield return Make(at + look.Name + "-piles", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
+                    yield return Make(at + look.Name + "-cage-menu", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, Wide, MenuOpen);
+                    yield return Make(at + look.Name + "-cage-star", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, Wide, StarCurrent);
+                    yield return Make(at + look.Name + "-new-types", Then(set, () => OpenTakingData(theme, newWorkbook: true)), RebarXContent.PileTypesPage, Wide);
+                    yield return Make(at + look.Name + "-cage-loading", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, Wide, LoadingAll);
+                    Action marked = () => { look.Set(); _marks = true; };
+                    yield return Make(at + look.Name + "-piles-marks", Then(marked, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, Wide);
+                }
+                foreach (var option in options)
+                {
+                    Action set = () => { option.Set(); _marks = false; };
+                    yield return Make(at + option.Name, Then(set, () => OpenTakingData(theme, newWorkbook: false)), option.Page, Wide);
+                }
+                Action rowHeader = () => { GridLookMock.Recommended(); GridLookMock.RowHeader = true; _marks = true; };
+                yield return Make(at + "q3b-piles-marks", Then(rowHeader, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, Wide);
+            }
+            WindowTheme contrast = WindowTheme.Contrast();
+            foreach (var look in looks)
+            {
+                Action set = () => { look.Set(); _marks = false; };
+                yield return Make("contrast-1377-" + look.Name + "-types", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, Wide);
+                yield return Make("contrast-1377-" + look.Name + "-cage", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.CagePage, Wide);
+            }
+        }
+
+        private static Func<Form> Then(Action set, Func<Form> open) => () =>
+        {
+            set();
+            return open();
+        };
+
+        // The first grid's first row, its first cell that takes input current and the focus in the grid, then its row menu open.
+        private static void MenuOpen(Form form)
+        {
+            TableEditor editor = Descendants(form).OfType<TableEditor>().First();
+            editor.Focus();
+            editor.CurrentCell = editor.Rows[0].Cells[FirstInput(editor).Index];
+            editor.OpenRowMenu(0);
+        }
+
+        // The first grid's «*» row, its first cell that takes input current and the focus in the grid.
+        private static void StarCurrent(Form form)
+        {
+            TableEditor editor = Descendants(form).OfType<TableEditor>().First();
+            editor.Focus();
+            editor.CurrentCell = editor.Rows[editor.Rows.Count - 1].Cells[FirstInput(editor).Index];
+        }
+
+        private static DataGridViewColumn FirstInput(TableEditor editor) =>
+            editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly).OrderBy(c => c.DisplayIndex).First();
+
+        // Every table of the page read again, as the window reads them.
+        private static void LoadingAll(Form form)
+        {
+            foreach (TableView view in Descendants(form).OfType<TableView>().ToList()) view.BeginLoading();
+        }
+
+        private static IReadOnlyList<CellValue[]> MarkedPiles()
+        {
+            List<CellValue[]> rows = TableEditorSamples.PilesRows().Select(r => r.ToArray()).ToList();
+            rows[1][2] = CellValue.FromText("512343,80");
+            rows[3][0] = rows[0][0];
+            return rows;
         }
 
         private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>
@@ -172,6 +284,7 @@ namespace mbi.gallery
         private static IReadOnlyList<CellValue[]> SampleRows(TableSchema schema)
         {
             if (schema == RebarXTables.Settings) return TableEditorSamples.SettingsRows();
+            if (schema == RebarXTables.Piles && _marks) return MarkedPiles();
             if (schema == RebarXTables.PileTypes) return TableEditorSamples.PileTypesRows();
             if (schema == RebarXTables.LongitudinalZones) return TableEditorSamples.LongitudinalRows();
             // Type, No., Length, Bar, Pitch.

@@ -29,6 +29,13 @@ namespace mbi.rebarx.ui
             Func<IReadOnlyList<TableEditorRow>, PileInput.ZoneSpan[]> spans = rows => PileInput.ZoneSpans(
                 table, rows.Select(row => (Func<string, CellValue>)(column => row[RebarXTables.HeaderOf(table, column)])).ToList());
             string length = RebarXTables.HeaderOf(table, RebarXTables.Length);
+            // #1377's mock, Q1 A and B: one «From–to (mm)» column, as v26 and mock A draw it, right-aligned.
+            if (GridLookMock.NewValues)
+                return new[]
+                {
+                    new DerivedColumn("From\u2013to", length, rows => spans(rows).Select(s => Span(s.From, s.To)).ToList(),
+                                      description: TableEditorWords.Pending, unit: "mm", numeric: true),
+                };
             // The headers are the core's names of the two values; no table holds them, so RebarXTables names no header.
             return new[]
             {
@@ -81,5 +88,11 @@ namespace mbi.rebarx.ui
                         .ToList();
 
         private static CellValue Number(double value) => double.IsNaN(value) ? CellValue.Empty : CellValue.FromNumber(value);
+
+        // #1377's mock: a zone's span as v26 writes it, "0–10000"; blank where the reading cannot place the zone.
+        private static CellValue Span(double from, double to) =>
+            double.IsNaN(from) || double.IsNaN(to) ? CellValue.Empty
+            : CellValue.FromText(from.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "\u2013"
+                                 + to.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
     }
 }

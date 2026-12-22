@@ -66,7 +66,7 @@ namespace mbi.platform.window
             if (star != null && _rows.Count > 0 && ReferenceEquals(_rows[_rows.Count - 1], star))
             {
                 _newRowLine = star;
-                GridRowOf(star).HeaderCell.Value = NewRowMark;
+                GridRowOf(star).HeaderCell.Value = HeaderMark;
                 return;
             }
             // None, or not the last: a blank one at the end.
@@ -74,10 +74,13 @@ namespace mbi.platform.window
             star = NewRow(new Dictionary<string, CellValue>(TableHeaders.Comparer));
             AddRow(star, -1);
             _newRowLine = star;
-            GridRowOf(star).HeaderCell.Value = NewRowMark;
+            GridRowOf(star).HeaderCell.Value = HeaderMark;
             Recompute();
             ApplyTips();
         }
+
+        /// <summary>#1377's mock: the «*» in the row header only where today's row header and today's «*» row are drawn.</summary>
+        private static string HeaderMark => !GridLookMock.On || (GridLookMock.RowHeader && GridLookMock.Star == 'B') ? NewRowMark : null;
 
         /// <summary>Where a row the page's button adds goes: before the «*» row, or after the last row where there is none.</summary>
         internal int AddedRowPosition()
