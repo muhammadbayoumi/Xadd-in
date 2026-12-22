@@ -1,31 +1,35 @@
-## #1132 step 3, stage 4 again: the mock-up after round 6's review
+## #1132 step 3, stage 4 again: the mock-up after round 7's review and the coordinator's ruling on Pile types
 
-This is mbi-design's stage 4, drawn again after stage 5's sixth round (-7969841129), which found no must fix and no should fix. Its dispositions are -7969940328. The earlier rounds' reviews are -7958190804, -7961105501, -7963381028, -7965342838 and -7968035777, with their dispositions -7958658008, -7961218563, -7964026691, -7966465997 and -7968717133. Stages 1 to 3 are -7955014568. Stage 4's earlier drawings are -7956352109, -7959289881, -7961738822, -7964027656, -7966497959 and -7968733231.
+This is mbi-design's stage 4, drawn again after stage 5's seventh round (-7971248995) and the coordinator's ruling on Pile types' order (-7970605970). Round 7's dispositions are -7971276235. The earlier rounds' reviews are -7958190804, -7961105501, -7963381028, -7965342838, -7968035777 and -7969841129, with their dispositions -7958658008, -7961218563, -7964026691, -7966465997, -7968717133 and -7969940328. Stages 1 to 3 are -7955014568. Stage 4's earlier drawings are -7956352109, -7959289881, -7961738822, -7964027656, -7966497959, -7968733231 and -7969992619.
 
-**The mock: `mock/1132-step3-columns` at `9952c953`.** It never merges. It holds today's main, `ee298ae9`, merged in this round as `9952c953`; last round merged `0e05b212` as `e5b61b50`. Since `258718ad`, main has gained:
+**The mock: `mock/1132-step3-columns` at `24a0fd53`.** It never merges. It holds today's main, `ff542c42`, and #1607's columns. Main merged #1607 as `11ae363e` and reverted it as `8e3f7bae` when its tests failed on main; the mock reverts that revert (`987809a9`), as #1378 part 2's new PR will. Its #1607 code is the code main merged: #1607's head `86b5a718`, merged in as `9f3293a9`. Since `258718ad`, main has gained:
 - #1562 (`33c58b82`): #1377's second part. A value worked out takes the derived look, Pile count's among them, and a legend line, «Typed · Inherited ↓ · Derived», stands above a page whose values take those looks.
 - #1602 (`46dcc895`): Bar shape reference holds BS 8666:2020, now a new project's choice, beside 2005.
 - #1630 (`919c1127`): the legend also counts a page's other parts. No page drawn here has one.
 - #1582 (`0e05b212`): #1501's bundles in the core. Its two columns are not read by the window yet (`TableDefinitionTests`' list of them).
 - #1546 and #1585, sheet 2's drawings; #1588, the dialogs' card; documentation pages (#1601).
-- #1606 (#788's schedule page), #1620 (#1521 part 1, sheet 2's sections sheet) and #1605 (#1574, the Drawing tab's first press), merged this round. None touches the mock's files, and no captured page draws the Drawing tab.
+- #1606 (#788's schedule page), #1620 (#1521 part 1, sheet 2's sections sheet) and #1605 (#1574, the Drawing tab's first press), merged in round 7. None touches the mock's files, and no captured page draws the Drawing tab.
+- #1607, merged as `11ae363e` and reverted as `8e3f7bae`, and #1653 (#1557's title block page), in round 8.
 
-The vectors are main's; the mock never changed them. Line numbers are the mock's at `9952c953`, unless a line names another commit.
-- **Round 7 changes** (round 6's dispositions, and the coordinator's ruling):
-  - **Platform** goes with the levels, after Toe (`RebarXTables.cs:308`), as concept v26 keeps them. This is the coordinator's ruling under the owner's rule (#1644; #1132 -7969869990, word for word), which RebarX UI quality's read recommends too (-7969736447). Its sentence in the Piles line moves to its column's place (`:295`), and the gallery's sample rows put it there (`tools/gallery/TableEditorSamples.cs:154`). The code reads Piles by name (`PileInput.cs:211-213`), so no reader moves; 21 rows in 7 UI test files write Piles rows by position past Toe and take a blank in its place in the UI PR, the example table's row (`tests/RebarX.UI.Tests/Fixtures.cs:167`) among them.
-  - **R6-1:** marker 2 says derived (`tools/gallery/RebarXScenarios.cs:218`); `RebarXDerived.cs:12-13` names the CSL count among the values worked out.
-  - **R6-2:** Q1 B's cost counts the Sources these pictures draw (the page).
-  - **R6-3:** #1607 is among the collisions below.
-  - **R6-4:** row 5 cites the lines `Inputs.cs` holds now.
-  - **R6-5:** marker 1 names both headers (`RebarXScenarios.cs:217`); the blank option's marker names its ↓ (`:198`); the record's paste comment says how it differs from the grid's (`TableRecord.cs:667-669`).
-  - The earlier rounds' changes stay, round 6's R5-1 to R5-7 among them.
+The vectors are main's; the mock never changed them. Line numbers are the mock's at `24a0fd53`, unless a line names another commit.
+- **Round 8 changes** (the coordinator's ruling on Pile types, and round 7's dispositions):
+  - **Pile types' order.** The coordinator ruled that Pile types' results sit right after Pile count, and that a new input with no place in concept v26 goes after Checks, as v26 draws #344's later inputs (#1132 -7970605970, word for word). The mock holds #1607 to draw it: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The mock's own files did not move for it: the two inputs were already the table's last typed columns (`RebarXTables.cs:279-280`), and #1607 shares no file with the mock.
+  - **`old-pile-types`** scrolls to Test pile (`tools/gallery/RebarXScenarios.cs:140`), as `pile-types` (`:124`) and `pile-types-problems` (`:126`) do. With the three results before them, its 600 × 400 picture cut CSL tube count and hid Test pile.
+  - **Round 7's review** (-7971248995: no must fix, one should fix, five optional), answered in -7971276235:
+    - the collisions line rewritten, with a dated correction under round 6's R6-3 (R7-1);
+    - the ruling cited where it is recorded (R7-2);
+    - three wording fixes, one of them the mock's comment at `RebarXTables.cs:307` (R7-3);
+    - #1651 among the collisions (R7-4);
+    - the cost counted with #1597 and #1651 (R7-5);
+    - the paste cost on the page (R7-6).
+  - The earlier rounds' changes stay, round 7's Platform with the levels among them.
 - **Switches:** as before.
   - MBIX_Q1 draws Q1's three wordings (A by default).
   - MBIX_1504=before keeps today's fit.
   - MBIX_DUMP writes the page's words, read from the code, to `model-1132.json`.
   - MBIX_ONLY keeps the states that hold it, or one of its parts between "|".
 
-**The pictures.** The gallery ran at 150 %, in Clay light and Clay dark, on the host path. Each image shows 1100 × 640 and 600 × 400 side by side: the profile's typical and minimum sizes. There were 174 captures, each one settled, composed into 83 images, and each image was looked at once. Round 7 changed five of them, all of Piles, and each of the five was looked at again.
+**The pictures.** The gallery ran at 150 %, in Clay light and Clay dark, on the host path. Each image shows 1100 × 640 and 600 × 400 side by side: the profile's typical and minimum sizes. There were 174 captures, each one settled, composed into 83 images, and each image was looked at once. Round 7 changed five of them, all of Piles, and round 8 the seven of Pile types; each changed image was looked at again.
 
 | State | What it shows |
 |---|---|
@@ -43,14 +47,14 @@ The vectors are main's; the mock never changed them. Line numbers are the mock's
 | `settings-refused-sheet` | The title typed as Q1's option says a user may type it, which the list refuses: the first title with the type's own name, P3, under A; with straight quotes under B; its first two words under C. Unit lists both titles. |
 | `settings-new-top` | A new project's row: Design and code from its top, under every option, so each option's cut Sources show. |
 | `settings-filled-design` | Design and code with the Drawing sheet's texts filled in, from #1534's first row: its two rows, then #1132's ten. Its columns are those of a blank name (measured above). |
-| `pile-types` | P1 is Ø1200 with a blank CSL tube count: 4, in the derived look, as Pile count's. P2 types 0. P3 types 6 and Test pile Yes. P4 is Ø1500 with a blank count: 5, the same. P4 is made for this state, to show the rule above its minimum. |
-| `pile-types-problems` | P1's Diameter is typed "1200 mm"; P2's CSL tube count is 20, where the most is 16; P3's Test pile is "Yse". P4's Diameter is blank and P5's is 12000 mm, above V-01's 10000: neither shows a count. |
+| `pile-types` | P1 is Ø1200 with a blank CSL tube count: 4, in the derived look, as Pile count's. P2 types 0. P3 types 6 and Test pile Yes. P4 is Ø1500 with a blank count: 5, the same. P4 is made for this state, to show the rule above its minimum. #1607's results follow Pile count: P1 to P3 show their masses; P4, made with only a diameter and a cage length, shows the dash for both and «3 errors» in Checks. |
+| `pile-types-problems` | P1's Diameter is typed "1200 mm"; P2's CSL tube count is 20, where the most is 16; P3's Test pile is "Yse". P4's Diameter is blank and P5's is 12000 mm, above V-01's 10000: neither shows a count. Checks shows «1 error» on P1 and P2 and «4 errors» on P4 and P5. P1, P4 and P5, whose diameters are refused, blank or too large, show the dash for their masses; P2 and P3 show theirs (#1607). |
 | `piles` | Platform comes after Toe, with the levels: 0.50 on A-01 to A-03, blank on B-01 and B-02. |
 | Q1's B and C | `settings-blank-sheet`, `settings-new-design`, `settings-new-top`, `settings-picked-sheet` and `settings-refused-sheet` with the other two wordings |
 | Before #1504 | `settings-problems-top` and `-design` with today's fit: at 1100 Source is gone; at 600 the numbers are pushed past the edge. |
 | `marked-…`, seven states | Clay light only: the markers below |
 
-All four runs are at `9952c953`: A, B, C and #1504's before, made by `capture.ps1` beside the page. `measure.py` measured them again: every width, line count and cut below is round 6's, unchanged. They equal round 7's own runs at `57ed668a`, before main's merge, pixel for pixel.
+All four runs are at `413f0f4c`, whose code `24a0fd53` keeps but for one comment (`RebarXTables.cs:307`): A, B, C and #1504's before, made by `capture.ps1` beside the page. `measure.py` measured them again: every width, line count and cut below is round 6's, unchanged. Against round 7's runs, only Pile types' 14 captures changed: its seven states at both sizes, compared on RGB pixels.
 
 **Measured** (`measure.py` on the Clay light captures, in their own pixels at 150 %):
 - **The columns.** In Design and code, options A and C and a named project agree. Value, Unit and Source are 209, 168 and 543 px at 1100, and 209, 168 and 273 px at 600. Under B they are 237, 168 and 515, and 237, 168 and 245. Each option's Drawing sheet with its other title picked, with a title it refuses, and its Design and code from the top, has the same columns as its Design and code, and so has Detailing with Ring distribution on its second choice: no pick and no refused value moves a column. These are round 5's widths: no merge moved one.
@@ -127,7 +131,7 @@ Every row of the reference map, classed again:
 
 | Row | Class | What settles it |
 |---|---|---|
-| 1 | N (owner) | #310 answer 4; precedent `RebarXTables.cs:230`, `:233`, `:238` (appended last). Piles' Platform goes with the levels, after Toe (`:308`), as concept v26 keeps them: the coordinator's ruling under the owner's rule (#1644; #1132 -7969869990) |
+| 1 | N (owner) | #310 answer 4; precedent `RebarXTables.cs:230`, `:233`, `:238` (appended last). Piles' Platform goes with the levels, after Toe (`:308`), as concept v26 keeps them: the coordinator's ruling under the owner's rule (#1644; #1132 -7969869990). Pile types' two inputs after Checks, with #1607's results right after Pile count: the coordinator's ruling (#1132 -7970605970) |
 | 2 | N (owner) | #310 answer 2 (-7584260191) |
 | 3 | S | `copywriting.mdx@86c813ec:40-47`, `:140-145`, `:231` |
 | 4 | N (owner) | «±75 mm, 1:75» (#1132 -7888654155); precedent `Inputs.cs` ("the N of 1:N") |
@@ -167,7 +171,8 @@ Every row of the reference map, classed again:
 - **#1630** merged as `919c1127`, and the mock holds it.
 - **#1626** (open, a draft): rounding as BS 8666 says (#1556). It changes 7 of the mock's files, among them `TableRecord.cs`, `RebarXSettings.cs` and `RebarXTables.cs`. It replaces Cut length rounding, a two-choice list drawn in Detailing and fabrication, with a TRUE or FALSE row after Bar shape reference, drawn as a check box. **Order:** #1626 merges first (told to the coordinator, under the freeze), and the UI PR fits its rows and its `FitColumns` to #1626's record, then draws Design and code and Detailing again.
 - **#1595** (open, a draft) touches `PileScheduleBuilder.cs`; **#1599** (a draft) touches `tools/gallery/RebarXScenarios.cs`, where the UI PR adds its samples.
-- **#1607** (open, waits on #1644): result columns on Pile types, Mass per pile, Mass and Checks, added after the table's last column (`RebarXResults.cs` at its head). It shares no file with the mock, but it draws Pile types again: its results follow Test pile once the UI PR lands, or Bottom cover before it. Where they sit beside CSL tube count and Test pile follows the coordinator's one rule for results and later inputs (#1607's point 10; concept v26 draws later inputs after Checks). Whichever lands second draws Pile types again.
+- **#1607** (merged as `11ae363e`, then reverted as `8e3f7bae` when main's tests failed; #1378 part 2 comes back as a new PR): Pile types' results, Mass per pile, Mass and Checks, right after Pile count, and the zone tables' results after their last column. The mock holds it, merged in as `9f3293a9`, and shares no file with it. The UI PR keeps CSL tube count and Test pile after Bottom cover, so after Checks, by the coordinator's ruling (-7970605970). #1607 also changes `DrawingTabTests.cs` and `PageBodyTests.cs`, two of the files where the UI PR puts Platform's blank: the UI PR comes after it, and counts the rows again on the main it is built on (`count_piles_rows.py`: 21 in 7 files with #1607 held). #1597 and #1651, if they merge first, add 2 such rows each, 25 in 8 files.
+- **#1651** (a draft): Cage's pile-type row (#1299 part c). It shares `RebarXDerived.cs` and rewrites `TypeFallbacks` (`RebarXDerived.cs:56`), where the mock adds the CSL count: whichever lands second takes the other's lines.
 
 **Findings while drawing:** all filed and not fixed:
 - #1527: the blank laps against B500B, the review's S6;
@@ -176,6 +181,4 @@ Every row of the reference map, classed again:
 - #1548: the missing-column warnings' words and the list's height;
 - #1610: a refused value, typed or pasted, says nothing to a screen reader.
 
-**Next:** stage 5's seventh round, a new independent reviewer.
-
-*Edited after posting, the same night: main moved to `ee298ae9`, merged in as `9952c953`, and every picture was captured again, the same pixel for pixel. The count of test rows that write Piles by position is 21 in 7 files, not 19 in 6.*
+**Next:** stage 5's eighth round, a new independent reviewer, on round 8's change.

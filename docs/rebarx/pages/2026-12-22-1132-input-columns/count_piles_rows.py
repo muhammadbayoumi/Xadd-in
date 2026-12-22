@@ -2,8 +2,9 @@
 
     python -I count_piles_rows.py <worktree> <commit>
 
-A Piles row is a Sheet.Row inside a Sheet.Read of RebarXTables.Piles, or a row of Piles' example table
-(Fixtures.cs, PileCells). A row that stops at Toe (six values or fewer) never reaches Platform's place after Toe, so only rows of
+A Piles row is a Sheet.Row inside a Sheet.Read of RebarXTables.Piles, a row of Piles' example table
+(Fixtures.cs, PileCells), or a row given to Piles by name (rows[PileTables.Piles] = new[] { ... }), the form round 7's
+review found in #1651. A row that stops at Toe (six values or fewer) never reaches Platform's place after Toe, so only rows of
 seven values or more need a blank there. Each such row is listed with its line, so the count can be checked by eye.
 """
 import re
@@ -85,6 +86,10 @@ for f in files:
         spans.append((m.start(), close_of(src, m.start() + m.group().index("("))))
     for m in re.finditer(r"IEnumerable<object\[\]> PileCells\(\) =>", src):
         spans.append((m.start(), src.index(";", m.end())))
+    # Rows given to a table by name, as a dictionary's entry: rows[PileTables.Piles] = new[] { Sheet.Row(...), ... }.
+    for m in re.finditer(r"\[\s*(?:PileTables|RebarXTables)\.Piles\s*\]\s*=", src):
+        brace = src.index("{", m.end())
+        spans.append((m.start(), close_of(src, brace)))
     for a, b in spans:
         for r in re.finditer(r"Sheet\.Row\(", src[a:b]):
             at = a + r.end() - 1

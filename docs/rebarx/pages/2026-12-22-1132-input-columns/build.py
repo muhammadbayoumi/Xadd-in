@@ -7,8 +7,8 @@ the study settled, to confirm.
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r7.md (-7969992619), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r8.md (-7971294513), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r7.md": "#1132 -7969992619",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r8.md": "#1132 -7971294513",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -475,7 +475,7 @@ def build(args) -> tuple[str, dict]:
         ("Settings: " + names(titles[0]), "Settings, Project specs: the project's own values, which a pile type may override. v26 keeps Cover there, and its drawing's notes say the steel grade comes from the project.", "%s, by who decides" % titles[0]),
         ("Settings: " + names(titles[1]), "Settings, Bars: stock, laps, and how the bars are cut and placed.", "%s, by who decides" % titles[1]),
         ("Settings: " + names(titles[2]), "None: v26's Settings has no rows for the sheet, whose title block v26 draws on its Drawing page. The rows follow v26's table, as every other row does.", "%s, after Key plan piles" % titles[2]),
-        ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then the results per pile and Checks, then the inputs v26 adds later. Inputs that nothing reads yet sit there, after Checks.", "Last, after Bottom cover. Main has no results yet, so the row is the same under either rule for #1607's results (the last item below)"),
+        ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then Steel per pile and Total, one per pile and one per type, and Checks, then the inputs v26 adds later. Inputs that nothing reads yet sit there, after Checks.", "After Checks, with Bottom cover: the mock holds #1607, whose results follow Pile count (the last item below)"),
         ("Piles: " + ", ".join(news["Piles"]), "Piles: Pile, Type, Easting, Northing, Cut-off, Toe, Cap top. A level, so beside Cut-off, Toe and Cap top, in metres to two decimals.", "After Toe, with the levels; in metres to two decimals, as Cut-off and Toe"),
     ]
     v26_table = ('<div class="scroll"><table><thead><tr><th>New inputs</th><th>Concept v26\'s screen, and where '
@@ -495,10 +495,11 @@ def build(args) -> tuple[str, dict]:
          "On #1289: the chip, the card and the sketch are on its concept-gap list already; the type, the line and the grey Source are filed now."),
         ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them.",
          "#1377 holds the grid's look and the units in the headers, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289 now."),
-        ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, after its last column.",
-         "Waits on the coordinator's one rule for #1607 and these: A, results after Pile count and later inputs after Checks; or B, results at the row's end. Main has no results yet, so the picture is the same under both."),
+        ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
+         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. The mock holds #1607's columns to draw them: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. Main merged #1607, then reverted it when its tests failed there; #1378 part 2 brings it back as a new PR. The rule has one cost: a block pasted from Excel that spans the results is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece. The two inputs widen that: two more columns sit beyond the results."),
     ]
-    v26_cite = {"Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read"}
+    v26_cite = {"Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read",
+                "Pile types' two inputs": "#1132 -7970605970, the ruling word for word; #1607 -7969865190, #1607's order; #1643 -7970715628, the paste"}
     v26_list = "".join("<li><strong>%s.</strong> %s%s <em>%s</em></li>" % (esc(a), esc(b), (" <cite>Source: %s.</cite>" % esc(v26_cite[a])) if a in v26_cite else "", esc(c)) for a, b, c in v26_diffs)
     body.append(
         '<section id="v26"><h2>Against concept v26</h2>'
@@ -506,9 +507,9 @@ def build(args) -> tuple[str, dict]:
         "like it or better. v26 has no row for any of the %d new inputs: it was drawn before #1132. So each is "
         "mapped to the v26 screen where it would sit, and takes that screen's look. Their look against the design "
         "system is the reference sheet's, row by row, below.</p>%s"
-        "<p>The differences, each settled one of three ways: matched, held for you to judge, or filed on #1289 "
-        "when it is bigger than step 3. One is matched in the mock, Platform's place; each of the others is main's "
-        "own, bigger than step 3, settled already, or waits on the coordinator's rule.</p><ol>%s</ol>"
+        "<p>The differences, each settled one of three ways: matched in the mock, settled by your answer, or left "
+        "to the issue that holds it, #1289, #1377 or #1395, when it is bigger than step 3. Two are matched in the mock, Platform's place and Pile types' two inputs; "
+        "each of the others is main's own, bigger than step 3, or settled already.</p><ol>%s</ol>"
         "<p>v26 is drawn from its own page by headless Edge at 150 %%, opened on each page as its own review pins "
         "open it, at the mock's two sizes, above the mock in Clay light. RebarX UI quality read them apart from "
         "this study (#1132 -7969736447): it agrees with the rest, and its two corrections are the last two items.</p>"
@@ -520,8 +521,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a seventh time, after the review's sixth round, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r7.md") for b in blocks(record["stage4-r7.md"])))
+                "an eighth time, after the review's seventh round and the coordinator's ruling on Pile types, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r8.md") for b in blocks(record["stage4-r8.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
@@ -546,7 +547,8 @@ def build(args) -> tuple[str, dict]:
             "built before your answers.</p>"
             % (counts["all"], counts["settings"], counts["types"], counts["piles"], esc(wide), esc(narrow), scale))
     footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
-              "<code>mock/1132-step3-columns</code> at <code>%s</code>; its words are read from that code or quoted from "
+              "<code>mock/1132-step3-columns</code> at <code>%s</code>, which also holds #1607's result columns to draw "
+              "Pile types' order (main merged them, then reverted them); its words are read from that code or quoted from "
               "#1132's record (%s). <code>build.py</code> checks every quote against the record and every number against "
               "what it read, and writes no page while one fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so "
               "the page follows the skill's own defaults.</p>"
@@ -554,7 +556,8 @@ def build(args) -> tuple[str, dict]:
     title = "RebarX: #1132's new inputs, two questions and what to confirm"
     search = ("A decision page for RebarX's #1132 inputs: the Test pile title list's words as three drawn options, when "
               "the new inputs show, the recommended first, and the placements, words and long-text wrap to confirm, as "
-              "screenshots of the real window at two sizes, with the reference sheet and the review.")
+              "screenshots of the real window at two sizes, with the reference sheet, the review and a side-by-side check "
+              "against the module's concept.")
     template = TEMPLATE.read_text(encoding="utf-8")
     for key, text in {"PAGE_TITLE": title, "SEARCH": search, "TITLE": title, "LEAD": lead,
                       "NAV": "".join('<a href="#%s">%s</a>' % (a, esc(t)) for a, t in nav),

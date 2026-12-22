@@ -19,8 +19,9 @@ The page holds:
 Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, side by side, at 150 %. In each question the recommended option comes first.
 
 **State:**
-- `index.html` is round 7's draft. Stage 5's sixth round was clean: no must fix and no should fix.
-- Round 7 moved Platform to sit with the levels, as concept v26 does (the coordinator's ruling on #1644), and answered round 6's optional points. Stage 5's seventh round reviews that change.
+- `index.html` is round 8's draft. Stage 5's sixth round was clean: no must fix and no should fix.
+- Round 7 moved Platform to sit with the levels, as concept v26 does (the coordinator's ruling, #1132 -7969869990). Stage 5's seventh round found no must fix and one should fix.
+- Round 8 draws Pile types by the coordinator's ruling (#1132 -7970605970): its results right after Pile count, and the two new inputs after Checks. It also answers round 7's review. Stage 5's eighth round reviews that change.
 - The page goes to the owner, through the coordinator, only after a round finds no must fix and no should fix.
 
 **Artifact:** not published yet. It is published after a clean round, and its link is added here.
@@ -28,17 +29,17 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 **Record:** #1132. The page quotes these comments word for word. Each one is copied into `record/`:
 - `stage123.md` is -7955014568: stages 1 to 3, which are the intake, the reference map and the gaps.
 - `stage4.md` is -7956352109: stage 4, the first drawing.
-- `stage4-r7.md` is -7969992619: stage 4 drawn again after round 6's review. This is the drawing the pictures show. `record/make_stage4_r7.py` wrote it from round 6's drawing. Stage 4's earlier drawings are -7959289881, -7961738822, -7964027656, -7966497959 and -7968733231.
-- `dispositions-r1.md` to `dispositions-r6.md` are -7958658008, -7961218563, -7964026691, -7966465997, -7968717133 and -7969940328: what was done with each finding of rounds 1 to 6.
-- `review-r2.md` to `review-r6.md` are -7961105501, -7963381028, -7965342838, -7968035777 and -7969841129: rounds 2 to 6 of the review. Round 1's review is -7958190804.
+- `stage4-r8.md` is -7971294513: stage 4 drawn again after round 7's review and the coordinator's ruling on Pile types. This is the drawing the pictures show. `record/make_stage4_r8.py` wrote it from round 7's drawing. Stage 4's earlier drawings are -7959289881, -7961738822, -7964027656, -7966497959, -7968733231 and -7969992619.
+- `dispositions-r1.md` to `dispositions-r7.md` are -7958658008, -7961218563, -7964026691, -7966465997, -7968717133, -7969940328 and -7971276235: what was done with each finding of rounds 1 to 7. Round 6's carries a dated correction under R6-3.
+- `review-r2.md` to `review-r7.md` are -7961105501, -7963381028, -7965342838, -7968035777, -7969841129 and -7971248995: rounds 2 to 7 of the review. Round 1's review is -7958190804.
 - `stage5.md` is the review section. `record/make_stage5.py` writes it from those files:
-  `python -I make_stage5.py review-r2.md:-7961105501 dispositions-r2.md:-7961218563 review-r3.md:-7963381028 dispositions-r3.md:-7964026691 review-r4.md:-7965342838 dispositions-r4.md:-7966465997 review-r5.md:-7968035777 dispositions-r5.md:-7968717133 review-r6.md:-7969841129 dispositions-r6.md:-7969940328`
+  `python -I make_stage5.py review-r2.md:-7961105501 dispositions-r2.md:-7961218563 review-r3.md:-7963381028 dispositions-r3.md:-7964026691 review-r4.md:-7965342838 dispositions-r4.md:-7966465997 review-r5.md:-7968035777 dispositions-r5.md:-7968717133 review-r6.md:-7969841129 dispositions-r6.md:-7969940328 review-r7.md:-7971248995 dispositions-r7.md:-7971276235`
 - `answers.md` is -7955839136: the owner's earlier answers on these inputs.
 
 ## Where the pictures come from
 
 The model is the window itself and its code.
-- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `9952c953`. That branch holds main at `ee298ae9`, merged in as `9952c953`, and it never merges.
+- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `24a0fd53`, which never merges. It holds main at `ff542c42`, and #1607's result columns: main merged #1607 as `11ae363e` and reverted it as `8e3f7bae`, and the branch reverts that revert (`987809a9`). The captures were taken at `413f0f4c`, whose code `24a0fd53` keeps but for one comment.
 - **The states** are the `-1132-` scenarios in `tools/gallery/RebarXScenarios.cs` on that branch. Each one opens `RebarXContent` the way the host does.
 
 **The captures.** `capture.ps1` took them on a hidden desktop at 150 %, through `docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1`. Build the gallery on that branch first:
@@ -73,19 +74,20 @@ python -I v26/render.py <v26.html> <a folder outside the repository>
 python -I compose_v26.py --v26 <that folder> --capture <Out>/A --shots shots
 ```
 
-The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r7`, with the gallery's `capture.json` and `markers.md`.
+The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r8`, with the gallery's `capture.json` and `markers.md`.
 
 **The cost of Platform's place.** `count_piles_rows.py` lists each test row that writes Piles by position past Toe, and so takes a blank in Platform's place:
 ```
-python -I count_piles_rows.py <checkout> 9952c953
+python -I count_piles_rows.py <checkout> 24a0fd53
 ```
+At `24a0fd53` it lists 21 rows in 7 files. #1597 and #1651 add 2 rows each; counted on a merge of the branch with both, made by `git merge-tree`, it lists 25 rows in 8 files.
 
 ## Rebuilding the page
 
 From this folder:
 
 ```
-python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 9952c953 --out index.html
+python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 24a0fd53 --out index.html
 ```
 
 It also writes `question.json`: the questions in the question tool's form, with each option's words taken from the same values the page shows.
