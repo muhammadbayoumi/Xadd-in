@@ -168,7 +168,7 @@ namespace mbi.gallery
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, sheet));
             // Round 6 (#1132 stage 5 round 5, R5-5): a new project's Design and code from its top, where Q1's options give
             // the Sources their widths: Spiral lap's and Ring lap's among them.
-            yield return Make1132(name + "-1132-settings-new-top", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
+            yield return Make1132(name + "-1132-settings-new-top", () => Open1132(theme, settingsRows: NewProjectRow()),
                                   RebarXContent.SettingsPage, Sizes1132);
 
             // The marked states, Clay light only: numbered markers in the reference sheet's order.
