@@ -129,6 +129,39 @@ namespace mbi.gallery
                 () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 24, typesWithoutZones: 12), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-today-failed", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Fail, () => MockLook.NoFailedLine = true), Checked, Markers, OpenIssues);
+            // MOCK ONLY (#1438 stage 5 round 2's asks, never merges): the tables' own problems under failed checks, in every look.
+            yield return new Scenario(Surface, pack + "-issues-failed-values", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: true, blankMarks: 2), Checks.Fail), Checked, Markers, OpenIssues);
+            if (pack == "clay-light")
+            {
+                // What a press says when it can't go, the longest at the smallest size (RebarXIssuesTab.WordsOf).
+                yield return new Scenario(Surface, pack + "-issues-note-edit", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.GoToResult = (int)TableGoTo.EditOpen), AfterChecked(PressFirst), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-note-hidden", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run, () => MockLook.GoToResult = (int)TableGoTo.Hidden),
+                    AfterChecked(form => PressWhere(form, OnCage)), Markers, OpenIssues);
+                // A row with a blank key: the press goes to the first such row (TableView.GoTo).
+                yield return new Scenario(Surface, pack + "-issues-press-keyless", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, blankMarks: 2), Checks.Run), AfterChecked(form => PressWhere(form, Keyless)), Markers, OpenIssues);
+                // The checks never answer: the list's wait ends (FindingsList.AnswerWaitMs, drawn sooner).
+                yield return new Scenario(Surface, pack + "-issues-no-answer", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Never, () => MockLook.AnswerWaitMs = 400),
+                    form => form.Visible && Descendants(form).OfType<FindingsList>().Any(l => l.ShowsNoAnswer), Markers, OpenIssues);
+                // Over a thousand: the tab's four-digit count, and the fill's time in MBI_MOCK_LOG.
+                yield return new Scenario(Surface, pack + "-issues-thousand", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Checked, Measured, OpenIssues);
+                // A live tick: a row focused, then the tables fixed in Excel; the count goes 3 -> 1, and 2 -> 0.
+                yield return new Scenario(Surface, pack + "-issues-tick", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChecked(form => FocusIssue(form, "P-05")), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-tick-fixed", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChange(form => FocusIssue(form, "P-05"), FixShortPile), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-tick-none", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, zonelessType: false), Checks.Run), AfterChange(form => FocusIssue(form, "P-05"), FixShortPile),
+                    Markers, OpenIssues);
+                // The status line with Drawing's "Saved <file>." beside the Issues item (round 2, B11).
+                yield return new Scenario(Surface, pack + "-issues-saved", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChecked(ShowSaved), Markers, OpenIssues);
+            }
             // MOCK ONLY (#1438's options, never merges).
             yield return new Scenario(Surface, pack + "-issues-q1b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Truncate = true), Checked, Markers, OpenIssues);
@@ -142,6 +175,10 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Pill = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q2c", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountWords = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q2d", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TabText = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q4b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.PlainTitles = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountInfo = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-native", sizes, ShowMode.Modeless,
@@ -203,6 +240,81 @@ namespace mbi.gallery
             Finding first = list?.Shown.FirstOrDefault(f => list.GoesTo(f.Key));
             if (first == null) throw new InvalidOperationException("The list has no row that goes to a cell.");
             list.Choose(first.Key);
+        }
+
+        // MOCK ONLY: presses the list's first row that goes to a cell and matches, as a person would.
+        private static void PressWhere(Form form, Func<Finding, bool> match)
+        {
+            FindingsList list = Descendants(form).OfType<FindingsList>().FirstOrDefault();
+            Finding first = list?.Shown.FirstOrDefault(f => list.GoesTo(f.Key) && match(f));
+            if (first == null) throw new InvalidOperationException("The list has no such row that goes to a cell.");
+            list.Choose(first.Key);
+        }
+
+        private static bool OnCage(Finding finding)
+        {
+            string tableId, key, header;
+            return finding.Subjects.Count > 0 && mbi.platform.TableEntities.TryRead(finding.Subjects[0], out tableId, out key, out header)
+                   && (tableId == RebarXTables.LongitudinalZones.TableId || tableId == RebarXTables.SpiralZones.TableId);
+        }
+
+        private static bool Keyless(Finding finding)
+        {
+            string tableId, key, header;
+            return finding.Subjects.Count > 0 && mbi.platform.TableEntities.TryRead(finding.Subjects[0], out tableId, out key, out header) && key == string.Empty;
+        }
+
+        // MOCK ONLY: the list's row of that rule chosen with the keyboard's focus on it, as Tab and the arrows leave it.
+        private static void FocusIssue(Form form, string ruleId)
+        {
+            FindingsList list = Descendants(form).OfType<FindingsList>().First();
+            int index = list.Shown.ToList().FindIndex(f => f.RuleId == ruleId);
+            if (index < 0) throw new InvalidOperationException("The list has no " + ruleId + " row.");
+            DataGridView grid = Descendants(list).OfType<DataGridView>().First();
+            DataGridViewColumn column = grid.Columns.Cast<DataGridViewColumn>().First(c => c.Visible);
+            grid.CurrentCell = grid.Rows[index].Cells[column.Index];
+            grid.Focus();
+        }
+
+        // MOCK ONLY: once checked, does `before`, then changes the tables as an edit in Excel would and reads them again (the
+        // gallery's store does not watch, so the reload stands in for live follow); settled once the next run is shown.
+        private static Func<Form, bool> AfterChange(Action<Form> before, Action<InMemoryTableStore> change)
+        {
+            var started = new ConditionalWeakTable<Form, string>();
+            return form =>
+            {
+                if (!Checked(form)) return false;
+                RebarXContent content;
+                Contents.TryGetValue(form, out content);
+                string was;
+                if (!started.TryGetValue(form, out was))
+                {
+                    before(form);
+                    started.Add(form, content.Findings.Current.InputFingerprint);
+                    InMemoryTableStore tables;
+                    Stores.TryGetValue(form, out tables);
+                    change(tables);
+                    var edits = (EditService)typeof(RebarXContent).GetField("_edits", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(content);
+                    edits.Reload();
+                    return false;
+                }
+                return !string.Equals(content.Findings.Current.InputFingerprint, was, StringComparison.Ordinal);
+            };
+        }
+
+        // Pile A-03 given the toe of B-01, so its type's cage fits and its type's piles are one length again (no P-05, no P-07).
+        private static void FixShortPile(InMemoryTableStore tables) =>
+            tables.SetCell(RebarXTables.Piles.TableId, TableSheetLayout.HeaderRow + 3, RebarXTables.Piles.Columns[5].Header, CellValue.FromNumber(-16.60));
+
+        // MOCK ONLY: Drawing's "Saved <file>." as a save leaves it, with the file name its Save dialog offers for P1.
+        private static void ShowSaved(Form form)
+        {
+            RebarXContent content;
+            Contents.TryGetValue(form, out content);
+            const System.Reflection.BindingFlags Own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            object drawing = typeof(RebarXContent).GetField("_drawing", Own).GetValue(content);
+            string file = (string)drawing.GetType().GetMethod("FileBaseName", Own).Invoke(drawing, new object[] { "P1" }) + ".pdf";
+            drawing.GetType().GetMethod("ShowSaved", Own).Invoke(drawing, new object[] { file });
         }
 
         // MOCK ONLY: the pane widened, as its Expand button widens it.
@@ -405,6 +517,7 @@ namespace mbi.gallery
             Form form = Open(theme, view => made = new RebarXContent(new Context(view, checks), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
                                                                      workbook: Workbook, store: new Store(tables)));
             Contents.Add(form, made);
+            Stores.Add(form, tables);
             return form;
         }
 
@@ -422,7 +535,7 @@ namespace mbi.gallery
         /// change: the longest words a finding has.
         /// </param>
         private static InMemoryTableStore CheckedTables(bool issues, double? stock = null, bool runsEndInOneZone = false,
-                                                        int shortPiles = 0, int typesWithoutZones = 0)
+                                                        int shortPiles = 0, int typesWithoutZones = 0, int blankMarks = 0, bool zonelessType = true)
         {
             var piles = new List<CellValue[]>
             {
@@ -436,8 +549,11 @@ namespace mbi.gallery
             for (int i = 1; i <= shortPiles; i++)
                 piles.Add(PileRow("C-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture), "P1",
                                   512350.0 + 3.6 * (i % 20), 2731130.0 + 3.6 * (i / 20), -2.50, -12.00));
+            // MOCK ONLY (#1438 round 2): piles with no mark, each a problem of the table's own (a blank key) besides RebarX's P-02.
+            for (int i = 0; i < blankMarks; i++)
+                piles.Add(PileRow("", "P1", 512355.0 + 3.6 * i, 2731140.0, -2.50, -20.60));
             List<CellValue[]> types = SampleRows(RebarXTables.PileTypes).ToList();
-            if (issues)
+            if (issues && zonelessType)
                 types.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.FromNumber(0), CellValue.Empty });
             for (int i = 1; i < typesWithoutZones; i++)
                 types.Add(new[] { CellValue.FromText("Q" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), CellValue.FromNumber(800), CellValue.Empty,
@@ -479,6 +595,7 @@ namespace mbi.gallery
 
         // The content each checked state opened, for its settle (Checked).
         private static readonly ConditionalWeakTable<Form, RebarXContent> Contents = new ConditionalWeakTable<Form, RebarXContent>();
+        private static readonly ConditionalWeakTable<Form, InMemoryTableStore> Stores = new ConditionalWeakTable<Form, InMemoryTableStore>();
 
         /// <summary>How a checked state's checks run: as the host runs them, never to their end, or failing.</summary>
         private enum Checks
