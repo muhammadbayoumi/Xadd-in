@@ -10,8 +10,8 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// A pile type's sections sheet (#1521): its sheet 3, titled "PILE TYPE &lt;mark&gt;: SECTIONS", made whenever the type has
-    /// more than <see cref="RebarXSheet2.MostSections"/> cuts. Every section of the type is drawn here, each with its spiral
-    /// and ring details beside it at the same scale. These are the owner's answers on #1521 (2026-12-22,
+    /// more than <see cref="RebarXSheet2.MostSections"/> cuts. Every section of the type is drawn here and none on sheet 2, each
+    /// with its spiral and ring details beside it at the same scale. These are the owner's answers on #1521 (2026-12-22,
     /// -7961376045): (a) «بجانب قطاعاتها 1:10», (b) «اللوحة 3 من 4», (c) «لا، كلها على لوحة القطاعات» and (d) «دائمًا عند
     /// أكثر من 3». The bar schedule's own sheet (#788) comes after it.
     /// <para>
@@ -21,7 +21,8 @@ namespace mbi.rebarx.ui.drawing
     /// them (docs/rebarx/pages/2026-12-22-four-points-1521, the harness's PlaceSheet). Each section's unit has its details
     /// beside it, sized as on sheet 2 (<see cref="SectionUnits"/>). The units go down a column in the cuts' order, 2 mm apart,
     /// and a new column starts 6 mm to the right where the next unit would pass the room's height. The group is centred in
-    /// the room both ways. The scale is 1:10, or 1:20 where 1:10 does not fit (#1521's choice A).
+    /// the room both ways. The scale is 1:10, or 1:20 where 1:10 does not fit, as sheet 2's middle column takes it (#1521's
+    /// choice A).
     /// </para>
     /// </summary>
     public static class RebarXSheet3
@@ -50,6 +51,25 @@ namespace mbi.rebarx.ui.drawing
             if (type == null) throw new ArgumentNullException(nameof(type));
             return PileSections.CutsOf(type).Count > RebarXSheet2.MostSections;
         }
+
+        /// <summary>
+        /// The number of the sheet a type's sections are drawn on: its sections sheet's, 3, where it has one (<see cref="Needed"/>),
+        /// else its sheet 2. The one value a cut mark reads to name that sheet: «The cut identifies the section number and the
+        /// sheet number where the section is drawn» (ACI 315R-18 §4.7; the coordinator's ruling on #1521's Q4, for #1412's marks).
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+        public static int SectionsSheetOf(PileTypeSchedule type) => Needed(type) ? Number : 2;
+
+        /// <summary>
+        /// How many sheets a type has, for SHEET n OF this. Its bar schedule's sheet is its last: sheet 2 holds no bar schedule
+        /// in this build (#1315, the task owner's answer 4;
+        /// docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py:309-310),
+        /// so it is sheet 3, or sheet 4 where the sections sheet comes before it (the owner's answer (b) on #1521, «اللوحة 3 من 4»).
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+        public static int SheetsOf(PileTypeSchedule type) => Needed(type) ? Number + 1 : Number;
 
         /// <summary>
         /// The scale of a type's sections and their details on its sections sheet, as 1:this: 1:10 where they fit the room,
@@ -131,8 +151,8 @@ namespace mbi.rebarx.ui.drawing
         private static string NoSectionsSheet
             => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
-        // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A). A type that fits neither is
-        // refused, the 1:20 step saying why.
+        // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as sheet 2's middle column takes
+        // it). A type that fits neither is refused, the 1:20 step saying why.
         internal static SectionsLayout Layout(PileTypeSchedule type)
         {
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
@@ -207,12 +227,17 @@ namespace mbi.rebarx.ui.drawing
             return refusal == null ? sections : null;
         }
 
-        // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail drawn.
-        // A type drawn always has spiral details: its spiral's inside diameter is known (PileScenes.Drawable), which takes a
-        // spiral bar, and each spiral zone stands beside the first cut it shows in (RebarXSheet2.Assign).
-        private static string Shows(SectionsLayout sections)
-            => sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Ring))
-                   ? "SECTIONS, SPIRAL AND RING DETAILS"
-                   : "SECTIONS AND SPIRAL DETAILS";
+        // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it
+        // draws beside them, each named only where the sheet draws it, in the words and order of the owner's line, «SECTIONS,
+        // SPIRAL AND RING DETAILS» (the coordinator's ruling on #1521, -7968882412). The line says what the layout holds, so it
+        // stays true of a type with no spiral or no ring detail, though every type drawn today has a spiral (PileScenes.Drawable).
+        internal static string Shows(SectionsLayout sections)
+        {
+            bool spiral = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Spiral));
+            bool ring = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Ring));
+            if (spiral && ring) return "SECTIONS, SPIRAL AND RING DETAILS";
+            if (spiral) return "SECTIONS AND SPIRAL DETAILS";
+            return ring ? "SECTIONS AND RING DETAILS" : "SECTIONS";
+        }
     }
 }
