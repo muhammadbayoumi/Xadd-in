@@ -354,7 +354,7 @@ namespace Window.Core.Tests
         {
             bool inputsRead = false;
             var calculate = new ButtonAction(() => { }, () => inputsRead, () => "Read the inputs first.",
-                confirmText: "Write the BBS sheet?");
+                confirm: new ConfirmRequest("Write the BBS sheet?", null, "Write"));
             var item = new StatusItem("rebarx.calculate", "Calculate", action: calculate);
 
             Assert.Equal(ButtonState.Inactive, item.Place.State);
@@ -362,7 +362,7 @@ namespace Window.Core.Tests
             Assert.False(item.Place.Press());
 
             inputsRead = true;
-            Assert.Equal("Write the BBS sheet?", item.Place.ConfirmText);
+            Assert.Equal("Write the BBS sheet?", item.Place.Confirm.Title);
             Assert.Throws<InvalidOperationException>(() => item.Place.Press());
             Assert.True(item.Place.PressConfirmed(calculate));
         }

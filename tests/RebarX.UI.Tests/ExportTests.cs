@@ -59,8 +59,8 @@ namespace RebarX.UI.Tests
                     Assert.Equal(("rebarx.export-pdf", "Export PDF"), (export.Id, export.Label));
                     PageAction cad = Assert.Single(export.Alternatives);
                     Assert.Equal(("rebarx.export-cad", "Export CAD (DWG + DXF)"), (cad.Id, cad.Label));
-                    Assert.Null(export.Action.ConfirmText);
-                    Assert.Null(cad.Action.ConfirmText);
+                    Assert.Null(export.Action.Confirm);
+                    Assert.Null(cad.Action.Confirm);
                     Assert.Equal(ButtonState.Active, Slot(export).State);
                     Assert.Equal(ButtonState.Active, Slot(cad).State);
                 }
