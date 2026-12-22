@@ -58,6 +58,19 @@ namespace mbi.platform.window
         /// <summary>Why Check again is not pressable: the checks it started have not answered yet.</summary>
         public const string CheckingAgainText = "The checks are running again.";
 
+        /// <summary>
+        /// The banner's words when the checks have not answered within <see cref="AnswerWaitMs"/>: what went wrong, then where
+        /// to look. They claim no cause: a run that never starts (no table could be read) and one that never ends read alike.
+        /// </summary>
+        public const string NoAnswerText = "The checks haven't answered in 10 seconds. A table that couldn't be read says so on its page.";
+
+        /// <summary>
+        /// How long the list waits for the checks' answer, before the first set and after Check again, before it says they have
+        /// not answered: the 10 seconds Nielsen gives as the limit for keeping a user's attention on a wait ("Response Times:
+        /// The 3 Important Limits", 1993). A set that comes later replaces what the list says (#1438 round 2).
+        /// </summary>
+        internal const int AnswerWaitMs = 10000;
+
         internal const string FailedId = "issues.checksFailed";
         internal const string CheckAgainId = "issues.checkAgain";
         internal const string NoteId = "issues.note";
@@ -84,6 +97,9 @@ namespace mbi.platform.window
         private bool _checkingAgain;
         // A set came while no tab showed the list: it fills when it is shown again (#1438 round 2, cost).
         private bool _stale;
+        // The wait for the checks' answer (AnswerWaitMs), and whether the list says they have not answered.
+        private readonly Timer _wait = new Timer { Interval = AnswerWaitMs };
+        private bool _noAnswer;
         private bool _arranging;
 
         /// <summary>Made by the window's view, in its theme and at its DPI (<c>WindowView.CreateFindingsList</c>).</summary>
@@ -105,7 +121,21 @@ namespace mbi.platform.window
             _grid = new FindingsGrid(this) { Name = "Issues.list", TabIndex = 2 };
             Controls.Add(_grid);
             _findings.Changed += OnChanged;
+            _wait.Tick += OnNoAnswer;
             Fill();
+        }
+
+        /// <summary>Raised when the checks have not answered within the wait: the module's status may say so too.</summary>
+        public event EventHandler NoAnswer;
+
+        /// <summary>Whether the banner says the checks have not answered (<see cref="NoAnswerText"/>).</summary>
+        public bool ShowsNoAnswer => _noAnswer && _failed != null;
+
+        /// <summary>The wait, in milliseconds: <see cref="AnswerWaitMs"/>, shorter in a test.</summary>
+        internal int WaitMs
+        {
+            get { return _wait.Interval; }
+            set { _wait.Interval = value; }
         }
 
         /// <summary>Raised when a row is chosen: pressed, Enter or Space on it, or its default action.</summary>
@@ -184,6 +214,8 @@ namespace mbi.platform.window
             if (disposing)
             {
                 _findings.Changed -= OnChanged;
+                _wait.Stop();
+                _wait.Dispose();
                 FreeIcons();
                 foreach (Font font in _fonts) font.Dispose();
                 _fonts.Clear();
@@ -198,7 +230,7 @@ namespace mbi.platform.window
         private void OnChanged(object sender, FindingsChanged change)
         {
             if (IsDisposed) return;
-            if (!_checkingAgain && !_stale && Same(change)) return;
+            if (!_checkingAgain && !_stale && !_noAnswer && Same(change)) return;
             if (Parent == null || !Visible)
             {
                 _stale = true;
@@ -257,6 +289,7 @@ namespace mbi.platform.window
         private void Fill(bool remake = false)
         {
             _stale = false;
+            _noAnswer = false;
             FindingSet set = _findings.Current;
             bool checkedOnce = set.InputFingerprint != null;
             List<FindingItem> items = checkedOnce
@@ -291,6 +324,33 @@ namespace mbi.platform.window
             // part, as a closed banner's does (PageArea.CloseBanner): the list then holds nothing to stand on (#1438 round 2).
             if (hadFocus && !ContainsFocus && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false)))
                 FindForm()?.SelectNextControl(this, true, true, true, true);
+            // Before the first set the list waits for the checks' answer; a set ends the wait.
+            if (!checkedOnce && !_wait.Enabled) _wait.Start();
+            else if (checkedOnce && !_checkingAgain) _wait.Stop();
+        }
+
+        // The checks have not answered in time: the skeleton goes, as nothing is being drawn in, and the banner says so with
+        // Check again pressable, in place of what it said; the set that comes later replaces it (Fill).
+        private void OnNoAnswer(object sender, EventArgs e)
+        {
+            _wait.Stop();
+            if (IsDisposed) return;
+            bool none = _findings.Current.InputFingerprint == null;
+            if (!none && !_checkingAgain) return;
+            _checkingAgain = false;
+            _noAnswer = true;
+            SuspendLayout();
+            try
+            {
+                if (none) Replace(ref _state, null, false);
+                PutFailed(NoAnswerText, true);
+            }
+            finally
+            {
+                ResumeLayout(false);
+            }
+            Arrange();
+            NoAnswer?.Invoke(this, EventArgs.Empty);
         }
 
         // The banner while the module's checks gave nothing: made again when its words change, at a remake, and when it
@@ -323,6 +383,8 @@ namespace mbi.platform.window
         private void CheckAgain()
         {
             _checkingAgain = true;
+            _wait.Stop();
+            _wait.Start();
             _options.CheckAgain?.Invoke();
         }
 
@@ -953,8 +1015,8 @@ namespace mbi.platform.window
         /// <summary>The words that name no module, for a list made without options.</summary>
         internal static readonly FindingsListOptions Default = new FindingsListOptions(
             null,
-            "The module's checks didn't finish, so only the tables' own findings are listed.",
-            "The module's checks didn't finish. The tables' own checks found no issues.",
+            "The module's checks failed, so only problems with the tables' values are listed.",
+            "The module's checks failed. The tables' values have no problems.",
             null);
 
         /// <param name="canGoTo">Whether a finding's row goes somewhere when chosen; null: every row does.</param>

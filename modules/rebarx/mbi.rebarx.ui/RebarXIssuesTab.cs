@@ -40,10 +40,16 @@ namespace mbi.rebarx.ui
         internal const string ChecksFailedText = "Issue checks failed";
 
         /// <summary>The list's banner while RebarX's checks gave nothing and the tables' own findings are listed under it.</summary>
-        internal const string ListFailedText = "RebarX's checks didn't finish, so only the tables' own findings are listed.";
+        internal const string ListFailedText = "RebarX's checks failed, so only problems with the tables' values are listed.";
 
         /// <summary>The list's banner while RebarX's checks gave nothing and the tables' own checks found nothing.</summary>
-        internal const string ListFailedNoneText = "RebarX's checks didn't finish. The tables' own checks found no issues.";
+        internal const string ListFailedNoneText = "RebarX's checks failed. The tables' values have no problems.";
+
+        /// <summary>
+        /// The status item's words while the checks have not answered within the list's wait (<see cref="FindingsList.NoAnswer"/>),
+        /// in the Error tone, as <see cref="ChecksFailedText"/>; the next set replaces them.
+        /// </summary>
+        internal const string NoAnswerStatusText = "Issue checks didn't answer";
 
         private readonly IShellContext _context;
         private readonly IFindingsView _findings;
@@ -88,7 +94,11 @@ namespace mbi.rebarx.ui
         {
             var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
-            if (list != null) list.Chosen += (sender, chosen) => GoTo(list, chosen.Finding);
+            if (list != null)
+            {
+                list.Chosen += (sender, chosen) => GoTo(list, chosen.Finding);
+                list.NoAnswer += (sender, e) => SayNoAnswer();
+            }
             return list;
         }
 
@@ -217,6 +227,23 @@ namespace mbi.rebarx.ui
             Item.Text = text;
             Item.Tone = tone;
             return changed;
+        }
+
+        // The checks have not answered within the list's wait: the item says so until the next set (Count).
+        private void SayNoAnswer()
+        {
+            if (_disposed) return;
+            try
+            {
+                if (string.Equals(Item.Text, NoAnswerStatusText, StringComparison.Ordinal) && Item.Tone == StatusTone.Error) return;
+                Item.Text = NoAnswerStatusText;
+                Item.Tone = StatusTone.Error;
+                _context.Redraw();
+            }
+            catch (Exception ex)
+            {
+                _context.Log?.Error("The Issues tab could not say the checks have not answered.", ex);
+            }
         }
 
         /// <summary>What the list says when going to a finding's place threw: what went wrong, then what to do.</summary>
