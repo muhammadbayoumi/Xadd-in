@@ -397,6 +397,7 @@ namespace mbi.platform.window
                 Rows.Clear();
                 // Their cells hold values and the grid sizes their rows itself: not in virtual mode (round 6).
                 VirtualMode = false;
+                MockLook.LastFillPath = "filled every cell, and the grid sized each row itself";
                 if (after.Count > 0) Rows.Add(after.Count);
                 MockFill();
                 return true;
