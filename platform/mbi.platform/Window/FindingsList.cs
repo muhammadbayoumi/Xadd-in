@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
+using mbi.platform.modules;
 using mbi.platform.validation;
 using mbi.window.core;
 
@@ -184,11 +185,24 @@ namespace mbi.platform.window
         }
 
         // Raised on the window's dispatcher (IFindingsView.Changed), where the list may be touched.
+        // A fill that throws is logged and said, never lost: the set's other handlers still run, and the next set fills again
+        // (#1438 round 2).
         private void OnChanged(object sender, FindingsChanged change)
         {
             if (IsDisposed) return;
-            Fill();
+            try
+            {
+                Fill();
+            }
+            catch (Exception ex)
+            {
+                _options.Log?.Error("The findings list could not show the findings.", ex);
+                Say(NotUpdatedText);
+            }
         }
+
+        /// <summary>What the list says when a set could not be shown: what went wrong, then what comes next.</summary>
+        internal const string NotUpdatedText = "The list couldn't be updated. It tries again after your next change to the tables.";
 
         private void Fill(bool remake = false)
         {
@@ -873,7 +887,9 @@ namespace mbi.platform.window
         /// <param name="checksFailedText">The failed banner's words while the tables' own findings are listed under it.</param>
         /// <param name="checksFailedNoneText">The failed banner's words while the tables' own checks found nothing.</param>
         /// <param name="checkAgain">Runs the module's checks again, the banner's Check again; null: the banner has no button.</param>
-        public FindingsListOptions(Func<Finding, bool> canGoTo, string checksFailedText, string checksFailedNoneText, Action checkAgain)
+        /// <param name="log">Where a list that cannot show a set logs why; null: nowhere, though the list still says so.</param>
+        public FindingsListOptions(Func<Finding, bool> canGoTo, string checksFailedText, string checksFailedNoneText, Action checkAgain,
+                                   IModuleLog log = null)
         {
             if (string.IsNullOrWhiteSpace(checksFailedText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedText));
             if (string.IsNullOrWhiteSpace(checksFailedNoneText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedNoneText));
@@ -881,7 +897,11 @@ namespace mbi.platform.window
             ChecksFailedText = checksFailedText;
             ChecksFailedNoneText = checksFailedNoneText;
             CheckAgain = checkAgain;
+            Log = log;
         }
+
+        /// <summary>Where a list that cannot show a set logs why; null: nowhere.</summary>
+        public IModuleLog Log { get; }
 
         /// <summary>Whether a finding's row goes somewhere when chosen; null: every row does.</summary>
         public Func<Finding, bool> CanGoTo { get; }

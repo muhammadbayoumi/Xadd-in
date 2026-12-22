@@ -27,20 +27,19 @@ namespace Platform.Tests.Window
             new ColumnSpec("Length", ColumnType.Number, false),
         }, new TableSheetLayout("Piles"));
 
-        private static TableSnapshot ThreePiles()
+        private static TableSnapshot ThreePiles() => PilesOf("A-01", "A-02", "A-03");
+
+        // Piles with these keys, in order, 12, 14, 16 ... long; a null key leaves its cell blank.
+        private static TableSnapshot PilesOf(params string[] keys)
         {
             var store = new InMemoryTableStore(TextHasher.Instance);
-            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), new[]
-            {
-                new[] { CellValue.FromText("A-01"), CellValue.FromNumber(12) },
-                new[] { CellValue.FromText("A-02"), CellValue.FromNumber(14) },
-                new[] { CellValue.FromText("A-03"), CellValue.FromNumber(16) },
-            });
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(),
+                keys.Select((key, i) => new[] { key == null ? CellValue.Empty : CellValue.FromText(key), CellValue.FromNumber(12 + 2 * i) }).ToArray());
             return store.Read(Piles).Snapshot;
         }
 
         // A table over a window whose handle is made, never shown, put in a form as a page's body puts it, with the samples.
-        private static void With(Action<TableView> act)
+        private static void With(Action<TableView> act, TableSnapshot rows = null)
         {
             var api = new FakeControlThemeApi();
             using (var window = new TestWindow())
@@ -55,7 +54,7 @@ namespace Platform.Tests.Window
                     form.Controls.Add(table);
                     IntPtr made = form.Handle;
                     table.PerformLayout();
-                    table.Bind(ThreePiles());
+                    table.Bind(rows ?? ThreePiles());
                     act(table);
                 }
             }
@@ -109,6 +108,39 @@ namespace Platform.Tests.Window
                 before = table.Editor.CurrentCell;
                 Assert.Equal(TableGoTo.Hidden, table.GoTo(TableEntities.Cell("piles", "A-02", "Length")));
                 Assert.Same(before, table.Editor.CurrentCell);
+            });
+        }
+
+        [Fact]
+        public void A_subject_with_no_row_to_find_goes_to_its_column_and_never_answers_gone()
+        {
+            // #1438 round 2: a row whose key cell is blank, a column, and a table are each found, never "no longer" there.
+            With(table =>
+            {
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "", "Length")));
+                Assert.Equal("Length", table.Editor.CurrentCell.OwningColumn.Name);
+                Assert.True(string.IsNullOrEmpty(PileAt(table.Editor.CurrentCell)));
+                Assert.Equal(1, table.Editor.CurrentCell.RowIndex);
+
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "A-03", "Pile")));
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Column("piles", "Length")));
+                Assert.Equal("Length", table.Editor.CurrentCell.OwningColumn.Name);
+                Assert.Equal("A-03", PileAt(table.Editor.CurrentCell));
+
+                DataGridViewCell before = table.Editor.CurrentCell;
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Table("piles")));
+                Assert.Same(before, table.Editor.CurrentCell);
+            }, PilesOf("A-01", null, "A-03"));
+
+            // No shown row has a blank key: the column, in the current row.
+            With(table =>
+            {
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "A-02", "Pile")));
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Row("piles", "")));
+                Assert.Equal("A-02", PileAt(table.Editor.CurrentCell));
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "", "Length")));
+                Assert.Equal("Length", table.Editor.CurrentCell.OwningColumn.Name);
+                Assert.Equal("A-02", PileAt(table.Editor.CurrentCell));
             });
         }
 

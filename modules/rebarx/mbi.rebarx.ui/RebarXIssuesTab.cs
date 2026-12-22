@@ -86,7 +86,7 @@ namespace mbi.rebarx.ui
         /// <summary>The tab's body: the window's list of the findings, or null where the context makes none.</summary>
         internal Control CreateBody()
         {
-            var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain);
+            var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null) list.Chosen += (sender, chosen) => GoTo(list, chosen.Finding);
             return list;
@@ -135,13 +135,23 @@ namespace mbi.rebarx.ui
                 case TableGoTo.Reading:
                     return table + " is still being read. Choose the issue again once its rows show.";
                 case TableGoTo.EditOpen:
-                    return "The edit in " + table + " isn't finished. Finish it, then choose the issue again.";
+                    // The grid's edit could not end: its value is refused (TableView.GoTo).
+                    return "The value being typed in " + table + " isn't accepted. Correct it or press Esc, then choose the issue again.";
                 case TableGoTo.Gone:
-                    return (row ?? header ?? "The cell") + " is no longer in " + table + ".";
+                    return (row ?? "The row") + " is no longer in " + table + ".";
                 case TableGoTo.Hidden:
+                    // Cage shows one type's zones at a time, and goes to a zone row by showing its type (RebarXContent.GoTo):
+                    // a row it still hides has a type that is blank, or not one of Pile types'.
+                    if (string.Equals(_pageOf(tableId ?? string.Empty), RebarXContent.CagePage, StringComparison.Ordinal))
+                    {
+                        string types = _titleOf(RebarXContent.PileTypesPage);
+                        return (row ?? "The row") + " isn't shown: its type is blank or not in " + types
+                               + ". Give it a type from " + types + ", then choose the issue again.";
+                    }
                     return (row ?? "The row") + " isn't shown in " + table + ".";
                 default:
-                    return "No page shows " + table + ".";
+                    // The page opened but holds no view of the table: nothing here says why.
+                    return "The list couldn't open " + table + " at the issue. Open its page from the sidebar.";
             }
         }
 
@@ -208,6 +218,9 @@ namespace mbi.rebarx.ui
             return changed;
         }
 
+        /// <summary>What the list says when going to a finding's place threw: what went wrong, then what to do.</summary>
+        internal const string GoToFailedText = "The issue's place couldn't be opened. Open its page from the sidebar.";
+
         // Whether a row can go to its finding: its first subject names a table a page shows.
         private static bool CanGoTo(Finding finding) => finding.Subjects.Count > 0 && RebarXContent.CanGoTo(finding.Subjects[0]);
 
@@ -215,7 +228,17 @@ namespace mbi.rebarx.ui
         private void GoTo(FindingsList list, Finding finding)
         {
             if (finding.Subjects.Count == 0) return;
-            string words = WordsOf(_goTo(finding.Subjects[0]), finding);
+            string words;
+            try
+            {
+                words = WordsOf(_goTo(finding.Subjects[0]), finding);
+            }
+            catch (Exception ex)
+            {
+                // Logged and said, never lost (#1438 round 2).
+                _context.Log?.Error("The Issues tab could not go to a finding's place.", ex);
+                words = GoToFailedText;
+            }
             if (words != null) list.Say(words);
         }
 
