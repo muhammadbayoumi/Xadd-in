@@ -27,6 +27,12 @@ namespace mbi.rebarx.core
         // The pile caps' ranges, mm, the session's own (#788): an embedment up to 1 m, and a cap up to 10 m thick, catch
         // typing mistakes, as the other ranges do.
         private const double MaxEmbedment = 1000, MaxThickness = 10000;
+
+        // #1132's inputs (#1488): the session's own ranges, each holding the owner's value (#1132 -7888654155) and catching
+        // typing mistakes; the spacers' level spacing has a floor, under which levels crowd the cage.
+        private const double MinCslTube = 10, MaxCslTube = 200, MaxCslAbove = 3000, MaxCslTubes = 16;
+        private const double MaxSpacerFewest = 12, MinSpacerSpacing = 500, MaxSpacerSpacing = 6000;
+        private const double MaxOverCasting = 3000, MaxPositionTolerance = 500, MinVerticality = 10, MaxVerticality = 1000;
         private const double Tol = BarCutting.Tolerance;
 
         // K-03: the shortest lap, mm (PilePreferences.MinimumLap).
@@ -126,6 +132,7 @@ namespace mbi.rebarx.core
             if (stockOk && roundingOk) stockOk = CheckStockOnStep(types);
             bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
             CheckEmbedment();
+            CheckModelFields();
             ReadCaps();
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
@@ -222,6 +229,10 @@ namespace mbi.rebarx.core
                     type.BottomCoverCell = Cell(PileTables.Settings, 0, PileTables.BottomCover);
                     type.BottomCoverOk = true;
                 }
+                // The typed CSL tube count (#1132, #1488): nothing reads it yet, so a refused one blocks nothing.
+                if (row.CslTubes.HasValue)
+                    Check(Cell(PileTables.Types, row.Row, PileTables.CslTubes), mark, row.CslTubes.Value, 0, false,
+                          MaxCslTubes, true, new OutputKey[0]);
                 // Every bar line carries the type's number of piles, so a number refused stops them all; a type with
                 // rows in the piles table is counted from them, and the number typed for it then feeds only P-06.
                 int counted;
@@ -413,6 +424,10 @@ namespace mbi.rebarx.core
                          && Check(Cell(PileTables.Piles, pile.Row, PileTables.Toe), typeMark, pile.Toe.Value,
                                   MinLevel, false, MaxLevel, false, new OutputKey[0]);
             if (type != null) type.CutOffs.Add(cutOffOk ? pile.CutOff : null);
+            // The working platform's level (#1132, #1488): a level's range; nothing reads it yet, so it stops nothing.
+            if (pile.Platform.HasValue)
+                Check(Cell(PileTables.Piles, pile.Row, PileTables.Platform), typeMark, pile.Platform.Value, MinLevel, false,
+                      MaxLevel, false, new OutputKey[0]);
             if (!(cutOffOk && toeOk)) return;
 
             double cutOff = pile.CutOff.Value, toe = pile.Toe.Value;
@@ -453,6 +468,32 @@ namespace mbi.rebarx.core
                 return;
             }
             if (CheckPreference(PileTables.Embedment, embedment, 0, MaxEmbedment, Enumerable.Empty<OutputKey>())) _embedment = embedment;
+        }
+
+        /// <summary>
+        /// V-01 on #1132's inputs in Settings (#1488): a number typed out of its range, or an option outside its choices,
+        /// is refused on its cell. Nothing reads them yet, so a refused one stops nothing; a blank number is not checked,
+        /// and takes its default.
+        /// </summary>
+        private void CheckModelFields()
+        {
+            CheckTyped(PileTables.CslTubeDiameter, _preferences.CslTubeDiameter, MinCslTube, MaxCslTube, false);
+            CheckTyped(PileTables.CslAboveCutOff, _preferences.CslAboveCutOff, 0, MaxCslAbove, false);
+            CheckTyped(PileTables.SpacerFewest, _preferences.SpacerFewest, 1, MaxSpacerFewest, true);
+            CheckTyped(PileTables.SpacerSpacing, _preferences.SpacerSpacing, MinSpacerSpacing, MaxSpacerSpacing, false);
+            CheckTyped(PileTables.OverCasting, _preferences.OverCasting, 0, MaxOverCasting, false);
+            CheckTyped(PileTables.PositionTolerance, _preferences.PositionTolerance, 0, MaxPositionTolerance, false);
+            CheckTyped(PileTables.VerticalityTolerance, _preferences.VerticalityTolerance, MinVerticality, MaxVerticality, false);
+            CheckOption(PileTables.TestPileTitle, _preferences.TestPileTitle, Enumerable.Empty<OutputKey>());
+            CheckOption(PileTables.SettingOutPiles, _preferences.SettingOutPiles, Enumerable.Empty<OutputKey>());
+            CheckOption(PileTables.CoordinateGrid, _preferences.CoordinateGrid, Enumerable.Empty<OutputKey>());
+        }
+
+        /// <summary>V-01 on a Settings number that stops nothing: NaN, a blank, is left unchecked.</summary>
+        private void CheckTyped(string column, double value, double min, double max, bool whole)
+        {
+            if (double.IsNaN(value)) return;
+            Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, whole, new OutputKey[0]);
         }
 
         /// <summary>
