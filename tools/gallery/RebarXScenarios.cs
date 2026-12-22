@@ -7,6 +7,7 @@ using mbi.platform.hosting;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
 using mbiXaddin.PlatformBridge;
@@ -65,6 +66,9 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-data-new-" + page, () => OpenTakingData(theme, newWorkbook: true), page);
                 yield return Make(pack.Item1 + "-data-drawing", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: OpenDrawing);
                 yield return Make(pack.Item1 + "-data-sheet-2", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: ShowSheet);
+                // MOCK ONLY (#1379 stage 3): the spiral's density options at the pane's fit, and (c) zoomed in.
+                foreach (string density in new[] { "a", "b", "c", "c-zoom", "v26" })
+                    yield return Density(pack.Item1, density, theme);
                 yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
                 yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
                 // #1022's review: the states with no picture yet. Every option blank, each in italics as the choice RebarX
@@ -83,6 +87,63 @@ namespace mbi.gallery
                 yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
                     () => Open(theme, Samples(all: false, none: true)), form => form.Visible, Markers, form => FocusRow(form, RebarXContent.GroupId));
             }
+        }
+
+        // MOCK ONLY (#1379 stage 3, never merges): the density scenarios, at the issue's size and the window's least.
+        private static readonly ScenarioSize[] DensitySizes = { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(600, 400) };
+
+        private static Scenario Density(string pack, string density, WindowTheme theme)
+        {
+            string state = pack + "-density-" + density;
+            bool zoomed = false;
+            return new Scenario(Surface, state, DensitySizes, ShowMode.Modeless,
+                () =>
+                {
+                    ElevationScene.MockDensity = density == "c-zoom" ? "a" : density;
+                    zoomed = false;
+                    return OpenTakingData(theme, newWorkbook: false);
+                },
+                form =>
+                {
+                    if (!form.Visible) return false;
+                    if (density != "c-zoom" || zoomed) return true;
+                    mbi.platform.drawing.DrawingCanvas canvas = Elevation(form);
+                    if (canvas?.View == null) return false;
+                    // Eight notches of the wheel (ZoomStep 1.2, x4.3) about the cage's 3 m level, where P1's 100 and 150 pitches meet.
+                    System.Drawing.PointF at = canvas.View.ToDevice(new mbi.platform.drawing.Point2(0, -3.0));
+                    canvas.PlainWheelZooms = true;
+                    typeof(Control).GetMethod("OnMouseWheel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                        .Invoke(canvas, new object[] { new MouseEventArgs(MouseButtons.None, 0, (int)at.X, (int)at.Y, 8 * SystemInformation.MouseWheelScrollDelta) });
+                    zoomed = true;
+                    return false;
+                },
+                form =>
+                {
+                    LogDensity(form, state);
+                    return Enumerable.Empty<Marker>();      // no markers: the owner compares the spiral, and a marker's colour is near it
+                },
+                form =>
+                {
+                    Pick(form, RebarXContent.PileTypesPage);
+                    OpenDrawing(form);
+                });
+        }
+
+        // The elevation's canvas: the tallest drawing canvas shown.
+        private static mbi.platform.drawing.DrawingCanvas Elevation(Form form) =>
+            Descendants(form).OfType<mbi.platform.drawing.DrawingCanvas>().Where(c => c.Visible).OrderByDescending(c => c.Height).FirstOrDefault();
+
+        // One JSON line a capture in %TEMP%\mbix-1379-density.jsonl: the elevation's fitted scale up, read from the canvas.
+        private static void LogDensity(Form form, string state)
+        {
+            mbi.platform.drawing.DrawingCanvas canvas = Elevation(form);
+            mbi.platform.drawing.ViewTransform view = canvas?.View;
+            string line = view == null
+                ? "{\"state\":\"" + state + "\",\"view\":null}"
+                : string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "{{\"state\":\"{0}\",\"dpi\":{1},\"scaleUpPxPerM\":{2:R},\"scalePxPerM\":{3:R},\"canvasPx\":[{4},{5}],\"formPx\":[{6},{7}]}}",
+                    state, view.Dpi, view.ScaleUp, view.Scale, canvas.ClientSize.Width, canvas.ClientSize.Height, form.ClientSize.Width, form.ClientSize.Height);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-1379-density.jsonl"), line + "\n");
         }
 
         private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>

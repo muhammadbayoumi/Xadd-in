@@ -86,7 +86,7 @@ namespace mbi.rebarx.ui.drawing
         private const double FaintPastMm = 1, FaintMm = 0.18;
 
         // s2:406: the back halves 0.7 of the front's width.
-        private const double BackShare = 0.7;
+        internal const double BackShare = 0.7;
 
         // s2:722-732: A's line 7 mm under the foot, B's 2.5 mm right of the helix, the first label 9.5 mm under A's line
         // and each next 5.2 mm under it; the detail ends 2 mm over the line after the last label (s2:738).

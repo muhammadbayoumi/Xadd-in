@@ -256,6 +256,14 @@ namespace mbi.rebarx.ui.drawing
             return stretches;
         }
 
+        // MOCK ONLY (#1379 stage 3, branch claude/1379-drawing-pane-mock, never merges): the spiral's density options.
+        // "a" every turn of the true helix (#1328 decision 1: front solid, back dashed, the bar's width at scale); "b" its
+        // front halves only; "c" a tone band per stretch (the role's fill at Polygon.FillOpacity, outlined at the least
+        // stroke), the zone's pitch label as drawn; "v26" the concept's schematic zigzag (v26.html drawing(): a turn is
+        // max(10, 14 x pitch / least pitch) px of a 400 px cage, solid, 0.9 px); null keeps main's zigzag.
+        /// <summary>MOCK ONLY (#1379): the spiral density option, or null for main.</summary>
+        public static string MockDensity;
+
         /// <summary>
         /// The spiral's half turns, stretch by stretch then half turn by half turn. A stretch is wound on the circle of
         /// <see cref="PileScenes.SpiralRadius"/>, at its true pitch: each turn is a front half turn, solid, from the left of
@@ -267,6 +275,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule, for the spiral's inside diameter.</param>
         private static List<Primitive> Turns(IReadOnlyList<ScheduleBar> stretches, PileTypeSchedule type)
         {
+            if (MockDensity != null) return MockTurns(stretches, type, MockDensity);
             var turns = new List<Primitive>();
             foreach (ScheduleBar stretch in stretches)
             {
@@ -278,6 +287,52 @@ namespace mbi.rebarx.ui.drawing
                     double from = stretch.From + k * half, to = stretch.From + (k + 1) * half;      // mm
                     turns.Add(k % 2 == 0 ? Line(spiral, -radius, from, radius, to, SpiralFront)
                                          : Line(spiral, radius, from, -radius, to, SpiralBack));
+                }
+            }
+
+            return turns;
+        }
+
+        // MOCK ONLY (#1379): see MockDensity.
+        private static List<Primitive> MockTurns(IReadOnlyList<ScheduleBar> stretches, PileTypeSchedule type, string density)
+        {
+            var turns = new List<Primitive>();
+            double least = stretches.Min(s => s.B.Value);                    // mm: the type's tightest pitch, for v26
+            foreach (ScheduleBar stretch in stretches)
+            {
+                double radius = PileScenes.SpiralRadius(type, stretch);      // mm
+                double pitch = stretch.B.Value;                              // mm
+                var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
+                if (density == "c")
+                {
+                    turns.Add(Box(spiral, radius, stretch.From, stretch.To, PileRoles.Spiral,
+                                  new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1, SizeUnit.Device)));
+                    continue;
+                }
+                if (density == "v26")
+                {
+                    double half = Math.Max(10, 14 * pitch / least) / 400 * type.Row.CageLength / 2;      // mm
+                    var zig = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 0.9, SizeUnit.Device);
+                    for (int k = 0; stretch.From + (k + 1) * half <= stretch.To + BarCutting.Tolerance; k++)
+                    {
+                        double from = stretch.From + k * half, to = stretch.From + (k + 1) * half, side = k % 2 == 0 ? 1 : -1;
+                        turns.Add(Line(spiral, -side * radius, from, side * radius, to, zig));
+                    }
+                    continue;
+                }
+                // The true helix: whole turns, then a last front half where half a turn is left (as main draws half turns).
+                double length = stretch.To - stretch.From;
+                int whole = (int)Math.Floor(length / pitch + BarCutting.Tolerance / pitch);
+                bool lastHalf = length - whole * pitch + BarCutting.Tolerance >= pitch / 2;
+                if (whole + (lastHalf ? 1 : 0) < 1) continue;
+                (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(-radius, radius, -stretch.From, pitch, whole + (lastHalf ? 1 : 0));
+                var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, stretch.Bar / 1000, SizeUnit.World);
+                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, stretch.Bar / 1000 * DetailsScene.BackShare, SizeUnit.World);
+                for (int k = 0; k < front.Count; k++)
+                {
+                    turns.Add(new Polyline(spiral, front[k].Select(q => new Point2(Metres(q.X), Metres(q.Y))).ToArray(), false, solid));
+                    if (density == "a" && k < whole)
+                        turns.Add(new Polyline(spiral, back[k].Select(q => new Point2(Metres(q.X), Metres(q.Y))).ToArray(), false, dashed));
                 }
             }
 
