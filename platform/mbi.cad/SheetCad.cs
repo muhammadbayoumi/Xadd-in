@@ -42,6 +42,8 @@ namespace mbi.cad
     /// <item>A <see cref="Dimension"/> is a native aligned DIMENSION from its From, To, Offset and Text, its text's side
     /// (<see cref="Dimension.TextSide"/>) in its dimension style and its text set where the screen stands it; a
     /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
+    /// <item>An <see cref="ArcDimension"/> is a native ARC_DIMENSION, its block filled from its own parts, where the viewport
+    /// draws it round and holds it whole; elsewhere its parts are written as plain entities, cut as the others are (#1371).</item>
     /// <item>An optional coordinate-system name (#1206) is kept in the XRECORD <see cref="CoordinateSystemKey"/> of the
     /// drawing's named-object dictionary, the place DWG and DXF both give an application's own data.</item>
     /// </list>
@@ -236,6 +238,12 @@ namespace mbi.cad
                     case Dimension dimension:
                         if (window.Contains(dimension.From) && window.Contains(dimension.To)) Measure(dimension, layer, paper);
                         return;
+                    case ArcDimension arcDimension:
+                        if (paper.VerticalExaggeration == 1 && window.Contains(arcDimension.Bounds))
+                            ArcMeasure(arcDimension, layer, paper);
+                        else
+                            foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window);
+                        return;
                     case Marker marker:
                         if (window.Contains(marker.Point)) Mark(marker, layer, paper);
                         return;
@@ -356,7 +364,9 @@ namespace mbi.cad
             }
 
             // A label: an MTEXT whose attachment point is the label's alignment, over a background mask for a halo.
-            private void Text(Label label, Layer layer, PaperTransform paper)
+            private void Text(Label label, Layer layer, PaperTransform paper) => Add(TextOf(label, paper), layer, label.Role, LineKind.Solid);
+
+            private MText TextOf(Label label, PaperTransform paper)
             {
                 double height = paper.PaperLength(label.Size, label.Unit), angle = paper.ToPaperAngle(label.Angle);
                 var text = new MText
@@ -376,7 +386,77 @@ namespace mbi.cad
                     text.BackgroundScale = Math.Min(5, Math.Max(1, 1 + 2 * Label.HaloDip * MmPerDip / height));
                 }
 
-                Add(text, layer, label.Role, LineKind.Solid);
+                return text;
+            }
+
+            // An arc dimension (#1328 part a3, #1371): a native ARC_DIMENSION of the measured arc on paper, its arc through
+            // the dimension arc's middle, the module's text and #1335's style, its text where the screen stands it. ACadSharp
+            // does not draw an arc dimension's block (its UpdateBlock only makes the empty anonymous *D block), so the block
+            // is filled from the drawing core's own parts (DimensionLayout.ArcParts), taken to paper in their order.
+            private void ArcMeasure(ArcDimension arcDimension, Layer layer, PaperTransform paper)
+            {
+                // The smaller end first, as Curve takes an arc: a negative sweep starts where it ends.
+                double sweep = Math.Abs(arcDimension.SweepAngle);
+                double start = arcDimension.SweepAngle > 0 ? arcDimension.StartAngle : arcDimension.StartAngle + arcDimension.SweepAngle;
+                Point2 centre = arcDimension.Centre;
+                double radius = arcDimension.Radius, reach = radius + arcDimension.Offset;
+                double height = paper.PaperLength(arcDimension.Size, arcDimension.Unit);
+                var cad = new DimensionArc
+                {
+                    Center = XYZ(paper.ToPaper(centre)),
+                    StartAngle = Turn(start),
+                    EndAngle = Turn(start + sweep),
+                    FirstPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, radius, start))),
+                    SecondPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, radius, start + sweep))),
+                    DefinitionPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, reach, start + sweep / 2))),
+                    Text = MTextValue(arcDimension.Text),
+                    Style = DimensionStyleOf(height, DimensionTextSide.Above),
+                    IsPartial = false,
+                    HasLeader = false,
+                };
+
+                IReadOnlyList<Primitive> parts = arcDimension.Parts(paper.View);
+                Label text = parts.OfType<Label>().LastOrDefault();
+                if (text != null)
+                {
+                    // The middle of the text's box: its anchor moved half its height across its reading, up from a
+                    // bottom-centre anchor and down from a top-centre one, as TextMiddle does for a straight dimension.
+                    double half = paper.PaperLength(text.Size, text.Unit) / 2;
+                    if (text.Alignment == LabelAlignment.TopCentre) half = -half;
+                    double angle = paper.ToPaperAngle(text.Angle);
+                    Point2 anchor = paper.ToPaper(text.Anchor);
+                    cad.IsTextUserDefinedLocation = true;
+                    cad.TextMiddlePoint = new XYZ(anchor.X - half * Math.Sin(angle), anchor.Y + half * Math.Cos(angle), 0);
+                }
+
+                Add(cad, layer, null, LineKind.Solid);
+                cad.UpdateBlock();
+                foreach (Primitive part in parts)
+                {
+                    Entity entity;
+                    switch (part)
+                    {
+                        case Polyline line:
+                            entity = new LwPolyline(line.Points.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = line.Closed };
+                            break;
+                        case Arc arc:
+                            double from = arc.SweepAngle > 0 ? arc.StartAngle : arc.StartAngle + arc.SweepAngle;
+                            entity = new CadArc(XYZ(paper.ToPaper(arc.Centre)), paper.PaperLength(arc.Radius, SizeUnit.World),
+                                                Turn(from), Turn(from + Math.Abs(arc.SweepAngle)));
+                            break;
+                        case Label label:
+                            entity = TextOf(label, paper);
+                            break;
+                        default:
+                            throw new InvalidOperationException("The CAD writer has no drawing for an arc dimension's " + part.GetType().Name + ".");
+                    }
+
+                    // Each part prints as the dimension does: thin, in the colour of the block's insert.
+                    entity.Layer = layer;
+                    entity.LineWeight = Nearest(PrintPalette.ThinMm);
+                    entity.Color = Color.ByBlock;
+                    cad.Block.Entities.Add(entity);
+                }
             }
 
             // A dimension: a native aligned DIMENSION between From and To on paper, its line through the paper point of the
