@@ -25,6 +25,15 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void The_bored_depth_runs_from_the_platform_to_the_toe()
+        {
+            PileLevels levels = PileLevels.Of(-2.5, -21.0, 18000, 1000, 1.2);
+
+            Assert.Equal(1.2, levels.Platform.Value, 9);
+            Assert.Equal(22.2, levels.BoredDepth.Value, 9);
+        }
+
+        [Fact]
         public void A_pile_without_a_platform_has_no_bored_depth()
         {
             PileLevels levels = PileLevels.Of(-2.5, -21.0, 18000, 1000, null);
