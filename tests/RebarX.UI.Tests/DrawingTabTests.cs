@@ -138,6 +138,21 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_refused_block_table_draws_nothing()
+        {
+            // Calculate and the result columns read the seven pile tables alone (#1598); a sheet's blocks print Parties,
+            // Revisions and References as well, so a refusal of any of them still stops the drawing.
+            foreach (TableSchema block in RebarXTables.All.Except(RebarXTables.BbsTables))
+            {
+                var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+                reader.Refuse(block, WriteOutcome.Busy);
+                using (var content = Content(new Context(), reader))
+                using (Panel body = Body(content))
+                    AssertNothingDrawn(body);
+            }
+        }
+
+        [Fact]
         public void No_type_drawn_draws_nothing_and_says_so()
         {
             // Every table is there, but Pile types holds no row.
@@ -265,21 +280,6 @@ namespace RebarX.UI.Tests
             using (var content = Content(new Context(), reader))
             using (Panel body = Body(content))
                 AssertNothingDrawn(body);
-        }
-
-        [Fact]
-        public void A_refused_block_table_draws_nothing()
-        {
-            // Calculate and the result columns read the seven pile tables alone (#1598); a sheet's blocks print Parties,
-            // Revisions and References as well, so a refusal of any of them still stops the drawing.
-            foreach (TableSchema block in RebarXTables.All.Except(RebarXTables.BbsTables))
-            {
-                var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
-                reader.Refuse(block, WriteOutcome.Busy);
-                using (var content = Content(new Context(), reader))
-                using (Panel body = Body(content))
-                    AssertNothingDrawn(body);
-            }
         }
 
         [Fact]
