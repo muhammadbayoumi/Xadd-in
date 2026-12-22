@@ -59,36 +59,37 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Every_case_is_compared_field_by_field()
         {
+            // #1447 added the cutting notices, K-04 to K-06: one comparison more for each a case's runs give.
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 { "workbook-spiral", 61 },
-                { "example-p1", 141 },
-                { "example-p1-whole-mm", 141 },
-                { "example-p1-projection", 157 },
-                { "projection-reaches-the-cut-off", 349 },
-                { "caps-example-p1", 143 },      // #788: the pile caps
+                { "example-p1", 142 },
+                { "example-p1-whole-mm", 142 },
+                { "example-p1-projection", 159 },
+                { "projection-reaches-the-cut-off", 351 },
+                { "caps-example-p1", 144 },      // #788: the pile caps
                 { "caps-embedment-refused", 62 },
                 { "caps-checks", 187 },
                 { "caps-cut-offs", 184 },
                 { "stock-off-the-step", 14 },
                 { "stock-off-the-step-size-change", 15 },
-                { "stock-off-the-25-step-at-1-mm", 141 },
-                { "spiral-sizes-and-ring-zones", 263 },
+                { "stock-off-the-25-step-at-1-mm", 142 },
+                { "spiral-sizes-and-ring-zones", 265 },
                 { "curtailment-at-the-bottom", 93 },
-                { "long-cage", 93 },
+                { "long-cage", 94 },
                 { "zones-that-do-not-cover", 71 },
                 { "clear-spacing", 78 },
                 { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 79 },      // #592: P-07 beside P-05's toe above the cut-off
-                { "rising-count", 125 },
+                { "rising-count", 126 },
                 { "size-change", 110 },
                 { "size-change-options", 168 },
-                { "laps-and-spacing", 356 },
-                { "laps-each-bar-alone", 356 },
+                { "laps-and-spacing", 358 },
+                { "laps-each-bar-alone", 358 },
                 { "rings-even", 199 },
                 { "rings-from-top", 199 },
-                { "bottom-cover", 558 },
-                { "bottom-cover-refused", 142 },
+                { "bottom-cover", 562 },
+                { "bottom-cover-refused", 143 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);

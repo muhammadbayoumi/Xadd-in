@@ -35,6 +35,11 @@ The rules of v0.1, as this model and the core both apply them:
   zone has a mark for each stretch of one largest bar its rings sit in;
 - a run longer than a stock bar is cut into stock bars lapped by one lap, full stock bars from the run's top and the
   last bar, taking the rest, at its bottom;
+- the cutting notices, each Info (#1447, the owner's «Build as proposed (Rec.)», issuecomment-7950120655): a run cut
+  from more than one stock bar gets K-04 when its last bar, as cut, is two laps long or less, so half of it or more is
+  lap, else K-06, with where each lap runs; and where its last bar's lap with the bar above it in its run has a third
+  bar beside it, on some bar line, the run gets K-05 once: the overlap that starts highest, then the shorter, then the
+  third bar first in mark order (#1447's row B is a run's last bar: a full bar's lap is left to S-01);
 - cut lengths are rounded up to a multiple of the project's step, 25 mm as BS 8666:2000 clause 7.1 asks, or 1 mm (the
   CutLengthRounding option, #670 issuecomment-7800459860); a bar's count is cut at the whole mm, whatever the step; a
   stock length that is not a whole number of steps is refused (V-01, with the step; #697 issuecomment-7833210681): it
@@ -302,6 +307,74 @@ def longitudinal_bars(groups, stock, lap_phi, step):
     return bars
 
 
+def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
+    """K-04, K-05 and K-06 for one type (#1447). `bars` are its longitudinal bars, marked, in longitudinal_bars' order:
+    each run gives a full stock bar's mark, when it takes one, then its last bar's. Each bar line's runs are cut again as
+    the bars are, each stock bar taking its run's last mark when it is the last and its first mark otherwise."""
+    runs_cut, at = [], 0
+    for start, end, d, _ in sorted(groups, key=lambda g: (max(0.0, g[0]), -g[1], -g[2])):
+        n, full, _ = pieces(end - start, stock, lap_phi * d, step)
+        own = bars[at:at + (2 if full else 1)]
+        at += len(own)
+        runs_cut.append((start, end, d, n, own))
+    order = {b["mark"]: k for k, b in enumerate(bars)}
+
+    def run_of(a, b, d):
+        return next(r for r in runs_cut if abs(r[0] - a) < TOL and abs(r[1] - b) < TOL and r[2] == d)
+
+    def before(one, other):
+        if abs(one[0] - other[0]) >= TOL:
+            return one[0] < other[0]
+        if abs(one[1] - other[1]) >= TOL:
+            return one[1] < other[1]
+        return one[2] < other[2]
+
+    beside = {}         # mark: (from, to, the third bar's place in mark order, the bar lapped, the third bar)
+    for chain in chains:
+        line = []       # (from, to, mark, place in its run, whether it is the run's last bar)
+        for a, b, d in chain:
+            _, _, _, n, own = run_of(a, b, d)
+            gap = stock - lap_phi * d
+            for j in range(n):
+                top = a + j * gap
+                line.append((top, b if j == n - 1 else top + stock, own[-1]["mark"] if j == n - 1 else own[0]["mark"], j,
+                             j == n - 1))
+        for k, (top, _, m, j, is_last) in enumerate(line):
+            if j == 0 or not is_last:
+                continue
+            above = line[k - 1]
+            for c, third in enumerate(line):
+                if c in (k, k - 1):
+                    continue
+                lo, hi = max(top, third[0]), min(above[1], third[1])
+                if hi - lo > TOL:
+                    found = (lo, hi, order[third[2]], above[2], third[2])
+                    if m not in beside or before(found, beside[m]):
+                        beside[m] = found
+
+    notices = []
+    for start, end, d, n, own in runs_cut:
+        lap = lap_phi * d
+        if n > 1:
+            last = own[-1]["length"]
+            if 2 * lap >= last - TOL:
+                notices.append(issue("K-04", "Info", type=mark, mark=own[-1]["mark"], length=last, lap=lap,
+                                     excess=last - lap, bar=d, run=end - start, stock=stock))
+            else:
+                where = {}
+                for j in range(1, n):
+                    where["from%d" % j] = start + j * (stock - lap)
+                    where["to%d" % j] = start + (j - 1) * (stock - lap) + stock
+                notices.append(issue("K-06", "Info", type=mark, first=own[0]["mark"], last=own[-1]["mark"], bar=d,
+                                     run=end - start, stock=stock, laps=n - 1, **where))
+        for b in own:
+            if b["mark"] in beside:
+                lo, hi, _, lapped, third = beside[b["mark"]]
+                notices.append(issue("K-05", "Info", type=mark, mark=b["mark"], lapped=lapped, beside=third,
+                                     **{"from": lo, "to": hi}))
+    return notices
+
+
 def stretches(groups):
     """The cage cut at every run's ends; over each piece, the largest bar of the runs across it; neighbours of one bar
     joined."""
@@ -538,6 +611,7 @@ def schedule(case):
             groups = None
         if groups is not None:
             bars += longitudinal_bars(groups, stock, laps["longitudinal"], step)
+        n_long = len(bars)
         if "spiral" not in blocked:
             bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"], s["spiralEndTurns"], step)
         if "ring" not in blocked:
@@ -556,6 +630,8 @@ def schedule(case):
             b["kgTotal"] = b["kgEach"] * b["total"]
             kg_pile += b["kgEach"] * b["perPile"]
             kg_type += b["kgTotal"]
+        if groups is not None:
+            issues += cutting_notices(groups, chains, bars[:n_long], stock, laps["longitudinal"], step, mark)
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},

@@ -146,7 +146,7 @@ namespace RebarX.UI.Tests
 
             Assert.False(Enum.IsDefined(typeof(RingDistribution), input.Project.Preferences.RingDistribution));
             PileSchedule schedule = PileSchedule.Build(input.Project);
-            Issue issue = schedule.Issues.Single();
+            Issue issue = Cutting.ButNotices(schedule.Issues).Single();
             Assert.Equal(PileRules.ValueImpossible + " Error", issue.RuleId + " " + issue.Severity);
             Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
             Assert.Contains(BarRole.Ring, schedule.Types.Single().Blocked);
@@ -605,8 +605,14 @@ namespace RebarX.UI.Tests
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones, Enumerable.Reverse(Example.Rows()[PileTables.Longitudinal]).ToArray());
             TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Enumerable.Reverse(Example.Rows()[PileTables.Spiral]).ToArray());
 
-            Assert.Equal(Show.Schedule(PileSchedule.Build(Example.InCode())),
-                         Show.Schedule(PileSchedule.Build(PileInput.Read(Example.Workbook(longitudinal, spiral)).Project)));
+            string inCode = Show.Schedule(PileSchedule.Build(Example.InCode()));
+            string sorted = Show.Schedule(PileSchedule.Build(PileInput.Read(Example.Workbook(longitudinal, spiral)).Project));
+
+            // An issue cites a row where the sheet holds it: the example's one, the K-06 of its run over a stock bar (#1447),
+            // cites zone 2's To, the first row once the table is reversed.
+            string zone2 = PileTables.Longitudinal + "[1]." + PileTables.To;
+            Assert.Contains(zone2, inCode);
+            Assert.Equal(inCode, sorted.Replace(PileTables.Longitudinal + "[0]." + PileTables.To, zone2));
         }
 
         /// <summary>

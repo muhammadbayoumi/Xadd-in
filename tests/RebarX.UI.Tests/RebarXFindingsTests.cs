@@ -40,7 +40,7 @@ namespace RebarX.UI.Tests
             // P1's Type cell of Pile types, which the core cites for a type with no spiral zone.
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
             Assert.Equal(new[] { "SpiralBars/P1", "RingBars/P1" }, finding.Blocks);
-            Assert.Equal(BbsSummary.Item(issue), finding.Title);
+            Assert.Equal(BbsSummary.Item(issue, BarShapeReference.Bs8666Of2005), finding.Title);
             Assert.Null(finding.Detail);
             Assert.Null(finding.SectionId);
             Assert.Empty(finding.Fixes);
@@ -60,7 +60,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(Severity.Error, finding.Severity);
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Settings, "", "Minimum clear spacing") }, finding.Subjects);
-            Assert.Equal(BbsSummary.Item(issue), finding.Title);
+            Assert.Equal(BbsSummary.Item(issue, BarShapeReference.Bs8666Of2005), finding.Title);
             Assert.Equal(issue.Blocks.Select(k => k.Kind + "/" + (k.Subject ?? "*")).Distinct(), finding.Blocks);
         }
 
@@ -95,8 +95,8 @@ namespace RebarX.UI.Tests
             Finding finding = Assert.Single(set.Findings, f => f.RuleId == PileRules.NoZones);
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
             Assert.Equal(new[] { "LongitudinalBars/P1", "RingBars/P1", "SpiralBars/P1" }, finding.Blocks);
-            Assert.Equal(BbsSummary.Item(z02[0]), finding.Title);
-            Assert.NotEqual(BbsSummary.Item(z02[1]), finding.Title);
+            Assert.Equal(BbsSummary.Item(z02[0], BarShapeReference.Bs8666Of2005), finding.Title);
+            Assert.NotEqual(BbsSummary.Item(z02[1], BarShapeReference.Bs8666Of2005), finding.Title);
             Assert.Equal(issues.Count - 1, set.Findings.Count);
         }
 
@@ -181,7 +181,7 @@ namespace RebarX.UI.Tests
             FindingSet set = RebarXFindings.Of(workbook, CancellationToken.None);
 
             Assert.True(issues.Count > 1);
-            Assert.Equal(issues.Select(i => i.RuleId + " " + BbsSummary.Item(i)), set.Findings.Select(f => f.RuleId + " " + f.Title));
+            Assert.Equal(issues.Select(i => i.RuleId + " " + BbsSummary.Item(i, BarShapeReference.Bs8666Of2005)), set.Findings.Select(f => f.RuleId + " " + f.Title));
         }
 
         [Fact]

@@ -571,7 +571,23 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-01",
+       "last": "P1-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
+     }
+    ],
     "kgTotal": 41052.2074074074
    }
   },
@@ -1425,7 +1441,23 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-01",
+       "last": "P1-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12010.0,
+       "laps": 1,
+       "from1": 10510.0,
+       "to1": 12010.0
+      }
+     }
+    ],
     "kgTotal": 41039.61362962962
    }
   },
@@ -1859,7 +1891,23 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-01",
+       "last": "P1-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
+     }
+    ],
     "kgTotal": 41039.61362962963
    }
   },
@@ -2311,7 +2359,37 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-01",
+       "last": "P1-02",
+       "bar": 25.0,
+       "run": 19000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 9500.0,
+       "to1": 11000.0
+      }
+     },
+     {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "mark": "P1-04",
+       "length": 2000,
+       "lap": 1500.0,
+       "excess": 500.0,
+       "bar": 25.0,
+       "run": 12500.0,
+       "stock": 12000.0
+      }
+     }
+    ],
     "kgTotal": 44292.948148148134
    }
   },
@@ -2947,6 +3025,20 @@
     ],
     "issues": [
      {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "K3",
+       "mark": "K3-02",
+       "length": 2000,
+       "lap": 1000.0,
+       "excess": 1000.0,
+       "bar": 25.0,
+       "run": 13000.0,
+       "stock": 12000.0
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -2969,6 +3061,20 @@
        "lap": "pairs",
        "from": 10400.0,
        "to": 11200.0
+      }
+     },
+     {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "K4",
+       "mark": "K4-02",
+       "length": 1600,
+       "lap": 800.0,
+       "excess": 800.0,
+       "bar": 20.0,
+       "run": 12800.0,
+       "stock": 12000.0
       }
      }
     ],
@@ -3451,7 +3557,23 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-01",
+       "last": "P1-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
+     }
+    ],
     "kgTotal": 41052.2074074074
    }
   },
@@ -5022,7 +5144,38 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "Q1",
+       "first": "Q1-01",
+       "last": "Q1-02",
+       "bar": 20.0,
+       "run": 15000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 11200.0,
+       "to1": 12000.0
+      }
+     },
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "Q2",
+       "first": "Q2-01",
+       "last": "Q2-02",
+       "bar": 16.0,
+       "run": 15000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 11360.0,
+       "to1": 12000.0
+      }
+     }
+    ],
     "kgTotal": 8535.596296296295
    }
   },
@@ -5424,7 +5577,25 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "L1",
+       "first": "L1-01",
+       "last": "L1-02",
+       "bar": 32.0,
+       "run": 30000.0,
+       "stock": 12000.0,
+       "laps": 2,
+       "from1": 10400.0,
+       "to1": 12000.0,
+       "from2": 20800.0,
+       "to2": 22400.0
+      }
+     }
+    ],
     "kgTotal": 11486.983950617281
    }
   },
@@ -6862,7 +7033,23 @@
       ]
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "R1",
+       "first": "R1-01",
+       "last": "R1-02",
+       "bar": 25.0,
+       "run": 15000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 11000.0,
+       "to1": 12000.0
+      }
+     }
+    ],
     "kgTotal": 3408.7148148148144
    }
   },
@@ -8083,6 +8270,32 @@
       }
      },
      {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "L4",
+       "mark": "L4-02",
+       "length": 1500,
+       "lap": 1000.0,
+       "excess": 500.0,
+       "bar": 25.0,
+       "run": 12500.0,
+       "stock": 12000.0
+      }
+     },
+     {
+      "rule": "K-05",
+      "severity": "Info",
+      "data": {
+       "type": "L4",
+       "mark": "L4-02",
+       "lapped": "L4-01",
+       "beside": "L4-03",
+       "from": 11500.0,
+       "to": 12000.0
+      }
+     },
+     {
       "rule": "S-01",
       "severity": "Warning",
       "data": {
@@ -8734,6 +8947,32 @@
        "lap": "bars",
        "from": 11000.0,
        "to": 12500.0
+      }
+     },
+     {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "L4",
+       "mark": "L4-02",
+       "length": 1500,
+       "lap": 1000.0,
+       "excess": 500.0,
+       "bar": 25.0,
+       "run": 12500.0,
+       "stock": 12000.0
+      }
+     },
+     {
+      "rule": "K-05",
+      "severity": "Info",
+      "data": {
+       "type": "L4",
+       "mark": "L4-02",
+       "lapped": "L4-01",
+       "beside": "L4-03",
+       "from": 11500.0,
+       "to": 12000.0
       }
      },
      {
@@ -10454,6 +10693,66 @@
        "length": 18000.0,
        "bottomCover": 75.0
       }
+     },
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "B1",
+       "first": "B1-01",
+       "last": "B1-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
+     },
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "B2",
+       "first": "B2-01",
+       "last": "B2-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
+     },
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "B3",
+       "first": "B3-01",
+       "last": "B3-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
+     },
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "B4",
+       "first": "B4-01",
+       "last": "B4-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
      }
     ],
     "kgTotal": 13684.069135802467
@@ -10898,6 +11197,21 @@
        "value": 600.0,
        "min": 0.0,
        "max": 500.0
+      }
+     },
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-01",
+       "last": "P1-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
       }
      }
     ],

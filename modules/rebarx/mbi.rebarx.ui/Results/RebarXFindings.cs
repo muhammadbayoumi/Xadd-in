@@ -19,9 +19,10 @@ namespace mbi.rebarx.ui.results
     {
         /// <summary>
         /// The findings of one snapshot: read as Calculate and the Drawing tab read it, one finding per core issue in the core's
-        /// order, worded as the BBS sheet words it (<see cref="BbsSummary.Item"/>; #296 is paused, so no new words). Two issues
-        /// of one rule on the same cells are one finding, which blocks what either blocks, since a set holds one finding per
-        /// rule and subjects.
+        /// order, worded as the BBS sheet words it (<see cref="BbsSummary.Item"/>): the cutting notices #1447 worded with their
+        /// title and their line apart (<see cref="IssueWords"/>), and every other issue as its rule id and data while #296 is
+        /// paused. Two issues of one rule on the same cells are one finding, with the first one's words, which blocks what
+        /// either blocks, since a set holds one finding per rule and subjects.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
         /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> was cancelled.</exception>
@@ -58,7 +59,10 @@ namespace mbi.rebarx.ui.results
             List<string> blocks = severity == Severity.Error
                 ? issue.Blocks.Select(BlockOf).Distinct(StringComparer.Ordinal).ToList()
                 : new List<string>();
-            return new Finding(issue.RuleId, severity, BbsSummary.Item(issue), null, null, subjects, null, blocks);
+            BarShapeReference reference = input.Project.Preferences.BarShapeReference;
+            string title, detail;
+            if (!IssueWords.TryWord(issue, reference, out title, out detail)) title = BbsSummary.Item(issue, reference);
+            return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
         }
 
         // One finding of the two that share a key: the first's words, and what either blocks.

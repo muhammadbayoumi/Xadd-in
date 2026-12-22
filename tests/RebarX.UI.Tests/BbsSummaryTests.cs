@@ -10,15 +10,31 @@ namespace RebarX.UI.Tests
 {
     /// <summary>
     /// The BBS sheet's summary lines (plan #310, part R3, task 4), as the page the owner answered draws them. Each test reads
-    /// the example workbook with the one table its input changes, given beside it.
+    /// the example workbook with the one table its input changes, given beside it. Wherever the example's main bars are
+    /// scheduled, its run of 18,000 mm over 12,000 mm stock bars adds its K-06 (#1447), an Info, and its line.
     /// </summary>
     public class BbsSummaryTests
     {
         [Fact]
         public void A_complete_schedule_reads_the_counts_and_complete()
         {
-            // A ring has its shape code, 75 in BS 8666:2005 (#669), so the summary adds no line for rings.
-            Assert.Equal(new[] { "Errors 0 \u00B7 Warnings 0 \u00B7 Info 0", "Every pile type is complete." }, Lines());
+            // A ring has its shape code, 75 in BS 8666:2005 (#669), so the summary adds no line for rings; and 18,000 mm stock
+            // bars hold the example's longest run, so no cutting notice is left (#1447).
+            Assert.Equal(new[] { "Errors 0 \u00B7 Warnings 0 \u00B7 Info 0", "Every pile type is complete." },
+                         Lines(Example.SettingsWithStock(18000)));
+        }
+
+        [Fact]
+        public void A_cutting_notice_reads_in_its_words_under_its_zone()
+        {
+            // The example's run of 18,000 mm takes two 12,000 mm stock bars: #1447's K-06, an Info, in its title and its line,
+            // under the To of the zone the run ends in.
+            Assert.Equal(new[]
+            {
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Every pile type is complete.",
+                ExampleLap,
+            }, Lines());
         }
 
         [Fact]
@@ -29,9 +45,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
                 "Every pile type is complete.",
                 "RebarX_PileTypes row 5, Pile count: P-06 Warning (type P1, count 3, piles 24)",
+                ExampleLap,
             }, Lines(types));
         }
 
@@ -43,8 +60,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
                 "P1 is not written: V-01.",
+                ExampleLap,
                 "RebarX_RingZones row 5, Bar: V-01 Error (type P1, field Bar, value 0, min 4, max 60)",
             }, Lines(rings));
         }
@@ -68,9 +86,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 2",
                 "Every pile type is complete.",
                 "RebarX_PileTypes row 5, Pile count: P-03 Info (type P1)",
+                ExampleLap,
             }, Lines(types, piles));
         }
 
@@ -102,8 +121,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 0",
+                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 1",
                 "RebarX_PileTypes row 5, Pile count: P-06 Warning (type P1, count 24, piles 2)",
+                ExampleLap,
                 "RebarX_Piles row 5, Pile: The key 'A1' is also on row 6; P-01 Warning (pile A1, count 2) and 1 more cell",
                 "RebarX_Piles row 6, Pile: The key 'A1' is also on row 5",
             }, Lines(piles));
@@ -130,9 +150,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
                 "Every pile type is complete.",
                 "RebarX_PileTypes, Pile count: The table has no column 'Pile count', so its cells are read as empty",
+                ExampleLap,
             }, Lines(types));
         }
 
@@ -186,8 +207,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
                 "RebarX_LongitudinalZones row 5: The key 'P1 / 1' is also on row 6",
+                "RebarX_LongitudinalZones row 5, Length: " + ExampleLapWords,
                 "RebarX_LongitudinalZones row 6: The key 'P1 / 1' is also on row 5",
             }, Lines(zones));
         }
@@ -200,8 +222,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
                 "RebarX_Settings: The table holds 2 rows; it must hold exactly one",
+                ExampleLap,
             }, Lines(settings));
         }
 
@@ -228,6 +251,13 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>The summary of the example workbook with the tables given in place of its own: one read and one build.</summary>
+        /// <summary>The words of the example's one cutting notice, the K-06 of its run over a stock bar (#1447).</summary>
+        private const string ExampleLapWords = "Bars P1-01 and P1-02 lap from 10,500 to 12,000 mm. The H25 bars run 18,000 mm with 12,000 mm"
+                                               + " stock bars";
+
+        /// <summary>That notice as a summary line, under the To of the zone its run ends in.</summary>
+        private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
+
         private static IReadOnlyList<string> Lines(params TableSnapshot[] instead)
         {
             return BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Example.Workbook(instead))));

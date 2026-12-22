@@ -193,6 +193,32 @@ namespace mbi.rebarx.core
         public const string LapTooShort = "K-03";
 
         /// <summary>
+        /// K-04, Info: half or more of a longitudinal run's last bar is lap (data: type; mark, the last bar's; length, its
+        /// cut length; lap; excess, its length less the lap, which is all it adds to the run; bar; run, the run's length;
+        /// stock). It cites the zone the run ends in, by its To (the window's Length), and the stock length. One of the three
+        /// cutting notices the owner approved on #1447 («Build as proposed (Rec.)», issuecomment-7950120655): a run cut from
+        /// more than one stock bar gets K-04 or K-06, never both.
+        /// </summary>
+        public const string LastBarHalfLap = "K-04";
+
+        /// <summary>
+        /// K-05, Info: a longitudinal run's last bar's lap with the bar above it in its run has a third bar beside it, so the
+        /// bar laps two bars at once (data: type; mark; lapped, the bar above; beside, the third bar; from, to, where the
+        /// third bar overlaps the lap). Once a run, over every bar line: the overlap that starts highest, then the shorter,
+        /// then the third bar first in mark order. It cites as K-04 does, the zone of the run the mark is cut from. A full
+        /// bar's lap gets none, as #1447's row B is a run's last bar; where any lap crowds the bars, S-01 warns on the same
+        /// stretch (#1447).
+        /// </summary>
+        public const string LapOnLap = "K-05";
+
+        /// <summary>
+        /// K-06, Info: a longitudinal run is cut from more than one stock bar, and less than half of its last bar is lap
+        /// (data: type; first, last, the marks of its first and last bars; bar; run; stock; laps, how many; from1, to1,
+        /// from2, to2 and on, where each lap runs, top down). It cites as K-04 does (#1447).
+        /// </summary>
+        public const string RunOverStock = "K-06";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar; or at a lap, with every bar there (data: lap =
         /// pairs, each bar line's lapped bars counted as one bar, or bars, each bar alone; count, the bars so counted;
