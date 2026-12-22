@@ -200,6 +200,10 @@ namespace mbi.platform.window
         // A choice is 28 high, with 8 on each side of its words, which are 12 (row 6: LangSelector.tsx@86c813ec:68,
         // h-7 px-2 text-xs; Claude's 28, measured).
         private const int ChoiceHeight = 28;
+        // A choice is never narrower than it is high. WCAG 2.2's 2.5.8 asks a target of 24 by 24 at least, and A's and B's
+        // choices touch, so no spacing makes up for a narrow one: a one-letter mark made a choice 19 to 23 wide (stage 5
+        // round 2, should fix 2). The study's own value; Supabase's toggle sets no width.
+        private const int MinWidth = ChoiceHeight;
         private const int ChoicePadding = 8;
         private const int ChoiceText = 12;
         // The corners: rounded-md (row 7: toggle.tsx@86c813ec:10).
@@ -305,6 +309,10 @@ namespace mbi.platform.window
             AccessibleRole = AccessibleRole.Grouping;
             AccessibleName = label;
             _tips.ShowAlways = true;
+            // A tooltip stays while the pointer rests on its choice, up to the longest Windows keeps one, 32767 ms, where its
+            // default is 5 s; it goes when the pointer leaves, on a press, and on Escape (Segment.ProcessDialogKey), as WCAG
+            // 1.4.13 asks of content that opens over others (stage 5 round 2, should fix 1).
+            _tips.AutoPopDelay = short.MaxValue;
             _area = new ChoiceArea(this) { Visible = false };
             _bar = new ChoiceBar(this) { Visible = false };
             _bar.ValueChanged += OnBarMoved;
@@ -481,10 +489,15 @@ namespace mbi.platform.window
             // said the way the banner says itself (PageArea.Notify): after what Windows is reading, which is the choice.
             if (_line.Count > 0 && ContainsFocus && IsHandleCreated
                 && !string.Equals(before, AccessibleDescription, StringComparison.Ordinal))
-                AccessibilityObject.RaiseAutomationNotification(
+            {
+                // Kept, as the table keeps its own (TableEditor.LastAnnouncement), for a test to read back (stage 5 round 2,
+                // should fix 3).
+                LastAnnouncement = AccessibleDescription;
+                LastAnnouncementRaised = AccessibilityObject.RaiseAutomationNotification(
                     System.Windows.Forms.Automation.AutomationNotificationKind.Other,
                     System.Windows.Forms.Automation.AutomationNotificationProcessing.CurrentThenMostRecent,
                     AccessibleDescription);
+            }
             Lay();
             Invalidate();
         }
@@ -841,7 +854,7 @@ namespace mbi.platform.window
             int width = Measure(segment.Item.Text, _choiceFont) + 2 * Px(ChoicePadding);
             if (segment.Item.Error != null && _look != ChoiceRowLook.C) width += _glyph.Width + Px(GlyphGap);
             if (_look == ChoiceRowLook.C) width += 2 * Px(Gap);
-            return width;
+            return Math.Max(width, Px(MinWidth));
         }
 
         // The tooltip of each choice: its whole words where they are cut, as Windows' full-name tooltips are (point 2), and
@@ -951,18 +964,28 @@ namespace mbi.platform.window
                     OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
             }
 
-            // The keyboard's ring: the window's, 2 DIP inset in ring (PageTree.DrawRow; WindowTheme.Focus, #149), with a 1-DIP band
-            // of the ground inside it, as WinUI's high-visibility focus visual has an outer (primary) border of 2 and an inner
-            // (secondary) one of 1 (FrameworkElement.FocusVisualPrimaryThickness and FocusVisualSecondaryThickness). The focus is
-            // always on the chosen choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59),
-            // Clay dark (1.84) and Mint dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground.
+            // The keyboard's ring: Supabase's focus-inset, for flush surfaces such as these touching choices: 2 inside the choice,
+            // in ring, its corners radius-md (utilities.css@86c813ec:199-208; stage 5 round 2 found the ring's corners square,
+            // where Supabase rounds them). Inside it, the study's departure: a 1-DIP band of the ground, as WinUI's high-visibility
+            // focus visual has an outer (primary) border of 2 and an inner (secondary) one of 1
+            // (FrameworkElement.FocusVisualPrimaryThickness and FocusVisualSecondaryThickness). The focus is always on the chosen
+            // choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark (1.84)
+            // and Mint dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground. In B the band lies
+            // on the raised choice's edge, which has the same corners.
             if (segment.Focused && segment.Cues)
             {
-                int ring = Math.Max(1, Px(2));
-                using (var pen = new Pen(c.Focus, ring) { Alignment = PenAlignment.Inset })
-                    graphics.DrawRectangle(pen, new Rectangle(0, 0, box.Width, box.Height));
-                using (var band = new Pen(c.Background, Math.Max(1, Px(1))) { Alignment = PenAlignment.Inset })
-                    graphics.DrawRectangle(band, new Rectangle(ring, ring, Math.Max(1, box.Width - 2 * ring), Math.Max(1, box.Height - 2 * ring)));
+                int ring = Math.Max(1, Px(2)), band = Math.Max(1, Px(1));
+                var whole = new Rectangle(0, 0, box.Width, box.Height);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                using (GraphicsPath outer = Rounded(whole, radius, ring / 2f))
+                using (var pen = new Pen(c.Focus, ring))
+                    graphics.DrawPath(pen, outer);
+                using (GraphicsPath inner = Rounded(Rectangle.Inflate(whole, -ring, -ring), Math.Max(1, radius - ring), band / 2f))
+                using (var pen = new Pen(c.Background, band))
+                    graphics.DrawPath(pen, inner);
+                graphics.SmoothingMode = smoothing;
+                graphics.PixelOffsetMode = offset;
             }
         }
 
@@ -1020,6 +1043,18 @@ namespace mbi.platform.window
 
         /// <summary>A choice's tooltip as it shows it: its whole words where they are cut, and its error; empty with none.</summary>
         internal string TipOf(int index) => _tips.GetToolTip(_segments[index]);
+
+        /// <summary>The last line the row said to UI Automation, or <c>null</c>: what a test reads back.</summary>
+        internal string LastAnnouncement { get; private set; }
+
+        /// <summary>Whether Windows took the last announcement.</summary>
+        internal bool LastAnnouncementRaised { get; private set; }
+
+        // Escape on a choice puts away any choice's tooltip, the one under the pointer included.
+        private void HideTips()
+        {
+            foreach (Segment segment in _segments) _tips.Hide(segment);
+        }
 
         /// <summary>Opens a choice's tooltip under it, as the pointer resting on it opens it, for the gallery's picture.</summary>
         internal void ShowTip(int index)
@@ -1211,6 +1246,13 @@ namespace mbi.platform.window
             {
                 Invalidate();
                 base.OnLostFocus(e);
+            }
+
+            // Escape puts the tooltips away (WCAG 1.4.13, dismissible), then goes on as it would without them.
+            protected override bool ProcessDialogKey(Keys keyData)
+            {
+                if (keyData == Keys.Escape) _row.HideTips();
+                return base.ProcessDialogKey(keyData);
             }
         }
     }

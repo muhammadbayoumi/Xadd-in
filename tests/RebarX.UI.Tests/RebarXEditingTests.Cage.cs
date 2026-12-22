@@ -347,7 +347,8 @@ namespace RebarX.UI.Tests
         public void Cage_TypesChangeKeepingTheChosen_KeepsIt()
         {
             // #1376's gate, tests SHOULD-2: P2's Type is typed again as "p2", which the reading matches to P2: the chosen type
-            // stays, and the same views show its zones.
+            // stays, and the same views show its zones. It is kept as the table now spells it, which Cage's row shows chosen:
+            // the old spelling kept threw in the row at this change and at each one after (#1299 stage 5 round 2, must fix 1).
             var store = TwoTypes();
             With(store, rig =>
             {
@@ -359,9 +360,22 @@ namespace RebarX.UI.Tests
                 rig.Context.RunPosted();
                 Application.DoEvents();
 
-                Assert.Equal("P2", rig.Content.CageType);
+                Assert.Equal("p2", rig.Content.CageType);
                 Assert.False(views[0].IsDisposed);
                 Assert.Equal(new[] { "P2|1", "P2|2" }, Shown(views[0]));
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+                Assert.Equal(new[] { "P1", "p2" }, row.Items.Select(i => i.Text));
+                Assert.Equal("p2", row.Chosen);
+                Assert.Equal("p2", row.Line[0].Words);
+
+                // A change after it goes through as well, as the row follows every change in place.
+                store.Tables.SetCell(PileTables.Longitudinal, Sheet.HeaderRow + 2, LengthHeader, CellValue.FromNumber(5000));
+                store.Changed(PileTables.Longitudinal);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Equal("p2", row.Chosen);
+                Assert.Equal("p2", rig.Content.CageType);
             });
         }
 

@@ -61,6 +61,29 @@ namespace Platform.Tests.Window
             });
         }
 
+        public static IEnumerable<object[]> Looks() =>
+            new[] { ChoiceRowLook.A, ChoiceRowLook.B, ChoiceRowLook.C }.Select(look => new object[] { look });
+
+        [Theory]
+        [MemberData(nameof(Looks))]
+        public void A_choice_is_never_narrower_than_it_is_high(ChoiceRowLook look)
+        {
+            // WCAG 2.2's 2.5.8 asks a target of 24 by 24 at least, and A's and B's choices touch, so no spacing makes up for a
+            // narrow one: a one-letter mark made a choice 19 to 23 wide (stage 5 round 2, should fix 2).
+            Sta.Run(() =>
+            {
+                using (var row = new ChoiceRow("Pile type", WindowTheme.From(PackRegistry.ClayLight), DpiScale.Default) { Look = look })
+                {
+                    row.SetChoices(new[] { "I", "1", "B", "P12" }.Select(m => new ChoiceRowItem(m)).ToList(), "I");
+                    row.Bounds = new Rectangle(0, 0, 600, 100);
+                    IntPtr unused = row.Handle;
+                    row.PerformLayout();
+
+                    Assert.All(row.Buttons, b => Assert.True(b.Height >= 24 && b.Width >= b.Height, b.Text + " is " + b.Width + " by " + b.Height));
+                }
+            });
+        }
+
         private static Pack PackOf(string id)
         {
             switch (id)

@@ -145,6 +145,38 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Fact]
+        public void A_screen_reader_reads_the_names_and_hears_a_new_line_while_on_a_choice()
+        {
+            // What UI Automation reads (stage 5 round 2, should fix 3): the row is a group named by its label, each choice a
+            // radio button named by its mark, checked where chosen, described by why it carries the error glyph; the line is
+            // the group's description. A line that changes while the focus is on a choice is said as a notification.
+            WithRow((row, before, after) =>
+            {
+                string dot = " " + (char)0xB7 + " ";
+                row.SetChoices(new[] { new ChoiceRowItem("P1"), new ChoiceRowItem("P2", "Not drawn (Error)"), new ChoiceRowItem("P3") }, "P1");
+                row.SetLine(new[] { new ChoiceRowRun("P1"), new ChoiceRowRun("cover ", "75 mm") });
+
+                Assert.Equal(AccessibleRole.Grouping, row.AccessibilityObject.Role);
+                Assert.Equal("Pile type", row.AccessibilityObject.Name);
+                Assert.Equal("P1" + dot + "cover 75 mm", row.AccessibilityObject.Description);
+                Assert.Equal(new[] { "P1", "P2", "P3" }, row.Buttons.Select(b => b.AccessibilityObject.Name));
+                Assert.All(row.Buttons, b => Assert.Equal(AccessibleRole.RadioButton, b.AccessibilityObject.Role));
+                Assert.Equal(new[] { true, false, false }, row.Buttons.Select(b => (b.AccessibilityObject.State & AccessibleStates.Checked) != 0));
+                Assert.Equal(new[] { null, "Not drawn (Error)", null }, row.Buttons.Select(b => b.AccessibilityObject.Description));
+
+                // While the focus is elsewhere, a new line is only the description: nothing is said over what the user does.
+                row.SetLine(new[] { new ChoiceRowRun("P1"), new ChoiceRowRun("cover ", "60 mm") });
+                Assert.Null(row.LastAnnouncement);
+
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Equal(row.Buttons[0].Handle, GetFocus());
+                row.SetLine(new[] { new ChoiceRowRun("P1"), new ChoiceRowRun("cover ", "50 mm") });
+                Assert.Equal("P1" + dot + "cover 50 mm", row.LastAnnouncement);
+                Assert.True(row.LastAnnouncementRaised);
+            });
+        }
+
         private static List<int> Press(Keys key)
         {
             Post(GetFocus(), WM_KEYDOWN, (int)key);

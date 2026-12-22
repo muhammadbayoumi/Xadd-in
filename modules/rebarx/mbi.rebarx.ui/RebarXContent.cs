@@ -800,12 +800,14 @@ namespace mbi.rebarx.ui
             return marks;
         }
 
-        // The open's rule for the chosen type: it stays while Pile types still holds it, matched as the reading matches marks;
-        // one the table no longer holds, or none, takes the table's first; with no type there is none. Whether it changed.
+        // The open's rule for the chosen type: it stays while Pile types still holds it, matched as the reading matches marks,
+        // and is kept as the table spells it now, as ChooseCageType keeps it: Cage's row shows the table's spellings and takes
+        // the chosen one among them, so an old spelling kept would throw there at each change (#1299 stage 5 round 2, must fix
+        // 1); one the table no longer holds, or none, takes the table's first; with no type there is none. Whether it changed.
         private bool KeepCageType()
         {
             IReadOnlyList<string> types = CageTypes();
-            string kept = _cageType != null && types.Contains(_cageType, PileMarks.Comparer) ? _cageType : types.FirstOrDefault();
+            string kept = (_cageType == null ? null : types.FirstOrDefault(t => PileMarks.Comparer.Equals(t, _cageType))) ?? types.FirstOrDefault();
             bool changed = !string.Equals(kept, _cageType, StringComparison.Ordinal);
             _cageType = kept;
             return changed;
@@ -952,22 +954,36 @@ namespace mbi.rebarx.ui
             // tab is shut (RebarXDrawingTab.LeftOut, PileDrawings.LeftOutOf); a choice reads nothing again, as the reads are
             // the same (#1299 stage 5, cost).
             IReadOnlyList<PileLeftOut> leftOut = _drawing.LeftOut(_reads);
-            _typeRow.SetChoices(types.Select(t => new ChoiceRowItem(t, NotDrawn(t, leftOut))).ToList(), _cageType);
-            _typeRow.SetLine(LineOf(_cageType, NotDrawn(_cageType, leftOut)));
+            // Where nothing can be drawn (leftOut null) the cause is in no type: no type carries the error glyph, and the line
+            // says the cause once (#1299 stage 5 round 2, should fix 3). The row never shows a type as drawn that the tab does
+            // not draw (stage 5, no silent failure).
+            _typeRow.SetChoices(types.Select(t => new ChoiceRowItem(t, leftOut == null ? null : NotDrawn(t, leftOut))).ToList(), _cageType);
+            _typeRow.SetLine(LineOf(_cageType, leftOut == null ? NothingDrawn() : NotDrawn(_cageType, leftOut)));
         }
 
         // What the row says of a type the drawings leave out. The reason after it is the enum's name for now (#1464).
         private const string NotDrawnWords = "Not drawn";
 
         // Why the drawings leave a type out, as the Drawing tab says it without the mark («Not drawn (Error)»); null where they
-        // draw it. Where nothing can be drawn (leftOut null), every type is «Not drawn», as the tab then draws none: the row
-        // never shows a type as drawn that the tab does not draw (#1299 stage 5, no silent failure).
+        // draw it.
         private static string NotDrawn(string type, IReadOnlyList<PileLeftOut> leftOut)
         {
             if (type == null) return null;
-            if (leftOut == null) return NotDrawnWords;
             PileLeftOut left = leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
             return left == null ? null : NotDrawnWords + " (" + left.Reason + ")";
+        }
+
+        // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words
+        // its own page says that with (Unread), «Not drawn: the table Pile caps could not be read (Busy)», where Recognize
+        // again reads it again (#992); else that RebarX could not read which types it draws, as the log says it with the
+        // cause's type (RebarXDrawingTab.LeftOut).
+        private string NothingDrawn()
+        {
+            TableSchema refused = RebarXTables.All.FirstOrDefault(s =>
+                _reads.TryGetValue(s, out ReadResult r) && !r.Found && r.Outcome != WriteOutcome.Missing);
+            if (refused == null) return NotDrawnWords + ": RebarX could not read which pile types it draws";
+            string why = Unread(refused, _reads[refused]).TrimEnd('.');
+            return NotDrawnWords + ": " + char.ToLowerInvariant(why[0]) + why.Substring(1);
         }
 
         // The chosen type's line (reference map rows 15 to 18): its mark, then Diameter, Cover, Cage length and Pile count from
