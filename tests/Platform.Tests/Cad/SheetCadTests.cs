@@ -361,6 +361,10 @@ namespace Platform.Tests.Cad
             Assert.Equal(reach + 2 * 25.4 / 96 + 3.5 / 2, distance, 6);
             Assert.True(dimension.IsTextUserDefinedLocation);
 
+            // The dimension arc runs through its definition point, its middle: 0.59 m out at 0 rad, (151.8, 160) on paper.
+            Assert.Equal(centre.X + reach, dimension.DefinitionPoint.X, 6);
+            Assert.Equal(centre.Y, dimension.DefinitionPoint.Y, 6);
+
             Assert.Equal(lap.Text, dimension.Text);
             Assert.Equal("RX-DIM-3.5", dimension.Style.Name);
         }
@@ -415,6 +419,29 @@ namespace Platform.Tests.Cad
             Assert.Equal(forward.SecondPoint.Y, dimension.SecondPoint.Y, 9);
             Assert.Equal(forward.DefinitionPoint.X, dimension.DefinitionPoint.X, 9);
             Assert.Equal(forward.DefinitionPoint.Y, dimension.DefinitionPoint.Y, 9);
+
+            // Its block's arc is the same 60° arc, not the 300° one the other way round.
+            ACadSharp.Entities.Arc arc = dimension.Block.Entities.OfType<ACadSharp.Entities.Arc>().Single();
+            ACadSharp.Entities.Arc forwardArc = forward.Block.Entities.OfType<ACadSharp.Entities.Arc>().Single();
+            Assert.Equal(forwardArc.StartAngle, arc.StartAngle, 9);
+            Assert.Equal(forwardArc.EndAngle, arc.EndAngle, 9);
+        }
+
+        [Fact]
+        public void An_arc_dimension_the_viewport_cuts_is_written_as_its_parts_cut()
+        {
+            // The lap moved to (4.45, 0): its dimension arc's ends stand at x = 4.96 m, inside the viewport's right edge at
+            // 5 m (240 mm on paper), and its middle at 5.04 m, past it. So it is no native dimension, and its arc is cut there.
+            var cut = new ArcDimension(default(EntityRef), new Point2(4.45, 0), 0.5, -Math.PI / 6, Math.PI / 3, 0.09,
+                                       Lap().Text, 3.5, SizeUnit.Paper, Dimensions);
+            CadDocument read = RoundTrip("dxf", With(1, cut));
+
+            Assert.Empty(read.Entities.OfType<DimensionArc>());
+            List<LwPolyline> lines = On(read, Bars, "only").OfType<LwPolyline>().ToList();
+            Assert.NotEmpty(lines);
+            Assert.All(lines.SelectMany(l => l.Vertices), v => Assert.True(v.Location.X <= ModelPaper.MaxX + 1e-9, "a vertex at x = " + v.Location.X));
+            // Some part reaches the edge itself: the cut, not a part left out.
+            Assert.Contains(lines.SelectMany(l => l.Vertices), v => Math.Abs(v.Location.X - ModelPaper.MaxX) < 1e-6);
         }
 
         // U+00D8 LATIN CAPITAL LETTER O WITH STROKE, made from its code point: an "O" must not stand in for it.
