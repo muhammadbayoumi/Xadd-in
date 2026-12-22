@@ -149,7 +149,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Pile_types_shows_each_types_masses_and_Checks_after_its_last_column()
+        public void Pile_types_shows_each_types_masses_and_Checks_right_after_Pile_count()
         {
             // #1378 part 2 (#1377 task 5's rows 16-17): the example's P1, its 24 piles' masses as the sheet prints them (#1449).
             WorkbookSnapshot book = Example.Workbook();
@@ -163,8 +163,9 @@ namespace RebarX.UI.Tests
                 IntPtr made = form.Handle;
                 DataGridView grid = Grid(Child<TableView>(body));
                 string[] results = { RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks };
-                int last = grid.Columns[RebarXTables.PileTypes.Columns.Last().Header].Index;
-                Assert.Equal(Enumerable.Range(last + 1, results.Length), results.Select(header => grid.Columns[header].Index));
+                // Right after Pile count, as the study's map places them (row 11, #1378 -7943814720) and concept v26 draws them.
+                int count = grid.Columns[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].Index;
+                Assert.Equal(Enumerable.Range(count + 1, results.Length), results.Select(header => grid.Columns[header].Index));
 
                 DataGridViewRow p1 = grid.Rows[0];
                 Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
