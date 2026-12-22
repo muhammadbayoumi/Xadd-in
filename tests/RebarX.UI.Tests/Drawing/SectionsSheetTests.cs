@@ -260,6 +260,34 @@ namespace RebarX.UI.Tests.Drawing
             var narrow = Assert.Throws<InvalidOperationException>(() => details.Viewports(p1, "v1").ToList());
             Assert.StartsWith("The box \"details-A\" ", narrow.Message);
             Assert.EndsWith(": the pile type does not fit sheet 3.", narrow.Message);
+
+            // Sheet 2 lays its sections out as its own, so their refusals name sheet 2.
+            Assert.Equal(2, RebarXSheet2.Layout.Of(p1).Sections.Sheet);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void Sheet3_AGrownUnit_CountsAtItsGrownHeight_WhereTheColumnBreaks(int grown)
+        {
+            // Five cuts of an 800 mm pile, one spiral zone at a 300 mm pitch: its unit grows to 129.9 mm (as in
+            // Sheet3_AUnitItsSpiralGrows_PushesTheNextUnitDownByItsGrownHeight) and the others are 110.25. A to D take
+            // 3 x 110.25 + 129.9 + 3 x 2 = 466.65 mm of the room's 574, and E with its 2 mm would make 578.9, so E starts a
+            // second column, whether the grown unit starts the first column (A) or stands in it (B). Counted at 110.25, the
+            // grown unit would leave room for E, and the column would pass the frame.
+            double[] pitches = { 100, 100 };
+            pitches[grown] = 300;
+            PileTypeSchedule type = RebarXSheet2Tests.Type(800, 18000, TwoRuns(),
+                new[] { Spiral(0, 0, 3000, pitches[0]), Spiral(1, 3000, 6000, pitches[1]), Spiral(2, 6000, 15000, 150), Spiral(3, 15000, 18000, 100) });
+            IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
+            Assert.Equal(5, assigned.Count);
+            Assert.InRange(SectionUnits.HeightWith(type, assigned[grown], 10), 129.9 - 1e-6, 129.9 + 1e-6);
+
+            PlatformSheet sheet = Sheet3(type);
+            Near(10, RebarXSheet3.SectionRatioOf(type));
+            // Two columns, each 127.04 + 6 + 85 = 218.04 mm wide, take 442.08 mm of the room's 671; the first is the taller.
+            double left = 10 + (671 - 442.08) / 2, top = 584 - (574 - 466.65) / 2, second = left + 218.04 + 6;
+            Box(second, top - 110.25, second + 127.04, top, Named(sheet, "section-")[4].Paper);
         }
 
         [Fact]

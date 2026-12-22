@@ -674,7 +674,7 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the places of one type's sheet ------------------------------------------------------------------------------
 
-        private sealed class Layout
+        internal sealed class Layout
         {
             public Bounds Elevation;
             public Bounds MainBars;
@@ -718,7 +718,7 @@ namespace mbi.rebarx.ui.drawing
             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
                                         double ratio, Bounds inside)
             {
-                double h = SheetSize.A1.Height;
+                double h = Size.Height;
                 double Up(double down) => h - down;                        // a builder's y, down from the top, as the sheet's
 
                 // The places across, from the type's main bars (s2:567-573).
