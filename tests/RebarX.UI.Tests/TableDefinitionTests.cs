@@ -230,6 +230,7 @@ namespace RebarX.UI.Tests
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
                 .Except(new[] { PileTables.From, PileTables.To })
+                .Except(new[] { PileTables.BottomCover })     // the core's input; its columns come with #1304 part b, which drops this line
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }

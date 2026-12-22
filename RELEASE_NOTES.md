@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - In RebarX's window tables, when Excel takes only part of a paste, only the cells and rows it refused are marked. Before, a cell it had written showed the refusal too, and kept it. A cell you type into again while a paste waits for Excel now keeps "Waiting for Excel" until what you typed is written. Before, it showed the paste's result instead.
+- In RebarX's window, a pile's Type and Cap and a zone's Bar now pick from lists: the pile types in Pile types, the pile caps in Pile caps, and the bar sizes in Settings. A value typed in Excel that the list does not hold stays as typed and is marked with a warning.
 - RebarX uses the ACI 318-19 laps when a lap in Settings is left blank: 48 bar diameters for main bars up to 19 mm, 60 from 20 mm, and 48 for the spiral; a ring takes 48, which is not from the code. A new workbook now draws on its first Calculate.
 - In RebarX's window, the Output heading now has Bar schedule: the bar bending schedule Calculate wrote to the RebarX BBS sheet.
 - In RebarX's window tables, Tab now moves only between cells you can type in: it passes over × and the worked-out columns such as From and To.
