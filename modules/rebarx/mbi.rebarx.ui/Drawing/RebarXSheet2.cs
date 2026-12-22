@@ -249,6 +249,37 @@ namespace mbi.rebarx.ui.drawing
         /// </exception>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, int sheets, string version)
+            => Of(type, titleBlock, notes, parties, revisions, references, null, sheets, version);
+
+        /// <summary>
+        /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
+        /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
+        /// one section per cut (<see cref="PileSections.Cuts"/>), each at the builders' scale and place.
+        /// </summary>
+        /// <param name="type">The pile type's schedule, as the core computed it.</param>
+        /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
+        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
+        /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
+        /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
+        /// <param name="keyPlan">The piles the key plan shows (PileSchedule.KeyPlan, #736), or null for none: the block is then empty.</param>
+        /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more.</param>
+        /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
+        /// <returns>The sheet, its viewports in drawing order.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
+        /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
+        /// <exception cref="ArgumentException">
+        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// one a scene takes, the version is blank, one of the lists holds a null item, or the blocks do not fit the column.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 2.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The type does not fit the sheet: the sections do not fit the middle column, two boxes overlap or one passes the
+        /// frame, or a drawing passes its box. The message names the box.
+        /// </exception>
+        public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
+                               IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
+                               int sheets, string version)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
@@ -259,6 +290,7 @@ namespace mbi.rebarx.ui.drawing
             NoNullItem(parties, nameof(parties));
             NoNullItem(revisions, nameof(revisions));
             NoNullItem(references, nameof(references));
+            if (keyPlan != null) NoNullItem(keyPlan, nameof(keyPlan));
             if (sheets < 2) throw new ArgumentOutOfRangeException(nameof(sheets), sheets, "Sheet 2 is one of 2 sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
             if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
@@ -276,7 +308,7 @@ namespace mbi.rebarx.ui.drawing
             Layout layout = Layout.Of(type);
             Check(layout.Boxes(), SheetFrame.Inside(size, Margin));
 
-            var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, Paper(type, titleBlock, notes, parties, revisions, references, sheets, version, size), size) };
+            var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, Paper(type, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size), size) };
 
             Scene elevation = ElevationScene.Draw(type, version, exaggeration);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ElevationRatio, elevation.VerticalExaggeration, layout.CutOff))));
@@ -374,7 +406,8 @@ namespace mbi.rebarx.ui.drawing
         // ---- the paper space: the frame, its grid reference and the blocks -------------------------------------------------
 
         private static Scene Paper(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
-                                   IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, int sheets, string version, SheetSize size)
+                                   IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
+                                   int sheets, string version, SheetSize size)
         {
             var blocks = new List<SheetBlock>();
             foreach (string id in SheetBlocks.OwnerOrder)
@@ -394,7 +427,7 @@ namespace mbi.rebarx.ui.drawing
             };
             foreach ((SheetBlock block, Bounds box) in boxes)
             {
-                IReadOnlyList<Primitive> content = Content(block.Id, box, type, titleBlock, notes, parties, revisions, references, sheets);
+                IReadOnlyList<Primitive> content = Content(block.Id, box, type, titleBlock, notes, parties, revisions, references, keyPlan, sheets);
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
@@ -415,10 +448,11 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // What each block holds: the title and the project from Settings, the parties, the revisions and the references from
-        // their tables (#1264), the notes from Settings; the key plan is empty (#1360).
+        // their tables (#1264), the notes from Settings; the key plan from the schedule's key plan piles (#736).
         private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, TitleBlock titleBlock,
                                                         IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
-                                                        IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, int sheets)
+                                                        IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                                                        IReadOnlyList<KeyPlanPile> keyPlan, int sheets)
         {
             switch (id)
             {
@@ -441,9 +475,11 @@ namespace mbi.rebarx.ui.drawing
                     return SheetBlockContent.References(box, references.Select(r => (r.Type, r.Document)).ToArray());
                 case "notes":
                     return SheetBlockContent.Notes(box, notes);
+                case "keyplan":
+                    return KeyPlan(box, type, keyPlan);
                 default:
                     // A party block prints the first party of its role, and is its frame alone without one. Its logos come from a
-                    // Logos folder later (#1106): none yet. An id that is no party's, the key plan's, prints nothing.
+                    // Logos folder later (#1106): none yet. An id that is no party's prints nothing.
                     if (PartyRoles.TryGetValue(id, out PartyRole role) && parties.FirstOrDefault(p => p.Role == role) is Party party)
                         return SheetBlockContent.Party(box, party.Name, party.ArabicName, party.Address, 0);
                     return Array.Empty<Primitive>();
@@ -454,6 +490,43 @@ namespace mbi.rebarx.ui.drawing
         // list gives them.
         private static IReadOnlyList<Revision> Shown(IReadOnlyList<Revision> revisions)
             => revisions.Skip(Math.Max(0, revisions.Count - RevisionRows)).ToArray();
+
+        // The key plan block (the agreed blocks page, blk:187-199; #736): each pile the schedule's key plan shows as a dot with
+        // its mark, the type's own filled and any other open, scaled to fit the room and centred in it, north up; a north arrow
+        // at the top right and a caption at the foot. Nothing without piles, or in a box too small for the room.
+        private static IReadOnlyList<Primitive> KeyPlan(Bounds box, PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan)
+        {
+            if (keyPlan == null || keyPlan.Count == 0 || box.Width <= 70 || box.Height <= 30) return Array.Empty<Primitive>();
+            double left = box.MinX + 25, bw = box.Width - 70, top = box.MaxY - 14, bh = box.Height - 30;
+            double minX = keyPlan.Min(k => k.Pile.Row.X.Value), maxX = keyPlan.Max(k => k.Pile.Row.X.Value);
+            double minY = keyPlan.Min(k => k.Pile.Row.Y.Value), maxY = keyPlan.Max(k => k.Pile.Row.Y.Value);
+            double xr = maxX - minX, yr = maxY - minY;
+            double s = Math.Min(bw / Math.Max(1e-9, xr), bh / Math.Max(1e-9, yr));
+            double ox = left + (bw - s * xr) / 2, oy = top - bh + (bh - s * yr) / 2;
+            var primitives = new List<Primitive>();
+            foreach (KeyPlanPile pile in keyPlan)
+            {
+                var at = new Point2(ox + (pile.Pile.Row.X.Value - minX) * s, oy + (pile.Pile.Row.Y.Value - minY) * s);
+                primitives.Add(new Marker(default(EntityRef), at, pile.OwnType ? MarkerKind.Dot : MarkerKind.Ring, 3.2, SizeUnit.Paper, SheetRoles.Text));
+                PlanText(primitives, at.X, at.Y + 2.6, pile.Pile.Row.Mark, 1.8);
+            }
+            double ax = box.MaxX - 18;
+            primitives.Add(new Polygon(default(EntityRef), new[]
+            {
+                new Point2(ax, box.MaxY - 13), new Point2(ax + 3, box.MaxY - 22), new Point2(ax, box.MaxY - 19.5), new Point2(ax - 3, box.MaxY - 22),
+            }, null, SheetRoles.Text, null));
+            PlanText(primitives, ax, box.MaxY - 26.5, "N", 3.5);
+            int own = keyPlan.Count(k => k.OwnType);
+            PlanText(primitives, box.Centre.X, box.MinY + 5, "PILE TYPE " + type.Mark + ": THIS DRAWING ("
+                     + own.ToString(CultureInfo.InvariantCulture) + (own == 1 ? " PILE)" : " PILES)"), 2.2);
+            return primitives.AsReadOnly();
+        }
+
+        private static void PlanText(List<Primitive> primitives, double x, double y, string text, double size)
+        {
+            if (!string.IsNullOrWhiteSpace(text))
+                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, size, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
+        }
 
         private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
 
