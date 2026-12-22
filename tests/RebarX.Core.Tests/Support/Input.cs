@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.rebarx.core;
 using Xunit;
@@ -114,6 +115,7 @@ namespace RebarX.Core.Tests.Support
                                                                                  && (k.Subject == null || k.Subject == type.Mark)));
                 Assert.True(planBlocked == (schedule.KeyPlan(type) == null),
                             type.Mark + ": the key plan is " + (planBlocked ? "blocked but drawn." : "not blocked but not drawn."));
+                ZonesAgree(schedule, type);
             }
             foreach (SchedulePile pile in schedule.Piles)
             {
@@ -122,6 +124,56 @@ namespace RebarX.Core.Tests.Support
                 Assert.True((named == null ? null : named.Mark) == pile.TypeMark,
                             "Pile " + pile.Row.Mark + " of type '" + pile.Row.Type + "' belongs to " + (pile.TypeMark ?? "none") + ".");
             }
+        }
+
+        /// <summary>
+        /// The zones' results (#1422): one for each zone row, in the order of the zone lists, each naming its table and row;
+        /// only a longitudinal zone of 2 bars or more has a clear spacing, and only a spiral zone turns and a length, every
+        /// spiral zone when the spiral is not stopped and none when it is; stopped longitudinal bars have no clear spacing;
+        /// and S-01 warns a zone whose bars are not stopped on the very clear spacing the zone carries.
+        /// </summary>
+        private static void ZonesAgree(PileSchedule schedule, PileTypeSchedule type)
+        {
+            var rows = type.LongitudinalZones.Select(z => (Table: PileTables.Longitudinal, Zone: (PileZoneRow)z))
+                .Concat(type.SpiralZones.Select(z => (Table: PileTables.Spiral, Zone: (PileZoneRow)z)))
+                .Concat(type.RingZones.Select(z => (Table: PileTables.Rings, Zone: (PileZoneRow)z)))
+                .ToList();
+            Assert.True(rows.Count == type.Zones.Count,
+                        type.Mark + ": " + rows.Count + " zone rows, but " + type.Zones.Count + " zones with results.");
+            for (int i = 0; i < rows.Count; i++)
+            {
+                CageZone zone = type.Zones[i];
+                PileZoneRow row = rows[i].Zone;
+                string where = type.Mark + ", zone " + i + " (" + zone.Table + " row " + zone.Row + ")";
+                Assert.True(zone.Table == rows[i].Table && zone.Row == row.Row && zone.From.Equals(row.From) && zone.To.Equals(row.To),
+                            where + " is not " + rows[i].Table + " row " + row.Row + ", " + row.From + " to " + row.To + ".");
+                bool spiral = rows[i].Table == PileTables.Spiral;
+                var longitudinal = row as LongitudinalZoneRow;
+                Assert.True(zone.ClearSpacing == null
+                            || (longitudinal != null && longitudinal.Count >= 2 && !type.IsBlocked(BarRole.Longitudinal)
+                                && !double.IsNaN(zone.ClearSpacing.Value)),
+                            where + " has a clear spacing of " + zone.ClearSpacing + ".");
+                bool helix = spiral && !type.IsBlocked(BarRole.Spiral);
+                Assert.True(helix == zone.Turns.HasValue && helix == zone.SpiralLength.HasValue,
+                            where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
+                Assert.True(!helix || (zone.Turns.Value > 0 && zone.SpiralLength.Value > 0),
+                            where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
+            }
+            if (type.IsBlocked(BarRole.Longitudinal)) return;
+            foreach (Issue issue in schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing && !i.Data.ContainsKey("lap")
+                                                               && i.Data["type"] == type.Mark))
+            {
+                double from = Number(issue, "from"), to = Number(issue, "to");
+                CageZone zone = type.Zones.Single(z => z.Table == PileTables.Longitudinal && z.Row == issue.Cells[0].Row
+                                                       && z.From == from && z.To == to);
+                Assert.True(zone.ClearSpacing == Number(issue, "clear"),
+                            type.Mark + ": S-01 warns at " + issue.Data["clear"] + " mm, the zone carries " + zone.ClearSpacing + ".");
+            }
+        }
+
+        private static double Number(Issue issue, string key)
+        {
+            return double.Parse(issue.Data[key], CultureInfo.InvariantCulture);
         }
 
         private static BarRole Role(OutputKind kind)

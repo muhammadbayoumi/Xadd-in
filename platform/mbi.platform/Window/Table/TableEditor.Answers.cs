@@ -50,6 +50,8 @@ namespace mbi.platform.window
         // mark, and its wait shows on the cell once the row is shown again (RestoreWaits).
         private readonly Dictionary<TableEditorRow, HashSet<string>> _hiddenWaits = new Dictionary<TableEditorRow, HashSet<string>>();
         private readonly Dictionary<DataGridViewCell, Mark> _findings = new Dictionary<DataGridViewCell, Mark>();
+        // The cells of _findings whose mark is a list column's off-list warning (MarkOffList), not a finding someone set.
+        private readonly HashSet<DataGridViewCell> _offList = new HashSet<DataGridViewCell>();
         private readonly Dictionary<TableEditorRow, Mark> _rowFindings = new Dictionary<TableEditorRow, Mark>();
         private readonly Dictionary<TableEditorRow, Dictionary<string, Mark>> _answers = new Dictionary<TableEditorRow, Dictionary<string, Mark>>();
         private readonly Dictionary<TableEditorRow, Severity> _rowKind = new Dictionary<TableEditorRow, Severity>();
@@ -261,7 +263,8 @@ namespace mbi.platform.window
         /// <summary>
         /// Shows a finding on a cell, or on its row when <paramref name="header"/> is <c>null</c>, on Windows' error glyph,
         /// "Error:" or "Warning:" first. A cell or a row keeps its first finding; a row's header shows its own, else its first
-        /// cell's (#147 item 11). The row's text takes its gravest finding's colour.
+        /// cell's (#147 item 11). The row's text takes its gravest finding's colour. A list column's off-list warning gives way
+        /// to a finding set on its cell (<see cref="SetList"/>).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank, or the editor has no such column.</exception>
@@ -281,6 +284,7 @@ namespace mbi.platform.window
             else
             {
                 DataGridViewCell cell = ShownCell(row, header);
+                if (_offList.Remove(cell)) _findings.Remove(cell);
                 if (_findings.ContainsKey(cell)) return true;
                 _findings.Add(cell, mark);
                 RefreshCell(cell);
@@ -289,16 +293,63 @@ namespace mbi.platform.window
             return true;
         }
 
-        /// <summary>Clears every finding of the rows, the cells and the column headers; Excel's refusals go with them.</summary>
+        /// <summary>
+        /// Clears every finding of the rows, the cells and the column headers; Excel's refusals go with them. A list column's
+        /// off-list warnings, which no finding set, are worked out again (<see cref="SetList"/>).
+        /// </summary>
         public void ClearFindings()
         {
             List<DataGridViewCell> cells = GlyphCells().ToList();
             _findings.Clear();
+            _offList.Clear();
             _rowFindings.Clear();
             _answers.Clear();
             RefreshCells(cells);
+            MarkOffList();
             foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);
             foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
+        }
+
+        /// <summary>Works every list column's off-list warnings out again, on each row the grid shows (<see cref="SetList"/>).</summary>
+        private void MarkOffList()
+        {
+            if (_lists.Count == 0) return;
+            foreach (TableEditorRow row in _rows.ToList())
+            {
+                foreach (string header in _lists.Keys) MarkOffList(row, header);
+            }
+        }
+
+        /// <summary>
+        /// A list column's cell: a value that is not blank and that no item holds, matched by the text the cell shows (trimmed,
+        /// case ignored, as RebarX's checks match a mark), carries a warning in the list's words; an empty list marks nothing. A finding already on the cell, as a
+        /// read's problem, stands instead: it is an error, and the error wins. The mark stops no write and is no table problem.
+        /// </summary>
+        private void MarkOffList(TableEditorRow row, string header)
+        {
+            PickList list;
+            if (header == null || !_lists.TryGetValue(header, out list)) return;
+            DataGridViewRow gridRow = GridRowOf(row);
+            if (gridRow == null) return;
+            DataGridViewCell cell = gridRow.Cells[Columns[header].Index];
+            Mark before = _offList.Remove(cell) && _findings.TryGetValue(cell, out before) ? before : null;
+            if (before != null) _findings.Remove(cell);
+
+            CellValue value = row[header];
+            string shown = value.IsBlank ? null : Shown(value, FormatOf(header));
+            Mark mark = null;
+            if (shown != null && list.Items.Count > 0 && !_findings.ContainsKey(cell)
+                && !list.Items.Contains(shown.Trim(), StringComparer.OrdinalIgnoreCase))
+            {
+                string words = list.OffList(shown);
+                mark = new Mark(Severity.Warning, Prefixed(Severity.Warning, words), words);
+                _findings.Add(cell, mark);
+                _offList.Add(cell);
+            }
+            if (before == null && mark == null) return;
+            if (before != null && mark != null && before.Message == mark.Message) return;
+            RefreshCell(cell);
+            RowChanged(gridRow);
         }
 
         /// <summary>
@@ -630,6 +681,8 @@ namespace mbi.platform.window
         /// </summary>
         private void EndAnswers(TableEditorRow row, string header)
         {
+            // The cell's new value may be on its list, or off it (SetList).
+            MarkOffList(row, header);
             Dictionary<string, Mark> answers;
             if (!_answers.TryGetValue(row, out answers)) return;
             bool cell = header != null && answers.Remove(header);
@@ -715,6 +768,7 @@ namespace mbi.platform.window
                     PadCell(cell);
                 }
                 _findings.Remove(cell);
+                _offList.Remove(cell);
                 if (_refusal == cell) ClearRefusal();
             }
             _rowFindings.Remove(row);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -177,6 +178,8 @@ namespace mbi.rebarx.ui
         private string _cageType;
         // The zone views now shown, each with its table: their rows are the chosen type's, and follow a change of it.
         private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
+        // The views now shown with a list column, each with its table: their lists follow the tables they come from.
+        private readonly List<(TableView View, TableSchema Schema)> _listViews = new List<(TableView, TableSchema)>();
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
         // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
@@ -371,8 +374,9 @@ namespace mbi.rebarx.ui
         public Control CreateTabBody(string tabId) =>
             string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads) : null;
 
-        // RebarX's checks come with R4's later steps.
-        public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
+        /// <summary>RebarX's checks, stage 2 (#870 part 2): the core's issues as findings. Pure, so it runs off the UI thread.</summary>
+        public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation)
+            => Task.FromResult(RebarXFindings.Of(snapshot, cancellation));
 
         /// <summary>Stops following the workbook and detaches every table from the service.</summary>
         public void Dispose()
@@ -614,6 +618,13 @@ namespace mbi.rebarx.ui
                 foreach (BlankFallback fallback in RebarXDerived.SettingsFallbacks()) view.SetFallback(fallback);
                 view.ShowAsRecord(RebarXSettings.Sections);
             }
+            // Piles' Type and Cap and the zones' Bar pick from the workbook's lists (#1301 part c), set before the first Bind.
+            if (HasLists(schema))
+            {
+                SetLists(view, schema);
+                _listViews.Add((view, schema));
+                view.Disposed += (s, e) => _listViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
+            }
             ReadResult read = ReadOf(schema);
             RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
@@ -754,6 +765,12 @@ namespace mbi.rebarx.ui
             {
                 foreach (TableView view in _typeViews.ToList()) SetTypeFallbacks(view);
             }
+            // The lists follow the tables they come from: Pile types, Pile caps and Settings (#1301 part c).
+            if (change.Tables.Any(id => id == RebarXTables.PileTypes.TableId || id == RebarXTables.PileCaps.TableId
+                                        || id == RebarXTables.Settings.TableId))
+            {
+                foreach ((TableView view, TableSchema schema) in _listViews.ToList()) SetLists(view, schema);
+            }
             if (change.Origin == ChangeOrigin.Window && !_wrote)
             {
                 _wrote = true;
@@ -859,6 +876,44 @@ namespace mbi.rebarx.ui
             ReadResult read = _reads[RebarXTables.PileTypes];
             if (!read.Found) return new string[0];
             string column = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            var marks = new List<string>();
+            foreach (RowSnapshot row in read.Snapshot.Rows)
+            {
+                string mark = PileInput.MarkOf(row[column]);
+                if (mark.Length > 0 && !marks.Contains(mark, PileMarks.Comparer)) marks.Add(mark);
+            }
+            return marks;
+        }
+
+        // Whether a table has a list column (#1301 part c): Piles, for its Type and Cap, and each zone table, for its Bar. A zone
+        // table's Type is Cage's to fill where there is a type (#1299 part b), so it has no list.
+        private static bool HasLists(TableSchema schema) => schema == RebarXTables.Piles || IsZoneTable(schema);
+
+        // The lists of a table's list columns, from the reads now (#1301 part c): Piles' Type offers the pile types, as Cage
+        // chooses among them; its Cap the pile caps; a zone's Bar the project's bar sizes from Settings, a blank Bar sizes
+        // giving the default list. A source not read gives an empty list, which marks nothing.
+        private void SetLists(TableView view, TableSchema schema)
+        {
+            if (schema == RebarXTables.Piles)
+            {
+                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Type), CageTypes(), v => v + " is not a pile type in Pile types.");
+                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Cap), CapMarks(), v => v + " is not a pile cap in Pile caps.");
+            }
+            else
+            {
+                IReadOnlyList<string> sizes = _reads[RebarXTables.Settings].Found
+                    ? PileInput.BarSizes(_reads[RebarXTables.Settings].Snapshot).Select(size => size.ToString(CultureInfo.InvariantCulture)).ToList()
+                    : (IReadOnlyList<string>)new string[0];
+                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Bar), sizes, v => v + " is not one of Settings' Bar sizes.");
+            }
+        }
+
+        // Pile caps' Cap marks as read last, by CageTypes' rule. None where the table was not read.
+        private IReadOnlyList<string> CapMarks()
+        {
+            ReadResult read = _reads[RebarXTables.PileCaps];
+            if (!read.Found) return new string[0];
+            string column = RebarXTables.HeaderOf(PileTables.Caps, PileTables.Cap);
             var marks = new List<string>();
             foreach (RowSnapshot row in read.Snapshot.Rows)
             {

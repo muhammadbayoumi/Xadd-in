@@ -65,6 +65,10 @@ namespace mbi.platform.window
         private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
         // The table's columns a page fills itself (SetFilled): read-only, in the derived look.
         private readonly HashSet<string> _filled = new HashSet<string>(TableHeaders.Comparer);
+        // The columns a module gives a list of values to pick from at runtime (SetList), by header.
+        private readonly Dictionary<string, PickList> _lists = new Dictionary<string, PickList>(TableHeaders.Comparer);
+        // Whether a read was shown (Bind): a column becomes a list column only before.
+        private bool _bound;
         private TableEditorColours _colours;
 
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
@@ -244,6 +248,75 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// Gives a table's column a list of values to pick from (#1301 part c): Windows' drop-down, as a choice column has, with
+        /// the items in their order, one repeated (ordinal, case ignored) kept once at its first place. The first call makes the
+        /// column a list column, before the first read only (<see cref="Bind"/>); a later call replaces the items, closing an
+        /// open list first so it never shows the old ones. A value picked is the text typed (<see cref="Typed"/>): "16" in a
+        /// number column is 16. A value no item holds, as one typed in Excel, shows as it is and carries a warning on its cell,
+        /// the words <paramref name="offList"/> gives for its shown text (<see cref="MarkOffList()"/>); an empty list marks
+        /// nothing.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">An argument is null, or an item is.</exception>
+        /// <exception cref="ArgumentException">The table has no such column, or it is a choice column.</exception>
+        /// <exception cref="InvalidOperationException">The column is not a list column yet, and a read was shown.</exception>
+        public void SetList(string header, IReadOnlyList<string> items, Func<string, string> offList)
+        {
+            if (header == null) throw new ArgumentNullException(nameof(header));
+            if (items == null) throw new ArgumentNullException(nameof(items));
+            if (offList == null) throw new ArgumentNullException(nameof(offList));
+            if (items.Any(i => i == null)) throw new ArgumentNullException(nameof(items), "A list holds no null item.");
+            ColumnSpec spec = _schema.FindColumn(header) ?? throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
+            if (spec.Type == ColumnType.Choice) throw new ArgumentException("The column '" + spec.Header + "' is a choice column: its list is the schema's.", nameof(header));
+
+            List<string> kept = items.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            DataGridViewComboBoxColumn column;
+            if (!_lists.ContainsKey(spec.Header))
+            {
+                if (_bound) throw new InvalidOperationException("The column '" + spec.Header + "' becomes a list column before the first read only.");
+                DataGridViewColumn old = Columns[spec.Header];
+                column = ChoiceColumn(spec.Header);
+                // #1377's mock: the list column keeps the header's words and their alignment, «Bar (mm)» on the right.
+                HeaderLook(column, spec);
+                column.Width = old.Width;
+                column.ReadOnly = old.ReadOnly;
+                column.Visible = old.Visible;
+                column.ToolTipText = old.ToolTipText;
+                int index = old.Index;
+                // The × is frozen after the keys (PlaceDelete): unfrozen first, the new column goes in at the old one's index,
+                // and the whole order on screen is laid out again.
+                foreach (DataGridViewColumn each in Columns) each.Frozen = false;
+                Columns.RemoveAt(index);
+                Columns.Insert(index, column);
+                PlaceDelete();
+                old.Dispose();
+            }
+            else
+            {
+                EndEditing();
+                column = (DataGridViewComboBoxColumn)Columns[spec.Header];
+            }
+            column.Items.Clear();
+            column.Items.AddRange(kept.Cast<object>().ToArray());
+            _lists[spec.Header] = new PickList(kept, offList);
+            MarkOffList();
+            ApplyTips();
+            Invalidate();
+        }
+
+        /// <summary>A list column's items and the words for a value none of them holds (<see cref="SetList"/>).</summary>
+        private sealed class PickList
+        {
+            public PickList(IReadOnlyList<string> items, Func<string, string> offList)
+            {
+                Items = items;
+                OffList = offList;
+            }
+
+            public IReadOnlyList<string> Items { get; }
+            public Func<string, string> OffList { get; }
+        }
+
+        /// <summary>
         /// Marks the table's column of <paramref name="header"/> as one the page fills itself when it adds a row: read-only, in
         /// italics as a derived column is, and a paste over it is refused with <see cref="TableEditorWords.PasteOverDerived"/>.
         /// A read still gives its values. A table that cannot be changed now and can again keeps the column read-only
@@ -302,6 +375,7 @@ namespace mbi.platform.window
 
             Kept kept = Keep();
             Waits waits = KeepWaits();
+            _bound = true;
             bool was = _rebinding;
             _rebinding = true;
             try
@@ -332,6 +406,7 @@ namespace mbi.platform.window
                 foreach (TableEditorRow row in before.Where(r => r.IsNew && !_gridRowOf.ContainsKey(r))) AddRow(row, -1);
                 RestoreWaits(waits);
                 ShowProblems(snapshot.Problems);
+                MarkOffList();
                 foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);
                 Recompute();
                 ApplyTips();
@@ -1021,17 +1096,31 @@ namespace mbi.platform.window
             if (spec.Type != ColumnType.Choice)
             {
                 DataGridViewTextBoxColumn text = TextColumn(spec.Header);
-                // #1377's mock: Q2's unit after the header, and row 9's number header on the right.
-                text.HeaderText = HeaderWords(spec.Header, spec.Unit);
-                AlignHeader(text, spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer);
+                HeaderLook(text, spec);
                 return text;
             }
-            var column = new DataGridViewComboBoxColumn
+            DataGridViewComboBoxColumn column = ChoiceColumn(spec.Header);
+            HeaderLook(column, spec);
+            column.Items.AddRange(spec.Choices.Cast<object>().ToArray());
+            return column;
+        }
+
+        /// <summary>#1377's mock: Q2's unit after a table column's header, and row 9's number header on the right.</summary>
+        private static void HeaderLook(DataGridViewColumn column, ColumnSpec spec)
+        {
+            column.HeaderText = HeaderWords(spec.Header, spec.Unit);
+            AlignHeader(column, spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer);
+        }
+
+        /// <summary>Windows' drop-down column, its list empty: a choice column's, or a list column's (<see cref="SetList"/>).</summary>
+        private static DataGridViewComboBoxColumn ChoiceColumn(string header)
+        {
+            return new DataGridViewComboBoxColumn
             {
                 CellTemplate = new TableChoiceCell(),
                 HeaderCell = new TableColumnHeaderCell(),
-                Name = spec.Header,
-                HeaderText = HeaderWords(spec.Header, spec.Unit),
+                Name = header,
+                HeaderText = header,
                 ValueType = typeof(object),
                 SortMode = DataGridViewColumnSortMode.NotSortable,
                 // Windows' combo box cell: its arrow on the current cell only, so the other cells read as text (WCT: "in
@@ -1041,8 +1130,6 @@ namespace mbi.platform.window
                 FlatStyle = FlatStyle.Standard,
                 MinimumWidth = 40,
             };
-            column.Items.AddRange(spec.Choices.Cast<object>().ToArray());
-            return column;
         }
 
         private static DataGridViewTextBoxColumn TextColumn(string header)
@@ -1143,6 +1230,7 @@ namespace mbi.platform.window
             _rowKind.Clear();
             _pending.Clear();
             _findings.Clear();
+            _offList.Clear();
             _rowFindings.Clear();
             _tableProblems.Clear();
             foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;

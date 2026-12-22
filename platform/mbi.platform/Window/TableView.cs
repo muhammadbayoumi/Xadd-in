@@ -122,6 +122,15 @@ namespace mbi.platform.window
         public void SetFallback(BlankFallback fallback) => _editor.SetFallback(fallback);
 
         /// <summary>
+        /// Gives a column a list to pick from, and marks a value off it as a warning (<see cref="TableEditor.SetList"/>, #1301
+        /// part c). The first call before the first <see cref="Bind"/> only.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">An argument is null, or an item is.</exception>
+        /// <exception cref="ArgumentException">The table has no such column, or it is a choice column.</exception>
+        /// <exception cref="InvalidOperationException">The column is not a list column yet, and a read was shown.</exception>
+        public void SetList(string header, IReadOnlyList<string> items, Func<string, string> offList) => _editor.SetList(header, items, offList);
+
+        /// <summary>
         /// Marks the table's column of <paramref name="header"/> as one the page fills itself when it adds a row
         /// (<see cref="TableEdits.Attach"/>): read-only, in the derived look, and closed to a paste (<see cref="TableEditor.SetFilled"/>).
         /// </summary>

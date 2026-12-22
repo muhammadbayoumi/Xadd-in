@@ -117,6 +117,12 @@ namespace mbi.rebarx.core
         /// <summary>Column: the clear cover to the spiral, mm, in the preferences and in the types table.</summary>
         public const string Cover = "Cover";
 
+        /// <summary>
+        /// Column: the clear cover from the bottom of the cage to the pile's toe, mm, in the preferences and in the types
+        /// table (#1304).
+        /// </summary>
+        public const string BottomCover = "BottomCover";
+
         /// <summary>Column: the cage's length, mm.</summary>
         public const string CageLength = "CageLength";
 
@@ -436,11 +442,47 @@ namespace mbi.rebarx.core
         public const double DefaultCover = 75;
 
         /// <summary>
+        /// The bottom cover a blank cell takes, mm (#1304): the session's own value, which takes <see cref="DefaultCover"/>
+        /// and its source, ACI 318-19 Table 20.5.1.3.1: 75 mm for concrete cast against and permanently in contact with the
+        /// ground.
+        /// </summary>
+        public const double DefaultBottomCover = 75;
+
+        /// <summary>
         /// K-03: the shortest lap, mm, the owner's minimum (#231 issuecomment-7550283817): 300 mm (12 in) is ACI 318-19's
         /// least lap splice (Table 25.5.2.1) and least spiral lap (§25.7.3.6), both from secondary sources. The schedule
         /// refuses a shorter lap; the window's Settings shows it as a fixed row (#1022).
         /// </summary>
         public const double MinimumLap = 300;
+
+        /// <summary>
+        /// The longitudinal lap a blank cell takes for a bar under <see cref="LargeBarFrom"/>, in bar diameters (#1368, the
+        /// owner's ruling of 2026-12-21): ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where
+        /// ℓd = fy / (2.1 √f'c) = 36.5Ø for f'c 30 MPa and fy 420 MPa, uncoated deformed bars in normal-weight concrete.
+        /// </summary>
+        public const double DefaultLapLongitudinalSmall = 48;
+
+        /// <summary>
+        /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters (#1368):
+        /// ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where ℓd = fy / (1.7 √f'c) = 45.1Ø for f'c 30 MPa
+        /// and fy 420 MPa, uncoated deformed bars in normal-weight concrete.
+        /// </summary>
+        public const double DefaultLapLongitudinalLarge = 60;
+
+        /// <summary>
+        /// The smallest bar, mm, that takes <see cref="DefaultLapLongitudinalLarge"/>: ACI 318-19 §25.4.2.3 parts its
+        /// development lengths between No. 6 (19 mm) and No. 7 (22 mm) bars; the owner's table puts 20 mm with the larger.
+        /// </summary>
+        public const double LargeBarFrom = 20;
+
+        /// <summary>The spiral lap a blank cell takes, in bar diameters: ACI 318-19 §25.7.3.6, 48Ø (#1368).</summary>
+        public const double DefaultLapSpiral = 48;
+
+        /// <summary>
+        /// The ring lap a blank cell takes, in bar diameters: not from the code, the spiral's 48Ø by the owner's choice
+        /// (#1368, «A ولكن وضح انها مش طبقاا للكود»). Like a typed ring lap, it has no minimum.
+        /// </summary>
+        public const double DefaultLapRing = 48;
 
         /// <summary>
         /// The projection into the pile cap a new project starts with, in bar diameters: the example the owner approved
@@ -459,11 +501,16 @@ namespace mbi.rebarx.core
         /// <param name="stockLength">The length of a stock bar, mm.</param>
         /// <param name="lapLongitudinal">
         /// The lap of the longitudinal bars, in bar diameters; shorter than 300 mm with one of a type's bars, it is refused
-        /// for that type (K-03).
+        /// for that type (K-03). NaN when blank: each bar takes <see cref="DefaultLapLongitudinalSmall"/> or
+        /// <see cref="DefaultLapLongitudinalLarge"/>, raised to 300 mm.
         /// </param>
-        /// <param name="lapSpiral">The lap of the spiral bars, in bar diameters; under 300 mm, refused as that lap is.</param>
+        /// <param name="lapSpiral">
+        /// The lap of the spiral bars, in bar diameters; under 300 mm, refused as that lap is. NaN when blank:
+        /// <see cref="DefaultLapSpiral"/>, raised to 300 mm.
+        /// </param>
         /// <param name="lapRing">
-        /// The lap that closes a ring, in bar diameters; a welded ring takes its weld length, so it has no minimum.
+        /// The lap that closes a ring, in bar diameters; a welded ring takes its weld length, so it has no minimum. NaN when
+        /// blank: <see cref="DefaultLapRing"/>.
         /// </param>
         /// <param name="minClearSpacing">The minimum clear spacing of the longitudinal bars, mm.</param>
         /// <param name="sizeChangeLapBar">Which bar sets the lap where the longitudinal bar size changes.</param>
@@ -486,6 +533,10 @@ namespace mbi.rebarx.core
         /// <param name="embedment">
         /// How far every pile's head enters its cap, mm; NaN when blank, which is none: the soffit is then at the cut-off.
         /// </param>
+        /// <param name="bottomCover">
+        /// The clear cover from the cage's bottom to the toe, mm, that a type which gives none takes; NaN when blank, which
+        /// takes <see cref="DefaultBottomCover"/>. Left out, it is 0: the cage may reach the toe (#1372).
+        /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -496,7 +547,8 @@ namespace mbi.rebarx.core
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
-                               double projection = double.NaN, double embedment = double.NaN)
+                               double projection = double.NaN, double embedment = double.NaN,
+                               double bottomCover = 0)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -515,18 +567,19 @@ namespace mbi.rebarx.core
             Cover = cover;
             Projection = projection;
             Embedment = embedment;
+            BottomCover = bottomCover;
         }
 
         /// <summary>The length of a stock bar, mm.</summary>
         public double StockLength { get; }
 
-        /// <summary>The lap of the longitudinal bars, in bar diameters.</summary>
+        /// <summary>The lap of the longitudinal bars, in bar diameters; NaN when blank, which takes the code's lap.</summary>
         public double LapLongitudinal { get; }
 
-        /// <summary>The lap of the spiral bars, in bar diameters.</summary>
+        /// <summary>The lap of the spiral bars, in bar diameters; NaN when blank, which takes the code's lap.</summary>
         public double LapSpiral { get; }
 
-        /// <summary>The lap that closes a ring, in bar diameters.</summary>
+        /// <summary>The lap that closes a ring, in bar diameters; NaN when blank, which takes 48Ø.</summary>
         public double LapRing { get; }
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
@@ -581,6 +634,12 @@ namespace mbi.rebarx.core
         /// it, and its top the soffit and the cap's thickness. NaN when blank, which is none.
         /// </summary>
         public double Embedment { get; }
+
+        /// <summary>
+        /// The bottom cover a type that gives none takes, mm (#1304), as given; NaN when blank, which takes
+        /// <see cref="DefaultBottomCover"/>.
+        /// </summary>
+        public double BottomCover { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -598,7 +657,12 @@ namespace mbi.rebarx.core
         /// The number of piles of the type, a whole number, as typed; null when left blank. A type with rows in the piles
         /// table is counted from them, and this number is only compared with them (P-06).
         /// </param>
-        public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles)
+        /// <param name="bottomCover">
+        /// The clear cover from the cage's bottom to the toe, mm; null when left blank, so the type takes the preferences'
+        /// bottom cover (#1304).
+        /// </param>
+        public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles,
+                           double? bottomCover = null)
         {
             Row = row;
             Mark = mark;
@@ -606,6 +670,7 @@ namespace mbi.rebarx.core
             Cover = cover;
             CageLength = cageLength;
             Piles = piles;
+            BottomCover = bottomCover;
         }
 
         /// <summary>The 0-based row in the types table; -1 when built in code.</summary>
@@ -629,6 +694,9 @@ namespace mbi.rebarx.core
         /// «من Piles إن وُجدت صفوف»).
         /// </summary>
         public double? Piles { get; }
+
+        /// <summary>The bottom cover, mm, as typed; null when blank: the type takes the preferences' bottom cover.</summary>
+        public double? BottomCover { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>
