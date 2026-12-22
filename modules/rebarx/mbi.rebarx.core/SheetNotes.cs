@@ -41,9 +41,7 @@ namespace mbi.rebarx.core
         /// <paramref name="type"/>, <paramref name="preferences"/> or <paramref name="projectNotes"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException"><paramref name="projectNotes"/> holds a null line.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// A reference, an end-turns value or a rounding that RebarX does not have.
-        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference or a rounding RebarX does not have.</exception>
         public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -59,9 +57,7 @@ namespace mbi.rebarx.core
                 letter + ": STEEL GRADE " + Grades(type.ShapeReference) + ".",
             };
 
-            // The schedule's own rule (PileScheduleBuilder: a type that gives no cover takes the project's).
-            double cover = type.Row.Cover ?? preferences.Cover;
-            if (!double.IsNaN(cover)) lines.Add("COVER TO THE SPIRAL: " + Number(cover, "#,0.##") + " mm.");
+            if (!double.IsNaN(type.Cover)) lines.Add("COVER TO THE SPIRAL: " + Number(type.Cover, "#,0.##") + " mm.");
 
             // The longitudinal and spiral laps on the note's first line, the rings' on a second, as on the page. Rings sit inside
             // the longitudinal bars and on the spiral: with neither computed, the schedule computes no ring either.
@@ -75,7 +71,7 @@ namespace mbi.rebarx.core
             }
 
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
-            if (Has(type, BarRole.Spiral)) lines.Add(EndTurns(preferences.SpiralEndTurns));
+            if (Has(type, BarRole.Spiral)) lines.Add(EndTurns(preferences.SpiralExtraTurns));
             if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
@@ -109,18 +105,12 @@ namespace mbi.rebarx.core
             return length > inBars * bar ? mm : Number(inBars, "0.##") + "d = " + mm;
         }
 
-        /// <summary>The spiral's end turns, as the schedule takes them (<see cref="SpiralEndTurns"/>).</summary>
-        private static string EndTurns(SpiralEndTurns turns)
+        /// <summary>The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>).</summary>
+        private static string EndTurns(double turns)
         {
-            switch (turns)
-            {
-                case SpiralEndTurns.OneAndAHalf:
-                    return "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.";
-                case SpiralEndTurns.None:
-                    return "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(turns), turns, "RebarX has no such end turns.");
-            }
+            return turns > 0
+                ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
+                : "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
         }
 
         /// <summary>

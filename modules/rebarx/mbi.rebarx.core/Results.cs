@@ -430,8 +430,8 @@ namespace mbi.rebarx.core
     /// <summary>One pile type's bars, or what stopped them.</summary>
     public sealed class PileTypeSchedule
     {
-        internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, IEnumerable<ScheduleBar> bars,
-                                  IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
+        internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
+                                  IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
@@ -442,6 +442,7 @@ namespace mbi.rebarx.core
             Mark = mark;
             ShapeReference = shapeReference;
             Piles = piles;
+            Cover = cover;
             Bars = new ReadOnlyCollection<ScheduleBar>(bars.ToList());
             Blocked = new ReadOnlyCollection<BarRole>(blocked.Distinct().OrderBy(r => r).ToList());
             SpiralInsideDiameter = spiralInsideDiameter;
@@ -478,6 +479,13 @@ namespace mbi.rebarx.core
         /// that number, and every bar type is stopped.
         /// </summary>
         public int Piles { get; }
+
+        /// <summary>
+        /// The cover to the spiral the type's bars were placed with, mm: the type's own, or the project's where the type gives
+        /// none (<see cref="PilePreferences.Cover"/>); NaN when unknown. A cover V-01 refused stops every bar type. Sheet 2's
+        /// notes print it (#1450).
+        /// </summary>
+        public double Cover { get; }
 
         /// <summary>
         /// The bars, in mark order: longitudinal run by run (from the top, the longest first), then spiral zone by zone,

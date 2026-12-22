@@ -189,6 +189,24 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void The_end_turns_note_and_the_schedule_read_one_number_of_turns()
+        {
+            // The schedule winds PilePreferences.SpiralExtraTurns onto its top and bottom spiral zones, and the note prints it.
+            Assert.Equal(1.5, Input.With(endTurns: SpiralEndTurns.OneAndAHalf).SpiralExtraTurns);
+            Assert.Equal(0, Input.With(endTurns: SpiralEndTurns.None).SpiralExtraTurns);
+            Assert.Equal(0, Input.With(endTurns: (SpiralEndTurns)7).SpiralExtraTurns);
+
+            Input input = ExampleP1();
+            PileTypeSchedule type = Expect.Type(input.Build(), "P1");
+            CageZone top = type.Zones.Single(z => z.Table == PileTables.Spiral && z.From == 0);
+            CageZone bottom = type.Zones.Single(z => z.Table == PileTables.Spiral && z.To == 18000);
+            Assert.Equal(3000 / 100.0 + 1.5, top.Turns.Value, 9);
+            Assert.Equal(15000 / 150.0 + 1.5, bottom.Turns.Value, 9);
+            Assert.Contains("THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
+                            SheetNotes.Lines(type, input.Preferences, None));
+        }
+
+        [Fact]
         public void The_stock_length_prints_from_Settings()
         {
             IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(stock: 9500.5, lapLong: 60, lapSpiral: 60, lapRing: 60)));
@@ -206,6 +224,9 @@ namespace RebarX.Core.Tests
 
             Assert.Contains("COVER TO THE SPIRAL: 62.5 mm.", Notes(own));
             Assert.Contains("COVER TO THE SPIRAL: 50 mm.", Notes(inherited));
+            // The note prints the cover the schedule placed the bars with, which it carries (one rule, in the builder).
+            Assert.Equal(62.5, Expect.Type(own.Build(), "P1").Cover);
+            Assert.Equal(50, Expect.Type(inherited.Build(), "P1").Cover);
         }
 
         [Fact]
@@ -217,8 +238,10 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
                                                                        input.Rings, input.Piles, input.Caps));
 
-            IReadOnlyList<string> notes = SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, None);
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+            IReadOnlyList<string> notes = SheetNotes.Lines(type, input.Preferences, None);
 
+            Assert.True(double.IsNaN(type.Cover));
             Assert.DoesNotContain(notes, l => l.StartsWith("COVER", StringComparison.Ordinal));
             Assert.Equal("H: STEEL GRADE B500A, B500B OR B500C TO BS 4449.", notes[2]);
         }

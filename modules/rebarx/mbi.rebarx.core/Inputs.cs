@@ -658,6 +658,17 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
+        /// The extra turns the spiral takes at each of its two ends: 1.5 with
+        /// <see cref="mbi.rebarx.core.SpiralEndTurns.OneAndAHalf"/> (ACI 318-19 §25.7.3.4, from secondary sources; the owner's
+        /// default, #231 issuecomment-7550283817), and none otherwise. The schedule winds them onto its top and bottom spiral
+        /// zones, and sheet 2's notes print them (#1450).
+        /// </summary>
+        public double SpiralExtraTurns
+        {
+            get { return SpiralEndTurns == SpiralEndTurns.OneAndAHalf ? 1.5 : 0; }
+        }
+
+        /// <summary>
         /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters (#788 item
         /// 3, the owner's «اوافق على الموصى» on #660 issuecomment-7834487602); NaN when blank, which projects nothing. Each
         /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock

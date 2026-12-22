@@ -32,10 +32,6 @@ namespace mbi.rebarx.core
         // K-03: the shortest lap, mm (PilePreferences.MinimumLap).
         private const double MinLap = PilePreferences.MinimumLap;
 
-        // The extra turns at each end of a spiral: 1.5, ACI 318-19 §25.7.3.4 (from secondary sources), the owner's default
-        // (#231 issuecomment-7550283817).
-        private const double EndTurns = 1.5;
-
         // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
         // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
         private static readonly ValueRange BarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
@@ -769,7 +765,7 @@ namespace mbi.rebarx.core
                 longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null))
                          .Concat(spiralZones.Select(z => helices.ContainsKey(z) ? helices[z] : new CageZone(z, null, null, null)))
                          .Concat(ringZones.Select(z => new CageZone(z, null, null, null)));
-            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, schedule, type.Blocked,
+            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover, schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap);
@@ -1171,7 +1167,7 @@ namespace mbi.rebarx.core
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner, Dictionary<PileZoneRow, CageZone> results)
         {
             double stock = _preferences.StockLength;
-            double extra = _preferences.SpiralEndTurns == SpiralEndTurns.OneAndAHalf ? EndTurns : 0;
+            double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
             for (int i = 0; i < zones.Count; i++)
             {
