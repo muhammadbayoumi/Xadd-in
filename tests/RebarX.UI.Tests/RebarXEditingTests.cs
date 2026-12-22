@@ -720,10 +720,13 @@ namespace RebarX.UI.Tests
                 return _reads.TryGetValue(tableId, out reads) ? reads : 0;
             }
 
+            /// <summary>The tables every read of which is refused, as Excel refuses a table while a cell in it is being edited.</summary>
+            public HashSet<string> Refused { get; } = new HashSet<string>(StringComparer.Ordinal);
+
             public ReadResult Read(TableSchema schema)
             {
                 _reads[schema.TableId] = ReadsOf(schema.TableId) + 1;
-                return _store.Read(schema);
+                return Refused.Contains(schema.TableId) ? ReadResult.Fail(WriteOutcome.Busy, "editing") : _store.Read(schema);
             }
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);

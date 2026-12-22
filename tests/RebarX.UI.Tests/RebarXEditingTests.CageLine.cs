@@ -126,6 +126,32 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_line_shows_the_mass_Calculate_prints_while_a_block_table_is_refused_and_says_why_nothing_is_drawn()
+        {
+            // RebarX_Parties refused, as Excel refuses a table while a cell in it is being edited. Calculate reads the seven pile
+            // tables alone, so it prints P1's mass (#1598); the Drawing tab draws nothing, as a sheet's blocks print Parties. The
+            // line shows the mass Calculate prints, read as Pile types' Mass per pile column reads it (#1378 part 2), the row
+            // marks no type, and the line's end says once why nothing is drawn, in the words Parties' page says it with (#1299
+            // stage 5 round 2).
+            var store = TwoTypes();
+            store.Counted.Refused.Add(RebarXTables.Parties.TableId);
+            With(store, rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P1");
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+
+                ChoiceRowRun mass = MassPart(row);
+                Assert.Equal(SheetMassPerPile(store, "P1").Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg",
+                             mass.Value);
+                Assert.Equal(FallbackKind.Derived, mass.Kind);
+                Assert.Equal("Not drawn: the table " + RebarXTables.Parties.DefaultName + " could not be read (Busy)",
+                             row.Line.Last().Words);
+                Assert.All(row.Items, item => Assert.Null(item.Error));
+            });
+        }
+
+        [Fact]
         public void Cage_line_shows_a_blank_Cover_as_Settings_cover_inherited_and_a_typed_one_upright()
         {
             // P1's Cover is blank: the line shows the cover P1 takes, Settings' 65 mm, as Pile types shows it in P1's blank cell,
