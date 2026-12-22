@@ -148,11 +148,14 @@ namespace RebarX.UI.Tests
             return Sheet.Workbook(RebarXTables.All.Select(t => instead.FirstOrDefault(i => i.TableId == t.TableId) ?? Table(t.TableId)).ToArray());
         }
 
-        /// <summary>The same project, built in code with the rows' places in the read.</summary>
+        /// <summary>
+        /// The same project, built in code with the rows' places in the read, on BS 8666:2005 as its Settings row names it
+        /// (#1555: a project built in code otherwise takes 2020, a new project's).
+        /// </summary>
         public static PileProject InCode()
         {
             return new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cover: 75),
+                new PilePreferences(12000, 60, 60, 60, 100, cover: 75, barShapeReference: BarShapeReference.Bs8666Of2005),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 24) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
