@@ -174,7 +174,7 @@ namespace mbi.gallery
                 LineMarker(form, RebarXSettings.SheetLine, "Drawing sheet's line (new)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Value", "A blank option: its first choice, in italics (rows 8, 17)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Unit", "The option's other choice (row 8; Q1)"),
-                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles), "Value", "Setting out piles' choices (row 7)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles), "Value", "Setting-out piles' choices (row 7)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid), "Source", "Coordinate grid's Source: none, as Key plan piles' (row 16)"),
             });
             yield return Make1132(name + "-1132-marked-settings-problems", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
@@ -185,14 +185,14 @@ namespace mbi.gallery
                                   }, form => new[]
             {
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.VerticalityTolerance), "Value", "Text in a number cell: the platform's mark (row 21)"),
-                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests), "Value", "The longest text, cut with an ellipsis (#1504)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests), "Value", "The longest text, wrapped in Value, its row grown (#1504; row 24)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CslTubeDiameter), "Column", "A value V-01 refuses: the core's mark (row 21)"),
             });
             yield return Make1132(name + "-1132-marked-pile-types", () => Open1132(theme, typesRows: Types1132()), RebarXContent.PileTypesPage,
                                   Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)), form => new[]
             {
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), -1, "The two new columns' headers (rows 1-3)"),
-                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 0, "A blank CSL tubes: the rule's count for Ø1200, inherited (row 18)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 0, "A blank CSL tube count: the rule's count for Ø1200, inherited (row 18)"),
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 3, "The rule's count for Ø1500 (row 18)"),
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 1, "A typed 0: none (row 10)"),
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile), 2, "Test pile Yes (row 9)"),
