@@ -9,6 +9,9 @@
  *   level 2  Windows' TaskDialog, when level 1 is off or fails;
  *   level 3  MessageBox, when TaskDialog fails.
  *
+ * A check given first (the card's label check at the owner's real DPI) runs before any level, outside every fall:
+ * a label it refuses throws to the caller, never into a fallback (#1588 gate, SHOULD-1).
+ *
  * Each level answers whether the action was chosen. Each fall is reported to the caller's warning, with what
  * failed; a failure of level 3 reaches the caller, since no level is left to ask.
  * ======================================================================================================== */
@@ -21,9 +24,13 @@ namespace mbiXaddin.Infrastructure.UI
     {
         /// <summary>
         /// Asks through the first level that works. <paramref name="modern"/> is null when the dialog mode is not Modern.
+        /// <paramref name="check"/>, when given, runs first and what it throws reaches the caller.
         /// </summary>
-        public static bool Run(Func<bool> modern, Func<bool> taskDialog, Func<bool> messageBox, Action<string> warn)
+        public static bool Run(Func<bool> modern, Func<bool> taskDialog, Func<bool> messageBox, Action<string> warn,
+            Action check = null)
         {
+            check?.Invoke();
+
             if (modern != null)
             {
                 try { return modern(); }

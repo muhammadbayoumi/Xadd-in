@@ -368,7 +368,10 @@ namespace RebarX.UI.Tests
                 for (int i = 0; i < piles; i++)
                     rows.Add(new PileRow(rows.Count, "A" + (rows.Count + 1), type.Mark, 1000.0 + 3.6 * rows.Count, 2000.0, -2.5, -14.5));
             }
-            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 40, 60, 40, 100), types, longitudinal, spiral, rings, rows));
+            // BS 8666:2005, the edition the cases were chosen under (#1449): under 2020 the rings' 25 mm more (#1555) makes the
+            // Mass over two and three piles print as one pile's unrounded mass, and the cases no longer tell the rules apart.
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005);
+            return PileSchedule.Build(new PileProject(preferences, types, longitudinal, spiral, rings, rows));
         }
     }
 }

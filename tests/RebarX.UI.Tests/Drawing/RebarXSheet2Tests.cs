@@ -52,8 +52,9 @@ namespace RebarX.UI.Tests.Drawing
             piles = piles ?? Grid();
             string[] types = otherType ? new[] { "P1", "P2" } : new[] { "P1" };
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40,
-                                    keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
+                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                                    barShapeReference: BarShapeReference.Bs8666Of2005,     // P1's lengths, 2005's (#1555)
+                                    cover: 75, projection: 40, keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
                                     barsPastZoneChange: BarsPastZoneChange.OneLap),
                 types.Select((t, i) => new PileTypeRow(i, t, 1200, 75, 18000, t == "P1" ? piles.Count : 1)),
                 types.SelectMany((t, i) => new[] { new LongitudinalZoneRow(2 * i, t, 0, 10000, 20, 25), new LongitudinalZoneRow(2 * i + 1, t, 10000, 18000, 10, 25) }),
@@ -202,6 +203,15 @@ namespace RebarX.UI.Tests.Drawing
                 Bounds box = PdfBox(name, elevation.Transform, font);
                 Assert.True(elevation.Paper.Contains(box), "The name's box " + box + " passes the elevation's " + elevation.Paper + ".");
                 Assert.True(box.MaxY < 30, "The name's box " + box + " reaches the cage's foot, 30 mm up.");
+
+                // #1328 b3a: each callout's lines stand in the elevation's box too, as SheetPdf lays them out.
+                Label[] callouts = labels.Where(l => l.Size == RebarXSheet2.TextMm && l.Unit == SizeUnit.Paper && l.Alignment == LabelAlignment.MiddleLeft).ToArray();
+                Assert.NotEmpty(callouts);
+                foreach (Label line in callouts)
+                {
+                    Bounds lineBox = PdfBox(line, elevation.Transform, font);
+                    Assert.True(elevation.Paper.Contains(lineBox), "«" + line.Text + "»'s box " + lineBox + " passes the elevation's " + elevation.Paper + ".");
+                }
             }
         }
 
@@ -242,7 +252,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (Polyline piece in pieces)
             {
                 // P1's longitudinal marks, 01 to 04: the elevation draws each of them on both sides of the pile's axis.
-                Polyline[] drawn = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
+                Polyline[] drawn = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
                 Assert.NotEmpty(drawn);
                 Point2 top = bars.Transform.ToPaper(piece.Points[0]), foot = bars.Transform.ToPaper(piece.Points[1]);
                 foreach (Polyline line in drawn)
@@ -345,6 +355,10 @@ namespace RebarX.UI.Tests.Drawing
                          RebarXSheet2.DetailsLeftOut(type));
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
+            // No RING detail gives the rings' bar and spacing here, so the elevation's callout does: b3 lists every ring zone on
+            // every sheet, this one included (the coordinator's ruling on #1328, -7958417386).
+            Assert.Single(sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
+                          l => l.Text.EndsWith(" \u00B7 10 H20 @2000", StringComparison.Ordinal));
             // Each section's details slot is reserved and empty, as main draws the type, and each unit keeps its height.
             Assert.Equal(new[] { "details-A", "details-B", "details-C" },
                          RebarXSheet2.Slots(type).Select(s => s.Id).Where(id => id.StartsWith("details-", StringComparison.Ordinal)));
@@ -423,7 +437,7 @@ namespace RebarX.UI.Tests.Drawing
                 Box(465.72, A1Height - tops[i] - 150.25, 465.72 + 105 + 20, A1Height - tops[i], viewport.Paper);
                 Point2 origin = viewport.Transform.ToPaper(new Point2(0, 0));
                 Level(465.72, origin.X);
-                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i])) / 2, origin.Y);
+                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i], RebarXSheet2.SectionRatio)) / 2, origin.Y);
                 Assert.True(viewport.Paper.Inflate(1e-6, 1e-6).Contains(OnPaper(viewport, viewport.Scene.Layers.SelectMany(l => l.Primitives))));
             }
 
@@ -446,7 +460,7 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Viewport section = sheet.Find("section-A");
             Viewport details = sheet.Find("details-A");
-            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0]);
+            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0], RebarXSheet2.SectionRatio);
 
             Assert.True(height + 6 > 150.25, height + " mm");
             Near(150.25, section.Paper.Height);
@@ -518,12 +532,15 @@ namespace RebarX.UI.Tests.Drawing
 
         // A type built like P1 with the values a test changes: its diameter, its cage, its zones and its cap (75 mm
         // embedment, step 10's at docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:79; 40 diameters' projection, :80).
-        internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null)
+        // Its ring zones are P1's one ring zone down the cage unless a test gives its own, none included.
+        internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null,
+                                              RingZoneRow[] rings = null)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40, embedment: 75),
+                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                                    barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
-                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,
                                                                 -2.5 - cage / 1000, cap: cap.HasValue ? "PC1" : null)),
                 cap.HasValue ? new[] { new PileCapRow(0, "PC1", cap.Value) } : null);
@@ -714,7 +731,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (Polyline piece in pieces)
             {
                 Point2 top = bars.Transform.ToPaper(piece.Points[0]), foot = bars.Transform.ToPaper(piece.Points[1]);
-                Polyline[] drawnBars = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
+                Polyline[] drawnBars = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
                 Assert.NotEmpty(drawnBars);
                 foreach (Polyline line in drawnBars)
                 {

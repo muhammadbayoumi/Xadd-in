@@ -57,8 +57,7 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\ModernDialog.cs" Link="Shipped\ModernDialog.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\NativeConfirm.cs" Link="Shipped\NativeConfirm.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\UI\ConfirmChain.cs" Link="Shipped\ConfirmChain.cs" />
-    <!-- What FluentDialog itself compiles against: the buzz decision and the product name it signs with. -->
-    <Compile Include="..\..\mbiXaddin\Core\UI\BuzzPolicy.cs" Link="Shipped\BuzzPolicy.cs" />
+    <!-- What FluentDialog itself compiles against: the product name it signs with. -->
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Shipped\Identity.cs" />
     <!-- The module window (W-S6 part 1, #306): Windows' own calls behind the shell window and its drawn frame. -->
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Shipped\NativeShellWindowApi.cs" />

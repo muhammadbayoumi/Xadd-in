@@ -131,6 +131,8 @@ The owner was asked in this study's session, with the question tool, on 2026-12-
 | Q5 | the Export button | «Export PDF ▾ Export CAD (Recommended)» | one SplitButton on the Drawing page's Sheet tab; it writes the open type |
 | Q6 | Revit | «Later, IFC4 from the 3D model (Recommended)» | the core is kept 3D-ready now; an IFC4 study follows the approval sheet |
 
+Q1's two weights have one exception since 2026-12-22: the spiral prints at its own width on sheet 2. The elevation's helix prints at 0.35 mm, and the details print the bar's width at their scale. This is the owner's choice D on #1518 (issuecomment-7963469031), built in #1585 (`PrintPalette.PrintedMm`).
+
 ## 9. The plan, split for GLM (to be filed only after the owner approves)
 
 These tasks follow the owner's answers in §8. Each is one PR, sized for one builder run. None waits on a temporary piece.

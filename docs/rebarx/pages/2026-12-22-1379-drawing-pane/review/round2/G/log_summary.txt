@@ -1,0 +1,397 @@
+lines: 80
+clay-light-o1a-types-p1                       client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-types-p1                       client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-types-p2                       client=[1650, 960] before='P1' after='P2' heading='Pile type P2'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=2 nsec=2
+      sec 'Section A, P2' cell=[405, 360] dots=14 dia=4.62 gap=31.89 lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+clay-light-o1a-types-p2                       client=[900, 600] before='P1' after='P2' heading='Pile type P2'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=2 nsec=2
+      sec 'Section A, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+clay-light-o1a-band-as-chosen                 client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-band-as-chosen                 client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-cells-three                    client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[119, 119] dots=20 dia=0.99 gap=5.19 lines=5 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[119, 119] dots=20 dia=0.99 gap=5.19 lines=5 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[119, 119] dots=10 dia=0.99 gap=11.22 lines=5 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-cells-three                    client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=3
+      sec 'Section A, P1' cell=[99, 99] dots=None dia=None gap=None lines=5 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[99, 99] dots=None dia=None gap=None lines=5 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[99, 99] dots=None dia=None gap=None lines=5 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-keyboard                       client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=0.63 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-keyboard                       client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=20 dia=4.13 gap=21.71 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-interim-types-p2               client=[1650, 960] before='P1' after='P2' heading='Pile type P2'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=2 nsec=2
+      sec 'Section A, P2' cell=[405, 360] dots=14 dia=4.62 gap=31.89 lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+clay-light-o1a-interim-types-p2               client=[900, 600] before='P1' after='P2' heading='Pile type P2'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.59 made=2 nsec=2
+      sec 'Section A, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+clay-light-o1a-refused                        client=[1650, 960] before='P1' after='P1' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1'
+clay-light-o1a-refused                        client=[900, 600] before='P1' after='P1' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1'
+clay-light-o1a-section-fails                  client=[1650, 960] before='P1' after='P2' heading='Pile type P2'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=0.0 made=2 nsec=2
+      sec 'Section A, P2' cell=[405, 360] dots=14 dia=4.62 gap=31.89 lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[405, 360] dots=16 dia=4.62 gap=0.0 lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+clay-light-o1a-section-fails                  client=[900, 600] before='P1' after='P2' heading='Pile type P2'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.0 made=2 nsec=2
+      sec 'Section A, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[345, 345] dots=16 dia=4.4 gap=0.0 lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+clay-light-o1a-page-return                    client=[1650, 960] before='P1' after='P2' heading='Pile type P2'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=8 nsec=2
+      sec 'Section A, P2' cell=[405, 360] dots=14 dia=4.62 gap=31.89 lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2'
+clay-light-o1a-page-return                    client=[900, 600] before='P1' after='P2' heading='Pile type P2'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=8 nsec=2
+      sec 'Section A, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2'
+clay-light-o1a-long-mark                      client=[1650, 960] before='P4-NORTH-ABUTMENT-TEMPORARY' after='P4-NORTH-ABUTMENT-TEMPORARY' heading='Pile type P4-NORTH-ABUTMENT-TEM…'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P4-NORTH-ABUTMENT-TEMPORARY' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P4-NORTH-ABUTMENT-TEMPORARY' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P4-NORTH-ABUTMENT-TEMPORARY' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY'
+clay-light-o1a-long-mark                      client=[900, 600] before='P4-NORTH-ABUTMENT-TEMPORARY' after='P4-NORTH-ABUTMENT-TEMPORARY' heading='Pile type P4-NORTH-ABUTMEN…'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.83 made=0 nsec=3
+      sec 'Section A, P4-NORTH-ABUTMENT-TEMPORARY' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P4-NORTH-ABUTMENT-TEMPORARY' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P4-NORTH-ABUTMENT-TEMPORARY' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY'
+clay-light-o1a-rename                         client=[1650, 960] before='P1' after='P4' heading='Pile type P4'
+    body=None scrolls=None elev=None cage=None made=2 nsec=0
+    pane='followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4'
+clay-light-o1a-rename                         client=[900, 600] before='P1' after='P4' heading='Pile type P4'
+    body=None scrolls=None elev=None cage=None made=2 nsec=0
+    pane='followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4'
+clay-light-o1a-cleared-keep                   client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=6 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+clay-light-o1a-cleared-keep                   client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=6 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+clay-light-o1a-cleared-blank                  client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=7 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+clay-light-o1a-cleared-blank                  client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=7 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+clay-light-o1a-piles-notype-keep              client=[1650, 960] before='A-01' after='C-01' heading='Pile type P3'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=1 nsec=1
+      sec 'Section A, P3' cell=[405, 360] dots=8 dia=5.55 gap=42.74 lines=3 cap='Section A / 8H16 / H10@200'
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-'
+clay-light-o1a-piles-notype-keep              client=[900, 600] before='A-01' after='C-01' heading='Pile type P3'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=1 nsec=1
+      sec 'Section A, P3' cell=[345, 345] dots=None dia=None gap=None lines=3 cap='Section A / 8H16 / H10@200'
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-'
+clay-light-o1a-piles-notype-blank             client=[1650, 960] before='A-01' after='C-01' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=2 nsec=0
+    pane='followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-'
+clay-light-o1a-piles-notype-blank             client=[900, 600] before='A-01' after='C-01' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=2 nsec=0
+    pane='followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-'
+clay-light-o1a-piles-type-renamed-keep        client=[1650, 960] before='A-01' after='B-02' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=1 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3'
+clay-light-o1a-piles-type-renamed-keep        client=[900, 600] before='A-01' after='B-02' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=1 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3'
+clay-light-o1a-piles-type-renamed-blank       client=[1650, 960] before='A-01' after='B-02' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=2 nsec=0
+    pane='followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3'
+clay-light-o1a-piles-type-renamed-blank       client=[900, 600] before='A-01' after='B-02' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=2 nsec=0
+    pane='followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3'
+clay-light-o1a-hidden-rebind                  client=[1650, 960] before='P1' after='P2' heading='Pile type P2'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=11 nsec=2
+      sec 'Section A, P2' cell=[405, 360] dots=14 dia=4.62 gap=31.89 lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2'
+clay-light-o1a-hidden-rebind                  client=[900, 600] before='P1' after='P2' heading='Pile type P2'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=11 nsec=2
+      sec 'Section A, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2'
+clay-light-o1a-cage-switch                    client=[1650, 960] before='P1' after='P1\x1f1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=4 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1'
+clay-light-o1a-cage-switch                    client=[900, 600] before='P1' after='P1\x1f1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=4 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1'
+clay-light-o1a-types-star-keep                client=[1650, 960] before='P1' after='(new row)' heading='Pile type P2'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=2 nsec=2
+      sec 'Section A, P2' cell=[405, 360] dots=14 dia=4.62 gap=31.89 lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-'
+clay-light-o1a-types-star-keep                client=[900, 600] before='P1' after='(new row)' heading='Pile type P2'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=2 nsec=2
+      sec 'Section A, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-'
+clay-light-o1a-types-star-blank               client=[1650, 960] before='P1' after='(new row)' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-'
+clay-light-o1a-types-star-blank               client=[900, 600] before='P1' after='(new row)' heading='Drawing'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-'
+clay-light-o1a-piles-b02                      client=[1650, 960] before='A-01' after='B-02' heading='Pile type P3'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=1 nsec=1
+      sec 'Section A, P3' cell=[405, 360] dots=8 dia=5.55 gap=42.74 lines=3 cap='Section A / 8H16 / H10@200'
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3'
+clay-light-o1a-piles-b02                      client=[900, 600] before='A-01' after='B-02' heading='Pile type P3'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=1 nsec=1
+      sec 'Section A, P3' cell=[345, 345] dots=None dia=None gap=None lines=3 cap='Section A / 8H16 / H10@200'
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3'
+clay-light-o1a-left-out                       client=[1650, 960] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+clay-light-o1a-left-out                       client=[900, 600] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+clay-light-o1a-five-cuts                      client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=5
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 20H25 / H12@200 / Ring H20@2000'
+      sec 'Section D, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section D / 10H25, lapped: 40 bars / H12@200 / Ring H20@2000'
+      sec 'Section E, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section E / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-five-cuts                      client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=5
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 20H25 / H12@200 / Ring H20@2000'
+      sec 'Section D, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section D / 10H25, lapped: 40 bars / H12@200 / Ring H20@2000'
+      sec 'Section E, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section E / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-expand                         client=[1650, 960] before='P1' after=None heading='Pile type P1'
+    body=[1143, 760] scrolls=True elev=[1095, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[349, 349] dots=20 dia=4.18 gap=22.0 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[349, 349] dots=20 dia=4.18 gap=22.0 lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[349, 349] dots=10 dia=4.18 gap=47.55 lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-expand                         client=[900, 600] before='P1' after=None heading='Pile type P1'
+    body=[873, 400] scrolls=True elev=[825, 606] cage=0.67 made=0 nsec=3
+      sec 'Section A, P1' cell=[400, 360] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[400, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[400, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-zoom                           client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=0.37 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-o1a-zoom                           client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.2 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-light-today                              client=[1650, 960] before='P1' after='P1' heading='Drawing'
+    body=[453, 760] scrolls=True elev=[453, 720] cage=1.0 made=0 nsec=3
+      sec 'Section C, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[453, 360] dots=20 dia=4.33 gap=22.81 lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+clay-light-today                              client=[900, 600] before='P1' after='P1' heading='Drawing'
+    body=[393, 400] scrolls=True elev=[393, 720] cage=0.45 made=0 nsec=3
+      sec 'Section C, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+clay-light-o1a-cage-look-a                    client=[1650, 960] before='(Cage: P1 at the open)' after='P2\x1f1' heading='Pile type P2'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=2
+      sec 'Section A, P2' cell=[405, 360] dots=14 dia=4.62 gap=31.89 lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2'
+clay-light-o1a-cage-look-a                    client=[900, 600] before='(Cage: P1 at the open)' after='P2\x1f1' heading='Pile type P2'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=2
+      sec 'Section A, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 14H20 / H10@150 / Ring H16@2000'
+      sec 'Section B, P2' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000'
+    pane='followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2'
+clay-dark-o1a-types-p1                        client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-dark-o1a-types-p1                        client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+clay-dark-o1a-left-out                        client=[1650, 960] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+clay-dark-o1a-left-out                        client=[900, 600] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+clay-dark-today-left-out                      client=[1650, 960] before='P1' after='P3' heading='Drawing'
+    body=[453, 760] scrolls=True elev=[453, 720] cage=1.0 made=0 nsec=3
+      sec 'Section C, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+clay-dark-today-left-out                      client=[900, 600] before='P1' after='P3' heading='Drawing'
+    body=[393, 400] scrolls=True elev=[393, 720] cage=0.4 made=0 nsec=3
+      sec 'Section C, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+mint-light-o1a-types-p1                       client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+mint-light-o1a-types-p1                       client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+mint-light-o1a-left-out                       client=[1650, 960] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+mint-light-o1a-left-out                       client=[900, 600] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+mint-light-today-left-out                     client=[1650, 960] before='P1' after='P3' heading='Drawing'
+    body=[453, 760] scrolls=True elev=[453, 720] cage=1.0 made=0 nsec=3
+      sec 'Section C, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+mint-light-today-left-out                     client=[900, 600] before='P1' after='P3' heading='Drawing'
+    body=[393, 400] scrolls=True elev=[393, 720] cage=0.4 made=0 nsec=3
+      sec 'Section C, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+mint-dark-o1a-types-p1                        client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+mint-dark-o1a-types-p1                        client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+mint-dark-o1a-left-out                        client=[1650, 960] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+mint-dark-o1a-left-out                        client=[900, 600] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+mint-dark-today-left-out                      client=[1650, 960] before='P1' after='P3' heading='Drawing'
+    body=[453, 760] scrolls=True elev=[453, 720] cage=1.0 made=0 nsec=3
+      sec 'Section C, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+mint-dark-today-left-out                      client=[900, 600] before='P1' after='P3' heading='Drawing'
+    body=[393, 400] scrolls=True elev=[393, 720] cage=0.4 made=0 nsec=3
+      sec 'Section C, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+contrast-o1a-types-p1                         client=[1650, 960] before='P1' after='P1' heading='Pile type P1'
+    body=[453, 760] scrolls=True elev=[405, 606] cage=1.0 made=0 nsec=3
+      sec 'Section A, P1' cell=[405, 360] dots=20 dia=4.33 gap=22.81 lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[405, 360] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+contrast-o1a-types-p1                         client=[900, 600] before='P1' after='P1' heading='Pile type P1'
+    body=[393, 400] scrolls=True elev=[345, 606] cage=0.68 made=0 nsec=3
+      sec 'Section A, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section A / 20H25 / H12@100 / Ring H20@2000'
+      sec 'Section B, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section B / 20H25 / H12@150 / Ring H20@2000'
+      sec 'Section C, P1' cell=[345, 345] dots=None dia=None gap=None lines=4 cap='Section C / 10H25 / H12@150 / Ring H20@2000'
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+contrast-o1a-left-out                         client=[1650, 960] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+contrast-o1a-left-out                         client=[900, 600] before='P1' after='P3' heading='Pile type P3'
+    body=None scrolls=None elev=None cage=None made=0 nsec=0
+    pane='followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+contrast-today-left-out                       client=[1650, 960] before='P1' after='P3' heading='Drawing'
+    body=[453, 760] scrolls=True elev=[453, 720] cage=1.0 made=0 nsec=3
+      sec 'Section C, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[453, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='
+contrast-today-left-out                       client=[900, 600] before='P1' after='P3' heading='Drawing'
+    body=[393, 400] scrolls=True elev=[393, 720] cage=0.4 made=0 nsec=3
+      sec 'Section C, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section B, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+      sec 'Section A, P1' cell=[393, 360] dots=None dia=None gap=None lines=None cap=None
+    pane='followed= shown=P1 blank=False posted=False pending= words= trace='

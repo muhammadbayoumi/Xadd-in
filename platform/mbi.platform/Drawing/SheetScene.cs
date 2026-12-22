@@ -19,9 +19,9 @@ namespace mbi.platform.drawing
     /// sheet's order, each with the id "&lt;viewport index&gt;:&lt;layer id&gt;", its role and its hit priority; a layer
     /// left with no shape is left out.</item>
     /// <item>Every point goes through the viewport's <see cref="PaperTransform.ToPaper"/>; a line, an arc and a fill are
-    /// cut to the viewport's rectangle (<see cref="PaperTransform.VisibleWorld"/>) as the PDF page cuts them, and a line
-    /// takes <see cref="PrintPalette.WeightMm"/> of its role, a hatch's, a dimension's and a symbol's lines
-    /// <see cref="PrintPalette.ThinMm"/>.</item>
+    /// cut to the viewport's rectangle (<see cref="PaperTransform.VisibleWorld"/>) as the PDF page cuts them. A line, an arc
+    /// and a fill's outline take <see cref="PrintPalette.PrintedMm"/>, so a spiral sized on paper or at scale keeps its
+    /// own width (#1518). A hatch's, a dimension's and a symbol's lines take <see cref="PrintPalette.ThinMm"/>.</item>
     /// <item>A label, a dimension, a marker and a symbol are kept whole when any of it may show in the viewport, as
     /// <see cref="Culling"/> culls it, and left out when none can. Unlike the PDF page, a scene has no clip: one that
     /// crosses the viewport's edge reaches past it on screen.</item>
@@ -83,15 +83,17 @@ namespace mbi.platform.drawing
 
         private static StrokeStyle Thin(string role) => new StrokeStyle(role, LineKind.Solid, PrintPalette.ThinMm, SizeUnit.World);
 
-        private static StrokeStyle Printed(StrokeStyle stroke)
-            => new StrokeStyle(stroke.Role, stroke.Kind, PrintPalette.WeightMm(stroke.Role), SizeUnit.World);
+        // A stroke as it prints in `paper`'s viewport: its kind, at its printed width (PrintPalette.PrintedMm) in the sheet's
+        // paper millimetres.
+        private static StrokeStyle Printed(StrokeStyle stroke, PaperTransform paper)
+            => new StrokeStyle(stroke.Role, stroke.Kind, PrintPalette.PrintedMm(stroke, paper), SizeUnit.World);
 
         private static void Shape(Primitive primitive, PaperTransform paper, Bounds window, List<Primitive> drawn)
         {
             switch (primitive)
             {
                 case Polyline line:
-                    Lines(line.Entity, line.Points, line.Closed, Printed(line.Stroke), paper, window, drawn);
+                    Lines(line.Entity, line.Points, line.Closed, Printed(line.Stroke, paper), paper, window, drawn);
                     return;
                 case Arc arc:
                     Curve(arc, paper, window, drawn);
@@ -141,7 +143,7 @@ namespace mbi.platform.drawing
 
         // An arc: still an arc where the viewport holds it whole and draws it round; else its chords, cut to the viewport.
         private static void Curve(Arc arc, PaperTransform paper, Bounds window, List<Primitive> drawn)
-            => Curve(arc, Printed(arc.Stroke), paper, window, drawn);
+            => Curve(arc, Printed(arc.Stroke, paper), paper, window, drawn);
 
         // An arc printed with `stroke`, on paper as the other Curve draws it.
         private static void Curve(Arc arc, StrokeStyle stroke, PaperTransform paper, Bounds window, List<Primitive> drawn)
@@ -185,7 +187,7 @@ namespace mbi.platform.drawing
 
             if (area.Stroke.HasValue)
             {
-                StrokeStyle stroke = Printed(area.Stroke.Value);
+                StrokeStyle stroke = Printed(area.Stroke.Value, paper);
                 foreach (IReadOnlyList<Point2> loop in loops) Lines(area.Entity, loop, true, stroke, paper, window, drawn);
             }
         }
