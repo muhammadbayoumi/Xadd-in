@@ -102,8 +102,8 @@ namespace mbi.platform.drawing.pdf
         public PdfContent ClipEvenOdd() => Operator("W* n");
 
         /// <summary>
-        /// Saves the graphics state, so that the line width, the dash, the gray levels and the clip are brought back
-        /// by the matching <see cref="Restore"/>.
+        /// Saves the graphics state, so that the line width, the dash, the line caps, the gray levels and the clip are
+        /// brought back by the matching <see cref="Restore"/>.
         /// </summary>
         public PdfContent Save()
         {
@@ -144,6 +144,15 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>Sets a solid line from now on: no dash.</summary>
         public PdfContent SolidLine() => Operator("[] 0 d");
+
+        /// <summary>
+        /// Sets square ends, at the ends themselves, on the lines stroked from now on and on each dash of a dashed one:
+        /// butt caps, <c>0 J</c> (ISO 32000-1 8.4.3.3). A dash is then as long as its pattern says at any width.
+        /// </summary>
+        public PdfContent ButtCaps() => Operator("0 J");
+
+        /// <summary>Sets round ends on the lines stroked from now on, as the page starts: round caps, <c>1 J</c>.</summary>
+        public PdfContent RoundCaps() => Operator("1 J");
 
         /// <summary>Sets the gray level of the lines stroked from now on: 0 is black and 1 white.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is below 0, above 1, NaN or infinite.</exception>

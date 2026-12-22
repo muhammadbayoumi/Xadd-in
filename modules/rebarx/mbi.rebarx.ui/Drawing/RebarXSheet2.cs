@@ -65,6 +65,17 @@ namespace mbi.rebarx.ui.drawing
         public const double SectionRatio = 10;
 
         /// <summary>
+        /// The width sheet 2 prints its elevation's helix at, in paper millimetres, front and back alike. This is the
+        /// owner's choice D on #1518 (issuecomment-7963469031), «light in the elevation». The elevation is not to scale: its
+        /// height is drawn under an exaggeration. So the bar's width at scale means nothing there, and the helix prints
+        /// light, under the main bars' thick weight. 0.35 mm is the ISO 128-20 width nearest that weight times the share
+        /// of their main bars that ACI MNL-66(20)'s own drawings give their ties and spiral (0.65 and 0.69, measured on
+        /// #1518's page). The details are to scale and keep the bar's width (<see cref="DetailsScene"/>), as does the
+        /// Drawing tab's elevation.
+        /// </summary>
+        public const double HelixMm = 0.35;
+
+        /// <summary>
         /// The drawings' text on paper, mm: a view's title, and every other text (s2:113, TT and TH, «the drawings' text:
         /// 3.5 and 5 mm», step 2's Q1). The one source the views sheet 2 draws read their text sizes from.
         /// </summary>
@@ -374,6 +385,8 @@ namespace mbi.rebarx.ui.drawing
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
             // Printed at the type's scale across, so the elevation names itself as sheet 2 writes it (#1361).
             Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach, ratio);
+            // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
+            elevation = LightHelix(elevation);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
             // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
@@ -387,6 +400,34 @@ namespace mbi.rebarx.ui.drawing
             viewports.AddRange(layout.Sections.Viewports(type, version));
             return new Sheet(size, viewports);
         }
+
+        // The elevation as ElevationScene draws it, but every spiral line at HelixMm on paper, its kind kept: the front solid
+        // and the back dashed (#1518). Every other shape is the very one Draw gave. The version names the weight, as the
+        // scene is no longer the one Draw gives.
+        internal static Scene LightHelix(Scene elevation)
+        {
+            var layers = elevation.Layers
+                .Select(layer => new Layer(layer.Id, layer.Role, layer.Primitives.Select(Light).ToList(), layer.HitPriority))
+                .ToList();
+            return new Scene(elevation.LocalOrigin, layers, elevation.VerticalExaggeration,
+                             elevation.Version + "|helix " + HelixMm.ToString("R", CultureInfo.InvariantCulture));
+        }
+
+        // A spiral line at HelixMm on paper, its kind kept; any other shape as it is.
+        private static Primitive Light(Primitive primitive)
+        {
+            switch (primitive)
+            {
+                case Polyline line when line.Stroke.Role == PileRoles.Spiral:
+                    return new Polyline(line.Entity, line.Points, line.Closed, Light(line.Stroke));
+                case Arc arc when arc.Stroke.Role == PileRoles.Spiral:
+                    return new Arc(arc.Entity, arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, Light(arc.Stroke));
+                default:
+                    return primitive;
+            }
+        }
+
+        private static StrokeStyle Light(StrokeStyle stroke) => new StrokeStyle(stroke.Role, stroke.Kind, HelixMm, SizeUnit.Paper);
 
         /// <summary>
         /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,

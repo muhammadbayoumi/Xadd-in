@@ -133,11 +133,10 @@ namespace mbiXaddin.PlatformBridge
             // The button names the action (SX-367, #778); a bad label throws ArgumentException before any dialog.
             public bool Confirm(string title, string message, string confirmLabel)
                 => DialogHelper.ShowConfirmAction(message, title, confirmLabel);
-            // Part 2 (#995) gives these their own look on the card; until then Success is DialogHelper's and a destructive
-            // confirm asks as the plain one.
+            // Success is the close-only card (#995 part 2e); a destructive confirm reads its action in red (#778 C).
             public void Success(string title, string message) => DialogHelper.ShowSuccess(message, title);
             public bool Confirm(string title, string message, string confirmLabel, mbi.window.core.ButtonEmphasis emphasis)
-                => DialogHelper.ShowConfirmAction(message, title, confirmLabel);
+                => DialogHelper.ShowConfirmAction(message, title, confirmLabel, emphasis == mbi.window.core.ButtonEmphasis.Destructive);
 
             // The system's save dialog, owned by the window the user pressed in (the mbi window when the press was there),
             // else by Excel (#1315). It asks before it replaces a file; null when cancelled.
