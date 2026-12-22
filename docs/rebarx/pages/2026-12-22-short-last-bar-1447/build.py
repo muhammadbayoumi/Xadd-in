@@ -402,6 +402,9 @@ def same_bar_note(V: Values, N: Names, key: str, v: dict) -> str:
     return "".join(out)
 
 
+SESSIONS_OWN = "The session's own: no source settles it."
+
+
 @dataclass
 class Option:
     question: str
@@ -415,6 +418,7 @@ class Option:
 
 
 def plain(fragment: str) -> str:
+    fragment = re.sub(r"</(p|li|div|h[1-6])>", " ", fragment)     # a block ends with a space
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", "", fragment))).strip()
 
 
@@ -443,7 +447,7 @@ def card(o: Option) -> str:
     badge = '<p class="badge">Recommended</p>' if o.recommended else ""
     why = ""
     if o.recommended:
-        source = f"<cite>{o.source}</cite>" if o.source else "<cite>The session's own: no source settles it.</cite>"
+        source = f"<cite>{o.source or SESSIONS_OWN}</cite>"
         why = f'<p class="why">{o.reason} {source}</p>'
     figure = f"<figure>{o.drawing}</figure>" if o.drawing else ""
     cls = "option recommended" if o.recommended else "option"
@@ -457,7 +461,7 @@ def for_the_question(questions: list[tuple[str, str]], options: list[Option]) ->
         mine = [o for o in options if o.question == q]
         asked.append({"question": f"Question {q}: {plain(title)}", "options": [
             {"label": f"{o.letter} · {plain(o.title)}" + (" (Recommended)" if o.recommended else ""),
-             "description": plain(o.outcome) + (f" {plain(o.reason)} {plain(o.source)}" if o.recommended else "")
+             "description": plain(o.outcome) + (f" {plain(o.reason)} {plain(o.source) or SESSIONS_OWN}" if o.recommended else "")
              + f" Section Question {q} · {o.letter} of the page."}
             for o in mine]})
     return asked
