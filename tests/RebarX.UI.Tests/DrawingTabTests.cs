@@ -321,6 +321,54 @@ namespace RebarX.UI.Tests
             }
         }
 
+        [Fact]
+        public void Inside_a_held_press_the_export_and_the_click_ask_about_the_type_the_body_shows() => OnSta(() =>
+        {
+            // A press on Sheet 2 in the order Windows makes it (#1574): the view takes the focus with the button down, a value
+            // left open is confirmed and the reads change, the view takes the capture, the click checks it, and the capture
+            // ends. The change leaves P2 out, the type shown. Until the press is over the body shows P2, so the export and the
+            // click ask for P2's sheet in the reads that draw it, and no "no sheet 2" is logged (#1605's gate). Then P1, on
+            // Sheet 2.
+            var reader = Reader.Of(TwoTypes());
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sheet = Views(body)[1];
+                PageAction export = content.Content.Groups.Single().Elements.Single().Pages
+                    .First(page => page.OpensWithTab == RebarXDrawingTab.TabId).Export;
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sheet.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0));
+                    RecognizeAgain(content);
+                    sheet.Capture = true;
+                    Assert.Equal(("P2", ButtonState.Active),
+                                 (picker.SelectedItem, new ButtonSlot(ButtonScope.Fixed, export.Id, null, export.Action).State));
+                    sheet.Checked = true;
+                    LeftButton(down: false);
+                    sheet.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
+                Assert.Equal("P1", picker.SelectedItem);
+                Assert.True(sheet.Checked);
+                Assert.False(sheet.IsDisposed);
+            }
+        });
+
         [Theory]
         [InlineData(WriteOutcome.Busy)]
         [InlineData(WriteOutcome.Locked)]
@@ -560,6 +608,44 @@ namespace RebarX.UI.Tests
         private static void RecognizeAgain(RebarXContent content) =>
             Assert.True(new ButtonSlot(ButtonScope.Fixed, RebarXContent.RecognizeAgainAction, null,
                                        Assert.Single(content.Content.Page(RebarXContent.PilesPage).OtherActions).Action).Press());
+
+        // A test that focuses and captures runs on a thread of its own, single-threaded as a window's is; what it threw fails it.
+        private static void OnSta(Action body)
+        {
+            Exception failure = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    body();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(120)), "the test's thread ended");
+            if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
+        }
+
+        // The left button down or up in the thread's key state, which Control.MouseButtons reads: a press's own, which a
+        // radio's Enter and the tab's hold both ask about.
+        private static void LeftButton(bool down)
+        {
+            var keys = new byte[256];
+            Assert.True(GetKeyboardState(keys));
+            keys[(int)Keys.LButton] = down ? (byte)0x80 : (byte)0;
+            Assert.True(SetKeyboardState(keys));
+            Assert.Equal(down ? MouseButtons.Left : MouseButtons.None, Control.MouseButtons & MouseButtons.Left);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetKeyboardState(byte[] keys);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetKeyboardState(byte[] keys);
 
         /// <summary>A hasher that throws, so building the drawings' snapshot does.</summary>
         private sealed class ThrowingHasher : IContentHasher

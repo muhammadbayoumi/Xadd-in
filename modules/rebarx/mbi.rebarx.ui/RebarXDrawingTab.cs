@@ -156,21 +156,28 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// Forgets what the tab read, as the content calls it at each Recognize and at each change it follows, then fills the
         /// body again from <paramref name="reads"/>, if it was made and the window still holds it, keeping the chosen mark
-        /// when it is still drawn, and else the first. Reads that come inside a press on a view are drawn when the press is
-        /// over (<see cref="HoldForPress"/>, #1574).
+        /// when it is still drawn, and else the first. Reads that come inside a press on a view are held, and the refill is
+        /// done when the press is over; until then the tab answers from the reads its body shows (<see cref="HoldForPress"/>,
+        /// <see cref="ReadsShown"/>, #1574).
         /// </summary>
         internal void Refill(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
-            _readOf = null;
-            if (_body == null) return;
-            if (_body.IsDisposed)
-            {
-                _body = null;
-                return;
-            }
+            if (_body != null && _body.IsDisposed) _body = null;
             if (HoldForPress(reads)) return;
-            Fill(reads, _picker?.SelectedItem as string);
+            Redo(reads);
         }
+
+        // The refill itself, at once or when the press that held it is over: forget what the tab read, then fill the body again
+        // keeping the chosen mark, if the window still holds the body.
+        private void Redo(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            _readOf = null;
+            if (_body != null && !_body.IsDisposed && !_body.Disposing) Fill(reads, _picker?.SelectedItem as string);
+        }
+
+        // The reads the tab answers from: the content's; or while a press holds newer ones, those its body shows, so that the
+        // click that ends the press and the window's redraw inside it ask about the type the body shows (#1574).
+        private IReadOnlyDictionary<TableSchema, ReadResult> ReadsShown() => _heldReads != null ? _readOf : _reads?.Invoke();
 
         /// <summary>
         /// The tab's one path from the tables read to the drawings and the sheets: the found tables as one snapshot, read as
@@ -274,7 +281,7 @@ namespace mbi.rebarx.ui
         }
 
         // Whether the body the window holds now holds the control: one the window asked for again holds none of the last's.
-        private bool InBody(Control control) => control != null && !control.IsDisposed && control.Parent == _body;
+        private bool InBody(Control control) => _body != null && control != null && !control.IsDisposed && control.Parent == _body;
 
         private void PickerChanged(object sender, EventArgs e) => Choose();
 
@@ -308,7 +315,7 @@ namespace mbi.rebarx.ui
         }
 
         // The press on the view is over: the button came up and the view let the capture go, or the view never took it. The
-        // reads held are drawn, and the window redraws, as it does after the content's refill.
+        // refill the press held is done, and the window redraws, as it does after the content's refill.
         private void PressOver(object sender, EventArgs e)
         {
             if (sender != _pressedView) return;
@@ -316,8 +323,8 @@ namespace mbi.rebarx.ui
             _pressedView = null;
             IReadOnlyDictionary<TableSchema, ReadResult> reads = _heldReads;
             _heldReads = null;
-            if (reads == null || _body == null || _body.IsDisposed || _body.Disposing) return;
-            Fill(reads, _picker?.SelectedItem as string);
+            if (reads == null) return;
+            Redo(reads);
             _context?.Redraw();
         }
 
@@ -486,7 +493,7 @@ namespace mbi.rebarx.ui
         {
             string picked = _picker != null && !_picker.IsDisposed ? _picker.SelectedItem as string : null;
             if (picked != null) return picked;
-            return Current(_reads?.Invoke())?.FirstDrawn;
+            return Current(ReadsShown())?.FirstDrawn;
         }
 
         // The chosen type's sheet 2, or null where the reads are not usable, the schedule does not compute, or the sheet does
@@ -494,7 +501,7 @@ namespace mbi.rebarx.ui
         private Sheet SheetOf(string mark)
         {
             if (mark == null) return null;
-            TabRead project = Current(_reads?.Invoke());
+            TabRead project = Current(ReadsShown());
             if (project == null) return null;
             if (_sheetMark == mark) return _sheet;
             _sheetMark = mark;
