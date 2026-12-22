@@ -5,7 +5,7 @@
  * Modern Fluent-design MessageBox replacement (Office 365 / Win 11 style).
  *
  * Sits on the shared design system:
- *   - Window chrome (borderless, DWM corners, fade, close button, drag, click-outside buzz) → FluentDialog.
+ *   - Window chrome (borderless, DWM corners, fade, close button, drag) → FluentDialog.
  *   - Colors, DPI scaling, geometry                                                          → DialogTheme.
  *   - Push buttons                                                                           → FluentButton.
  * This file keeps only what is unique to a MessageBox: the accent-colored border, the severity icon,

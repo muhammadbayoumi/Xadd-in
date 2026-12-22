@@ -995,7 +995,7 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(1)]
+        [InlineData(2)]     // past BS 8666:2005, the last of the two editions (#1555)
         [InlineData(-1)]
         public void A_shape_reference_refused_stops_every_bar_of_every_type(int reference)
         {
@@ -1009,7 +1009,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BarShapeReference);
-            Assert.Equal("0", issue.Data["max"]);
+            Assert.Equal("1", issue.Data["max"]);
             Assert.Equal("true", issue.Data["whole"]);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
                           (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"));
@@ -3158,6 +3158,305 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, null), (OutputKind.RingBars, "P1"));
             Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked);
+        }
+
+        // ---- Bundles (#1501) -----------------------------------------------------------------------------------
+
+        [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(1.0)]
+        public void A_blank_bundle_or_1_lays_single_bars(double bundle)
+        {
+            PileSchedule single = new Input().Build();
+            var input = new Input();
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20, bundle);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(Lines(single), Lines(schedule));
+        }
+
+        [Theory]
+        [InlineData(4.0)]      // EN 1992-1-1 8.9.3(3) laps no bundle of more than three bars
+        [InlineData(0.0)]
+        [InlineData(1.5)]
+        public void A_bundle_outside_1_to_3_whole_bars_stops_the_longitudinal_bars_and_keeps_the_rings(double bundle)
+        {
+            var input = new Input();
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 12, 20, bundle);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 0, PileTables.BarsPerBundle);
+            Assert.Equal(bundle, Number(issue, "value"));
+            Assert.Equal("3", issue.Data["max"]);
+            Assert.Equal("true", issue.Data["whole"]);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Empty(Expect.Bars(p1, BarRole.Longitudinal));
+            Assert.NotEmpty(Expect.Bars(p1, BarRole.Ring));
+        }
+
+        [Fact]
+        public void A_count_that_is_not_a_whole_number_of_bundles_is_refused()
+        {
+            var input = new Input();
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 15, 20, 2);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal(2, issue.Cells.Count);
+            Expect.Cell(issue.Cells[0], PileTables.Longitudinal, 0, PileTables.Count);
+            Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 0, PileTables.BarsPerBundle);
+            Assert.Equal(PileTables.Count, issue.Data["field"]);
+            Assert.Equal(15.0, Number(issue, "value"));
+            Assert.Equal(2.0, Number(issue, "bundle"));
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            Assert.Empty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
+        }
+
+        [Fact]
+        public void A_count_refused_on_its_own_is_not_refused_again_for_its_bundle()
+        {
+            var input = new Input();
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 12.5, 20, 2);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Cell(Expect.Single(schedule, PileRules.ValueImpossible).Cells.Single(), PileTables.Longitudinal, 0,
+                        PileTables.Count);
+        }
+
+        [Fact]
+        public void Bundles_that_change_their_places_stop_the_arrangement()
+        {
+            // 8 bundles of 2T20 to 6 m, then 12T20: 12 places below the 8 above, and more bars go on than the 8 first bars.
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 20, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 12, 20));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.BundleChange);
+            Assert.Equal(IssueSeverity.Error, issue.Severity);
+            Assert.Equal("P1", issue.Data["type"]);
+            Assert.Equal("places", issue.Data["problem"]);
+            Assert.Equal("16", issue.Data["above"]);
+            Assert.Equal("2", issue.Data["aboveBundle"]);
+            Assert.Equal("12", issue.Data["below"]);
+            Assert.Equal("1", issue.Data["belowBundle"]);
+            Assert.Equal(6000.0, Number(issue, "from"));
+            Assert.Equal(4, issue.Cells.Count);
+            Expect.Cell(issue.Cells[0], PileTables.Longitudinal, 0, PileTables.Count);
+            Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 0, PileTables.BarsPerBundle);
+            Expect.Cell(issue.Cells[2], PileTables.Longitudinal, 1, PileTables.Count);
+            Expect.Cell(issue.Cells[3], PileTables.Longitudinal, 1, PileTables.BarsPerBundle);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Empty(Expect.Bars(p1, BarRole.Longitudinal));
+            Assert.NotEmpty(Expect.Bars(p1, BarRole.Ring));
+            Expect.Only(schedule, PileRules.BundleChange);
+        }
+
+        [Theory]
+        [InlineData(16.0, 2.0, 8.0, 1.0)]      // 8 bundles of 2, then their 8 first bars: each keeps its place
+        [InlineData(16.0, 2.0, 4.0, 1.0)]      // then 4 of them: those that go on keep theirs
+        [InlineData(8.0, 1.0, 16.0, 2.0)]      // 8 bars, then a second bar beside each
+        [InlineData(12.0, 1.0, 12.0, 1.0)]     // single bars on both sides: no bundle to check
+        [InlineData(16.0, 2.0, 16.0, 2.0)]     // 8 bundles of 2 on both sides (#1582's review)
+        [InlineData(24.0, 3.0, 16.0, 2.0)]     // 8 bundles of 3, then 8 of 2: the third bars stop, each pair keeps its place
+        public void Bundles_whose_bars_keep_their_places_are_laid(double above, double aboveBundle, double below,
+                                                                  double belowBundle)
+        {
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, above, 20, aboveBundle));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, below, 20, belowBundle));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.BundleChange);
+            Assert.False(Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
+            Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
+        }
+
+        [Fact]
+        public void Bundles_added_where_single_bars_stood_in_fewer_places_stop_the_arrangement()
+        {
+            // 12T20, then 8 bundles of 2T20: 8 places below the 12 above, and 12 bars would go on.
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 20, 2));
+
+            Issue issue = Expect.Single(input.Build(), PileRules.BundleChange);
+
+            Assert.Equal("places", issue.Data["problem"]);
+            Assert.Equal("1", issue.Data["aboveBundle"]);
+            Assert.Equal("2", issue.Data["belowBundle"]);
+        }
+
+        [Fact]
+        public void A_bundle_whose_bar_size_changes_stops_the_arrangement_and_the_rings()
+        {
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 8, 20));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.BundleChange);
+            Assert.Equal("size", issue.Data["problem"]);
+            Assert.Equal(4, issue.Cells.Count);
+            Expect.Cell(issue.Cells[0], PileTables.Longitudinal, 0, PileTables.Bar);
+            Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 0, PileTables.BarsPerBundle);
+            Expect.Cell(issue.Cells[2], PileTables.Longitudinal, 1, PileTables.Bar);
+            Expect.Cell(issue.Cells[3], PileTables.Longitudinal, 1, PileTables.BarsPerBundle);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.RingBars, "P1"));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked);
+        }
+
+        [Fact]
+        public void A_refused_zone_is_not_checked_for_its_bundle_change()
+        {
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 20, 4));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 12, 20));
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Single(schedule, PileRules.ValueImpossible);
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.BundleChange);
+        }
+
+        [Theory]
+        // Lapped 40 x 32 = 1,280 mm, staggered 1.3 laps = 1,664, or one lap, 1,280; cut lengths to 25 mm. The last bar of
+        // a bundle starts its first stock bar a stagger shorter for each bar before it, rounded down; less its lap, that
+        // bar must still be a stagger long. Where it is, that first stock bar is cut, one to each of the bundles. The last
+        // two rows stand a step either side of that limit (#1582's review).
+        [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, true, 2825.0)]     // 2,836 down: 1,545 < 1,664
+        [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OneLap, false, 3200.0)]               // 3,220 down: 1,920 >= 1,280
+        [InlineData(6000.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, false, 4325.0)]    // 4,336 down: 3,045
+        [InlineData(6000.0, 18.0, 3.0, BundleLapStagger.OnePointThreeLaps, true, 2650.0)]     // then 2,661 down: 1,370
+        [InlineData(4600.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, true, 2925.0)]     // 2,936 down: 1,645 < 1,664
+        [InlineData(4625.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, false, 2950.0)]    // 2,961 down: 1,670
+        public void A_stock_bar_too_short_to_stagger_a_bundles_laps_stops_the_longitudinal_bars(double stock, double count,
+            double bundle, BundleLapStagger stagger, bool tooShort, double first)
+        {
+            var input = new Input { Preferences = Input.With(stock: stock, stagger: stagger) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, count, 32, bundle);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(tooShort ? 1 : 0, schedule.Issues.Count(i => i.RuleId == PileRules.LapTooLong));
+            Assert.Equal(tooShort, Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
+            if (!tooShort)
+            {
+                Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal),
+                                b => b.Length == first && b.PerPile == count / bundle);     // rounded down (#1582's review)
+                return;
+            }
+            Issue issue = Expect.Single(schedule, PileRules.LapTooLong);
+            Assert.Equal("P1", issue.Data["type"]);
+            Assert.Equal("longitudinal", issue.Data["role"]);
+            Assert.Equal(1280.0, Number(issue, "lap"));
+            Assert.Equal(stock, Number(issue, "stock"));
+            Assert.Equal(bundle, Number(issue, "bundle"));
+            Assert.Equal(1.3 * 1280, Number(issue, "stagger"), 9);
+            Assert.Equal(5, issue.Cells.Count);
+            Expect.Cell(issue.Cells[0], PileTables.Settings, 0, PileTables.LapLongitudinal);
+            Expect.Cell(issue.Cells[1], PileTables.Settings, 0, PileTables.StockLength);
+            Expect.Cell(issue.Cells[2], PileTables.Settings, 0, PileTables.BundleLapStagger);
+            Expect.Cell(issue.Cells[3], PileTables.Longitudinal, 0, PileTables.Bar);
+            Expect.Cell(issue.Cells[4], PileTables.Longitudinal, 0, PileTables.BarsPerBundle);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+        }
+
+        [Fact]
+        public void A_lap_of_half_a_stock_bar_is_too_long_once_for_a_bundle()
+        {
+            var input = new Input { Preferences = Input.With(lapLong: 200) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32, 2);
+
+            Issue issue = Expect.Single(input.Build(), PileRules.LapTooLong);
+
+            Assert.False(issue.Data.ContainsKey("bundle"));
+        }
+
+        [Theory]
+        // 14 bundles of 2T32 on the circle 830: 798 sin(pi/14) - 64 = 113.6 mm between them, over 100; at a stock-length
+        // lap a third bar stands beside each pair, 798 sin(pi/14) - 96 = 81.6. From 4,500 bars K-01 refuses the cutting
+        // (2,825 - 1,280 = 1,545 < 1,664), so S-01 measures no lap; from 6,000 bars (3,045) the laps are cut and measured.
+        [InlineData(4500.0, false)]
+        [InlineData(6000.0, true)]
+        public void A_bundles_stock_laps_are_measured_only_where_K01_lets_its_run_be_cut(double stock, bool cut)
+        {
+            var input = new Input { Preferences = Input.With(stock: stock) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 28, 32, 2);
+
+            PileSchedule schedule = input.Build();
+
+            if (!cut)
+            {
+                Expect.Only(schedule, PileRules.LapTooLong);
+                return;
+            }
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.LapTooLong);
+            Issue lap = schedule.Issues.First(i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
+            Assert.Equal(798 * Math.Sin(Math.PI / 14) - 96, Number(lap, "clear"), 9);
+        }
+
+        [Fact]
+        public void A_bundles_clear_spacing_is_between_bundles()
+        {
+            // 20 bundles of 2T20 on the circle 830: 810 sin(pi/20) - 2 x 20 = 86.7 mm, under 100; 40 single bars leave 43.6.
+            var bundled = new Input();
+            bundled.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 40, 20, 2);
+            var single = new Input();
+            single.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 40, 20);
+
+            Issue between = Expect.Single(bundled.Build(), PileRules.ClearSpacing);
+            Issue apart = Expect.Single(single.Build(), PileRules.ClearSpacing);
+
+            Assert.Equal(810 * Math.Sin(Math.PI / 20) - 40, Number(between, "clear"), 9);
+            Assert.Equal("40", between.Data["count"]);
+            Assert.Equal("2", between.Data["bundle"]);
+            Assert.Equal(810 * Math.Sin(Math.PI / 40) - 20, Number(apart, "clear"), 9);
+            Assert.False(apart.Data.ContainsKey("bundle"));
+        }
+
+        [Fact]
+        public void A_stagger_outside_its_choices_stops_the_types_that_bundle()
+        {
+            var input = new Input { Preferences = Input.With(stagger: (BundleLapStagger)2) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20, 2);
+            AddSteadyType(input);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BundleLapStagger);
+            Assert.Equal("1", issue.Data["max"]);
+            Assert.Equal("true", issue.Data["whole"]);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            Assert.True(Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
+            Assert.False(Expect.Type(schedule, "P2").IsBlocked(BarRole.Longitudinal));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        [Fact]
+        public void A_stagger_outside_its_choices_stops_nothing_where_no_type_bundles()
+        {
+            PileSchedule schedule = new Input { Preferences = Input.With(stagger: (BundleLapStagger)2) }.Build();
+
+            Assert.Empty(Expect.Single(schedule, PileRules.ValueImpossible).Blocks);
+            Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
         }
     }
 }

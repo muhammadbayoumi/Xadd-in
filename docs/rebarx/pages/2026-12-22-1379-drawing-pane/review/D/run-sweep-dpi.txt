@@ -1,0 +1,48 @@
+sample P1    body 262 DIP wide (elevation 230 px, laid out 364 px = 364 DIP)  @96 DPI: last overlap at 358 DIP -> floor 360 DIP; unmeasured heights 0
+      up to 358: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 250: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 220: A | H12@100
+sample P1    body 262 DIP wide (elevation 345 px, laid out 546 px = 364 DIP)  @144 DPI: last overlap at 362 DIP -> floor 364 DIP; unmeasured heights 0
+      up to 362: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 256: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 226: A | H12@100
+sample P1    body 262 DIP wide (elevation 460 px, laid out 728 px = 364 DIP)  @192 DPI: last overlap at 364 DIP -> floor 366 DIP; unmeasured heights 0
+      up to 364: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 258: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 228: A | H12@100
+sample P1    body 319 DIP wide (elevation 287 px, laid out 364 px = 364 DIP)  @96 DPI: last overlap at 358 DIP -> floor 360 DIP; unmeasured heights 0
+      up to 358: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 250: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 220: A | H12@100
+sample P1    body 319 DIP wide (elevation 430 px, laid out 546 px = 364 DIP)  @144 DPI: last overlap at 362 DIP -> floor 364 DIP; unmeasured heights 0
+      up to 362: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 256: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 226: A | H12@100
+sample P1    body 319 DIP wide (elevation 574 px, laid out 728 px = 364 DIP)  @192 DPI: last overlap at 364 DIP -> floor 366 DIP; unmeasured heights 0
+      up to 364: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 258: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 228: A | H12@100
+five-cut P1  body 262 DIP wide (elevation 230 px, laid out 364 px = 364 DIP)  @96 DPI: last overlap at 358 DIP -> floor 360 DIP; unmeasured heights 0
+      up to 358: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 340: 11.00 | D
+      up to 338: 10.00 | D
+five-cut P1  body 262 DIP wide (elevation 345 px, laid out 546 px = 364 DIP)  @144 DPI: last overlap at 362 DIP -> floor 364 DIP; unmeasured heights 0
+      up to 362: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 346: 11.00 | D
+      up to 344: 10.00 | D
+five-cut P1  body 262 DIP wide (elevation 460 px, laid out 728 px = 364 DIP)  @192 DPI: last overlap at 364 DIP -> floor 366 DIP; unmeasured heights 0
+      up to 364: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 350: 11.00 | D
+      up to 348: 10.00 | D
+five-cut P1  body 319 DIP wide (elevation 287 px, laid out 364 px = 364 DIP)  @96 DPI: last overlap at 358 DIP -> floor 360 DIP; unmeasured heights 0
+      up to 358: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 340: 11.00 | D
+      up to 338: 10.00 | D
+five-cut P1  body 319 DIP wide (elevation 430 px, laid out 546 px = 364 DIP)  @144 DPI: last overlap at 362 DIP -> floor 364 DIP; unmeasured heights 0
+      up to 362: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 346: 11.00 | D
+      up to 344: 10.00 | D
+five-cut P1  body 319 DIP wide (elevation 574 px, laid out 728 px = 364 DIP)  @192 DPI: last overlap at 364 DIP -> floor 366 DIP; unmeasured heights 0
+      up to 364: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 350: 11.00 | D
+      up to 348: 10.00 | D
