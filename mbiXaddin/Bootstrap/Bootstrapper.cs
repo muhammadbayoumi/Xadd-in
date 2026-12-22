@@ -779,9 +779,11 @@ namespace mbiXaddin.Bootstrap
                     SourceName);
 
                 // 4. Start-up audit (guard G1a, design 2.4.1 and 2.4.2): no mbi.* assembly may be loaded
-                //    before a module is pressed. Logs one Error (which reaches telemetry) if any is.
+                //    before a module is pressed, except the platform when a dialog showed the card (#995).
+                //    Logs one Error (which reaches telemetry) if any is.
                 var loadedNames = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name);
-                var unexpectedModules = StartupAudit.Unexpected(loadedNames, ModuleSession.ActivatedIds);
+                var unexpectedModules = StartupAudit.Unexpected(
+                    loadedNames, ModuleSession.ActivatedIds, ModuleSession.PlatformLoadedForDialogs);
                 if (unexpectedModules.Count > 0)
                 {
                     _logger?.LogError(

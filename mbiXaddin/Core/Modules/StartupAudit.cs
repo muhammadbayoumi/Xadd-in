@@ -16,14 +16,18 @@ namespace mbiXaddin.Core.Modules
         /// Every loaded assembly whose name starts with "mbi.", in load order and each once, except the assemblies of an
         /// activated module and, once any module is activated, the platform's (mbi.platform and the window core it references). Names compare without regard to case, as
         /// the runtime binds them; a missing name or id is skipped. The ribbon is usable long before FinalizeStartup, so
-        /// a user may legitimately press a module first: that is why the activations are an input.
+        /// a user may legitimately press a module first: that is why the activations are an input. A message shown on the
+        /// mbi window's card loads the platform with no module pressed (#995 part 2a), so when
+        /// <paramref name="platformForDialogs"/> is set the platform's assemblies are expected too, and no module's are.
         /// </summary>
-        public static IReadOnlyList<string> Unexpected(IEnumerable<string> loadedNames, IEnumerable<string> activatedIds)
+        public static IReadOnlyList<string> Unexpected(IEnumerable<string> loadedNames, IEnumerable<string> activatedIds,
+            bool platformForDialogs = false)
         {
             if (loadedNames == null) throw new ArgumentNullException(nameof(loadedNames));
             if (activatedIds == null) throw new ArgumentNullException(nameof(activatedIds));
 
             var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (platformForDialogs) expected.UnionWith(ModuleCatalog.PlatformAssemblies);
             foreach (string id in activatedIds)
             {
                 if (string.IsNullOrEmpty(id)) continue;

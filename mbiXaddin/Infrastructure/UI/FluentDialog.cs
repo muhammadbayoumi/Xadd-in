@@ -9,22 +9,17 @@
  *   - Painted close (X) button (top-right, or top-left in RTL) with hover + hit-testing.
  *   - Drag-to-move by a header region (subclass sets DragRegionBottom).
  *   - Escape / close-button both route through OnCloseRequested (subclass can set a DialogResult).
- *   - "Buzz" alert (shake + beep + red border flash) when the user clicks OUTSIDE the modal dialog —
- *     detected with a low-level mouse hook (fires even when the click lands on the disabled owner window
- *     behind the modal, which WM_NCACTIVATE alone does not catch) PLUS WM_NCACTIVATE for Alt-Tab.
+ *   - A press outside the modal dialog does nothing (#995 part 2b removed the shake, the beep and their
+ *     global mouse hook, a defect #814 lists).
  *   - DWM rounded corners + drop shadow (via DialogTheme).
  *
  * Subclasses implement PaintContent(g) for owner-drawn content; the base paints the border underneath and
  * the close button on top. Colors, DPI scaling and geometry all come from DialogTheme.
  * ======================================================================================================== */
 
-using mbiXaddin.Core.UI;   // BuzzPolicy — the buzz decision, kept where a test can reach it
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Media;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace mbiXaddin.Infrastructure.UI
@@ -33,22 +28,8 @@ namespace mbiXaddin.Infrastructure.UI
     {
         private bool _closeHover;
         private bool _dragging;
-        private bool _isBuzzing;
         private Point _dragStart;
         private System.Windows.Forms.Timer _fadeTimer;
-        private Color? _borderOverride; // set during the buzz flash
-
-        // The buzz animation, held so every teardown path can stop it — see StopBuzz.
-        private System.Windows.Forms.Timer _buzzTimer;
-
-        // Set the moment the dialog starts closing. This is the signal the buzz was missing: a closing
-        // window loses activation exactly as it does when Excel takes focus, and only the form itself
-        // knows which of the two is happening. FormClosing always precedes the deactivation.
-        private bool _isClosing;
-
-        // Low-level mouse hook — catches clicks outside the modal dialog (incl. the disabled owner).
-        private IntPtr _mouseHook = IntPtr.Zero;
-        private NativeMethods.LowLevelMouseProc _mouseProc;
 
         protected FluentDialog()
         {
@@ -81,15 +62,6 @@ namespace mbiXaddin.Infrastructure.UI
 
         /// <summary>The rounded window border width.</summary>
         protected virtual float BorderWidth => 1f;
-
-        /// <summary>Whether clicking outside the modal dialog shakes/beeps it. Default: on.</summary>
-        protected virtual bool EnableBuzz => true;
-
-        /// <summary>
-        /// Temporarily suppress the buzz — set while the dialog opens its OWN popup (e.g. a dropdown) that
-        /// lives outside the dialog bounds, so clicking that popup isn't mistaken for an outside click.
-        /// </summary>
-        protected bool SuppressBuzz { get; set; }
 
         /// <summary>The close-button rectangle, kept in sync with the client size (RTL-aware).</summary>
         protected Rectangle CloseButtonRect { get; private set; }
@@ -209,7 +181,7 @@ namespace mbiXaddin.Infrastructure.UI
 
         private void DrawBorder(Graphics g)
         {
-            Color color = _borderOverride ?? BorderColor;
+            Color color = BorderColor;
             using (var pen = new Pen(color, BorderWidth))
             using (var path = DialogTheme.RoundRect(new Rectangle(0, 0, ClientSize.Width - 1, ClientSize.Height - 1), DialogTheme.Scale(6)))
                 g.DrawPath(pen, path);
@@ -234,178 +206,6 @@ namespace mbiXaddin.Infrastructure.UI
                 g.DrawLine(pen, r.X + m, r.Y + m, r.Right - m, r.Bottom - m);
                 g.DrawLine(pen, r.Right - m, r.Y + m, r.X + m, r.Bottom - m);
             }
-        }
-
-        // ── Buzz (clicked outside the modal dialog) ──────────────────
-
-        /// <summary>Shake + beep + flash the border red — signals the dialog is modal and must be answered.</summary>
-        public void TriggerBuzz()
-        {
-            // The condition lives in Core.UI.BuzzPolicy, where a test can reach it. It used to be inline
-            // here and missed the `closing` case: WM_NCACTIVATE(FALSE) fires on EVERY loss of activation,
-            // and closing the dialog is one — so every dialog beeped on the way out, after the user had
-            // already answered it.
-            if (!BuzzPolicy.ShouldBuzz(
-                    enabled: EnableBuzz,
-                    suppressed: SuppressBuzz,
-                    alreadyBuzzing: _isBuzzing,
-                    closing: _isClosing,
-                    disposed: IsDisposed || Disposing,
-                    visible: Visible))
-                return;
-
-            // StopBuzz FIRST, and only then raise the flag. StopBuzz clears _isBuzzing — that is the whole
-            // point of it, since an interrupted buzz used to leave the flag set and silence the dialog for
-            // good. So calling it AFTER setting the flag cleared the very guard just raised: a second
-            // TriggerBuzz arriving mid-animation would read alreadyBuzzing as false, beep again, and
-            // replace the running timer. Caught in review before merge; the ordering is the fix.
-            StopBuzz();
-            _isBuzzing = true;
-
-            try { SystemSounds.Beep.Play(); } catch { /* non-critical */ }
-
-            int originalLeft = Left;
-            int step = 0;
-
-            // A FIELD, not a local. As a local nothing outside this method could reach it, so the only way
-            // it ever stopped was by completing all eight ticks — 240 ms. A dialog that closed inside that
-            // window left the timer ticking against a form its caller had just disposed, throwing
-            // ObjectDisposedException inside a timer tick on the UI thread, forever, with no cleanup path.
-            _buzzTimer = new System.Windows.Forms.Timer { Interval = 30 };
-            _buzzTimer.Tick += (s, e) =>
-            {
-                // The form can go away under a running tick: Stop/Dispose from the owner is asynchronous
-                // with respect to ticks already queued on the message pump.
-                if (IsDisposed || Disposing || _isClosing || !Visible) { StopBuzz(); return; }
-
-                step++;
-                Left = originalLeft + (step > 6 ? 0 : step % 2 == 0 ? 8 : -8);
-                _borderOverride = step % 2 == 0 ? Color.FromArgb(230, 40, 40) : (Color?)null;
-                InvalidateBorderStrips();
-
-                if (step >= 8)
-                {
-                    StopBuzz();
-                    Left = originalLeft;
-                    _borderOverride = null;
-                    InvalidateBorderStrips();
-                }
-            };
-            _buzzTimer.Start();
-        }
-
-        /// <summary>
-        /// Stops and releases the buzz timer, and clears the in-progress flag. Safe to call when no buzz is
-        /// running, from inside a tick, and during teardown — every path that can end a buzz goes through
-        /// here, which is the whole point. Clearing <c>_isBuzzing</c> matters on its own: an interrupted
-        /// buzz used to leave it set, and no later buzz could ever fire on that dialog again.
-        /// </summary>
-        private void StopBuzz()
-        {
-            var timer = _buzzTimer;
-            _buzzTimer = null;
-            _isBuzzing = false;
-
-            if (timer == null) return;
-            try { timer.Stop(); timer.Dispose(); }
-            catch { /* teardown race — the timer is unreachable now either way */ }
-        }
-
-        // Redraws ONLY the outer border strips — not the full form content. The children under a strip are
-        // invalidated too: a docked child that draws its part of the border (DrawBorderUnder) must recolour with it.
-        internal void InvalidateBorderStrips()
-        {
-            const int bw = 3;
-            Invalidate(new Rectangle(0, 0, ClientSize.Width, bw), true);
-            Invalidate(new Rectangle(0, ClientSize.Height - bw, ClientSize.Width, bw), true);
-            Invalidate(new Rectangle(0, 0, bw, ClientSize.Height), true);
-            Invalidate(new Rectangle(ClientSize.Width - bw, 0, bw, ClientSize.Height), true);
-        }
-
-        // ── Outside-click detection ──────────────────────────────────
-
-        protected override void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-            InstallMouseHook();
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            // BEFORE base: a handler could show another dialog, and the buzz must already be off by then.
-            _isClosing = true;
-            StopBuzz();
-
-            base.OnFormClosing(e);
-
-            // AND A CLOSE CAN BE REFUSED. e.Cancel is set by a FormClosing handler that wants the dialog
-            // to stay — and the first draft of this latched _isClosing and never looked again, so a
-            // dialog whose close was refused could never buzz for the rest of its life: it would sit
-            // there, still modal, silently ignoring every click outside it. Raised in review.
-            if (e.Cancel) _isClosing = false;
-        }
-
-        protected override void OnFormClosed(FormClosedEventArgs e)
-        {
-            RemoveMouseHook();
-            StopBuzz();
-            base.OnFormClosed(e);
-        }
-
-        private void InstallMouseHook()
-        {
-            if (_mouseHook != IntPtr.Zero || !EnableBuzz) return;
-            try
-            {
-                _mouseProc = MouseHookCallback; // keep the delegate alive (prevents GC of the thunk)
-                using (var proc = Process.GetCurrentProcess())
-                using (var mod = proc.MainModule)
-                    _mouseHook = NativeMethods.SetWindowsHookEx(
-                        NativeMethods.WH_MOUSE_LL, _mouseProc, NativeMethods.GetModuleHandle(mod.ModuleName), 0);
-            }
-            catch { _mouseHook = IntPtr.Zero; /* non-critical — WM_NCACTIVATE still covers Alt-Tab */ }
-        }
-
-        private void RemoveMouseHook()
-        {
-            if (_mouseHook == IntPtr.Zero) return;
-            // Releasing a Win32 hook while the dialog closes. The handle is cleared either way on the
-            // next line, so a failure here changes nothing that can still be acted on — and Windows
-            // reclaims the hook with the process. A logger call inside a teardown path is a risk this
-            // does not need to take.
-            try { NativeMethods.UnhookWindowsHookEx(_mouseHook); } catch { /* see above */ }
-            _mouseHook = IntPtr.Zero;
-            _mouseProc = null;
-        }
-
-        private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
-        {
-            try
-            {
-                if (nCode >= 0)
-                {
-                    int msg = (int)wParam;
-                    if (msg == NativeMethods.WM_LBUTTONDOWN || msg == NativeMethods.WM_RBUTTONDOWN || msg == NativeMethods.WM_NCLBUTTONDOWN)
-                    {
-                        var data = (NativeMethods.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(NativeMethods.MSLLHOOKSTRUCT));
-                        var pt = new Point(data.pt.x, data.pt.y);
-                        if (Visible && !IsDisposed && !Bounds.Contains(pt))
-                            TriggerBuzz();
-                    }
-                }
-            }
-            catch { /* never let a hook callback throw */ }
-            return NativeMethods.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
-        }
-
-        // Excel steals focus when Alt-Tabbed away → Windows sends WM_NCACTIVATE(WParam==0).
-        protected override void WndProc(ref Message m)
-        {
-            const int WM_NCACTIVATE = 0x0086;
-            if (m.Msg == WM_NCACTIVATE && m.WParam == IntPtr.Zero)
-                TriggerBuzz();
-
-            base.WndProc(ref m);
         }
 
         // ── Mouse (close hover + drag) ───────────────────────────────
@@ -451,51 +251,8 @@ namespace mbiXaddin.Infrastructure.UI
         protected override void Dispose(bool disposing)
         {
             if (disposing)
-            {
-                _isClosing = true;
-                RemoveMouseHook();
                 _fadeTimer?.Dispose();
-                StopBuzz();          // was unreachable: the buzz timer used to be a local
-            }
             base.Dispose(disposing);
-        }
-
-        // ── Native ───────────────────────────────────────────────────
-
-        private static class NativeMethods
-        {
-            internal const int WH_MOUSE_LL = 14;
-            internal const int WM_LBUTTONDOWN = 0x0201;
-            internal const int WM_RBUTTONDOWN = 0x0204;
-            internal const int WM_NCLBUTTONDOWN = 0x00A1;
-
-            internal delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-            [StructLayout(LayoutKind.Sequential)]
-            internal struct POINT { public int x; public int y; }
-
-            [StructLayout(LayoutKind.Sequential)]
-            internal struct MSLLHOOKSTRUCT
-            {
-                public POINT pt;
-                public uint mouseData;
-                public uint flags;
-                public uint time;
-                public IntPtr dwExtraInfo;
-            }
-
-            [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-            internal static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
-
-            [DllImport("user32.dll", SetLastError = true)]
-            [return: MarshalAs(UnmanagedType.Bool)]
-            internal static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-            [DllImport("user32.dll")]
-            internal static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-            [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-            internal static extern IntPtr GetModuleHandle(string lpModuleName);
         }
     }
 }

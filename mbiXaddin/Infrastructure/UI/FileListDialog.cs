@@ -87,7 +87,6 @@ namespace mbiXaddin.Infrastructure.UI
             _summary = summary ?? string.Empty;
             _rows = rows ?? new List<FileListRow>();
 
-            SuppressBuzz = true;
             StartPosition = FormStartPosition.CenterScreen;
 
             int width = DialogTheme.Scale(600);
