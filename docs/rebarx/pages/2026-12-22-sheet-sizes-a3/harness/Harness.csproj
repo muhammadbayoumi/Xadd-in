@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    #1429's page: RebarX's sheet 2 of the sample pile P1, composed by main's RebarXSheet2.Of and written by main's
+    SheetPdf, then the same scenes placed at A3 scales by this harness. Not part of the product. Set REPO to the
+    repository root.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(REPO)\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+    <ProjectReference Include="$(REPO)\platform\mbi.cad\mbi.cad.csproj" />
+  </ItemGroup>
+
+</Project>

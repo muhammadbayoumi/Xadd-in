@@ -20,8 +20,9 @@ namespace mbi.rebarx.ui.drawing
     /// into the pile cap (#1324): nothing is cut again here. The scene's world is the elevation's own (<see cref="ElevationScene"/>):
     /// x in metres, and y the depth below the cut-off in metres, negative, so <see cref="RebarXSheet2"/> places it under the
     /// elevation's exaggeration with its origin on the cut-off. Every length the page measures on paper is a paper unit
-    /// (<see cref="SizeUnit.Paper"/>), and the page's offsets are placed in metres at the elevation's 1:20 across
-    /// (<see cref="RebarXSheet2.ElevationRatio"/>), and up under the exaggeration it is drawn at.
+    /// (<see cref="SizeUnit.Paper"/>), and the page's offsets are placed in metres at the elevation's scale across, the
+    /// type's (<see cref="RebarXSheet2.ElevationRatioOf"/>, 1:20 or smaller under a thick enough cap), and up under the
+    /// exaggeration it is drawn at.
     /// </para>
     /// </summary>
     internal static class MainBarsScene
@@ -77,7 +78,7 @@ namespace mbi.rebarx.ui.drawing
         internal static Scene Draw(PileTypeSchedule type, string version, double exaggeration)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            double across = RebarXSheet2.ElevationRatio / 1000, up = across / exaggeration;      // a millimetre of paper, in metres
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000, up = across / exaggeration;      // a millimetre of paper, in metres
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             var lines = new List<Primitive>();
             var marks = new List<Primitive>();

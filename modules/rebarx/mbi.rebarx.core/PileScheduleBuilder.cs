@@ -206,6 +206,22 @@ namespace mbi.rebarx.core
                 }
                 bool cageOk = Check(Cell(PileTables.Types, row.Row, PileTables.CageLength), mark, row.CageLength,
                                     0, true, MaxCage, false, all);
+                // The bottom cover (#1304) feeds only P-05, so a refused one blocks no output. A type that gives none
+                // takes the preferences', checked once for all of them, below; blank there, it is 75 mm.
+                if (row.BottomCover.HasValue)
+                {
+                    type.BottomCover = row.BottomCover.Value;
+                    type.BottomCoverCell = Cell(PileTables.Types, row.Row, PileTables.BottomCover);
+                    type.BottomCoverOk = Check(type.BottomCoverCell, mark, type.BottomCover, 0, false, MaxCover, false,
+                                               new OutputKey[0]);
+                }
+                else
+                {
+                    type.BottomCover = double.IsNaN(_preferences.BottomCover)
+                        ? PilePreferences.DefaultBottomCover : _preferences.BottomCover;
+                    type.BottomCoverCell = Cell(PileTables.Settings, 0, PileTables.BottomCover);
+                    type.BottomCoverOk = true;
+                }
                 // Every bar line carries the type's number of piles, so a number refused stops them all; a type with
                 // rows in the piles table is counted from them, and the number typed for it then feeds only P-06.
                 int counted;
@@ -230,6 +246,16 @@ namespace mbi.rebarx.core
                 if (!(type.SectionOk && type.CageOk && countOk)) type.Blocked.UnionWith(AllRoles);
                 if (!cageOk) type.ArrangementStopped = true;     // the runs end at the cage bottom
                 types.Add(type);
+            }
+
+            // The preferences' bottom cover, checked once when a type takes it and it is not blank: refused, it stops
+            // P-05's cage check of those types, and nothing else.
+            List<TypeState> bottomInheriting = types.Where(t => !t.Row.BottomCover.HasValue).ToList();
+            if (bottomInheriting.Count > 0 && !double.IsNaN(_preferences.BottomCover)
+                && !Check(Cell(PileTables.Settings, 0, PileTables.BottomCover), null, _preferences.BottomCover, 0, false,
+                          MaxCover, false, new OutputKey[0]))
+            {
+                foreach (TypeState type in bottomInheriting) type.BottomCoverOk = false;
             }
 
             // The preferences' cover, checked once for every type that takes it: refused, it stops them all.
@@ -373,8 +399,9 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// P-05: a toe above the cut-off reads the two levels alone; a cage longer than the pile reads them and the type's
-        /// cage. A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
+        /// P-05: a toe above the cut-off reads the two levels alone; a cage whose length and bottom cover (#1304) are more
+        /// than the pile reads them, the type's cage, and the bottom cover's cell when it is above 0: a bottom cover of 0
+        /// adds nothing to the warning, and the add-in, which has no bottom cover column yet, always passes 0. A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
         /// of a known type whose toe is not above its cut-off gives that type its length, for P-07.
         /// </summary>
         private void Levels(PileRow pile, string mark, string typeMark, TypeState type)
@@ -400,13 +427,15 @@ namespace mbi.rebarx.core
             if (type == null) return;
             double length = (cutOff - toe) * 1000;      // mm: the length P-05 holds against the cage, and P-07 compares
             type.Lengths.Add(new PileValue(pile.Row, length));
-            if (!type.CageOk) return;
-            if (type.Row.CageLength <= length + Tol) return;
-            Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning,
-                levels.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
+            if (!(type.CageOk && type.BottomCoverOk)) return;
+            if (type.Row.CageLength + type.BottomCover <= length + Tol) return;
+            var cells = new List<SourceRef>(levels) { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) };
+            if (type.BottomCover > 0) cells.Add(type.BottomCoverCell);
+            Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning, cells, null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", mark), IssueText.Pair("problem", "cage"),
                         IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe),
-                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("length", length) });
+                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("length", length),
+                        IssueText.Pair("bottomCover", type.BottomCover) });
         }
 
         // ---- Pile caps (#788) -------------------------------------------------------------------------------------
@@ -1591,6 +1620,17 @@ namespace mbi.rebarx.core
 
             /// <summary>The cell <see cref="Cover"/> comes from: the type's, or the preferences'.</summary>
             internal SourceRef CoverCell { get; set; }
+
+            /// <summary>
+            /// The bottom cover the type takes, mm (#1304): its own, or the preferences', which a blank makes 75.
+            /// </summary>
+            internal double BottomCover { get; set; }
+
+            /// <summary>The cell <see cref="BottomCover"/> comes from: the type's, or the preferences'.</summary>
+            internal SourceRef BottomCoverCell { get; set; }
+
+            /// <summary>The bottom cover is valid; refused, P-05 does not hold the type's cage against its piles.</summary>
+            internal bool BottomCoverOk { get; set; }
 
             /// <summary>The number of piles: the type's rows in the piles table, or, with none, the number typed; 0 when refused.</summary>
             internal int Piles { get; set; }

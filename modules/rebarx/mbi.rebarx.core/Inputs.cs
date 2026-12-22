@@ -117,6 +117,12 @@ namespace mbi.rebarx.core
         /// <summary>Column: the clear cover to the spiral, mm, in the preferences and in the types table.</summary>
         public const string Cover = "Cover";
 
+        /// <summary>
+        /// Column: the clear cover from the bottom of the cage to the pile's toe, mm, in the preferences and in the types
+        /// table (#1304).
+        /// </summary>
+        public const string BottomCover = "BottomCover";
+
         /// <summary>Column: the cage's length, mm.</summary>
         public const string CageLength = "CageLength";
 
@@ -436,6 +442,13 @@ namespace mbi.rebarx.core
         public const double DefaultCover = 75;
 
         /// <summary>
+        /// The bottom cover a blank cell takes, mm (#1304): the session's own value, which takes <see cref="DefaultCover"/>
+        /// and its source, ACI 318-19 Table 20.5.1.3.1: 75 mm for concrete cast against and permanently in contact with the
+        /// ground.
+        /// </summary>
+        public const double DefaultBottomCover = 75;
+
+        /// <summary>
         /// K-03: the shortest lap, mm, the owner's minimum (#231 issuecomment-7550283817): 300 mm (12 in) is ACI 318-19's
         /// least lap splice (Table 25.5.2.1) and least spiral lap (§25.7.3.6), both from secondary sources. The schedule
         /// refuses a shorter lap; the window's Settings shows it as a fixed row (#1022).
@@ -520,6 +533,10 @@ namespace mbi.rebarx.core
         /// <param name="embedment">
         /// How far every pile's head enters its cap, mm; NaN when blank, which is none: the soffit is then at the cut-off.
         /// </param>
+        /// <param name="bottomCover">
+        /// The clear cover from the cage's bottom to the toe, mm, that a type which gives none takes; NaN when blank, which
+        /// takes <see cref="DefaultBottomCover"/>. Left out, it is 0: the cage may reach the toe (#1372).
+        /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -530,7 +547,8 @@ namespace mbi.rebarx.core
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
-                               double projection = double.NaN, double embedment = double.NaN)
+                               double projection = double.NaN, double embedment = double.NaN,
+                               double bottomCover = 0)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -549,6 +567,7 @@ namespace mbi.rebarx.core
             Cover = cover;
             Projection = projection;
             Embedment = embedment;
+            BottomCover = bottomCover;
         }
 
         /// <summary>The length of a stock bar, mm.</summary>
@@ -681,6 +700,12 @@ namespace mbi.rebarx.core
         /// it, and its top the soffit and the cap's thickness. NaN when blank, which is none.
         /// </summary>
         public double Embedment { get; }
+
+        /// <summary>
+        /// The bottom cover a type that gives none takes, mm (#1304), as given; NaN when blank, which takes
+        /// <see cref="DefaultBottomCover"/>.
+        /// </summary>
+        public double BottomCover { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -698,7 +723,12 @@ namespace mbi.rebarx.core
         /// The number of piles of the type, a whole number, as typed; null when left blank. A type with rows in the piles
         /// table is counted from them, and this number is only compared with them (P-06).
         /// </param>
-        public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles)
+        /// <param name="bottomCover">
+        /// The clear cover from the cage's bottom to the toe, mm; null when left blank, so the type takes the preferences'
+        /// bottom cover (#1304).
+        /// </param>
+        public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles,
+                           double? bottomCover = null)
         {
             Row = row;
             Mark = mark;
@@ -706,6 +736,7 @@ namespace mbi.rebarx.core
             Cover = cover;
             CageLength = cageLength;
             Piles = piles;
+            BottomCover = bottomCover;
         }
 
         /// <summary>The 0-based row in the types table; -1 when built in code.</summary>
@@ -729,6 +760,9 @@ namespace mbi.rebarx.core
         /// «من Piles إن وُجدت صفوف»).
         /// </summary>
         public double? Piles { get; }
+
+        /// <summary>The bottom cover, mm, as typed; null when blank: the type takes the preferences' bottom cover.</summary>
+        public double? BottomCover { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>

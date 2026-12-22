@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -156,6 +157,10 @@ namespace mbi.rebarx.ui
         private readonly EditService _edits;
         // The store's change signal, disposed with the content; null where there is none.
         private readonly IDisposable _watch;
+        // The findings of the tables the service holds (#870 part 3): stage 1, the tables' own checks, and stage 2, RebarX's
+        // (ValidateAsync), run after each change once the host's debounce ends. Null where there is no service, or the context
+        // gives no scheduler (tests, the gallery), and then nothing is checked.
+        private readonly Validator _validator;
         // Each table view's connection to the service, disposed with its view or with the content.
         private readonly List<IDisposable> _attached = new List<IDisposable>();
         // Asks the module whether this workbook has had its undo notice in this Excel session (#1285 rule 9): true once.
@@ -174,6 +179,8 @@ namespace mbi.rebarx.ui
         private string _cageType;
         // The zone views now shown, each with its table: their rows are the chosen type's, and follow a change of it.
         private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
+        // The views now shown with a list column, each with its table: their lists follow the tables they come from.
+        private readonly List<(TableView View, TableSchema Schema)> _listViews = new List<(TableView, TableSchema)>();
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
         // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
@@ -226,12 +233,32 @@ namespace mbi.rebarx.ui
                 // Live follow (rule 10): the store's own debounce (150 ms); the reads are posted through the window's
                 // dispatcher, never run inside the store's signal (#1282's gate, SHOULD-2). No dispatcher, no window to follow.
                 if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
+                // The validator publishes through the window's dispatcher and records a failed run in the module's log, so
+                // a context without either has none.
+                IValidationScheduler scheduler = _context.ValidationScheduler();
+                if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
+                    _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
+                                               ShellContextValidation.Debounce);
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
             KeepCageType();
             BuildContent();
+            // The first run, with no debounce, once the open's read has landed above (design-shell 6.4 step 2), never before.
+            _validator?.Start();
         }
+
+        /// <summary>
+        /// The findings every view of RebarX reads (#870 parts 4-6; design-shell 6.2): the validator's; null where nothing is
+        /// checked (<see cref="_validator"/>).
+        /// </summary>
+        internal IFindingsView Findings => _validator;
+
+        // The section a table's findings count in: the page that shows it, as the window's sidebar counts a page (design-shell
+        // 5.3). Null for a table no page shows.
+        internal static string SectionOf(string tableId) =>
+            PageTables.Where(page => page.Value.Any(t => string.Equals(t.Schema.TableId, tableId, StringComparison.Ordinal)))
+                      .Select(page => page.Key).FirstOrDefault();
 
         // The ten tables as the workbook holds them now.
         private IReadOnlyDictionary<TableSchema, ReadResult> ReadAll()
@@ -355,6 +382,8 @@ namespace mbi.rebarx.ui
         {
             if (_disposed) return;
             _disposed = true;
+            // Before the service: a run in progress is cancelled, and a result that comes back later is dropped.
+            _validator?.Dispose();
             _drawing.Dispose();
             _watch?.Dispose();
             foreach (IDisposable attached in _attached.ToList()) attached.Dispose();
@@ -589,6 +618,13 @@ namespace mbi.rebarx.ui
                 foreach (BlankFallback fallback in RebarXDerived.SettingsFallbacks()) view.SetFallback(fallback);
                 view.ShowAsRecord(RebarXSettings.Sections);
             }
+            // Piles' Type and Cap and the zones' Bar pick from the workbook's lists (#1301 part c), set before the first Bind.
+            if (HasLists(schema))
+            {
+                SetLists(view, schema);
+                _listViews.Add((view, schema));
+                view.Disposed += (s, e) => _listViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
+            }
             ReadResult read = ReadOf(schema);
             RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
@@ -671,6 +707,12 @@ namespace mbi.rebarx.ui
             if (change.Tables.Any(id => id == RebarXTables.Settings.TableId || id == RebarXTables.Piles.TableId))
             {
                 foreach (TableView view in _typeViews.ToList()) SetTypeFallbacks(view);
+            }
+            // The lists follow the tables they come from: Pile types, Pile caps and Settings (#1301 part c).
+            if (change.Tables.Any(id => id == RebarXTables.PileTypes.TableId || id == RebarXTables.PileCaps.TableId
+                                        || id == RebarXTables.Settings.TableId))
+            {
+                foreach ((TableView view, TableSchema schema) in _listViews.ToList()) SetLists(view, schema);
             }
             if (change.Origin == ChangeOrigin.Window && !_wrote)
             {
@@ -777,6 +819,44 @@ namespace mbi.rebarx.ui
             ReadResult read = _reads[RebarXTables.PileTypes];
             if (!read.Found) return new string[0];
             string column = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            var marks = new List<string>();
+            foreach (RowSnapshot row in read.Snapshot.Rows)
+            {
+                string mark = PileInput.MarkOf(row[column]);
+                if (mark.Length > 0 && !marks.Contains(mark, PileMarks.Comparer)) marks.Add(mark);
+            }
+            return marks;
+        }
+
+        // Whether a table has a list column (#1301 part c): Piles, for its Type and Cap, and each zone table, for its Bar. A zone
+        // table's Type is Cage's to fill where there is a type (#1299 part b), so it has no list.
+        private static bool HasLists(TableSchema schema) => schema == RebarXTables.Piles || IsZoneTable(schema);
+
+        // The lists of a table's list columns, from the reads now (#1301 part c): Piles' Type offers the pile types, as Cage
+        // chooses among them; its Cap the pile caps; a zone's Bar the project's bar sizes from Settings, a blank Bar sizes
+        // giving the default list. A source not read gives an empty list, which marks nothing.
+        private void SetLists(TableView view, TableSchema schema)
+        {
+            if (schema == RebarXTables.Piles)
+            {
+                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Type), CageTypes(), v => v + " is not a pile type in Pile types.");
+                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Cap), CapMarks(), v => v + " is not a pile cap in Pile caps.");
+            }
+            else
+            {
+                IReadOnlyList<string> sizes = _reads[RebarXTables.Settings].Found
+                    ? PileInput.BarSizes(_reads[RebarXTables.Settings].Snapshot).Select(size => size.ToString(CultureInfo.InvariantCulture)).ToList()
+                    : (IReadOnlyList<string>)new string[0];
+                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Bar), sizes, v => v + " is not one of Settings' Bar sizes.");
+            }
+        }
+
+        // Pile caps' Cap marks as read last, by CageTypes' rule. None where the table was not read.
+        private IReadOnlyList<string> CapMarks()
+        {
+            ReadResult read = _reads[RebarXTables.PileCaps];
+            if (!read.Found) return new string[0];
+            string column = RebarXTables.HeaderOf(PileTables.Caps, PileTables.Cap);
             var marks = new List<string>();
             foreach (RowSnapshot row in read.Snapshot.Rows)
             {

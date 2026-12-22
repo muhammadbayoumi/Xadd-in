@@ -1,0 +1,19 @@
+[
+ {
+  "question": "Question 2: What does the message suggest?",
+  "options": [
+   {
+    "label": "A · The zone end and the stock length (Recommended)",
+    "description": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The T25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's Length to 9,500 and zone 2's to 12,500 (−129.5 kg a pile), or set Stock length to 12,500 or more (−119.4 kg a pile). Goes to longitudinal zone 1, Length. Bar p-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap. The T20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's Length to 10,800 and zone 3's to 9,200 (−94.4 kg a pile), or set Stock length to 13,200 or more (−183.5 kg a pile). Goes to longitudinal zone 2, Length. Behind each number: changes a, b, c and d above. The kg are a pile's, all bars. Each suggestion moves one input the user owns, and the core re-runs the schedule with it, so the message gives the steel it saves before anyone changes a cell. The zone end is the designer's call; the stock is the supplier's, and a longer stock still cuts whole bars, as your ruling asks. Your request of 2026-12-22 and your ruling on #1222 (2026-12-21); the pair is the session's own. Section Question 2 · A of the page."
+   },
+   {
+    "label": "B · The zone end only",
+    "description": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The T25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's Length to 9,500 and zone 2's to 12,500 (−129.5 kg a pile). Goes to longitudinal zone 1, Length. Bar p-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap. The T20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's Length to 10,800 and zone 3's to 9,200 (−94.4 kg a pile). Goes to longitudinal zone 2, Length. The stock length is never suggested: 12,000 stays fixed. Section Question 2 · B of the page."
+   },
+   {
+    "label": "C · All three: the zone end, the stock length and couplers",
+    "description": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The T25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's Length to 9,500 and zone 2's to 12,500 (−129.5 kg a pile), or set Stock length to 12,500 or more (−119.4 kg a pile). Or use couplers where the bar size changes (30 a pile, −290.6 kg of bars, couplers not counted). Goes to longitudinal zone 1, Length. Bar p-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap. The T20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's Length to 10,800 and zone 3's to 9,200 (−94.4 kg a pile), or set Stock length to 13,200 or more (−183.5 kg a pile). Goes to longitudinal zone 2, Length. RebarX needs a coupler input first: its core has none. p-04 gets no coupler line, since a coupler leaves it on the 10 lines that stop. Section Question 2 · C of the page."
+   }
+  ]
+ }
+]
