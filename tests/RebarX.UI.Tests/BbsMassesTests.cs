@@ -90,13 +90,62 @@ namespace RebarX.UI.Tests
             Assert.Equal("RebarX_MassByType", table.Name);
             Assert.Equal(new[]
             {
-                new[] { CellValue.FromText("P1"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(p1.KgPerPile)), CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
+                new[] { CellValue.FromText("P1"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(Printed(p1.Bars) / 2)), CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
                 new[] { CellValue.FromText("P2"), CellValue.FromNumber(2), CellValue.Empty, CellValue.Empty, CellValue.FromText("V-01, Z-01") },
                 new[] { CellValue.FromText("P3"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("V-03") },
                 new[] { CellValue.FromText("P4"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("V-03") },
             }, table.Rows);
             Assert.Equal(new[] { CellValue.FromText("Total written"), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
                          table.TotalRow);
+        }
+
+        [Theory]
+        // One pile: Mass per pile reads the Mass itself.
+        [InlineData(1, 16, 16, 12)]
+        // Two piles: the Mass over 2 is half a tenth here, and prints half up.
+        [InlineData(2, 16, 25, 10)]
+        // Three piles: the Mass over 3, as printed, need not multiply back to the Mass; the owner's answer A takes that (#1449).
+        [InlineData(3, 12, 20, 10)]
+        public void Mass_per_pile_is_the_type_s_mass_over_its_pile_count_as_printed(int piles, int bars, double size, double spiral)
+        {
+            // P1, piles of 1000 mm: one longitudinal, one spiral and one ring zone. In each case the unrounded mass of one pile
+            // prints otherwise than the Mass over the count (the NotEqual below), so the case tells the owner's rule from the one
+            // it replaces (#1449: 177.1 kg per pile beside a Mass of 177.0 kg, with one pile).
+            PileSchedule schedule = Schedule(piles,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, bars, size) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, spiral, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule type = schedule.Types.Single();
+            Assert.NotEqual(BbsSchedule.Kg(type.KgPerPile), BbsSchedule.Kg(Printed(type.Bars) / piles));
+
+            IReadOnlyList<CellValue> row = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType.Rows.Single();
+
+            Assert.Equal(Printed(type.Bars), row[3].Number);
+            Assert.Equal(BbsSchedule.Kg(row[3].Number / piles), row[2].Number);
+            // The by-type table and every other place that shows the two read them from the same two methods.
+            Assert.Equal(new double?[] { row[3].Number, row[2].Number }, new[] { BbsMasses.TypeKg(type), BbsMasses.KgPerPile(type) });
+        }
+
+        [Fact]
+        public void A_type_of_no_pile_shows_no_mass_per_pile_beside_its_mass_of_zero()
+        {
+            // P1 types a count of 0, and no pile stands for it: an Info alone, so its bars are written, 0 kg in all, while one
+            // pile of it would weigh more. With no pile to share the Mass among, Mass per pile is an empty cell, the owner's (–) (#1449).
+            PileSchedule schedule = Schedule(0,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 0) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
+            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Info" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
+            PileTypeSchedule type = schedule.Types.Single();
+            Assert.True(type.KgPerPile > 0);
+
+            IReadOnlyList<CellValue> row = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType.Rows.Single();
+
+            Assert.Equal(new[] { CellValue.FromText("P1"), CellValue.FromNumber(0), CellValue.Empty, CellValue.FromNumber(0), CellValue.Empty }, row);
+            Assert.Null(BbsMasses.KgPerPile(type));
         }
 
         [Fact]
@@ -271,6 +320,31 @@ namespace RebarX.UI.Tests
             // 2.2499999999999996 is a half within Excel's 15 significant digits: Excel shows 2.3, where rounding the double gives 2.2.
             Assert.Equal(new[] { 0.2, 0.1, 2.3, 0.0, 1234.6, 2.3 },
                          new[] { 0.15, 0.05, 2.25, 0.04999, 1234.56, 2.2499999999999996 }.Select(BbsSchedule.Kg));
+        }
+
+        [Fact]
+        public void A_mass_per_pile_is_the_mass_over_the_count_rounded_as_every_mass_is()
+        {
+            // 501.9 ÷ 6 is stored as 83.6499999…, which is 83.65 within Excel's 15 significant digits: it prints 83.7, where
+            // rounding the double or rounding half to even gives 83.6. 1822.1 ÷ 2 is 911.05 and prints 911.1, where half to even
+            // gives 911.0. 1000.0 ÷ 3 prints 333.3, which multiplies back to 999.9: the owner's answer A takes that (#1449). One
+            // pile reads the Mass itself, and no pile gives no Mass per pile.
+            Assert.Equal(new double?[] { 83.7, 911.1, 333.3, 177.0, null, null },
+                         new[]
+                         {
+                             BbsMasses.KgPerPile(501.9, 6), BbsMasses.KgPerPile(1822.1, 2), BbsMasses.KgPerPile(1000.0, 3),
+                             BbsMasses.KgPerPile(177.0, 1), BbsMasses.KgPerPile(0.0, 0), BbsMasses.KgPerPile(474.7, 0),
+                         });
+        }
+
+        [Fact]
+        public void A_null_type_is_refused()
+        {
+            Assert.Equal(new[] { "type", "type" }, new[]
+            {
+                Assert.Throws<ArgumentNullException>(() => BbsMasses.TypeKg(null)).ParamName,
+                Assert.Throws<ArgumentNullException>(() => BbsMasses.KgPerPile(null)).ParamName,
+            });
         }
 
         /// <summary>Every mass in both tables, total rows included, is a value as printed, with no sum's float noise left in it.</summary>
