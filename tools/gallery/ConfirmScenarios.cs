@@ -53,7 +53,7 @@ namespace mbi.gallery
 
         private static Scenario Confirm(string state, string message, string title, string label, Look look) =>
             new Scenario(Surface, state, new[] { ScenarioSize.Content }, ShowMode.Modal,
-                () => DialogScenarios.Buzzless(new ModernDialog(message, title, label)),
+                () => new ModernDialog(message, title, label),
                 form =>
                 {
                     // FluentDialog fades in from Opacity 0 after Shown; the picture is the one at full opacity.

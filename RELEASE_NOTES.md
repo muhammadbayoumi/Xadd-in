@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- Messages from the ribbon now show in the same card style as the mbi window, with Cancel as the default button, so pressing Enter never confirms by accident. They no longer shake or beep when you click outside them.
 - RebarX now tells you how each run of main bars is cut from stock bars: where a run longer than a stock bar laps, when the run's last bar is mostly lap and adds little length, and when that bar's lap overlaps another bar's lap. These notes appear on the BBS sheet's summary now, and will appear in the window once its Issues tab is added. They never stop a calculation.
 - In RebarX, the spiral in the elevation is now drawn as it really is, a helix seen from the side, in the window and on sheet 2: each turn's front half solid and its back half dashed. The window draws it at the bar's width. On sheet 2 the elevation is named under the pile, for example ELEVATION P1 · NTS, in place of the two lines that named the type and its rings and gave the drawing's proportion.
 - In RebarX, main bars that stop where a zone has fewer bars now end where that zone starts, at the end of the zone above, where the design drawing ends them. Before, they ran one lap past it. To keep that, choose One lap in Settings' new Bars past zone change. To run them past it by another length, choose Typed length and type the length in Length past zone change, from 0 to 5,000 mm.

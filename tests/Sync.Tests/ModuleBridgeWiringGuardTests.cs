@@ -26,6 +26,22 @@ namespace Sync.Tests
             "{if(!Activations.HasActivations)return;"
             + "ModuleBridge.ShutdownAll(ModuleActivations.ShutdownReason(reasonCode));}";
 
+        // #995 part 2a: the dialog family reaches the mbi window's card through the session (DialogHelper may not name a
+        // bridge type, G1c), each call a plain hand-over to the bridge.
+        private static readonly string[] SessionCards =
+        {
+            "publicstaticDialogResultShowCard(IWin32Windowowner,stringtitle,stringmessage,MessageBoxButtonsbuttons)"
+                + "=>ModuleBridge.ShowCard(owner,title,message,buttons);",
+            "publicstaticboolConfirmOnCard(IWin32Windowowner,stringtitle,stringmessage,stringconfirmLabel,booldestructive)"
+                + "=>ModuleBridge.ConfirmOnCard(owner,title,message,confirmLabel,destructive);",
+            "publicstaticvoidCheckCardLabel(stringconfirmLabel)=>ModuleBridge.CheckCardLabel(confirmLabel);",
+        };
+
+        // The label's one decider is the card's (#995 part 2a; #822): the bridge asks AlertCard and nothing else.
+        private const string BridgeCheck =
+            "[MethodImpl(MethodImplOptions.NoInlining)]publicstaticvoidCheckCardLabel(stringconfirmLabel)"
+            + "=>AlertCard.CheckConfirmLabel(confirmLabel,DpiScale.Default);";
+
         private const string BridgeOpen =
             "[MethodImpl(MethodImplOptions.NoInlining)]publicstaticasyncTask<bool>OpenAsync(";
 
@@ -106,13 +122,42 @@ namespace Sync.Tests
 
         /// <summary>
         /// The session records the press last before it opens the module, stops the modules only after one was pressed,
-        /// with the reason ModuleActivations decides, and names ModuleBridge in those two calls only (rule L7).
+        /// with the reason ModuleActivations decides, and names ModuleBridge in those two calls and the card's three
+        /// hand-overs only (rule L7; #995 part 2a).
         /// </summary>
         private static void AssertSession(string session)
         {
             Assert.EndsWith(OpenTail, SourceTextGuard.Body(session, OpenSignature), StringComparison.Ordinal);
             Assert.Equal(ShutdownBody, SourceTextGuard.Body(session, ShutdownSignature));
-            Assert.Equal(2, Count(session, "ModuleBridge."));
+            foreach (string card in SessionCards) Assert.Equal(1, Count(session, card));
+            Assert.Equal(5, Count(session, "ModuleBridge."));
+        }
+
+        /// <summary>
+        /// The card's entry points keep NoInlining, so mbi.platform loads only when a dialog runs, and the label check
+        /// is AlertCard's own (one decider).
+        /// </summary>
+        private static void AssertBridgeCards(string bridge)
+        {
+            Assert.Contains(BridgeCheck, bridge, StringComparison.Ordinal);
+            Assert.Contains("[MethodImpl(MethodImplOptions.NoInlining)]publicstaticSystem.Windows.Forms.DialogResultShowCard(", bridge, StringComparison.Ordinal);
+            Assert.Contains("[MethodImpl(MethodImplOptions.NoInlining)]publicstaticboolConfirmOnCard(", bridge, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TheCardsEntryPointsKeepNoInliningAndTheLabelCheckIsTheCardsOwn()
+        {
+            AssertBridgeCards(Bridge());
+        }
+
+        [Fact]
+        public void SelfTestCatchesTheCardMutants()
+        {
+            string bridge = Bridge();
+            Assert.ThrowsAny<XunitException>(() => AssertBridgeCards(Mutated(bridge, "AlertCard.CheckConfirmLabel(", "ModernDialogCheck(")));
+            string session = Session();
+            Assert.ThrowsAny<XunitException>(() => AssertSession(Mutated(session, "=>ModuleBridge.CheckCardLabel(confirmLabel);", "{}")));
+            Assert.ThrowsAny<XunitException>(() => AssertSession(Mutated(session, "ModuleBridge.ConfirmOnCard(owner,title,message,confirmLabel,destructive)", "ModuleBridge.ConfirmOnCard(owner,title,message,confirmLabel,false)")));
         }
 
         /// <summary>

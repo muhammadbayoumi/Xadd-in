@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.window;
+using mbi.window.core;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -139,6 +140,46 @@ namespace mbiXaddin.PlatformBridge
             if (state != null) state.Changed += _ => _shell?.AccountChanged();
             return _shell;
         }
+
+        /// <summary>
+        /// A ribbon message on the mbi window's card, alone and owned by <paramref name="owner"/> (#995 part 2a; #887 Q1
+        /// 1A and 1C). <see cref="CardAnswers"/> decides the card's labels and the answer the caller gets; buttons it does
+        /// not map answer <see cref="System.Windows.Forms.DialogResult.None"/>, and the caller shows Windows' own box.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static System.Windows.Forms.DialogResult ShowCard(
+            System.Windows.Forms.IWin32Window owner, string title, string message, System.Windows.Forms.MessageBoxButtons buttons)
+        {
+            if (!CardAnswers.Maps(buttons)) return System.Windows.Forms.DialogResult.None;
+            CardAnswers answers = CardAnswers.For(buttons);
+            return answers.Map(Card(owner, title, message, answers.ActionLabel, ButtonEmphasis.Primary, answers.SecondLabel));
+        }
+
+        /// <summary>A confirm on the card, alone and owned by <paramref name="owner"/>: true when the action was chosen.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool ConfirmOnCard(
+            System.Windows.Forms.IWin32Window owner, string title, string message, string confirmLabel, bool destructive)
+            => Card(owner, title, message, confirmLabel, destructive ? ButtonEmphasis.Destructive : ButtonEmphasis.Primary, null)
+                == System.Windows.Forms.DialogResult.OK;
+
+        /// <summary>
+        /// The card's check of a confirm label (<see cref="AlertCard.CheckConfirmLabel"/>, the one decider); throws
+        /// <see cref="ArgumentException"/> when the card refuses it. It runs at 96 DPI, before the owner is read (a COM call
+        /// that belongs on the UI thread): the row's room scales with the DPI as the label does (AlertCardTests hold 32
+        /// "W" at four scales), and the card checks again at its own DPI when it is made.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void CheckCardLabel(string confirmLabel)
+            => AlertCard.CheckConfirmLabel(confirmLabel, DpiScale.Default);
+
+        private static int DpiOf(System.Windows.Forms.IWin32Window owner)
+            => owner == null ? DpiScale.Default : NativeShellWindowApi.Instance.DpiOf(owner.Handle);
+
+        // The card at the owner's DPI (#813), in the mbi window's theme (one decision: WindowThemeFor), with Windows' frame.
+        private static System.Windows.Forms.DialogResult Card(System.Windows.Forms.IWin32Window owner, string title, string message,
+            string actionLabel, ButtonEmphasis emphasis, string secondLabel)
+            => AlertCard.ShowAlone(owner, DpiOf(owner), WindowThemeFor(Resolve<ILoggerService>()), NativeWindowFrameApi.Instance,
+                NativeDpiApi.Instance, title, message, actionLabel, emphasis, secondLabel);
 
         /// <summary>
         /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,

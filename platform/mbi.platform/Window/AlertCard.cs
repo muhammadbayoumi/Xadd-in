@@ -391,6 +391,42 @@ namespace mbi.platform.window
             }
         }
 
+        /// <summary>
+        /// Shows the card alone, modal to <paramref name="owner"/> (#995 part 2a; Q1 1A and 1C): a message from a ribbon
+        /// command, owned by Excel's window. There is no dim (the dim is only over the mbi window). The card is centred on
+        /// its owner by Windows Forms (<see cref="FormStartPosition.CenterParent"/>), or on the screen when there is no
+        /// owner. Nothing is TopMost.
+        /// </summary>
+        /// <param name="owner">The window that owns the card, or null.</param>
+        /// <param name="dpi">The owner's DPI from Windows (<see cref="IShellWindowApi.DpiOf"/>); 96 for no owner.</param>
+        /// <param name="theme">The mbi window's theme.</param>
+        /// <param name="frame">Windows' frame calls, or null where nothing rounds the corners.</param>
+        /// <param name="dpiApi">Windows' thread DPI calls: the card is made inside a Per-Monitor v2 <see cref="DpiContext"/>
+        /// (#813); null leaves the thread's context.</param>
+        /// <param name="title">The title.</param>
+        /// <param name="message">The message, or null.</param>
+        /// <param name="actionLabel">The action's label, or null for a close-only card.</param>
+        /// <param name="emphasis">How the action reads.</param>
+        /// <param name="secondLabel">A second answer that is not Cancel, or null.</param>
+        /// <param name="opened">Told the card before it shows; may be null.</param>
+        /// <returns>The card's answer: OK for the action, No for the second answer, Cancel for Cancel, Esc and the X.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="theme"/> is null.</exception>
+        public static DialogResult ShowAlone(IWin32Window owner, int dpi, WindowTheme theme, IWindowFrameApi frame, IDpiApi dpiApi,
+            string title, string message, string actionLabel, ButtonEmphasis emphasis, string secondLabel,
+            Action<AlertCard> opened = null)
+        {
+            if (theme == null) throw new ArgumentNullException(nameof(theme));
+            // A long message scrolls inside the owner's screen, as it does inside the mbi window.
+            Screen screen = owner != null ? Screen.FromHandle(owner.Handle) : Screen.PrimaryScreen;
+            using (dpiApi != null ? DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi) : null)
+            using (var card = new AlertCard(theme, dpi, title, message, actionLabel, emphasis, secondLabel, frame, screen.WorkingArea.Height))
+            {
+                card.StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
+                opened?.Invoke(card);
+                return owner != null ? card.ShowDialog(owner) : card.ShowDialog();
+            }
+        }
+
         /// <summary>The dim: shown without activation and never activated by a press (WS_EX_NOACTIVATE, MA_NOACTIVATE).</summary>
         internal sealed class DimForm : Form
         {
