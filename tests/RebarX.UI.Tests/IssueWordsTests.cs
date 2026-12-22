@@ -101,11 +101,17 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Two_runs_that_end_in_one_zone_each_keep_their_words()
         {
-            // Lower bars run up: of the 20 H20 lines, the 10 that stop run past zone 2 and the 10 that go on end where the H16
-            // starts. Each run takes two stock bars, so the core gives each its K-06 on zone 2's Length (#1447's change f). A
-            // set holds one finding per rule and cells, so the second run's words follow the first's line.
-            object[] settings = Example.SettingsRow();
+            // Lower bars run up: of the 20 H20 lines, the 10 that stop run one lap past zone 2 (Bars past zone change, One lap)
+            // and the 10 that go on end where the H16 starts. Each run takes two stock bars, so the core gives each its K-06 on
+            // zone 2's Length (#1447's change f). A set holds one finding per rule and cells, so the second run's words follow
+            // the first's line. At their zone's end, the default since #1500, the 10 that stop would end where the others do,
+            // and the 20 lines would be one run.
+            List<string> columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            var settings = new object[columns.Count];
+            Array.Copy(Example.SettingsRow(), settings, Example.SettingsRow().Length);
             settings[7] = "Lower bars run up";
+            settings[columns.IndexOf(PileTables.BottomCover)] = 0;     // the example's, as Example.Settings gives a short row
+            settings[columns.IndexOf(PileTables.BarsPastZoneChange)] = "One lap";
             WorkbookSnapshot workbook = Example.Workbook(Example.Settings(settings),
                                                          Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 3000, 20, 25),
                                                                     Sheet.Row("P1", 2, 12500, 20, 20), Sheet.Row("P1", 3, 2500, 10, 16)));

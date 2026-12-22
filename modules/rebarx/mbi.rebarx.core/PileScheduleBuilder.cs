@@ -17,6 +17,10 @@ namespace mbi.rebarx.core
 
         // The longest projection into the pile cap, in bar diameters: the laps' range, the session's own (#788).
         private const double MaxProjection = MaxLap;
+
+        // The longest typed run of a bar that stops past its zone, mm (#1500): the session's own range, to catch typing mistakes.
+        // It is longer than the blank lap of the largest bar the core takes (60Ø × PileTables.MaxBar, 60 mm = 3,600 mm).
+        private const double MaxBarsPastZoneChange = 5000;
         private const double MaxMinSpacing = 1000;
         private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MaxPitch = 2000;
@@ -122,6 +126,8 @@ namespace mbi.rebarx.core
             CheckArrangementOption(PileTables.SizeChangeLapPosition, _preferences.SizeChangeLapPosition,
                                    types.Where(t => t.SizesVary));
             CheckArrangementOption(PileTables.AddedBarsStart, _preferences.AddedBarsStart, types.Where(CountRises));
+            CheckArrangementOption(PileTables.BarsPastZoneChange, _preferences.BarsPastZoneChange, types.Where(CountDrops));
+            CheckBarsPastZoneChangeLength(types);
             // S-01 is a Warning, so a refused LapClearSpacing stops that check alone. The rings' spread and the spiral's end
             // turns shape those bars: refused, either stops its bars in every type that has zones of them.
             _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _preferences.LapClearSpacing, Enumerable.Empty<OutputKey>());
@@ -799,7 +805,7 @@ namespace mbi.rebarx.core
 
             // The bars of every bar type no Error stopped, in mark order. The spiral's give each spiral zone's turns and length.
             var bars = new List<Pending>();
-            var helices = new Dictionary<PileZoneRow, CageZone>();
+            var helices = new Dictionary<PileZoneRow, (double Turns, double Length)>();
             if (!type.IsBlocked(BarRole.Longitudinal))
                 bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
             if (!type.IsBlocked(BarRole.Spiral))
@@ -808,6 +814,7 @@ namespace mbi.rebarx.core
                 bars.AddRange(RingBars(ringZones, rings, inner, sizes));
 
             var schedule = new List<ScheduleBar>();
+            var made = new Dictionary<PileZoneRow, List<string>>();     // each spiral and ring zone's marks, in mark order (#1532)
             for (int i = 0; i < bars.Count; i++)
             {
                 Pending p = bars[i];
@@ -815,6 +822,9 @@ namespace mbi.rebarx.core
                 schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, _preferences.BarShapeReference, p.Bar, p.Length,
                                              p.PerPile, type.Piles,
                                              p.A, p.B, p.C, p.From, p.To));
+                if (p.Zone == null) continue;
+                if (!made.TryGetValue(p.Zone, out List<string> zoneMarks)) made.Add(p.Zone, zoneMarks = new List<string>());
+                zoneMarks.Add(mark);
             }
             List<CageLine> cageLines = new List<CageLine>();
             if (!type.IsBlocked(BarRole.Longitudinal))
@@ -833,12 +843,17 @@ namespace mbi.rebarx.core
                 foreach (double at in bars[i].Levels)
                     cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
             }
-            // Every zone row with its results (#1422); a bar type an Error stopped has none.
+            // Every zone row with its results (#1422) and the marks of the bars it made (#1532); a bar type an Error stopped
+            // has none: its zones' marks are null, and a zone that made no bar has an empty list.
             bool longitudinalOk = !type.IsBlocked(BarRole.Longitudinal);
+            List<string> MarksOf(PileZoneRow zone, BarRole role) =>
+                type.IsBlocked(role) ? null : made.TryGetValue(zone, out List<string> listed) ? listed : new List<string>();
             IEnumerable<CageZone> zoneResults =
-                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null))
-                         .Concat(spiralZones.Select(z => helices.ContainsKey(z) ? helices[z] : new CageZone(z, null, null, null)))
-                         .Concat(ringZones.Select(z => new CageZone(z, null, null, null)));
+                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null, null))
+                         .Concat(spiralZones.Select(z => helices.TryGetValue(z, out (double Turns, double Length) helix)
+                                                             ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral))
+                                                             : new CageZone(z, null, null, null, MarksOf(z, BarRole.Spiral))))
+                         .Concat(ringZones.Select(z => new CageZone(z, null, null, null, MarksOf(z, BarRole.Ring))));
             return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover, schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
@@ -1065,6 +1080,20 @@ namespace mbi.rebarx.core
             }
         }
 
+        /// <summary>
+        /// How far a longitudinal bar of <paramref name="bar"/> mm that stops where a zone has fewer bars runs past the zone
+        /// above, mm (#1494): none, its own lap, or the typed length. Read only when no Error stopped the arrangement.
+        /// </summary>
+        private double StoppingRunOn(double bar)
+        {
+            switch (_preferences.BarsPastZoneChange)
+            {
+                case BarsPastZoneChange.OneLap: return LapLength(BarRole.Longitudinal, bar);
+                case BarsPastZoneChange.TypedLength: return _preferences.BarsPastZoneChangeLength;
+                default: return 0;
+            }
+        }
+
         /// <summary>A run cut as its bars are: full stock bars from its top, each lapped by the next, the last at its bottom.</summary>
         private IEnumerable<Piece> StockPieces(Piece run)
         {
@@ -1082,7 +1111,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The longitudinal bars' runs, top down, bar line by bar line. Where a zone has fewer bars than the one above, the
-        /// bars added last stop, each running one lap past its zone. Where it has more, bars are added, starting one lap above
+        /// bars added last stop at the end of the zone above, or run past it as far as
+        /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Where it has more, bars are added, starting one lap above
         /// it or at its top (<see cref="mbi.rebarx.core.AddedBarsStart"/>). Where the bar size changes, every bar line ends
         /// and goes on in the new size, lapped by the larger or the smaller bar's lap
         /// (<see cref="mbi.rebarx.core.SizeChangeLapBar"/>), the upper bars running down or the lower bars up
@@ -1114,7 +1144,7 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(groups, last, Math.Min(cage, end + LapLength(BarRole.Longitudinal, last.Bar)), _projection, above);
+                        EndRun(groups, last, Math.Min(cage, end + StoppingRunOn(last.Bar)), _projection, above);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -1330,7 +1360,8 @@ namespace mbi.rebarx.core
         /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>). Each zone's turns and spiral length go into <paramref name="results"/>
         /// (#1422).
         /// </summary>
-        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner, Dictionary<PileZoneRow, CageZone> results)
+        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
+                                                Dictionary<PileZoneRow, (double Turns, double Length)> results)
         {
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralExtraTurns;
@@ -1344,16 +1375,16 @@ namespace mbi.rebarx.core
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
-                results[zone] = new CageZone(zone, null, turns, total);
+                results[zone] = (turns, total);
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
                 if (cut.FullBars > 0)
                 {
                     int full = BarCutting.RoundUp(stock, _step);
                     bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
-                                         outside, pitch, full / perTurn, zone.From, zone.To));
+                                         outside, pitch, full / perTurn, zone.From, zone.To) { Zone = zone });
                 }
                 bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1,
-                                     outside, pitch, cut.LastLength / perTurn, zone.From, zone.To));
+                                     outside, pitch, cut.LastLength / perTurn, zone.From, zone.To) { Zone = zone });
             }
             return bars;
         }
@@ -1429,6 +1460,7 @@ namespace mbi.rebarx.core
                     {
                         Levels = piece.Levels,
                         Centre = RingCentre(inner, piece.Bar, zone.Bar),
+                        Zone = zone,
                     });
                 }
             }
@@ -1520,6 +1552,23 @@ namespace mbi.rebarx.core
             return false;
         }
 
+        /// <summary>
+        /// V-01 on the length the bars that stop run past their zone (#1500), 0 to <see cref="MaxBarsPastZoneChange"/>: read only
+        /// when <see cref="BarsPastZoneChange.TypedLength"/> is chosen, when a blank one is refused too. Refused while read,
+        /// it stops the arrangement of every type whose count drops; typed and not read, it is checked and stops nothing.
+        /// </summary>
+        private void CheckBarsPastZoneChangeLength(List<TypeState> types)
+        {
+            double length = _preferences.BarsPastZoneChangeLength;
+            bool read = _preferences.BarsPastZoneChange == BarsPastZoneChange.TypedLength;
+            if (!read && double.IsNaN(length)) return;
+            List<TypeState> fed = read ? types.Where(CountDrops).ToList() : new List<TypeState>();
+            if (CheckPreference(PileTables.BarsPastZoneChangeLength, length, 0, MaxBarsPastZoneChange,
+                                fed.SelectMany(ArrangementKeys))) return;
+            foreach (TypeState type in fed)
+                StopArrangement(type);
+        }
+
         /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
         private void CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum
         {
@@ -1608,14 +1657,19 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>The longitudinal count rises going down between two neighbouring zones whose counts are valid.</summary>
-        private static bool CountRises(TypeState type)
+        private static bool CountRises(TypeState type) => CountChanges(type, (above, below) => below > above);
+
+        /// <summary>The longitudinal count drops going down between two neighbouring zones whose counts are valid (#1500).</summary>
+        private static bool CountDrops(TypeState type) => CountChanges(type, (above, below) => below < above);
+
+        private static bool CountChanges(TypeState type, Func<double, double, bool> change)
         {
             List<PileZoneRow> zones = Sorted(type.Zones(BarRole.Longitudinal));
             for (int i = 1; i < zones.Count; i++)
             {
                 double above = ((LongitudinalZoneRow)zones[i - 1]).Count;
                 double below = ((LongitudinalZoneRow)zones[i]).Count;
-                if (IsValidCount(above) && IsValidCount(below) && below > above) return true;
+                if (IsValidCount(above) && IsValidCount(below) && change(above, below)) return true;
             }
             return false;
         }
@@ -2151,6 +2205,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The rings' centre-line diameter, mm; set when <see cref="Levels"/> is.</summary>
             internal double Centre { get; set; }
+
+            /// <summary>The spiral or ring zone that made the bar (#1532); null for the longitudinal bars.</summary>
+            internal PileZoneRow Zone { get; set; }
         }
     }
 }

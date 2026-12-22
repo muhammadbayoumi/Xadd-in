@@ -65,7 +65,7 @@ namespace mbi.window.core
         /// <paramref name="emptyAction"/> is not one of <paramref name="actions"/> and has the id of one of them, or
         /// <paramref name="emptyChoice"/> has the id of one of <paramref name="actions"/> or of
         /// <paramref name="emptyAction"/>, or <paramref name="emptyAction"/> or an item of
-        /// <paramref name="emptyChoice"/> asks first (<see cref="ButtonAction.ConfirmText"/>): the empty state runs
+        /// <paramref name="emptyChoice"/> asks first (<see cref="ButtonAction.Confirm"/>): the empty state runs
         /// them at once (W-S6 part 3, #903), or <paramref name="export"/> has no alternatives, or it or one of its alternatives
         /// has the id of one of <paramref name="actions"/>, of <paramref name="emptyAction"/> or of
         /// <paramref name="emptyChoice"/>, or it or one of its alternatives asks first, or an action other than

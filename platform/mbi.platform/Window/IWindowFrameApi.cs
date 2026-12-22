@@ -46,6 +46,13 @@ namespace mbi.platform.window
         /// </summary>
         bool SetEdgeColour(IntPtr hwnd, Color colour);
 
+        /// <summary>
+        /// Asks Windows 11 to round the window's corners (<c>DWMWA_WINDOW_CORNER_PREFERENCE</c> = <c>DWMWCP_ROUND</c>, 8 px),
+        /// as the confirm card's and the toast's are (#887, #994); false, and nothing set, before Windows 11 (build 22000),
+        /// where the window draws its own 1-px edge instead.
+        /// </summary>
+        bool SetCorner(IntPtr hwnd);
+
         /// <summary>Sends the window one of Windows' own commands (<c>WM_SYSCOMMAND</c>), as its caption buttons do.</summary>
         void SystemCommand(IntPtr hwnd, int command);
 

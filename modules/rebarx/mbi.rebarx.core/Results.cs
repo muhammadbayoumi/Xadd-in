@@ -397,7 +397,7 @@ namespace mbi.rebarx.core
     /// </summary>
     public sealed class CageZone
     {
-        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength)
+        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks)
         {
             Table = zone.Table;
             Row = zone.Row;
@@ -406,6 +406,7 @@ namespace mbi.rebarx.core
             ClearSpacing = clearSpacing;
             Turns = turns;
             SpiralLength = spiralLength;
+            Marks = marks == null ? null : new ReadOnlyCollection<string>(marks.ToList());
         }
 
         /// <summary>
@@ -444,6 +445,17 @@ namespace mbi.rebarx.core
         /// stopped.
         /// </summary>
         public double? SpiralLength { get; }
+
+        /// <summary>
+        /// The marks of the bars the zone made, in mark order (#1532). A spiral zone's are its full stock bars, then its last
+        /// bar. A ring zone's are its ring bars, one for each stretch of the zone that sits inside one size of the
+        /// longitudinal bars. The core makes each of these bars in one zone and gives each bar its own mark, so a mark is in
+        /// one zone's list only, and the bars' <see cref="ScheduleBar.PerPile"/> summed over a zone's marks counts what the
+        /// zone made. A ring bar on the line between two zones is in the list of the zone that placed it, though it lies
+        /// inside both. Empty where the zone made no bar, as a ring zone whose one ring is the zone above's. Null for a
+        /// longitudinal zone, whose bars are cut from stock lengths across zones, and when the zone's bar type is stopped.
+        /// </summary>
+        public IReadOnlyList<string> Marks { get; }
     }
 
     /// <summary>One pile type's bars, or what stopped them.</summary>
@@ -524,9 +536,9 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Where each longitudinal bar stands: every bar line, each with its stock bars top down, as the bars are cut. First the
-        /// bar lines that stop above the last zone, by their place among the lines, each running one lap past where it stops but
-        /// never past the cage bottom; then the last zone's bar lines, in their order. Empty when the longitudinal bars are
-        /// blocked.
+        /// bar lines that stop above the last zone, by their place among the lines, each ending where Settings' Bars past zone
+        /// change says, at its zone's end by default (#1494, #1500), but never past the cage bottom; then the last zone's bar
+        /// lines, in their order. Empty when the longitudinal bars are blocked.
         /// </summary>
         public IReadOnlyList<CageLine> Lines { get; }
 

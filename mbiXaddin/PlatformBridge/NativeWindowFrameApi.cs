@@ -17,6 +17,8 @@ namespace mbiXaddin.PlatformBridge
         public static readonly NativeWindowFrameApi Instance = new NativeWindowFrameApi();
 
         private const int DWMWA_BORDER_COLOR = 34;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWCP_ROUND = 2;
         private const int SM_CXSIZEFRAME = 32;
         private const int SM_CYSIZEFRAME = 33;
         private const int SM_CXPADDEDBORDER = 92;
@@ -61,6 +63,14 @@ namespace mbiXaddin.PlatformBridge
             if (hwnd == IntPtr.Zero || _build < 22000) return false;
             int colorref = colour.R | (colour.G << 8) | (colour.B << 16);
             return DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref colorref, sizeof(int)) == 0;
+        }
+
+        /// <inheritdoc/>
+        public bool SetCorner(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || _build < 22000) return false;
+            int round = DWMWCP_ROUND;
+            return DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int)) == 0;
         }
 
         /// <inheritdoc/>

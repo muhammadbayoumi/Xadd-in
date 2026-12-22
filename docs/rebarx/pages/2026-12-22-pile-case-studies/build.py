@@ -96,9 +96,51 @@ SOUND = [
     "Cover: EN 1536 7.7.2 and ACI Table 20.5.1.3.4 are met in every case.",
     "Spacers: the model's spacers meet EN 1536 8.3.5.1.",
 ]
+# ---- the second pass: drawing conventions (2026-12-22), against the standards the owner added that day ------------
+CONVENTIONS = [
+    (1555, "BS 8666:2020 replaces the 2005 edition the sheet names",
+     "Note 2 claims BS 8666:2005, which the 2020 edition withdrew. Under 2020, H over 12 mm is B500B or B500C only (note 3 "
+     "adds B500A), and a ring, shape 75, is 25 mm longer: CS-02's ring 09 goes from 4,204 to 4,229. The edition is the owner's choice.",
+     ("cs02/cs02-P1.pdf", "v-1555.png", 150, (682, 311, 832, 363))),
+    (1556, "Ring A is not rounded to 5 mm, and a 1 mm step still claims BS 8666",
+     "BS 8666 7.2: each dimension to the nearest 5 mm, each length up to 25 mm. Ring A is 976, 398, 662 or 776 on 7 of 14 sheets; "
+     "CS-02 and CS-06 round lengths to 1 mm under the compliance note.",
+     ("cs02/cs02-P1.pdf", "v-1556.png", 110, (455, 31, 612, 152))),
+    (1557, "The title block against ISO 7200:2004",
+     "No document type field and no named legal owner, both mandatory. The title is 35 characters where 25 to 30 are recommended, "
+     "the supplementary title 74 where 60 are, and the revision index is only in the revisions table.",
+     ("cs02/cs02-P1.pdf", "v-1557.png", 110, (682, 9, 832, 53))),
+    (1560, "No legend, and one thing written two ways",
+     "ACI 315R-18 §4.11 asks a foundation sheet for an abbreviation and notation legend. The sheet writes 60d and 60Ø, 1,500 and 1500, "
+     "10 H25 and 10H25, @2000 in mm and @ 2.00 m; SEE DETAIL 1 names no sheet.",
+     ("cs02/cs02-P1.pdf", "v-1560.png", 110, (15, 194, 80, 294))),
+    (1561, "The first spiral turn sits on the pile head",
+     "ACI MNL-66(20) FND-150, item 9, starts the first transverse bar at least 75 mm below the top; every case's spiral, end turns "
+     "included, starts at 0.00.",
+     ("cs02/cs02-P1.pdf", "v-1561.png", 200, (150, 494, 250, 532))),
+]
+CONV_COMMENTED = [
+    (788, "BS 8666:2020's schedule for the BBS sheet: Figure 1's columns and header, sheets near A4, the schedule reference, the Excel "
+          "BBS as an electronic file. Sheet 2's subtitle and note 2 name a schedule it does not carry.", None),
+    (1521, "Source corrected: the sections sheet's title rests on ACI 315R-18 Table 4.3, not on §4.8.", None),
+]
+CONV_FILED = [
+    ((1132,), "the concrete grade and slump in the notes (ACI 315R-18 §4.4.4): #1132's specification notes"),
+    ((1469,), "title-block text sizes, beside ISO 7200's field lengths"),
+]
+CONV_SOUND = [
+    "BS 8666:2020 5.1: bar marks are simple consecutive numbers (01, 02 …), six characters at most.",
+    "BS 8666:2020 5.1: a bar's type and size is its letter, then its size (H25).",
+    "BS 8666:2020 Table 5, shape 77: the helix is cut on its exact length, never shorter than the table's Cπ(A − d).",
+    "BS 8666:2020 7.2: lengths round up to 25 mm by default (#670).",
+    "ISO 7200 5.1.3 to 5.1.7: the drawing number (11 of 16 characters), the ISO 8601 date and the sheet as n OF m.",
+    "ISO 7200 5.3.4 and 5.3.5: drawn and approved are named, with reviewed between them.",
+    "MNL-66 FND-150 items 3 and 8 (cover, spiral laps) were met in the first pass's checks.",
+]
 READ = ["BS EN 1536:2010+A1:2015", "ACI CODE-318-25 (SI)", "FHWA-NHI-18-024 (GEC 10)", "AASHTO LRFD BDS 10th ed. (2024)",
-        "BS 8004:2015", "FHWA-HIF-07-03 (CFA)", "ACI 117-10"]
-MISSING = ["BS 8666:2020 and 2005", "ACI MNL-66(20) with ACI 315R-18", "ISO 3766, 4066, 5455, 5457, 7200",
+        "BS 8004:2015", "FHWA-HIF-07-03 (CFA)", "ACI 117-10",
+        "BS 8666:2020, ACI MNL-66(20) with ACI 315R-18, ISO 7200:2004 (added 2026-12-22, second pass)"]
+MISSING = ["BS 8666:2005 as BSI published it (RebarX's tables come from a supplier's guide)", "ISO 3766, 4066, 5455, 5457",
            "ISO 128-2 and 128-3, 3098-1, 129-1, 9431", "IStructE Standard Method of Detailing Structural Concrete, 3rd ed.",
            "ICE SPERW, 3rd ed.", "ACI PRC-543 and PRC-336.3"]
 
@@ -162,6 +204,8 @@ def main():
 
     news = "".join(card(n, t, x, c) for n, t, x, c in NEW)
     comments = "".join(card(n, "", x, c, new=False) for n, x, c in COMMENTED)
+    conv = "".join(card(n, t, x, c) for n, t, x, c in CONVENTIONS)
+    conv_comments = "".join(card(n, "", x, c, new=False) for n, x, c in CONV_COMMENTED)
 
     # Cases.
     cases = []
@@ -218,6 +262,8 @@ def main():
         limits="".join(rows), news=news, comments=comments,
         filed="".join("<li>%s: %s</li>" % (" and ".join(issue(n) for n in ns), e(t)) for ns, t in FILED),
         sound="".join("<li>%s</li>" % e(s) for s in SOUND),
+        conv=conv, conv_comments=conv_comments, conv_sound="".join("<li>%s</li>" % e(s) for s in CONV_SOUND),
+        conv_filed="".join("<li>%s: %s</li>" % (" and ".join(issue(n) for n in ns), e(t)) for ns, t in CONV_FILED),
         cases="".join(cases), head=head, body="".join(body),
         read="".join("<li>%s</li>" % e(s) for s in READ), missing="".join("<li>%s</li>" % e(s) for s in MISSING),
         main=MAIN, repo=REPO)
@@ -266,11 +312,18 @@ footer{{border-top:1px solid var(--line)}}
 <div class="scale"><span>0</span><span>500</span><span>1,000</span><span>1,500</span><span>2,000 mm</span></div>
 <small>Head/toe row 114.25 mm, plus one 1:10 unit of D/10 + 30.25 mm per cut, 2 mm apart, in a 574 mm column (RebarXSheet2, main {main}).</small>
 </div></header>
-<nav><a href="#findings">Findings</a><a href="#cases">Cases</a><a href="#standards">Standards</a><a href="#sources">Sources</a></nav>
+<nav><a href="#findings">Findings</a><a href="#conventions">Conventions</a><a href="#cases">Cases</a><a href="#standards">Standards</a><a href="#sources">Sources</a></nav>
 <section class="band" id="findings"><div class="in">
 <h2>Five new findings, filed</h2><div class="grid">{news}</div>
 <h2 style="margin-top:40px">Evidence added to open issues</h2><div class="grid">{comments}</div>
 <div class="cols" style="margin-top:40px"><div><h3>Seen, already filed</h3><ul class="plain">{filed}</ul></div><div><h3>Sound, as checked</h3><ul class="plain">{sound}</ul></div></div>
+</div></section>
+<section class="band" id="conventions"><div class="in">
+<h2>Second pass: drawing conventions, five findings filed</h2>
+<p>On 2026-12-22 the owner added BS 8666:2020, ACI MNL-66(20) with ACI 315R-18, and ISO 7200:2004 to the library. The same sheets were read against them. The sheets come from main {main}, and the code behind each finding is unchanged on main e87a8009. BS 8666:2020 is a scan, read by OCR and checked against its page images.</p>
+<div class="grid">{conv}</div>
+<h2 style="margin-top:40px">Added to open issues</h2><div class="grid">{conv_comments}</div>
+<div class="cols" style="margin-top:40px"><div><h3>Seen, already filed</h3><ul class="plain">{conv_filed}</ul></div><div><h3>Sound, as checked</h3><ul class="plain">{conv_sound}</ul></div></div>
 </div></section>
 <section class="band" id="cases"><div class="in">
 <h2>The sixteen cases</h2><p>Each picture opens, on GitHub, the PDF the export wrote. The clauses are in the table below.</p>
@@ -283,7 +336,7 @@ footer{{border-top:1px solid var(--line)}}
 </div></section>
 <section class="band" id="sources"><div class="in cols">
 <div><h3>Read, from the owner's library</h3><ul class="plain">{read}</ul><small>Cited by clause and paraphrased; nothing is quoted. ACI SPEC-336.1-24 is a scan with no text layer, so it was not read.</small></div>
-<div><h3>Not in the owner's library</h3><ul class="plain">{missing}</ul><small>The sheet's drawing conventions stay unchecked until these arrive.</small></div>
+<div><h3>Not in the owner's library</h3><ul class="plain">{missing}</ul><small>The conventions these hold, such as ISO 3766's bar symbols, ISO 128's lines and IStructE's detailing, stay unchecked until they arrive.</small></div>
 </div></section>
 <footer class="band"><div class="in"><small>Built from main {main} by the harness, review.py and build.py in docs/rebarx/pages/2026-12-22-pile-case-studies, for <a href="{repo}/issues/1513">#1513</a>.</small></div></footer>
 </body></html>
