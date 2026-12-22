@@ -1,12 +1,12 @@
-"""#788's question, rev 2: what the A1 sheet's two tables carry, after the owner chose three schedules.
+"""#788's question, rev 3: the A1 sheet's table after the owner's four changes, and the one point left open.
 
     python -P build.py --model model.py --work runs --out index.html > question.json
 
 The model is main's own C# code, run through #1513's case harness on an exported copy of main 36195a5f carrying
 patch2020.py (BS 8666:2020, the owner's default on #1555): runs/out-y2020 holds the facts of every case and CS-09's
-sheet C. model.py reads them back. The A4 form drawn is BS 8666:2020 Figure 1, its widths and heights read from the
-owner's copy; the A1 tables follow the owner's answers on #610 (steps 2, 4, 5 and 11). The machinery is #1555's page's;
-every number shown is checked. Rev 1, where the conforming schedule lives, was built by this file at 19c3a0db.
+sheet C. model.py reads them back. The A1 table follows the owner's answers on #610 (steps 2, 4 and 11) and on #788
+(rev 1 and rev 2). The machinery is #1555's page's; every number shown is checked. Rev 1 was built by this file at
+19c3a0db, and rev 2 at 4b965795.
 """
 from __future__ import annotations
 
@@ -448,32 +448,34 @@ def sizes_svg() -> str:
     return f'<svg class="sizes" viewBox="0 0 560 290" role="img" aria-label="sizes">{"".join(out)}</svg>'
 
 
-# ---- rev 2: the A1 sheet's two tables, after the owner's answer of 2026-12-23 ----------------------------------------
+# ---- rev 3: the A1 sheet's table after the owner's four changes of 2026-12-23 -----------------------------------------
 
-OWNER = ("الجدول المفصل المطابق للbs 86666 2020 هيكون ورقة A4  بينما الجدول فى اللوحة سبكون اكثر اختصارا مع جدول "
-         "summary  يبقى كدا الاداة بتنتج ٣ جداول")        # #788, comment 7968574539, word for word
-REVISIONS = ('<nav class="revs" aria-label="المراجعات"><cite>المراجعة 2 · 2026-12-23 · جدولا لوحة A1 بعد إجابتك</cite>'
+OWNER = ("الاختيار A مع بعض التعديلات  A,B,C تبقى مع Symbol اضافة عمود Remark كصف اخير ، اضافة وزن السيخ ووزن الاسياخ  "
+         "انا الجدول المجمع يجب عرض يساوى عرض الجدول التفصيلى")      # #788, comment 7969246750, word for word
+REVISIONS = ('<nav class="revs" aria-label="المراجعات"><cite>المراجعة 3 · 2026-12-23 · جدول اللوحة بعد تعديلاتك</cite>'
+             '<a href="rev-2.html"><cite>المراجعة 2 · 2026-12-23 · جدولا لوحة A1</cite></a>'
              '<a href="rev-1.html"><cite>المراجعة 1 · 2026-12-22 · أين يكون الجدول المطابق</cite></a></nav>')
 # The A1 sheet's table: text 3.5 mm and titles 5 mm (#610 step 2, Q1), the bar sketched in its row after the shape code
-# (#610 step 11). Each column: its heading, a line per group of words, and its width in mm, the session's own.
+# (#610 step 11), A, B and C kept beside it, two masses and a Remark last (the owner, rev 2). Each column: its heading,
+# a line per group of words, and its width in mm, the session's own.
 A1_COLS = {
-    "member": ("MEMBER", 28), "mark": ("BAR|MARK", 16), "size": ("TYPE|AND|SIZE", 14), "mbrs": ("NO. OF|MBRS", 15),
-    "each": ("NO. IN|EACH", 15), "total": ("TOTAL|NO.", 15), "len": ("LENGTH|mm", 18), "code": ("SHAPE|CODE", 15),
-    "shape": ("SHAPE", 40), "a": ("A|mm", 16), "b": ("B|mm", 14), "c": ("C", 13), "kg": ("MASS|kg", 21),
-    "drawn": ("SHAPE AND ITS|DIMENSIONS", 62),
+    "mark": ("BAR|MARK", 16), "size": ("TYPE|AND|SIZE", 14), "each": ("NO. IN|EACH", 15), "total": ("TOTAL|NO.", 15),
+    "len": ("LENGTH|mm", 18), "code": ("SHAPE|CODE", 15), "shape": ("SHAPE", 40), "a": ("A|mm", 16), "b": ("B|mm", 14),
+    "c": ("C", 13), "kg1": ("MASS OF|ONE BAR|kg", 19), "kgp": ("BARS' MASS|IN EACH|kg", 22),
+    "kg": ("BARS' MASS|TOTAL|kg", 22), "remark": ("REMARK", 30),
 }
-A1_SETS = {   # each option's columns, in Figure 1's order
-    "A": ["mark", "size", "each", "len", "code", "shape", "a", "b", "c"],
-    "B": ["member", "mark", "size", "mbrs", "each", "total", "len", "code", "shape", "a", "b", "c", "kg"],
-    "C": ["mark", "size", "each", "len", "drawn"],
+A1_SETS = {   # each option's columns, in Figure 1's order, the Remark last
+    "A": ["mark", "size", "each", "len", "code", "shape", "a", "b", "c", "kg1", "kgp", "remark"],
+    "B": ["mark", "size", "each", "total", "len", "code", "shape", "a", "b", "c", "kg1", "kg", "remark"],
 }
+DIGITS = {"c": 2, "kg1": 2, "kgp": 1, "kg": 1}       # one bar's mass to 0.01 kg; the bars' to 0.1 kg (#610 step 4, Q4)
 A1_TITLE, A1_HEAD, A1_ROW, A1_S = 9, 15, 12, 2.4     # mm, mm, mm, and px a mm in the drawing
-A1_W = max(sum(A1_COLS[c][1] for c in cols) for cols in A1_SETS.values()) + 6     # one width for all, so they compare
+A1_W = max(sum(A1_COLS[c][1] for c in cols) for cols in A1_SETS.values()) + 6     # one width for both, so they compare
 
 
-def sketch(code: str, x: float, y: float, w: float, h: float, P, marks: dict) -> list[str]:
-    """A small sketch of a bar of shape `code`, not to scale, in the cell at (x, y), w by h mm. Its dimensions are marked
-    as `marks` gives them: by their letters (#610 step 11), or by their values."""
+def sketch(code: str, x: float, y: float, w: float, h: float, P) -> list[str]:
+    """A small sketch of a bar of shape `code`, not to scale, in the cell at (x, y), w by h mm, its dimensions marked by
+    their letters (#610 step 11)."""
     cy = y + h / 2
 
     def text(tx, ty, body, anchor):
@@ -481,46 +483,27 @@ def sketch(code: str, x: float, y: float, w: float, h: float, P, marks: dict) ->
 
     if code == "00":
         return [f'<line class="bar" x1="{P(x + 5)}" y1="{P(cy + 2.2)}" x2="{P(x + w - 5)}" y2="{P(cy + 2.2)}"/>',
-                text(x + w / 2, cy - 0.4, marks["a"], "middle")]
+                text(x + w / 2, cy - 0.4, "A", "middle")]
     if code == "77":
-        left, right = (x + 19, x + 37) if "c" in marks else (x + 9, x + w - 9)
+        left, right = x + 9, x + w - 9
         turns, top, foot = 4, cy - 3.6, cy + 3.6
         pitch = (right - left) / turns
         points = [(left, foot)]
         for i in range(turns):
             points += [(left + (i + 0.5) * pitch, top), (left + (i + 1) * pitch, foot)]
-        out = [f'<polyline class="bar" points="{" ".join(f"{P(px)},{P(py)}" for px, py in points)}"/>',
-               text(left - 1.5, cy + 1.3, marks["a"], "end")]
-        if "c" in marks:
-            out += [text(right + 1.5, cy - 1.1, marks["b"], "start"), text(right + 1.5, cy + 3.7, marks["c"], "start")]
-        else:
-            out.append(text(right + 1.5, cy + 1.3, marks["b"], "start"))
-        return out
+        return [f'<polyline class="bar" points="{" ".join(f"{P(px)},{P(py)}" for px, py in points)}"/>',
+                text(left - 1.5, cy + 1.3, "A", "end"), text(right + 1.5, cy + 1.3, "B", "start")]
     if code == "75":
         cx, cc, r = x + w / 2, cy + 0.4, 3.6
         return [f'<circle class="bar" cx="{P(cx)}" cy="{P(cc)}" r="{P(r)}"/>',
                 f'<line class="bar" x1="{P(cx - 0.5)}" y1="{P(cc - r - 0.9)}" x2="{P(cx + 3.5)}" y2="{P(cc - r - 0.9)}"/>',
-                text(cx - r - 1.5, cy + 1.6, marks["a"], "end"), text(cx + r + 1.5, cy + 1.6, marks["b"], "start")]
+                text(cx - r - 1.5, cy + 1.6, "A", "end"), text(cx + r + 1.5, cy + 1.6, "B", "start")]
     raise BuildError(f"no sketch for shape {code}")
 
 
-def marks(v: Values, b: dict, k: str, values: bool) -> dict:
-    """What a bar's sketch writes at each dimension: its letter (#610 step 11), or its value."""
-    if b["shape"] not in ("00", "77", "75"):
-        raise BuildError(f"{b['mark']} has shape {b['shape']}, which the page does not sketch")
-    if not values:
-        return {d: d.upper() for d in {"00": "a", "77": "ab", "75": "ab"}[b["shape"]]}
-    show = lambda d, digits=0: v.show(f"{k}.{d}", digits, tag="tspan")
-    if b["shape"] == "77":
-        return {"a": "Ø" + show("a"), "b": "@" + show("b"), "c": show("c", 2) + " T"}
-    if b["shape"] == "75":
-        return {"a": "Ø" + show("a"), "b": show("b")}
-    return {"a": show("a")}
-
-
-def a1_svg(v: Values, t: dict, steel: str, opt: str, member: str, title: str, notes: list[str],
-           summary: tuple[str, list]) -> str:
-    """Option `opt`'s A1 table and its summary as they would print: to scale, A1_S px a mm, text 3.5 mm."""
+def a1_svg(v: Values, t: dict, steel: str, opt: str, title: str, notes: list[str], summary: tuple) -> str:
+    """Option `opt`'s A1 table and its summary as they would print: to scale, A1_S px a mm, text 3.5 mm. The summary is
+    exactly as wide as the table (the owner, rev 2), its sizes across and its masses in rows."""
     P = lambda mm: f"{mm * A1_S:.1f}"
     cols = A1_SETS[opt]
     x0, y0 = 2, 2
@@ -546,38 +529,43 @@ def a1_svg(v: Values, t: dict, steel: str, opt: str, member: str, title: str, no
         y, k = rows_top + i * A1_ROW, f"r{i}"
         base = y + A1_ROW / 2 + 1.3
         for c, xa, xb in zip(cols, xs, xs[1:]):
-            if c == "member":
-                if i == 0:
-                    out.append(f'<text x="{P(xa + 1.5)}" y="{P(base)}">{nm_svg(member)}</text>')
+            if c == "shape":
+                out += sketch(b["shape"], xa, y, xb - xa, A1_ROW, P)
                 continue
-            if c in ("shape", "drawn"):
-                out += sketch(b["shape"], xa, y, xb - xa, A1_ROW, P, marks(v, b, k, values=c == "drawn"))
-                continue
+            if c == "remark":
+                continue                # the Remark column is empty until the code or the engineer writes in it
             cell = {"mark": nm_svg(b["mark"]), "size": nm_svg(f"{steel}{b['bar']}"), "code": nm_svg(b["shape"])}.get(c)
             if cell is None:
                 if f"{k}.{c}" not in v:
                     continue            # a dimension the bar's shape does not have
-                cell = v.show(f"{k}.{c}", {"c": 2, "kg": 1}.get(c, 0), tag="tspan")
+                cell = v.show(f"{k}.{c}", DIGITS.get(c, 0), tag="tspan")
             out.append(f'<text x="{P((xa + xb) / 2)}" y="{P(base)}" text-anchor="middle">{cell}</text>')
     y = bottom + 5
     for line in notes:
         out.append(f'<text x="{P(x0)}" y="{P(y)}">{line}</text>')
         y += 4.6
-    # The summary under the notes: its title, then a row a line, the mass right-aligned in its own column.
-    head, lines = summary
+    # The summary: its title, a heading row of sizes, then a row a line, every mass right-aligned in its column.
+    head, labels, lines = summary
     y += 4
     out.append(f'<text class="title" x="{P(x0)}" y="{P(y)}">{head}</text>')
-    lw, vw, rh = 40, 26, 6.5
     y += 2
-    out.append(f'<rect class="outline" x="{P(x0)}" y="{P(y)}" width="{P(lw + vw)}" height="{P(rh * len(lines))}"/>')
-    out.append(f'<line class="grid" x1="{P(x0 + lw)}" y1="{P(y)}" x2="{P(x0 + lw)}" y2="{P(y + rh * len(lines))}"/>')
-    for j, (label, value) in enumerate(lines):
-        yy = y + j * rh
-        if j:
-            out.append(f'<line class="grid" x1="{P(x0)}" y1="{P(yy)}" x2="{P(x0 + lw + vw)}" y2="{P(yy)}"/>')
+    first, rh = 34, 6.5
+    share = (right - x0 - first) / len(labels)
+    sx = [x0, x0 + first] + [x0 + first + share * (j + 1) for j in range(len(labels))]
+    height_rows = rh * (len(lines) + 1)
+    out.append(f'<rect class="outline" x="{P(x0)}" y="{P(y)}" width="{P(right - x0)}" height="{P(height_rows)}"/>')
+    out += [f'<line class="grid" x1="{P(x)}" y1="{P(y)}" x2="{P(x)}" y2="{P(y + height_rows)}"/>' for x in sx[1:-1]]
+    out += [f'<line class="grid" x1="{P(x0)}" y1="{P(y + rh * j)}" x2="{P(right)}" y2="{P(y + rh * j)}"/>'
+            for j in range(1, len(lines) + 1)]
+    out.append(f'<text class="head" x="{P(x0 + 1.5)}" y="{P(y + 4.4)}">{nm_svg("TYPE AND SIZE")}</text>')
+    for label, xa, xb in zip(labels, sx[1:], sx[2:]):
+        out.append(f'<text class="head" x="{P((xa + xb) / 2)}" y="{P(y + 4.4)}" text-anchor="middle">{label}</text>')
+    for j, (label, values) in enumerate(lines, start=1):
+        yy = y + rh * j
         out.append(f'<text x="{P(x0 + 1.5)}" y="{P(yy + 4.6)}">{label}</text>')
-        out.append(f'<text x="{P(x0 + lw + vw - 2)}" y="{P(yy + 4.6)}" text-anchor="end">{value}</text>')
-    height = y + rh * len(lines) + 2
+        for value, xb in zip(values, sx[2:]):
+            out.append(f'<text x="{P(xb - 2)}" y="{P(yy + 4.6)}" text-anchor="end">{value}</text>')
+    height = y + height_rows + 2
     return (f'<svg class="a1" viewBox="0 0 {P(A1_W)} {P(height)}" role="img" aria-label="a1-tables-{opt}">'
             f'<rect class="paper" x="0" y="0" width="{P(A1_W)}" height="{P(height)}"/>{"".join(out)}</svg>')
 
@@ -588,158 +576,109 @@ def question(model_path: pathlib.Path, v: Values, work: pathlib.Path):
     cid, mark = SHOW
     case = next(c for c in f["cases"] if c["id"] == cid)
     t = next(t for t in case["types"] if t["mark"] == mark)
-    if case["preferences"]["rounding"] != "TwentyFiveMm":
-        raise BuildError(f"{cid} {mark} is not cut to 25 mm: its schedule could not state conformity (#1556)")
-    sheets = [(c["id"], ty) for c in f["cases"] for ty in c["types"] if (ty.get("export") or {}).get("file")]
-    most = max(len(ty["bars"]) for _, ty in sheets)
-    n = rows_on_a4()
-    if most > n:
-        raise BuildError(f"a type has {most} bar marks, more than one A4 sheet's {n} rows")
-    if sum(w for _, w in FIG1) + MARGIN + 6 != A4_W:
-        raise BuildError("Figure 1's columns do not add up to A4's width")
-    v.put("k.rows", n); v.put("k.most", most); v.put("k.sheets", len(sheets))
-
     notes = m.notes(work, RUN, cid, mark)
     grade = [n for n in notes if "STEEL GRADE" in n]
     if len(grade) != 1:
         raise BuildError(f"{cid} {mark}'s notes do not name one steel letter: {grade}")
     steel = grade[0].split(":")[0].strip()
-    if "THIS SCHEDULE COMPLIES WITH BS 8666:2020." not in notes or not any(
-            n.startswith("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm") for n in notes):
-        raise BuildError(f"{cid} {mark}'s sheet does not state conformity and the 25 mm rounding (#1556): {notes}")
     piles = {b["piles"] for b in t["bars"]}
     if len(piles) != 1:
         raise BuildError(f"{cid} {mark}'s bars are not all in the same number of piles: {piles}")
+    piles = next(iter(piles))
+    for b in t["bars"]:
+        if b["shape"] not in ("00", "77", "75"):
+            raise BuildError(f"{b['mark']} has shape {b['shape']}, which the page does not sketch")
 
-    # The A4 schedule, as rev 1 drew it, but for two things that follow the code and the owner's earlier answer: the
-    # bar mark as BbsSchedule writes it (C-01), and the mass to 0.1 kg, as its Mass column's format "0.0" prints it.
-    rows = []
+    # Each row's numbers. One bar's mass and the bars' mass in one pile both come from the mass the model gives the
+    # mark (kg_total), so they agree with the A4 schedule's Weight to the gram.
+    gap1, gap_a, gap_b = 0.0, 0.0, 0.0
     for i, b in enumerate(t["bars"]):
         k = f"r{i}"
-        v.put(f"{k}.mbrs", b["piles"]); v.put(f"{k}.each", b["per_pile"]); v.put(f"{k}.total", b["total"])
-        v.put(f"{k}.len", b["length"]); v.put(f"{k}.kg", b["kg_total"])
-        row = {1: nm_svg(b["mark"]), 2: nm_svg(f"{steel}{b['bar']}"),
-               3: v.show(f"{k}.mbrs", tag="tspan"), 4: v.show(f"{k}.each", tag="tspan"),
-               5: v.show(f"{k}.total", tag="tspan"), 6: v.show(f"{k}.len", tag="tspan"),
-               7: nm_svg(b["shape"]), 15: v.show(f"{k}.kg", 1, tag="tspan")}
-        for col, dim, digits in ((8, "a", 0), (9, "b", 0), (10, "c", 2)):
+        one, per_pile = b["kg_total"] / b["total"], b["kg_total"] / piles
+        v.put(f"{k}.each", b["per_pile"]); v.put(f"{k}.total", b["total"]); v.put(f"{k}.len", b["length"])
+        v.put(f"{k}.kg", b["kg_total"]); v.put(f"{k}.kg1", one); v.put(f"{k}.kgp", per_pile)
+        for dim in ("a", "b", "c"):
             if b.get(dim) is not None:
                 v.put(f"{k}.{dim}", b[dim])
-                row[col] = v.show(f"{k}.{dim}", digits, tag="tspan")
-        rows.append(row)
-    # Every total is the sum of the rows as printed, to 0.1 kg (#610 step 4, Q4): the A4 page total, the summary's
-    # sizes and its total.
-    printed = [round(b["kg_total"], 1) for b in t["bars"]]
-    v.put("k.page", sum(printed))
-    by_size: dict[int, float] = {}
-    for b, kg in zip(t["bars"], printed):
-        by_size[b["bar"]] = by_size.get(b["bar"], 0.0) + kg
-    for size, kg in by_size.items():
-        v.put(f"S.{size}", kg)
-    v.put("S.total", sum(by_size[s] for s in sorted(by_size)))
-    if abs(v.get("S.total") - v.get("k.page")) > 1e-6:
-        raise BuildError("the summary's total is not the schedule's page total")
-    v.put("S.piles", next(iter(piles))); v.put("S.pile", t["kg_per_pile"])
+        # How far a reader's product, one bar's printed mass times the row's count, falls from the printed bars' mass.
+        gap1 = max(gap1, abs(b["per_pile"] * round(one, 1) - round(per_pile, 1)))
+        gap_a = max(gap_a, abs(b["per_pile"] * round(one, 2) - round(per_pile, 1)))
+        gap_b = max(gap_b, abs(b["total"] * round(one, 2) - round(b["kg_total"], 1)))
+    v.put("k.gap1", round(gap1, 2)); v.put("A.gap", round(gap_a, 2)); v.put("B.gap", round(gap_b, 2))
+    # The summary: every mass the sum of the rows as printed, to 0.1 kg (#610 step 4, Q4), for one pile and for all.
+    sizes = sorted({b["bar"] for b in t["bars"]})
+    for s in sizes:
+        v.put(f"P.{s}", sum(round(b["kg_total"] / piles, 1) for b in t["bars"] if b["bar"] == s))
+        v.put(f"S.{s}", sum(round(b["kg_total"], 1) for b in t["bars"] if b["bar"] == s))
+    v.put("P.total", sum(v.get(f"P.{s}") for s in sizes)); v.put("S.total", sum(v.get(f"S.{s}") for s in sizes))
+    v.put("S.piles", piles)
     for o, cols in A1_SETS.items():
         v.put(f"{o}.cols", len(cols)); v.put(f"{o}.width", sum(A1_COLS[c][1] for c in cols))
-    foot = (v.show("k.page", 1, tag="tspan"),
-            [nm_svg("THIS SCHEDULE CONFORMS TO BS 8666:2020"),
-             nm_svg("* SPECIFIED IN MULTIPLES OF 5 mm    † SPECIFIED IN MULTIPLES OF 25 mm")])
+
     member = f"PILE TYPE {mark}"
-
-    # The A1 sheet's two tables, one drawing an option.
-    sizes = [(nm_svg(f"{steel}{s}"), v.show(f"S.{s}", 1, tag="tspan")) for s in sorted(by_size)]
-    by_size_only = (nm_svg("MASS BY BAR SIZE, kg"), sizes + [(nm_svg("TOTAL"), v.show("S.total", 1, tag="tspan"))])
-    with_piles = (nm_svg("SUMMARY, kg"),
-                  sizes + [(nm_svg("TOTAL, ") + v.show("S.piles", tag="tspan") + nm_svg(" PILES"),
-                            v.show("S.total", 1, tag="tspan")),
-                           (nm_svg("PER PILE"), v.show("S.pile", 1, tag="tspan"))])
+    labels = [nm_svg(f"{steel}{s}") for s in sizes] + [nm_svg("TOTAL")]
+    summary = (nm_svg("SUMMARY"), labels, [
+        (nm_svg("PER PILE, kg"), [v.show(f"P.{s}", 1, tag="tspan") for s in sizes] + [v.show("P.total", 1, tag="tspan")]),
+        (v.show("S.piles", tag="tspan") + nm_svg(" PILES, kg"),
+         [v.show(f"S.{s}", 1, tag="tspan") for s in sizes] + [v.show("S.total", 1, tag="tspan")])])
     named = nm_svg(f"BAR SCHEDULE · {member} · ") + v.show("S.piles", tag="tspan") + nm_svg(" PILES")
-    ref = nm_svg("FOR CUTTING AND BENDING: THE A4 SCHEDULE, SCHEDULE REF.")
-    lettered = nm_svg("LENGTHS, A AND B IN mm; C OF SHAPE 77 IN TURNS.")
-    draw = {
-        "A": a1_svg(v, t, steel, "A", member, named, [lettered, ref], with_piles),
-        "B": a1_svg(v, t, steel, "B", member, nm_svg(f"BAR SCHEDULE · {member}"),
-                    [nm_svg("LENGTHS, A AND B IN mm; C OF SHAPE 77 IN TURNS; MASS IN kg."), ref], by_size_only),
-        "C": a1_svg(v, t, steel, "C", member, named,
-                    [nm_svg("LENGTHS IN mm."), nm_svg("SHAPE 77: Ø OUTSIDE DIAMETER, @ PITCH, T TURNS."), ref],
-                    with_piles),
-    }
+    notes_drawn = [nm_svg("LENGTHS, A AND B IN mm; C OF SHAPE 77 IN TURNS; MASSES IN kg."),
+                   nm_svg("FOR CUTTING AND BENDING: THE A4 SCHEDULE, SCHEDULE REF.")]
+    draw = {o: a1_svg(v, t, steel, o, named, notes_drawn, summary) for o in A1_SETS}
 
-    title = f"المشكلة {nm('4')} · {nm('#788')}، المراجعة {nm('2')}: ماذا يحمل جدولا لوحة {nm('A1')}؟"
-    lead = (f"أجبتَ يوم {nm('2026-12-23')}: {nm('«' + OWNER + '»')}. فالأداة تُخرج ثلاثة جداول: الجدول المفصل "
-            f"المطابق لـ{nm('BS 8666:2020')} على ورق {nm('A4')}، وعلى لوحة {nm('A1')} جدول مختصر وجدول ملخص. "
-            f"هذه الصفحة ترسم الثلاثة لـ{nm('CS-09')} النوع {nm('C')}، وتسأل ماذا يبقى في جدولي اللوحة.")
+    title = f"المشكلة {nm('4')} · {nm('#788')}، المراجعة {nm('3')}: جدول لوحة {nm('A1')} بعد تعديلاتك"
+    lead = (f"اخترت في المراجعة {nm('2')} الخيار {nm('A')} مع تعديلات: {nm('«' + OWNER + '»')}. هذه المراجعة ترسم "
+            f"الجدول بتعديلاتك الأربعة كما قرأتها، لـ{nm('CS-09')} النوع {nm('C')}، وتسأل عن نقطة واحدة بقيت مفتوحة.")
     context = (
         f'{REVISIONS}'
-        f'<h2>الجدول {nm("1")}: المفصل المطابق على {nm("A4")}، كما اتفقنا</h2>'
-        f'<p>هو الخيار {nm("A")} من المراجعة {nm("1")}: جدول Excel بالشكل {nm("1")} من المعيار، ورقة {nm("A4")} لكل '
-        f'نوع، لأن أكبر نوع فيه {v.show("k.most")} أسياخ والورقة تتسع لـ{v.show("k.rows")} سطرًا ({v.show("k.sheets")} '
-        f'نوعًا في الحالات). وتغيّر فيه أمران ليوافقا الكود واختيارك السابق: علامة السيخ كاملة كما يكتبها الكود '
-        f'({nm("C-01")})، والكتلة بخانة عشرية واحدة كما يكتبها عمود الكتلة في Excel، ومجموع الصفحة جمع الأسطر '
-        f'المطبوعة، {v.show("k.page", 1)} كجم، كما اخترت يوم {nm("2026-12-17")} ({nm("#610")}، الخطوة {nm("4")}، '
-        f'السؤال {nm("4")}).</p>'
-        f'{a4_svg(v, rows, member, foot)}'
-        f'<h2>ما اخترته من قبل لجدول اللوحة</h2>'
-        f'<p>يوم {nm("2026-12-17")} ({nm("#610")}، الخطوة {nm("4")}) اخترت للوحة جدول Excel نفسه مطبوعًا بأعمدته '
-        f'الاثني عشر، وتحته جدول الكتلة حسب القطر وحده. ويوم {nm("2026-12-18")} (الخطوة {nm("11")}) أضفت رسم السيخ '
-        f'في سطره بعد رمز الشكل، وعليه حروف أبعاده. والآن صار جدول Excel هو الجدول المفصل على {nm("A4")}، فلم يعد '
-        f'جدول اللوحة نسخة منه، و«أكثر اختصارًا» يحتاج أن نحدد ما يبقى فيه وما يحمله الملخص. الرسوم الثلاثة بمقياس '
-        f'واحد، والنص {nm("3.5")} مم كما اخترت.</p>')
+        f'<h2>تعديلاتك كما قرأتها</h2><ol>'
+        f'<li>«{nm("A,B,C")} تبقى مع {nm("Symbol")}»: أعمدة {nm("A")} و{nm("B")} و{nm("C")} تبقى، بجانب رسم السيخ '
+        f'(الرمز) وعليه حروفها، كما في الخيار {nm("A")}.</li>'
+        f'<li>«عمود {nm("Remark")}»: عمود ملاحظات في آخر الجدول، فارغ حتى يكتب فيه الكود أو المهندس.</li>'
+        f'<li>«وزن السيخ ووزن الأسياخ»: عمودان قبل الملاحظات. كتلة السيخ الواحد بخانتين عشريتين، لأن العدد يضربها: '
+        f'بخانة واحدة يبعد حاصل الضرب عن وزن الأسياخ المطبوع حتى {v.show("k.gap1", 1)} كجم في هذا النوع. ووزن '
+        f'الأسياخ بخانة واحدة، كما اخترت ({nm("#610")}، الخطوة {nm("4")}، السؤال {nm("4")}).</li>'
+        f'<li>«الجدول المجمع عرضه يساوي عرض التفصيلي»: الملخص بعرض الجدول تمامًا، والأقطار أعمدة فيه، بسطرين: '
+        f'للخازوق الواحد، ولكل الخوازيق ({v.show("S.piles")})، وكل مجموع فيه جمع المطبوع.</li></ol>'
+        f'<p>ويبقى سؤال واحد: «وزن الأسياخ» لأسياخ العلامة في الخازوق الواحد، أم في كل الخوازيق؟ الرسمان بمقياس '
+        f'واحد، والنص {nm("3.5")} مم.</p>')
 
     options = [
-        Option("A", f"جدول التركيب، {v.show('A.cols')} أعمدة، وملخص يضيف كتلة الخازوق",
-               outcome=(f'<p>يحمل جدول اللوحة ما يحتاجه تركيب السيخ في مكانه: علامته، ونوعه وقطره، وعدده في الخازوق، '
-                        f'وطوله، ورمز شكله ورسمه، وأبعاده {nm("A")} و{nm("B")} و{nm("C")}: {v.show("A.cols")} أعمدة '
-                        f'عرضها {v.show("A.width")} مم. ويخرج منه عمود العنصر وعدد الخوازيق، لأن قيمتهما واحدة في كل '
-                        f'أسطر لوحة النوع الواحد، فيُكتبان مرة في عنوان الجدول ({v.show("S.piles")} خوازيق). ويخرج '
-                        f'العدد الكلي والكتلة، وهما للقص والتسليم في جدول {nm("A4")}. والملخص: الكتلة حسب القطر، '
-                        f'ومجموعها {v.show("S.total", 1)} كجم، وكتلة الخازوق الواحد {v.show("S.pile", 1)} كجم.</p>'),
+        Option("A", f"لأسياخ الخازوق الواحد، {v.show('A.cols')} عمودًا",
+               outcome=(f'<p>وزن الأسياخ = كتلة السيخ × العدد في الخازوق، فيُقرأ من سطره: {v.show("A.cols")} عمودًا '
+                        f'عرضها {v.show("A.width")} مم، والملخص بالعرض نفسه. مجموع العمود كتلة الخازوق الواحد في '
+                        f'الملخص، {v.show("P.total", 1)} كجم، وهي كتلة قفص واحد. وأبعد ما يكون حاصل الضرب عن المطبوع '
+                        f'{v.show("A.gap", 1)} كجم. ووزن كل الخوازيق في جدول {nm("A4")} وفي سطر الملخص الثاني، '
+                        f'{v.show("S.total", 1)} كجم.</p>'),
                drawing=draw["A"],
                recommended=True,
-               reason=(f'البند {nm("5.3")} يجعل جدول {nm("A4")} المطابق هو جدول القص والثني والكتلة، فجدول اللوحة '
-                       f'للقراءة في الموقع ويكفيه ما يحتاجه التركيب. وما قيمته واحدة في كل الأسطر يُكتب مرة. والحروف '
-                       f'على الرسم وقيمها في أعمدة كما اخترت في الخطوتين {nm("5")} و{nm("11")}. وكتلة الخازوق الواحد '
-                       f'كتلة قفصه، يحسبها الكود اليوم في جدول الكتلة حسب النوع على ورقة Excel. أما اختيار هذه '
-                       f'الأعمدة بعينها فرأي الجلسة.'),
-               source=(f'{nm("BS 8666:2020")}، البند {nm("5.3")}. واختياراتك على {nm("#610")}: الخطوة {nm("4")} '
-                       f'({nm("2026-12-17")})، والخطوتان {nm("5")} و{nm("11")}. وجدولا الكتلة في '
-                       f'{nm("BbsMasses.cs")}.'),
-               brief=(f'جدول اللوحة {v.show("A.cols")} أعمدة، عرضه {v.show("A.width")} مم: العلامة، والنوع والقطر، '
-                      f'والعدد في الخازوق، والطول، ورمز الشكل ورسمه، و{nm("A")} و{nm("B")} و{nm("C")}. والعنصر وعدد '
-                      f'الخوازيق في العنوان، والعدد الكلي والكتلة في جدول {nm("A4")}. والملخص: الكتلة حسب القطر '
-                      f'ومجموعها {v.show("S.total", 1)} كجم، وكتلة الخازوق {v.show("S.pile", 1)} كجم.')),
-        Option("B", f"كما اخترت من قبل، {v.show('B.cols')} عمودًا، وجدول الكتلة حسب القطر",
-               outcome=(f'<p>أعمدة Excel الاثنا عشر كما اخترت يوم {nm("2026-12-17")}، ومعها رسم السيخ (الخطوة '
-                        f'{nm("11")}): {v.show("B.cols")} عمودًا عرضها {v.show("B.width")} مم، وتحته جدول الكتلة حسب '
-                        f'القطر، ومجموعه {v.show("S.total", 1)} كجم. يحمل كل ما في جدول {nm("A4")} عدا الأعمدة '
-                        f'الخمسة الفارغة في الخوازيق ({nm("D")} و{nm("E")} و{nm("F")} و{nm("R")} والمراجعة)، فليس '
-                        f'أقصر منه كثيرًا.</p>'),
+               reason=(f'جدول اللوحة يعدّ الأسياخ في الخازوق الواحد، والتركيب في الموقع قفص بعد قفص، فوزن أسياخ القفص '
+                       f'يُقرأ من سطره ومجموعه كتلة القفص. ولا يعود العدد الكلي، فيبقى الجدول مختصرًا كما طلبت في '
+                       f'المراجعة {nm("1")}، ووزن كل الخوازيق في جدول {nm("A4")}. وأن يكون الوزن للقفص رأي الجلسة.'),
+               source=(f'إجاباتك على {nm("#788")} يوم {nm("2026-12-23")}، و{nm("#610")} الخطوة {nm("4")}، السؤال '
+                       f'{nm("4")}: الكتلة بخانة عشرية واحدة، والمجموع جمع المطبوع.'),
+               brief=(f'وزن الأسياخ للخازوق الواحد: كتلة السيخ × العدد في الخازوق. الجدول {v.show("A.cols")} عمودًا، '
+                      f'عرضه {v.show("A.width")} مم، ومجموع العمود كتلة الخازوق {v.show("P.total", 1)} كجم. وحاصل '
+                      f'الضرب يبعد عن المطبوع {v.show("A.gap", 1)} كجم على الأكثر.')),
+        Option("B", f"لأسياخ العلامة في كل الخوازيق، {v.show('B.cols')} عمودًا",
+               outcome=(f'<p>وزن الأسياخ هو وزن جدول {nm("A4")} للعلامة نفسها، وليُقرأ من سطره يعود العدد الكلي: '
+                        f'{v.show("B.cols")} عمودًا عرضها {v.show("B.width")} مم. مجموع العمود سطر الملخص الثاني، '
+                        f'{v.show("S.total", 1)} كجم. لكن حاصل ضرب السيخ × العدد الكلي يبعد عن المطبوع حتى '
+                        f'{v.show("B.gap", 1)} كجم، لأن العدد أكبر.</p>'),
                drawing=draw["B"],
-               brief=(f'جدول اللوحة كما اخترت يوم {nm("2026-12-17")}: {v.show("B.cols")} عمودًا مع الرسم، عرضه '
-                      f'{v.show("B.width")} مم، وجدول الكتلة حسب القطر وحده. يحمل كل ما في جدول {nm("A4")} عدا خمسة '
-                      f'أعمدة فارغة في الخوازيق.')),
-        Option("C", f"الأقصر، {v.show('C.cols')} أعمدة، والقيم على رسم السيخ",
-               outcome=(f'<p>علامة السيخ، ونوعه وقطره، وعدده في الخازوق، وطوله، ورسمه وعليه قيم أبعاده بدل حروفها: '
-                        f'{v.show("C.cols")} أعمدة عرضها {v.show("C.width")} مم، والملخص كما في {nm("A")}. لكنه يعدل '
-                        f'عن اختيارك مرتين: الحروف على الرسم وقيمها في أعمدة (الخطوتان {nm("5")} و{nm("11")} على '
-                        f'{nm("#610")}).</p>'),
-               drawing=draw["C"],
-               brief=(f'جدول اللوحة {v.show("C.cols")} أعمدة، عرضه {v.show("C.width")} مم: العلامة، والنوع والقطر، '
-                      f'والعدد في الخازوق، والطول، والرسم وعليه القيم بدل الحروف، والملخص كما في {nm("A")}. يعدل عن '
-                      f'اختيارك الحروف على الرسم وقيمها في أعمدة.')),
+               brief=(f'وزن الأسياخ لكل الخوازيق، كوزن جدول {nm("A4")}، ويعود العدد الكلي: {v.show("B.cols")} عمودًا، '
+                      f'عرضه {v.show("B.width")} مم، ومجموع العمود {v.show("S.total", 1)} كجم. وحاصل الضرب يبعد عن '
+                      f'المطبوع حتى {v.show("B.gap", 1)} كجم.')),
     ]
     tail = (f'<h2>المصادر</h2><ul>'
-            f'<li>إجابتك على {nm("#788")} يوم {nm("2026-12-23")} (التعليق {nm("7968574539")}).</li>'
-            f'<li>{nm("#610")}: الخطوة {nm("4")} يوم {nm("2026-12-17")} (التعليق {nm("7799089586")}): أعمدة جدول '
-            f'اللوحة، وجدول الكتلة حسب القطر، والكتلة بخانة عشرية والمجاميع من المطبوع. والخطوة {nm("5")}، والخطوة '
-            f'{nm("11")} يوم {nm("2026-12-18")}: الرسم وحروفه.</li>'
-            f'<li>{nm("BS 8666:2020")}، نسخة المالك: البند {nm("5.3")}، والشكل {nm("1")}.</li>'
-            f'<li>الكود على {nm("main " + MAIN)}: أعمدة {nm("BbsSchedule.cs")}، وجدولا {nm("BbsMasses.cs")} '
-            f'(حسب القطر، وحسب النوع وفيه كتلة الخازوق)، مع {nm("patch2020.py")} ({nm("#1555")}).</li>'
-            f'<li>المراجعة {nm("1")} من هذه الصفحة: أين يكون الجدول المطابق.</li></ul>')
-    q = f"ماذا يحمل جدولا لوحة {nm('A1')}؟"
-    return title, lead, context, [("sheet-tables", q, options)], tail
+            f'<li>إجاباتك على {nm("#788")} يوم {nm("2026-12-23")}: التعليقان {nm("7968574539")} و{nm("7969246750")}.</li>'
+            f'<li>{nm("#610")}: الخطوة {nm("4")} (التعليق {nm("7799089586")}): الكتلة بخانة عشرية والمجاميع من المطبوع. '
+            f'والخطوة {nm("11")}: الرسم في سطره وحروفه.</li>'
+            f'<li>الكود على {nm("main " + MAIN)}: {nm("BbsSchedule.cs")} و{nm("BbsMasses.cs")}، مع {nm("patch2020.py")} '
+            f'({nm("#1555")}).</li>'
+            f'<li>المراجعتان {nm("1")} و{nm("2")} من هذه الصفحة.</li></ul>')
+    q = f"«وزن الأسياخ» في جدول لوحة {nm('A1')}: للخازوق الواحد أم لكل الخوازيق؟"
+    return title, lead, context, [("bars-mass", q, options)], tail
 
 
 def build(model: pathlib.Path, out: pathlib.Path, work: pathlib.Path) -> dict:

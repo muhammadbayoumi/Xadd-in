@@ -6,15 +6,16 @@ This is problem 4 of the verification track's series, one problem at a time (#15
 
 The page is https://claude.ai/artifact/YNzMg4DFgNGj7WfCbqC4Pu.
 - **Rev 1** asked where the conforming schedule lives. It is kept as `rev-1.html`, and the owner answered it (below).
-- **Rev 2**, `index.html`, asks what the A1 sheet's two tables carry.
+- **Rev 2** asked what the A1 sheet's two tables carry. It is kept as `rev-2.html`, and the owner answered it (below).
+- **Rev 3**, `index.html`, draws the A1 table with the owner's four changes and asks the one point left open.
 
 ## Rebuild
 
     python -P build.py --model model.py --work runs --out index.html > question.json
 
-- **`build.py`** makes rev 2. It is #1555's machinery, with #1561's page as its base. Rev 1 was built by this file at 19c3a0db; `rev-1.html` is that page as it was served.
-  - It checks every number the page shows against the model: 242 numbers.
-  - `checkLayout()` reports clean in all 4 drawings.
+- **`build.py`** makes rev 3. It is #1555's machinery, with #1561's page as its base. Rev 1 was built by this file at 19c3a0db and rev 2 at 4b965795; `rev-1.html` and `rev-2.html` are those pages as they were served.
+  - It checks every number the page shows against the model: 158 numbers.
+  - `checkLayout()` reports clean in both drawings.
   - A rebuild from this folder gives the same bytes.
 - **`model.py`** reads the harness's output back:
   - `runs/out-y2020/facts.json`, which holds every case;
@@ -64,9 +65,33 @@ Now that the workbook's table is the detailed A4 schedule, the A1 table is no lo
 - **B: as chosen on #610, 13 columns, 240 mm wide.** These are the 12 columns plus the sketch, with the mass by size only. B holds everything on the A4 except the five columns that are empty for piles.
 - **C: the shortest, 5 columns, 125 mm wide.** The values are written on the sketch in place of letters, and the summary is A's. C departs from the owner's letters choice twice (steps 5 and 11).
 
+## The owner's answer to rev 2
+
+2026-12-23, word for word (#788, comment 7969246750):
+
+> «الاختيار A مع بعض التعديلات  A,B,C تبقى مع Symbol اضافة عمود Remark كصف اخير ، اضافة وزن السيخ ووزن الاسياخ  انا الجدول المجمع يجب عرض يساوى عرض الجدول التفصيلى»
+
+## Rev 3: option A with the owner's four changes
+
+The session's reading of the four changes, drawn on the page and stated there for the owner to correct:
+1. «A,B,C تبقى مع Symbol»: the A, B and C columns stay, beside the bar's sketch (the "symbol") and its letters, as in option A.
+2. «عمود Remark»: a Remark column, last, empty until the code or the engineer writes in it.
+3. «وزن السيخ ووزن الاسياخ»: two columns before the Remark.
+   - **One bar's mass, to 0.01 kg**, because the count multiplies it. At 0.1 kg, the product would be up to 1.4 kg from the printed bars' mass in this type.
+   - **The bars' mass, to 0.1 kg** (#610 step 4, Q4).
+4. «الجدول المجمع عرضه يساوى عرض التفصيلى»: the summary is exactly as wide as the table. The sizes run across it, in two rows, per pile and for the 8 piles. Every figure in it is the sum of the printed rows.
+
+**The open point is whether the bars' mass is for one pile or for all the piles:**
+- **A (recommended): one pile.** The bars' mass is one bar's mass × no. in each, so each row reads on its own: 12 columns, 232 mm wide.
+  - The column adds up to the mass of one pile, 1,973.5 kg, which is one cage.
+  - A reader's product is at most 0.1 kg from the printed figure.
+  - The weight for all the piles stays on the A4 and in the summary's second row.
+  - That the weight is the cage's is the session's own reasoning.
+- **B: all the piles.** The column equals the A4's Weight, so Total no. returns: 13 columns, 247 mm wide. The column adds up to 15,788.2 kg, and a reader's product can be up to 0.9 kg from the printed figure.
+
 ## Not done yet
 
-1. Record the owner's answer to rev 2 here and on #788, and tell the coordinator whether #788 is then buildable.
+1. Record the owner's answer to rev 3 here and on #788, and tell the coordinator whether #788 is then buildable.
 2. Merge, once that answer is recorded.
 
-Waits on muhammadbayoumi/Xadd-in#788: the owner's answer on the A1 sheet's two tables (rev 2).
+Waits on muhammadbayoumi/Xadd-in#788: the owner's answer to rev 3 (the bars' mass, per pile or for all piles).
