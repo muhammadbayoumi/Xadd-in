@@ -182,6 +182,25 @@ namespace Platform.Tests.Drawing
             Assert.Equal(LineWeightType.ByLayer, Assert.IsType<LwPolyline>(Only("cut")).LineWeight);
         }
 
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_fill_s_spiral_outline_prints_at_its_own_width_everywhere(string format)
+        {
+            // A white fill (the concrete's area prints white, so the page writes no fill) outlined by a spiral at 0.84 mm on
+            // paper: the page, the CAD file and the sheet's scene each print the outline at 0.84.
+            var area = new Polygon(default(EntityRef), new[] { new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1) }, null,
+                                   DrawingPalettes.ConcreteArea, Stroke(0.84, SizeUnit.Paper), FillPattern.Solid);
+            Sheet sheet = ModelOnly(On("area", area));
+
+            Assert.Contains("\n0.84 w\n", ContentOf(sheet));
+            Entity outline = RoundTrip(format, sheet).Entities.Single(e => e.Layer.Name == SheetCad.LayerName(Spiral, "area") && e is LwPolyline);
+            Assert.Equal(LineWeightType.W80, outline.LineWeight);
+            List<StrokeStyle> printed = SheetScene.Of(sheet).Layers.SelectMany(layer => layer.Primitives).OfType<Polyline>()
+                .Select(line => line.Stroke).Where(s => s.Role == Spiral).ToList();
+            Assert.NotEmpty(printed);
+            Assert.All(printed, s => Assert.Equal(0.84, s.Width, 12));
+        }
+
         [Fact]
         public void The_sheet_s_scene_prints_a_spiral_at_its_own_width()
         {
