@@ -493,6 +493,20 @@ namespace Platform.Tests.Hosting
             }, table => table.AddDerived(Twice()));
         }
 
+        [Fact]
+        public void A_read_only_grid_keeps_todays_Tab()
+        {
+            // #1401's gate (requirements, SHOULD-2): with no cell that takes input, Windows' Tab moves as it did, onto the ×.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                grid.SetReadOnly("The workbook is read-only.");
+                ClickCell(grid, 0, "Pile");
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Same(grid.DeleteColumn, grid.Columns[grid.CurrentCell.ColumnIndex]);
+            });
+        }
+
         // A column the window works out from Length, read-only as every derived column is.
         private static DerivedColumn Twice() =>
             new DerivedColumn("Twice", "Length", rows => rows.Select(r => CellValue.Empty).ToList());
