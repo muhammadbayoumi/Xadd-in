@@ -317,6 +317,33 @@ namespace RebarX.UI.Tests
             }
         }
 
+        // Calculate reads the seven pile tables alone (RebarXCalculate.CanRun), so a sheet's block table that Excel refused
+        // leaves it printing every mass (#1598). The results go by the same rule: they stand as with the table read, and only
+        // the read's Complete, which the Drawing tab waits for, is false.
+        [Fact]
+        public void A_refused_block_table_leaves_the_results_as_Calculate_prints_them()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            RebarXResults read = Results(reads);
+            Assert.True(read.Current.Complete);
+            List<TableSchema> blocks = RebarXTables.All.Except(RebarXTables.BbsTables).ToList();
+            Assert.Equal(new[] { RebarXTables.Parties, RebarXTables.Revisions, RebarXTables.References }, blocks);
+
+            foreach (TableSchema block in blocks)
+            {
+                Dictionary<TableSchema, ReadResult> refused = reads.ToDictionary(p => p.Key, p => p.Value);
+                refused[block] = ReadResult.Fail(WriteOutcome.Busy, null);
+                Assert.True(RebarXCalculate.Usable(RebarXCalculate.BbsReads(refused)), "Calculate runs without " + block.TableId);
+                RebarXResults results = Results(refused);
+
+                Assert.False(results.Current.Complete);
+                foreach (string header in new[] { RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks })
+                    Assert.Equal(Values(read, PileTables.Types, header, reads), Values(results, PileTables.Types, header, refused));
+                Assert.Equal(Values(read, PileTables.Spiral, RebarXResults.Bars, reads), Values(results, PileTables.Spiral, RebarXResults.Bars, refused));
+            }
+            Assert.NotEqual(Dash, Values(read, PileTables.Types, RebarXResults.Mass, reads)[0]);
+        }
+
         [Fact]
         public void With_no_read_every_result_shows_the_dash()
         {

@@ -174,16 +174,16 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// The tab's one path from the tables read to the drawings and the sheets: what the core makes of the reads, the
         /// content's one read of them (<see cref="RebarXRead"/>: the found tables as one snapshot, read as Calculate reads them,
-        /// and the core's schedule of its project), and <see cref="PileDrawings.Draw"/> of it. Null when a table was refused
-        /// (<see cref="RebarXCalculate.Usable"/>, the rule Calculate runs by), or when there is no hasher to build the
-        /// snapshot with. Each scene's version is the snapshot's fingerprint, the inputs' fingerprint that
+        /// and the core's schedule of its project), and <see cref="PileDrawings.Draw"/> of it. Null when any table was refused
+        /// (<see cref="RebarXRead.Complete"/>: the sheet's blocks print tables Calculate never reads, #1598), or when there is
+        /// no hasher to build the snapshot with. Each scene's version is the snapshot's fingerprint, the inputs' fingerprint that
         /// <see cref="mbi.platform.drawing.Scene.Version"/> and <see cref="PileDrawings.Draw"/> define it as (#1196's
         /// correction from #1248's gate).
         /// </summary>
         private TabRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             RebarXRead read = _core(reads);
-            if (read == null) return null;
+            if (read == null || !read.Complete) return null;
             return new TabRead(read.Input, read.Schedule, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), read.Snapshot.Fingerprint);
         }
 

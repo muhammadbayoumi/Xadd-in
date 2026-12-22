@@ -274,9 +274,11 @@ namespace mbi.rebarx.ui
         // Each type's Errors and Warnings, counted as a type's Checks cell is first asked for (Findings).
         private readonly Dictionary<string, (int Errors, int Warnings)> _findings = new Dictionary<string, (int Errors, int Warnings)>(PileMarks.Comparer);
 
-        private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule)
+        private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
+                           bool complete)
         {
             Reads = reads;
+            Complete = complete;
             Snapshot = snapshot;
             Input = input;
             Schedule = schedule;
@@ -292,17 +294,26 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// What the core makes of <paramref name="reads"/>: the found tables as one snapshot, read as Calculate reads it, and
-        /// the core's schedule of it. Null when a table was refused (<see cref="RebarXCalculate.Usable"/>, the rule Calculate
-        /// and the Drawing tab go by), or when there is no hasher to make the snapshot with.
+        /// the core's schedule of it. Null when one of the pile tables was refused, by Calculate's own rule
+        /// (<see cref="RebarXCalculate.Usable"/> of <see cref="RebarXCalculate.BbsReads"/>, #1598), so a result stands
+        /// wherever Calculate prints it; or when there is no hasher to make the snapshot with. A sheet's block table that
+        /// was refused leaves the read <see cref="Complete"/> false.
         /// </summary>
         internal static RebarXRead Of(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
         {
             if (reads == null || hasher == null) return null;
-            if (!RebarXCalculate.Usable(reads)) return null;
+            if (!RebarXCalculate.Usable(RebarXCalculate.BbsReads(reads))) return null;
             WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, hasher);
             PileInput input = PileInput.Read(snapshot);
-            return new RebarXRead(reads, snapshot, input, PileSchedule.Build(input.Project));
+            return new RebarXRead(reads, snapshot, input, PileSchedule.Build(input.Project), RebarXCalculate.Usable(reads));
         }
+
+        /// <summary>
+        /// Whether every table was read or is missing from the workbook (<see cref="RebarXCalculate.Usable"/> of every
+        /// read), the Drawing tab's rule: a sheet's blocks print Parties, Revisions and References, which Calculate never
+        /// reads. False where one of them was refused, while the schedule, which reads none of them, stands (#1598).
+        /// </summary>
+        internal bool Complete { get; }
 
         /// <summary>The tables as read.</summary>
         internal IReadOnlyDictionary<TableSchema, ReadResult> Reads { get; }

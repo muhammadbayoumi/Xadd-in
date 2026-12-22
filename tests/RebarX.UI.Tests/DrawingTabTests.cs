@@ -268,6 +268,21 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_refused_block_table_draws_nothing()
+        {
+            // Calculate and the result columns read the seven pile tables alone (#1598); a sheet's blocks print Parties,
+            // Revisions and References as well, so a refusal of any of them still stops the drawing.
+            foreach (TableSchema block in RebarXTables.All.Except(RebarXTables.BbsTables))
+            {
+                var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+                reader.Refuse(block, WriteOutcome.Busy);
+                using (var content = Content(new Context(), reader))
+                using (Panel body = Body(content))
+                    AssertNothingDrawn(body);
+            }
+        }
+
+        [Fact]
         public void A_missing_table_is_not_a_refusal_and_the_rest_is_drawn()
         {
             TableSnapshot[] tables = RebarXTables.All.Where(t => t != RebarXTables.PileCaps).Select(t => Example.Table(t.TableId)).ToArray();
