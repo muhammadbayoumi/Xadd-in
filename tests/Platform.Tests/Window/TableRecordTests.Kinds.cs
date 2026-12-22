@@ -14,7 +14,8 @@ namespace Platform.Tests.Window
 {
     /// <summary>
     /// #1377 Q1 A on a page: a record's values in their kinds' looks, as the table's grid draws them, and the page's legend
-    /// line (TableView.MakeLegend), which names each kind of value only while a grid or record of the page shows one.
+    /// line (TableView.MakeLegend), which names each kind of value only while a grid, a record or another part of the page
+    /// shows one (#1596).
     /// </summary>
     public partial class TableRecordTests
     {
@@ -257,6 +258,107 @@ namespace Platform.Tests.Window
                 piles.Dispose();
                 Assert.True(legend.IsDisposed);
             });
+        }
+
+        [Fact]
+        public void The_legend_names_a_kind_another_part_of_the_page_shows_in_the_kinds_order()
+        {
+            WithPage(Light, (piles, steel) =>
+            {
+                piles.AddDerived(Double());
+                piles.Bind(ReadOf(Piles, new[] { T("A-01"), N(12) }));
+                steel.ShowAsRecord(SteelSections);
+                steel.Bind(ReadOf(Steel, new[] { N(50), T("B500"), T("x") }));
+                var line = new TypeLine();
+                line.Show(inherited: true, derived: false);
+                // The grids show typed and derived values, and the line an inherited one: the legend names all three, in
+                // their order.
+                Control legend = piles.MakeLegend(new[] { piles, steel }, line);
+                Assert.Equal("Typed \u00B7 Inherited" + Mark + " \u00B7 Derived", Words(legend));
+            });
+        }
+
+        [Fact]
+        public void The_legend_follows_another_part_s_kinds_and_stops_watching_it_when_made_again_or_gone()
+        {
+            WithPage(Light, (piles, steel) =>
+            {
+                piles.Bind(ReadOf(Piles, new[] { T("A-01"), N(12) }));
+                var line = new TypeLine();
+                // A null view or part is left out.
+                Control legend = piles.MakeLegend(new[] { piles, steel, null }, line, null);
+                Assert.Null(Words(legend));
+                Assert.Equal(1, line.Watchers);
+
+                line.Show(inherited: true, derived: false);
+                Assert.Equal("Typed \u00B7 Inherited" + Mark, Words(legend));
+                line.Show(inherited: false, derived: true);
+                Assert.Equal("Typed \u00B7 Derived", Words(legend));
+                line.Show(inherited: false, derived: false);
+                Assert.Null(Words(legend));
+
+                // A line made again names and watches only the parts it is given: here, the tables alone.
+                line.Show(inherited: true, derived: false);
+                Control again = piles.MakeLegend(new[] { piles, steel }, null);
+                Assert.Equal(0, line.Watchers);
+                Assert.Null(Words(again));
+
+                // The view that keeps the line goes, and the line's parts stop telling it.
+                piles.MakeLegend(new[] { piles, steel }, line);
+                Assert.Equal(1, line.Watchers);
+                piles.Dispose();
+                Assert.Equal(0, line.Watchers);
+                line.Show(inherited: false, derived: true);
+            });
+        }
+
+        [Fact]
+        public void The_legend_no_longer_names_what_a_part_gone_with_its_page_showed()
+        {
+            WithPage(Light, (piles, steel) =>
+            {
+                piles.Bind(ReadOf(Piles, new[] { T("A-01"), N(12) }));
+                steel.SetFallback(new BlankFallback("Grade", r => T("B420"), "From Settings"));
+                steel.ShowAsRecord(SteelSections);
+                steel.Bind(ReadOf(Steel, new[] { N(50), CellValue.Empty, T("x") }));
+                Control legend = piles.MakeLegend(new[] { piles, steel });
+                Assert.Equal("Typed \u00B7 Inherited" + Mark, Words(legend));
+
+                // Steel goes, as with a page made again: at the next change the line names what Piles shows alone.
+                steel.Dispose();
+                piles.Bind(ReadOf(Piles, new[] { T("A-02"), N(14) }));
+                Assert.Null(Words(legend));
+            });
+        }
+
+        // A part of a page outside its grids, as Cage's type line is (#1596): it shows the kinds it is told to, says so, and
+        // counts the legend lines that watch it.
+        private sealed class TypeLine : IShowsValueKinds
+        {
+            private bool _inherited;
+            private bool _derived;
+            private EventHandler _changed;
+
+            public event EventHandler KindsChanged
+            {
+                add { _changed += value; }
+                remove { _changed -= value; }
+            }
+
+            public int Watchers => _changed?.GetInvocationList().Length ?? 0;
+
+            public void KindsShown(out bool inherited, out bool derived)
+            {
+                inherited = _inherited;
+                derived = _derived;
+            }
+
+            public void Show(bool inherited, bool derived)
+            {
+                _inherited = inherited;
+                _derived = derived;
+                _changed?.Invoke(this, EventArgs.Empty);
+            }
         }
     }
 }
