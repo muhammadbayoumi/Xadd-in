@@ -121,8 +121,10 @@ namespace mbi.gallery
                                       });
                 }
             }
+            // MOCK (#1132 step 3, round 9, R8-1): as the table opens, so one picture shows what 600 x 400 cuts once the
+            // results sit before the two inputs, and v26's comparison sets both tables as they open.
             yield return Make1132(name + "-1132-pile-types", () => Open1132(theme, typesRows: Types1132()), RebarXContent.PileTypesPage,
-                                  Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)));
+                                  Sizes1132);
             yield return Make1132(name + "-1132-pile-types-problems", () => Open1132(theme, typesRows: TypesProblems()),
                               RebarXContent.PileTypesPage, Sizes1132, form =>
                               {
@@ -135,7 +137,7 @@ namespace mbi.gallery
             yield return Make1132(name + "-1132-old-top", () => Open1132(theme, old: true), RebarXContent.SettingsPage, Sizes1132);
             yield return Make1132(name + "-1132-old-design", () => Open1132(theme, old: true), RebarXContent.SettingsPage, Sizes1132,
                                   form => ScrollToRow(form, design));
-            // MOCK (#1132 step 3, round 8): scrolled to Test pile, as the other Pile types states are, so that 600 x 400
+            // MOCK (#1132 step 3, round 8): scrolled to Test pile, as pile-types-problems and marked-pile-types are, so that 600 x 400
             // shows the two missing columns now that #1607's results sit before them.
             yield return Make1132(name + "-1132-old-pile-types", () => Open1132(theme, old: true), RebarXContent.PileTypesPage,
                                   Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)));
