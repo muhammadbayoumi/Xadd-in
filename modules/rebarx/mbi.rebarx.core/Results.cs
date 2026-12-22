@@ -182,6 +182,18 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
+        /// A length rounded down to a multiple of <paramref name="step"/> mm; a length within <see cref="Tolerance"/> below a
+        /// multiple is that multiple. Where a bundle's laps are staggered, each bar's first stock bar is so rounded (#1501).
+        /// </summary>
+        /// <param name="length">The length, mm.</param>
+        /// <param name="step">The step, mm: 1 or more.</param>
+        public static int RoundDown(double length, int step)
+        {
+            if (step < 1) throw new ArgumentOutOfRangeException(nameof(step), step, "A step is 1 mm or more.");
+            return (int)Math.Floor((length + Tolerance) / step) * step;
+        }
+
+        /// <summary>
         /// Cuts a run from stock bars lapped by <paramref name="lap"/>: a run no longer than a stock bar is one bar;
         /// a longer one takes as few bars as cover it, every bar but the last a full stock bar, and the last no longer
         /// than <paramref name="stock"/> at the whole mm. The count is cut at the whole mm, and the last bar's length is then
@@ -342,12 +354,13 @@ namespace mbi.rebarx.core
     /// <summary>One stock bar of a longitudinal bar line, where it stands in the cage.</summary>
     public sealed class CageBar
     {
-        internal CageBar(string mark, double from, double to, double bar)
+        internal CageBar(string mark, double from, double to, double bar, int run)
         {
             Mark = mark;
             From = from;
             To = to;
             Bar = bar;
+            Run = run;
         }
 
         /// <summary>The mark of the <see cref="ScheduleBar"/> it is counted in, such as "P1-02".</summary>
@@ -361,6 +374,15 @@ namespace mbi.rebarx.core
 
         /// <summary>The bar diameter, mm.</summary>
         public double Bar { get; }
+
+        /// <summary>
+        /// The run it is cut for, numbered from 1 in the pile type's mark order: the bar lines that start and end together
+        /// at one size and are cut alike. A line can hold more than one, as where its size changes. The bars of a bundle
+        /// start, end and are sized together but are cut apart, each its own run (#1501), and identical bars of two runs
+        /// are to share one mark (#1459), so a reader that chains a run's bars keys on this, not on <see cref="Mark"/>, nor
+        /// on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
+        /// </summary>
+        public int Run { get; }
     }
 
     /// <summary>One longitudinal bar line.</summary>

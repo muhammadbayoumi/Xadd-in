@@ -73,6 +73,17 @@ namespace mbi.rebarx.ui.drawing
         public const double SectionRatio = 10;
 
         /// <summary>
+        /// The width sheet 2 prints its elevation's helix at, in paper millimetres, front and back alike. This is the
+        /// owner's choice D on #1518 (issuecomment-7963469031), «light in the elevation». The elevation is not to scale: its
+        /// height is drawn under an exaggeration. So the bar's width at scale means nothing there, and the helix prints
+        /// light, under the main bars' thick weight. 0.35 mm is the ISO 128-20 width nearest that weight times the share
+        /// of their main bars that ACI MNL-66(20)'s own drawings give their ties and spiral (0.65 and 0.69, measured on
+        /// #1518's page). The details are to scale and keep the bar's width (<see cref="DetailsScene"/>), as does the
+        /// Drawing tab's elevation.
+        /// </summary>
+        public const double HelixMm = 0.35;
+
+        /// <summary>
         /// The drawings' text on paper, mm: a view's title, and every other text (s2:113, TT and TH, «the drawings' text:
         /// 3.5 and 5 mm», step 2's Q1). The one source the views sheet 2 draws read their text sizes from.
         /// </summary>
@@ -85,8 +96,8 @@ namespace mbi.rebarx.ui.drawing
         public const double CoarserSectionRatio = 20;
 
         /// <summary>
-        /// The most cuts a type draws without a sections sheet. A type with more has every section, each with its details beside
-        /// it, on its sections sheet (<see cref="RebarXSheet3"/>): the owner's answers (c) «لا، كلها على لوحة القطاعات» and (d)
+        /// The most cuts a type can have without a sections sheet (<see cref="RebarXSheet3.Needed"/>): a type with more has one,
+        /// every section on it with its details beside it, the owner's answers (c) «لا، كلها على لوحة القطاعات» and (d)
         /// «دائمًا عند أكثر من 3» on #1521 (-7961376045).
         /// </summary>
         public const int MostSections = 3;
@@ -94,6 +105,14 @@ namespace mbi.rebarx.ui.drawing
         // ---- the builders' places ---------------------------------------------------------------------------------------
 
         private const double Margin = SheetFrame.DefaultMarginMm;                          // blk:27, M = 10.0
+
+        // The sheet's size and its frame's drawing area, the margin in from its edges: the sections sheet's too (#1521).
+        internal static SheetSize Size => SheetSize.A1;
+
+        internal static Bounds Inside => SheetFrame.Inside(Size, Margin);
+
+        // The blocks column's name in a box check's words.
+        internal const string BlocksBoxId = "blocks";
 
         // The main bars, per type (s2:431-462, main_bars(x0)): drawn from x0 = M + 16 (s2:567), one line COL_W = 38 apart for
         // each longitudinal run (s2:424, s2:441), a run being the type's longitudinal bars of one from, to and size, in the
@@ -217,7 +236,7 @@ namespace mbi.rebarx.ui.drawing
         {
             get
             {
-                Bounds inside = SheetFrame.Inside(SheetSize.A1, Margin);
+                Bounds inside = Inside;
                 return new Bounds(inside.MaxX - ColumnWidthMm, inside.MinY, inside.MaxX, inside.MaxY);
             }
         }
@@ -362,8 +381,9 @@ namespace mbi.rebarx.ui.drawing
                     "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0.##} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
                     type.Row.CageLength, CageHeight(type), ratio, exaggeration), nameof(type));
 
-            SheetSize size = SheetSize.A1;
+            SheetSize size = Size;
             Layout layout = Layout.Of(type);
+            Check(layout.Boxes(), Inside);
 
             // The title block names what the sheet shows: its sections, unless they are on the type's sections sheet (#1521).
             var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS",
@@ -379,6 +399,8 @@ namespace mbi.rebarx.ui.drawing
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
             // Printed at the type's scale across, so the elevation names itself as sheet 2 writes it (#1361).
             Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach, ratio);
+            // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
+            elevation = LightHelix(elevation);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
             // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
@@ -392,6 +414,34 @@ namespace mbi.rebarx.ui.drawing
             viewports.AddRange(layout.Sections.Viewports(type, version));
             return new Sheet(size, viewports);
         }
+
+        // The elevation as ElevationScene draws it, but every spiral line at HelixMm on paper, its kind kept: the front solid
+        // and the back dashed (#1518). Every other shape is the very one Draw gave. The version names the weight, as the
+        // scene is no longer the one Draw gives.
+        internal static Scene LightHelix(Scene elevation)
+        {
+            var layers = elevation.Layers
+                .Select(layer => new Layer(layer.Id, layer.Role, layer.Primitives.Select(Light).ToList(), layer.HitPriority))
+                .ToList();
+            return new Scene(elevation.LocalOrigin, layers, elevation.VerticalExaggeration,
+                             elevation.Version + "|helix " + HelixMm.ToString("R", CultureInfo.InvariantCulture));
+        }
+
+        // A spiral line at HelixMm on paper, its kind kept; any other shape as it is.
+        private static Primitive Light(Primitive primitive)
+        {
+            switch (primitive)
+            {
+                case Polyline line when line.Stroke.Role == PileRoles.Spiral:
+                    return new Polyline(line.Entity, line.Points, line.Closed, Light(line.Stroke));
+                case Arc arc when arc.Stroke.Role == PileRoles.Spiral:
+                    return new Arc(arc.Entity, arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, Light(arc.Stroke));
+                default:
+                    return primitive;
+            }
+        }
+
+        private static StrokeStyle Light(StrokeStyle stroke) => new StrokeStyle(stroke.Role, stroke.Kind, HelixMm, SizeUnit.Paper);
 
         /// <summary>
         /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,
@@ -679,7 +729,7 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the places of one type's sheet ------------------------------------------------------------------------------
 
-        private sealed class Layout
+        internal sealed class Layout
         {
             public Bounds Elevation;
             public Bounds MainBars;
@@ -695,11 +745,13 @@ namespace mbi.rebarx.ui.drawing
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
             // beside them at 1:10; else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
             // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
-            // a type none fits is refused, the last step saying why. A type of more than MostSections cuts has every section on
+            // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
+            // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
+            // DetailsLeftOut refuse a type no step fits, as Of does. A type of more than MostSections cuts has every section on
             // its sections sheet (the answers (c) and (d)): its middle column holds the head and toe row alone.
             public static Layout Of(PileTypeSchedule type)
             {
-                Bounds inside = SheetFrame.Inside(SheetSize.A1, Margin);
+                Bounds inside = Inside;
                 IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
                 if (RebarXSheet3.Needed(type))
                 {
@@ -738,7 +790,7 @@ namespace mbi.rebarx.ui.drawing
             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
                                         double ratio, Bounds inside, string see = null)
             {
-                double h = SheetSize.A1.Height;
+                double h = Size.Height;
                 double Up(double down) => h - down;                        // a builder's y, down from the top, as the sheet's
 
                 // The places across, from the type's main bars (s2:567-573).
@@ -839,7 +891,7 @@ namespace mbi.rebarx.ui.drawing
                 boxes.AddRange(Sections.Drawn());
                 boxes.AddRange(Slots.Select(s => (s.Id, s.Paper)));
                 if (SeeSections != null) boxes.Add((SeeSectionsId, SeeSectionsBox));
-                boxes.Add(("blocks", BlocksColumn));
+                boxes.Add((BlocksBoxId, BlocksColumn));
                 return boxes;
             }
         }

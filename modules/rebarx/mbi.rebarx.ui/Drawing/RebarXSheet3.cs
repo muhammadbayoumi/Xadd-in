@@ -35,7 +35,7 @@ namespace mbi.rebarx.ui.drawing
         {
             get
             {
-                Bounds inside = Inside;
+                Bounds inside = RebarXSheet2.Inside;
                 return new Bounds(inside.MinX, inside.MinY, RebarXSheet2.BlocksColumn.MinX, inside.MaxY);
             }
         }
@@ -126,13 +126,15 @@ namespace mbi.rebarx.ui.drawing
             RebarXSheet2.NoNullItem(revisions, nameof(revisions));
             RebarXSheet2.NoNullItem(references, nameof(references));
             if (keyPlan != null) RebarXSheet2.NoNullItem(keyPlan, nameof(keyPlan));
-            if (sheets < Number) throw new ArgumentOutOfRangeException(nameof(sheets), sheets, "The sections sheet is one of 3 sheets or more.");
+            if (sheets < Number)
+                throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
+                                                      "The sections sheet is one of " + Number.ToString(CultureInfo.InvariantCulture) + " sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
             if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
                 throw new ArgumentException("The pile type is not drawn: an Error stopped it.", nameof(type));
             if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
-            SheetSize size = SheetSize.A1;
+            SheetSize size = RebarXSheet2.Size;
             SectionsLayout sections = Layout(type);
             var heading = new RebarXSheet2.SheetTitle("PILE TYPE " + type.Mark + ": SECTIONS", Shows(sections), Number);
             var viewports = new List<Viewport>
@@ -145,10 +147,8 @@ namespace mbi.rebarx.ui.drawing
             return new Sheet(size, viewports);
         }
 
-        // The frame's drawing area, as sheet 2's: A1 and its margin.
-        private static Bounds Inside => SheetFrame.Inside(SheetSize.A1, SheetFrame.DefaultMarginMm);
-
-        private const string NoSectionsSheet = "The pile type has no sections sheet: its sheet 2 draws its 3 cuts or fewer.";
+        private static string NoSectionsSheet
+            => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
         // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as sheet 2's middle column takes
         // it). A type that fits neither is refused, the 1:20 step saying why.
@@ -220,21 +220,18 @@ namespace mbi.rebarx.ui.drawing
 
             // The columns too wide for the room pass the frame or the blocks column: sheet 2's check says which box.
             var boxes = sections.Drawn().Concat(sections.Slots().Select(slot => (slot.Id, slot.Paper))).ToList();
-            boxes.Add(("blocks", RebarXSheet2.BlocksColumn));
-            refusal = RebarXSheet2.Conflict(boxes, Inside);
+            boxes.Add((RebarXSheet2.BlocksBoxId, RebarXSheet2.BlocksColumn));
+            refusal = RebarXSheet2.Conflict(boxes, RebarXSheet2.Inside);
             if (refusal != null) refusal += " The sections at " + SectionUnits.Scale(ratio) + " do not fit the pile type's sections sheet.";
             return refusal == null ? sections : null;
         }
 
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail drawn.
+        // A type drawn always has spiral details: its spiral's inside diameter is known (PileScenes.Drawable), which takes a
+        // spiral bar, and each spiral zone stands beside the first cut it shows in (RebarXSheet2.Assign).
         private static string Shows(SectionsLayout sections)
-        {
-            bool spiral = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Spiral));
-            bool ring = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Ring));
-            return spiral && ring ? "SECTIONS, SPIRAL AND RING DETAILS"
-                 : spiral ? "SECTIONS AND SPIRAL DETAILS"
-                 : ring ? "SECTIONS AND RING DETAILS"
-                 : "SECTIONS";
-        }
+            => sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Ring))
+                   ? "SECTIONS, SPIRAL AND RING DETAILS"
+                   : "SECTIONS AND SPIRAL DETAILS";
     }
 }
