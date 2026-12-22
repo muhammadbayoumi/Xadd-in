@@ -200,25 +200,7 @@ namespace mbi.gallery
             return new Size(client.Right - client.Left, client.Bottom - client.Top);
         }
 
-        /// <summary>
-        /// Asks the window for its frame again (SetWindowPos with SWP_FRAMECHANGED), without moving, sizing, reordering or
-        /// activating it: Windows sends WM_NCCALCSIZE, and on the WM_WINDOWPOSCHANGED that follows WinForms reads the window's
-        /// bounds and client from Windows (#1526).
-        /// </summary>
-        public static void ApplyFrame(IntPtr window)
-        {
-            if (!SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate | SwpFrameChanged))
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        }
-
-        private const uint SwpNoSize = 0x0001;
-        private const uint SwpNoMove = 0x0002;
-        private const uint SwpNoZOrder = 0x0004;
-        private const uint SwpNoActivate = 0x0010;
-        private const uint SwpFrameChanged = 0x0020;
         [DllImport("user32.dll", SetLastError = true)] private static extern bool GetClientRect(IntPtr window, out RECT client);
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 
         /// <summary>Each monitor's bounds in physical pixels and its effective DPI, read in a Per Monitor v2 block.</summary>
         public static IReadOnlyList<MonitorFacts> Monitors()

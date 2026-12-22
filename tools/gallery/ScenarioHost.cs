@@ -57,14 +57,15 @@ namespace mbi.gallery
         // caption and keeps, as its client, the size it asked for. A window that draws its own frame, as the module window's
         // DrawnFrame does, gives that caption's height to its client in WM_NCCALCSIZE: 30 logical pixels more. So the client
         // is read back from Windows and, where it differs, the window is corrected by the difference. A frame change comes
-        // first, so WinForms reads its bounds from Windows: ShellWindow's minimum is read from them, and with the client WinForms
-        // asked for it would hold the window at the taller size. A window with Windows' frame reads back equal and is left as it is.
+        // first (the shipped call, as WindowView takes its frame), so WinForms reads its bounds from Windows: ShellWindow's
+        // minimum is read from them, and with the client WinForms asked for it would hold the window at the taller size. A
+        // window with Windows' frame reads back equal and is left as it is.
         private static void SizeClient(Form form, Size client)
         {
             form.ClientSize = client;
             Size given = Native.ClientSize(form.Handle);
             if (given == client) return;
-            Native.ApplyFrame(form.Handle);
+            NativeWindowFrameApi.Instance.FrameChanged(form.Handle);
             form.Size = new Size(form.Width + client.Width - given.Width, form.Height + client.Height - given.Height);
         }
 
