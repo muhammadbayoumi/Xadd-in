@@ -98,8 +98,10 @@ namespace mbi.gallery
             ScenarioSize[] sizes = { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight) };
             yield return new Scenario(Surface, pack + "-issues", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, OpenIssues);
-            yield return new Scenario(Surface, pack + "-issues-none", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, CheckedTables(issues: false), Checks.Run), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-empty", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-long", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-checking", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Never), form => form.Visible, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
@@ -300,7 +302,12 @@ namespace mbi.gallery
         /// pile A-03 cut short (P-05 and, as P2's piles then differ in length, P-07: two Warnings), and a type P4 with no
         /// zones (Z-02, an Error) and a typed pile count of 0 (P-03, an Info).
         /// </summary>
-        private static InMemoryTableStore CheckedTables(bool issues)
+        /// <param name="stock">A stock length in place of the samples', so long that no run laps (no K-04 to K-06).</param>
+        /// <param name="runsEndInOneZone">
+        /// P1's zones as #1447's test of two runs that end in one zone (IssueWordsTests), the lower bars running up at the size
+        /// change: the longest words a finding has.
+        /// </param>
+        private static InMemoryTableStore CheckedTables(bool issues, double? stock = null, bool runsEndInOneZone = false)
         {
             var piles = new List<CellValue[]>
             {
@@ -313,11 +320,30 @@ namespace mbi.gallery
             List<CellValue[]> types = SampleRows(RebarXTables.PileTypes).ToList();
             if (issues)
                 types.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.FromNumber(0), CellValue.Empty });
+            IReadOnlyList<CellValue[]> zones = SampleRows(RebarXTables.LongitudinalZones);
+            CellValue[] settings = SampleRows(RebarXTables.Settings).Single().ToArray();
+            if (stock.HasValue) settings[SettingsColumn("Stock length")] = CellValue.FromNumber(stock.Value);
+            if (runsEndInOneZone)
+            {
+                zones = new[] { Row("P1", 1, 3000, 20, 25), Row("P1", 2, 12500, 20, 20), Row("P1", 3, 2500, 10, 16) }
+                    .Concat(zones.Where(z => z[0].Text != "P1")).ToList();
+                settings[SettingsColumn(RebarXTables.Words(PileTables.SizeChangeLapPosition))] = CellValue.FromText(RebarXTables.Words(nameof(SizeChangeLapPosition.LowerBarsRunUp)));
+            }
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             foreach (TableSchema schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
-                           schema == RebarXTables.PileTypes ? types : schema == RebarXTables.Piles ? piles : SampleRows(schema));
+                           schema == RebarXTables.PileTypes ? types : schema == RebarXTables.Piles ? piles
+                           : schema == RebarXTables.LongitudinalZones ? zones : schema == RebarXTables.Settings ? new[] { settings }
+                           : SampleRows(schema));
             return tables;
+        }
+
+        // Settings' column of that header; one the schema does not hold stops the state, named in capture.json.
+        private static int SettingsColumn(string header)
+        {
+            int at = RebarXTables.Settings.Columns.ToList().FindIndex(c => c.Header == header);
+            if (at < 0) throw new InvalidOperationException("Settings has no column '" + header + "'.");
+            return at;
         }
 
         // A pile's row: mark, type, easting, northing, cut-off and toe, the rest blank (TableEditorSamples' own form).

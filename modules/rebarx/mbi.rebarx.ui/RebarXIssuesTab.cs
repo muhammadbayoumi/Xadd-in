@@ -28,6 +28,12 @@ namespace mbi.rebarx.ui
         /// <summary>The status item's words before the first run, when nothing has been checked yet.</summary>
         internal const string CheckingText = "Checking for issues";
 
+        /// <summary>
+        /// The status item's words while RebarX's checks gave nothing (<see cref="FindingSet.ChecksFailed"/>): the counts would
+        /// be the tables' own only, so the item says the checks failed, as the list's line does (#1438 Q4).
+        /// </summary>
+        internal const string ChecksFailedText = "Checks failed";
+
         private readonly IShellContext _context;
         private readonly IFindingsView _findings;
         private readonly Func<string, string> _pageOf;
@@ -122,6 +128,12 @@ namespace mbi.rebarx.ui
             }
             int errors = set.Count(Severity.Error), warnings = set.Count(Severity.Warning);
             Tab.Count = errors + warnings == 0 ? (int?)null : errors + warnings;
+            if (set.ChecksFailed)
+            {
+                Item.Text = ChecksFailedText;
+                Item.Tone = errors > 0 ? StatusTone.Error : StatusTone.Warning;
+                return;
+            }
             Item.Text = Words(errors, warnings);
             Item.Tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Neutral;
         }
