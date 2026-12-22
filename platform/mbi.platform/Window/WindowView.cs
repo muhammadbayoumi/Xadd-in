@@ -80,6 +80,8 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _controlTheme = controlTheme;
+            // G2: a press on a button that asks first shows the confirm card over this window (#887, #994).
+            SlotPress.SetAsker(window, (request, emphasis) => AlertCard.AskOver(window, _theme, _api, request, emphasis));
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };

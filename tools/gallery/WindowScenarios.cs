@@ -612,6 +612,7 @@ namespace mbi.gallery
             public bool IsMaximized(IntPtr hwnd) => Native.IsMaximized(hwnd);
             public void FrameChanged(IntPtr hwnd) => Native.FrameChanged(hwnd);
             public bool SetEdgeColour(IntPtr hwnd, Color colour) => Native.SetEdgeColour(hwnd, colour);
+            public bool SetCorner(IntPtr hwnd) => Native.SetCorner(hwnd);
             public void SystemCommand(IntPtr hwnd, int command) => Native.SystemCommand(hwnd, command);
             public void TrackNonClientLeave(IntPtr hwnd) => Native.TrackNonClientLeave(hwnd);
             public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) => Native.SetExplorerLook(hwnd, on, dark);
