@@ -152,6 +152,8 @@ namespace mbi.rebarx.ui
         private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
         // The Drawing tab's body: made when the window asks for it, and filled again at each Recognize.
         private readonly RebarXDrawingTab _drawing;
+        // The core's results the input pages show beside their inputs (#1378 part 2), from the reads now.
+        private readonly RebarXResults _results;
         // What the window writes through (#1285): null where the host has no table store, or the press no workbook, and the
         // window then only reads.
         private readonly EditService _edits;
@@ -208,6 +210,7 @@ namespace mbi.rebarx.ui
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
             _create = new RebarXCreate(creation, workbook);
+            _results = new RebarXResults(hasher, context?.Log, () => _reads);
             // The tab's export writes the sheet of the tables read now, and its "Saved" item joins the status line (#1315).
             _drawing = new RebarXDrawingTab(context, hasher, () => _reads, () =>
             {
@@ -599,6 +602,8 @@ namespace mbi.rebarx.ui
             if (IsZoneTable(schema))
             {
                 foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema)) view.AddDerived(derived);
+                // Each zone's results from the core, after the table's last column (#1378 part 2).
+                foreach (DerivedColumn result in _results.ZoneColumns(schema)) view.AddDerived(result);
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
                 view.ShowOnly(ZonesOf(schema));

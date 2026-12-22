@@ -109,6 +109,42 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_shows_each_zones_results_after_its_last_column()
+        {
+            // #1378 part 2: the core's own numbers for the example's P1 (ResultColumnsTests pins each against the core).
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: TextHasher.Instance), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView[] views = CageTables(body);
+                var results = new[]
+                {
+                    (PileTables.Longitudinal, new[] { RebarXResults.ClearSpacing }),
+                    (PileTables.Spiral, new[] { RebarXResults.Turns, RebarXResults.SpiralLength, RebarXResults.Bars }),
+                    (PileTables.Rings, new[] { RebarXResults.Rings, RebarXResults.CutLength }),
+                };
+                for (int t = 0; t < 3; t++)
+                {
+                    DataGridView grid = Grid(views[t]);
+                    int last = grid.Columns[RebarXTables.Find(results[t].Item1).Columns.Last().Header].Index;
+                    Assert.Equal(Enumerable.Range(last + 1, results[t].Item2.Length), results[t].Item2.Select(header => grid.Columns[header].Index));
+                }
+
+                DataGridView longitudinal = Grid(views[0]), spiral = Grid(views[1]), rings = Grid(views[2]);
+                Assert.Equal(new[] { "132", "284" }, longitudinal.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.ClearSpacing].FormattedValue));
+                Assert.Equal(new[] { CellValue.FromNumber(31.5), CellValue.FromNumber(101.5) },
+                             spiral.Rows.Cast<DataGridViewRow>().Select(r => (CellValue)r.Cells[RebarXResults.Turns].Value));
+                Assert.Equal(new[] { "102769", "331339" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
+                Assert.Equal(new[] { "10 (last 1250)", "30 (last 4225)" },
+                             spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.Bars].FormattedValue));
+                Assert.Equal("10", rings.Rows[0].Cells[RebarXResults.Rings].FormattedValue);
+                Assert.Equal("4225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);
+            });
+        }
+
+        [Fact]
         public void A_table_the_workbook_does_not_hold_shows_its_headers_and_says_why()
         {
             WithWindow(Reader.Of(new[] { Example.Table(PileTables.Piles) }), (content, form) =>
