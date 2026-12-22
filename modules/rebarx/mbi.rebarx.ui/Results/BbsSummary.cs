@@ -11,7 +11,8 @@ namespace mbi.rebarx.ui.results
     /// The summary lines of the BBS sheet (plan #310, part R3, task 4), as the page the owner answered draws them
     /// (#310 issuecomment-7651189388): the counts, whether every type is complete, each type left out with its rule ids, then
     /// every finding by cell. Until the messages plan (#296) words each finding, a core issue is written as its rule id and its
-    /// data, and a platform finding as the platform's own message, so none is left out.
+    /// data, save the cutting notices #1447 worded (<see cref="IssueWords"/>), and a platform finding as the platform's own
+    /// message, so none is left out.
     /// </summary>
     public static class BbsSummary
     {
@@ -39,8 +40,10 @@ namespace mbi.rebarx.ui.results
             if (!bbs.HasError) lines.Add(Complete);
             foreach (BbsLeftOut left in bbs.LeftOut)
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");
+            BarShapeReference reference = input.Project.Preferences.BarShapeReference;
             foreach (CellFindings group in BbsFindings.Group(input, issues))
-                lines.Add(Where(group.Cell) + ": " + string.Join("; ", group.Problems.Select(p => p.Message.TrimEnd('.')).Concat(group.Issues.Select(Item))));
+                lines.Add(Where(group.Cell) + ": " + string.Join("; ", group.Problems.Select(p => p.Message.TrimEnd('.'))
+                                                                     .Concat(group.Issues.Select(i => Item(i, reference)))));
             return lines.AsReadOnly();
         }
 
@@ -79,11 +82,15 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// A core issue in words: its rule id and severity, its data, and how many more cells it cites. The BBS sheet's lines
-        /// and the window's findings (<see cref="RebarXFindings"/>) both word an issue here.
+        /// A core issue in words: one that has words (<see cref="IssueWords"/>, the cutting notices) as its title and its line,
+        /// the bars' letter from <paramref name="reference"/>; any other as its rule id and severity, its data, and how many
+        /// more cells it cites. The BBS sheet's lines and the window's findings (<see cref="RebarXFindings"/>) both word an
+        /// issue here. Like the platform's messages on a line, it ends without a full stop.
         /// </summary>
-        internal static string Item(Issue issue)
+        internal static string Item(Issue issue, BarShapeReference reference)
         {
+            string title, detail;
+            if (IssueWords.TryWord(issue, reference, out title, out detail)) return (title + " " + detail).TrimEnd('.');
             string item = issue.RuleId + " " + issue.Severity;
             if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Quoted(Value(d.Value)))) + ")";
             int others = issue.Cells.Count - 1;

@@ -106,19 +106,31 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_blank_lap_raised_to_the_300_mm_minimum_prints_that_length_in_bar_diameters_and_in_mm_and_a_ring_s_is_not_raised()
+        public void A_blank_lap_raised_to_the_300_mm_minimum_prints_its_rule_and_the_minimum_and_a_ring_s_is_not_raised()
         {
-            // A 6 mm spiral: 48d = 288 mm, raised to 300 (K-03's minimum, #1368), which is 50d; both units, as #610 step 6 Q2
-            // asks of every lap (#1457 gate). A 6 mm ring keeps 48d = 288 mm (no minimum).
+            // A 6 mm spiral: 48d = 288 mm, raised to 300 (K-03's minimum, #1368). The note keeps the rule and names the
+            // minimum, as ACI 318-19 writes a lap (#1481, the owner's «48d, MIN. 300 mm (H6)»). A 6 mm ring keeps
+            // 48d = 288 mm (no minimum).
             Input input = ExampleP1(Input.With(lapLong: 60, lapSpiral: Blank, lapRing: Blank));
             input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 6, 100) };
             input.Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 6, 2000) };
 
             Assert.Equal(new[]
             {
-                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 50d = 300 mm (H6),",
+                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 48d, MIN. 300 mm (H6),",
                 " RINGS 48d = 288 mm (H6).",
             }, Laps(Notes(input)));
+        }
+
+        [Fact]
+        public void A_typed_lap_of_300_mm_prints_as_typed_and_not_as_a_raised_one()
+        {
+            // A typed 50 on an H6 spiral is 300 mm, which K-03 accepts. It is the user's rule, not one raised to the minimum,
+            // so it prints as typed; a blank cell on the same bar prints 48d, MIN. 300 mm (#1481 -7952951132).
+            Input input = ExampleP1(Input.With(lapLong: 60, lapSpiral: 50, lapRing: 60));
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 6, 100) };
+
+            Assert.Equal("LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 50d = 300 mm (H6),", Laps(Notes(input))[0]);
         }
 
         [Fact]

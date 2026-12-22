@@ -24,8 +24,8 @@ namespace mbi.rebarx.core
         /// <item>the steel's letter and grades;</item>
         /// <item>the cover to the spiral, the type's own or the project's;</item>
         /// <item>the laps of each bar type the schedule has bars of, each of its sizes once in mark order, written as
-        /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum is written as that length in bar diameters,
-        /// <c>50d = 300 mm (H6)</c>. Longitudinal and spiral share the first line, and rings take a second;</item>
+        /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum keeps the rule and names the minimum,
+        /// <c>48d, MIN. 300 mm (H6)</c>. Longitudinal and spiral share the first line, and rings take a second;</item>
         /// <item>the stock length;</item>
         /// <item>the spiral's end turns, when the type has a spiral;</item>
         /// <item>the rings inside the longitudinal bars, when it has rings;</item>
@@ -105,14 +105,16 @@ namespace mbi.rebarx.core
         /// <summary>
         /// A bar's lap as the note writes it (#610 step 6, Q2 A: both units, never mm alone): in bar diameters and in mm, the
         /// mm rounded half away from zero, and the bar as its labels write it (<see cref="BarShapes.TypeAndSize"/>). A blank
-        /// lap raised to its minimum is written as that length in bar diameters, since the rule's would not give it: 300 mm
-        /// on an H6 is 50d, where 48d is 288 mm (#1457 gate).
+        /// lap the rule leaves under <see cref="PilePreferences.MinimumLap"/> is raised to it, and the note keeps the rule and
+        /// names the minimum, as the code writes a lap: the larger of its rule and 300 mm (ACI 318-19 Table 25.5.2.1 for a
+        /// longitudinal bar, §25.7.3.6 for a spiral). An H6 spiral's 48d is 288 mm, so it prints <c>48d, MIN. 300 mm (H6)</c>
+        /// (#1481, the owner's answer); a typed 50 on an H6 prints <c>50d = 300 mm (H6)</c>.
         /// </summary>
         private static string Lap(PilePreferences preferences, BarRole role, double bar, BarShapeReference reference)
         {
             double inBars = preferences.LapInBars(role, bar), length = preferences.LapLength(role, bar);
-            double written = length > inBars * bar ? length / bar : inBars;
-            return Number(written, "0.##") + "d = " + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
+            string relation = length > inBars * bar ? "d, MIN. " : "d = ";
+            return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
 

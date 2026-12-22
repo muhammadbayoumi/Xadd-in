@@ -564,14 +564,9 @@ namespace mbi.platform.window
             base.OnCellPainting(e);
             if (e.RowIndex < 0)
             {
-                // A pack that draws the headers itself parts them from the rows with an edge (#147 item 29).
-                if (_colours.HeaderEdge.HasValue && !HighContrast)
-                {
-                    e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
-                    using (var line = new SolidBrush(_colours.HeaderEdge.Value))
-                        e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
-                    e.Handled = true;
-                }
+                // A pack that draws the headers itself parts them from the rows with an edge (#147 item 29), drawn by the
+                // helper the record's headers use too (#1074).
+                _colours.PaintHeaderEdge(e);
                 return;
             }
             if (e.ColumnIndex < 0) return;
@@ -848,7 +843,7 @@ namespace mbi.platform.window
             if (state == PushButtonState.Hot || state == PushButtonState.Pressed)
             {
                 using (var fill = new SolidBrush(state == PushButtonState.Pressed ? _colours.DeletePressed : _colours.DeleteHover))
-                using (GraphicsPath path = Rounded(block, Scaled(RoundedMd)))
+                using (GraphicsPath path = SkeletonBlock.Rounded(block, Scaled(RoundedMd)))
                 {
                     SmoothingMode before = e.Graphics.SmoothingMode;
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -913,37 +908,13 @@ namespace mbi.platform.window
         private void OnChoiceEditorHandleCreated(object sender, EventArgs e) => AskForNativeField((ComboBox)sender);
 
         /// <summary>
-        /// The colours: the pack's, or, under a Windows contrast theme, Windows' own (#147 N4). Selection is Windows'
-        /// highlight in every theme, set here so it is not left to chance: Clay defines no role for a selection, and D16
-        /// keeps selection and focus native (class T, #147 N3).
+        /// The colours: the pack's, or, under a Windows contrast theme, Windows' own (#147 N4), with selection in Windows'
+        /// highlight in every theme (#147 N3), from the one helper the record uses too (<see cref="TableEditorColours.ApplyTo"/>,
+        /// #1074); then the row menu's.
         /// </summary>
         private void ApplyColours()
         {
-            Color back = _colours.Background;
-            BackgroundColor = back;
-            GridColor = _colours.GridLine;
-            DefaultCellStyle.BackColor = back;
-            DefaultCellStyle.ForeColor = _colours.Foreground;
-            DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
-            DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
-            DefaultCellStyle.WrapMode = DataGridViewTriState.False;
-            ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
-            RowsDefaultCellStyle.BackColor = back;
-
-            // A light pack leaves the headers to Windows; a pack that colours them draws them flat in its colours; a
-            // contrast theme draws them flat in Windows' own. A selected row's header keeps its colours (#147 N3).
-            Color? headerBack = _colours.HeaderBack;
-            Color? headerFore = _colours.HeaderFore;
-            EnableHeadersVisualStyles = !headerBack.HasValue;
-            foreach (DataGridViewCellStyle style in new[] { ColumnHeadersDefaultCellStyle, RowHeadersDefaultCellStyle })
-            {
-                style.BackColor = headerBack ?? SystemColors.Control;
-                style.ForeColor = headerFore ?? SystemColors.WindowText;
-                style.SelectionBackColor = headerBack ?? SystemColors.Control;
-                style.SelectionForeColor = headerFore ?? SystemColors.WindowText;
-            }
-            ColumnHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
-            RowHeadersBorderStyle = headerBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
+            _colours.ApplyTo(this);
             ApplyMenuColours();
         }
 
@@ -1135,45 +1106,22 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The skeleton (W-S5, #181; for the grid, #147 issuecomment-7748702806): one block in each column of each row that
-        /// fits, under the headers, in Supabase's skeleton colour (bg-muted), 16 px high (h-4, the skeleton's own example,
-        /// apps/design-system/registry/default/example/skeleton-demo.tsx@86c813ec:8), rounded-md (skeleton.tsx@86c813ec:4,
-        /// 6 px in Tailwind 4.2), 8 px in from the column's edge (p-2, Grid.tsx@86c813ec:288).
+        /// fits, under the headers, as the record draws its own (<see cref="SkeletonBlock"/>, #1074).
         /// </summary>
         private void PaintSkeleton(Graphics graphics)
         {
             int top = ColumnHeadersVisible ? ColumnHeadersHeight : 0;
             int height = RowTemplate.Height;
-            int inset = Scaled(8);
-            int bar = Scaled(16);
-            int radius = Scaled(RoundedMd);
-
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var fill = new SolidBrush(_colours.Skeleton))
+            for (int y = top; y + height <= ClientSize.Height; y += height)
             {
-                for (int y = top; y + height <= ClientSize.Height; y += height)
+                foreach (DataGridViewColumn column in Columns)
                 {
-                    foreach (DataGridViewColumn column in Columns)
-                    {
-                        if (!column.Visible || column.Name == DeleteColumnName) continue;
-                        Rectangle header = GetColumnDisplayRectangle(column.Index, true);
-                        if (header.Width <= inset * 2) continue;
-                        var block = new Rectangle(header.X + inset, y + (height - bar) / 2, Math.Max(bar, (header.Width - inset * 2) * 3 / 4), bar);
-                        using (GraphicsPath path = Rounded(block, radius)) graphics.FillPath(fill, path);
-                    }
+                    if (!column.Visible || column.Name == DeleteColumnName) continue;
+                    Rectangle header = GetColumnDisplayRectangle(column.Index, true);
+                    Rectangle? block = SkeletonBlock.In(header.X, header.Width, y, height, _dpi);
+                    if (block.HasValue) SkeletonBlock.Fill(graphics, _colours.Skeleton, block.Value, _dpi);
                 }
             }
-        }
-
-        private static GraphicsPath Rounded(Rectangle r, int radius)
-        {
-            var path = new GraphicsPath();
-            int d = Math.Max(1, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
-            path.AddArc(r.X, r.Y, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
         }
     }
 }
