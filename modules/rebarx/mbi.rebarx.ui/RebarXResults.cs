@@ -393,9 +393,9 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// A type's Errors and Warnings: each issue whose "type" names it, or whose Blocks stop its outputs, its own or every
-        /// type's. That is the study page's rule (DumpResults.FindingsOf), and the rule of the sheet's list of what was left
-        /// out (BbsSchedule.RuleIds). An Info is not counted.
+        /// A type's Errors and Warnings: each issue whose "type" names it, or that stops its outputs, its own or every type's,
+        /// by the sheet's own test of what it leaves out (<see cref="BbsSchedule.Stops"/>). That is the study page's rule
+        /// (DumpResults.FindingsOf). An Info is not counted.
         /// </summary>
         internal void Findings(string mark, out int errors, out int warnings)
         {
@@ -418,7 +418,7 @@ namespace mbi.rebarx.ui
         {
             string named;
             if (issue.Data.TryGetValue("type", out named) && PileMarks.Comparer.Equals(PileMarks.Normalize(named), mark)) return true;
-            return issue.Blocks.Any(b => b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark));
+            return BbsSchedule.Stops(issue, mark);
         }
     }
 }
