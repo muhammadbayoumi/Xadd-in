@@ -223,8 +223,10 @@ namespace RebarX.UI.Tests.Drawing
                 Near(292.68 + 72, axis.X);
                 Near(A1Height - tops[i] - 73, axis.Y);
             }
-            // The paper, the elevation, the main bars after it (#1314 part a) and the three sections: nothing else is printed.
-            Assert.Equal(new[] { "paper", "elevation", "main-bars", "section-A", "section-B", "section-C" }, sheet.Viewports.Select(v => v.Id));
+            // The paper, the elevation, the main bars after it (#1314 part a) and the three sections, each with its details
+            // after it (#1373): nothing else is printed.
+            Assert.Equal(new[] { "paper", "elevation", "main-bars", "section-A", "details-A", "section-B", "details-B", "section-C", "details-C" },
+                         sheet.Viewports.Select(v => v.Id));
         }
 
         [Fact]
@@ -234,24 +236,121 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<SheetSlot> slots = RebarXSheet2.Slots(type);
 
             // The main bars are no longer a slot (#1314 part a): they are drawn, in the viewport of the same id, whose box
-            // Sheet2_MainBars_RunZeroStandsAt26mm checks.
-            Assert.Equal(new[] { "detail-pile-head", "detail-pile-toe", "details-A", "details-B", "details-C" }, slots.Select(s => s.Id));
+            // Sheet2_MainBars_RunZeroStandsAt26mm checks. Nor are P1's three details slots (#1373): each holds a detail, drawn
+            // in the viewport of its id, whose box Sheet2_Details_StandInTheirSlots_At1To10 checks.
+            Assert.Equal(new[] { "detail-pile-head", "detail-pile-toe" }, slots.Select(s => s.Id));
             Dictionary<string, Bounds> at = slots.ToDictionary(s => s.Id, s => s.Paper);
             // The head's detail where s2:585 nests the cap section, 177.88 by 114.25 (its viewBox) at (292.68, 11.5) down.
             Box(292.68, A1Height - 11.5 - 114.25, 292.68 + 177.88, A1Height - 11.5, at["detail-pile-head"]);
             // The toe's detail beside it, 6 mm on (s2:588), 170.12 by 91 at (476.56, 34.75) down (s2:589).
             Box(476.56, A1Height - 34.75 - 91, 476.56 + 170.12, A1Height - 34.75, at["detail-pile-toe"]);
-            // Each section's details 6 mm right of the widest unit (s2:593, xd = 465.72), as wide as the largest A at 1:10
-            // and 20 mm (s2:606: the spirals' 1050), level with its unit.
-            double[] tops = { 127.75, 280.0, 432.25 };
-            string[] letters = { "A", "B", "C" };
-            for (int i = 0; i < 3; i++)
-                Box(465.72, A1Height - tops[i] - 150.25, 465.72 + 105 + 20, A1Height - tops[i], at["details-" + letters[i]]);
 
             // None is printed: no viewport takes a slot's id or box.
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.All(slots, s => Assert.Null(sheet.Find(s.Id)));
             Assert.All(slots, s => Assert.DoesNotContain(sheet.Viewports, v => v.Paper.Equals(s.Paper)));
+        }
+
+        // P1 with three longitudinal runs and one spiral zone, as Sheet2_ThreeBarRuns_WidenTheMainBarsSlot_AsTheBuilderDoes
+        // draws it: three cuts, one spiral zone and one ring zone.
+        private static PileTypeSchedule ThreeRuns() => Type(1200, 18000,
+            new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 30, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 20, 25),
+                    new LongitudinalZoneRow(2, "P1", 12000, 18000, 10, 25) },
+            new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
+
+        private static string[][] Assigned(PileTypeSchedule type)
+            => RebarXSheet2.Assign(PileSections.CutsOf(type)).Select(items => items.Select(i => i.ToString()).ToArray()).ToArray();
+
+        [Fact]
+        public void Sheet2_Assign_PutsEachSpiralZoneAtItsFirstSection_AndTheRingAtAFreeOne()
+        {
+            // s2:791-811: each spiral zone at the first section it shows in, then the ring zone at the first section left
+            // without a detail, or the last one when every section has one.
+            Assert.Equal(new[] { new[] { "spiral 0-3000" }, new[] { "spiral 3000-18000" }, new[] { "ring 0-18000" } }, Assigned(RebarXSheet2Tests.P1()));
+            Assert.Equal(new[] { new[] { "spiral 0-18000" }, new[] { "ring 0-18000" }, new string[0] }, Assigned(ThreeRuns()));
+
+            // One section: every section has a detail, so the ring goes to the last, the only one.
+            PileTypeSchedule one = Type(1200, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 25) },
+                                        new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
+            Assert.Equal(new[] { new[] { "spiral 0-12000", "ring 0-12000" } }, Assigned(one));
+
+            // A ring's detail carries the level of the cut it stands beside, which shows its zone.
+            IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(P1());
+            Assert.Equal(cuts[2].At, RebarXSheet2.Assign(cuts)[2].Single().At);
+            Assert.Empty(RebarXSheet2.Assign(new SectionCut[0]));
+            Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Assign(null));
+        }
+
+        [Fact]
+        public void Sheet2_Details_StandInTheirSlots_At1To10()
+        {
+            // s2:593 and s2:606: each section's details 6 mm right of the widest unit (xd = 465.72), as wide as the largest A
+            // at 1:10 and 20 mm (the spirals' 1050), level with its unit; s2:855: the details' top-left at the box's left,
+            // centred in its height.
+            PileTypeSchedule type = P1();
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+            IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(cuts);
+            double[] tops = { 127.75, 280.0, 432.25 };
+            for (int i = 0; i < 3; i++)
+            {
+                Viewport viewport = sheet.Find(RebarXSheet2.DetailsSlotId(cuts[i]));
+                Assert.NotNull(viewport);
+                Near(10, viewport.Transform.Ratio);
+                Near(1, viewport.Scene.VerticalExaggeration);
+                Box(465.72, A1Height - tops[i] - 150.25, 465.72 + 105 + 20, A1Height - tops[i], viewport.Paper);
+                Point2 origin = viewport.Transform.ToPaper(new Point2(0, 0));
+                Level(465.72, origin.X);
+                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i])) / 2, origin.Y);
+                Assert.True(viewport.Paper.Inflate(1e-6, 1e-6).Contains(OnPaper(viewport, viewport.Scene.Layers.SelectMany(l => l.Primitives))));
+            }
+
+            // A cut with no detail keeps its reserved slot, and nothing is drawn in it.
+            PileTypeSchedule three = ThreeRuns();
+            PlatformSheet threeSheet = RebarXSheet2.Of(three, Title, Notes, 3, "v1");
+            Assert.Equal(new[] { "detail-pile-head", "detail-pile-toe", "details-C" }, RebarXSheet2.Slots(three).Select(s => s.Id));
+            Assert.Null(threeSheet.Find("details-C"));
+            Assert.NotNull(threeSheet.Find("details-A"));
+            Assert.NotNull(threeSheet.Find("details-B"));
+        }
+
+        [Fact]
+        public void Sheet2_OneSectionType_HoldsItsSpiralAndRingDetailsInOneTallerUnit()
+        {
+            // The owner's answer 2 on #1373: a type of one section keeps its sheet 2; its unit grows to hold both its details,
+            // 3 mm of room above and below them, while its section's box stays the unit's 150.25 mm at the unit's top.
+            PileTypeSchedule type = Type(1200, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 20, 25) },
+                                         new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            Viewport section = sheet.Find("section-A");
+            Viewport details = sheet.Find("details-A");
+            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0]);
+
+            Assert.True(height + 6 > 150.25, height + " mm");
+            Near(150.25, section.Paper.Height);
+            Near(height + 6, details.Paper.Height);
+            Near(section.Paper.MaxY, details.Paper.MaxY);
+            Level(details.Paper.MaxY - 3, details.Transform.ToPaper(new Point2(0, 0)).Y);
+            Assert.DoesNotContain(RebarXSheet2.Slots(type), s => s.Id.StartsWith("details-", StringComparison.Ordinal));
+        }
+
+        // Every bar mark a viewport draws: the entities of its bars.
+        private static IEnumerable<string> Marks(Viewport viewport)
+            => viewport.Scene.Layers.SelectMany(l => l.Primitives).Where(p => p.Entity.Kind == PileEntities.Bar).Select(p => p.Entity.Key);
+
+        [Fact]
+        public void Sheet2_EveryDrawingsMarks_AreTheSchedules()
+        {
+            // #1324: the marks the elevation, the sections, the main bars and the details draw are the schedule's
+            // longitudinal, spiral and ring marks, none left out and none of their own.
+            foreach (PileTypeSchedule type in new[] { P1(), ThreeRuns() })
+            {
+                PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+                var drawn = new SortedSet<string>(sheet.Viewports.Where(v => v.Id != RebarXSheet2.PaperId).SelectMany(Marks), StringComparer.Ordinal);
+                var scheduled = new SortedSet<string>(type.Bars.Where(b => b.Role == BarRole.Longitudinal || b.Role == BarRole.Spiral || b.Role == BarRole.Ring)
+                                                          .Select(b => b.Mark), StringComparer.Ordinal);
+                Assert.Equal(scheduled, drawn);
+            }
         }
 
         [Fact]
