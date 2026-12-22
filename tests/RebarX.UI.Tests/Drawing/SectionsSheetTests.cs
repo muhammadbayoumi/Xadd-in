@@ -191,6 +191,26 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void Sheet3_AUnitItsSpiralGrows_PushesTheNextUnitDownByItsGrownHeight()
+        {
+            // A spiral at a 300 mm pitch on an 800 mm pile: its detail, three turns of 30 mm and its two marks' labels, is
+            // 9 + 90 + 7 + 9.5 + 2 x 5.2 - 2 = 123.9 mm tall, 129.9 with its 3 mm above and below, and grows B's unit past the
+            // 30.25 + 80 = 110.25 mm of the others. The four stand in one column, 3 x 110.25 + 129.9 + 3 x 2 = 466.65 mm of the
+            // room's 574, and C starts B's grown height and 2 mm under B's top.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(800, 18000, TwoRuns(),
+                new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 300), Spiral(2, 15000, 18000, 100) });
+            Assert.InRange(SectionUnits.HeightWith(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[1], 10), 129.9 - 1e-6, 129.9 + 1e-6);
+            PlatformSheet sheet = Sheet3(type);
+            Near(10, RebarXSheet3.SectionRatioOf(type));
+            Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
+            // One column, 127.04 + 6 + 650 / 10 + 20 = 218.04 mm wide, centred in the room.
+            double left = 10 + (671 - 218.04) / 2, top = 584 - (574 - 466.65) / 2, b = top - 110.25 - 2;
+            Box(left, b - 110.25, left + 127.04, b, sections[1].Paper);
+            Box(left + 133.04, b - 129.9, left + 218.04, b, details[1].Paper);
+            Box(left, b - 129.9 - 2 - 110.25, left + 127.04, b - 129.9 - 2, sections[2].Paper);
+        }
+
+        [Fact]
         public void Sheet3_OfATypeWithNoRing_NamesItsSpiralDetailsOnly()
         {
             // Four's zones with no ring zone: C shows no detail, and keeps its details box empty, a slot.
