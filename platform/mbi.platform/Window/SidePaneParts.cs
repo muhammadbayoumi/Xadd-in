@@ -152,7 +152,10 @@ namespace mbi.platform.window
         public void Show(SideTab tab, ButtonSlot menu, Control body)
         {
             _menuSlot = menu;
-            // MOCK ONLY (#1379 P1, #1431): D2 names what the body shows.
+            // MOCK ONLY (#1379 P1, #1431): D2 names what the body shows, and follows the tab's heading alone (D-S1).
+            if (_headed != null) _headed.HeadingChanged -= OnHeadingChanged;
+            _headed = tab;
+            if (_headed != null) _headed.HeadingChanged += OnHeadingChanged;
             _titleText = tab?.Heading ?? tab?.Title ?? "";
             PageAction main = tab?.MainButton;
             _mainSlot = main == null ? null : ActionButton.SlotOf(main);
@@ -216,6 +219,7 @@ namespace mbi.platform.window
         {
             if (disposing)
             {
+                if (_headed != null) _headed.HeadingChanged -= OnHeadingChanged;
                 foreach (Image i in _images) i.Dispose();
                 _images.Clear();
                 _bold?.Dispose();
@@ -269,6 +273,14 @@ namespace mbi.platform.window
         // main button, ended with «…» where it is longer, and whole in its tooltip and its accessible name. A mark is as long
         // as a cell holds, and D2 shows no item it cannot fit (CanOverflow is off): a long one hid the ⌄, then the heading.
         private string _titleText = "";
+        private SideTab _headed;
+
+        private void OnHeadingChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed || !ReferenceEquals(sender, _headed)) return;
+            _titleText = _headed.Heading ?? _headed.Title ?? "";
+            FitTitle();
+        }
 
         private void FitTitle()
         {

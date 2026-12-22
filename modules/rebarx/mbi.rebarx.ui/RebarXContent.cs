@@ -224,11 +224,10 @@ namespace mbi.rebarx.ui
             });
             _drawing.MockNothingDrawn = NothingDrawn;     // MOCK ONLY (#1379 stage 5, C-M3)
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
-            // MOCK ONLY (#1379 P1): D2 names the type shown; the window reads the heading again when it redraws.
+            // MOCK ONLY (#1379 P1): D2 names the type shown; the pane draws its title again alone (stage 5, D-S1).
             _drawing.HeadingChanged = () =>
             {
                 if (_tab != null) _tab.Heading = _drawing.Heading;
-                _context?.Redraw();
             };
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
@@ -1182,8 +1181,20 @@ namespace mbi.rebarx.ui
                 Page(SettingsPage),
             };
             // MOCK ONLY (#1379 stage 4, P2 = #1432): the tab follows the selection of each page that opens with it.
+            // Stage 5 (adversary 2, should 1): only the page in front drives the pane. A hidden page's grid rebinds at each read
+            // and sends its row again, and Cage's choice moves when Pile types changes, whatever page is in front.
             foreach (WindowPage page in pages.Where(p => p.OpensWithTab == RebarXDrawingTab.TabId))
-                page.Selection.Changed += (s, e) => { if (e.Source != SelectionSource.Pane) _drawing.Follow(MarkOf(e.Selection)); };
+            {
+                string id = page.Id;
+                // Excel's selection (SH-4) drives it as the page's own row does; one that maps to no row of the table sends nothing,
+                // so a press elsewhere in the workbook leaves the pane as it is (adversary 2, D-S2).
+                page.Selection.Changed += (s, e) =>
+                {
+                    if (e.Source == SelectionSource.Pane || !IsFront(id)) return;
+                    if (e.Source == SelectionSource.Excel && e.Selection == null) return;
+                    _drawing.Follow(MarkOf(e.Selection));
+                };
+            }
             // Calculate is the tree's one item in the status line. Its words are set as the tree is made, at the open and at
             // each Recognize, and again after each of its presses.
             SetCalculateText();
@@ -1221,8 +1232,14 @@ namespace mbi.rebarx.ui
             return page;
         }
 
+        // MOCK ONLY (#1379 stage 5, adversary 2's should 1): whether a page is in front: its body is in C (PageArea keeps only
+        // the open page's body there).
+        private bool IsFront(string pageId) => _bodies.TryGetValue(pageId, out Panel body) && body.Parent != null;
+
         // MOCK ONLY (#1379 stage 5, C-S3): after the tables change, the current row of the page in front, read again: a mark
         // renamed in place is followed, and one cleared takes 4d's rule, as the channel raises nothing for a row that stays.
+        // The row's type is read from the new read by the row's place (MarkOf); where the grid's rebind moves its current row
+        // (a cleared key), the hook raises that row after the bind (TableView.Bind), and the pane draws the last of the two.
         private void FollowFront()
         {
             foreach (KeyValuePair<string, Panel> body in _bodies)

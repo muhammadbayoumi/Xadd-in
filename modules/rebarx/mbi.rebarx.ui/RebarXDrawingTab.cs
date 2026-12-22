@@ -409,6 +409,9 @@ namespace mbi.rebarx.ui
         private DrawingCanvas Made(string caption, int heightDip)
         {
             DrawingCanvas canvas = _context.CreateCanvas(caption);
+            // MOCK ONLY (#1379 stage 5, C-S1): a section that fails as a paint that throws does, for the gallery.
+            if (MockO1A && MockFailCaption != null && caption.IndexOf(MockFailCaption, StringComparison.Ordinal) >= 0)
+                canvas = MockFailing(canvas, caption);
             canvas.Dock = DockStyle.Top;
             // The body scrolls: its wheel scrolls it, and Ctrl+wheel zooms a drawing (the owner, 2026-12-21, #1288 Q1).
             canvas.PlainWheelZooms = false;

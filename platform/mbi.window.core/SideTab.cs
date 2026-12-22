@@ -100,9 +100,24 @@ namespace mbi.window.core
         /// <summary>
         /// MOCK ONLY (#1379 stage 4, P1 = #1431; branch claude/1379-drawing-pane-mock, never merges): what D2 shows in place
         /// of <see cref="Title"/> while it is set, such as «Elevation and sections · P1»; null shows the title. D1's tab keeps
-        /// the title. Set on the UI thread, as <c>WindowPage.Count</c> is; the window reads it again when it redraws.
+        /// the title. Set on the UI thread, as <c>WindowPage.Count</c> is. Stage 5 (D-S1): a change is raised, and the pane
+        /// showing the tab draws its title again alone; the window is not redrawn.
         /// </summary>
-        public string Heading { get; set; }
+        public string Heading
+        {
+            get => _heading;
+            set
+            {
+                if (string.Equals(value, _heading, StringComparison.Ordinal)) return;
+                _heading = value;
+                HeadingChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private string _heading;
+
+        /// <summary>MOCK ONLY (#1379 P1): raised after <see cref="Heading"/> changed.</summary>
+        public event EventHandler HeadingChanged;
 
         /// <summary>
         /// All the tab's own buttons, in the order given. D2 draws only <see cref="MainButton"/> beside the tab's title;

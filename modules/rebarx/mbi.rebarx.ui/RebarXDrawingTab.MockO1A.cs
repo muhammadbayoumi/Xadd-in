@@ -109,8 +109,59 @@ namespace mbi.rebarx.ui
         internal void Follow(string mark)
         {
             if (!MockO1A) return;
-            bool known = mark != null && _drawings != null
-                         && (_drawings.Types.Any(t => Same(t.Mark, mark)) || _drawings.LeftOut.Any(t => Same(t.Mark, mark)));
+            MockTrace.Add(mark ?? "-");
+            // Under «keep», a row with no drawn type leaves the pane as it is: it never replaces a follow still to be drawn.
+            if (MockNoMark != "blank" && !Known(mark)) return;
+            // Stage 5 (D-S1; adversary 2, should 1): follows coalesce. A burst, such as a rebind's «null, null, P4», draws
+            // once, its last, after the message that raised it, and never inside another control's handler.
+            _pendingFollow = mark;
+            if (_followPosted) return;
+            if (_body == null || _body.IsDisposed || !_body.IsHandleCreated)
+            {
+                Apply(mark);
+                return;
+            }
+            _followPosted = true;
+            _body.BeginInvoke((Action)(() =>
+            {
+                _followPosted = false;
+                Apply(_pendingFollow);
+            }));
+        }
+
+        private string _pendingFollow;
+        private bool _followPosted;
+
+        /// <summary>MOCK (#1379 stage 5, C-S1): the section whose caption holds this text fails to paint, for the gallery.</summary>
+        internal static string MockFailCaption { get; set; }
+
+        private static DrawingCanvas MockFailing(DrawingCanvas made, string caption)
+        {
+            var failing = new MockFailingCanvas { AccessibleName = caption, Palette = made.Palette };
+            failing.ApplyDpi(made.Dpi);
+            made.Dispose();
+            return failing;
+        }
+
+        private sealed class MockFailingCanvas : DrawingCanvas
+        {
+            protected override void PaintScene(Graphics graphics, Scene drawn, ViewTransform through) =>
+                throw new InvalidOperationException("MOCK: the gallery's failing section.");
+        }
+
+        /// <summary>MOCK: the pane's follow state, for the gallery's log.</summary>
+        internal string MockState => "followed=" + _followed + " shown=" + _shownMark + " blank=" + _followedBlank + " posted=" + _followPosted
+                                     + " pending=" + _pendingFollow + " words=" + _words + " trace=" + string.Join(",", MockTrace);
+
+        /// <summary>MOCK: each follow asked, and each front re-send, in order, for the gallery's log.</summary>
+        internal readonly List<string> MockTrace = new List<string>();
+
+        private bool Known(string mark) =>
+            mark != null && _drawings != null && (_drawings.Types.Any(t => Same(t.Mark, mark)) || _drawings.LeftOut.Any(t => Same(t.Mark, mark)));
+
+        private void Apply(string mark)
+        {
+            bool known = Known(mark);
             if (!known)
             {
                 if (MockNoMark != "blank") return;
@@ -144,6 +195,20 @@ namespace mbi.rebarx.ui
 
         private void FillO1A(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
+            // Stage 5 (D-S1): a follow to another drawn type of the same read keeps the body's controls and sets their scenes,
+            // as today's picker does (Show); a new read, a failed canvas, or a state with no drawing makes them again.
+            PileDrawings drawn = Current(reads)?.Drawings;
+            if (drawn != null && ReferenceEquals(drawn, _drawings) && !_followedBlank && _failed.Count == 0
+                && _elevation != null && !_elevation.IsDisposed && _sectionsRow != null && !_sectionsRow.IsDisposed)
+            {
+                string wanted = _followed ?? _shownMark;
+                PileTypeDrawing same = wanted == null ? null : drawn.Types.FirstOrDefault(t => Same(t.Mark, wanted));
+                if (same != null)
+                {
+                    ShowO1A(same);
+                    return;
+                }
+            }
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
             foreach (Control old in _body.Controls.Cast<Control>().ToArray()) old.Dispose();
             _picker = null;
@@ -240,22 +305,36 @@ namespace mbi.rebarx.ui
         private void ShowO1A(PileTypeDrawing type)
         {
             _shownMark = type.Mark;
+            _words = null;
             _elevation.AccessibleName = ElevationCaption(type.Mark);
             _elevation.Scene = type.Elevation;
             PileTypeSchedule schedule = _read?.Schedule.Types.FirstOrDefault(t => Same(t.Mark, type.Mark));
-            foreach (PileSectionDrawing section in type.Sections)
+            if (_sections.Count != type.Sections.Count)
             {
-                DrawingCanvas canvas = Made(SectionCaption(section, type.Mark), 0);
-                canvas.Dock = DockStyle.None;
-                canvas.Scene = section.Scene;
-                // Stage 5 (adversary 1, should 1; profile D9): measured and painted through TextRenderer alike.
-                var caption = new Label { AutoSize = false, Text = CaptionOf(section, schedule), UseMnemonic = false, UseCompatibleTextRendering = false };
+                // Made again only where the count differs, as today's Show does (D-S1).
+                foreach (Control old in _sectionsRow.Controls.Cast<Control>().ToArray()) old.Dispose();
+                _sections.Clear();
+                _captions.Clear();
+                for (int i = 0; i < type.Sections.Count; i++)
+                {
+                    DrawingCanvas canvas = Made(SectionCaption(type.Sections[i], type.Mark), 0);
+                    canvas.Dock = DockStyle.None;
+                    // Stage 5 (adversary 1, should 1; profile D9): measured and painted through TextRenderer alike.
+                    var caption = new Label { AutoSize = false, UseMnemonic = false, UseCompatibleTextRendering = false };
+                    _sectionsRow.Controls.Add(canvas);
+                    _sectionsRow.Controls.Add(caption);
+                    _sections.Add(canvas);
+                    _captions.Add(caption);
+                }
+            }
+            for (int i = 0; i < type.Sections.Count; i++)
+            {
+                PileSectionDrawing section = type.Sections[i];
+                _sections[i].AccessibleName = SectionCaption(section, type.Mark);
+                _sections[i].Scene = section.Scene;
+                _captions[i].Text = CaptionOf(section, schedule);
                 // A-S6: the bars reach assistive technology too, as the canvas's description.
-                canvas.AccessibleDescription = string.Join(", ", caption.Text.Split(new[] { Environment.NewLine }, StringSplitOptions.None).Skip(1));
-                _sectionsRow.Controls.Add(canvas);
-                _sectionsRow.Controls.Add(caption);
-                _sections.Add(canvas);
-                _captions.Add(caption);
+                _sections[i].AccessibleDescription = string.Join(", ", _captions[i].Text.Split(new[] { Environment.NewLine }, StringSplitOptions.None).Skip(1));
             }
             SetHeading(type.Mark);
             LayoutO1A();

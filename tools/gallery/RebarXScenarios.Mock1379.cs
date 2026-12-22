@@ -61,6 +61,9 @@ namespace mbi.gallery
             yield return O1A(pack, "o1a-interim-types-p2", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"), interim: true);
             // Stage 5 (C-M3): a table Excel refuses while a cell is edited; the pane says which, as Cage's row and the page do.
             yield return O1A(pack, "o1a-refused", theme, null, RebarXContent.PileTypesPage, null, refused: RebarXTables.SpiralZones);
+            // Stage 5 (C-S1): P2's Section B fails to paint: the failure's words in a cell of today's width.
+            yield return O1A(pack, "o1a-section-fails", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"), fails: "Section B",
+                             more: new Action<Form>[] { f => ShowSection(f, "Section B") });
             // Stage 5 (C-M4, D-S2): P2 on Pile types, then B-02 (P3) on Piles, then Pile types again: the pane shows P2 again.
             yield return O1A(pack, "o1a-page-return", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"),
                              more: new Action<Form>[] { f => Pick(f, RebarXContent.PilesPage), f => ChooseRow(f, "B-02"), f => Pick(f, RebarXContent.PileTypesPage) });
@@ -78,6 +81,11 @@ namespace mbi.gallery
                              more: new Action<Form>[] { f => ChooseRow(f, NoTypePile) });
             yield return O1A(pack, "o1a-piles-notype-blank", theme, NoTypePileRows, RebarXContent.PilesPage, f => ChooseRow(f, "B-02"), noMark: "blank",
                              more: new Action<Form>[] { f => ChooseRow(f, NoTypePile) });
+            // Stage 5 (adversary 2, should 1): P2 on Pile types, B-02 (P3) on Piles, Pile types again, then B-02's Easting
+            // changed in the workbook while Piles is hidden: its grid rebinds and sends B-02 again; the pane stays on P2.
+            yield return O1A(pack, "o1a-hidden-rebind", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"),
+                             more: new Action<Form>[] { f => Pick(f, RebarXContent.PilesPage), f => ChooseRow(f, "B-02"), f => Pick(f, RebarXContent.PileTypesPage),
+                                                        f => ChangeCell(f, RebarXTables.Piles, "B-02", RebarXTables.Piles.Columns[2].Header, CellValue.FromNumber(512344.80)) });
             // Stage 5 (D-S2): P3 on Pile types, then Cage, whose open chose P1: the pane shows Cage's P1.
             yield return O1A(pack, "o1a-cage-switch", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P3"),
                              more: new Action<Form>[] { f => { Pick(f, RebarXContent.CagePage); SetLook(f, ChoiceRowLook.A); } });
@@ -95,7 +103,7 @@ namespace mbi.gallery
         private static Scenario O1A(string pack, string name, WindowTheme theme, Func<TableSchema, IReadOnlyList<CellValue[]>> rows,
                                     string page, Action<Form> choose, bool sweep = false, string noMark = "keep", string density = "co",
                                     bool o1a = true, bool interim = false, TableSchema refused = null, Action<Form>[] more = null,
-                                    string cells = "wide")
+                                    string cells = "wide", string fails = null)
         {
             string state = pack + "-" + name;
             int step = 0;
@@ -106,6 +114,7 @@ namespace mbi.gallery
                     RebarXDrawingTab.MockO1A = o1a;
                     RebarXDrawingTab.MockInterim = interim;
                     RebarXDrawingTab.MockCells = cells;
+                    RebarXDrawingTab.MockFailCaption = fails;
                     RebarXDrawingTab.MockNoMark = noMark;
                     ElevationScene.MockDensity = density;
                     MockRows = rows;
@@ -137,6 +146,13 @@ namespace mbi.gallery
                         else more[k - 2](form);
                         // D2 shows the tab's heading again, as the window's redraw does in Excel (the gallery's context
                         // does not redraw).
+                        OpenDrawing(form);
+                        return false;
+                    }
+                    if (k >= 2 + (more?.Length ?? 0) && k < 5 + (more?.Length ?? 0))
+                    {
+                        // The pane follows after the message that raised the change (coalesced, D-S1), and a change read
+                        // re-sends the front page's row after its own message: three more pumps, D2 shown again after each.
                         OpenDrawing(form);
                         return false;
                     }
@@ -237,6 +253,38 @@ namespace mbi.gallery
             return rows;
         }
 
+        // Stage 5 (C-S1): the pane's body scrolled to the section named, as its scroll bar does, with no focus moved.
+        private static void ShowSection(Form form, string name)
+        {
+            Control canvas = Descendants(form).OfType<Canvas>().FirstOrDefault(c => (c.AccessibleName ?? "").StartsWith(name, StringComparison.Ordinal));
+            for (Control up = canvas?.Parent; up != null; up = up.Parent)
+            {
+                if (up is ScrollableControl scrolls && scrolls.AutoScroll)
+                {
+                    scrolls.ScrollControlIntoView(canvas);
+                    return;
+                }
+            }
+        }
+
+        // Stage 5 (adversary 2, should 1): a cell of the row whose key is given changed in the workbook, as ChangeCurrentType.
+        private static void ChangeCell(Form form, TableSchema schema, string key, string header, CellValue value)
+        {
+            RowSnapshot row = MockTables?.Read(schema).Snapshot.Rows.FirstOrDefault(r => r.Key == key);
+            if (row == null) return;
+            MockTables.SetCell(schema.TableId, row.SheetRow, header, value);
+            Told(form, schema);
+        }
+
+        private static void Told(Form form, TableSchema schema)
+        {
+            const BindingFlags inside = BindingFlags.NonPublic | BindingFlags.Instance;
+            object content = typeof(WindowView).GetField("_content", inside).GetValue((WindowView)form.Tag);
+            var edits = (EditService)content.GetType().GetField("_edits", inside).GetValue(content);
+            edits.MarkChanged(ChangeOrigin.Manual, schema.TableId);
+            edits.ReadChanged();
+        }
+
         // Stage 5 (C-S3): the current row's Type changed in the workbook, as Excel's change event reaches RebarX: the cell set in
         // the tables, then the service told, as RebarXContent.TablesChanged does through the window's dispatcher, which the
         // gallery's context has none of.
@@ -274,6 +322,7 @@ namespace mbi.gallery
                     RebarXDrawingTab.MockO1A = true;
                     RebarXDrawingTab.MockInterim = false;
                     RebarXDrawingTab.MockCells = "wide";
+                    RebarXDrawingTab.MockFailCaption = null;
                     RebarXDrawingTab.MockNoMark = "keep";
                     ElevationScene.MockDensity = "co";
                     MockRows = null;
@@ -288,6 +337,10 @@ namespace mbi.gallery
                         case 0:
                             Choose(form, "P2");
                             SetLook(form, ChoiceRowLook.A);
+                            OpenDrawing(form);
+                            return false;
+                        case 1:
+                            // The pane follows after the message that raised the change (coalesced, D-S1).
                             OpenDrawing(form);
                             return false;
                         default:
@@ -363,6 +416,12 @@ namespace mbi.gallery
             ToolStripLabel heading = Descendants(form).OfType<ToolStrip>().SelectMany(s => s.Items.OfType<ToolStripLabel>())
                 .FirstOrDefault(l => l.Name == WindowButtons.TabTitleName);
             json.Append(",\"heading\":").Append(Q(heading?.Text));
+            {
+                const BindingFlags inside = BindingFlags.NonPublic | BindingFlags.Instance;
+                object content = typeof(WindowView).GetField("_content", inside).GetValue((WindowView)form.Tag);
+                var tab = content.GetType().GetField("_drawing", inside)?.GetValue(content) as RebarXDrawingTab;
+                json.Append(",\"pane\":").Append(Q(tab?.MockState));
+            }
             Canvas elevation = Elevation(form);
             if (elevation != null)
             {

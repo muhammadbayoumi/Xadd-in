@@ -92,19 +92,27 @@ namespace mbi.platform.window
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
-            // MOCK ONLY (#1379 stage 4, P2 = #1432; never merges): the current row, once per change of row.
-            _editor.CurrentCellChanged += (s, e) =>
-            {
-                TableEditorRow row = CurrentRow;
-                if (ReferenceEquals(row, _mockLastRow) && row != null) return;
-                _mockLastRow = row;
-                CurrentRowChanged?.Invoke(this, EventArgs.Empty);
-            };
+            // MOCK ONLY (#1379 stage 4, P2 = #1432; never merges): the current row, once per change of row. Stage 5 (adversary
+            // 2, should 1): a rebind's own moves are not raised (its clear and first row raise «null, null» before the rows are
+            // tagged); once bound, the row is raised only where it is another row than the last raised: by sheet row and key,
+            // so a rebind that keeps the row sends nothing (#1432 test 2), and one that moved it silently (a cleared key: the
+            // grid makes its first row current) sends the row it shows.
+            _editor.CurrentCellChanged += (s, e) => { if (!_mockBinding) MockRaiseIfMoved(); };
             ApplyDpi(dpi);
         }
 
         // MOCK ONLY (#1379 P2): the row last raised.
-        private TableEditorRow _mockLastRow;
+        private bool _mockBinding;
+        private string _mockLastId;
+
+        private void MockRaiseIfMoved()
+        {
+            TableEditorRow row = CurrentRow;
+            string id = row == null ? "none" : row.IsNew ? "new" : "row:" + row.SheetRow + ":" + row.Key;
+            if (string.Equals(id, _mockLastId, StringComparison.Ordinal)) return;
+            _mockLastId = id;
+            CurrentRowChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         /// <summary>MOCK ONLY (#1379 stage 4, P2 = #1432): raised when the grid's current row changes.</summary>
         public event EventHandler CurrentRowChanged;
@@ -363,7 +371,15 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The read is of another table.</exception>
         public void Bind(TableSnapshot snapshot)
         {
-            _editor.Bind(snapshot);
+            _mockBinding = true;
+            try
+            {
+                _editor.Bind(snapshot);
+            }
+            finally
+            {
+                _mockBinding = false;
+            }
             _snapshot = snapshot;
             _problems = snapshot.Problems;
             // A record shows the grid's first row: under a row filter (ShowOnly) that is the first row the filter accepted.
@@ -371,6 +387,7 @@ namespace mbi.platform.window
             _record?.Fill(_problems, _sheetRow);
             ShowEmpty();
             Parent?.PerformLayout();
+            MockRaiseIfMoved();
         }
 
         /// <summary>
