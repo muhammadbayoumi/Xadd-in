@@ -16,7 +16,8 @@ namespace Platform.Tests.Window
     /// - a derived one is italic, in muted-foreground;
     /// - an inherited one is italic, in tertiary-foreground, with «↓» after it.
     /// Each look comes from <see cref="TableEditorColours.LookOf"/>, so the line decides none of its own. The mark is measured
-    /// with its value, and a screen reader hears the value without it, as it hears a cell's.
+    /// with its value, and a screen reader hears the value without it, as it hears a cell's. The row tells the page's legend
+    /// line which kinds its line shows (<see cref="IShowsValueKinds"/>, #1596), so the legend names the line's kinds too.
     /// </summary>
     public class ChoiceRowLookTests
     {
@@ -118,6 +119,56 @@ namespace Platform.Tests.Window
                     Piece(pieces, "900 mm", false, dark.Choice.Words);
                 }
             });
+        }
+
+        [Fact]
+        public void The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line()
+        {
+            // The page's legend line names each kind of value while a part of the page shows one, and asks again each time a
+            // part says its kinds may have changed (TableView.MakeLegend, #1596). The row is such a part: it shows a kind while
+            // a value on its line is drawn in that kind's look, and says so after each line it is given, as a table does after
+            // each read.
+            Sta.Run(() =>
+            {
+                using (ChoiceRow row = RowWith(WindowTheme.From(PackRegistry.ClayLight), Line(FallbackKind.Inherited)))
+                {
+                    IShowsValueKinds part = row;
+                    int told = 0;
+                    part.KindsChanged += (sender, e) =>
+                    {
+                        Assert.Same(row, sender);
+                        told++;
+                    };
+                    Shows(part, inherited: true, derived: true);
+
+                    row.SetLine(Line(FallbackKind.Derived));
+                    Assert.Equal(1, told);
+                    Shows(part, inherited: false, derived: true);
+
+                    // Typed values, words alone and the dash show neither kind.
+                    row.SetLine(new[] { new ChoiceRowRun("P2"), new ChoiceRowRun("cover ", "75 mm"), new ChoiceRowRun("mass per pile ", "\u2013") });
+                    Assert.Equal(2, told);
+                    Shows(part, inherited: false, derived: false);
+
+                    // A part of a kind with no value draws nothing in that kind's look, so it shows none, as a blank cell.
+                    row.SetLine(new[] { new ChoiceRowRun("P2"), new ChoiceRowRun("cover ", string.Empty, FallbackKind.Inherited) });
+                    Assert.Equal(3, told);
+                    Shows(part, inherited: false, derived: false);
+
+                    // No line shows none.
+                    row.SetLine(Line(FallbackKind.Inherited));
+                    row.SetLine(null);
+                    Assert.Equal(5, told);
+                    Shows(part, inherited: false, derived: false);
+                }
+            });
+        }
+
+        private static void Shows(IShowsValueKinds part, bool inherited, bool derived)
+        {
+            part.KindsShown(out bool i, out bool d);
+            Assert.True(inherited == i, inherited ? "shows no inherited value" : "shows an inherited value");
+            Assert.True(derived == d, derived ? "shows no derived value" : "shows a derived value");
         }
 
         // The line Cage's type line is made of for a type whose Cover and Pile count are blank (#1299 part c): its cover, of

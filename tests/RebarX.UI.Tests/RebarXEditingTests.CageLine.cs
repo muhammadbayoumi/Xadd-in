@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -15,7 +16,7 @@ namespace RebarX.UI.Tests
     // - a blank Cover shows Settings' cover, inherited;
     // - a blank Pile count shows the piles Piles names the type with, derived.
     // Where Piles counts otherwise, a typed count stays on the line, upright: the masses go by the counted piles, and only
-    // P-06 says so (Q1 A's own words).
+    // P-06 says so (Q1 A's own words). The page's legend line names the line's kinds with the tables' (#1596).
     //
     // The line ends with the type's Mass per pile (#1378 study row 4, which the coordinator moved into #1299's line, #1378
     // -7960577236). It is what Calculate prints for the type in the sheet's by-type table, for the tables as they stand, in
@@ -206,6 +207,43 @@ namespace RebarX.UI.Tests
                              mass.Value);
                 Assert.Equal(FallbackKind.Derived, mass.Kind);
             });
+        }
+
+        [Fact]
+        public void Cage_legend_names_the_kinds_the_line_shows_at_each_choice_and_after_a_Recognize()
+        {
+            // The page's legend line names each kind of value Cage shows, its type line's among them (#1596, the legend's parts).
+            // P1's blank Cover shows Settings' cover on the line, inherited, and Cage's tables show no inherited value: the
+            // legend names «Inherited ↓» while P1 is chosen, and drops it for P2, which types its cover. The body made again at
+            // a Recognize, its row and legend with it, still does.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Types] = new[] { Sheet.Row("P1", 1200, null, 18000, 24), rows[PileTables.Types][1] };
+            With(new Store(rows), rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                const string withInherited = "Typed \u00B7 Inherited \u2193 \u00B7 Derived";
+                const string without = "Typed \u00B7 Derived";
+
+                rig.Content.ChooseCageType("P1");
+                Assert.Equal(withInherited, LegendWords(rig));
+                rig.Content.ChooseCageType("P2");
+                Assert.Equal(without, LegendWords(rig));
+
+                rig.Content.ChooseCageType("P1");
+                Press(RecognizeAgain(rig, RebarXContent.CagePage));
+                Application.DoEvents();
+                Assert.Equal(withInherited, LegendWords(rig));
+                rig.Content.ChooseCageType("P2");
+                Assert.Equal(without, LegendWords(rig));
+            });
+        }
+
+        // The words of Cage's legend line now shown: the labels of the line beside the row of pile types, in their order.
+        private static string LegendWords(Rig rig)
+        {
+            ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single(r => !r.IsDisposed);
+            FlowLayoutPanel legend = row.Parent.Controls.OfType<FlowLayoutPanel>().Single();
+            return string.Concat(legend.Controls.Cast<Control>().Select(c => c.Text));
         }
 
         // The line's one part with these words before its value.

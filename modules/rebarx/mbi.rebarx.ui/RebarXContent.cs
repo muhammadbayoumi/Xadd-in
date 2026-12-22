@@ -350,12 +350,14 @@ namespace mbi.rebarx.ui
         // tables show and hides while they show typed ones alone (TableView.MakeLegend). Added last, the line is docked first:
         // at the top, above the first table, where it stays while Cage's tables scroll under it. Where Cage shows zones, its
         // row of pile types comes after the line (#1299 part c), so it is docked before it: at the very top, the line under it.
+        // The row is made first, as the line names the kinds the row's own line shows too (#1596): a blank Cover's inherited.
         private Control[] MakeBody(string pageId)
         {
             var views = new List<TableView>();
             Control made = MakeTables(BodyTables(pageId), views);
-            Control legend = views[0].MakeLegend(views);
-            return pageId == CagePage && !CageShowsTypes() ? new Control[] { made, legend, CageRow(made) } : new[] { made, legend };
+            if (pageId != CagePage || CageShowsTypes()) return new[] { made, views[0].MakeLegend(views) };
+            ChoiceRow row = CageRow(made);
+            return new Control[] { made, views[0].MakeLegend(views, row), row };
         }
 
         // The page's tables, each also put in views: its one table, which fills the page, or Cage's three, one under the other

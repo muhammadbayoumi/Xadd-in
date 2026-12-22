@@ -222,9 +222,10 @@ namespace mbi.platform.window
     /// the choice and choose it, wrapping at the ends, and UI Automation reads a group named by the label holding radio
     /// buttons named by their words. The window makes it (<see cref="IShellContext.CreateChoiceRow"/>) and draws it again at
     /// each theme and DPI; the module docks it and fills it. With no choice to make, it says why in place of the choices
-    /// (<see cref="SetNote"/>). UI thread only.
+    /// (<see cref="SetNote"/>). It tells the page's legend line which kinds of value its line shows
+    /// (<see cref="IShowsValueKinds"/>, #1596). UI thread only.
     /// </summary>
-    public sealed class ChoiceRow : Control
+    public sealed class ChoiceRow : Control, IShowsValueKinds
     {
         // The sizes, in DIP, each from the reference map of #1299 (stage 2) unless said otherwise.
         // A choice is 28 high, with 8 on each side of its words, which are 12 (row 6: LangSelector.tsx@86c813ec:68,
@@ -413,6 +414,23 @@ namespace mbi.platform.window
         public IReadOnlyList<ChoiceRowRun> Line => _line;
 
         /// <summary>
+        /// Whether the line shows an inherited value and a derived one now (#1377 Q1 A), for the page's legend line
+        /// (<see cref="TableView.MakeLegend"/>, #1596): a value drawn in that kind's look. A part with no value shows neither,
+        /// as a blank cell does, and so does a row with no line.
+        /// </summary>
+        public void KindsShown(out bool inherited, out bool derived)
+        {
+            inherited = _line.Any(r => r.Value.Length > 0 && KindOf(r.Kind) == ValueKind.Inherited);
+            derived = _line.Any(r => r.Value.Length > 0 && KindOf(r.Kind) == ValueKind.Derived);
+        }
+
+        /// <summary>
+        /// The kinds of value the line shows may have changed (#1596): raised after each <see cref="SetLine"/>, as a table
+        /// raises it after each read.
+        /// </summary>
+        public event EventHandler KindsChanged;
+
+        /// <summary>
         /// The user chose a choice, with the pointer or the keyboard: <see cref="Chosen"/> holds it. Never raised for what
         /// <see cref="SetChoices"/> sets.
         /// </summary>
@@ -543,6 +561,8 @@ namespace mbi.platform.window
             }
             Lay();
             Invalidate();
+            // The page's legend line names the kinds this line shows with its tables' (#1596).
+            KindsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         // A screen reader reads the line as the group's description, as aria-describedby would give it. While the row shows a

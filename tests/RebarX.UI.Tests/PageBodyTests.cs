@@ -120,7 +120,10 @@ namespace RebarX.UI.Tests
             Shows(RebarXContent.PileTypesPage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Inherited \u2193 \u00B7 Derived");
             // Pile count alone blank: the page shows a derived value alone, so Pile count is not taken for an inherited one.
             Shows(RebarXContent.PileTypesPage, Sheet.Row("P1", 1200, 75, 18000, null, 75), "Typed \u00B7 Derived");
-            Shows(RebarXContent.CagePage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Derived");
+            // Cage's tables show no inherited value, but its row's line shows P1's blank Cover as Settings' own (#1596), so the
+            // legend names it; with Cover typed it does not, as Bottom cover is not on the line.
+            Shows(RebarXContent.CagePage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Inherited \u2193 \u00B7 Derived");
+            Shows(RebarXContent.CagePage, Sheet.Row("P1", 1200, 75, 18000, null), "Typed \u00B7 Derived");
 
             void Shows(string pageId, object[] type, string words)
             {
@@ -157,15 +160,19 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_pages_legend_counts_every_table_on_the_page_not_only_the_first()
         {
-            // Cage with no longitudinal zone: its first table works nothing out, while Spiral's and Rings' From–to are.
+            // Cage with no longitudinal zone: its first table works nothing out, while Spiral's and Rings' From–to are. With no
+            // Pile types read, the row of pile types says why in place of its choices and shows no line, so only the tables
+            // can name a kind (the line names its own too, #1596: its mass per pile is derived).
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones);
-            WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.LongitudinalZones ? longitudinal : Example.Table(t.TableId))),
+            WithWindow(Reader.Of(RebarXTables.All.Where(t => t != RebarXTables.PileTypes)
+                                                 .Select(t => t == RebarXTables.LongitudinalZones ? longitudinal : Example.Table(t.TableId))),
                        (content, form) =>
             {
                 Panel body = Body(content, RebarXContent.CagePage);
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 body.PerformLayout();
+                Assert.Empty(Assert.Single(body.Controls.OfType<ChoiceRow>()).Line);
                 Assert.True(Grid(CageTables(body)[0]).Rows.Cast<DataGridViewRow>().All(r => r.IsNewRow));
                 FlowLayoutPanel legend = Legend(body);
                 Assert.True(VisibleSet(legend));
