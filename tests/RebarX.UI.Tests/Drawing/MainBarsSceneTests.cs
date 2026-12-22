@@ -14,15 +14,16 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>
     /// Sheet 2's main bars, the column left of the elevation, as a scene of their own (#1314 part a, #1106 T5b part 2). "s2"
     /// is docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 7), main_bars() at s2:651-682. The page measures on paper
-    /// in millimetres; the scene stands them in metres at the elevation's 1:20 across (<see cref="RebarXSheet2.ElevationRatio"/>),
-    /// and up under the exaggeration RebarXSheet2 draws the elevation at. The schedules are <see cref="RebarXSheet2Tests"/>' P1()
-    /// and Type(): every piece is cut by the core, none by the scene.
+    /// in millimetres; the scene stands them in metres at the elevation's scale across (<see cref="RebarXSheet2.ElevationRatioOf"/>),
+    /// 1:20 for these types, which have no cap (<see cref="RebarXSheet2.ElevationRatio"/>), and up under the exaggeration
+    /// RebarXSheet2 draws the elevation at. The schedules are <see cref="RebarXSheet2Tests"/>' P1() and Type(): every piece is
+    /// cut by the core, none by the scene. A capped type's scale is RebarXSheet2Tests' (#1329).
     /// </summary>
     public class MainBarsSceneTests
     {
         private const double Tolerance = 1e-9;
 
-        // A millimetre of paper, in metres at the elevation's 1:20 across.
+        // A millimetre of paper, in metres at the elevation's 1:20 across: the scale of a type without a cap.
         private const double Across = RebarXSheet2.ElevationRatio / 1000;
 
         // s2:644, COL_W = 38; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:670, its ring 2.6 mm left
@@ -193,6 +194,37 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(LabelAlignment.BottomLeft, note.Alignment);
             Near(-TitleOff, note.Anchor.X);
             Near(1.0 + NoteAbove * Across / exaggeration, note.Anchor.Y);
+        }
+
+        // Past 1:20, each ring keeps its 5.5 mm of paper over its words' top end, and the title and its note keep their 11 and
+        // 6 mm over the highest piece, at the type's own scale across (#1329). D1500 on an 18 m cage under a 1500 cap is drawn at
+        // 1:37.07. A gap left at 1:20 would print 20/37.07 as tall: 5.9 mm for the title, and a ring 8.6 mm inside its own words
+        // (#1462's tests review, MUST-1 and its second round).
+        [Fact]
+        public void Past_1_to_20_the_rings_the_title_and_its_note_keep_their_paper_gaps_at_the_types_scale()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1500, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, cap: 1500);
+            double ratio = RebarXSheet2.ElevationRatioOf(type);
+            Assert.InRange(ratio, 37.07, 37.08);
+            double up = ratio / 1000 / RebarXSheet2.ElevationExaggeration(type);      // a millimetre of paper, upwards, in metres
+
+            Scene scene = Draw(type);
+            List<Label> texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
+            List<Marker> rings = scene.Layers.SelectMany(l => l.Primitives).OfType<Marker>().ToList();
+            List<Polyline> pieces = Pieces(scene);
+            Assert.NotEmpty(pieces);
+            foreach (Polyline piece in pieces)
+            {
+                Label words = Assert.Single(texts, l => l.Entity == piece.Entity && l.Alignment == LabelAlignment.BottomCentre);
+                Marker ring = Assert.Single(rings, m => m.Entity == piece.Entity);
+                double middle = (piece.Points[0].Y + piece.Points[1].Y) / 2;
+                Near(middle + (words.Text.Length * 0.6 * 3.5 / 2 + 5.5) * up, ring.Point.Y);
+            }
+            double top = pieces.SelectMany(p => p.Points).Max(p => p.Y);
+            Near(top + TitleAbove * up, Assert.Single(texts, l => l.Text == "MAIN BARS").Anchor.Y);
+            Near(top + NoteAbove * up, Assert.Single(texts, l => l.Text == "LENGTHS TO THE ELEVATION'S SCALE").Anchor.Y);
         }
 
         [Fact]

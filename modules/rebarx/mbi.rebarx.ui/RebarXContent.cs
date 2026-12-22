@@ -157,6 +157,10 @@ namespace mbi.rebarx.ui
         private readonly EditService _edits;
         // The store's change signal, disposed with the content; null where there is none.
         private readonly IDisposable _watch;
+        // The findings of the tables the service holds (#870 part 3): stage 1, the tables' own checks, and stage 2, RebarX's
+        // (ValidateAsync), run after each change once the host's debounce ends. Null where there is no service, or the context
+        // gives no scheduler (tests, the gallery), and then nothing is checked.
+        private readonly Validator _validator;
         // Each table view's connection to the service, disposed with its view or with the content.
         private readonly List<IDisposable> _attached = new List<IDisposable>();
         // Asks the module whether this workbook has had its undo notice in this Excel session (#1285 rule 9): true once.
@@ -229,12 +233,32 @@ namespace mbi.rebarx.ui
                 // Live follow (rule 10): the store's own debounce (150 ms); the reads are posted through the window's
                 // dispatcher, never run inside the store's signal (#1282's gate, SHOULD-2). No dispatcher, no window to follow.
                 if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
+                // The validator publishes through the window's dispatcher and records a failed run in the module's log, so
+                // a context without either has none.
+                IValidationScheduler scheduler = _context.ValidationScheduler();
+                if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
+                    _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
+                                               ShellContextValidation.Debounce);
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
             KeepCageType();
             BuildContent();
+            // The first run, with no debounce, once the open's read has landed above (design-shell 6.4 step 2), never before.
+            _validator?.Start();
         }
+
+        /// <summary>
+        /// The findings every view of RebarX reads (#870 parts 4-6; design-shell 6.2): the validator's; null where nothing is
+        /// checked (<see cref="_validator"/>).
+        /// </summary>
+        internal IFindingsView Findings => _validator;
+
+        // The section a table's findings count in: the page that shows it, as the window's sidebar counts a page (design-shell
+        // 5.3). Null for a table no page shows.
+        internal static string SectionOf(string tableId) =>
+            PageTables.Where(page => page.Value.Any(t => string.Equals(t.Schema.TableId, tableId, StringComparison.Ordinal)))
+                      .Select(page => page.Key).FirstOrDefault();
 
         // The ten tables as the workbook holds them now.
         private IReadOnlyDictionary<TableSchema, ReadResult> ReadAll()
@@ -358,6 +382,8 @@ namespace mbi.rebarx.ui
         {
             if (_disposed) return;
             _disposed = true;
+            // Before the service: a run in progress is cancelled, and a result that comes back later is dropped.
+            _validator?.Dispose();
             _drawing.Dispose();
             _watch?.Dispose();
             foreach (IDisposable attached in _attached.ToList()) attached.Dispose();

@@ -11,6 +11,7 @@ using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -762,7 +763,7 @@ namespace RebarX.UI.Tests
     /// The window's side of RebarX's content for these tests: its tables are the view's; its dispatcher keeps each post
     /// until the test runs them (<see cref="RunPosted"/>); it counts redraws and canvases, and keeps the tabs asked for.
     /// </summary>
-    internal sealed class EditingContext : IShellContext, IShellTabs, IShellDispatcher, IModuleLog
+    internal sealed class EditingContext : IShellContext, IShellTabs, IShellDispatcher, IModuleLog, IShellValidation
     {
         private readonly WindowView _view;
         private readonly List<Action> _posted = new List<Action>();
@@ -780,12 +781,23 @@ namespace RebarX.UI.Tests
 
         public List<string> Warnings { get; } = new List<string>();
 
+        public List<Exception> Errors { get; } = new List<Exception>();
+
+        /// <summary>The host's validation scheduler (#870): none unless a test sets one, as in the gallery.</summary>
+        public IValidationScheduler Scheduler { get; set; }
+
         public int Posted => _posted.Count;
 
         public IWorkbookInfo Workbook => null;
-        public IShellDispatcher Dispatcher => this;
+        /// <summary>A context with no dispatcher, as a host may give (#870 part 3's gate, SHOULD-1).</summary>
+        public bool WithoutDispatcher { get; set; }
+
+        public IShellDispatcher Dispatcher => WithoutDispatcher ? null : this;
         public IDialogs Dialogs => null;
-        public IModuleLog Log => this;
+        /// <summary>A context with no log, as the test host's is (#870 part 3's gate, SHOULD-1).</summary>
+        public bool WithoutLog { get; set; }
+
+        public IModuleLog Log => WithoutLog ? null : this;
         public void Redraw() => Redraws++;
         public TableView CreateTable(TableSchema schema) =>
             _view != null ? _view.CreateTable(schema) : throw new InvalidOperationException("No window here.");
@@ -814,7 +826,7 @@ namespace RebarX.UI.Tests
 
         public void Info(string message) { }
         public void Warning(string message) => Warnings.Add(message);
-        public void Error(string message, Exception exception) { }
+        public void Error(string message, Exception exception) => Errors.Add(exception);
     }
 
     /// <summary>The window's native calls, none of which a window never shown makes.</summary>
