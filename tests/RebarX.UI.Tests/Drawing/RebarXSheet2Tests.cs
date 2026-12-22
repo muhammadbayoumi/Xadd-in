@@ -52,8 +52,9 @@ namespace RebarX.UI.Tests.Drawing
             piles = piles ?? Grid();
             string[] types = otherType ? new[] { "P1", "P2" } : new[] { "P1" };
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40,
-                                    keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
+                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                                    barShapeReference: BarShapeReference.Bs8666Of2005,     // P1's lengths, 2005's (#1555)
+                                    cover: 75, projection: 40, keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
                                     barsPastZoneChange: BarsPastZoneChange.OneLap),
                 types.Select((t, i) => new PileTypeRow(i, t, 1200, 75, 18000, t == "P1" ? piles.Count : 1)),
                 types.SelectMany((t, i) => new[] { new LongitudinalZoneRow(2 * i, t, 0, 10000, 20, 25), new LongitudinalZoneRow(2 * i + 1, t, 10000, 18000, 10, 25) }),
@@ -534,7 +535,8 @@ namespace RebarX.UI.Tests.Drawing
         internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40, embedment: 75),
+                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                                    barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,
