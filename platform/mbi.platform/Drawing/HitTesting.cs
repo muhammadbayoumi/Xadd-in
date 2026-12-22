@@ -30,8 +30,8 @@ namespace mbi.platform.drawing
         /// device about the anchor, as Graphics.DrawString places text at a point with a StringFormat's Alignment and
         /// LineAlignment; it is never squashed. Strokes are measured from their centre lines less half their width, so ends
         /// and corners count as round: a flat end is reached up to half the pen's width early. A filled area is 0 inside by
-        /// the even-odd rule. An arc is measured on its chords, flattened to 0.01 pixel near the point. A dimension is the
-        /// nearest of its parts: its lines, its leader and its text's box alike.
+        /// the even-odd rule. An arc is measured on its chords, flattened to 0.01 pixel near the point. A dimension,
+        /// straight or an arc's, is the nearest of its parts: its lines, its arc, its leader and its text's box alike.
         /// </remarks>
         /// <exception cref="ArgumentNullException">The shape, the view or the measure is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of the point passes <see cref="Scene.MostCoordinate"/>.</exception>
@@ -143,6 +143,7 @@ namespace mbi.platform.drawing
                 case Polygon area: return PolygonDistance(area, point, view);
                 case Arc arc: return ArcDistance(arc, point, view, most);
                 case Dimension dimension: return dimension.Parts(view).Select(part => Measure(part, view, point, measure, most)).DefaultIfEmpty(double.PositiveInfinity).Min();
+                case ArcDimension arcDimension: return arcDimension.Parts(view).Select(part => Measure(part, view, point, measure, most)).DefaultIfEmpty(double.PositiveInfinity).Min();
                 default: throw new InvalidOperationException("No hit test for " + shape.GetType().Name + ".");
             }
         }

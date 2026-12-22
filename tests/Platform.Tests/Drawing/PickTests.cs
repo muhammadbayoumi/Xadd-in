@@ -96,6 +96,7 @@ namespace Platform.Tests.Drawing
                         ink = 24;
                         break;
                     case Dimension _: continue; // picked on its line and its text in DimensionTests
+                    case ArcDimension _: continue; // picked on its arc and its text in ArcDimensionTests
                     default:
                         throw new InvalidOperationException("No probe for " + sample.GetType().Name + ".");
                 }

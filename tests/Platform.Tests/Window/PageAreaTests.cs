@@ -677,6 +677,28 @@ namespace Platform.Tests.Window
             }
         }
 
+        // #1366: WinForms' Control.Font keeps a font equal to the one it holds, so a DPI pass at the DPI C already had disposed
+        // the font its banners still held, and a banner drawn after it would paint a red X ("Parameter is not valid").
+        [Fact]
+        public void The_same_DPI_twice_leaves_C_s_banners_a_font_they_can_draw_with()
+        {
+            using (PageArea area = NewPage())
+            {
+                area.ApplyDpi(96);
+                area.ApplyDpi(96);
+                Control banners = area.Controls.OfType<BannerStack>().Single();
+                Assert.True(DeleteFontHandle(banners.Font.ToHfont()));
+
+                area.ApplyDpi(192);
+                Assert.True(DeleteFontHandle(banners.Font.ToHfont()));
+                Assert.Equal(DpiScale.ToPixels(14, 192), banners.Font.Size);
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll", EntryPoint = "DeleteObject")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        private static extern bool DeleteFontHandle(System.IntPtr handle);
+
         private static WindowContent Pages(WindowPage schedule, WindowPage inputs) => new WindowContent(new[]
         {
             new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[] { new PageElement("rebarx.piles", "Piles", new[] { schedule, inputs }) }),

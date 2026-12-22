@@ -271,8 +271,19 @@ namespace mbi.platform.window
         internal void ApplyDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
-            Font old = _font;
-            _font = NewFont(_dpi);
+            // A font equal to the one held is dropped instead, as TopRow's and TableView's are: WinForms' Control.Font keeps its
+            // font when it is given an equal one, so the banners would draw with the old one once it was disposed (#1366).
+            Font made = NewFont(_dpi);
+            Font old = null;
+            if (made.Equals(_font))
+            {
+                made.Dispose();
+            }
+            else
+            {
+                old = _font;
+                _font = made;
+            }
             // C's own parts take the font; the hosted body keeps its own (C1.7, round 2 R2-S6).
             _banners.Font = _font;
             Show(_page, _body, true);

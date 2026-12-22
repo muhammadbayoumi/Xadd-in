@@ -134,6 +134,50 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void ExportPdf_PrintsThePartiesRevisionsAndReferences()
+        {
+            // The sheet's parties, revisions and references blocks print what their tables hold (#1360): one contractor,
+            // with no Arabic name, one revision and one reference, in the example's workbook.
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            Reader reader = Named();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.Parties, Sheet.Row("Contractor", "Acme Builders", null, "Jeddah")),
+                Sheet.Read(RebarXTables.Revisions, Sheet.Row("0", "2026-01-01", "FOR APPROVAL", "AB", "CD", "EF")),
+                Sheet.Read(RebarXTables.References, Sheet.Row("GENERAL ARRANGEMENT", "GA-001")),
+            });
+            using (RebarXContent content = Content(context, reader))
+            {
+                Assert.True(Slot(Export(content)).Press());
+
+                (string title, string fileName, string filter) = Assert.Single(context.Asked);
+                Assert.Equal("Export PDF", title);
+                Assert.Equal("Tower A - P1 - Sheet 2.pdf", fileName);
+                Assert.Contains("*.pdf", filter);
+
+                string path = Path.Combine(_folder, fileName);
+                Assert.Equal(new[] { path }, Directory.GetFiles(_folder));
+                using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
+                {
+                    Assert.Equal(1, pdf.NumberOfPages);
+                    // A1 landscape, 841 × 594 mm.
+                    Assert.Equal(841 * PointsPerMm, pdf.GetPage(1).Width, 1);
+                    Assert.Equal(594 * PointsPerMm, pdf.GetPage(1).Height, 1);
+                }
+
+                // The three blocks' rows in the PDF's text, and Settings' values still.
+                string text = PdfText(path);
+                foreach (string typed in new[] { "Acme Builders", "Jeddah", "FOR APPROVAL", "GENERAL ARRANGEMENT", "GA-001" })
+                    Assert.Contains(Squeezed(typed), text);
+                foreach (string typed in Typed) Assert.Contains(Squeezed(typed), text);
+
+                Assert.Empty(context.Informed);
+                Assert.Empty(context.Errors);
+                Assert.Contains(content.Content.StatusItems, i => i.Text == "Saved Tower A - P1 - Sheet 2.pdf.");
+            }
+        }
+
+        [Fact]
         public void ExportPdf_NoProjectName_TakesTheWorkbooksName()
         {
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
@@ -429,7 +473,7 @@ namespace RebarX.UI.Tests
             PileInput input = PileInput.Read(workbook);
             PileTypeSchedule type = PileSchedule.Build(input.Project).Types.Single();
             var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
-            return RebarXSheet2.Of(type, title, input.ProjectNotes, 3, workbook.Fingerprint);
+            return RebarXSheet2.Of(type, title, input.ProjectNotes, input.Parties, input.Revisions, input.References, 3, workbook.Fingerprint);
         }
 
         private RebarXContent Content(Context context, Reader reader = null) =>

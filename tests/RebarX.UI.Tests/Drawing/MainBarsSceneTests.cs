@@ -38,30 +38,30 @@ namespace RebarX.UI.Tests.Drawing
         {
             // Round 2, note 4 (#1230 -7905884133), s2:384-387: the mark's number, then its count and bar, then its length, a
             // comma for its thousands.
-            Assert.Equal("04 \u00B7 10 T25 \u00B7 L = 12,000", BarLabels.Of("P1-04", "10 T25", 12000));
-            Assert.Equal("09 \u00B7 1 T12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 T12 @2000", 3456));
+            Assert.Equal("04 \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of("P1-04", "10 H25", 12000));
+            Assert.Equal("09 \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
 
             // A callout may leave an end off, never change the order: a part left out is skipped, the others keep their places.
             Assert.Equal("04 \u00B7 L = 12,000", BarLabels.Of("P1-04", null, 12000));
             Assert.Equal("04 \u00B7 L = 12,000", BarLabels.Of("P1-04", "", 12000));
-            Assert.Equal("04 \u00B7 10 T25", BarLabels.Of("P1-04", "10 T25", null));
+            Assert.Equal("04 \u00B7 10 H25", BarLabels.Of("P1-04", "10 H25", null));
             Assert.Equal("04", BarLabels.Of("P1-04", null, null));
 
             // A mark's number is the part after its last dash (s2:271, num()); a mark with no dash is returned whole.
             Assert.Equal("04", BarLabels.Number("P1-04"));
             Assert.Equal("X", BarLabels.Number("X"));
 
-            // A bar's size as s2:111 writes it.
-            Assert.Equal("T25", BarLabels.Bar(25));
-            Assert.Equal("T12", BarLabels.Bar(12));
+            // A bar's size: the reference's steel letter, H in BS 8666:2005 (#1386, the owner's «H everywhere»).
+            Assert.Equal("H25", BarLabels.Bar(25, BarShapeReference.Bs8666Of2005));
+            Assert.Equal("H12", BarLabels.Bar(12, BarShapeReference.Bs8666Of2005));
 
             // Every number in the invariant culture: German writes 3.456 for 3,456 and 16,5 for 16.5.
             CultureInfo culture = Thread.CurrentThread.CurrentCulture;
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal("09 \u00B7 1 T12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 T12 @2000", 3456));
-                Assert.Equal("T16.5", BarLabels.Bar(16.5));
+                Assert.Equal("09 \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
+                Assert.Equal("H16.5", BarLabels.Bar(16.5, BarShapeReference.Bs8666Of2005));
             }
             finally
             {
@@ -122,7 +122,7 @@ namespace RebarX.UI.Tests.Drawing
                 type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => b.Mark).OrderBy(m => m, StringComparer.Ordinal),
                 pieces.Select(p => p.Entity.Key).OrderBy(m => m, StringComparer.Ordinal));
 
-            // The highest piece starts in the pile cap, above the cut-off, by the projection: 40 diameters of T25.
+            // The highest piece starts in the pile cap, above the cut-off, by the projection: 40 diameters of H25.
             double highest = pieces.Max(p => p.Points[0].Y);
             Assert.True(highest > 0);
             Near(40 * 25 / 1000.0, highest);
@@ -142,7 +142,7 @@ namespace RebarX.UI.Tests.Drawing
                 ScheduleBar bar = type.Bars.Single(b => b.Mark == piece.Entity.Key);
                 // A run's count is its last piece's bar's: 10 in either of P1's runs.
                 int count = type.Bars.Last(b => b.Role == BarRole.Longitudinal && b.From == bar.From && b.To == bar.To).PerPile;
-                string words = BarLabels.Of(bar.Mark, count + " " + BarLabels.Bar(bar.Bar), bar.Length);
+                string words = BarLabels.Of(bar.Mark, count + " " + BarLabels.Bar(bar.Bar, BarShapeReference.Bs8666Of2005), bar.Length);
 
                 // Exactly one label of 3.5 mm stands for the piece, and it says its words.
                 Label label = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Size == 3.5 && l.Entity == piece.Entity);
@@ -176,7 +176,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // s2:667's words for P1: the mark's number, the run's lines and bar, and the stock bar's length.
             Assert.Equal(
-                new[] { "01 \u00B7 10 T25 \u00B7 L = 12,000", "02 \u00B7 10 T25 \u00B7 L = 8,500", "03 \u00B7 10 T25 \u00B7 L = 12,000", "04 \u00B7 10 T25 \u00B7 L = 2,000" },
+                new[] { "01 \u00B7 10 H25 \u00B7 L = 12,000", "02 \u00B7 10 H25 \u00B7 L = 8,500", "03 \u00B7 10 H25 \u00B7 L = 12,000", "04 \u00B7 10 H25 \u00B7 L = 2,000" },
                 texts.Where(l => l.Alignment == LabelAlignment.BottomCentre).Select(l => l.Text));
 
             // s2:657-658: the title and its note over the highest piece, which starts 1,000 mm above the cut-off, 6 mm left of the
@@ -251,7 +251,7 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void MainBars_ARunsCount_IsItsLastPieces()
         {
-            // A 30 m run of 10 T25 is cut into two full 12 m stock bars and a last one. The full bar's PerPile counts both of its
+            // A 30 m run of 10 H25 is cut into two full 12 m stock bars and a last one. The full bar's PerPile counts both of its
             // pieces in each of the 10 lines, 20; the last bar's is 10. Every piece's words print the run's count, its last piece's.
             PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 30000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 10, 25) },
@@ -264,7 +264,7 @@ namespace RebarX.UI.Tests.Drawing
             List<Label> words = scene.Layers.Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>()
                                      .Where(l => l.Size == 3.5 && l.Alignment == LabelAlignment.BottomCentre).ToList();
             Assert.Equal(3, words.Count);
-            Assert.All(words, label => Assert.Contains(" \u00B7 10 T25 \u00B7 ", label.Text));
+            Assert.All(words, label => Assert.Contains(" \u00B7 10 H25 \u00B7 ", label.Text));
         }
 
         [Fact]

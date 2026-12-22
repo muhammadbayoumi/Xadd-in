@@ -153,8 +153,11 @@ namespace mbi.gallery
 
         private static CellValue T(string value) => CellValue.FromText(value);
 
-        /// <summary>The add-in's own hashing, HashUtility, as the host gives it to the platform (ShellHostServices).</summary>
-        private sealed class Hasher : IContentHasher
+        /// <summary>
+        /// The add-in's own hashing, HashUtility, as the host gives it to the platform (ShellHostServices); the RebarX
+        /// scenarios that take data hash with it too.
+        /// </summary>
+        internal sealed class Hasher : IContentHasher
         {
             public static readonly Hasher Instance = new Hasher();
 
