@@ -46,6 +46,7 @@ namespace RebarX.Core.Tests
                 { "Type", "Type" },
                 { "Diameter", "Diameter" },
                 { "Cover", "Cover" },
+                { "BottomCover", "BottomCover" },
                 { "CageLength", "CageLength" },
                 { "PileCount", "PileCount" },
                 { "From", "From" },
