@@ -126,6 +126,12 @@ file rather than streaming it is judged against that, not against available RAM.
   the pure types by `<Compile Include="..\..\mbiXaddin\...">` links. A new file under
   `Core/` that a test needs must be added to **both** `mbiXaddin.csproj` and the test
   project — a missing link compiles cleanly and tests nothing.
+- **Measured 2026-12-22:** `tests/Platform.Tests`, `tests/RebarX.UI.Tests` and `tests/Gallery.Tests` are SDK-style
+  net48 projects that `dotnet test` builds and runs; the bullet above holds for the older projects that link `Core/`.
+  Their window tests show forms, so they run on a desktop of their own:
+  `docs/platform/pages/2026-12-18-window-audit/hidden-test.ps1 -Spec <project>::<filter>` prints `dotnet test`'s output.
+  The same script is `mutants.py`'s `--cmd` (`... hidden-test.ps1 -Spec {test}`, each mutant's `test` being
+  `<project>::<filter>`), so a UI mutant raises no window on the owner's screen.
 - **`dotnet test` exits 0 when it discovers ZERO tests.** Never read the exit code alone.
   CI writes a TRX per project and fails on a zero total for exactly this reason; locally,
   require the printed count. This has happened here: an assembly failed to load, none of
@@ -170,6 +176,9 @@ finding lost.
   `Backlog: …` for accepted limitations, `Verify …` for a check the owner owes, and plain
   descriptive titles for defects.
 - Filing an optional that survives a pass: `gh issue create --title … --body-file …`.
+- **Step 0 also searches by what the diff touches:** each changed file's name and each changed or newly called method's
+  name (`gh issue list --state open --search "LookCaption"`). #1099 named `TableView.LookCaption`'s disposed font; #1318
+  made it run twice, its gate named no issue, and the owner saw red X headings the next day (mbi-skills#215).
 - Record what was examined and found **sound**, not only what was wrong, and record
   candidates that were dropped with the reason. Both exist to stop the next reader
   "fixing" working code.
@@ -180,6 +189,10 @@ No tracker other than the repository, and no token beyond `gh`'s own.
 
 ## Also, because the tests dimension acts on it
 
+- **Keyboard input is tested through Excel's loop.** A window control that starts typing (Add, a new row, a cell
+  editor, Tab) is tested with `NativeKeyRouteTests`' `PumpLikeExcel`: a posted click, posted keys, and an assertion on
+  where the typed value lands. A test that calls the handler and reads `CurrentCell` passed a focus bug, the keys going to
+  the Add button (#1357 fault 2, #1367; mbi-skills#216).
 - **Nothing in this repository can click a ribbon button.** Every command class holds a
   VSTO `RibbonButton`, so a tests verdict covers the pure decisions and never the wiring
   or the user-visible behaviour. Say so in the verdict, and name the manual check.
