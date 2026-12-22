@@ -5,7 +5,7 @@
  * Central helper for showing dialogs parented to the active Excel window.
  * Supports two rendering modes:
  *   - Classic: Standard Windows MessageBox (maximum compatibility)
- *   - Modern:  Custom ModernDialog with flat design (better UX)
+ *   - Modern:  the mbi window's card (AlertCard), alone and owned by Excel's window (#995 part 2a; #887 Q1 1A/1C)
  *
  * Developer switch:
  *   DialogHelper.Mode = DialogMode.Modern;   // use custom dialog
@@ -22,6 +22,7 @@
 
 using mbiXaddin.Core.Logging;   // ILoggerService — so a dialog that cannot be shown says so
 using mbiXaddin.Core.UI;        // DialogCopy / DialogTone — the words Say() presents
+using mbiXaddin.UI.Modules;     // ModuleSession — the one way onto the mbi window's card (guard G1c)
 using System;
 using System.Threading;         // SynchronizationContext — the UI thread dialogs must show on
 using System.Windows.Forms;
@@ -101,6 +102,7 @@ namespace mbiXaddin.Infrastructure.UI
         public static void ShowWarning(string message, string title = "Warning")
             => ShowMessage(message, title, MessageBoxIcon.Warning);
 
+        // The close-only card, under the title as given (#995 part 2e; #887 Q1 1C).
         public static void ShowSuccess(string message, string title = "Success")
             => ShowMessage(message, title, MessageBoxIcon.Information);
 
@@ -193,7 +195,9 @@ namespace mbiXaddin.Infrastructure.UI
             {
                 try
                 {
-                    return ShowModern(message, title, icon, buttons, defaultButton, isRtl, owner);
+                    DialogResult answer = ShowModern(message, title, buttons, owner);
+                    // None: the card does not map these buttons (AbortRetryIgnore), so Windows' own box asks.
+                    if (answer != DialogResult.None) return answer;
                 }
                 catch (Exception ex)
                 {
@@ -219,41 +223,42 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>
         /// Asks the user to confirm an action on a button that names it (<paramref name="confirmLabel"/>), with Cancel
         /// the default; true when the action was chosen. The label is checked first, before any dialog or fallback, so
-        /// a bad label throws <see cref="ArgumentException"/> to its caller instead of reaching a fallback. Then three
-        /// levels, each fall logged: ModernDialog (Modern mode), Windows' TaskDialog, MessageBox OK/Cancel.
+        /// a bad label throws <see cref="ArgumentException"/> to its caller instead of reaching a fallback: first the rules
+        /// that do not depend on the DPI, on the caller's thread; then, in Modern mode, the card's whole check
+        /// (<c>AlertCard.CheckConfirmLabel</c>, the one decider) at the owner's real DPI on the UI thread, before the first
+        /// level. Then three levels, each fall logged: the mbi window's card (Modern mode), Windows' TaskDialog, MessageBox
+        /// OK/Cancel. <paramref name="destructive"/> reads the card's action in red (#778 C).
         /// </summary>
-        public static bool ShowConfirmAction(string message, string title, string confirmLabel)
+        public static bool ShowConfirmAction(string message, string title, string confirmLabel, bool destructive = false)
         {
-            ModernDialog.CheckConfirmLabel(confirmLabel);
+            ModuleSession.CheckCardLabelWords(confirmLabel);
 
             // UI thread first, as ShowMessage does.
             if (_uiContext != null && SynchronizationContext.Current != _uiContext)
             {
                 bool marshalled = false;
-                _uiContext.Send(_ => marshalled = RenderConfirm(message ?? "", title ?? "", confirmLabel), null);
+                _uiContext.Send(_ => marshalled = RenderConfirm(message ?? "", title ?? "", confirmLabel, destructive), null);
                 return marshalled;
             }
 
-            return RenderConfirm(message ?? "", title ?? "", confirmLabel);
+            return RenderConfirm(message ?? "", title ?? "", confirmLabel, destructive);
         }
 
-        private static bool RenderConfirm(string message, string title, string confirmLabel)
+        private static bool RenderConfirm(string message, string title, string confirmLabel, bool destructive)
         {
             var owner = GetExcelOwner();
             IntPtr ownerHandle = owner?.Handle ?? IntPtr.Zero;
 
             // The order of the levels is ConfirmChain's, which a test holds; only the showing is here.
             Func<bool> modern = null;
+            Action check = null;
             if (Mode == DialogMode.Modern)
             {
+                check = () => ModuleSession.CheckCardLabelAt(confirmLabel, owner);
                 modern = () =>
                 {
-                    using (var dialog = new ModernDialog(message, title, confirmLabel))
-                    {
-                        if (owner != null) dialog.ShowDialog(owner);
-                        else dialog.ShowDialog();
-                        return dialog.Confirmed;
-                    }
+                    WarnIfUnowned(owner, title);
+                    return ModuleSession.ConfirmOnCard(owner, title, message, confirmLabel, destructive);
                 };
             }
 
@@ -261,31 +266,32 @@ namespace mbiXaddin.Infrastructure.UI
                 modern,
                 () => NativeConfirm.ShowTaskDialog(ownerHandle, title, message, confirmLabel),
                 () => NativeConfirm.ShowMessageBox(ownerHandle, title, message, confirmLabel),
-                warning => _logger?.LogWarning($"{warning} Title='{title}'.", TraceSource));
+                warning => _logger?.LogWarning($"{warning} Title='{title}'.", TraceSource),
+                check);
         }
 
         // ----------------------------------------------------------------
         // MODERN RENDERER
         // ----------------------------------------------------------------
 
-        private static DialogResult ShowModern(
-            string message,
-            string title,
-            MessageBoxIcon icon,
-            MessageBoxButtons buttons,
-            MessageBoxDefaultButton defaultButton,
-            bool isRtl,
-            IWin32Window owner)
+        /// <summary>
+        /// The mbi window's card, alone and owned by Excel's window (#887 Q1 1A and 1C): dispatch only; the mapping of
+        /// the buttons is CardAnswers' and the card is AlertCard's, in mbi.platform, where tests reach them. The icon is not
+        /// drawn (Q4 4A: the title says it), each block takes its own direction (#802), and the caller's default button
+        /// is ignored: Cancel is always the card's first focus and its default (Q6 6A, #778). None when the card does not
+        /// map <paramref name="buttons"/>.
+        /// </summary>
+        private static DialogResult ShowModern(string message, string title, MessageBoxButtons buttons, IWin32Window owner)
         {
-            using (var dialog = new ModernDialog(message, title, icon, buttons, defaultButton, isRtl))
-            {
-                if (owner != null)
-                    dialog.ShowDialog(owner);
-                else
-                    dialog.ShowDialog();
+            WarnIfUnowned(owner, title);
+            return ModuleSession.ShowCard(owner, title, message, buttons);
+        }
 
-                return dialog.Result;
-            }
+        // A card with no owner is centred on the screen, not modal to Excel, and may sit behind it: said, not silent.
+        private static void WarnIfUnowned(IWin32Window owner, string title)
+        {
+            if (owner == null)
+                _logger?.LogWarning($"No Excel window to own the dialog; it shows centred on the screen. Title='{title}'.", TraceSource);
         }
 
         // ----------------------------------------------------------------

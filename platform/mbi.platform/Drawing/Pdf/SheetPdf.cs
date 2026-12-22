@@ -15,9 +15,11 @@ namespace mbi.platform.drawing.pdf
     /// rectangle (<see cref="PaperTransform.VisibleWorld"/>) first. A label, a dimension, a marker and a symbol are
     /// written whole when any of it may show in the viewport, as the screen culls it (<see cref="Culling"/>), and left
     /// out when none can; the page clips each viewport to its rectangle, so nothing reaches past it.</item>
-    /// <item>A line prints at <see cref="PrintPalette.WeightMm"/> of its role; a hatch's, a dimension's, a leader's and a
-    /// symbol's lines at <see cref="PrintPalette.ThinMm"/>. A stroke's own width is not used on paper. A dashed kind is
-    /// <see cref="LinePattern.Dip"/> in millimetres.</item>
+    /// <item>A line, an arc and a fill's outline print at <see cref="PrintPalette.PrintedMm"/>. That is
+    /// <see cref="PrintPalette.WeightMm"/> of the stroke's role, or for a spiral sized on paper or at scale, its own
+    /// width (#1518). A hatch's, a dimension's, a leader's and a symbol's lines print at <see cref="PrintPalette.ThinMm"/>.
+    /// No other stroke's own width is used on paper. A dashed kind is <see cref="LinePattern.Dip"/> in millimetres, its
+    /// dashes ending square at any width.</item>
     /// <item>Colours are <see cref="PrintPalette.Colours"/> as gray levels. A solid fill is its colour washed at
     /// <see cref="Polygon.FillOpacity"/>, as on screen, so what is under it shows; a white fill is not written. A hatch
     /// is <see cref="Hatching.Lines"/> in the viewport's <see cref="PaperTransform.View"/>.</item>
@@ -104,6 +106,9 @@ namespace mbi.platform.drawing.pdf
             private double width = double.NaN, strokeGray = double.NaN, fillGray = double.NaN;
             private LineKind? dash;
 
+            // Whether the lines stroked now end square (butt caps), as a dashed line does; the page starts with round caps.
+            private bool butt;
+
             public Writer(PdfContent content, TrueTypeFont font, FontSubset subset)
             {
                 this.content = content;
@@ -129,6 +134,8 @@ namespace mbi.platform.drawing.pdf
                     // The restore brings back the state before the save, which the writer no longer knows: written again.
                     width = strokeGray = fillGray = double.NaN;
                     dash = null;
+                    // The caps change only inside a viewport's save, so the restore brings back the page's round caps.
+                    butt = false;
                 }
             }
 
@@ -173,9 +180,9 @@ namespace mbi.platform.drawing.pdf
             private static bool Shows(Primitive primitive, PaperTransform paper, Bounds window)
                 => Culling.Grown(primitive, paper.View).Intersects(window);
 
-            // A polyline cut to the viewport, stroked as one path at its stroke's weight and colour.
+            // A polyline cut to the viewport, stroked as one path at its stroke's printed width and colour.
             private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, PaperTransform paper, Bounds window)
-                => Lines(points, closed, PrintPalette.WeightMm(stroke.Role), stroke.Kind, Gray(stroke.Role), paper, window);
+                => Lines(points, closed, PrintPalette.PrintedMm(stroke, paper), stroke.Kind, Gray(stroke.Role), paper, window);
 
             // A polyline cut to the viewport, stroked as one path: a subpath a piece, closed where the viewport holds a
             // closed one whole.
@@ -200,7 +207,7 @@ namespace mbi.platform.drawing.pdf
 
             // An arc: as curves where the viewport holds it whole and draws it round; else its chords, cut to the viewport.
             private void Curve(Arc arc, PaperTransform paper, Bounds window)
-                => Curve(arc, PrintPalette.WeightMm(arc.Stroke.Role), Gray(arc.Stroke.Role), paper, window);
+                => Curve(arc, PrintPalette.PrintedMm(arc.Stroke, paper), Gray(arc.Stroke.Role), paper, window);
 
             // An arc printed `mm` wide in `gray`: as curves where the viewport holds it whole and draws it round; else its
             // chords, cut to the viewport.
@@ -435,7 +442,7 @@ namespace mbi.platform.drawing.pdf
                 if (closed) content.ClosePath();
             }
 
-            // The stroke's width, dash and gray, each written when it changes.
+            // The stroke's width, dash, caps and gray, each written when it changes.
             private void Pen(double mm, LineKind kind, double gray)
             {
                 if (!(mm == width))
@@ -449,6 +456,17 @@ namespace mbi.platform.drawing.pdf
                     if (kind == LineKind.Solid) content.SolidLine();
                     else content.Dash(LinePattern.Dip(kind).Select(dip => dip * MmPerDip).ToList(), 0);
                     dash = kind;
+                }
+
+                // A dashed line's dashes end square, so they are LinePattern's lengths at any width. Round caps would
+                // lengthen each dash by the line's width and close its gaps: a spiral's back half in a detail, at the
+                // bar's width, would print solid from 1.06 mm wide (#1518). A solid line keeps its round ends.
+                bool square = kind != LineKind.Solid;
+                if (square != butt)
+                {
+                    if (square) content.ButtCaps();
+                    else content.RoundCaps();
+                    butt = square;
                 }
 
                 if (!(gray == strokeGray))
