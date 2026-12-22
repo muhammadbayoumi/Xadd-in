@@ -1,0 +1,256 @@
+{
+  "tool": "mbi.gallery",
+  "version": "1.0.1.90",
+  "capturedAtUtc": "2026-12-22T20:30:59Z",
+  "windows": "26300.10253 (26H2)",
+  "process": {
+    "bits": 64,
+    "dpiAwareness": "System",
+    "systemDpi": 144
+  },
+  "monitors": [
+    {
+      "device": "\\\\.\\DISPLAY1",
+      "primary": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "dpi": 144,
+      "scalePercent": 150
+    }
+  ],
+  "backdrop": "#DEDEDE",
+  "scenarios": [
+    {
+      "id": "RebarX / clay-light-data-settings",
+      "surface": "RebarX",
+      "state": "clay-light-data-settings",
+      "size": "1100x640",
+      "file": "RebarX-clay-light-data-settings.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-light-data-settings-box-cleared",
+      "surface": "RebarX",
+      "state": "clay-light-data-settings-box-cleared",
+      "size": "1100x640",
+      "file": "RebarX-clay-light-data-settings-box-cleared.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-light-data-settings-box-blank",
+      "surface": "RebarX",
+      "state": "clay-light-data-settings-box-blank",
+      "size": "1100x640",
+      "file": "RebarX-clay-light-data-settings-box-blank.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-light-data-settings-box-wrong",
+      "surface": "RebarX",
+      "state": "clay-light-data-settings-box-wrong",
+      "size": "1100x640",
+      "file": "RebarX-clay-light-data-settings-box-wrong.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-light-data-settings-box-focused",
+      "surface": "RebarX",
+      "state": "clay-light-data-settings-box-focused",
+      "size": "1100x640",
+      "file": "RebarX-clay-light-data-settings-box-focused-1100x640.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-light-data-settings-box-focused",
+      "surface": "RebarX",
+      "state": "clay-light-data-settings-box-focused",
+      "size": "700x480",
+      "file": "RebarX-clay-light-data-settings-box-focused-700x480.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 433,
+        "y": 138,
+        "width": 1054,
+        "height": 722
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-dark-data-settings",
+      "surface": "RebarX",
+      "state": "clay-dark-data-settings",
+      "size": "1100x640",
+      "file": "RebarX-clay-dark-data-settings.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-dark-data-settings-box-cleared",
+      "surface": "RebarX",
+      "state": "clay-dark-data-settings-box-cleared",
+      "size": "1100x640",
+      "file": "RebarX-clay-dark-data-settings-box-cleared.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-dark-data-settings-box-blank",
+      "surface": "RebarX",
+      "state": "clay-dark-data-settings-box-blank",
+      "size": "1100x640",
+      "file": "RebarX-clay-dark-data-settings-box-blank.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-dark-data-settings-box-wrong",
+      "surface": "RebarX",
+      "state": "clay-dark-data-settings-box-wrong",
+      "size": "1100x640",
+      "file": "RebarX-clay-dark-data-settings-box-wrong.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-dark-data-settings-box-focused",
+      "surface": "RebarX",
+      "state": "clay-dark-data-settings-box-focused",
+      "size": "1100x640",
+      "file": "RebarX-clay-dark-data-settings-box-focused-1100x640.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 133,
+        "y": 40,
+        "width": 1654,
+        "height": 962
+      },
+      "markers": 2
+    },
+    {
+      "id": "RebarX / clay-dark-data-settings-box-focused",
+      "surface": "RebarX",
+      "state": "clay-dark-data-settings-box-focused",
+      "size": "700x480",
+      "file": "RebarX-clay-dark-data-settings-box-focused-700x480.png",
+      "result": "captured",
+      "settled": true,
+      "capturePath": "composed",
+      "windowDpiAwareness": "PerMonitorV2",
+      "windowDpi": 144,
+      "bounds": {
+        "x": 433,
+        "y": 138,
+        "width": 1054,
+        "height": 722
+      },
+      "markers": 2
+    }
+  ]
+}
