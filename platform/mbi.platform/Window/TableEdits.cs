@@ -342,7 +342,8 @@ namespace mbi.platform.window
         /// <summary>
         /// A row the window added that Excel inserted: the table's, on <paramref name="at"/>, where the service says it landed
         /// (<c>null</c> when a later batch of the same call deleted it); what was typed into it while its insert waited goes to
-        /// <paramref name="later"/>, or the row to <paramref name="deletes"/> when the user deleted it meanwhile.
+        /// <paramref name="later"/>, or the row to <paramref name="deletes"/> when the user deleted it meanwhile. A row a read
+        /// bound while the rest of its batch waited is the table's already (#1310).
         /// </summary>
         private void EndAdded(TableEditorRow row, RowRef at, Gesture later, Gesture deletes)
         {
@@ -362,15 +363,19 @@ namespace mbi.platform.window
             // reads; a fill asked before that sees the old read, #1363). Either way the row is no longer placed, and an
             // Excel delete before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
             _placed.RemoveAll(placed => placed.Row == row);
+            // Written in an earlier run of a batch that then waited, the row may be in a read bound since, which made it the
+            // table's where Excel held it (TableEditor's MatchRead): it is not ended again, and what was typed into it since
+            // went to Excel as its own edit.
+            bool bound = !row.IsNew;
             // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
             // deleted meanwhile stays struck through until its delete is written.
-            if (!_editor.EndRowAdded(row, at)) return;
+            if (!bound && !_editor.EndRowAdded(row, at)) return;
             if (delete)
             {
                 deletes.Deletes.Add(row);
                 return;
             }
-            if (sent == null) return;
+            if (sent == null || bound) return;
             foreach (KeyValuePair<string, CellValue> value in row.Values)
             {
                 CellValue was;

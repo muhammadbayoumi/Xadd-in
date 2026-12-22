@@ -71,13 +71,35 @@ namespace Platform.Tests.Window
             public CellValue Shown(int row, string column) => (CellValue)Editor.Rows[row].Cells[column].Value;
 
             public TableSnapshot Stored => Store.Read(Piles).Snapshot;
+
+            /// <summary>What a screen reader hears of a cell besides its value: its refusal, its wait; <c>null</c> when nothing.</summary>
+            public string Described(int row, string column) => Editor.DescribeCell(Editor.Columns[column].Index, row);
+
+            /// <summary>The cell shows what Excel wrote, with no refusal on it and no wait.</summary>
+            public void Written(int row, string column, CellValue value)
+            {
+                Assert.Equal(value, Shown(row, column));
+                Assert.Empty(Editor.Rows[row].Cells[column].ErrorText);
+                Assert.Null(Described(row, column));
+            }
+
+            /// <summary>The cell still waits for Excel, with no refusal on it.</summary>
+            public void Waits(int row, string column)
+            {
+                Assert.Empty(Editor.Rows[row].Cells[column].ErrorText);
+                Assert.Contains(Editor.Words.Waiting, Described(row, column) ?? string.Empty);
+            }
+
+            /// <summary>Where a row sits in the grid now.</summary>
+            public int IndexOf(TableEditorRow row) => Editor.EditorRows.ToList().IndexOf(row);
         }
 
         /// <summary>
         /// Two piles in an in-memory store, read by a service, shown in a window table that is never shown, with the
-        /// table attached. The view's handle is made, so a rebind can be posted to the thread's message loop.
+        /// table attached, with <paramref name="fill"/> as the page's fill. The view's handle is made, so a rebind can be
+        /// posted to the thread's message loop.
         /// </summary>
-        private static void With(Action<Rig> act, bool attach = true, bool readOnly = false)
+        private static void With(Action<Rig> act, bool attach = true, bool readOnly = false, Func<NewRowRead, NewRowFill> fill = null)
         {
             var store = new InMemoryTableStore(TextHasher.Instance);
             store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), new[]
@@ -108,7 +130,7 @@ namespace Platform.Tests.Window
                         act(rig);
                         return;
                     }
-                    using (TableEdits.Attach(table, edits, Piles.TableId))
+                    using (TableEdits.Attach(table, edits, Piles.TableId, fill))
                     {
                         act(rig);
                     }
@@ -460,8 +482,10 @@ namespace Platform.Tests.Window
             });
         }
 
+        private const string InsertRefused = "Error: Insert refused as asked (Conflict).";
+
         [Fact]
-        public void PasteRefusedAfterItsSetWasWritten_SaysPartlyWritten()
+        public void PasteRefusedAfterItsSetWasWritten_MarksOnlyTheRefusedRow_ThenSaysPartlyWritten()
         {
             With(rig =>
             {
@@ -472,11 +496,196 @@ namespace Platform.Tests.Window
 
                 Assert.Equal(N(20), rig.Stored.Rows[1]["Length"]);
                 Assert.Equal(2, rig.Stored.Rows.Count);
-                // The refusal is said, then, last, that the paste was written only in part.
-                Assert.True(rig.Editor.Announcements >= announced + 2);
-                Assert.StartsWith("Error: ", rig.Editor.LastAnnouncement);
-                Assert.DoesNotContain("refused as asked", rig.Editor.LastAnnouncement, StringComparison.OrdinalIgnoreCase);
+                // The cell Excel wrote shows it, with no refusal on it (#1310); the row Excel refused shows the refusal.
+                rig.Written(1, "Length", N(20));
+                TableEditorRow added = rig.Editor.EditorRows[2];
+                Assert.True(added.IsNew);
+                Assert.Equal(RowPending.None, added.Pending);
+                Assert.Equal(InsertRefused, rig.Editor.Rows[2].Cells["Pile"].ErrorText);
+                // The refusal is said, then, last, that the paste was written only in part; nothing of the written cell.
+                Assert.Equal(announced + 2, rig.Editor.Announcements);
+                Assert.Equal("Error: " + rig.Editor.Words.PartlyWritten, rig.Editor.LastAnnouncement);
+
+                // The read bound next keeps it so.
+                Application.DoEvents();
+                rig.Written(1, "Length", N(20));
+                Assert.True(rig.Editor.EditorRows[2].IsNew);
             });
+        }
+
+        [Fact]
+        public void PasteWaitingAfterItsSetWasWritten_ThenRefused_MarksOnlyTheRefusedRow()
+        {
+            With(rig =>
+            {
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+                Assert.True(rig.Editor.PasteText("A-02\t20\r\nC-05\t30\r\n"));
+                Assert.Equal(N(20), rig.Stored.Rows[1]["Length"]);
+                Assert.Equal(RowPending.Added, rig.Editor.EditorRows[2].Pending);
+                // The read after the written set is bound while the insert waits.
+                Application.DoEvents();
+
+                List<EditTicket> ended = rig.Ended();
+                rig.Gate.FailInserts = WriteOutcome.Conflict;
+                Assert.Equal(0, rig.Edits.RetryPending());
+
+                Assert.Equal(EditStatus.Refused, Assert.Single(ended).Status);
+                rig.Written(1, "Length", N(20));
+                TableEditorRow added = rig.Editor.EditorRows[2];
+                Assert.True(added.IsNew);
+                Assert.Equal(RowPending.None, added.Pending);
+                Assert.Equal(InsertRefused, rig.Editor.Rows[2].Cells["Pile"].ErrorText);
+                Assert.Equal("Error: " + rig.Editor.Words.PartlyWritten, rig.Editor.LastAnnouncement);
+
+                Application.DoEvents();
+                rig.Written(1, "Length", N(20));
+            });
+        }
+
+        [Fact]
+        public void CellTypedAgainWhileAPasteWaits_ThePasteRefused_TheCellShowsTheTypedEditsAnswer()
+        {
+            With(rig =>
+            {
+                // Excel is busy for the paste's set, and for its insert when the typed edit retries it.
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+                Assert.True(rig.Editor.PasteText("A-02\t20\r\nC-05\t30\r\n"));
+                rig.Type(1, "Length", "25");
+                Assert.Equal(2, rig.Edits.Pending.Count);
+
+                List<EditTicket> ended = rig.Ended();
+                rig.Gate.FailInserts = WriteOutcome.Conflict;
+                Assert.Equal(0, rig.Edits.RetryPending());
+
+                Assert.Equal(new[] { EditStatus.Refused, EditStatus.Written }, ended.Select(t => t.Status));
+                Assert.Equal(N(25), rig.Stored.Rows[1]["Length"]);
+                // The paste's refusal is its row's alone: the cell typed again was the typed edit's to answer, and it was written.
+                rig.Written(1, "Length", N(25));
+                Assert.Equal(InsertRefused, rig.Editor.Rows[2].Cells["Pile"].ErrorText);
+
+                Application.DoEvents();
+                rig.Written(1, "Length", N(25));
+            });
+        }
+
+        [Fact]
+        public void CellTypedAgainWhileAPasteWaits_ThePasteWritten_TheCellWaitsForTheTypedEdit()
+        {
+            With(rig =>
+            {
+                // Excel is busy for the paste, and again when the typed edit retries it.
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.Editor.CurrentCell = rig.Editor.Rows[0].Cells["Length"];
+                Assert.True(rig.Editor.PasteText("20\r\n30\r\n"));
+                rig.Type(0, "Length", "25");
+
+                // The paste is written; the typed edit behind it finds Excel busy and waits.
+                rig.Gate.WritesBeforeFail = 1;
+                Assert.Equal(1, rig.Edits.RetryPending());
+                Application.DoEvents();
+
+                Assert.Equal(N(12), rig.Stored.Rows[0]["Length"]);
+                Assert.Equal(N(30), rig.Stored.Rows[1]["Length"]);
+                // The cell the paste's set was replaced in still waits, and keeps what was typed (#1310).
+                rig.Waits(0, "Length");
+                Assert.Equal(N(25), rig.Shown(0, "Length"));
+                rig.Written(1, "Length", N(30));
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Assert.Equal(N(25), rig.Stored.Rows[0]["Length"]);
+                rig.Written(0, "Length", N(25));
+            });
+        }
+
+        /// <summary>A page's fill that places a paste's first new row at the table's end, and each one after it at the top.</summary>
+        private static NewRowFill EndThenTop(NewRowRead read) =>
+            new NewRowFill(new Dictionary<string, CellValue>(), read.Placed.Count == 0 ? read.Table.BodyRowCount : 0);
+
+        [Fact]
+        public void PasteOfTwoRowsApart_TheFirstWritten_TheSecondRefused_OnlyTheSecondIsMarked()
+        {
+            With(rig =>
+            {
+                // Two inserts: the end's is written, then the top's is refused.
+                rig.Gate.InsertsBeforeFail = 1;
+                rig.Gate.FailWith = WriteOutcome.Conflict;
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+                Assert.True(rig.Editor.PasteText("A-02\t14\r\nC-05\t30\r\nC-06\t31\r\n"));
+
+                Assert.Equal(new[] { "A-01", "A-02", "C-05" }, rig.Stored.Rows.Select(r => r.Key));
+                TableEditorRow written = rig.Editor.EditorRows[2], refused = rig.Editor.EditorRows[3];
+                Assert.False(written.IsNew);
+                Assert.Equal("C-05", written.Key);
+                Assert.Equal(FirstRow + 2, written.SheetRow);
+                Assert.Equal(RowPending.None, written.Pending);
+                Assert.Empty(rig.Editor.Rows[2].Cells["Pile"].ErrorText);
+                Assert.True(refused.IsNew);
+                Assert.Equal(InsertRefused, rig.Editor.Rows[3].Cells["Pile"].ErrorText);
+                Assert.Equal("Error: " + rig.Editor.Words.PartlyWritten, rig.Editor.LastAnnouncement);
+
+                // The read bound next holds the written row once, as the table's; the refused one stays the window's.
+                Application.DoEvents();
+                Assert.Single(rig.Editor.EditorRows, r => r.Key == "C-05");
+                Assert.False(written.IsNew);
+                Assert.True(refused.IsNew);
+            }, fill: EndThenTop);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void PasteOfTwoRowsApart_TheWrittenRowBoundByARead_ThenThePasteEnds(bool refused)
+        {
+            With(rig =>
+            {
+                // The end's insert is written; Excel is busy for the top's, so the paste waits.
+                rig.Gate.InsertsBeforeFail = 1;
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+                Assert.True(rig.Editor.PasteText("A-02\t14\r\nC-05\t30\r\nC-06\t31\r\n"));
+                Assert.Single(rig.Edits.Pending);
+                TableEditorRow first = rig.Editor.EditorRows[2], second = rig.Editor.EditorRows[3];
+
+                // The read after the first insert is bound while the paste waits: it holds C-05 already, as the table's.
+                Application.DoEvents();
+                Assert.False(first.IsNew);
+                Assert.True(second.IsNew);
+
+                // Typed into the table's row, the value goes as its own edit, queued behind the paste.
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                rig.Type(rig.IndexOf(first), "Length", "9");
+                Assert.Equal(2, rig.Edits.Pending.Count);
+
+                List<EditTicket> ended = rig.Ended();
+                rig.Gate.FailInserts = refused ? WriteOutcome.Conflict : (WriteOutcome?)null;
+                Assert.Equal(0, rig.Edits.RetryPending());
+                int calls = rig.Store.Calls;
+                Application.DoEvents();
+
+                Assert.Equal(new[] { refused ? EditStatus.Refused : EditStatus.Written, EditStatus.Written }, ended.Select(t => t.Status));
+                // The paste's end does not end the row a read already made the table's, nor send what was typed into it again.
+                Assert.Equal(calls, rig.Store.Calls);
+                Assert.Equal(N(9), rig.Stored.Rows.Single(r => r.Key == "C-05")["Length"]);
+                Assert.Single(rig.Editor.EditorRows, r => r == first);
+                Assert.False(first.IsNew);
+                Assert.Equal(RowPending.None, first.Pending);
+                rig.Written(rig.IndexOf(first), "Pile", T("C-05"));
+                rig.Written(rig.IndexOf(first), "Length", N(9));
+                if (refused)
+                {
+                    Assert.Equal(new[] { "A-01", "A-02", "C-05" }, rig.Stored.Rows.Select(r => r.Key));
+                    Assert.True(second.IsNew);
+                    Assert.Equal(InsertRefused, rig.Editor.Rows[rig.IndexOf(second)].Cells["Pile"].ErrorText);
+                }
+                else
+                {
+                    Assert.Equal(new[] { "C-06", "A-01", "A-02", "C-05" }, rig.Stored.Rows.Select(r => r.Key));
+                    Assert.False(second.IsNew);
+                    Assert.Equal("C-06", second.Key);
+                }
+            }, fill: EndThenTop);
         }
 
         [Fact]
