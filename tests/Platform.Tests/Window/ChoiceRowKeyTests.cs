@@ -12,8 +12,9 @@ namespace Platform.Tests.Window
 {
     /// <summary>
     /// The keyboard walk through a row of choices (#1299 stage 5): Tab enters on the chosen choice and leaves past the
-    /// scrollbar; the arrows move among the choices, choose as they move and wrap at the ends (APG radio group); and a
-    /// choice the arrows reach on a line out of sight is scrolled into view. The row sits in a shell window on the real key
+    /// scrollbar; the arrows move among the choices, choose as they move and wrap at the ends (APG radio group); a
+    /// choice the arrows reach on a line out of sight is scrolled into view; and Space, Enter and a letter change nothing
+    /// and never reach the workbook. The row sits in a shell window on the real key
     /// route, pumped as Excel pumps (NativeKeyRouteTests), with forty choices at a width that takes seven lines, two shown.
     /// </summary>
     public class ChoiceRowKeyTests
@@ -116,6 +117,31 @@ namespace Platform.Tests.Window
                 Assert.Empty(Press(Keys.Right));
                 Assert.Equal(row.Buttons[0].Handle, GetFocus());
                 Assert.Equal(0, row.ChoicesScrolled);
+            });
+        }
+
+        [Fact]
+        public void Space_Enter_and_a_letter_leave_the_choice_where_it_is_and_never_reach_the_workbook()
+        {
+            WithRow((row, before, after) =>
+            {
+                var chose = new List<string>();
+                row.Chose += (s, e) => chose.Add(row.Chosen);
+                Press(Keys.Tab);
+                Assert.Empty(Press(Keys.Right));
+                chose.Clear();
+
+                // The focused choice is already chosen, as the arrows chose it: Space presses it again, and Enter and a
+                // letter have nothing to do here. None of them is handed on to Excel, so none types into a cell.
+                foreach (Keys key in new[] { Keys.Space, Keys.Enter, Keys.Q })
+                {
+                    Assert.Empty(Press(key));
+                    Assert.Equal(row.Buttons[1].Handle, GetFocus());
+                    Assert.Equal("P2", row.Chosen);
+                }
+
+                Assert.Empty(chose);
+                Assert.Equal(1, row.Buttons.Count(b => b.Checked));
             });
         }
 
