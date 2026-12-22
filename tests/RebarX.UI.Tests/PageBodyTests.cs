@@ -12,6 +12,7 @@ using mbi.platform.modules;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using Xunit;
 
@@ -507,6 +508,184 @@ namespace RebarX.UI.Tests
                          shown.OrderBy(h => h, StringComparer.Ordinal));
         }
 
+        // ---- Bar schedule (R4 step 2d, #1097) ----
+
+        private static readonly WorkbookRef Book = new WorkbookRef("wb-1", "Piles.xlsx");
+
+        // The moment of the press: fixed, so the stamp is the same at each run.
+        private static readonly DateTimeOffset Pressed = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
+
+        [Fact]
+        public void BbsTable_has_BbsSchedules_columns_in_order_with_their_types_and_formats()
+        {
+            TableSchema schema = BbsTable.Schema;
+            Assert.Equal(("RebarX_BBS", "RebarX_BBS", "RebarX BBS"), (schema.TableId, schema.DefaultName, schema.Layout.SheetName));
+            Assert.Equal(new[] { "Bar mark" }, schema.KeyHeaders);
+            Assert.Equal(BbsSchedule.Columns.Count, schema.Columns.Count);
+            for (int i = 0; i < BbsSchedule.Columns.Count; i++)
+            {
+                ResultColumn written = BbsSchedule.Columns[i];
+                ColumnSpec read = schema.Columns[i];
+                Assert.Equal(written.Header, read.Header);
+                Assert.Equal(written.Kind == ResultColumnKind.Number ? ColumnType.Number : ColumnType.Text, read.Type);
+                // A text column has none: its "@" is the write's alone.
+                Assert.Equal(written.Kind == ResultColumnKind.Number ? written.NumberFormat : null, read.NumberFormat);
+                Assert.False(read.Required, read.Header);
+            }
+            // The same, typed here and not read from the code: the twelve columns' formats as the sheet shows them.
+            Assert.Equal(new[] { null, null, null, "0", "0", "0", "0", null, "0", "0", "0.00", "0.0" }, schema.Columns.Select(c => c.NumberFormat));
+        }
+
+        [Fact]
+        public void Bar_schedule_shows_the_BBS_read_in_one_table_with_no_caption()
+        {
+            TableSnapshot schedule = WindowContentTests.ExampleSchedule();
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)).Concat(new[] { schedule })), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SchedulePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                Assert.Equal(DockStyle.Fill, body.Dock);
+                TableView view = Child<TableView>(body);
+                Assert.Equal(DockStyle.Fill, view.Dock);
+                Assert.Null(view.Caption);
+                Assert.False(view.ShowsEmpty);
+                DataGridView grid = Grid(view);
+                Assert.Equal(schedule.Rows.Count, grid.RowCount);
+                // Each row's values are the read's, column by column; the first bar is the first type's first mark.
+                for (int r = 0; r < schedule.Rows.Count; r++)
+                {
+                    foreach (ResultColumn column in BbsSchedule.Columns)
+                        Assert.Equal(schedule.Rows[r][column.Header], grid.Rows[r].Cells[column.Header].Value);
+                }
+                Assert.Equal(CellValue.FromText("P1-01"), grid.Rows[0].Cells["Bar mark"].Value);
+            });
+        }
+
+        [Fact]
+        public void Bar_schedule_without_the_BBS_table_says_it_is_not_in_this_workbook()
+        {
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SchedulePage);
+                TableView view = Child<TableView>(body);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                Assert.True(view.ShowsEmpty);
+                Assert.Equal(0, Grid(view).RowCount);
+                string words = RebarXContent.Unread(BbsTable.Schema, ReadResult.Fail(WriteOutcome.Missing, null));
+                Assert.Equal("The table RebarX_BBS is not in this workbook.", words);
+                Assert.Contains(words, Descendants(view).OfType<Label>().Select(l => l.Text));
+            });
+        }
+
+        [Fact]
+        public void A_written_Calculate_refills_Bar_schedule_with_the_new_rows()
+        {
+            // The sheet holds one bar from an earlier press; this press writes the example's schedule over it.
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)).Concat(new[] { OneBar() }));
+            var sheets = new WrittenSheets(reader);
+            WithWindow(context => new RebarXContent(context, reader, sheets, TextHasher.Instance, Book, () => Pressed), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SchedulePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView before = Child<TableView>(body);
+                Assert.Equal(1, Grid(before).RowCount);
+
+                Assert.True(Assert.Single(content.Content.StatusItems).Place.Press());
+
+                TableView after = Child<TableView>(body);
+                Assert.True(before.IsDisposed);
+                int rows = WindowContentTests.ExampleSchedule().Rows.Count;
+                Assert.Equal(rows, Grid(after).RowCount);
+                Assert.Equal(rows, content.Content.Page(RebarXContent.SchedulePage).Count);
+            });
+        }
+
+        [Fact]
+        public void Bar_schedule_takes_no_data_even_with_a_store()
+        {
+            // Calculate's output (#1097 -7917307686 and its correction -7917315912): no Add above the table, no «*» row under it.
+            RebarXEditingTests.Store store = StoreWithSchedule();
+            WithWindow(context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Book, store: store), (content, form) =>
+            {
+                TableView schedule = Open(content, form, RebarXContent.SchedulePage);
+                Assert.False(schedule.ShowsEmpty);
+                Assert.DoesNotContain(Descendants(schedule).OfType<Button>(), b => b.Name == "table.add");
+                Assert.False(schedule.ShowNewRowLine);
+
+                // The same store makes an input table take data: the schedule's own rule keeps it out.
+                TableView piles = Open(content, form, RebarXContent.PilesPage);
+                Assert.True(piles.ShowNewRowLine);
+                Assert.Contains(Descendants(piles).OfType<Button>(), b => b.Name == "table.add");
+            });
+        }
+
+        [Fact]
+        public void A_value_typed_in_Bar_schedule_is_written_nowhere()
+        {
+            // The view is never joined to the edits (#1097 -7917307686): with no words for an Add or a «*» row, the test above
+            // cannot see that, so a value is typed into it, and no store is called.
+            RebarXEditingTests.Store store = StoreWithSchedule();
+            WithWindow(context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Book, store: store), (content, form) =>
+            {
+                TableEditor grid = Open(content, form, RebarXContent.SchedulePage).Controls.OfType<TableEditor>().Single();
+                RebarXEditingTests.Type(grid, 0, "Mass", "1");
+                Application.DoEvents();
+                Assert.Equal(0, store.Tables.Calls);
+            });
+        }
+
+        [Fact]
+        public void Recognize_again_reads_Bar_schedule_again_with_a_store()
+        {
+            // In Excel the module always gives the host's store (#1285), and Recognize then reads the ten tables through the
+            // service: the schedule is read again on that path too, and the page counts the new read (#1416's gate, tests
+            // SHOULD-2).
+            RebarXEditingTests.Store store = StoreWithSchedule();
+            WithWindow(context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Book, store: store), (content, form) =>
+            {
+                int reads = store.Counted.ReadsOf(BbsTable.Schema.TableId);
+                IReadOnlyList<IReadOnlyList<CellValue>> rows = BbsSchedule.Of(PileInput.Read(Example.Workbook())).Table.Rows;
+                Assert.Equal(rows.Count, content.Content.Page(RebarXContent.SchedulePage).Count);
+
+                // The sheet's schedule changes outside the window: its last row is gone.
+                store.Tables.Remove(BbsTable.Schema.TableId);
+                store.Tables.Add(BbsTable.Schema.TableId, BbsTable.Schema.DefaultName, Sheet.HeaderRow,
+                                 BbsTable.Schema.Columns.Select(c => c.Header).ToArray(), rows.Take(rows.Count - 1));
+                RecognizeAgain(content, RebarXContent.SchedulePage);
+
+                Assert.Equal(reads + 1, store.Counted.ReadsOf(BbsTable.Schema.TableId));
+                Assert.Equal(rows.Count - 1, content.Content.Page(RebarXContent.SchedulePage).Count);
+            });
+        }
+
+        // The editing rig's store, which holds the example's ten tables, with the example's schedule as Calculate wrote it.
+        private static RebarXEditingTests.Store StoreWithSchedule()
+        {
+            var store = new RebarXEditingTests.Store();
+            store.Tables.Add(BbsTable.Schema.TableId, BbsTable.Schema.DefaultName, Sheet.HeaderRow,
+                             BbsTable.Schema.Columns.Select(c => c.Header).ToArray(),
+                             BbsSchedule.Of(PileInput.Read(Example.Workbook())).Table.Rows);
+            return store;
+        }
+
+        // A page's one table, in the form, with every handle made.
+        private static TableView Open(RebarXContent content, Form form, string pageId)
+        {
+            Panel body = Body(content, pageId);
+            form.Controls.Add(body);
+            IntPtr made = form.Handle;
+            TableView view = Child<TableView>(body);
+            IntPtr own = view.Handle;
+            return view;
+        }
+
+        // RebarX_BBS with one bar, as an earlier press left it.
+        private static TableSnapshot OneBar() =>
+            Sheet.Read(BbsTable.Schema, Sheet.Row("P1", "P1-01", "H25", 24, 20, 480, 18000, "00", null, null, null, 1234.5));
+
         private static string[] Column(DataGridView grid) =>
             grid.Rows.Cast<DataGridViewRow>().Select(r => (string)r.Cells["Column"].Value).ToArray();
 
@@ -572,12 +751,16 @@ namespace RebarX.UI.Tests
             Assert.True(new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press());
 
         // RebarX's content over a window's view whose handle is never made, with a form, never shown, for the page's body.
-        private static void WithWindow(ITableReader reader, Action<RebarXContent, Form> act)
+        private static void WithWindow(ITableReader reader, Action<RebarXContent, Form> act) =>
+            WithWindow(context => new RebarXContent(context, reader), act);
+
+        // The same, with the content made as the test makes it over the window's side.
+        private static void WithWindow(Func<IShellContext, RebarXContent> make, Action<RebarXContent, Form> act)
         {
             using (var owner = new Form { ShowInTaskbar = false })
             using (var window = new ShellWindow(new WindowApi(), owner.Handle, 600, 400))
             using (var view = new WindowView(window, WindowTheme.Contrast(), new FrameApi()))
-            using (var content = new RebarXContent(new Context(view), reader))
+            using (var content = make(new Context(view)))
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(800, 400) })
                 act(content, form);
         }
@@ -640,6 +823,30 @@ namespace RebarX.UI.Tests
             {
                 TableSnapshot found;
                 return _tables.TryGetValue(schema.TableId, out found) ? ReadResult.Of(found) : ReadResult.Fail(WriteOutcome.Missing, null);
+            }
+        }
+
+        /// <summary>
+        /// The host's result sheets over the reader's workbook: each write puts the set's RebarX_BBS table in it, as Excel holds
+        /// it then, and is Written.
+        /// </summary>
+        private sealed class WrittenSheets : IResultSheets
+        {
+            private readonly Reader _workbook;
+
+            public WrittenSheets(Reader workbook)
+            {
+                _workbook = workbook;
+            }
+
+            public ResultSheetsWrite Write(WorkbookRef workbook, ResultSheetSet set, string inputFingerprint, ResultSheetAgreements agreed)
+            {
+                _workbook.Add(new[] { WindowContentTests.ScheduleOf(set) });
+                return ResultSheetsWrite.Written(new[]
+                {
+                    new WrittenResultSheet(RebarXBbs.SheetName, created: true, isDiverted: false, outputFingerprint: new string('b', 64),
+                                           droppedTables: null, changedTables: null, pageSetupApplied: false),
+                });
             }
         }
 

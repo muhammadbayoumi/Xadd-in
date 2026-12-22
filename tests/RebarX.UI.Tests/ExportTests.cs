@@ -178,6 +178,42 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void ExportPdf_PrintsTheKeyPlan()
+        {
+            // The sheet's key plan block draws the type's piles from the schedule (#1385): the example's workbook, unchanged,
+            // shows P1's own piles, and the caption under them counts the 24.
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Named()))
+            {
+                Assert.True(Slot(Export(content)).Press());
+
+                (string title, string fileName, string filter) = Assert.Single(context.Asked);
+                Assert.Equal("Export PDF", title);
+                Assert.Equal("Tower A - P1 - Sheet 2.pdf", fileName);
+                Assert.Contains("*.pdf", filter);
+
+                string path = Path.Combine(_folder, fileName);
+                Assert.Equal(new[] { path }, Directory.GetFiles(_folder));
+                using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path)))
+                {
+                    Assert.Equal(1, pdf.NumberOfPages);
+                    // A1 landscape, 841 × 594 mm.
+                    Assert.Equal(841 * PointsPerMm, pdf.GetPage(1).Width, 1);
+                    Assert.Equal(594 * PointsPerMm, pdf.GetPage(1).Height, 1);
+                }
+
+                // The key plan's caption in the PDF's text, and Settings' values still.
+                string text = PdfText(path);
+                Assert.Contains(Squeezed("PILE TYPE P1: THIS DRAWING (24 PILES)"), text);
+                foreach (string typed in Typed) Assert.Contains(Squeezed(typed), text);
+
+                Assert.Empty(context.Informed);
+                Assert.Empty(context.Errors);
+                Assert.Contains(content.Content.StatusItems, i => i.Text == "Saved Tower A - P1 - Sheet 2.pdf.");
+            }
+        }
+
+        [Fact]
         public void ExportPdf_NoProjectName_TakesTheWorkbooksName()
         {
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
@@ -302,6 +338,8 @@ namespace RebarX.UI.Tests
                 Assert.Equal("Bridge - P2 - Sheet 2.pdf", Assert.Single(context.Asked).FileName);
                 string text = PdfText(Path.Combine(_folder, "Bridge - P2 - Sheet 2.pdf"));
                 Assert.Contains(Squeezed("PILE TYPE P2"), text);
+                // Its key plan is P2's own (#1385, the #1408 gate's SHOULD-1): the caption counts P2's piles, not another type's.
+                Assert.Contains(Squeezed("PILE TYPE P2: THIS DRAWING (2 PILES)"), text);
                 Assert.DoesNotContain(Squeezed("PILE TYPE P1"), text);
 
                 // P3 is drawn but too wide for sheet 2: choosing it redraws the window, so the split shows it cannot act.
@@ -471,9 +509,11 @@ namespace RebarX.UI.Tests
         {
             WorkbookSnapshot workbook = Example.Workbook();
             PileInput input = PileInput.Read(workbook);
-            PileTypeSchedule type = PileSchedule.Build(input.Project).Types.Single();
+            PileSchedule schedule = PileSchedule.Build(input.Project);
+            PileTypeSchedule type = schedule.Types.Single();
             var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
-            return RebarXSheet2.Of(type, title, input.ProjectNotes, input.Parties, input.Revisions, input.References, 3, workbook.Fingerprint);
+            return RebarXSheet2.Of(type, title, input.ProjectNotes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 3,
+                                   workbook.Fingerprint);
         }
 
         private RebarXContent Content(Context context, Reader reader = null) =>

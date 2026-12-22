@@ -432,7 +432,8 @@ namespace mbi.rebarx.ui
             if (type == null) return null;
             try
             {
-                _sheet = RebarXSheet2.Of(type, project.Title, project.Notes, project.Parties, project.Revisions, project.References, SheetsOfAType, project.Version);
+                _sheet = RebarXSheet2.Of(type, project.Title, project.Notes, project.Parties, project.Revisions, project.References,
+                                         project.Schedule.KeyPlan(type), SheetsOfAType, project.Version);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
