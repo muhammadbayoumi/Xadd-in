@@ -29,29 +29,30 @@ namespace mbi.rebarx.ui.results
             switch (issue.RuleId)
             {
                 case PileRules.LastBarHalfLap:
-                    title = "Bar " + data.Text("mark") + " adds only " + data.Mm("excess") + " mm: " + data.Mm("lap") + " of its "
-                            + data.Mm("length") + " mm is lap.";
+                    title = "Bar " + data.Text(CuttingKeys.Mark) + " adds only " + data.Mm(CuttingKeys.Excess) + " mm: "
+                            + data.Mm(CuttingKeys.Lap) + " of its " + data.Mm(CuttingKeys.Length) + " mm is lap.";
                     detail = Run(data, reference);
                     break;
                 case PileRules.LapOnLap:
-                    title = "Bar " + data.Text("mark") + " laps " + data.Text("lapped") + " and " + data.Text("beside")
-                            + " at once, from " + data.Mm("from") + " to " + data.Mm("to") + " mm.";
-                    detail = "Its lap with " + data.Text("lapped") + " overlaps its lap with " + data.Text("beside") + ".";
+                    title = "Bar " + data.Text(CuttingKeys.Mark) + " laps " + data.Text(CuttingKeys.Lapped) + " and "
+                            + data.Text(CuttingKeys.Beside) + " at once, from " + data.Mm(CuttingKeys.From) + " to "
+                            + data.Mm(CuttingKeys.To) + " mm.";
+                    detail = "Its lap with " + data.Text(CuttingKeys.Lapped) + " overlaps its lap with "
+                             + data.Text(CuttingKeys.Beside) + ".";
                     break;
                 case PileRules.RunOverStock:
                     // Lap j joins stock bar j - 1 to bar j, and every bar but the last is a whole stock bar of the first mark
                     // (Issues.cs), so only the last lap joins the two marks. The words for three bars or more are the session's
                     // own: #1447's example has two.
-                    int laps = data.Count("laps");
+                    int laps = data.Count(CuttingKeys.Laps);
                     if (laps < 1)
                     {
                         data.Fail();
                         break;
                     }
                     List<string> where = Enumerable.Range(1, laps).Select(
-                        j => "from " + data.Mm("from" + j.ToString(CultureInfo.InvariantCulture)) + " to "
-                             + data.Mm("to" + j.ToString(CultureInfo.InvariantCulture))).ToList();
-                    string first = data.Text("first"), last = data.Text("last");
+                        j => "from " + data.Mm(CuttingKeys.LapFrom(j)) + " to " + data.Mm(CuttingKeys.LapTo(j))).ToList();
+                    string first = data.Text(CuttingKeys.First), last = data.Text(CuttingKeys.Last);
                     if (laps == 1) title = "Bars " + first + " and " + last + " lap " + where[0] + " mm.";
                     else title = "Bars " + first + " lap each other " + And(where.Take(laps - 1).ToList()) + " mm, and bars "
                                  + first + " and " + last + " " + where[laps - 1] + " mm.";
@@ -72,8 +73,8 @@ namespace mbi.rebarx.ui.results
         /// <summary>The run and the stock it is cut from, K-04's and K-06's line.</summary>
         private static string Run(Reader data, BarShapeReference reference)
         {
-            return "The " + data.Bar("bar", reference) + " bars run " + data.Mm("run") + " mm with " + data.Mm("stock")
-                   + " mm stock bars.";
+            return "The " + data.Bar(CuttingKeys.Bar, reference) + " bars run " + data.Mm(CuttingKeys.Run) + " mm with "
+                   + data.Mm(CuttingKeys.Stock) + " mm stock bars.";
         }
 
         /// <summary>Parts joined as a sentence lists them: "a", "a and b", "a, b and c".</summary>

@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
+using mbi.platform.editing;
 using mbi.platform.window;
 using Oxygen.Tokens;
 using Xunit;
@@ -207,6 +208,107 @@ namespace Platform.Tests.Window
                 Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
             }
             Assert.Throws<ArgumentNullException>(() => light.ApplyTo(null));
+        }
+
+        [Theory]
+        [MemberData(nameof(Packs))]
+        public void The_editor_takes_the_colours_ApplyTo_gives_the_record(string id)
+        {
+            // #1074: the grid and its record take their colours from one helper, so a change reaches both. The editor starts
+            // in another theme, so the switch must leave nothing of it behind.
+            AssertTheEditorMatches(TableEditorColours.Contrast(), TableEditorColours.From(PackOf(id)));
+        }
+
+        [Fact]
+        public void The_editor_takes_the_colours_ApplyTo_gives_the_record_under_a_contrast_theme()
+        {
+            AssertTheEditorMatches(TableEditorColours.From(PackRegistry.ClayDark), TableEditorColours.Contrast());
+        }
+
+        private static void AssertTheEditorMatches(TableEditorColours before, TableEditorColours colours)
+        {
+            var schema = new TableSchema("t", "T", new string[0], new[] { new ColumnSpec("A", ColumnType.Number, false) },
+                                         new TableSheetLayout("T"));
+            using (var editor = new TableEditor(schema, before))
+            using (var grid = new DataGridView())
+            {
+                editor.Colours = colours;
+                colours.ApplyTo(grid);
+                Assert.Equal(grid.BackgroundColor, editor.BackgroundColor);
+                Assert.Equal(grid.GridColor, editor.GridColor);
+                AssertSameColours(grid.DefaultCellStyle, editor.DefaultCellStyle);
+                Assert.Equal(grid.DefaultCellStyle.WrapMode, editor.DefaultCellStyle.WrapMode);
+                Assert.Equal(grid.RowsDefaultCellStyle.BackColor, editor.RowsDefaultCellStyle.BackColor);
+                Assert.Equal(grid.EnableHeadersVisualStyles, editor.EnableHeadersVisualStyles);
+                AssertSameColours(grid.ColumnHeadersDefaultCellStyle, editor.ColumnHeadersDefaultCellStyle);
+                Assert.Equal(grid.ColumnHeadersDefaultCellStyle.WrapMode, editor.ColumnHeadersDefaultCellStyle.WrapMode);
+                AssertSameColours(grid.RowHeadersDefaultCellStyle, editor.RowHeadersDefaultCellStyle);
+                Assert.Equal(grid.ColumnHeadersBorderStyle, editor.ColumnHeadersBorderStyle);
+                Assert.Equal(grid.RowHeadersBorderStyle, editor.RowHeadersBorderStyle);
+            }
+        }
+
+        private static void AssertSameColours(DataGridViewCellStyle expected, DataGridViewCellStyle actual)
+        {
+            Assert.Equal(expected.BackColor, actual.BackColor);
+            Assert.Equal(expected.ForeColor, actual.ForeColor);
+            Assert.Equal(expected.SelectionBackColor, actual.SelectionBackColor);
+            Assert.Equal(expected.SelectionForeColor, actual.SelectionForeColor);
+        }
+
+        [Fact]
+        public void The_editor_s_skeleton_is_the_record_s_block_at_the_window_s_dpi()
+        {
+            // #1074: while the table is read, the grid draws the record's block (SkeletonBlock) in each row of each column but
+            // the delete column, in the skeleton colour, at the window's DPI. 144 sets the DPI apart: 3 px under the block's
+            // top edge at 144 is above the block a DPI of 96 would draw.
+            const int dpi = 144;
+            TableEditorColours colours = TableEditorColours.From(PackRegistry.ClayLight);
+            Assert.NotEqual(colours.Background.ToArgb(), colours.Skeleton.ToArgb());
+            var schema = new TableSchema("t", "T", new string[0], new[]
+            {
+                new ColumnSpec("A", ColumnType.Number, false),
+                new ColumnSpec("B", ColumnType.Number, false),
+            }, new TableSheetLayout("T"));
+            // No parent, as the corner's tests (#898): a form never shown reads as not visible, and no column is displayed.
+            using (var editor = new TableEditor(schema, colours) { Size = new Size(700, 400) })
+            {
+                IntPtr own = editor.Handle;
+                editor.ApplyDpi(dpi);
+                editor.BeginLoading();
+                using (var bitmap = new Bitmap(editor.Width, editor.Height))
+                {
+                    editor.DrawToBitmap(bitmap, new Rectangle(0, 0, editor.Width, editor.Height));
+                    Func<int, int, int> at = (x, y) => bitmap.GetPixel(x, y).ToArgb();
+                    int height = editor.RowTemplate.Height;
+                    int drawn = 0, left = 0;
+                    foreach (DataGridViewColumn column in editor.Columns)
+                    {
+                        if (!column.Visible) continue;
+                        Rectangle header = editor.GetColumnDisplayRectangle(column.Index, true);
+                        for (int row = 0; row < 2; row++)
+                        {
+                            Rectangle? found = SkeletonBlock.In(header.X, header.Width, editor.ColumnHeadersHeight + row * height, height, dpi);
+                            Assert.True(found.HasValue, column.Name);
+                            Rectangle block = found.Value;
+                            int centre = block.X + block.Width / 2, middle = block.Y + block.Height / 2;
+                            if (column == editor.DeleteColumn)
+                            {
+                                // A column wide enough for a block, left without one.
+                                Assert.Equal(colours.Background.ToArgb(), at(centre, middle));
+                                left++;
+                                continue;
+                            }
+                            Assert.Equal(colours.Skeleton.ToArgb(), at(centre, middle));
+                            Assert.Equal(colours.Skeleton.ToArgb(), at(centre, block.Y + 3));
+                            Assert.Equal(colours.Background.ToArgb(), at((block.Right + header.Right) / 2, middle));
+                            drawn++;
+                        }
+                    }
+                    Assert.Equal(4, drawn);
+                    Assert.Equal(2, left);
+                }
+            }
         }
 
         [Fact]

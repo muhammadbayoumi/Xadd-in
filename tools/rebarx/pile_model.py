@@ -44,7 +44,8 @@ The rules of v0.1, as this model and the core both apply them:
   CutLengthRounding option, #670 issuecomment-7800459860); a bar's count is cut at the whole mm, whatever the step; a
   stock length that is not a whole number of steps is refused (V-01, with the step; #697 issuecomment-7833210681): it
   stops every bar of every type, and S-01 at the laps then finds only the laps where the bar size changes;
-  weight is d^2 / 162 kg per metre (the owner's workbook);
+  weight is rho pi (d / 1000)^2 / 4 kg per metre, rho = 7850 kg/m^3 (the owner's exact formula, #1024; the workbook
+  took d^2 / 162);
 - the inputs sit on levels, the project's preferences first (#310 issuecomment-7747486697): a type whose cover is left
   out takes the preferences' cover; a type with rows in the piles table has as many piles as it has rows there, with or
   without coordinates and levels, and a number typed for it that differs is warned (P-06); a type with no rows has the
@@ -87,7 +88,8 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/11"
+SCHEMA = "rebarx-pile-vectors/12"
+RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
 # #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
 MODEL_FIELDS = (("CslTubeDiameter", 10.0, 200.0, False), ("CslAboveCutOff", 0.0, 3000.0, False),
                 ("SpacerFewest", 1.0, 12.0, True), ("SpacerSpacing", 500.0, 6000.0, False),
@@ -97,8 +99,8 @@ ROLES = ("longitudinal", "spiral", "ring")
 
 
 def kg_per_m(d):
-    """The owner's workbook rule (cell P45: d*d/162)."""
-    return d * d / 162.0
+    """The owner's exact formula (#1024): rho pi (d / 1000)^2 / 4 kg per metre. The workbook took d*d/162 (cell P45)."""
+    return RHO * math.pi * (d / 1000.0) ** 2 / 4.0
 
 
 def ceil_mm(x, step=1):
@@ -120,6 +122,13 @@ def pieces(total, stock, lap, step=1):
         n += 1
         last = total - (n - 1) * (stock - lap)
     return n, n - 1, ceil_mm(last, step)
+
+
+def stock_pieces(a, b, stock, lap):
+    """The run from `a` to `b` cut as its bars are, as (from, to): full stock bars from its top, each lapped by the next,
+    the last at its bottom. The core's StockPieces: lap_spacing and cutting_notices both read it (#1492's gate)."""
+    n = pieces(b - a, stock, lap)[0]
+    return [(a + j * (stock - lap), b if j == n - 1 else a + j * (stock - lap) + stock) for j in range(n)]
 
 
 def workbook_spiral(D, c, d, B, dist, L, lap_phi):
@@ -271,10 +280,7 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
             if stock is None:
                 parts.append((a, b, d))
                 continue
-            n = pieces(b - a, stock, lap_phi * d)[0]
-            step = stock - lap_phi * d
-            for j in range(n):
-                parts.append((a + j * step, b if j == n - 1 else a + j * step + stock, d))
+            parts += [(top, bottom, d) for top, bottom in stock_pieces(a, b, stock, lap_phi * d)]
         lines.append(parts)
     cuts = []
     for x in sorted(v for parts in lines for p in parts for v in (p[0], p[1])):
@@ -352,12 +358,11 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
     for chain in chains:
         line = []       # (from, to, mark, place in its run, whether it is the run's last bar)
         for a, b, d in chain:
-            _, _, _, n, own = run_of(a, b, d)
-            gap = stock - lap_phi * d
-            for j in range(n):
-                top = a + j * gap
-                line.append((top, b if j == n - 1 else top + stock, own[-1]["mark"] if j == n - 1 else own[0]["mark"], j,
-                             j == n - 1))
+            own = run_of(a, b, d)[4]
+            cut = stock_pieces(a, b, stock, lap_phi * d)
+            for j, (top, bottom) in enumerate(cut):
+                is_last = j == len(cut) - 1
+                line.append((top, bottom, own[-1]["mark"] if is_last else own[0]["mark"], j, is_last))
         for k, (top, _, m, j, is_last) in enumerate(line):
             if j == 0 or not is_last:
                 continue
@@ -380,12 +385,13 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
                 notices.append(issue("K-04", "Info", type=mark, mark=own[-1]["mark"], length=last, lap=lap,
                                      excess=last - lap, bar=d, run=end - start, stock=stock))
             else:
+                cut = stock_pieces(start, end, stock, lap)      # lap j joins piece j - 1 to piece j
                 where = {}
-                for j in range(1, n):
-                    where["from%d" % j] = start + j * (stock - lap)
-                    where["to%d" % j] = start + (j - 1) * (stock - lap) + stock
+                for j in range(1, len(cut)):
+                    where["from%d" % j] = cut[j][0]
+                    where["to%d" % j] = cut[j - 1][1]
                 notices.append(issue("K-06", "Info", type=mark, first=own[0]["mark"], last=own[-1]["mark"], bar=d,
-                                     run=end - start, stock=stock, laps=n - 1, **where))
+                                     run=end - start, stock=stock, laps=len(cut) - 1, **where))
         for b in own:
             if b["mark"] in beside:
                 lo, hi, _, lapped, third = beside[b["mark"]]

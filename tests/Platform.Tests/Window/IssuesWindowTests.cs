@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.window;
+using mbi.window.core;
+using Oxygen.Tokens;
+using Xunit;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// The window's parts the Issues tab leans on (#1438, round 2 of its review): a page the content asks to show
+    /// (IShellPages.ShowPage) takes back an expanded pane's place where a press in B1b does not, and a tab whose count
+    /// changes keeps its button, so a keyboard user keeps their place.
+    /// </summary>
+    public class IssuesWindowTests
+    {
+        private static readonly WindowTheme Light = WindowTheme.From(PackRegistry.ClayLight);
+
+        private static readonly mbi.platform.hosting.ShellViewInfo Info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1");
+
+        private static WindowContent TwoPages(params SideTab[] tabs) => new WindowContent(
+            new[]
+            {
+                new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
+                {
+                    new PageElement("rebarx.piles", "Piles", new[]
+                    {
+                        new WindowPage("rebarx.inputs", "Inputs"),
+                        new WindowPage("rebarx.schedule", "Bar schedule"),
+                    }),
+                }),
+            },
+            tabs.Length > 0 ? tabs : new[] { new SideTab("rebarx.issues", "Issues") });
+
+        [Fact]
+        public void A_count_that_changes_keeps_its_tab_s_button_and_says_the_new_count()
+        {
+            var issues = new SideTab("rebarx.issues", "Issues") { Count = 3, CountWords = "1 error, 2 warnings" };
+            var bodies = new Bodies();
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi()))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                bodies.Drawn = TwoPages(issues, new SideTab("rebarx.drawing", "Drawing"));
+                view.Show(bodies.Drawn, bodies, Info);
+                window.ClientSize = new Size(1100, 600);
+                view.OpenTab("rebarx.issues");
+                TabButton before = view.SidePane.Tabs.Items.OfType<TabButton>().First();
+                Assert.Equal("Issues, 1 error, 2 warnings", before.AccessibleName);
+
+                issues.Count = 2;
+                issues.CountWords = "2 warnings";
+                view.Redraw(Info);
+                TabButton after = view.SidePane.Tabs.Items.OfType<TabButton>().First();
+                Assert.Same(before, after);
+                Assert.Equal("2", after.Sign);
+                Assert.Equal("Issues, 2 warnings", after.AccessibleName);
+                Assert.True(after.Checked);
+
+                // Four digits are wider than B1b's 24: the box takes the count's own width, so nothing is cut.
+                issues.Count = 1234;
+                issues.CountWords = null;
+                view.Redraw(Info);
+                using (var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, 12, FontStyle.Bold, GraphicsUnit.Pixel))
+                    Assert.True(after.SignBox >= TextRenderer.MeasureText("1234", sign, Size.Empty, TextFormatFlags.NoPadding).Width);
+                Assert.True(after.SignBox > 24);
+                Assert.Equal("Issues, 1234", after.AccessibleName);
+
+                // A count that goes keeps the button too: no sign, and the title alone.
+                issues.Count = null;
+                view.Redraw(Info);
+                Assert.Same(before, view.SidePane.Tabs.Items.OfType<TabButton>().First());
+                Assert.Null(after.Sign);
+                Assert.Equal("Issues", after.AccessibleName);
+            }
+        }
+
+        [Fact]
+        public void The_content_s_page_takes_back_an_expanded_pane_s_place_and_a_sidebar_press_leaves_it()
+        {
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi()))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                var bodies = new Bodies();
+                bodies.Drawn = TwoPages();
+                view.Show(bodies.Drawn, bodies, Info);
+                window.ClientSize = new Size(1100, 600);
+                view.OpenTab("rebarx.issues");
+                view.WidthRoot.Change(s => s.ToggleExpand());
+                Assert.True(view.WidthRoot.Expanded);
+
+                // B1b's own press opens the page and leaves the pane expanded, as before #1438.
+                PageTree pages = view.WidthRoot.Sidebar.Controls.OfType<Sidebar>().Single().Pages;
+                IntPtr made = pages.Handle;
+                pages.SelectedNode = pages.Find("rebarx.schedule");
+                Assert.Equal("rebarx.schedule", view.OpenPageId);
+                Assert.True(view.WidthRoot.Expanded);
+
+                // The content's ask, such as an Issues row's press, shows the page: the pane gives its place back.
+                view.ShowPage("rebarx.inputs");
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.False(view.WidthRoot.Expanded);
+
+                // A page the content does not hold opens nothing, and leaves the pane as it is.
+                view.WidthRoot.Change(s => s.ToggleExpand());
+                view.ShowPage("rebarx.nowhere");
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.True(view.WidthRoot.Expanded);
+            }
+        }
+
+        private sealed class TestWindow : mbi.platform.hosting.ShellWindow
+        {
+            private readonly Form _owner;
+
+            public TestWindow() : this(new Form { ShowInTaskbar = false })
+            {
+            }
+
+            private TestWindow(Form owner) : base(new Platform.Tests.Hosting.FakeShellWindowApi(), owner.Handle, 600, 400)
+            {
+                _owner = owner;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing) _owner.Dispose();
+            }
+
+            protected override void ShowCore(IWin32Window owner)
+            {
+            }
+        }
+
+        private sealed class Bodies : mbi.platform.hosting.IShellContent
+        {
+            // What Redraw reads: the test sets it before it redraws.
+            public WindowContent Drawn { get; set; }
+
+            public WindowContent Content => Drawn ?? throw new NotSupportedException();
+
+            public Control CreateTabBody(string tabId) => new Panel { Name = "body." + tabId };
+
+            public Control CreatePageBody(string pageId) => new Panel { Name = "page." + pageId };
+
+            public System.Threading.Tasks.Task<mbi.platform.validation.FindingSet> ValidateAsync(mbi.platform.editing.WorkbookSnapshot snapshot,
+                System.Threading.CancellationToken cancellation) => System.Threading.Tasks.Task.FromResult(mbi.platform.validation.FindingSet.Empty);
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+}

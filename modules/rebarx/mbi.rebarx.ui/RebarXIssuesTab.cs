@@ -40,10 +40,16 @@ namespace mbi.rebarx.ui
         internal const string ChecksFailedText = "Issue checks failed";
 
         /// <summary>The list's banner while RebarX's checks gave nothing and the tables' own findings are listed under it.</summary>
-        internal const string ListFailedText = "RebarX's checks didn't finish, so only the tables' own findings are listed.";
+        internal const string ListFailedText = "RebarX's checks failed, so only problems with the tables' values are listed.";
 
         /// <summary>The list's banner while RebarX's checks gave nothing and the tables' own checks found nothing.</summary>
-        internal const string ListFailedNoneText = "RebarX's checks didn't finish. The tables' own checks found no issues.";
+        internal const string ListFailedNoneText = "RebarX's checks failed. The tables' values have no problems.";
+
+        /// <summary>
+        /// The status item's words while the checks have not answered within the list's wait (<see cref="FindingsList.NoAnswer"/>),
+        /// in the Error tone, as <see cref="ChecksFailedText"/>; the next set replaces them.
+        /// </summary>
+        internal const string NoAnswerStatusText = "Issue checks didn't answer";
 
         private readonly IShellContext _context;
         private readonly IFindingsView _findings;
@@ -86,9 +92,13 @@ namespace mbi.rebarx.ui
         /// <summary>The tab's body: the window's list of the findings, or null where the context makes none.</summary>
         internal Control CreateBody()
         {
-            var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain);
+            var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
-            if (list != null) list.Chosen += (sender, chosen) => GoTo(list, chosen.Finding);
+            if (list != null)
+            {
+                list.Chosen += (sender, chosen) => GoTo(list, chosen.Finding);
+                list.NoAnswer += (sender, e) => SayNoAnswer();
+            }
             return list;
         }
 
@@ -135,13 +145,23 @@ namespace mbi.rebarx.ui
                 case TableGoTo.Reading:
                     return table + " is still being read. Choose the issue again once its rows show.";
                 case TableGoTo.EditOpen:
-                    return "The edit in " + table + " isn't finished. Finish it, then choose the issue again.";
+                    // The grid's edit could not end: its value is refused (TableView.GoTo).
+                    return "The value being typed in " + table + " isn't accepted. Correct it or press Esc, then choose the issue again.";
                 case TableGoTo.Gone:
-                    return (row ?? header ?? "The cell") + " is no longer in " + table + ".";
+                    return (row ?? "The row") + " is no longer in " + table + ".";
                 case TableGoTo.Hidden:
+                    // Cage shows one type's zones at a time, and goes to a zone row by showing its type (RebarXContent.GoTo):
+                    // a row it still hides has a type that is blank, or not one of Pile types'.
+                    if (string.Equals(_pageOf(tableId ?? string.Empty), RebarXContent.CagePage, StringComparison.Ordinal))
+                    {
+                        string types = _titleOf(RebarXContent.PileTypesPage);
+                        return (row ?? "The row") + " isn't shown: its type is blank or not in " + types
+                               + ". Give it a type from " + types + ", then choose the issue again.";
+                    }
                     return (row ?? "The row") + " isn't shown in " + table + ".";
                 default:
-                    return "No page shows " + table + ".";
+                    // The page opened but holds no view of the table: nothing here says why.
+                    return "The list couldn't open " + table + " at the issue. Open its page from the sidebar.";
             }
         }
 
@@ -174,6 +194,7 @@ namespace mbi.rebarx.ui
             int? count;
             string text;
             StatusTone tone;
+            string countWords = null;
             FindingSet set = _findings.Current;
             if (set.InputFingerprint == null)
             {
@@ -185,6 +206,9 @@ namespace mbi.rebarx.ui
             {
                 int errors = set.Count(Severity.Error), warnings = set.Count(Severity.Warning);
                 count = errors + warnings == 0 ? (int?)null : errors + warnings;
+                // The tab's screen-reader name says what its number counts (#1438 round 1), with a comma where the status line
+                // shows a middle dot, which a screen reader may read out (round 2).
+                countWords = count == null ? null : Words(errors, warnings).Replace(" · ", ", ");
                 int info = set.Count(Severity.Info);
                 if (MockLook.CountInfo && !set.ChecksFailed)
                 {
@@ -206,12 +230,34 @@ namespace mbi.rebarx.ui
             }
             // MOCK: Q2 C, the tab carries the count's words.
             if (MockLook.CountWords && set.InputFingerprint != null) MockLook.TabWords = Words(set.Count(Severity.Error), set.Count(Severity.Warning));
-            bool changed = Tab.Count != count || !string.Equals(Item.Text, text, StringComparison.Ordinal) || Item.Tone != tone;
+            bool changed = Tab.Count != count || !string.Equals(Tab.CountWords, countWords, StringComparison.Ordinal)
+                           || !string.Equals(Item.Text, text, StringComparison.Ordinal) || Item.Tone != tone;
             Tab.Count = count;
+            Tab.CountWords = countWords;
             Item.Text = text;
             Item.Tone = tone;
             return changed;
         }
+
+        // The checks have not answered within the list's wait: the item says so until the next set (Count).
+        private void SayNoAnswer()
+        {
+            if (_disposed) return;
+            try
+            {
+                if (string.Equals(Item.Text, NoAnswerStatusText, StringComparison.Ordinal) && Item.Tone == StatusTone.Error) return;
+                Item.Text = NoAnswerStatusText;
+                Item.Tone = StatusTone.Error;
+                _context.Redraw();
+            }
+            catch (Exception ex)
+            {
+                _context.Log?.Error("The Issues tab could not say the checks have not answered.", ex);
+            }
+        }
+
+        /// <summary>What the list says when going to a finding's place threw: what went wrong, then what to do.</summary>
+        internal const string GoToFailedText = "The issue's place couldn't be opened. Open its page from the sidebar.";
 
         // Whether a row can go to its finding: its first subject names a table a page shows.
         private static bool CanGoTo(Finding finding) => finding.Subjects.Count > 0 && RebarXContent.CanGoTo(finding.Subjects[0]);
@@ -220,8 +266,18 @@ namespace mbi.rebarx.ui
         private void GoTo(FindingsList list, Finding finding)
         {
             if (finding.Subjects.Count == 0) return;
-            // MOCK: a state may stand a result in for the press's own, to draw the note it leaves.
-            string words = WordsOf(MockLook.GoToResult.HasValue ? (TableGoTo)MockLook.GoToResult.Value : _goTo(finding.Subjects[0]), finding);
+            string words;
+            try
+            {
+                // MOCK: a state may stand a result in for the press's own, to draw the note it leaves.
+                words = WordsOf(MockLook.GoToResult.HasValue ? (TableGoTo)MockLook.GoToResult.Value : _goTo(finding.Subjects[0]), finding);
+            }
+            catch (Exception ex)
+            {
+                // Logged and said, never lost (#1438 round 2).
+                _context.Log?.Error("The Issues tab could not go to a finding's place.", ex);
+                words = GoToFailedText;
+            }
             if (words != null) list.Say(words);
         }
 

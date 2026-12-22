@@ -1,0 +1,19 @@
+[
+ {
+  "question": "Question 3: When a suggested end cuts another run from one more stock bar, what does the message say?",
+  "options": [
+   {
+    "label": "A · The end, and what it does to the other runs (Recommended)",
+    "description": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's Length to 9,500 and zone 2's to 12,500 (−99.9 kg a pile). Then the H20 bars on the 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar. Goes to longitudinal zone 1, Length. Bar p-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap. The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's Length to 10,800 and zone 3's to 9,200 (−64.8 kg a pile). Goes to longitudinal zone 2, Length. One end moves, as your answer gave it, and the message says what that move does to the other runs, from the same run of the schedule that gives its kg, so the designer sees the whole effect before changing a cell. C also moves the point where the 20 bars drop to 10 up by 500: fewer bars over that length, a change of design the H25 run does not need. B leaves the new notice to be found after the change. Your answers on #1447 (2026-12-22, «Zone end only») and on #1494 (2026-12-22): نمسكههم مشكلة مشكلة وندرسهم وناخد قرار هندسى بحت مع تقديم حلول للممستخدم اذا اراد تغير شى مع الاخذ فى عين الاعتباار انه هيكون متوافق ومقبول هنددسيا. The added line is the session's own. Section Question 3 · A of the page."
+   },
+   {
+    "label": "B · The end only, as answered",
+    "description": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's Length to 9,500 and zone 2's to 12,500 (−99.9 kg a pile). Goes to longitudinal zone 1, Length. Bar p-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap. The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's Length to 10,800 and zone 3's to 9,200 (−64.8 kg a pile). Goes to longitudinal zone 2, Length. After the change, the 10 lines that stop get p-05's own K-04, and its message suggests zone 2's Length 12,000 and zone 3's 8,500: C's Lengths, −144.2 kg a pile against yours. Section Question 3 · B of the page."
+   },
+   {
+    "label": "C · Only ends that leave the other runs as many bars as they were",
+    "description": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's Length to 9,500 and zone 3's to 8,500 (−144.2 kg a pile). Goes to longitudinal zone 1, Length. Bar p-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap. The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's Length to 10,800 and zone 3's to 9,200 (−64.8 kg a pile). Goes to longitudinal zone 2, Length. Where one end would cut another run from one more stock bar, the message moves the next end too. Here both size changes move 500 higher, and the H25 run alone needs only the first. Section Question 3 · C of the page."
+   }
+  ]
+ }
+]

@@ -591,7 +591,7 @@ namespace mbi.gallery
 
             public void ShowTab(string tabId) => _view.OpenTab(tabId);
 
-            public void ShowPage(string pageId) => _view.OpenPage(pageId);
+            public void ShowPage(string pageId) => _view.ShowPage(pageId);
 
             public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
                 => _view.CreateFindingsList(findings, place, options);

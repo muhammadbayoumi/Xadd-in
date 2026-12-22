@@ -317,9 +317,9 @@ namespace RebarX.UI.Tests
         public void The_spiral_is_drawn_turn_by_turn_at_its_true_pitch()
         {
             // The core gives the spiral as two bars of one stretch, 0 to 12.00 m: T10 at a pitch of 150, wound on the circle of
-            // 830 + 10, so at a radius of 0.42 m. A turn is two half turns of 75 mm: a front one, solid, from the left face to
-            // the right, then the back one behind it, dashed, from the right face back to the left (the owner's answer 2). Each
-            // is drawn with the stretch's first mark.
+            // 830 + 10, so at a radius of 0.42 m. A turn is two half turns of 75 mm, each a half of the true helix (decision 1,
+            // #1313 -7905884133): a front one, solid at the T10's 10 mm, curving from the left face to the right, then the back
+            // one behind it, dashed at 7 mm, from the right face back to the left. Each is drawn with the stretch's first mark.
             PileTypeSchedule type = Uniform();
             Assert.Equal(830.0, type.SpiralInsideDiameter);
             Assert.Equal(new[] { ("P1-02", 0.0, 12000.0, 10.0, 150.0), ("P1-03", 0.0, 12000.0, 10.0, 150.0) },
@@ -331,7 +331,7 @@ namespace RebarX.UI.Tests
             for (int k = 0; k < turns.Length; k++)
             {
                 double side = k % 2 == 0 ? -1 : 1;
-                AssertTurn(turns[k], "P1-02", side * 0.42, -0.075 * k, -side * 0.42, -0.075 * (k + 1),
+                AssertTurn(turns[k], "P1-02", 10, side * 0.42, -0.075 * k, -side * 0.42, -0.075 * (k + 1),
                     k % 2 == 0 ? LineKind.Solid : LineKind.Dashed);
             }
         }
@@ -354,10 +354,11 @@ namespace RebarX.UI.Tests
             // is past the cage.
             Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
             Assert.Equal(162, turns.Length);
-            AssertTurn(turns[0], "P1-02", -0.419, 0, 0.419, -0.05, LineKind.Solid);
-            AssertTurn(turns[59], "P1-02", 0.419, -2.95, -0.419, -3, LineKind.Dashed);
-            AssertTurn(turns[60], "P1-04", -0.418, -3, 0.418, -3.0875, LineKind.Solid);
-            AssertTurn(turns[161], "P1-04", 0.418, -3 - 0.0875 * 101, -0.418, -3 - 0.0875 * 102, LineKind.Dashed);
+            // The T12 stretch at its 12 mm, the T10 one at its 10 mm.
+            AssertTurn(turns[0], "P1-02", 12, -0.419, 0, 0.419, -0.05, LineKind.Solid);
+            AssertTurn(turns[59], "P1-02", 12, 0.419, -2.95, -0.419, -3, LineKind.Dashed);
+            AssertTurn(turns[60], "P1-04", 10, -0.418, -3, 0.418, -3.0875, LineKind.Solid);
+            AssertTurn(turns[161], "P1-04", 10, 0.418, -3 - 0.0875 * 101, -0.418, -3 - 0.0875 * 102, LineKind.Dashed);
 
             IReadOnlyList<SectionCut> cuts = Cuts(type);
             Assert.Equal(new[] { ("A", 1500.0), ("B", 7500.0) }, cuts.Select(cut => (cut.Letter, cut.At)));
@@ -383,8 +384,8 @@ namespace RebarX.UI.Tests
             Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
 
             Assert.Equal(163, turns.Length);       // 25, then 138: 10390 at a half pitch of 75
-            AssertTurn(turns[24], "P1-02", -0.42, -1.5456, 0.42, -1.61, LineKind.Solid);
-            AssertTurn(turns[25], "P1-04", -0.42, -1.61, 0.42, -1.685, LineKind.Solid);
+            AssertTurn(turns[24], "P1-02", 10, -0.42, -1.5456, 0.42, -1.61, LineKind.Solid);
+            AssertTurn(turns[25], "P1-04", 10, -0.42, -1.61, 0.42, -1.685, LineKind.Solid);
         }
 
         [Fact]
@@ -634,6 +635,79 @@ namespace RebarX.UI.Tests
                     (x - side * 4 * across, 0.675 + 2 * down), (x + side * 4 * across, 0.675 - 2 * down), (x, 0.675 - 6 * down),
                     (x, -0.075 - 6 * down));
             }
+        }
+
+        [Fact]
+        public void On_paper_the_elevation_is_named_under_its_cage_in_place_of_the_title_and_the_note()
+        {
+            // #1361: sheet 2 names the elevation «ELEVATION P1 · NTS», as step 2's elevation block writes it and rev 7 keeps it
+            // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): 5 mm of paper, centred on the pile's
+            // axis, its line 13 mm of paper under the cage's foot. The capped P1 is printed at 1:29.66 across under a vertical
+            // exaggeration of 0.8 (#1329), so a millimetre of paper down is 29.66 / 0.8 of the model's.
+            PileTypeSchedule type = Capped();
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            Assert.Equal(29.66, ratio, 2);
+            Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
+            Scene screen = ElevationScene.Draw(type, "v1", exaggeration);
+            IReadOnlyList<Primitive> named = Layer(paper, "annotation").Primitives, shown = Layer(screen, "annotation").Primitives;
+
+            // The screen's texts before its title (levels, letters, zones: 18) come first, alike; then the name, in place of the
+            // title and the note on the cage's proportion; then the cap's texts, alike.
+            Assert.Equal(25, shown.Count);
+            Assert.Equal(24, named.Count);
+            AssertSamePrimitives(shown.Take(18).ToList(), named.Take(18).ToList());
+            AssertSamePrimitives(shown.Skip(20).ToList(), named.Skip(19).ToList());
+            Label name = Assert.IsType<Label>(named[18]);
+            Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
+            Assert.Equal(0, name.Anchor.X, 9);
+            Assert.Equal(-(18000 + 13 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
+            Assert.Equal((5.0, SizeUnit.Paper, LabelAlignment.BottomCentre, 0.0, "drawing.annotation"),
+                         (name.Size, name.Unit, name.Alignment, name.Angle, name.Role));
+            Assert.Equal(new EntityRef("type", "P1"), name.Entity);
+            Assert.DoesNotContain(named.OfType<Label>(), label => label.Text.StartsWith("drawn ", StringComparison.Ordinal)
+                                                                  || label.Text.StartsWith("P1 \u00B7 rings", StringComparison.Ordinal));
+
+            // Nothing else changes on paper: every other layer is the screen's.
+            Assert.Equal(screen.Layers.Select(layer => layer.Id), paper.Layers.Select(layer => layer.Id));
+            Assert.Equal(screen.VerticalExaggeration, paper.VerticalExaggeration);
+            foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation"))
+                AssertSameLayer(layer, Layer(paper, layer.Id));
+        }
+
+        [Fact]
+        public void On_paper_the_name_is_the_type_s_own_mark_at_the_elevation_s_own_proportion_too()
+        {
+            // #1507's tests pass, should fixes 1 and 2: the name carries the type's own mark, here P2 typed « P2 », and a paper
+            // ratio is taken when the proportion is the elevation's own (Exaggeration: 4 D / L), not only when the sheet gives
+            // one. The 30 m P2 of 1200 mm is drawn at 4 × 1200 / 30000 = 0.16, so at 1:20 a millimetre of paper down is
+            // 20 / 0.16 = 125 of the model's: the name's line stands 13 × 125 = 1625 mm under the cage's foot, 31.625 m down.
+            PileTypeSchedule type = One(Schedule(new PileTypeRow(0, " P2 ", 1200, 75, 30000, 2), "P2",
+                new[] { new LongitudinalZoneRow(0, "P2", 0, 30000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P2", 0, 30000, 12, 150) },
+                new[] { new RingZoneRow(0, "P2", 0, 30000, 20, 3000) }, toe: -33.5));
+
+            Scene paper = ElevationScene.Draw(type, "v1", paperRatio: 20);
+
+            Assert.Equal(0.16, paper.VerticalExaggeration, 12);
+            Label[] labels = Layer(paper, "annotation").Primitives.OfType<Label>().ToArray();
+            Label name = Assert.Single(labels, label => label.Text.StartsWith("ELEVATION ", StringComparison.Ordinal));
+            Assert.Equal("ELEVATION P2 " + (char)0xB7 + " NTS", name.Text);
+            Assert.Equal(new EntityRef("type", "P2"), name.Entity);
+            Assert.Equal(0, name.Anchor.X, 9);
+            Assert.Equal(-31.625, name.Anchor.Y, 9);
+            Assert.DoesNotContain(labels, label => label.Text.StartsWith("drawn ", StringComparison.Ordinal)
+                                                   || label.Text.StartsWith("P2 " + (char)0xB7, StringComparison.Ordinal));
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(-20.0)]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        public void A_paper_ratio_that_is_no_scale_is_refused(double ratio)
+        {
+            var refused = Assert.Throws<ArgumentOutOfRangeException>(() => ElevationScene.Draw(Capped(), "v1", 0.8, null, ratio));
+            Assert.Equal("paperRatio", refused.ParamName);
         }
 
         [Fact]
@@ -1067,14 +1141,24 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// A half turn of the spiral: two points, not closed, the spiral's stroke 0.5 px wide, solid or dashed, and the bar
-        /// mark it is drawn with.
+        /// A half turn of the spiral, a half of the true helix (decision 1, #1313 -7905884133; Helix, s2:391-407): 13 points,
+        /// not closed, from (x1, y1) to (x2, y2) with x2 = -x1, point i at x1 cos(π i / 12) across and i / 12 of the way down,
+        /// so it curves round at the cage's edges; the spiral's stroke at the bar's width at the scale across, metres in the
+        /// drawing, solid, or dashed at 0.7 of it (s2:406); and the bar mark it is drawn with.
         /// </summary>
-        private static void AssertTurn(Polyline turn, string mark, double x1, double y1, double x2, double y2, LineKind kind)
+        /// <param name="bar">The spiral bar's size, mm.</param>
+        private static void AssertTurn(Polyline turn, string mark, double bar, double x1, double y1, double x2, double y2, LineKind kind)
         {
-            AssertPoints(turn.Points, (x1, y1), (x2, y2));
+            Assert.Equal(-x1, x2, 9);
+            Assert.Equal(13, turn.Points.Count);
+            for (int i = 0; i <= 12; i++)
+            {
+                Assert.Equal(x1 * Math.Cos(Math.PI * i / 12), turn.Points[i].X, 6);
+                Assert.Equal(y1 + (y2 - y1) * i / 12, turn.Points[i].Y, 6);
+            }
             Assert.False(turn.Closed);
-            Assert.Equal(("drawing.spiral", kind, 0.5, SizeUnit.Device), (turn.Stroke.Role, turn.Stroke.Kind, turn.Stroke.Width, turn.Stroke.Unit));
+            Assert.Equal(("drawing.spiral", kind, SizeUnit.World), (turn.Stroke.Role, turn.Stroke.Kind, turn.Stroke.Unit));
+            Assert.Equal((kind == LineKind.Solid ? 1 : 0.7) * bar / 1000, turn.Stroke.Width, 12);
             Assert.Equal(new EntityRef("bar", mark), turn.Entity);
         }
 

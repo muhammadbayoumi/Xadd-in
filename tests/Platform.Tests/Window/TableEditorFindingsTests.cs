@@ -295,6 +295,22 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void AHeadersReadWarning_AndAModuleWarning_StayAWarning()
+        {
+            // #1495's gate, tests SHOULD-1: the join takes the graver of the two marks, so a read's warning joined with a
+            // module's warning stays a warning. The mark's severity and its words come from TableFindings.SeverityOf in two
+            // places (#1074), and only this join shows the severity apart from the words.
+            With(editor =>
+            {
+                string read = editor.Header("Type");
+                Assert.StartsWith("Warning: ", read);
+
+                editor.ShowFindings(new[] { F("Z-01", Severity.Warning, "Types unknown.", TableEntities.Column(Id, "Type")) });
+                Assert.Equal(read + "\nTypes unknown.", editor.Header("Type"));
+            }, read: WithoutType());
+        }
+
+        [Fact]
         public void ClearFindings_KeepsTheModulesSet()
         {
             // #1484's gate, tests SHOULD-3: ClearFindings is the read's; only the module's next set replaces its marks.
