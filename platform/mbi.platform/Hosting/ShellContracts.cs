@@ -202,6 +202,45 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
+    /// What a host's <see cref="IHostServices"/> may also implement, so that its contents' validation has a timer and a
+    /// background thread (#870). Implemented by the host, never the platform (guard G13: no thread pool or threading timer
+    /// under platform/). Its <see cref="IValidationScheduler.After"/> runs on the UI thread; its
+    /// <see cref="IValidationScheduler.Background{T}"/> never runs the work inline.
+    /// </summary>
+    public interface IHostValidation
+    {
+        /// <summary>The host's scheduler, the same one for every window.</summary>
+        IValidationScheduler Scheduler { get; }
+    }
+
+    /// <summary>
+    /// The validation scheduler a content may ask for (#870): the shell's own context gives it beside
+    /// <see cref="IShellContext"/>, as <see cref="IShellTabs"/> is beside it, so that the contexts tests and the gallery make
+    /// need nothing more. A content asks through <see cref="ShellContextValidation.ValidationScheduler"/>.
+    /// </summary>
+    public interface IShellValidation
+    {
+        /// <summary>The host's scheduler (<see cref="IHostValidation"/>), or null where the host gives none.</summary>
+        IValidationScheduler Scheduler { get; }
+    }
+
+    /// <summary>The validation scheduler a content's context gives (#870), and the debounce it is used with.</summary>
+    public static class ShellContextValidation
+    {
+        /// <summary>
+        /// The debounce between a change of the tables and the run of their checks. The owner kept 300 ms on 2026-12-21
+        /// (#870 -7918982260, Q3): two of the store's 150 ms change bursts; design-shell 7.5 says only "a short debounce".
+        /// </summary>
+        public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
+
+        /// <summary>
+        /// The host's validation scheduler (<see cref="IShellValidation.Scheduler"/>), or null where the context gives none,
+        /// or there is no context.
+        /// </summary>
+        public static IValidationScheduler ValidationScheduler(this IShellContext context) => (context as IShellValidation)?.Scheduler;
+    }
+
+    /// <summary>
     /// Where the window's size and position are remembered (design 3.10) and the window's settings (W-S6 part 5b, #961:
     /// the coordinator's ruling D1): <c>window.json</c> beside the module's <c>settings.json</c>, per module, and per
     /// monitor layout for a placement.

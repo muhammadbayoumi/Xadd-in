@@ -16,11 +16,13 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_platform_finding_and_a_core_issue_on_one_cell_are_one_group()
         {
-            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(Sheet.Row(12000, 60, null, 60, 100))));
+            // A stock length typed as text: the platform's wrong type and the core's V-01 on one cell. A blank lap is neither
+            // since #1368: it takes the code's lap.
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(Sheet.Row("long", 60, 60, 60, 100))));
 
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
 
-            Assert.Equal(new[] { "Settings 5 '' Spiral lap: value.missing | V-01" }, groups.Select(Describe));
+            Assert.Equal(new[] { "Settings 5 '' Stock length: value.wrong-type | V-01" }, groups.Select(Describe));
         }
 
         /// <summary>A diameter and a cage length that are text (row 5) and a key left blank (row 6) in the types, and a blank pile mark in the piles; P1 counts its piles.</summary>

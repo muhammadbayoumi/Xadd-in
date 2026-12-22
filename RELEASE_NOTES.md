@@ -16,6 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- RebarX uses the ACI 318-19 laps when a lap in Settings is left blank: 48 bar diameters for main bars up to 19 mm, 60 from 20 mm, and 48 for the spiral; a ring takes 48, which is not from the code. A new workbook now draws on its first Calculate.
+- In RebarX's window, the Output heading now has Bar schedule: the bar bending schedule Calculate wrote to the RebarX BBS sheet.
 - In RebarX's window tables, Tab now moves only between cells you can type in: it passes over × and the worked-out columns such as From and To.
 - In RebarX's window, Settings has a Bar sizes list: the bar sizes the project uses, separated by commas, starting with 8, 10, 12, 16, 20, 25, 32 and 40 mm. An entry that is not a whole number of millimetres from 4 to 60 is marked.
 - In RebarX's Drawing pane, when no pile type can be drawn, each type left out is now listed with its reason above "Nothing to draw yet.", as it already was when other types are drawn.

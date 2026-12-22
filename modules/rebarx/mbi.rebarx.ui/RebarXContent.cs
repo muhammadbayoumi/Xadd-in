@@ -16,16 +16,16 @@ using mbi.window.core;
 namespace mbi.rebarx.ui
 {
     /// <summary>
-    /// RebarX's window content, R4 steps 1 to 2c of plan #310: the tree, a read view of each input table, and Calculate,
-    /// which writes the BBS sheet from the status line. The ten tables are read when the window opens (UI thread) and again
-    /// at each Recognize, since pressing RebarX again only brings the window forward (#992): "Recognize this workbook" on the
-    /// first open's page, and "Recognize again" in each
+    /// RebarX's window content, R4 steps 1 to 2d of plan #310: the tree, a read view of each input table and of the bar
+    /// schedule, and Calculate, which writes the BBS sheet from the status line. The ten tables are read when the window
+    /// opens (UI thread) and again at each Recognize, since pressing RebarX again only brings the window forward (#992):
+    /// "Recognize this workbook" on the first open's page, and "Recognize again" in each
     /// page's ⋯ More (A2.5). With none of them in the workbook the window shows the concept's first open, "No RebarX
     /// element in this workbook" (v26): Choose element › Pile creates the ten tables and the Settings row, then recognizes
     /// the workbook (step 2e, <see cref="RebarXCreate"/>).
-    /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Settings (the concept's order,
-    /// Pile caps after #788, Settings last as v22 has it). In the tree the four input pages sit under the heading
-    /// Input, and Settings is last under none, after a line (R4 step 2c; the Output heading comes with the Bar
+    /// With any of them it shows RebarX › Piles › Pile types · Cage · Piles · Pile caps · Bar schedule · Settings (the
+    /// concept's order, Pile caps after #788, Settings last as v22 has it). In the tree the four input pages sit under the
+    /// heading Input, Bar schedule under Output, and Settings is last under none, after a line (R4 step 2c; the Bar
     /// schedule page, part 2d). Cage holds the three zone tables of one pile type, one under the other: the first type's zones at
     /// the open, and those of the type chosen since (<see cref="ChooseCageType"/>; the owner's choice over v26's per-type switch,
     /// #310 -7881533718, #1299 part b), each table showing that type's rows alone, and a row added in one taking that type and its
@@ -37,6 +37,13 @@ namespace mbi.rebarx.ui
     /// Calculate is the tree's one item in the status line, where the owner chose it (#310 -7749859719); the first open has
     /// none. Its press writes the "RebarX BBS" sheet of the tables read (<see cref="RebarXCalculate"/>) and tells the user
     /// how that ended.
+    /// </para>
+    /// <para>
+    /// Bar schedule shows the table Calculate wrote on that sheet (<see cref="BbsTable"/>, part 2d, #1097): read with the ten
+    /// tables at the open and at each Recognize, and again after each press that writes the sheet. It is Calculate's output
+    /// and none of RebarX's tables: it takes no data, even where the host gives its store, as a value typed there would be
+    /// lost at the next Calculate; a workbook that holds it alone has no RebarX element; and neither Calculate nor the
+    /// Drawing tab takes it, so its read is kept apart from the ten tables' reads.
     /// </para>
     /// <para>
     /// The side pane's Drawing tab shows a pile type's elevation and sections, drawn from the tables read
@@ -63,12 +70,13 @@ namespace mbi.rebarx.ui
         internal const string CagePage = "cage";
         internal const string PilesPage = "piles";
         internal const string PileCapsPage = "pile-caps";
+        internal const string SchedulePage = "schedule";
         internal const string SettingsPage = "settings";
 
         // The two headings of the concept's list, under which an element's pages sit in the tree (v26,
         // docs/rebarx/pages/2026-12-16-piles-module-concept-v26/review-v26.html lines 187-188 and 594-597; README
-        // "v22"): RebarX's input pages under Input, and its output pages under Output, which the Bar schedule page
-        // takes when part 2d brings it (#1096). Settings is last, under neither, after a line.
+        // "v22"): RebarX's input pages under Input, and its output pages under Output: the Bar schedule page, part 2d
+        // (#1097). Settings is last, under neither, after a line.
         internal const string InputSection = "Input";
         internal const string OutputSection = "Output";
 
@@ -117,6 +125,8 @@ namespace mbi.rebarx.ui
                 },
                 [PilesPage] = new[] { (RebarXTables.Piles, (string)null) },
                 [PileCapsPage] = new[] { (RebarXTables.PileCaps, (string)null) },
+                // Calculate's output, read back (#1097).
+                [SchedulePage] = new[] { (BbsTable.Schema, (string)null) },
                 [SettingsPage] = new[] { (RebarXTables.Settings, (string)null) },
             };
 
@@ -130,6 +140,10 @@ namespace mbi.rebarx.ui
         private readonly PageChoice _chooseElement;
         // The ten tables as they were read last: at the open, then at each Recognize.
         private IReadOnlyDictionary<TableSchema, ReadResult> _reads;
+        // The bar schedule Calculate wrote, as read last (#1097): at the open, at each Recognize, and after each press that
+        // writes it. Not one of _reads, which Calculate and the Drawing tab take whole as their inputs (RebarXCalculate.Usable,
+        // SnapshotOf): a schedule refused would stop the drawing, and each write would change the drawing's fingerprint.
+        private ReadResult _bbs;
         // Calculate's item in the status line, one for the content's life: its words are set again at each read and after each
         // press, and the window reads them when it redraws, as the core gives no signal (StatusItem).
         private readonly StatusItem _calculateItem;
@@ -214,6 +228,7 @@ namespace mbi.rebarx.ui
                 if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
             }
             else _reads = ReadAll();
+            _bbs = ReadBbs();
             KeepCageType();
             BuildContent();
         }
@@ -249,6 +264,15 @@ namespace mbi.rebarx.ui
                 reads[schema] = read;
             }
             return reads;
+        }
+
+        // The bar schedule as the workbook holds it now, through the reader, with or without a store: the store writes
+        // RebarX's input tables alone. One read more on the press's path, of the one table Calculate writes.
+        private ReadResult ReadBbs()
+        {
+            ReadResult read = _reader?.Read(BbsTable.Schema) ?? ReadResult.Fail(WriteOutcome.Missing, null);
+            Note(BbsTable.Schema, read);
+            return read;
         }
 
         // Why a table was not read goes to the log: the page says only that it was not (#987's gate, SHOULD-1).
@@ -358,6 +382,7 @@ namespace mbi.rebarx.ui
                 _reads = ReadsOfService();
             }
             else _reads = ReadAll();
+            _bbs = ReadBbs();
             // The chosen type follows the new reads by the open's rule (#1299 part b): the bodies Refill makes again show its zones.
             KeepCageType();
             BuildContent();
@@ -418,6 +443,8 @@ namespace mbi.rebarx.ui
                 return;
             }
             SetCalculateText();
+            // The sheet holds the schedule just written: Bar schedule shows it, before the press's one redraw (#1097).
+            if (write.Status == ResultSheetsWriteStatus.Written) ReadScheduleAgain();
             // The window reads the item's words again when it redraws.
             _context?.Redraw();
 
@@ -436,6 +463,15 @@ namespace mbi.rebarx.ui
                 return;
             }
             WarnNotWritten(WhyNotWritten(write));
+        }
+
+        // Bar schedule after a press that wrote the sheet (#1097): the table read again, the page's body made again where the
+        // window keeps it, and the tree's counts set from the new read. The caller redraws.
+        private void ReadScheduleAgain()
+        {
+            _bbs = ReadBbs();
+            Refill(SchedulePage);
+            CountRows();
         }
 
         // What Calculate's item says: that the BBS is written while the tables read still give the fingerprint of the write
@@ -520,6 +556,10 @@ namespace mbi.rebarx.ui
                 ? "The table " + schema.DefaultName + " is not in this workbook."
                 : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + ").";
 
+        // A table's read as the pages show it: the bar schedule's from its own field (#1097), each of the ten tables' from the
+        // reads.
+        private ReadResult ReadOf(TableSchema schema) => schema == BbsTable.Schema ? _bbs : _reads[schema];
+
         private TableView View(TableSchema schema, string caption)
         {
             if (_context == null) throw new InvalidOperationException("RebarX makes its tables only in a window.");
@@ -549,9 +589,11 @@ namespace mbi.rebarx.ui
                 foreach (BlankFallback fallback in RebarXDerived.SettingsFallbacks()) view.SetFallback(fallback);
                 view.ShowAsRecord(RebarXSettings.Sections);
             }
-            ReadResult read = _reads[schema];
+            ReadResult read = ReadOf(schema);
             RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
-            bool takesData = read.Found && _edits != null;
+            // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
+            // value typed there would be lost at the next Calculate (#1097).
+            bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
             if (read.Found)
             {
                 view.Bind(read.Snapshot);
@@ -649,7 +691,7 @@ namespace mbi.rebarx.ui
                 if (page.Value.Count != 1 || page.Key == SettingsPage) continue;
                 WindowPage shown = Content.Page(page.Key);
                 if (shown == null) continue;
-                ReadResult read = _reads[page.Value[0].Schema];
+                ReadResult read = ReadOf(page.Value[0].Schema);
                 shown.Count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
             }
         }
@@ -844,6 +886,9 @@ namespace mbi.rebarx.ui
                 Page(CagePage, "Cage", section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
                 Page(PilesPage, section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
                 Page(PileCapsPage, section: InputSection),
+                // Calculate's output, under Output (#1097): the concept's name for the page, which its first version gave and v26
+                // keeps (v1.html line 146), and its role (review-v26.html line 185).
+                Page(SchedulePage, "Bar schedule", section: OutputSection),
                 // Last, under neither heading, after a line (v22).
                 Page(SettingsPage),
             };
@@ -875,7 +920,7 @@ namespace mbi.rebarx.ui
             if (_noticePage == id) page.Show(UndoNotice());
             if (tables.Count == 1 && id != SettingsPage)
             {
-                ReadResult read = _reads[tables[0].Schema];
+                ReadResult read = ReadOf(tables[0].Schema);
                 if (read.Found) page.Count = read.Snapshot.Rows.Count;
             }
             return page;

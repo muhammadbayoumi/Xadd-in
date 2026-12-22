@@ -1,0 +1,53 @@
+[
+ {
+  "question": "Q1: Which results should the zone tables show?",
+  "options": [
+   {
+    "label": "A · Six results (Recommended)",
+    "description": "6 result columns. For P1: clear spacing 132 and 284 mm; turns 31.5 and 101.5; spiral length 102,769 and 331,339 mm; bars 10 (last 1,250) and 30 (last 4,225); 10 rings cut to 4,225 mm. gap 6 names exactly these (docs/rebarx/pages/2026-12-21-concept-gap/index.html:39), the owner's complaint was about the display (#1289), and the core stays the only place that decides the numbers (#147 -7748984215). Section Q1 · A of the page."
+   },
+   {
+    "label": "B · The three the core gives today",
+    "description": "3 result columns. For P1: bars 10 (last 1,250) and 30 (last 4,225); 10 rings cut to 4,225 mm. No clear spacing, turns or spiral length. Section Q1 · B of the page."
+   },
+   {
+    "label": "C · None",
+    "description": "0 result columns on Cage: its three tables stay as they are today. Section Q1 · C of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q2: Which words and units?",
+  "options": [
+   {
+    "label": "A · The sheet's words and kg (Recommended)",
+    "description": "“Mass per pile”: P1 1,845.5, P2 649.0, P3 177.1 kg. “Mass”: 3,691.0, 1,298.0, 177.0 kg, as the sheet prints them. On Cage, the spiral's “Spiral length” of P1's zones: 102,769 and 331,339 mm. each number keeps one name and one unit, in the window and on the sheet a checker compares it with; Supabase asks for precise terms (copywriting.mdx@86c813ec:14). Section Q2 · A of the page."
+   },
+   {
+    "label": "B · v26's words, with t and m",
+    "description": "“Steel per pile (kg)”: P1 1,845.5, P2 649.0, P3 177.1. “Total (t)”: 3.69, 1.30, 0.18. On Cage, the spiral's “Length (m)” of P1's zones: 102.77 and 331.34. Section Q2 · B of the page."
+   },
+   {
+    "label": "C · v26's noun with kg",
+    "description": "“Steel per pile”: P1 1,845.5, P2 649.0, P3 177.1 kg. “Steel”: 3,691.0, 1,298.0, 177.0 kg, the sheet's own masses under v26's noun. Section Q2 · C of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q3: What does a type's Checks cell say?",
+  "options": [
+   {
+    "label": "A · Counts by severity, in words (Recommended)",
+    "description": "P2: “3 warnings”. P1 and P3: empty, since the core found nothing on them. plain text keeps the grid native (profile §3); the severity words are Supabase's (Linter.constants.ts@86c813ec:28-50); and the core records only failures, so no cell can claim a check passed (Issues.cs:122-126). Section Q3 · A of the page."
+   },
+   {
+    "label": "B · v26's badge",
+    "description": "P2: “3 error” with a red dot. P1 and P3: “OK” with a green dot. Section Q3 · B of the page."
+   },
+   {
+    "label": "C · The rule ids",
+    "description": "P2: “P-05, P-07”, 2 ids. P1 and P3: empty. Section Q3 · C of the page."
+   }
+  ]
+ }
+]
