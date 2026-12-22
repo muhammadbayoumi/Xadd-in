@@ -101,15 +101,19 @@ namespace mbi.gallery
         private const string LongMark = "P4-NORTH-ABUTMENT-TEMPORARY";
 
         /// <summary>
-        /// Cage's row in each state, each in looks A, B and C, in Clay light and dark: three types, twelve, a type the drawings
-        /// leave out for an error (P3 typed twice, chosen), the chosen choice focused, and a mark cut at the cap with its
-        /// tooltip open; in look A alone, one type, Pile types not in the workbook, and P2 still chosen after Recognize again.
-        /// Three types in Mint light and dark, and in a contrast theme (simulated, as TableEditorScenarios does: this
+        /// Cage's row in each state, each in looks A, B and C, in Clay light and dark: three types; twelve; forty, which pass
+        /// the row's two lines and scroll, with the first chosen as the open chooses it, and with the last chosen and kept in
+        /// view after Recognize again; a type the drawings leave out for an error (P3 typed twice), chosen and not chosen;
+        /// nothing drawn at all, as Pile caps could not be read; the chosen choice focused; a mark cut at the cap with its
+        /// tooltip open; one type; and P2 still chosen after Recognize again. In look A alone, Pile types not in the workbook,
+        /// and a chosen type with no zones, whose tables name it. In A and B at the usual size, a choice under the pointer and
+        /// pressed. Three types in Mint light and dark, and in a contrast theme (simulated, as TableEditorScenarios does: this
         /// machine's SystemColors), where B draws as A.
         /// </summary>
         private static IEnumerable<Scenario> TypeRowStates()
         {
             IReadOnlyList<CellValue[]> three = TableEditorSamples.PileTypesRows();
+            IReadOnlyList<CellValue[]> repeated = three.Concat(new[] { three[2] }).ToList();
             foreach (var pack in new[] { ("clay-light", WindowTheme.From(PackRegistry.ClayLight)), ("clay-dark", WindowTheme.From(PackRegistry.ClayDark)) })
             {
                 foreach (ChoiceRowLook look in Looks)
@@ -119,18 +123,33 @@ namespace mbi.gallery
                     if (pack.Item1 == "clay-light")
                         yield return RowState(name + "-parts", pack.Item2, look, three, null, PartMarkers, new[] { RowSizes[0] });
                     yield return RowState(name + "-twelve-types", pack.Item2, look, ManyTypes(12), null);
-                    yield return RowState(name + "-error", pack.Item2, look, three.Concat(new[] { three[2] }).ToList(), form => Choose(form, "P3"));
+                    yield return RowState(name + "-forty-types", pack.Item2, look, ManyTypes(40), null);
+                    yield return RowState(name + "-forty-types-last-chosen", pack.Item2, look, ManyTypes(40), form =>
+                    {
+                        Choose(form, "P40");
+                        RecognizeAgain(form);
+                    });
+                    yield return RowState(name + "-error", pack.Item2, look, repeated, form => Choose(form, "P3"));
+                    yield return RowState(name + "-error-not-chosen", pack.Item2, look, repeated, null);
+                    yield return RowState(name + "-nothing-drawn", pack.Item2, look, three, null, refused: RebarXTables.PileCaps);
                     yield return RowState(name + "-focused", pack.Item2, look, three, FocusChosen);
                     yield return RowState(name + "-long-mark", pack.Item2, look, three.Concat(new[] { Marked(three[0], LongMark) }).ToList(), form => ShowTip(form, LongMark));
+                    yield return RowState(name + "-one-type", pack.Item2, look, three.Take(1).ToList(), null);
+                    yield return RowState(name + "-kept-after-recognize-again", pack.Item2, look, three, form =>
+                    {
+                        Choose(form, "P2");
+                        RecognizeAgain(form);
+                    });
+                    if (look != ChoiceRowLook.C)
+                    {
+                        yield return RowState(name + "-hover", pack.Item2, look, three, form => ShowHot(form, "P2", false), sizes: new[] { RowSizes[0] });
+                        yield return RowState(name + "-pressed", pack.Item2, look, three, form => ShowHot(form, "P2", true), sizes: new[] { RowSizes[0] });
+                    }
                 }
                 string a = pack.Item1 + "-row-a";
-                yield return RowState(a + "-one-type", pack.Item2, ChoiceRowLook.A, three.Take(1).ToList(), null);
                 yield return RowState(a + "-types-not-read", pack.Item2, ChoiceRowLook.A, null, null);
-                yield return RowState(a + "-kept-after-recognize-again", pack.Item2, ChoiceRowLook.A, three, form =>
-                {
-                    Choose(form, "P2");
-                    RecognizeAgain(form);
-                });
+                yield return RowState(a + "-filtered-to-nothing", pack.Item2, ChoiceRowLook.A, three.Concat(new[] { Marked(three[0], "P4") }).ToList(),
+                                      form => Choose(form, "P4"), noZones: new[] { "P4" });
             }
             foreach (var pack in new[] { ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)) })
                 foreach (ChoiceRowLook look in Looks)
@@ -142,12 +161,13 @@ namespace mbi.gallery
 
         private static string Lower(ChoiceRowLook look) => look.ToString().ToLowerInvariant();
 
-        // A state of the row: RebarX as the host makes it, with Pile types holding typeRows (null: not in the workbook), on
-        // Cage, the row drawn in the look, then the step. The look again after it: a step that makes Cage's body again (a
-        // Recognize) makes a new row.
+        // A state of the row: RebarX as the host makes it, with Pile types holding typeRows (null: not in the workbook), the
+        // types in noZones with no zones, and the table refused not read, on Cage, the row drawn in the look, then the step.
+        // The look again after it: a step that makes Cage's body again (a Recognize) makes a new row.
         private static Scenario RowState(string state, WindowTheme theme, ChoiceRowLook look, IReadOnlyList<CellValue[]> typeRows, Action<Form> step,
-                                         Func<Form, IEnumerable<Marker>> markers = null, ScenarioSize[] sizes = null) =>
-            new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows)), form => form.Visible, markers ?? RowMarkers, form =>
+                                         Func<Form, IEnumerable<Marker>> markers = null, ScenarioSize[] sizes = null,
+                                         IReadOnlyCollection<string> noZones = null, TableSchema refused = null) =>
+            new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows, noZones), refused), form => form.Visible, markers ?? RowMarkers, form =>
             {
                 Pick(form, RebarXContent.CagePage);
                 SetLook(form, look);
@@ -161,7 +181,7 @@ namespace mbi.gallery
         }
 
         // The choices of Cage's row, in the row's order.
-        private static IReadOnlyList<RadioButton> Choices(Form form) => TypeRowOf(form).Controls.OfType<RadioButton>().ToList();
+        private static IReadOnlyList<RadioButton> Choices(Form form) => TypeRowOf(form).Buttons;
 
         private static ChoiceRow TypeRowOf(Form form) =>
             Descendants(form).OfType<ChoiceRow>().SingleOrDefault() ?? throw new InvalidOperationException("Cage shows no row of pile types.");
@@ -193,6 +213,14 @@ namespace mbi.gallery
             chosen.Focus();
             SendMessage(chosen.Handle, 0x0128, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
             chosen.Invalidate();
+        };
+
+        // The mark's choice drawn as under the pointer, or pressed, once the window is shown: the hidden desktop has no pointer
+        // to rest there (ChoiceRow.ShowHot).
+        private static void ShowHot(Form form, string mark, bool pressed) => form.Shown += (sender, e) =>
+        {
+            ChoiceRow row = TypeRowOf(form);
+            row.ShowHot(row.Items.Select(i => i.Text).ToList().IndexOf(mark), pressed);
         };
 
         // The row's own tooltip on the mark's choice, as a pointer resting there opens it, under the choice, once the window
@@ -397,9 +425,9 @@ namespace mbi.gallery
         /// third P3's, the fourth P1's again, and so on; and piles the same way, so that no type is left out of the drawings
         /// for having none (a pile count of 0 stops a type). A type the samples hold keeps their piles; any other takes copies
         /// of its sample's piles, marked with its own mark first, and set 10 m further east for each type before it, so that
-        /// no two piles stand in one place.
+        /// no two piles stand in one place. A type in <paramref name="noZones"/> has piles and no zones, as one just added.
         /// </summary>
-        private static InMemoryTableStore Tables(IReadOnlyList<CellValue[]> typeRows)
+        private static InMemoryTableStore Tables(IReadOnlyList<CellValue[]> typeRows, IReadOnlyCollection<string> noZones = null)
         {
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             List<string> marks = typeRows?.Select(r => r[0].Text).Distinct().ToList();
@@ -412,7 +440,8 @@ namespace mbi.gallery
                     rows = typeRows;
                 }
                 else if (marks != null && (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones))
-                    rows = marks.SelectMany((mark, k) => SampleRows(schema).Where(r => r[0].Text == "P" + (k % 3 + 1)).Select(r => Marked(r, mark))).ToList();
+                    rows = marks.SelectMany((mark, k) => noZones != null && noZones.Contains(mark) ? Enumerable.Empty<CellValue[]>()
+                                                         : SampleRows(schema).Where(r => r[0].Text == "P" + (k % 3 + 1)).Select(r => Marked(r, mark))).ToList();
                 else if (marks != null && schema == RebarXTables.Piles)
                     rows = marks.SelectMany((mark, k) => SampleRows(schema).Where(r => r[1].Text == "P" + (k % 3 + 1)).Select(r => PileOf(r, mark, k))).ToList();
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
@@ -440,9 +469,38 @@ namespace mbi.gallery
         // RebarX as the host makes it in Excel: reading and writing the tables in memory, and drawing what it reads.
         private static Form OpenTakingData(WindowTheme theme, bool newWorkbook) => OpenTakingData(theme, Tables(newWorkbook));
 
-        private static Form OpenTakingData(WindowTheme theme, InMemoryTableStore tables) =>
-            Open(theme, view => new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
-                                                  workbook: Workbook, store: new Store(tables)));
+        private static Form OpenTakingData(WindowTheme theme, InMemoryTableStore tables, TableSchema refused = null)
+        {
+            ITableStore store = refused == null ? (ITableStore)tables : new Refusing(tables, refused);
+            return Open(theme, view => new RebarXContent(new Context(view), store, new Sheets(), TableEditorSamples.Hasher.Instance,
+                                                         workbook: Workbook, store: new Store(store)));
+        }
+
+        /// <summary>
+        /// The tables, with one of them refused to every read as Excel refuses it while a cell is being edited (Busy): RebarX
+        /// then draws nothing, as Calculate does not run (RebarXCalculate.Usable). Writes go to the tables as they are.
+        /// </summary>
+        private sealed class Refusing : ITableStore
+        {
+            private readonly ITableStore _tables;
+            private readonly TableSchema _refused;
+
+            public Refusing(ITableStore tables, TableSchema refused)
+            {
+                _tables = tables;
+                _refused = refused;
+            }
+
+            public ReadResult Read(TableSchema schema) =>
+                schema.TableId == _refused.TableId ? ReadResult.Fail(WriteOutcome.Busy, null) : _tables.Read(schema);
+
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _tables.Write(schema, writes);
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
+                _tables.InsertRows(schema, position, rows);
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _tables.DeleteRows(schema, rows);
+        }
 
         // Each window's content, for a state's step that presses one of its pages' actions.
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, RebarXContent> Contents =

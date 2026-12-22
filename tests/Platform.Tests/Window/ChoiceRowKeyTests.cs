@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using mbi.platform.hosting;
+using mbi.platform.window;
+using mbiXaddin.PlatformBridge;
+using Xunit;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// The keyboard walk through a row of choices (#1299 stage 5): Tab enters on the chosen choice and leaves past the
+    /// scrollbar; the arrows move among the choices, choose as they move and wrap at the ends (APG radio group); and a
+    /// choice the arrows reach on a line out of sight is scrolled into view. The row sits in a shell window on the real key
+    /// route, pumped as Excel pumps (NativeKeyRouteTests), with forty choices at a width that takes seven lines, two shown.
+    /// </summary>
+    public class ChoiceRowKeyTests
+    {
+        private const int WM_KEYDOWN = 0x0100;
+        private const int WM_KEYUP = 0x0101;
+        private const int WM_KEYFIRST = 0x0100;
+        private const int WM_KEYLAST = 0x0109;
+        private const int PM_NOREMOVE = 0;
+        private const int PM_REMOVE = 1;
+
+        private static void WithRow(Action<ChoiceRow, TextBox, TextBox> act)
+        {
+            Sta.Run(() =>
+            {
+                using (var owner = new Form { ShowInTaskbar = false })
+                using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 300, 200))
+                {
+                    var before = new TextBox { Dock = DockStyle.Top, TabIndex = 0 };
+                    var row = new ChoiceRow("Pile type") { Dock = DockStyle.Top, TabIndex = 1 };
+                    var after = new TextBox { Dock = DockStyle.Fill, Multiline = true, TabIndex = 2 };
+                    var content = new Panel();
+                    // Docked from the back: before at the top, the row under it, after filling the rest.
+                    content.Controls.Add(after);
+                    content.Controls.Add(row);
+                    content.Controls.Add(before);
+                    row.SetChoices(Enumerable.Range(1, 40).Select(i => new ChoiceRowItem("P" + i)).ToList(), "P1");
+                    window.SetContent(content);
+                    owner.Show();
+                    window.ShowOwned();
+                    PumpLikeExcel();
+                    before.Focus();
+                    Assert.Equal(before.Handle, GetFocus());
+                    Assert.True(row.ChoicesScrollBar.Visible, "Forty choices at this width pass the row's two lines.");
+                    act(row, before, after);
+                }
+            });
+        }
+
+        [Fact]
+        public void Tab_enters_on_the_chosen_choice_and_leaves_past_the_scrollbar()
+        {
+            WithRow((row, before, after) =>
+            {
+                row.Buttons[4].Checked = true;
+
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Equal(row.Buttons[4].Handle, GetFocus());
+
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Equal(after.Handle, GetFocus());
+
+                Assert.Empty(PressWithShift(Keys.Tab));
+                Assert.Equal(row.Buttons[4].Handle, GetFocus());
+                Assert.Equal("P5", row.Chosen);
+            });
+        }
+
+        [Fact]
+        public void The_arrows_move_among_the_choices_and_choose_as_they_move()
+        {
+            WithRow((row, before, after) =>
+            {
+                var chose = new List<string>();
+                row.Chose += (s, e) => chose.Add(row.Chosen);
+                Press(Keys.Tab);
+
+                Assert.Empty(Press(Keys.Right));
+                Assert.Equal(row.Buttons[1].Handle, GetFocus());
+                Assert.Empty(Press(Keys.Down));
+                Assert.Equal(row.Buttons[2].Handle, GetFocus());
+                Assert.Empty(Press(Keys.Left));
+                Assert.Empty(Press(Keys.Up));
+
+                Assert.Equal(row.Buttons[0].Handle, GetFocus());
+                Assert.Equal(new[] { "P2", "P3", "P2", "P1" }, chose);
+                Assert.Equal(1, row.Buttons.Count(b => b.Checked));
+                Assert.Equal(1, row.Buttons.Count(b => b.TabStop));
+            });
+        }
+
+        [Fact]
+        public void An_arrow_wraps_at_the_ends_and_brings_a_choice_out_of_sight_into_view()
+        {
+            WithRow((row, before, after) =>
+            {
+                Press(Keys.Tab);
+                Assert.Equal(0, row.ChoicesScrolled);
+
+                // From the first choice back to the last, on the last line, which the row does not show until it scrolls.
+                Assert.Empty(Press(Keys.Left));
+
+                RadioButton last = row.Buttons[39];
+                Assert.Equal(last.Handle, GetFocus());
+                Assert.Equal("P40", row.Chosen);
+                Assert.True(row.ChoicesScrolled > 0);
+                Assert.InRange(last.Top, 0, last.Parent.ClientSize.Height - last.Height);
+
+                // And on to the first again, which the row scrolls back to.
+                Assert.Empty(Press(Keys.Right));
+                Assert.Equal(row.Buttons[0].Handle, GetFocus());
+                Assert.Equal(0, row.ChoicesScrolled);
+            });
+        }
+
+        private static List<int> Press(Keys key)
+        {
+            Post(GetFocus(), WM_KEYDOWN, (int)key);
+            List<int> taken = PumpLikeExcel();
+            Post(GetFocus(), WM_KEYUP, (int)key);
+            taken.AddRange(PumpLikeExcel());
+            return taken;
+        }
+
+        // A key pressed while Shift is held: the thread's key state says Shift is down, as Windows' own would.
+        private static List<int> PressWithShift(Keys key)
+        {
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            byte shift = state[(int)Keys.ShiftKey];
+            state[(int)Keys.ShiftKey] = 0x80;
+            Assert.True(SetKeyboardState(state));
+            try
+            {
+                return Press(key);
+            }
+            finally
+            {
+                state[(int)Keys.ShiftKey] = shift;
+                SetKeyboardState(state);
+            }
+        }
+
+        private static void Post(IntPtr hwnd, int message, int wParam)
+        {
+            IntPtr lParam = message == WM_KEYUP ? new IntPtr(unchecked((int)0xC0000001)) : new IntPtr(1);
+            Assert.True(PostMessage(hwnd, message, new IntPtr(wParam), lParam));
+        }
+
+        // Excel's loop, as far as keys go (NativeKeyRouteTests.PumpLikeExcel): every message but a key is dispatched.
+        private static List<int> PumpLikeExcel()
+        {
+            var taken = new List<int>();
+            Msg msg;
+            while (PeekMessage(out msg, IntPtr.Zero, 0, 0, PM_NOREMOVE) && PeekMessage(out msg, IntPtr.Zero, 0, 0, PM_REMOVE))
+            {
+                if (msg.message >= WM_KEYFIRST && msg.message <= WM_KEYLAST)
+                {
+                    taken.Add(msg.message);
+                    continue;
+                }
+
+                TranslateMessage(ref msg);
+                DispatchMessage(ref msg);
+            }
+
+            return taken;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Msg
+        {
+            public IntPtr hwnd;
+            public int message;
+            public IntPtr wParam;
+            public IntPtr lParam;
+            public int time;
+            public int ptX;
+            public int ptY;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PeekMessage(out Msg msg, IntPtr hwnd, uint filterMin, uint filterMax, uint remove);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TranslateMessage(ref Msg msg);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr DispatchMessage(ref Msg msg);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetFocus();
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetKeyboardState(byte[] state);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetKeyboardState(byte[] state);
+    }
+}

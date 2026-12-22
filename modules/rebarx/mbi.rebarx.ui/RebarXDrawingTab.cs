@@ -98,6 +98,9 @@ namespace mbi.rebarx.ui
         // whether it can act each time the window redraws, and the body is filled at each Recognize, from the one read.
         private IReadOnlyDictionary<TableSchema, ReadResult> _readOf;
         private TabRead _read;
+        // The types left out of the reads last asked of while the tab had not read them (LeftOut), with no scene drawn.
+        private IReadOnlyDictionary<TableSchema, ReadResult> _leftOutOf;
+        private IReadOnlyList<PileLeftOut> _leftOut;
         private string _sheetMark;
         private Sheet _sheet;
         // The timer that takes "Saved …" from the status line again.
@@ -152,11 +155,29 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The pile types the drawings of <paramref name="reads"/> leave out, with why (#310 -7736065657): Cage's type row
-        /// marks each (#1299 part c, reference map row 18). Read once for each reads, with the tab's own drawings, so the tab
-        /// and the row cost one read between them. None where nothing could be drawn at all.
+        /// marks each (#1299 part c, reference map row 18). Where the tab has read these reads, its own drawings give the
+        /// list; otherwise the schedule alone does, with no scene drawn (<see cref="PileDrawings.LeftOutOf"/>), so a change
+        /// made while the tab is shut costs no drawing (#1299 stage 5, cost). Read once for each reads. Null where nothing can
+        /// be drawn, as the tab then draws nothing: a table was refused, the host gives no hasher, or the read failed.
         /// </summary>
-        internal IReadOnlyList<PileLeftOut> LeftOut(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            Current(reads)?.Drawings?.LeftOut ?? (IReadOnlyList<PileLeftOut>)new PileLeftOut[0];
+        internal IReadOnlyList<PileLeftOut> LeftOut(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            if (reads == null) return null;
+            if (ReferenceEquals(reads, _readOf)) return _read?.Drawings.LeftOut;
+            if (ReferenceEquals(reads, _leftOutOf)) return _leftOut;
+            _leftOutOf = reads;
+            _leftOut = null;
+            try
+            {
+                _leftOut = LeftOutOf(reads, _hasher);
+            }
+            catch (Exception ex)
+            {
+                // The type alone: a message may hold a cell's text or a path.
+                _context?.Log?.Warning("RebarX could not read which pile types it draws (" + ex.GetType().Name + ").");
+            }
+            return _leftOut;
+        }
 
         /// <summary>
         /// Forgets what the tab read, as the content calls it at each Recognize and at each change it follows, then fills the
@@ -166,6 +187,8 @@ namespace mbi.rebarx.ui
         internal void Refill(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             _readOf = null;
+            _leftOutOf = null;
+            _leftOut = null;
             if (_body == null) return;
             if (_body.IsDisposed)
             {
@@ -191,6 +214,15 @@ namespace mbi.rebarx.ui
             PileInput input = PileInput.Read(snapshot);
             PileSchedule schedule = PileSchedule.Build(input.Project);
             return new TabRead(input, schedule, PileDrawings.Draw(schedule, snapshot.Fingerprint), snapshot.Fingerprint);
+        }
+
+        // The types the reads' drawings leave out, read as ReadOf reads them, by the same rules, with no scene drawn. Null
+        // where ReadOf is.
+        private static IReadOnlyList<PileLeftOut> LeftOutOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
+        {
+            if (hasher == null || !RebarXCalculate.Usable(reads)) return null;
+            WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, hasher);
+            return PileDrawings.LeftOutOf(PileSchedule.Build(PileInput.Read(snapshot).Project));
         }
 
         // What the reads give the tab, read once for each reads (ReadOf): the body's drawings and the export's sheets are

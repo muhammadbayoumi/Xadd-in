@@ -173,8 +173,9 @@ namespace mbi.rebarx.ui
         // The pile type Cage shows the zones of (#1299 part b): Pile types' first mark by the open's rule (KeepCageType), or the
         // one chosen since (ChooseCageType). Null where there is no type to choose.
         private string _cageType;
-        // The zone views now shown, each with its table: their rows are the chosen type's, and follow a change of it.
-        private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
+        // The zone views now shown, each with its table and its empty state's Add: their rows are the chosen type's, and follow a
+        // change of it, and so do the words they say while they show none.
+        private readonly List<(TableView View, TableSchema Zones, PageAction Add)> _zoneViews = new List<(TableView, TableSchema, PageAction)>();
         // Cage's row of pile types now shown, above its three tables (#1299 part c); null while no Cage body holds one.
         private ChoiceRow _typeRow;
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
@@ -572,6 +573,15 @@ namespace mbi.rebarx.ui
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
             if (caption != null) view.Caption = caption;
+            ReadResult read = ReadOf(schema);
+            RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
+            // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
+            // value typed there would be lost at the next Calculate (#1097).
+            bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
+            // A found table with no row offers its Add where it can take one (rule 5).
+            PageAction add = takesData && words != null
+                ? new PageAction(RebarXWords.AddActionId(schema.TableId), words.Add, null, new ButtonAction(view.AddRow, () => view.CanAddRow))
+                : null;
             // The values the reading derives, in italics (#986): a zone's From and To; a type's blank Cover and Pile count.
             if (IsZoneTable(schema))
             {
@@ -579,7 +589,7 @@ namespace mbi.rebarx.ui
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
                 view.ShowOnly(ZonesOf(schema));
-                _zoneViews.Add((view, schema));
+                _zoneViews.Add((view, schema, add));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
             else if (schema == RebarXTables.PileTypes)
@@ -595,17 +605,11 @@ namespace mbi.rebarx.ui
                 foreach (BlankFallback fallback in RebarXDerived.SettingsFallbacks()) view.SetFallback(fallback);
                 view.ShowAsRecord(RebarXSettings.Sections);
             }
-            ReadResult read = ReadOf(schema);
-            RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
-            // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
-            // value typed there would be lost at the next Calculate (#1097).
-            bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
             if (read.Found)
             {
                 view.Bind(read.Snapshot);
                 // A found table with no row says so in the owner's words (rule 5), and offers its Add where it can take one.
-                if (words != null)
-                    view.SetEmpty(words.Empty, null, takesData ? new PageAction(RebarXWords.AddActionId(schema.TableId), words.Add, null, new ButtonAction(view.AddRow, () => view.CanAddRow)) : null);
+                if (words != null) view.SetEmpty(EmptyWords(schema, words), null, add);
             }
             else view.SetEmpty(Unread(schema, read), null, null);
             if (takesData) Attach(view, schema, words);
@@ -807,11 +811,22 @@ namespace mbi.rebarx.ui
             return changed;
         }
 
-        // The zone views now shown show the chosen type's zones alone: the filter of each again, which binds the read it holds.
+        // The zone views now shown show the chosen type's zones alone: the filter of each again, which binds the read it holds,
+        // and the words a found one says while it shows none, which name the type (#1299 stage 5, filtered to nothing).
         private void ShowChosenType()
         {
-            foreach ((TableView view, TableSchema zones) in _zoneViews.ToList()) view.ShowOnly(ZonesOf(zones));
+            foreach ((TableView view, TableSchema zones, PageAction add) in _zoneViews.ToList())
+            {
+                view.ShowOnly(ZonesOf(zones));
+                RebarXWords.TableWords words = RebarXWords.Of(zones.TableId);
+                if (words != null && ReadOf(zones).Found) view.SetEmpty(EmptyWords(zones, words), null, add);
+            }
         }
+
+        // What a found table says while it shows no row: a zone table that shows the chosen type's zones alone names the type,
+        // as the table may hold other types' zones (#1299 stage 5); any other table, or with no type chosen, its own words.
+        private string EmptyWords(TableSchema schema, RebarXWords.TableWords words) =>
+            (_cageType != null && IsZoneTable(schema) ? RebarXWords.ZonesEmpty(schema.TableId, _cageType) : null) ?? words.Empty;
 
         // Which rows of a zone table its view shows: those of the chosen type, their Type matched as the reading matches marks;
         // with no type to choose, every row, as before #1299. The chosen type is read as each read is bound, so a change of it
@@ -933,17 +948,26 @@ namespace mbi.rebarx.ui
                 _typeRow.SetLine(null);
                 return;
             }
+            // The bound: at most one read of the schedule for each change of the tables, with no scene drawn while the Drawing
+            // tab is shut (RebarXDrawingTab.LeftOut, PileDrawings.LeftOutOf); a choice reads nothing again, as the reads are
+            // the same (#1299 stage 5, cost).
             IReadOnlyList<PileLeftOut> leftOut = _drawing.LeftOut(_reads);
             _typeRow.SetChoices(types.Select(t => new ChoiceRowItem(t, NotDrawn(t, leftOut))).ToList(), _cageType);
             _typeRow.SetLine(LineOf(_cageType, NotDrawn(_cageType, leftOut)));
         }
 
+        // What the row says of a type the drawings leave out. The reason after it is the enum's name for now (#1464).
+        private const string NotDrawnWords = "Not drawn";
+
         // Why the drawings leave a type out, as the Drawing tab says it without the mark («Not drawn (Error)»); null where they
-        // draw it.
+        // draw it. Where nothing can be drawn (leftOut null), every type is «Not drawn», as the tab then draws none: the row
+        // never shows a type as drawn that the tab does not draw (#1299 stage 5, no silent failure).
         private static string NotDrawn(string type, IReadOnlyList<PileLeftOut> leftOut)
         {
-            PileLeftOut left = type == null ? null : leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
-            return left == null ? null : "Not drawn (" + left.Reason + ")";
+            if (type == null) return null;
+            if (leftOut == null) return NotDrawnWords;
+            PileLeftOut left = leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
+            return left == null ? null : NotDrawnWords + " (" + left.Reason + ")";
         }
 
         // The chosen type's line (reference map rows 15 to 18): its mark, then Diameter, Cover, Cage length and Pile count from
@@ -959,7 +983,7 @@ namespace mbi.rebarx.ui
             {
                 AddLength(runs, "\u00d8", row, PileTables.Diameter, CellValue.Empty);
                 AddLength(runs, "cover ", row, PileTables.Cover, RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)));
-                AddLength(runs, "cage ", row, PileTables.CageLength, CellValue.Empty);
+                AddLength(runs, "cage length ", row, PileTables.CageLength, CellValue.Empty);
                 CellValue typed = row[TypeHeader(PileTables.PileCount)];
                 bool derived = IsBlank(typed);
                 CellValue count = derived ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
@@ -983,9 +1007,10 @@ namespace mbi.rebarx.ui
         private static string Piles(CellValue count) =>
             count.Kind != CellKind.Number ? count.ToString() : Number(count.Number) + (count.Number == 1 ? " pile" : " piles");
 
-        // A number with its group separators, as Microsoft's style guide writes four digits or more (point 4), in the separators
-        // the tables show numbers in (TableEditor's, the culture's).
-        private static string Number(double value) => value.ToString("#,##0.##########", System.Globalization.CultureInfo.CurrentCulture);
+        // A number as Pile types' cells show it, so the line and the type's row read alike, «18000 mm» (#1299 stage 5): the
+        // grid's own format for a column with none, in the separators it shows numbers in, the culture's (TableEditor.Shown,
+        // TableEditor.cs:372).
+        private static string Number(double value) => value.ToString("0.##########", System.Globalization.CultureInfo.CurrentCulture);
 
         private static bool IsBlank(CellValue value) =>
             value.Kind == CellKind.Empty || (value.Kind == CellKind.Text && string.IsNullOrWhiteSpace(value.Text));

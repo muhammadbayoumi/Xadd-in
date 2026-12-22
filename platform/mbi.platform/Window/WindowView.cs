@@ -296,7 +296,8 @@ namespace mbi.platform.window
         {
             if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("A choice row has a label.", nameof(label));
             if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
-            var row = new ChoiceRow(label, _theme, _dpi);
+            // The row takes the tables' seam, so that Windows draws its own parts in the pack's theme (#1299 stage 5, must fix 1).
+            var row = new ChoiceRow(label, _theme, _dpi) { ThemeApi = _controlTheme };
             _choiceRows.Add(row);
             row.Disposed += OnChoiceRowDisposed;
             return row;
