@@ -234,9 +234,11 @@ namespace mbi.platform.hosting
     {
         /// <summary>
         /// A list of <paramref name="findings"/>, following them at each change; <paramref name="place"/> gives each row's
-        /// line of where the finding is, or null for none. UI thread, from a page's or a tab's body.
+        /// line of where the finding is, or null for none; <paramref name="options"/> say which rows go somewhere, the words
+        /// of the banner while the module's checks gave nothing, and how they run again, or null for the words that name no
+        /// module. UI thread, from a page's or a tab's body.
         /// </summary>
-        FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place);
+        FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options);
     }
 
     /// <summary>The list of findings a content's context makes (#1438).</summary>
@@ -246,8 +248,9 @@ namespace mbi.platform.hosting
         /// The window's list of <paramref name="findings"/> (<see cref="IShellFindings.CreateFindingsList"/>), or null where the
         /// context makes none.
         /// </summary>
-        public static FindingsList CreateFindingsList(this IShellContext context, IFindingsView findings, Func<Finding, string> place)
-            => (context as IShellFindings)?.CreateFindingsList(findings, place);
+        public static FindingsList CreateFindingsList(this IShellContext context, IFindingsView findings, Func<Finding, string> place,
+                                                      FindingsListOptions options = null)
+            => (context as IShellFindings)?.CreateFindingsList(findings, place, options);
     }
 
     /// <summary>

@@ -379,6 +379,74 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// Puts the cursor on the cell an entity names (<see cref="TableEntities"/>), as a finding's row asks (#1438, agreed with
+        /// #1377's session): the row with the entity's key, in the entity's column where the grid shows one, else in the row's
+        /// first shown cell; in a record (<see cref="ShowAsRecord"/>), on the column's line. An edit open in the table ends
+        /// first. The page scrolls the cell into view and the grid takes the keys. Where the cursor cannot go, nothing moves and
+        /// the result says why. UI thread only.
+        /// </summary>
+        public TableGoTo GoTo(EntityRef entity)
+        {
+            string tableId, key, header;
+            if (!TableEntities.TryRead(entity, out tableId, out key, out header)
+                || !string.Equals(tableId, _editor.Schema.TableId, StringComparison.Ordinal)) return TableGoTo.NotThisTable;
+            if (_editor.IsLoading) return TableGoTo.Reading;
+            if (_record != null) return GoToLine(header);
+            if (_editor.IsCurrentCellInEditMode && !_editor.EndEdit()) return TableGoTo.EditOpen;
+            TableEditorRow row = string.IsNullOrEmpty(key) ? null : _editor.FindRow(key);
+            if (row == null) return TableGoTo.Gone;
+            DataGridViewRow line = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ReferenceEquals(r.Tag, row));
+            if (line == null) return TableGoTo.Hidden;
+            DataGridViewColumn column = header == null || !_editor.Columns.Contains(header) ? null : _editor.Columns[header];
+            if (column == null || !column.Visible)
+                column = _editor.Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            if (column == null) return TableGoTo.Hidden;
+            Reveal(_editor, column.Index, line.Index);
+            return TableGoTo.Shown;
+        }
+
+        // A record's line for a column: the Column cell of each section's grid names its column's header.
+        private TableGoTo GoToLine(string header)
+        {
+            foreach (DataGridView grid in _record.Grids)
+            {
+                if (grid.IsCurrentCellInEditMode && !grid.EndEdit()) return TableGoTo.EditOpen;
+            }
+            ColumnSpec spec = header == null ? null : _editor.Schema.FindColumn(header);
+            foreach (DataGridView grid in _record.Grids)
+            {
+                foreach (DataGridViewRow line in grid.Rows)
+                {
+                    if (spec != null && !string.Equals(line.Cells[TableRecord.ColumnName].Value as string, spec.Header, StringComparison.Ordinal)) continue;
+                    Reveal(grid, grid.Columns[TableRecord.ValueName].Index, line.Index);
+                    return TableGoTo.Shown;
+                }
+            }
+            return TableGoTo.Gone;
+        }
+
+        // The cursor on the cell, the grid with the keys, and the cell in view: the grid shows it, and the scrolling part the
+        // page holds the table in scrolls to it.
+        private static void Reveal(DataGridView grid, int column, int row)
+        {
+            grid.CurrentCell = grid.Rows[row].Cells[column];
+            grid.Focus();
+            Rectangle cell = grid.GetCellDisplayRectangle(column, row, false);
+            for (Control parent = grid.Parent; parent != null; parent = parent.Parent)
+            {
+                var scroll = parent as ScrollableControl;
+                if (scroll == null || !scroll.AutoScroll) continue;
+                Rectangle seen = scroll.RectangleToClient(grid.RectangleToScreen(cell));
+                int y = -scroll.AutoScrollPosition.Y;
+                if (seen.Top < 0) y += seen.Top;
+                else if (seen.Bottom > scroll.ClientSize.Height) y += Math.Min(seen.Top, seen.Bottom - scroll.ClientSize.Height);
+                else return;
+                scroll.AutoScrollPosition = new Point(-scroll.AutoScrollPosition.X, y);
+                return;
+            }
+        }
+
+        /// <summary>
         /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277), before the «*»
         /// row where there is one (<see cref="ShowNewRowLine"/>): blank, the window's until a value is sent for it
         /// (<see cref="TableEdits"/>), with the cursor in its first cell that takes input, and the grid the control the keys

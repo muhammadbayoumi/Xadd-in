@@ -114,17 +114,38 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Never), form => form.Visible, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, Markers, OpenIssues);
-            // MOCK ONLY (#1438's option B pictures, never merges).
+            yield return new Scenario(Surface, pack + "-issues-failed-none", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Fail), Checked, Markers, OpenIssues);
+            // MOCK ONLY (#1438 stage 5 round 2, never merges): a press and what it leaves, the limit, the longest count.
+            yield return new Scenario(Surface, pack + "-issues-press", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChecked(PressFirst), Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-press-expanded", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChecked(PressFirst), Markers, form => { OpenIssues(form); Expand(form); });
+            yield return new Scenario(Surface, pack + "-issues-gone", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.GoToResult = (int)TableGoTo.Gone), AfterChecked(PressFirst), Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-many", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 300), Checks.Run), Checked, Measured, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-counts", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 24, typesWithoutZones: 12), Checks.Run), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-today-failed", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Fail, () => MockLook.NoFailedLine = true), Checked, Markers, OpenIssues);
+            // MOCK ONLY (#1438's options, never merges).
             yield return new Scenario(Surface, pack + "-issues-q1b", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, OpenIssues);
-            yield return new Scenario(Surface, pack + "-issues-q1t", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Truncate = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q1b-detail", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Truncate = MockLook.Detail = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q1c", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q1c-wide", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, form => { OpenIssues(form); Expand(form); });
             yield return new Scenario(Surface, pack + "-issues-q2b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Pill = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q2c", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountWords = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountInfo = true), Checked, Markers, OpenIssues);
-            yield return new Scenario(Surface, pack + "-issues-q4b", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Fail, () => MockLook.NoFailedLine = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-native", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true), Checked, Markers, OpenIssues);
             // MOCK ONLY (#1438 stage 4): the reference sheet's numbered markers, in Clay light.
             if (pack != "clay-light") yield break;
             yield return new Scenario(Surface, pack + "-issues-marked", sizes, ShowMode.Modeless,
@@ -157,6 +178,46 @@ namespace mbi.gallery
                 if (part is FindingsList list)
                     foreach (var p in list.MockParts()) yield return new Marker(p.Item1, p.Item2, p.Item3);
             }
+        }
+
+        // MOCK ONLY (#1438 round 2): settled once the checks have run and the press has been answered; the press is made
+        // on the first poll that finds the checks done, and the state settles on the next, after its redraw.
+        private static Func<Form, bool> AfterChecked(Action<Form> press)
+        {
+            var pressed = new ConditionalWeakTable<Form, object>();
+            return form =>
+            {
+                if (!Checked(form)) return false;
+                object mark;
+                if (pressed.TryGetValue(form, out mark)) return true;
+                pressed.Add(form, new object());
+                press(form);
+                return false;
+            };
+        }
+
+        // MOCK ONLY: presses the list's first row that goes to a cell, as a person would.
+        private static void PressFirst(Form form)
+        {
+            FindingsList list = Descendants(form).OfType<FindingsList>().FirstOrDefault();
+            Finding first = list?.Shown.FirstOrDefault(f => list.GoesTo(f.Key));
+            if (first == null) throw new InvalidOperationException("The list has no row that goes to a cell.");
+            list.Choose(first.Key);
+        }
+
+        // MOCK ONLY: the pane widened, as its Expand button widens it.
+        private static void Expand(Form form) =>
+            typeof(WindowView).GetMethod("ToggleExpand", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke((WindowView)form.Tag, null);
+
+        // MOCK ONLY: the long list's fill time, written where MBI_MOCK_LOG names, then the usual markers.
+        private static IEnumerable<Marker> Measured(Form form)
+        {
+            string log = Environment.GetEnvironmentVariable("MBI_MOCK_LOG");
+            if (!string.IsNullOrEmpty(log))
+                System.IO.File.AppendAllText(log, form.Text + ": the list's last fill drew " + MockLook.LastFillRows + " rows in "
+                                                  + MockLook.LastFillMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms\r\n");
+            return Markers(form);
         }
 
         private static void OpenIssues(Form form)
@@ -360,7 +421,8 @@ namespace mbi.gallery
         /// P1's zones as #1447's test of two runs that end in one zone (IssueWordsTests), the lower bars running up at the size
         /// change: the longest words a finding has.
         /// </param>
-        private static InMemoryTableStore CheckedTables(bool issues, double? stock = null, bool runsEndInOneZone = false)
+        private static InMemoryTableStore CheckedTables(bool issues, double? stock = null, bool runsEndInOneZone = false,
+                                                        int shortPiles = 0, int typesWithoutZones = 0)
         {
             var piles = new List<CellValue[]>
             {
@@ -370,9 +432,16 @@ namespace mbi.gallery
                 PileRow("B-01", "P2", 512340.20, 2731122.05, -2.50, -16.60),
                 PileRow("B-02", "P3", 512343.80, 2731122.05, -3.00, -25.00),
             };
+            // MOCK ONLY (#1438 round 2): more short piles (a P-05 Warning each) and more types with no zones (a Z-02 Error each).
+            for (int i = 1; i <= shortPiles; i++)
+                piles.Add(PileRow("C-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture), "P1",
+                                  512350.0 + 3.6 * (i % 20), 2731130.0 + 3.6 * (i / 20), -2.50, -12.00));
             List<CellValue[]> types = SampleRows(RebarXTables.PileTypes).ToList();
             if (issues)
                 types.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.FromNumber(0), CellValue.Empty });
+            for (int i = 1; i < typesWithoutZones; i++)
+                types.Add(new[] { CellValue.FromText("Q" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), CellValue.FromNumber(800), CellValue.Empty,
+                                  CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty });
             IReadOnlyList<CellValue[]> zones = SampleRows(RebarXTables.LongitudinalZones);
             CellValue[] settings = SampleRows(RebarXTables.Settings).Single().ToArray();
             if (stock.HasValue) settings[SettingsColumn("Stock length")] = CellValue.FromNumber(stock.Value);
@@ -524,7 +593,8 @@ namespace mbi.gallery
 
             public void ShowPage(string pageId) => _view.OpenPage(pageId);
 
-            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place) => _view.CreateFindingsList(findings, place);
+            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
+                => _view.CreateFindingsList(findings, place, options);
 
             public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);
 

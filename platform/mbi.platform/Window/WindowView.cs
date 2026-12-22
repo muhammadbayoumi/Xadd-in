@@ -293,11 +293,11 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc/>
-        public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place)
+        public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
         {
             if (findings == null) throw new ArgumentNullException(nameof(findings));
             if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
-            var list = new FindingsList(findings, place, _theme, _dpi);
+            var list = new FindingsList(findings, place, options, _theme, _dpi, _controlTheme);
             _lists.Add(list);
             list.Disposed += OnListDisposed;
             return list;
@@ -549,6 +549,9 @@ namespace mbi.platform.window
         public void OpenPage(string pageId)
         {
             if (pageId == null || _content == null || _shown?.Page(pageId) == null) return;
+            // Opening a page shows it: an expanded side pane, which hides the page (G6.2, WidthRoot), gives it its place back,
+            // so a press in the pane that opens a page, such as an Issues row (#1438), never goes where nothing shows.
+            if (_width.Expanded) _width.Change(s => s.ToggleExpand());
             if (pageId != _openPage)
             {
                 Control body;

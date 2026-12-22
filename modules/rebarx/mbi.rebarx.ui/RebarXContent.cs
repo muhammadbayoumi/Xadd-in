@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -183,6 +184,8 @@ namespace mbi.rebarx.ui
         private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
         // The views now shown with a list column, each with its table: their lists follow the tables they come from.
         private readonly List<(TableView View, TableSchema Schema)> _listViews = new List<(TableView, TableSchema)>();
+        // Every view now shown, each with its table: an Issues row goes to its cell through it (GoTo, #1438).
+        private readonly List<(TableView View, TableSchema Schema)> _views = new List<(TableView, TableSchema)>();
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
         // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
@@ -241,7 +244,8 @@ namespace mbi.rebarx.ui
                 if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
                     _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
                                                ShellContextValidation.Debounce);
-                if (_validator != null) _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf);
+                if (_validator != null)
+                    _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start);
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
@@ -256,6 +260,45 @@ namespace mbi.rebarx.ui
         /// checked (<see cref="_validator"/>).
         /// </summary>
         internal IFindingsView Findings => _validator;
+
+        /// <summary>
+        /// Goes to the cell an entity names, for an Issues row (#1438): Cage first shows the type of a zone row of a type it
+        /// does not show (#1299 part b), then the page that shows the table opens and its view puts the cursor on the cell
+        /// (<see cref="TableView.GoTo"/>). <see cref="TableGoTo.NotThisTable"/> where the entity names no table a page shows.
+        /// </summary>
+        internal TableGoTo GoTo(EntityRef entity)
+        {
+            string tableId, key, header;
+            if (_context == null || !TableEntities.TryRead(entity, out tableId, out key, out header)) return TableGoTo.NotThisTable;
+            string page = SectionOf(tableId);
+            if (page == null) return TableGoTo.NotThisTable;
+            TableSchema zones = PageTables[CagePage].Select(t => t.Schema).FirstOrDefault(z => z.TableId == tableId);
+            if (zones != null && !string.IsNullOrEmpty(key)) ShowTypeOf(zones, key);
+            _context.ShowPage(page);
+            TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
+            return view == null ? TableGoTo.NotThisTable : view.GoTo(entity);
+        }
+
+        /// <summary>Whether an Issues row can go to an entity: it names a table a page shows (<see cref="GoTo"/>).</summary>
+        internal static bool CanGoTo(EntityRef entity)
+        {
+            string tableId, key, header;
+            return TableEntities.TryRead(entity, out tableId, out key, out header) && SectionOf(tableId) != null;
+        }
+
+        // A zone row of a type Cage does not show: Cage shows that type, as a choice of it does (ChooseCageType), so its zones
+        // hold the row. The row's type is the last read's; a type Pile types no longer holds leaves the choice as it is.
+        private void ShowTypeOf(TableSchema zones, string key)
+        {
+            ReadResult read = ReadOf(zones);
+            if (!read.Found) return;
+            RowSnapshot row = read.Snapshot.Rows.FirstOrDefault(r => TableReading.KeyComparer.Equals(r.Key, key));
+            if (row == null) return;
+            CellValue type = row[RebarXTables.HeaderOf(zones.TableId, PileTables.Type)];
+            if (IsChosenType(type)) return;
+            string mark = PileInput.MarkOf(type);
+            if (mark.Length > 0 && CageTypes().Contains(mark, PileMarks.Comparer)) ChooseCageType(mark);
+        }
 
         // The section a table's findings count in: the page that shows it, as the window's sidebar counts a page (design-shell
         // 5.3). Null for a table no page shows.
@@ -619,6 +662,8 @@ namespace mbi.rebarx.ui
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
             if (caption != null) view.Caption = caption;
+            _views.Add((view, schema));
+            view.Disposed += (s, e) => _views.RemoveAll(kept => ReferenceEquals(kept.View, view));
             // The values the reading derives, in italics (#986): a zone's From and To; a type's blank Cover and Pile count.
             if (IsZoneTable(schema))
             {

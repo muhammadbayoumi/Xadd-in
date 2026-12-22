@@ -72,7 +72,7 @@ namespace mbi.platform.hosting
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="findings"/> is null.</exception>
         /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
-        FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place);
+        FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options);
     }
 
     /// <summary>

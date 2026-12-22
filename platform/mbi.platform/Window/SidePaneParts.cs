@@ -281,6 +281,22 @@ namespace mbi.platform.window
             // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
             // in the end padding, follows it, as B1b's words end where its sign's box starts.
             if (Sign != null) TextAlign = ContentAlignment.MiddleLeft;
+            // MOCK: Q2 C draws the name and the words itself.
+            if (Sign != null && MockLook.CountWords && MockLook.TabWords != null) DisplayStyle = ToolStripItemDisplayStyle.None;
+        }
+
+        // MOCK: Q2 C, two lines: the name, then the count's words in text-xs foreground-muted (LintPageTabs.tsx@86c813ec:42-49).
+        public override Size GetPreferredSize(Size constrainingSize)
+        {
+            Size size = base.GetPreferredSize(constrainingSize);
+            Font font = _font();
+            if (Sign == null || !MockLook.CountWords || MockLook.TabWords == null || font == null) return size;
+            int dpi = _dpi();
+            using (var small = new Font(font.FontFamily, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
+            {
+                Size name = TextRenderer.MeasureText(Text, font), words = TextRenderer.MeasureText(MockLook.TabWords, small);
+                return new Size(Math.Max(name.Width, words.Width) + DpiScale.ToPixels(16, dpi), name.Height + words.Height + DpiScale.ToPixels(12, dpi));
+            }
         }
 
         /// <summary>The count's words, or null where the tab has none.</summary>
@@ -292,10 +308,25 @@ namespace mbi.platform.window
             Font font = _font();
             if (Sign == null || font == null) return;
             int dpi = _dpi();
+            if (MockLook.CountWords && MockLook.TabWords != null)
+            {
+                WindowTheme look = _theme();
+                using (var small = new Font(font.FontFamily, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
+                {
+                    int pad = DpiScale.ToPixels(8, dpi), top = DpiScale.ToPixels(6, dpi);
+                    TextRenderer.DrawText(e.Graphics, Text, font, new Point(pad, top), Selected || Pressed ? look.HoverForeground : look.Foreground, TextFormatFlags.NoPrefix);
+                    TextRenderer.DrawText(e.Graphics, MockLook.TabWords, small, new Point(pad, top + font.Height), look.MutedForeground, TextFormatFlags.NoPrefix);
+                }
+                return;
+            }
             if (MockLook.Pill)
             {
-                // MOCK: concept v26's pill: --bad, white words of 10.5, padding 0 5, radius 8, 4 after the title.
-                Color bad = _theme().IsDark ? Color.FromArgb(0xfa, 0x88, 0x80) : Color.FromArgb(0xab, 0x41, 0x3e);
+                // MOCK: concept v26's pill: each look's --bad (v26.html:30-31), white words of 10.5 (#ptabs .n, color:#fff),
+                // padding 0 5, radius 8, 4 after the title.
+                WindowTheme look = _theme();
+                bool mint = look.Name != null && look.Name.StartsWith("supabase", StringComparison.Ordinal);
+                Color bad = mint ? (look.IsDark ? Color.FromArgb(0xfa, 0x88, 0x80) : Color.FromArgb(0xab, 0x41, 0x3e))
+                                 : (look.IsDark ? Color.FromArgb(0xf2, 0x8b, 0x82) : Color.FromArgb(0xb3, 0x26, 0x1e));
                 using (var small = new Font(font.FontFamily, DpiScale.ToPixels(10, dpi) + dpi / 192f, FontStyle.Regular, GraphicsUnit.Pixel))
                 {
                     Size words = TextRenderer.MeasureText(Sign, small, Size.Empty, TextFormatFlags.NoPadding);
@@ -304,7 +335,7 @@ namespace mbi.platform.window
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using (var fill = new SolidBrush(bad))
                     using (System.Drawing.Drawing2D.GraphicsPath path = SkeletonBlock.Rounded(pill, DpiScale.ToPixels(8, dpi))) e.Graphics.FillPath(fill, path);
-                    TextRenderer.DrawText(e.Graphics, Sign, small, pill, _theme().IsDark ? Color.Black : Color.White,
+                    TextRenderer.DrawText(e.Graphics, Sign, small, pill, Color.White,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
                 }
                 return;
