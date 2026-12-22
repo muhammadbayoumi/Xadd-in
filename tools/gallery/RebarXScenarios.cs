@@ -106,6 +106,15 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Never), form => form.Visible, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, Markers, OpenIssues);
+            // MOCK ONLY (#1438's option B pictures, never merges).
+            yield return new Scenario(Surface, pack + "-issues-q1b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q2b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Pill = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q3b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountInfo = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q4b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Fail, () => MockLook.NoFailedLine = true), Checked, Markers, OpenIssues);
         }
 
         private static void OpenIssues(Form form)
@@ -285,8 +294,10 @@ namespace mbi.gallery
 
         // RebarX as the host makes it in Excel with its checks (#870): the window's dispatcher, a log and a scheduler, the
         // host's (ValidationScheduler) or one whose checks never end or fail.
-        private static Form OpenChecked(WindowTheme theme, InMemoryTableStore tables, Checks checks)
+        private static Form OpenChecked(WindowTheme theme, InMemoryTableStore tables, Checks checks, Action look = null)
         {
+            MockLook.Reset();
+            look?.Invoke();
             RebarXContent made = null;
             Form form = Open(theme, view => made = new RebarXContent(new Context(view, checks), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
                                                                      workbook: Workbook, store: new Store(tables)));

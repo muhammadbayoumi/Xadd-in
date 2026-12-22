@@ -176,7 +176,8 @@ namespace mbi.platform.window
                     }
                     _rows.Add(row);
                 }
-                Replace(ref _top, set.ChecksFailed ? new NoticeRow(this, ChecksFailedText) : null, remake);
+                Replace(ref _top, set.ChecksFailed && !MockLook.NoFailedLine ? new NoticeRow(this, ChecksFailedText)
+                                  : MockLook.TableRows && order.Count > 0 ? new NoticeRow(this, null) : null, remake);
                 Control state = set.InputFingerprint == null ? new SkeletonRows(this)
                     : order.Count == 0 && !set.ChecksFailed ? (Control)Empty()
                     : null;
@@ -346,6 +347,13 @@ namespace mbi.platform.window
 
             internal int HeightAt(int width)
             {
+                if (MockLook.TableRows)
+                {
+                    int[] c = MockColumns(width);
+                    int a = _list.Measure(Finding.RuleId, _list._title, c[0]) + _list.Px(LineGap) + _list.Measure(WordOf(Finding.Severity), _list._line, c[0]);
+                    int b = _list.Measure(Finding.Title, _list._title, c[1]) + (string.IsNullOrWhiteSpace(Finding.Detail) ? 0 : _list.Px(LineGap) + _list.Measure(Finding.Detail, _list._line, c[1]));
+                    return _list.Px(8) * 2 + Math.Max(a, b) + 1;
+                }
                 if (width != _measuredWidth)
                 {
                     int words = WordsWidth(width);
@@ -427,8 +435,46 @@ namespace mbi.platform.window
                 Invalidate();
             }
 
+            // MOCK: the concept's four columns, Rule, What it found, If it stands, Source, at the list's width.
+            internal int[] MockColumns(int width)
+            {
+                int pad = _list.Px(8), rule = _list.Px(52), stands = _list.Px(72), source = _list.Px(56);
+                return new[] { rule, Math.Max(0, width - rule - stands - source - pad * 8), stands, source };
+            }
+
+            private void PaintMock(Graphics g)
+            {
+                WindowTheme theme = _list._theme;
+                g.Clear(_hot ? theme.Hover : theme.Background);
+                int[] c = MockColumns(Width);
+                int pad = _list.Px(8), x = pad;
+                int h = _list.Measure(Finding.RuleId, _list._title, c[0]);
+                TextRenderer.DrawText(g, Finding.RuleId, _list._title, new Rectangle(x, pad, c[0], h), theme.Foreground, Words);
+                TextRenderer.DrawText(g, WordOf(Finding.Severity), _list._line, new Rectangle(x, pad + h + _list.Px(LineGap), c[0], Height), theme.MutedForeground, Words);
+                x += c[0] + pad * 2;
+                int t = _list.Measure(Finding.Title, _list._title, c[1]);
+                TextRenderer.DrawText(g, Finding.Title, _list._title, new Rectangle(x, pad, c[1], t), theme.Foreground, Words);
+                if (!string.IsNullOrWhiteSpace(Finding.Detail))
+                    TextRenderer.DrawText(g, Finding.Detail, _list._line, new Rectangle(x, pad + t + _list.Px(LineGap), c[1], Height), theme.MutedForeground, Words);
+                using (var line = new SolidBrush(theme.Border))
+                {
+                    int edge = c[0] + pad * 2;
+                    for (int i = 1; i < 4; i++)
+                    {
+                        g.FillRectangle(line, edge, 0, 1, Height);
+                        edge += c[i] + pad * 2;
+                    }
+                    g.FillRectangle(line, 0, Height - 1, Width, 1);
+                }
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
+                if (MockLook.TableRows)
+                {
+                    PaintMock(e.Graphics);
+                    return;
+                }
                 WindowTheme theme = _list._theme;
                 Graphics g = e.Graphics;
                 // Supabase's text button: the hover takes the hover fill and the foreground (hover:text-foreground).
@@ -493,6 +539,7 @@ namespace mbi.platform.window
 
             internal int HeightAt(int width)
             {
+                if (Text.Length == 0) return _list.Px(8) * 2 + _list._line.Height + 1;
                 if (width != _measuredWidth)
                 {
                     _measured = _list.Px(PadY) * 2 + Math.Max(_list.Px(Sign), _list.Measure(Text, _list._title, WordsWidth(width))) + 1;
@@ -506,6 +553,20 @@ namespace mbi.platform.window
                 WindowTheme theme = _list._theme;
                 Graphics g = e.Graphics;
                 g.Clear(theme.Background);
+                if (Text.Length == 0)
+                {
+                    // MOCK: the concept's table header.
+                    int pad = _list.Px(8), x = pad, w = Width - _list.Px(52) - _list.Px(72) - _list.Px(56) - pad * 8;
+                    string[] heads = { "Rule", "What it found · what the rule checks", "If it stands", "Source" };
+                    int[] widths = { _list.Px(52), Math.Max(0, w), _list.Px(72), _list.Px(56) };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        TextRenderer.DrawText(g, heads[i], _list._line, new Rectangle(x, pad, widths[i], Height - pad), theme.MutedForeground, Words);
+                        x += widths[i] + pad * 2;
+                    }
+                    using (var rule = new SolidBrush(theme.Border)) g.FillRectangle(rule, 0, Height - 1, Width, 1);
+                    return;
+                }
                 int padY = _list.Px(PadY), padX = _list.Px(PadX), sign = _list.Px(Sign), words = WordsWidth(Width);
                 int h = _list.Measure(Text, _list._title, words);
                 int firstLine = Math.Min(h, _list._title.Height);

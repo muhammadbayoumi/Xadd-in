@@ -128,7 +128,16 @@ namespace mbi.rebarx.ui
             }
             int errors = set.Count(Severity.Error), warnings = set.Count(Severity.Warning);
             Tab.Count = errors + warnings == 0 ? (int?)null : errors + warnings;
-            if (set.ChecksFailed)
+            if (MockLook.CountInfo)
+            {
+                // MOCK: Q3 B, Info counted, named as Supabase's linter names its (LintPageTabs.tsx@86c813ec:41).
+                int info = set.Count(Severity.Info);
+                Tab.Count = errors + warnings + info == 0 ? (int?)null : errors + warnings + info;
+                Item.Text = Words(errors, warnings) + " · " + Plural(info, "suggestion");
+                Item.Tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : info > 0 ? StatusTone.Info : StatusTone.Neutral;
+                return;
+            }
+            if (set.ChecksFailed && !MockLook.NoFailedLine)
             {
                 Item.Text = ChecksFailedText;
                 Item.Tone = errors > 0 ? StatusTone.Error : StatusTone.Warning;

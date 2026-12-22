@@ -292,6 +292,23 @@ namespace mbi.platform.window
             Font font = _font();
             if (Sign == null || font == null) return;
             int dpi = _dpi();
+            if (MockLook.Pill)
+            {
+                // MOCK: concept v26's pill: --bad, white words of 10.5, padding 0 5, radius 8, 4 after the title.
+                Color bad = _theme().IsDark ? Color.FromArgb(0xfa, 0x88, 0x80) : Color.FromArgb(0xab, 0x41, 0x3e);
+                using (var small = new Font(font.FontFamily, DpiScale.ToPixels(10, dpi) + dpi / 192f, FontStyle.Regular, GraphicsUnit.Pixel))
+                {
+                    Size words = TextRenderer.MeasureText(Sign, small, Size.Empty, TextFormatFlags.NoPadding);
+                    int pw = words.Width + DpiScale.ToPixels(10, dpi), ph = Math.Max(words.Height, DpiScale.ToPixels(16, dpi));
+                    var pill = new Rectangle(Width - DpiScale.ToPixels(6, dpi) - DpiScale.ToPixels(PageTree.SignWidth, dpi) + DpiScale.ToPixels(4, dpi), (Height - ph) / 2, pw, ph);
+                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using (var fill = new SolidBrush(bad))
+                    using (System.Drawing.Drawing2D.GraphicsPath path = SkeletonBlock.Rounded(pill, DpiScale.ToPixels(8, dpi))) e.Graphics.FillPath(fill, path);
+                    TextRenderer.DrawText(e.Graphics, Sign, small, pill, _theme().IsDark ? Color.Black : Color.White,
+                        TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                }
+                return;
+            }
             int end = DpiScale.ToPixels(6, dpi);
             var box = new Rectangle(Width - end - DpiScale.ToPixels(PageTree.SignWidth, dpi), 0, DpiScale.ToPixels(PageTree.SignWidth, dpi), Height);
             WindowTheme theme = _theme();
