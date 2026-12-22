@@ -455,6 +455,37 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_long_list_is_measured_a_slice_at_a_time_and_each_row_once_at_each_width()
+        {
+            var findings = new Findings();
+            Finding[] many = Enumerable.Range(0, 300)
+                .Select(i => Found("Z-02 Warning (type P" + i + ")", key: "A-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)))
+                .ToArray();
+            findings.Raise(Set(false, many));
+            using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                // A slice measures one row at least, and stops once its time is spent: none here. No slice holds the window's
+                // thread for the whole list (#1438 round 5, the freeze rule).
+                list.Grid.SliceBudgetMs = 0;
+                form.Controls.Add(list);
+                form.Show();
+                Assert.True(Until(() => list.Grid.Measures >= 300));
+                Application.DoEvents();
+                Assert.Equal(300, list.Grid.Measures);
+                Assert.Equal(1, list.Grid.LongestSlice);
+                Assert.All(list.Grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Height > list.Grid.RowTemplate.Height));
+
+                // A new width measures each row again, a slice at a time.
+                form.Width = 800;
+                Assert.True(Until(() => list.Grid.Measures >= 600));
+                Application.DoEvents();
+                Assert.Equal(600, list.Grid.Measures);
+                Assert.Equal(1, list.Grid.LongestSlice);
+            }
+        }
+
+        [Fact]
         public void The_rows_are_measured_once_the_list_has_its_window_at_its_width_and_not_before()
         {
             var findings = new Findings();

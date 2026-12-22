@@ -842,10 +842,20 @@ namespace mbi.platform.window
                 IReadOnlyList<FindingItem> after = items ?? new FindingItem[0];
                 _hot = -1;
                 _ring = -1;
+                // One slice of the measuring now, the rows on screen first, so a set's rows come at their heights where the
+                // slice reaches them; the rest are measured a slice at a time after (round 5, the freeze rule).
+                int width = RowsWidth();
+                bool known = MeasureSlice(after, width);
                 KeepPlace(() =>
                 {
-                    if (!Update(before, after)) Remake(after);
+                    if (!Update(before, after, width)) Remake(after, width);
                 });
+                if (known) Settle(width);
+                else
+                {
+                    _settled = false;
+                    PostStep();
+                }
             }
 
             /// <summary>
@@ -856,6 +866,16 @@ namespace mbi.platform.window
 
             /// <summary>How many rows' words were measured, for a test.</summary>
             internal int Measures { get; private set; }
+
+            /// <summary>
+            /// The longest a slice of the rows' measuring holds the window's thread: it stops once this much time has passed,
+            /// having measured one row at least. Under the 50 ms from which the W3C's Long Tasks API counts a task as long
+            /// (w3c.github.io/longtasks); the 30 ms is the session's own (#1438 round 5, the freeze rule). A test sets 0.
+            /// </summary>
+            internal int SliceBudgetMs { get; set; } = 30;
+
+            /// <summary>The most rows one slice measured, for a test.</summary>
+            internal int LongestSlice { get; private set; }
 
             // Runs a change of the rows, then puts the focused row back on its finding while the finding stays, else on the row
             // in its place, and the first row shown back where it can.
@@ -878,9 +898,9 @@ namespace mbi.platform.window
 
             // Touches only the rows that came, went or changed their height, where the rows kept are in the same order and the
             // rows touched are few: whether it did.
-            private bool Update(IReadOnlyList<FindingItem> before, IReadOnlyList<FindingItem> after)
+            private bool Update(IReadOnlyList<FindingItem> before, IReadOnlyList<FindingItem> after, int width)
             {
-                if (before.Count == 0 || after.Count == 0 || Rows.Count != before.Count) return false;
+                if (before.Count == 0 || after.Count == 0 || Rows.Count != before.Count || width != _measuredWidth) return false;
                 var afterAt = new Dictionary<string, int>(after.Count, StringComparer.Ordinal);
                 for (int i = 0; i < after.Count; i++) afterAt[after[i].Finding.Key] = i;
                 var beforeAt = new Dictionary<string, int>(before.Count, StringComparer.Ordinal);
@@ -894,22 +914,15 @@ namespace mbi.platform.window
                     else if (at <= last) return false;   // a kept row moved
                     else last = at;
                 }
-                int width = RowsWidth();
-                var measured = new Dictionary<string, int>(StringComparer.Ordinal);
                 var heights = new int[after.Count];
                 for (int i = 0; i < after.Count && touched <= FewRows; i++)
                 {
                     int was;
                     bool kept = beforeAt.TryGetValue(after[i].Finding.Key, out was);
-                    if (width > 0) heights[i] = Math.Max(RowTemplate.MinimumHeight, RowHeight(after[i], width, measured));
-                    if (!kept || (width > 0 && Rows[was].Height != heights[i])) touched++;
+                    heights[i] = Known(after[i], width);
+                    if (!kept || (heights[i] > 0 && Rows[was].Height != heights[i])) touched++;
                 }
-                if (touched > FewRows)
-                {
-                    // Made again in one pass: what was measured here is not measured twice.
-                    foreach (KeyValuePair<string, int> pair in measured) _heights[pair.Key] = pair.Value;
-                    return false;
-                }
+                if (touched > FewRows) return false;
                 _items = after;
                 // The rows that went, from the last; then the rows that came, from the first: each index is then the one it ends at.
                 for (int i = before.Count - 1; i >= 0; i--)
@@ -917,32 +930,20 @@ namespace mbi.platform.window
                 for (int i = 0; i < after.Count; i++)
                 {
                     if (!beforeAt.ContainsKey(after[i].Finding.Key)) Rows.Insert(i, NewRow(heights[i]));
-                    else if (width > 0 && Rows[i].Height != heights[i]) Rows[i].Height = heights[i];
-                }
-                if (width > 0)
-                {
-                    _heights = measured;
-                    _measuredWidth = width;
+                    else if (heights[i] > 0 && Rows[i].Height != heights[i]) Rows[i].Height = heights[i];
                 }
                 return true;
             }
 
-            // Makes every row again, each with its height at the rows' width before it joins the grid, which then lays itself out
-            // once; before the grid has its window, at the template's height, measured once it has.
-            private void Remake(IReadOnlyList<FindingItem> after)
+            // Makes every row again, each at its height at the rows' width where it is known, before it joins the grid, which then
+            // lays itself out once; a row not measured yet at the template's height, until the measuring reaches it.
+            private void Remake(IReadOnlyList<FindingItem> after, int width)
             {
-                int width = RowsWidth();
-                var measured = new Dictionary<string, int>(StringComparer.Ordinal);
                 var rows = new DataGridViewRow[after.Count];
-                for (int i = 0; i < after.Count; i++) rows[i] = NewRow(width > 0 ? RowHeight(after[i], width, measured) : 0);
+                for (int i = 0; i < after.Count; i++) rows[i] = NewRow(Known(after[i], width));
                 _items = after;
                 Rows.Clear();
                 if (rows.Length > 0) Rows.AddRange(rows);
-                if (width > 0)
-                {
-                    _heights = measured;
-                    _measuredWidth = width;
-                }
             }
 
             // A row of the template's, at that height where one is given.
@@ -953,58 +954,126 @@ namespace mbi.platform.window
                 return row;
             }
 
-            // A row's height at a width: from the heights last measured where its words and the width are the same.
-            private int RowHeight(FindingItem item, int width, Dictionary<string, int> measured)
+            // A row's height at a width where it was measured there, else 0: nothing is measured here.
+            private int Known(FindingItem item, int width)
             {
-                string key = HeightKey(item, width);
                 int h;
-                if (!measured.TryGetValue(key, out h) && !_heights.TryGetValue(key, out h))
+                return width > 0 && _heights.TryGetValue(HeightKey(item, width), out h) ? Math.Max(RowTemplate.MinimumHeight, h) : 0;
+            }
+
+            // Measures the rows whose height at this width is not known, from the first row on screen on, until the slice's time
+            // is spent, one row at least: whether every row's height is then known (round 5).
+            private bool MeasureSlice(IReadOnlyList<FindingItem> items, int width)
+            {
+                if (items.Count == 0) return true;
+                if (width <= 0) return false;
+                long start = System.Diagnostics.Stopwatch.GetTimestamp(), budget = SliceBudgetMs * System.Diagnostics.Stopwatch.Frequency / 1000;
+                int first = Math.Min(Math.Max(0, FirstDisplayedScrollingRowIndex), items.Count - 1), measured = 0;
+                bool known = true;
+                for (int n = 0; n < items.Count; n++)
                 {
-                    h = _list.HeightOf(item, width);
+                    FindingItem item = items[(first + n) % items.Count];
+                    string key = HeightKey(item, width);
+                    if (_heights.ContainsKey(key)) continue;
+                    if (measured > 0 && System.Diagnostics.Stopwatch.GetTimestamp() - start >= budget)
+                    {
+                        known = false;
+                        break;
+                    }
+                    _heights[key] = _list.HeightOf(item, width);
                     Measures++;
+                    measured++;
                 }
-                measured[key] = h;
-                return h;
+                LongestSlice = Math.Max(LongestSlice, measured);
+                return known;
+            }
+
+            // Every row stands at its height at this width: the heights kept are only the rows shown, so the store never
+            // outgrows the list.
+            private void Settle(int width)
+            {
+                var kept = new Dictionary<string, int>(_items.Count, StringComparer.Ordinal);
+                foreach (FindingItem item in _items)
+                {
+                    string key = HeightKey(item, width);
+                    int h;
+                    if (_heights.TryGetValue(key, out h)) kept[key] = h;
+                }
+                _heights = kept;
+                _measuredWidth = width;
+                _settled = true;
             }
 
             // The width the rows are measured at: the column's once the grid has its window, which the window gives it at the
             // pane's width; none before, so the rows a list is made with are measured once, there (#1438 round 4, cost).
             private int RowsWidth() => IsHandleCreated && Columns.Count > 0 ? Columns[0].Width : 0;
 
-            // Each row's height at the column's width, when the width changes or the grid gets its window.
-            private bool _measurePosted;
+            // A slice of the measuring waits on the window's thread; and whether every row stands at its height at the width
+            // last measured.
+            private bool _stepPosted;
+            private bool _settled;
 
             // The heights last measured, by a row's words and the width: a run that changes a few findings measures only
             // them. Each measure keeps only the rows it shows, so the store never outgrows the list (#1438 round 2, cost).
             private Dictionary<string, int> _heights = new Dictionary<string, int>(StringComparer.Ordinal);
 
             // The fonts changed (a DPI change): no height measured before holds.
-            internal void ForgetHeights() => _heights.Clear();
+            internal void ForgetHeights()
+            {
+                _heights.Clear();
+                _settled = false;
+            }
 
-            // Every row's height at the rows' width: set one by one where few change, else the rows are made again (round 4).
-            private void Measure(bool force)
+            // A slice of the measuring at the rows' width; once every row's height there is known, the rows take them. Until
+            // then the rows on screen take theirs (round 5).
+            private void Step()
             {
                 int width = RowsWidth();
-                if (width <= 0 || (!force && width == _measuredWidth)) return;
-                var measured = new Dictionary<string, int>(StringComparer.Ordinal);
+                if (width <= 0 || (_settled && width == _measuredWidth)) return;
+                if (!MeasureSlice(_items, width))
+                {
+                    _settled = false;
+                    ShowOnScreen(width);
+                    PostStep();
+                    return;
+                }
+                ApplyHeights(width);
+            }
+
+            // The rows on screen take the heights known so far, a few at most: each set lays the grid out again.
+            private void ShowOnScreen(int width)
+            {
+                int top = Math.Max(0, FirstDisplayedScrollingRowIndex);
+                int end = Math.Min(_items.Count, top + Math.Min(DisplayedRowCount(true) + 1, FewRows));
+                for (int i = top; i < end; i++)
+                {
+                    int h = Known(_items[i], width);
+                    if (h > 0 && Rows[i].Height != h) Rows[i].Height = h;
+                }
+            }
+
+            // Every row's height at this width is known: set one by one where few change, else the rows are made again in one
+            // pass, each at its height before it joins the grid (round 4).
+            private void ApplyHeights(int width)
+            {
                 var heights = new int[_items.Count];
                 int touched = 0;
                 for (int i = 0; i < _items.Count; i++)
                 {
-                    heights[i] = Math.Max(RowTemplate.MinimumHeight, RowHeight(_items[i], width, measured));
+                    heights[i] = Known(_items[i], width);
                     if (Rows[i].Height != heights[i]) touched++;
                 }
-                _measuredWidth = width;
-                _heights = measured;
-                if (touched == 0) return;
-                if (touched <= FewRows)
+                if (touched > FewRows)
+                {
+                    IReadOnlyList<FindingItem> items = _items;
+                    KeepPlace(() => Remake(items, width));
+                }
+                else if (touched > 0)
                 {
                     for (int i = 0; i < _items.Count; i++)
                         if (Rows[i].Height != heights[i]) Rows[i].Height = heights[i];
-                    return;
                 }
-                IReadOnlyList<FindingItem> items = _items;
-                KeepPlace(() => Remake(items));
+                Settle(width);
             }
 
             private static string HeightKey(FindingItem item, int width) =>
@@ -1013,25 +1082,25 @@ namespace mbi.platform.window
 
             // The grid is still sizing its fill column when it says the width changed: a row's height set then throws
             // (InvalidOperationException), and setting one can change the width again, as the scroll bar comes or goes.
-            // The rows are measured once that is done, on the next message; several changes take one measure. A measure that
-            // throws is logged and said, as a fill's is (round 4).
+            // The rows are measured once that is done, on the next message, a slice at a time; several changes take one
+            // measuring. A slice that throws is logged and said, as a fill's is (round 4).
             protected override void OnColumnWidthChanged(DataGridViewColumnEventArgs e)
             {
                 base.OnColumnWidthChanged(e);
-                PostMeasure();
+                PostStep();
             }
 
-            private void PostMeasure()
+            private void PostStep()
             {
-                if (_measurePosted || !IsHandleCreated) return;
-                _measurePosted = true;
+                if (_stepPosted || !IsHandleCreated) return;
+                _stepPosted = true;
                 BeginInvoke((Action)(() =>
                 {
-                    _measurePosted = false;
+                    _stepPosted = false;
                     if (IsDisposed) return;
                     try
                     {
-                        Measure(force: false);
+                        Step();
                     }
                     catch (Exception ex)
                     {
@@ -1045,7 +1114,7 @@ namespace mbi.platform.window
             {
                 base.OnHandleCreated(e);
                 AskForNativeParts();
-                PostMeasure();
+                PostStep();
             }
 
             // A dark pack asks Windows for Explorer's dark scrollbar, as the table's grid does (TableEditor.AskForNativeParts).
