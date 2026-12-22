@@ -61,6 +61,66 @@ namespace Platform.Tests.Window
             });
         }
 
+        public static IEnumerable<object[]> PacksOfA() =>
+            new[] { "clay.light", "clay.dark", "supabase.light", "supabase.dark" }.Select(pack => new object[] { pack });
+
+        [Theory]
+        [MemberData(nameof(PacksOfA))]
+        public void The_keyboards_ring_follows_the_choices_own_corners_in_A(string pack)
+        {
+            // A's chosen fill is its part of the group: square where it touches the next choice, rounded only at the line's
+            // ends. A ring rounded at every corner left the fill's square corners showing outside it, two or three pixels of
+            // the text colour beside P2 (stage 5 round 3). The ring, and the band inside it, follow the choice's own corners.
+            Sta.Run(() =>
+            {
+                WindowTheme theme = WindowTheme.From(PackOf(pack));
+                ChoiceRowColours c = theme.Choice;
+                using (var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 640, 160) })
+                using (var row = new ChoiceRow("Pile type", theme, DpiScale.Default) { Look = ChoiceRowLook.A, Dock = DockStyle.Fill })
+                {
+                    row.SetChoices(new[] { "P1", "P2", "P3" }.Select(m => new ChoiceRowItem(m)).ToList(), "P2");
+                    form.Controls.Add(row);
+                    form.Show();
+                    Application.DoEvents();
+                    foreach (string chosen in new[] { "P2", "P1" })
+                    {
+                        RadioButton choice = row.Buttons.Single(b => b.Text == chosen);
+                        choice.Checked = true;
+                        Assert.True(choice.Focus(), chosen + " takes the keyboard's focus");
+                        SendMessage(choice.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
+                        Application.DoEvents();
+                        using (Bitmap picture = Print(choice))
+                        {
+                            int w = picture.Width, h = picture.Height, ring = 2;
+                            bool first = chosen == "P1";
+                            // Square corners: the ring's whole square, then the band's corner pixel inside it.
+                            foreach (Point corner in new[] { new Point(w - 1, 0), new Point(w - 1, h - 1) }.Concat(first ? new Point[0] : new[] { new Point(0, 0), new Point(0, h - 1) }))
+                            {
+                                int sx = corner.X == 0 ? 1 : -1, sy = corner.Y == 0 ? 1 : -1;
+                                for (int dx = 0; dx < ring; dx++)
+                                    for (int dy = 0; dy < ring; dy++)
+                                        Same(c.Focus, picture.GetPixel(corner.X + sx * dx, corner.Y + sy * dy), chosen + "'s ring at its square corner " + corner);
+                                Same(c.Background, picture.GetPixel(corner.X + sx * ring, corner.Y + sy * ring), chosen + "'s band at its square corner " + corner);
+                            }
+                            // The line's first choice keeps the group's rounded corner on its left: the page outside it.
+                            if (first)
+                                Same(c.Background, picture.GetPixel(0, 0), "P1's rounded corner, at the line's start");
+                        }
+                    }
+                }
+            });
+        }
+
+        private const int WM_UPDATEUISTATE = 0x0128;
+        private const int UIS_CLEAR = 2;
+        private const int UISF_HIDEFOCUS = 1;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private static void Same(Color expected, Color seen, string where) =>
+            Assert.True(expected.ToArgb() == seen.ToArgb(), where + ": #" + (seen.ToArgb() & 0xFFFFFF).ToString("X6") + ", not #" + (expected.ToArgb() & 0xFFFFFF).ToString("X6"));
+
         public static IEnumerable<object[]> Looks() =>
             new[] { ChoiceRowLook.A, ChoiceRowLook.B, ChoiceRowLook.C }.Select(look => new object[] { look });
 
