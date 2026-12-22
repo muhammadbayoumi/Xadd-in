@@ -679,13 +679,13 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_bars_added_last_are_the_first_to_stop()
         {
-            // 10 bars, 6 added from 3200 for the zone at 4000, 4 of those 6 stopping at 9000 and running a lap to 9800.
+            // 10 bars, 6 added from 3200 for the zone at 4000, 4 of those 6 stopping at 9000, their zone's end (#1494).
             var input = new Input().WithLongitudinal(0, 4000, 10, 20, 4000, 9000, 16, 20, 9000, 12000, 12, 20);
 
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
-            Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8800, 2, 3200.0, 12000.0), (20.0, 6600, 4, 3200.0, 9800.0) },
+            Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8800, 2, 3200.0, 12000.0), (20.0, 5800, 4, 3200.0, 9000.0) },
                          Lines(schedule));
         }
 
@@ -738,12 +738,30 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
+        [InlineData(SizeChangeLapBar.Larger, 7000.0)]
+        [InlineData(SizeChangeLapBar.Smaller, 6800.0)]
+        public void Bars_that_stop_where_the_size_changes_end_there_and_the_rest_lap_as_the_option_says(SizeChangeLapBar lapBar,
+                                                                                                         double lapEnd)
+        {
+            // 20T25 then 10T20 at 6 m (#1494, BarsPastZoneChange None): the 10 lines that stop end at 6000, their zone's end;
+            // the 10 that go on lap the T20 by the larger bar's 1000 or the smaller's 800, #231's decisions 1 and 2.
+            var input = new Input { Preferences = Input.With(lapBar: lapBar) }.WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (25.0, (int)lapEnd, 10, 0.0, lapEnd), (25.0, 6000, 10, 0.0, 6000.0), (20.0, 6000, 10, 6000.0, 12000.0) },
+                         Lines(schedule));
+        }
+
+        [Theory]
         [InlineData(SizeChangeLapBar.Larger)]
         [InlineData(SizeChangeLapBar.Smaller)]
         public void Bars_that_stop_where_the_size_changes_run_their_own_lap(SizeChangeLapBar lapBar)
         {
-            // The lap leaves 80.9 mm clear, which S-01 warns of (Bars_that_stop_at_a_lap_are_counted_there): no minimum here.
-            var input = new Input { Preferences = Input.With(lapBar: lapBar, minimum: 0) }
+            // BarsPastZoneChange OneLap, as before #1494: the lines that stop run their own bar's lap, 40 x 25 = 1000. The lap
+            // leaves 80.9 mm clear, which S-01 warns of (Bars_that_stop_at_a_lap_are_counted_there): no minimum here.
+            var input = new Input { Preferences = Input.With(lapBar: lapBar, minimum: 0, pastChange: BarsPastZoneChange.OneLap) }
                 .WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
 
             PileSchedule schedule = input.Build();
@@ -757,32 +775,41 @@ namespace RebarX.Core.Tests
 
         public static IEnumerable<object[]> Ends()
         {
-            // name, lap position, zones (from, to, count, bar), the lines, the rings (per pile, to)
-            yield return new object[] { "added at the top", SizeChangeLapPosition.UpperBarsRunDown,
+            // name, lap position, the run past a zone change, zones (from, to, count, bar), the lines, the rings (per pile, to)
+            yield return new object[] { "added at the top", SizeChangeLapPosition.UpperBarsRunDown, BarsPastZoneChange.None,
                 new[] { 0.0, 500, 10, 20, 500, 12000, 16, 20 },
                 new[] { (20.0, 12000, 16, 0.0, 12000.0) }, new[] { (6, 12000.0) } };
-            yield return new object[] { "upper bars at the bottom", SizeChangeLapPosition.UpperBarsRunDown,
+            yield return new object[] { "upper bars at the bottom", SizeChangeLapPosition.UpperBarsRunDown, BarsPastZoneChange.None,
                 new[] { 0.0, 11500, 16, 25, 11500, 12000, 16, 20 },
                 new[] { (25.0, 12000, 16, 0.0, 12000.0), (20.0, 500, 16, 11500.0, 12000.0) }, new[] { (6, 12000.0) } };
-            yield return new object[] { "lower bars at the top", SizeChangeLapPosition.LowerBarsRunUp,
+            yield return new object[] { "lower bars at the top", SizeChangeLapPosition.LowerBarsRunUp, BarsPastZoneChange.None,
                 new[] { 0.0, 500, 16, 25, 500, 12000, 16, 20 },
                 new[] { (20.0, 12000, 16, 0.0, 12000.0), (25.0, 500, 16, 0.0, 500.0) }, new[] { (1, 500.0), (5, 12000.0) } };
             // The 10 T32 bars lap 40 x 32 = 1280 down to 1780; the 8 T25 bars added for 500 to 780 start at the top and run
-            // their lap, 1000, to 1780 too: two runs alike but for their bar, kept apart, the larger first.
+            // their lap, 1000, to 1780 too (BarsPastZoneChange OneLap): two runs alike but for their bar, kept apart, the
+            // larger first.
             yield return new object[] { "added at the top beside larger bars that run alike", SizeChangeLapPosition.UpperBarsRunDown,
+                BarsPastZoneChange.OneLap,
                 new[] { 0.0, 500, 10, 32, 500, 780, 18, 25, 780, 12000, 10, 25 },
                 new[] { (32.0, 1780, 10, 0.0, 1780.0), (25.0, 1780, 8, 0.0, 1780.0), (25.0, 11500, 10, 500.0, 12000.0) },
+                new[] { (1, 1780.0), (5, 12000.0) } };
+            // The same cage under the default: the 8 T25 bars end at 780, their zone's end (#1494).
+            yield return new object[] { "added at the top, ending at their zone", SizeChangeLapPosition.UpperBarsRunDown,
+                BarsPastZoneChange.None,
+                new[] { 0.0, 500, 10, 32, 500, 780, 18, 25, 780, 12000, 10, 25 },
+                new[] { (32.0, 1780, 10, 0.0, 1780.0), (25.0, 780, 8, 0.0, 780.0), (25.0, 11500, 10, 500.0, 12000.0) },
                 new[] { (1, 1780.0), (5, 12000.0) } };
         }
 
         [Theory]
         [MemberData(nameof(Ends))]
-        public void No_bar_starts_above_the_top_or_runs_past_the_bottom(string name, SizeChangeLapPosition position, double[] zones,
-            (double, int, int, double, double)[] lines, (int, double)[] rings)
+        public void No_bar_starts_above_the_top_or_runs_past_the_bottom(string name, SizeChangeLapPosition position,
+            BarsPastZoneChange past, double[] zones, (double, int, int, double, double)[] lines, (int, double)[] rings)
         {
-            // No minimum: from 500 to 1780 the last case's 10 lapped pairs beside 8 T25 bars leave 81.6 mm clear (S-01). Lengths
-            // to the whole mm, so that each bar's length is its extent.
-            var input = new Input { Preferences = Input.With(lapPosition: position, minimum: 0, rounding: CutLengthRounding.OneMm) }
+            // No minimum: from 500 to 1780 the OneLap case's 10 lapped pairs beside 8 T25 bars leave 81.6 mm clear (S-01).
+            // Lengths to the whole mm, so that each bar's length is its extent.
+            var input = new Input { Preferences = Input.With(lapPosition: position, minimum: 0, rounding: CutLengthRounding.OneMm,
+                                                             pastChange: past) }
                 .WithLongitudinal(zones);
 
             PileSchedule schedule = input.Build();
@@ -1302,6 +1329,148 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { (3, 0.0, 7000.0, RingLength(25)), (3, 7000.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
 
+        // ---- Where the count drops: how far the bars that stop run (#1494, #1500) ------------------------------------
+
+        [Theory]
+        [InlineData(BarsPastZoneChange.None, double.NaN, 6000.0)]          // the default: the zone's end, the design drawing's
+        [InlineData(BarsPastZoneChange.OneLap, double.NaN, 6800.0)]        // one lap, 40 x 20 = 800, as before #1494
+        [InlineData(BarsPastZoneChange.TypedLength, 500.0, 6500.0)]
+        [InlineData(BarsPastZoneChange.None, 500.0, 6000.0)]               // a length typed but not chosen is not read
+        public void Bars_that_stop_end_at_their_zone_or_run_past_it_as_the_option_says(BarsPastZoneChange past, double length,
+                                                                                       double end)
+        {
+            // 16T20 to 6 m, then 12T20: the 4 lines that stop.
+            var input = new Input { Preferences = Input.With(pastChange: past, pastChangeLength: length) }
+                .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)end, 4, 0.0, end) }, Lines(schedule));
+        }
+
+        [Theory]
+        [InlineData(0.0, 6000.0)]          // the ends of the range, 0 to 5000 mm: 0 ends the bars at their zone
+        [InlineData(5000.0, 11000.0)]
+        public void A_typed_length_from_0_to_5000_is_taken(double length, double end)
+        {
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: length) }
+                .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)end, 4, 0.0, end) }, Lines(schedule));
+        }
+
+        [Fact]
+        public void A_run_past_the_zone_stops_at_the_cage_bottom()
+        {
+            // The 8 lines that stop at 11500 would run 5000 further: they stop at the bottom, 12000, and join the 8
+            // full-length lines in one bar.
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 5000) }
+                .WithLongitudinal(0, 11500, 16, 20, 11500, 12000, 8, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (20.0, 12000, 16, 0.0, 12000.0) }, Lines(schedule));
+        }
+
+        [Fact]
+        public void The_bars_that_stop_at_their_zone_are_not_at_the_lap()
+        {
+            // 20T25 then 10T20 at 6 m: the 10 lines that go on lap 1000 down to 7 m, and the 10 that stop end at 6000. From 6
+            // to 7 m the 10 lapped pairs are alone, (830 - 25) sin(pi/10) - 45 = 203.8 mm, and 20T25 alone leaves 100.9: no
+            // S-01, where one lap past gives 20 places there (Bars_that_stop_at_a_lap_are_counted_there).
+            var input = new Input().WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
+
+            Assert.Empty(input.Build().Issues);
+        }
+
+        [Fact]
+        public void A_blank_typed_length_is_refused_when_chosen_and_stops_the_types_whose_count_drops()
+        {
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength) }
+                .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
+            AddSteadyType(input);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BarsPastZoneChangeLength);
+            Assert.Equal("NaN", issue.Data["value"]);
+            Assert.Equal("5000", issue.Data["max"]);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            Assert.True(Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
+            Assert.False(Expect.Type(schedule, "P2").IsBlocked(BarRole.Longitudinal));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        [Theory]
+        [InlineData(BarsPastZoneChange.TypedLength, 5001.0, true)]      // read: refused, it stops P1's longitudinal bars
+        [InlineData(BarsPastZoneChange.TypedLength, -1.0, true)]
+        [InlineData(BarsPastZoneChange.None, 5001.0, false)]            // typed and not read: refused, it stops nothing
+        public void A_typed_length_out_of_its_range_is_refused_and_stops_only_what_reads_it(BarsPastZoneChange past, double length,
+                                                                                            bool stops)
+        {
+            var input = new Input { Preferences = Input.With(pastChange: past, pastChangeLength: length) }
+                .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
+            AddSteadyType(input);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BarsPastZoneChangeLength);
+            Assert.Equal(length.ToString(CultureInfo.InvariantCulture), issue.Data["value"]);
+            Assert.Equal("0", issue.Data["min"]);
+            Assert.Equal("5000", issue.Data["max"]);
+            if (stops) Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            else Expect.Blocks(issue);
+            Assert.Equal(stops, Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
+            Assert.False(Expect.Type(schedule, "P2").IsBlocked(BarRole.Longitudinal));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        [Fact]
+        public void A_refused_length_where_the_size_changes_stops_the_rings_too()
+        {
+            // 20T25 then 10T20 at 6 m: the rings sit inside the bars' arrangement, so what stops it stops them.
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 5001) }
+                .WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
+
+            Issue issue = Expect.Single(input.Build(), PileRules.ValueImpossible);
+
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.RingBars, "P1"));
+        }
+
+        [Fact]
+        public void A_run_option_outside_its_choices_stops_the_types_whose_count_drops()
+        {
+            var input = new Input { Preferences = Input.With(pastChange: (BarsPastZoneChange)3) }
+                .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
+            AddSteadyType(input);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BarsPastZoneChange);
+            Assert.Equal("2", issue.Data["max"]);
+            Assert.Equal("true", issue.Data["whole"]);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            Assert.False(Expect.Type(schedule, "P2").IsBlocked(BarRole.Longitudinal));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        /// <summary>A second type, P2, with 16T20 over its whole cage: its count never drops.</summary>
+        private static void AddSteadyType(Input input)
+        {
+            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(input.Longitudinal.Count, "P2", 0, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
+            input.Rings.Add(new RingZoneRow(1, "P2", 0, 12000, 16, 2500));
+        }
+
         // ---- F-01, K-01, K-02, K-03 ----------------------------------------------------------------------------
 
         [Fact]
@@ -1699,8 +1868,10 @@ namespace RebarX.Core.Tests
         [InlineData(LapClearSpacing.EachBarAlone, 30, 25.0)]
         public void Bars_that_stop_at_a_lap_are_counted_there(LapClearSpacing lapSpacing, int count, double width)
         {
-            // 20T25 then 10T20 at 6 m: the 10 bars that go on lap 1000 down to 7 m, and the 10 that stop run their lap there.
-            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing) }.WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
+            // 20T25 then 10T20 at 6 m: the 10 bars that go on lap 1000 down to 7 m, and the 10 that stop run their lap there
+            // (BarsPastZoneChange OneLap; under the default they end at 6000: The_bars_that_stop_at_their_zone_are_not_at_the_lap).
+            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing, pastChange: BarsPastZoneChange.OneLap) }
+                .WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
 
             PileSchedule schedule = input.Build();
 
@@ -1718,9 +1889,9 @@ namespace RebarX.Core.Tests
                                                                     string lap)
         {
             // 20T25 to 6 m, 12T25 to 7.5 m, then 20T25 (#231 issuecomment-7564656022): the 8 bars that stop run their lap to
-            // 7 m, and the 8 added start a lap above 7.5 m, at 6.5 m, in the places of those that stopped. Each zone alone has
-            // 100.9 mm or more.
-            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing) }
+            // 7 m (BarsPastZoneChange OneLap), and the 8 added start a lap above 7.5 m, at 6.5 m, in the places of those that
+            // stopped. Each zone alone has 100.9 mm or more.
+            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing, pastChange: BarsPastZoneChange.OneLap) }
                 .WithLongitudinal(0, 6000, 20, 25, 6000, 7500, 12, 25, 7500, 12000, 20, 25);
 
             PileSchedule schedule = input.Build();
@@ -1738,8 +1909,9 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Bars_added_where_bars_stopped_are_pairs_in_those_places()
         {
-            // 16T25 to 6 m, 10T25 to 6.5 m, then 16T25 (#282 issuecomment-7562896065): the 6 bars that stop run to 7 m, and the
-            // 6 added start at 5.5 m in their places. As pairs, 16 places leave (830 - 25) sin(pi/16) - 50 = 107.05 mm, over 100.
+            // 16T25 to 6 m, 10T25 to 6.5 m, then 16T25 (#282 issuecomment-7562896065): the 6 bars that stop end at 6 m, their
+            // zone's end (#1494), and the 6 added start at 5.5 m in their places. As pairs, 16 places leave
+            // (830 - 25) sin(pi/16) - 50 = 107.05 mm, over 100.
             var input = new Input { Preferences = Input.With() }.WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
             Assert.Empty(input.Build().Issues);
@@ -1748,13 +1920,13 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Bars_added_where_bars_stopped_are_counted_with_every_bar_there_alone()
         {
-            // The same cage, each bar alone: the 22 bars from 5.5 to 7 m leave 89.56 mm.
+            // The same cage, each bar alone: the 22 bars from 5.5 to 6 m leave 89.56 mm.
             var input = new Input { Preferences = Input.With(lapSpacing: LapClearSpacing.EachBarAlone) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
             Issue issue = Expect.Single(input.Build(), PileRules.ClearSpacing);
             Assert.Equal(5500.0, Number(issue, "from"));
-            Assert.Equal(7000.0, Number(issue, "to"));
+            Assert.Equal(6000.0, Number(issue, "to"));
             Assert.Equal("22", issue.Data["count"]);
             Assert.Equal((830 - 25) * Math.Sin(Math.PI / 22) - 25, Number(issue, "clear"), 9);
         }
@@ -2609,9 +2781,9 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_bar_that_stops_less_than_a_lap_above_the_bottom_runs_to_the_bottom_and_no_further()
         {
-            // The 8 bars that stop at 11500 would run a lap (40 x 20 = 800) further, past the cage: they stop at the bottom
-            // and join the 8 full-length bars in one bar line.
-            var input = new Input();
+            // The 8 bars that stop at 11500 would run a lap (40 x 20 = 800) further (BarsPastZoneChange OneLap), past the
+            // cage: they stop at the bottom and join the 8 full-length bars in one bar line.
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.OneLap) };
             input.Longitudinal.Clear();
             input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 11500, 16, 20));
             input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 11500, 12000, 8, 20));

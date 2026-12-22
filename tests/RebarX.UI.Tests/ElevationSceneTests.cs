@@ -143,8 +143,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Bar_lines_that_stop_stand_inside_the_longer_ones()
         {
-            // 16T20, then 12, then 8: four lines stop at 8.80 m, four at 4.80 m, and eight run the whole cage. The core
-            // lists the lines that stop first; here the pattern that spans the most of the cage stands outermost.
+            // 16T20, then 12, then 8: four lines stop at 8.00 m, four at 4.00 m, each at its zone's end (#1494), and eight
+            // run the whole cage. The core lists the lines that stop first; here the pattern that spans the most of the cage
+            // stands outermost.
             PileTypeSchedule three = One(Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 8, 20) },
                 Spiral, Rings));
@@ -155,13 +156,14 @@ namespace RebarX.UI.Tests
             AssertBars(scene, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
-                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8.8),
-                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8.8),
-                (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4.8),
-                (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4.8));
+                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8),
+                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8),
+                (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4),
+                (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4));
 
-            // 16T20, then 12, then 16 again: four lines stop at 4.80 m and start again at 7.20 m. Both patterns span the
-            // cage, so they keep the core's order; the two bars of such a line do not overlap, so both take track 0.
+            // 16T20, then 12, then 16 again: four lines stop at 4.00 m and start again a lap above 8 m, at 7.20 m. Both
+            // patterns span the cage, so they keep the core's order; the two bars of such a line do not overlap, so both
+            // take track 0.
             PileTypeSchedule two = One(Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 16, 20) },
                 Spiral, Rings));
@@ -172,9 +174,9 @@ namespace RebarX.UI.Tests
             AssertBars(sameSpan, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
-                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4.8),
+                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4),
                 (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), -7.2, -12),
-                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4.8),
+                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4),
                 (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 1.0 / 2), -7.2, -12));
         }
 
@@ -1002,8 +1004,9 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// A pile like the R2 drawing page's P1: a 1200 mm pile with an 18 m cage of 20T25, ten of them stopping at 12.00 m;
-        /// T12@100 down to 3.00 m and T12@150 below; T16 rings at 2 m.
+        /// A pile like the R2 drawing page's P1: a 1200 mm pile with an 18 m cage of 20T25, ten of them stopping at 12.00 m,
+        /// one lap past their zone as the page drew them before #1494 (Bars past zone change One lap, #1500); T12@100 down
+        /// to 3.00 m and T12@150 below; T16 rings at 2 m.
         /// </summary>
         private static PileTypeSchedule TwoPatterns(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
                                                     double cutOff1 = -2.5, double cutOff2 = -2.5)
@@ -1012,7 +1015,8 @@ namespace RebarX.UI.Tests
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.5,
-                               projection: projection, embedment: embedment, capThickness: capThickness, cutOff1: cutOff1, cutOff2: cutOff2));
+                               projection: projection, embedment: embedment, capThickness: capThickness, cutOff1: cutOff1, cutOff2: cutOff2,
+                               past: BarsPastZoneChange.OneLap));
         }
 
         /// <summary>
@@ -1034,11 +1038,13 @@ namespace RebarX.UI.Tests
                                              RingZoneRow[] rings, double toe = -14.5,
                                              SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
                                              double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
-                                             double cutOff1 = -2.5, double cutOff2 = -2.5)
+                                             double cutOff1 = -2.5, double cutOff2 = -2.5,
+                                             BarsPastZoneChange past = BarsPastZoneChange.None)
         {
             string cap = capThickness.HasValue ? "PC1" : null;
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition,
-                                                              projection: projection, embedment: embedment), new[] { type },
+                                                              projection: projection, embedment: embedment,
+                                                              barsPastZoneChange: past), new[] { type },
                                           longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, cutOff1, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, cutOff2, toe + cutOff2 - cutOff1, cap: cap) },
                                           capThickness.HasValue ? new[] { new PileCapRow(0, "PC1", capThickness.Value) } : null);

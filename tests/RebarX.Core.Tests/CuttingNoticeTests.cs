@@ -27,12 +27,15 @@ namespace RebarX.Core.Tests
                                             CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm)
         {
             zones = zones ?? Owners;
-            // Blank laps take ACI 318-19's 60 diameters (#1368); the bars project 40 diameters into the cap.
+            // Blank laps take ACI 318-19's 60 diameters (#1368); the bars project 40 diameters into the cap. The bars that stop
+            // run one lap past their zone, the rule the proposal's table was drawn under (#1447 -7950120655, before #1500's
+            // zone end, the default since): its table is what these tests hold the core to.
             var preferences = new PilePreferences(stock, lap, double.NaN, double.NaN, 100, SizeChangeLapBar.Larger, position,
                                                   AddedBarsStart.OneLapAbove, LapClearSpacing.PairAsOneBar,
                                                   RingDistribution.FromTopWithBottomRing, SpiralEndTurns.OneAndAHalf,
                                                   rounding, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
-                                                  cover: 75, projection: projection, embedment: 75);
+                                                  cover: 75, projection: projection, embedment: 75,
+                                                  barsPastZoneChange: BarsPastZoneChange.OneLap);
             var longitudinal = new List<LongitudinalZoneRow>();
             for (int i = 0; i < zones.Length / 4; i++)
                 longitudinal.Add(new LongitudinalZoneRow(i, "p", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], zones[4 * i + 3]));

@@ -229,21 +229,21 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Every_total_is_the_sum_of_its_rows_as_printed()
         {
-            // The model's example P1 (tools/rebarx/pile_model.py, example-p1, 24 piles), lengths up to 25 mm (#670). Summed
-            // unrounded, H12 reads 9832.9 and the total 41002.6, while the schedule's printed Mass column adds to 41002.5
-            // (#670 issuecomment-7800459860).
+            // The model's example P1 (tools/rebarx/pile_model.py, example-p1, 24 piles), lengths up to 25 mm (#670), the bars
+            // that stop ending at their zone (#1500). Summed unrounded, H12 reads 9832.9 and the total 39615.4, while the
+            // schedule's printed Mass column adds to 39615.3, as #670 found (issuecomment-7800459860).
             PileSchedule schedule = PileSchedule.Build(Example.InCode());
             Assert.Equal(Example.ModelKgTotal, schedule.KgTotal, 6);
             BbsSchedule bbs = BbsSchedule.Of(schedule);
             BbsMasses masses = BbsMasses.Of(bbs);
 
             decimal column = bbs.Table.Rows.Sum(r => (decimal)r[11].Number);
-            Assert.Equal(41002.5m, column);
-            Assert.Equal(new[] { "H12 9832.8", "H20 2500.7", "H25 28669" },
+            Assert.Equal(39615.3m, column);
+            Assert.Equal(new[] { "H12 9832.8", "H20 2500.7", "H25 27281.8" },
                          masses.BySize.Rows.Select(r => r[0].Text + " " + ((decimal)r[1].Number).ToString(CultureInfo.InvariantCulture)));
-            Assert.Equal(41002.5, masses.BySize.TotalRow[1].Number);
-            Assert.Equal(41002.5, masses.ByType.Rows.Single()[3].Number);
-            Assert.Equal(41002.5, masses.ByType.TotalRow[3].Number);
+            Assert.Equal(39615.3, masses.BySize.TotalRow[1].Number);
+            Assert.Equal(39615.3, masses.ByType.Rows.Single()[3].Number);
+            Assert.Equal(39615.3, masses.ByType.TotalRow[3].Number);
         }
 
         [Fact]
