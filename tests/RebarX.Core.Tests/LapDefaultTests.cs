@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using mbi.rebarx.core;
@@ -228,6 +229,60 @@ namespace RebarX.Core.Tests
             input.Rings[0] = new RingZoneRow(0, "P1", 0, 20000, 16, 2500);
             input.Piles.Clear();
             return input;
+        }
+
+        // ---- the rule in one public place (#1450): the schedule cuts with it, and sheet 2's notes print it ----------------
+
+        [Theory]
+        [InlineData(BarRole.Longitudinal, 19, 48, 912)]
+        [InlineData(BarRole.Longitudinal, 20, 60, 1200)]
+        [InlineData(BarRole.Longitudinal, 6, 48, 300)]   // 48 x 6 = 288, raised to K-03's 300 mm
+        [InlineData(BarRole.Spiral, 12, 48, 576)]
+        [InlineData(BarRole.Spiral, 6, 48, 300)]         // raised, as the longitudinal
+        [InlineData(BarRole.Ring, 6, 48, 288)]           // a ring's has no minimum
+        public void A_blank_lap_is_the_code_s_in_bar_diameters_and_its_length_is_raised_to_300_mm_but_a_ring_s(
+            BarRole role, double bar, double inBars, double length)
+        {
+            PilePreferences blank = Input.With(lapLong: Blank, lapSpiral: Blank, lapRing: Blank);
+
+            Assert.Equal(inBars, blank.LapInBars(role, bar));
+            Assert.Equal(length, blank.LapLength(role, bar), 9);
+        }
+
+        [Theory]
+        [InlineData(BarRole.Longitudinal, 40.5, 25, 1012.5)]
+        [InlineData(BarRole.Longitudinal, 4, 25, 100)]    // typed: never raised; K-03 refuses it instead
+        [InlineData(BarRole.Spiral, 30, 6, 180)]
+        [InlineData(BarRole.Ring, 10, 6, 60)]
+        public void A_typed_lap_is_its_value_times_the_bar_whatever_its_length(BarRole role, double typed, double bar, double length)
+        {
+            PilePreferences settings = Input.With(lapLong: role == BarRole.Longitudinal ? typed : 1,
+                                                  lapSpiral: role == BarRole.Spiral ? typed : 2,
+                                                  lapRing: role == BarRole.Ring ? typed : 3);
+
+            Assert.Equal(typed, settings.LapInBars(role, bar));
+            Assert.Equal(length, settings.LapLength(role, bar), 9);
+        }
+
+        [Fact]
+        public void Each_bar_type_reads_its_own_lap()
+        {
+            PilePreferences settings = Input.With(lapLong: 41, lapSpiral: 52, lapRing: 63);
+
+            Assert.Equal(41, settings.LapInBars(BarRole.Longitudinal, 20));
+            Assert.Equal(52, settings.LapInBars(BarRole.Spiral, 20));
+            Assert.Equal(63, settings.LapInBars(BarRole.Ring, 20));
+        }
+
+        [Fact]
+        public void A_bar_type_RebarX_does_not_have_is_refused()
+        {
+            PilePreferences settings = Input.With();
+
+            Assert.Equal("role", Assert.Throws<ArgumentOutOfRangeException>(() => settings.LapInBars((BarRole)3, 20)).ParamName);
+            Assert.Equal("role", Assert.Throws<ArgumentOutOfRangeException>(() => settings.LapLength((BarRole)3, 20)).ParamName);
+            PilePreferences blank = Input.With(lapLong: Blank, lapSpiral: Blank, lapRing: Blank);
+            Assert.Equal("role", Assert.Throws<ArgumentOutOfRangeException>(() => blank.LapLength((BarRole)3, 20)).ParamName);
         }
 
         private static string Longitudinal(Input input) => Bars(input.Build(), BarRole.Longitudinal);

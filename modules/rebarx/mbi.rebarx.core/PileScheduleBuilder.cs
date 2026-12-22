@@ -1287,35 +1287,12 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// A bar type's lap, mm: its preference, in bar diameters, times the bar. A blank preference takes the code's lap for
-        /// the bar (#1368): a longitudinal or spiral one is raised to <see cref="MinLap"/>, which K-03 holds a typed one to;
-        /// a ring's has no minimum. K-01, K-03 and the cutters read it here.
+        /// A bar type's lap, mm, by the project's one rule (<see cref="PilePreferences.LapLength"/>, #1368): sheet 2's notes
+        /// print the same (#1450). K-01, K-03 and the cutters read it here.
         /// </summary>
         private double LapLength(BarRole role, double bar)
         {
-            Lap lap = _laps[role];
-            if (lap.Typed) return lap.InBars * bar;
-            double length = DefaultLap(role, bar) * bar;
-            return role == BarRole.Ring ? length : Math.Max(MinLap, length);
-        }
-
-        /// <summary>
-        /// The lap a blank preference takes, in bar diameters (#1368): ACI 318-19's for f'c 30 MPa and fy 420 MPa, 48Ø or
-        /// 60Ø for a longitudinal bar by its size and 48Ø for a spiral; a ring takes the spiral's, not from the code.
-        /// </summary>
-        private static double DefaultLap(BarRole role, double bar)
-        {
-            switch (role)
-            {
-                case BarRole.Longitudinal:
-                    return bar < PilePreferences.LargeBarFrom
-                        ? PilePreferences.DefaultLapLongitudinalSmall
-                        : PilePreferences.DefaultLapLongitudinalLarge;
-                case BarRole.Spiral:
-                    return PilePreferences.DefaultLapSpiral;
-                default:
-                    return PilePreferences.DefaultLapRing;
-            }
+            return _preferences.LapLength(role, bar);
         }
 
         // ---- Helpers -------------------------------------------------------------------------------------------

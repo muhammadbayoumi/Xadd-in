@@ -224,7 +224,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
         /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
@@ -249,7 +249,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
         /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
         /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
         /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
@@ -279,7 +279,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
         /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
         /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
         /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
@@ -512,7 +512,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // What each block holds: the title and the project from Settings, the parties, the revisions and the references from
-        // their tables (#1264), the notes from Settings; the key plan from the schedule's key plan piles (#736).
+        // their tables (#1264), the notes as given (SheetNotes, #1450); the key plan from the schedule's key plan piles (#736).
         private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, TitleBlock titleBlock,
                                                         IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                                         IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,

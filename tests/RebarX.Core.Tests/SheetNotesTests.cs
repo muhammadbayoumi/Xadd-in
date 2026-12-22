@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// Sheet 2's notes block (#1450): the notes RebarX writes from the model's inputs, as #610 step 6 settled them (Q1 A, Q2
+    /// A) and the agreed blocks page lists them (docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py:95-107), with H for
+    /// the steel (#1386), then the user's PROJECT NOTES. A line that starts with a space takes no number on the sheet.
+    /// </summary>
+    public class SheetNotesTests
+    {
+        private const double Blank = double.NaN;
+
+        private static readonly string[] None = Array.Empty<string>();
+
+        /// <summary>
+        /// The model's example P1 (tools/rebarx/pile_model.py, example-p1): a 1200 mm pile, cover 75, an 18 m cage of H25 bars,
+        /// an H12 spiral at 100 then 150, H20 rings at 2 m; laps 60, 60 and 60 bar diameters; 12 m stock bars.
+        /// </summary>
+        private static Input ExampleP1(PilePreferences preferences = null)
+        {
+            var input = new Input
+            {
+                Preferences = preferences ?? Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 75, 18000, 2) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) },
+            };
+            return input.WithLongitudinal(0, 10000, 20, 25, 10000, 18000, 10, 25);
+        }
+
+        private static IReadOnlyList<string> Notes(Input input, IReadOnlyList<string> projectNotes = null)
+        {
+            PileSchedule schedule = input.Build();
+            return SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, projectNotes ?? None);
+        }
+
+        // The LAPS note's lines: the one that starts with "LAPS:" and the line under it when that continues it.
+        private static string[] Laps(IReadOnlyList<string> notes)
+        {
+            int at = notes.ToList().FindIndex(l => l.StartsWith("LAPS:", StringComparison.Ordinal));
+            Assert.True(at >= 0, "No LAPS note in: " + string.Join(" | ", notes));
+            return at + 1 < notes.Count && notes[at + 1].StartsWith(" ", StringComparison.Ordinal) && !notes[at + 1].Contains("PROJECT NOTES")
+                ? new[] { notes[at], notes[at + 1] }
+                : new[] { notes[at] };
+        }
+
+        [Fact]
+        public void The_example_s_P1_prints_the_blocks_page_s_notes_with_H_and_the_user_s_lines_under_PROJECT_NOTES()
+        {
+            IReadOnlyList<string> notes = Notes(ExampleP1(), new[] { "Concrete C40/50.", "Piles to be tested per spec section 31" });
+
+            Assert.Equal(new[]
+            {
+                "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
+                "THIS SCHEDULE COMPLIES WITH BS 8666:2005.",
+                "H: STEEL GRADE B500A, B500B OR B500C TO BS 4449.",
+                "COVER TO THE SPIRAL: 75 mm.",
+                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12),",
+                " RINGS 60d = 1,200 mm (H20).",
+                "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
+                "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
+                "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
+                "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
+                " PROJECT NOTES:",
+                " Concrete C40/50.",
+                " Piles to be tested per spec section 31",
+            }, notes);
+        }
+
+        [Fact]
+        public void Without_the_user_s_lines_there_is_no_PROJECT_NOTES_heading()
+        {
+            IReadOnlyList<string> notes = Notes(ExampleP1());
+
+            Assert.Equal(10, notes.Count);
+            Assert.Equal("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.", notes.Last());
+            Assert.DoesNotContain(notes, l => l.Contains("PROJECT NOTES"));
+        }
+
+        [Fact]
+        public void The_user_s_lines_print_as_given_in_their_order_each_continuing_the_heading()
+        {
+            IReadOnlyList<string> notes = Notes(ExampleP1(), new[] { "b", "A note, lower case.", "3. NUMBERED BY HAND" });
+
+            Assert.Equal(new[] { " PROJECT NOTES:", " b", " A note, lower case.", " 3. NUMBERED BY HAND" }, notes.Skip(10));
+        }
+
+        [Fact]
+        public void Blank_laps_print_the_code_s_lap_in_bar_diameters_and_in_mm()
+        {
+            // #1368: 48d for a longitudinal bar to 19 mm, 60d from 20 mm, 48d for a spiral and for a ring.
+            Input input = ExampleP1(Input.With(lapLong: Blank, lapSpiral: Blank, lapRing: Blank))
+                .WithLongitudinal(0, 10000, 20, 25, 10000, 18000, 10, 16);
+
+            Assert.Equal(new[]
+            {
+                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), 48d = 768 mm (H16), SPIRAL 48d = 576 mm (H12),",
+                " RINGS 48d = 960 mm (H20).",
+            }, Laps(Notes(input)));
+        }
+
+        [Fact]
+        public void A_blank_lap_raised_to_the_300_mm_minimum_prints_its_mm_alone_and_a_ring_s_is_not_raised()
+        {
+            // A 6 mm spiral: 48d = 288 mm, raised to 300 (K-03's minimum, #1368); a 6 mm ring keeps 48d = 288 mm (no minimum).
+            Input input = ExampleP1(Input.With(lapLong: 60, lapSpiral: Blank, lapRing: Blank));
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 6, 100) };
+            input.Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 6, 2000) };
+
+            Assert.Equal(new[]
+            {
+                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 300 mm (H6),",
+                " RINGS 48d = 288 mm (H6).",
+            }, Laps(Notes(input)));
+        }
+
+        [Fact]
+        public void A_typed_fraction_of_a_lap_prints_as_typed_and_its_mm_rounds_half_away_from_zero()
+        {
+            // 40.5 x 25 = 1012.5 mm, printed 1,013; 60 x 12.5 = 750 mm.
+            Input input = ExampleP1(Input.With(lapLong: 40.5, lapSpiral: 60, lapRing: 60));
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 12.5, 150) };
+
+            Assert.Equal("LAPS: LONGITUDINAL 40.5d = 1,013 mm (H25), SPIRAL 60d = 750 mm (H12.5),", Laps(Notes(input))[0]);
+        }
+
+        [Fact]
+        public void Each_size_of_a_bar_type_prints_once_in_the_schedule_s_mark_order()
+        {
+            // H32 at the top, H25 below it, H32 again at the bottom: two sizes, the top's first.
+            Input input = ExampleP1().WithLongitudinal(0, 6000, 12, 32, 6000, 12000, 12, 25, 12000, 18000, 12, 32);
+            PileSchedule schedule = input.Build();
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+            double[] sizes = Expect.Bars(type, BarRole.Longitudinal).Select(b => b.Bar).Distinct().ToArray();
+
+            string first = Laps(SheetNotes.Lines(type, input.Preferences, None))[0];
+
+            Assert.Equal(new[] { 32.0, 25.0 }, sizes);
+            Assert.StartsWith("LAPS: LONGITUDINAL 60d = 1,920 mm (H32), 60d = 1,500 mm (H25), SPIRAL", first);
+        }
+
+        [Fact]
+        public void A_type_without_rings_ends_its_laps_after_the_spiral_and_says_nothing_of_rings()
+        {
+            Input input = ExampleP1();
+            input.Rings.Clear();
+
+            IReadOnlyList<string> notes = Notes(input);
+
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12)." }, Laps(notes));
+            Assert.DoesNotContain(notes, l => l.Contains("RING"));
+            Assert.Equal(8, notes.Count);
+        }
+
+        [Fact]
+        public void A_type_without_a_spiral_has_no_spiral_lap_and_no_end_turns_note()
+        {
+            // Without a spiral the schedule computes no rings either: the laps are the longitudinal bars' alone.
+            Input input = ExampleP1();
+            input.Spiral.Clear();
+            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
+                                                                       input.Rings, input.Piles, input.Caps));
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+
+            IReadOnlyList<string> notes = SheetNotes.Lines(type, input.Preferences, None);
+
+            Assert.Empty(Expect.Bars(type, BarRole.Spiral));
+            Assert.Empty(Expect.Bars(type, BarRole.Ring));
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25)." }, Laps(notes));
+            Assert.DoesNotContain(notes, l => l.Contains("SPIRAL TAKES") || l.Contains("RINGS"));
+            Assert.Equal(7, notes.Count);
+        }
+
+        [Fact]
+        public void No_extra_spiral_turns_and_whole_mm_rounding_say_so()
+        {
+            IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60,
+                                                                     endTurns: SpiralEndTurns.None, rounding: CutLengthRounding.OneMm)));
+
+            Assert.Contains("THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.", notes);
+            Assert.Equal("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 1 mm.", notes.Last());
+            Assert.DoesNotContain(notes, l => l.Contains("1.5 EXTRA"));
+        }
+
+        [Fact]
+        public void The_stock_length_prints_from_Settings()
+        {
+            IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(stock: 9500.5, lapLong: 60, lapSpiral: 60, lapRing: 60)));
+
+            Assert.Contains("BARS ARE CUT FROM 9,500.5 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.", notes);
+        }
+
+        [Fact]
+        public void The_cover_is_the_type_s_own_or_where_it_gives_none_the_project_s()
+        {
+            Input own = ExampleP1(new PilePreferences(12000, 60, 60, 60, 100, cover: 50));
+            own.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 62.5, 18000, 2) };
+            Input inherited = ExampleP1(new PilePreferences(12000, 60, 60, 60, 100, cover: 50));
+            inherited.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, null, 18000, 2) };
+
+            Assert.Contains("COVER TO THE SPIRAL: 62.5 mm.", Notes(own));
+            Assert.Contains("COVER TO THE SPIRAL: 50 mm.", Notes(inherited));
+        }
+
+        [Fact]
+        public void An_unknown_cover_leaves_its_note_out()
+        {
+            // No cover on the type and none in Settings: V-01 stops the type, and the notes say nothing of a cover.
+            Input input = ExampleP1();
+            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, null, 18000, 2) };
+            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
+                                                                       input.Rings, input.Piles, input.Caps));
+
+            IReadOnlyList<string> notes = SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, None);
+
+            Assert.DoesNotContain(notes, l => l.StartsWith("COVER", StringComparison.Ordinal));
+            Assert.Equal("H: STEEL GRADE B500A, B500B OR B500C TO BS 4449.", notes[2]);
+        }
+
+        [Fact]
+        public void Nulls_are_refused_by_name()
+        {
+            Input input = ExampleP1();
+            PileTypeSchedule type = Expect.Type(input.Build(), "P1");
+
+            Assert.Equal("type", Assert.Throws<ArgumentNullException>(() => SheetNotes.Lines(null, input.Preferences, None)).ParamName);
+            Assert.Equal("preferences", Assert.Throws<ArgumentNullException>(() => SheetNotes.Lines(type, null, None)).ParamName);
+            Assert.Equal("projectNotes", Assert.Throws<ArgumentNullException>(() => SheetNotes.Lines(type, input.Preferences, null)).ParamName);
+            Assert.Equal("projectNotes", Assert.Throws<ArgumentException>(() => SheetNotes.Lines(type, input.Preferences, new string[] { null })).ParamName);
+        }
+
+        [Fact]
+        public void The_lines_are_not_the_caller_s_to_change()
+        {
+            IReadOnlyList<string> notes = Notes(ExampleP1(), new[] { "A" });
+
+            Assert.False(notes is string[], "A string[] could be cast back and written.");
+            Assert.Throws<NotSupportedException>(() => ((IList<string>)notes)[0] = "changed");
+        }
+    }
+}
