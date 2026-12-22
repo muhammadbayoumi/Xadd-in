@@ -11,6 +11,10 @@ The page draws the sample pile type P1 through main's code at `8c1770f6`: 1200 m
 - **B:** an A3 layout of its own. The drawings are at 1:40 and 1:20, sheet 2 takes two A3 sheets, and the blocks column
   is designed again.
 
+**The owner chose B on 2026-12-22: «B · لوحة A3 بترتيبها».** The answer and what B needs before a build are recorded on
+#1429. The trial sheets here (`a3-b1.pdf`, `a3-b2.pdf`) and the facts are the starting point. The 12 blocks need
+326.5 mm in a 277 mm column. 7 texts overlap at A3's scales: 5 in the main bars, 2 in the details.
+
 ## What is here
 
 - `harness/` is a .NET Framework 4.8 console program. It references `mbi.rebarx.ui` and `mbi.cad` from the repository
