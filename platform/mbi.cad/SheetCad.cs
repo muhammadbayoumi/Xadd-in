@@ -284,8 +284,7 @@ namespace mbi.cad
                     }
                     else
                     {
-                        double start = arc.SweepAngle > 0 ? arc.StartAngle : arc.StartAngle + arc.SweepAngle;
-                        double end = start + Math.Abs(arc.SweepAngle);
+                        (double start, double end) = Counterclockwise(arc.StartAngle, arc.SweepAngle);
                         Add(new CadArc(centre, radius, Turn(start), Turn(end)), layer, arc.Stroke.Role, arc.Stroke.Kind);
                     }
 
@@ -395,9 +394,7 @@ namespace mbi.cad
             // is filled from the drawing core's own parts (DimensionLayout.ArcParts), taken to paper in their order.
             private void ArcMeasure(ArcDimension arcDimension, Layer layer, PaperTransform paper)
             {
-                // The smaller end first, as Curve takes an arc: a negative sweep starts where it ends.
-                double sweep = Math.Abs(arcDimension.SweepAngle);
-                double start = arcDimension.SweepAngle > 0 ? arcDimension.StartAngle : arcDimension.StartAngle + arcDimension.SweepAngle;
+                (double start, double end) = Counterclockwise(arcDimension.StartAngle, arcDimension.SweepAngle);
                 Point2 centre = arcDimension.Centre;
                 double radius = arcDimension.Radius, reach = radius + arcDimension.Offset;
                 double height = paper.PaperLength(arcDimension.Size, arcDimension.Unit);
@@ -405,10 +402,10 @@ namespace mbi.cad
                 {
                     Center = XYZ(paper.ToPaper(centre)),
                     StartAngle = Turn(start),
-                    EndAngle = Turn(start + sweep),
+                    EndAngle = Turn(end),
                     FirstPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, radius, start))),
-                    SecondPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, radius, start + sweep))),
-                    DefinitionPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, reach, start + sweep / 2))),
+                    SecondPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, radius, end))),
+                    DefinitionPoint = XYZ(paper.ToPaper(Arc.PointAt(centre, reach, (start + end) / 2))),
                     Text = MTextValue(arcDimension.Text),
                     Style = DimensionStyleOf(height, DimensionTextSide.Above),
                     IsPartial = false,
@@ -419,14 +416,9 @@ namespace mbi.cad
                 Label text = parts.OfType<Label>().LastOrDefault();
                 if (text != null)
                 {
-                    // The middle of the text's box: its anchor moved half its height across its reading, up from a
-                    // bottom-centre anchor and down from a top-centre one, as TextMiddle does for a straight dimension.
-                    double half = paper.PaperLength(text.Size, text.Unit) / 2;
-                    if (text.Alignment == LabelAlignment.TopCentre) half = -half;
-                    double angle = paper.ToPaperAngle(text.Angle);
-                    Point2 anchor = paper.ToPaper(text.Anchor);
+                    // The text's box stands on its anchor (bottom centre) or hangs from it (top centre), as ArcParts puts it.
                     cad.IsTextUserDefinedLocation = true;
-                    cad.TextMiddlePoint = new XYZ(anchor.X - half * Math.Sin(angle), anchor.Y + half * Math.Cos(angle), 0);
+                    cad.TextMiddlePoint = XYZ(BoxMiddle(text, text.Alignment != LabelAlignment.TopCentre, paper));
                 }
 
                 Add(cad, layer, null, LineKind.Solid);
@@ -440,9 +432,9 @@ namespace mbi.cad
                             entity = new LwPolyline(line.Points.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = line.Closed };
                             break;
                         case Arc arc:
-                            double from = arc.SweepAngle > 0 ? arc.StartAngle : arc.StartAngle + arc.SweepAngle;
+                            (double from, double to) = Counterclockwise(arc.StartAngle, arc.SweepAngle);
                             entity = new CadArc(XYZ(paper.ToPaper(arc.Centre)), paper.PaperLength(arc.Radius, SizeUnit.World),
-                                                Turn(from), Turn(from + Math.Abs(arc.SweepAngle)));
+                                                Turn(from), Turn(to));
                             break;
                         case Label label:
                             entity = TextOf(label, paper);
@@ -522,12 +514,26 @@ namespace mbi.cad
             {
                 IReadOnlyList<Primitive> parts = dimension.Parts(paper.View);
                 if (parts.Count == 0) return null;
-                Label text = (Label)parts[parts.Count - 1];
+                return BoxMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper);
+            }
+
+            // The middle of a text's box on paper, from an anchor on the box's bottom edge (`up`) or its top edge: the
+            // anchor moved half the text's height up as the text reads, or down.
+            private static Point2 BoxMiddle(Label text, bool up, PaperTransform paper)
+            {
                 double half = paper.PaperLength(text.Size, text.Unit) / 2;
-                if (dimension.TextSide == DimensionTextSide.Below) half = -half;
+                if (!up) half = -half;
                 double angle = paper.ToPaperAngle(text.Angle);
                 Point2 anchor = paper.ToPaper(text.Anchor);
                 return new Point2(anchor.X - half * Math.Sin(angle), anchor.Y + half * Math.Cos(angle));
+            }
+
+            // An arc's two ends as a CAD arc takes them, counter-clockwise from the smaller: a negative sweep starts
+            // where it ends.
+            private static (double Start, double End) Counterclockwise(double startAngle, double sweepAngle)
+            {
+                double start = sweepAngle > 0 ? startAngle : startAngle + sweepAngle;
+                return (start, start + Math.Abs(sweepAngle));
             }
 
             // A marker on paper: a dot is a SOLID hatch round, a ring a CIRCLE, a cross two LINEs.
