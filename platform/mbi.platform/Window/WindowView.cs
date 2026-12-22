@@ -543,15 +543,22 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Opens a page of the content in C, as a press of its row in B1b does (<see cref="IShellPages.ShowPage"/>, #1438): its
-        /// body, made the first time, and its row marked in B1b. A page the content does not hold opens nothing.
+        /// Opens a page of the content in C as the content asks (<see cref="IShellPages.ShowPage"/>, #1438), as a press of its row
+        /// in B1b does, and shows it: an expanded side pane, which hides the page (G6.2, WidthRoot), gives it its place back
+        /// first, so a press in the pane that opens a page, such as an Issues row, never goes where nothing shows. B1b's own
+        /// presses leave the pane as it is. A page the content does not hold opens nothing.
         /// </summary>
-        public void OpenPage(string pageId)
+        public void ShowPage(string pageId)
         {
             if (pageId == null || _content == null || _shown?.Page(pageId) == null) return;
-            // Opening a page shows it: an expanded side pane, which hides the page (G6.2, WidthRoot), gives it its place back,
-            // so a press in the pane that opens a page, such as an Issues row (#1438), never goes where nothing shows.
             if (_width.Expanded) _width.Change(s => s.ToggleExpand());
+            OpenPage(pageId);
+        }
+
+        // Opens a page in C: its body, made the first time, and its row marked in B1b.
+        private void OpenPage(string pageId)
+        {
+            if (pageId == null || _content == null) return;
             if (pageId != _openPage)
             {
                 Control body;

@@ -324,7 +324,7 @@ namespace mbi.platform.hosting
             if (pageId == null || session == null || session.View == null) return;
             if (!_sessions.TryGetValue(session.Window, out held) || !ReferenceEquals(held, session)) return;
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpi))
-                session.View.OpenPage(pageId);
+                session.View.ShowPage(pageId);
         }
 
         private static ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook, ShellAccount account)

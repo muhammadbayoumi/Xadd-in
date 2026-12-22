@@ -325,7 +325,7 @@ namespace Platform.Tests.Hosting
                 TabsOpened.Add(tabId);
             }
 
-            public void OpenPage(string pageId)
+            public void ShowPage(string pageId)
             {
                 _trail.Add("view-page");
                 PagesOpened.Add(pageId);

@@ -60,10 +60,11 @@ namespace mbi.platform.hosting
         void OpenTab(string tabId);
 
         /// <summary>
-        /// Opens a page of the content in C (<see cref="IShellPages.ShowPage"/>, #1438), as a press of its row in B1b does. A
-        /// page the content does not hold opens nothing.
+        /// Opens a page of the content in C as the content asks (<see cref="IShellPages.ShowPage"/>, #1438), as a press of its row
+        /// in B1b does, and shows it: an expanded side pane gives the page its place back first. A page the content does not
+        /// hold opens nothing.
         /// </summary>
-        void OpenPage(string pageId);
+        void ShowPage(string pageId);
 
         /// <summary>
         /// Makes a list of findings in the window's colours and at its DPI, and draws it again whenever they change, until it
