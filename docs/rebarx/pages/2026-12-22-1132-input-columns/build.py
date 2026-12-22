@@ -69,6 +69,10 @@ STATES = {
     "marked-settings-problems": "Marked: mistakes and the longest text",
     "marked-pile-types": "Marked: Pile types",
     "marked-piles": "Marked: Piles",
+    "v26-settings": "Concept v26's Settings above the mock's Design and code rows",
+    "v26-pile-types": "Concept v26's Pile types above the mock's",
+    "v26-piles": "Concept v26's Piles above the mock's",
+    "v26-settings-whole": "Concept v26's Settings page, whole, at 1100 wide",
 }
 VARIANT = {"A": "", "B": ", Q1's option B", "C": ", Q1's option C", "before": ", before #1504"}
 
@@ -185,8 +189,9 @@ def build(args) -> tuple[str, dict]:
     per_section = {s["title"]: sum(1 for h in news["Settings"] if section_of.get(h) == s["title"]) for s in model["settingsPage"]}
     if sum(per_section.values()) != counts["settings"]:
         raise SystemExit("a new Settings column is in no section")
+    mock_shots = [s for s in shots.values() if not s["state"].startswith("v26-")]
     scale = {s["scale"] for s in shots.values()}
-    sizes = sorted({f["size"] for s in shots.values() for f in s["from"]}, key=lambda z: -int(z.split("x")[0]))
+    sizes = sorted({f["size"] for s in mock_shots for f in s["from"]}, key=lambda z: -int(z.split("x")[0]))
     if len(scale) != 1 or len(sizes) != 2:
         raise SystemExit("the pictures are not one scale at two sizes")
     scale = scale.pop()
@@ -459,6 +464,57 @@ def build(args) -> tuple[str, dict]:
                 "code already shipped, each naming its line; \u201cAs drawn\u201d takes them too.</p>%s</section>"
                 % "".join(parts))
     nav.append(("confirm", "To confirm"))
+
+    # ---- Against concept v26 (the owner's rule of 2026-12-23, #1644) ----
+    def names(title):
+        rows = next(s["rows"] for s in model["settingsPage"] if s["title"] == title)
+        return ", ".join(r["header"] for r in rows if r.get("header") in news["Settings"])
+
+    titles = [s["title"] for s in model["settingsPage"]]
+    v26_map = [
+        ("Settings: " + names(titles[0]), "Settings, Project specs: the project's own values, which a pile type may override. v26 keeps Cover there, and its drawing's notes say the steel grade comes from the project.", "%s, by who decides" % titles[0]),
+        ("Settings: " + names(titles[1]), "Settings, Bars: stock, laps, and how the bars are cut and placed.", "%s, by who decides" % titles[1]),
+        ("Settings: " + names(titles[2]), "None: v26's Settings has no rows for the sheet, whose title block v26 draws on its Drawing page. The rows follow v26's table, as every other row does.", "%s, after Key plan piles" % titles[2]),
+        ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then the results per pile. They would sit with the typed columns, before the results.", "After Bottom cover, the last typed column; main has no results columns"),
+        ("Piles: " + ", ".join(news["Piles"]), "Piles: Pile, Type, Easting, Northing, Cut-off, Toe, Cap top. A level, so beside Cut-off, Toe and Cap top, in metres to two decimals.", "Last, after Cap; in metres to two decimals, as Cut-off and Toe"),
+    ]
+    v26_table = ('<div class="scroll"><table><thead><tr><th>New inputs</th><th>Concept v26\'s screen, and where '
+                 "they would sit there</th><th>The mock</th></tr></thead><tbody>"
+                 + "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % esc(x) for x in r) for r in v26_map)
+                 + "</tbody></table></div>")
+    v26_diffs = [
+        ("Later marks", "v26 marks an input that nothing reads yet: Later, with its issue, beside its name in Settings' Project specs, and as a note on Pile types. The %d new inputs carry no such mark, and nothing reads them yet (Q2). Main's record and grid draw no badge at all: v26's fixed and decided badges are missing too." % counts["all"],
+         "Filed on #1289: a badge in the record and the grid, Later among them. Until it lands, a release build shows none of the %d under Q2's recommended A, and the Developer build shows them without the mark; under B, every build does." % counts["all"]),
+        ("The sections", "v26 groups Settings as From the code, Bars and Project specs; the mock keeps main's three, by who decides.",
+         "Settled by your answer on #1291 -7904100550, given after v26 was drawn: no change."),
+        ("Platform's place", "v26 keeps the levels together: Cut-off, Toe, Cap top. The mock puts Platform last, after Cap, because RebarXTables appends every new column so that every column before it keeps its place, as #310 set.",
+         "Held, for you to judge: the Piles picture shows both. Beside Toe, it would move On key plan and Cap one column to the right in every new workbook."),
+        ("The record's third header", "v26 calls it Unit or other choices; main's record calls it Unit, and shows a list's other choices under it, as the Test pile title does (Q1).",
+         "Filed on #1289: one header for every record page, main's and not step 3's."),
+        ("The record's look", "v26 sets larger type on taller rows, the section's line beside its title, and Source in grey; it also has the SETTINGS chip, the reference card and the laps and cover sketch beside the table.",
+         "On #1289: the chip, the card and the sketch are on its concept-gap list already; the type, the line and the grey Source are filed now."),
+        ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them.",
+         "#1377 holds the grid's look and the units in the headers; the number format is filed on #1289 now."),
+    ]
+    v26_cite = {"Platform's place": "RebarXTables.cs:200-205"}
+    v26_list = "".join("<li><strong>%s.</strong> %s%s <em>%s</em></li>" % (esc(a), esc(b), (" <cite>Source: %s.</cite>" % esc(v26_cite[a])) if a in v26_cite else "", esc(c)) for a, b, c in v26_diffs)
+    body.append(
+        '<section id="v26"><h2>Against concept v26</h2>'
+        "<p>Your rule of 2026-12-23 (#1644): each piece of the window is put beside concept v26 before it merges, "
+        "like it or better. v26 has no row for any of the %d new inputs: it was drawn before #1132. So each is "
+        "mapped to the v26 screen where it would sit, and takes that screen's look. Their look against the design "
+        "system is the reference sheet's, row by row, below.</p>%s"
+        "<p>The differences, each settled one of three ways: matched, held for you to judge, or filed on #1289 "
+        "when it is bigger than step 3. Nothing is matched in the mock: each difference is main's own, or bigger "
+        "than step 3, or held.</p><ol>%s</ol>"
+        "<p>v26 is drawn from its own page by headless Edge at 150 %%, opened on each page as its own review pins "
+        "open it, at the mock's two sizes, above the mock in Clay light. The RebarX UI quality session reads them "
+        "too, apart from this study.</p>"
+        '<div class="gallery">%s</div></section>'
+        % (counts["all"], v26_table, v26_list,
+           page.figure("clay-light-v26-settings.webp") + page.figure("clay-light-v26-pile-types.webp")
+           + page.figure("clay-light-v26-piles.webp") + page.figure("clay-light-v26-settings-whole.webp")))
+    nav.append(("v26", "Against v26"))
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '

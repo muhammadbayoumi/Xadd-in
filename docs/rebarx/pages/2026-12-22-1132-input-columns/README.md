@@ -11,6 +11,7 @@ The page holds:
 - Q1: the words of Settings' Test pile title list, as three options;
 - Q2: when the new inputs show, as three options;
 - the rest, for the owner to confirm: where each input goes, its words, the two section lines that change, the italic CSL tube count, how a long text wraps, the read in progress, and a workbook made before #1132;
+- the concept check: each new input mapped to concept v26's screen, v26 above the mock, and each difference settled (the owner's rule of 2026-12-23, #1644);
 - the reference sheet;
 - the review's result;
 - every picture, in both themes.
@@ -65,6 +66,12 @@ python -I compose.py --capture <Out>/A --capture-b <Out>/B --capture-c <Out>/C -
 - `shots.json` names the capture files each picture was made of.
 - Clay light, the theme the owner chooses from, keeps three quarters of the capture's pixels. Clay dark keeps half.
 - A capture that is not settled stops the run.
+
+**Concept v26.** `v26/render.py` draws concept v26 (`docs/rebarx/pages/2026-12-16-piles-module-concept-v26/v26.html`) by headless Edge at 150 %, in light: its Settings, Pile types and Piles at the mock's two sizes, and its Settings whole at 1100 wide. Each copy of v26 gets one line at the end of its script, which opens the page as v26's own review pins do, and a style that hides the demo's header and the review layer. `compose_v26.py` then puts each v26 screen above the mock's run-A capture of the same page (for Settings, a new project's Design and code rows), and adds the four pictures to `shots.json`.
+```
+python -I v26/render.py <v26.html> <a folder outside the repository>
+python -I compose_v26.py --v26 <that folder> --capture <Out>/A --shots shots
+```
 
 The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r6`, with the gallery's `capture.json` and `markers.md`.
 

@@ -1741,5 +1741,114 @@
     "markers": 0
    }
   ]
+ },
+ "clay-light-v26-settings.webp": {
+  "theme": "clay-light",
+  "state": "v26-settings",
+  "q1": "A",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 1604,
+  "from": [
+   {
+    "file": "v26-settings-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "v26-settings-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-settings-new-design-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-settings-new-design-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
+ "clay-light-v26-pile-types.webp": {
+  "theme": "clay-light",
+  "state": "v26-pile-types",
+  "q1": "A",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 1604,
+  "from": [
+   {
+    "file": "v26-types-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "v26-types-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-pile-types-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-pile-types-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
+ "clay-light-v26-piles.webp": {
+  "theme": "clay-light",
+  "state": "v26-piles",
+  "q1": "A",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 1604,
+  "from": [
+   {
+    "file": "v26-piles-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "v26-piles-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-piles-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-piles-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
+ "clay-light-v26-settings-whole.webp": {
+  "theme": "clay-light",
+  "state": "v26-settings-whole",
+  "q1": "A",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 825,
+  "height": 2550,
+  "from": [
+   {
+    "file": "v26-settings-whole.png",
+    "size": "1100x3400",
+    "markers": 0
+   }
+  ]
  }
 }
