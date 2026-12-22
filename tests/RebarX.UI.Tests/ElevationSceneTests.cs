@@ -772,16 +772,22 @@ namespace RebarX.UI.Tests
             Assert.Equal(50, Cuts(type)[0].At, 9);
             AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 4 * down), 0.6, ratio / 1000);
 
+            // The ten bars that stop end where their zone ends, at 11 m, as RebarX draws them by default since #1500 (Bars past
+            // zone change None). So 03's callout follows the bar's new end: it stands 0.3 of the way down the bar, at 3.3 m.
+            (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "03 \u00B7 10 H25");
+            Assert.Equal(0.25025, stopping.Dot.Point.X, 9);
+            Assert.Equal(-3.3, stopping.Dot.Point.Y, 9);
+            Assert.Equal(-3.3, stopping.Lines[0].Anchor.Y, 9);
+
             // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands 4 mm of paper under the soffit,
-            // lower than cut A alone would put it. The bars project into the cap, so one more longitudinal mark laps and the
-            // first ring zone's mark is 09. The lap's TOP is a level, since the type's piles share the cut-off −2.5:
+            // lower than cut A alone would put it. The lap's TOP is a level, since the type's piles share the cut-off −2.5:
             // −2.5 − 10 = −12.500.
             PileTypeSchedule capped = TwoRingZones(projection: 40, embedment: 75, capThickness: 1500);
             ratio = RebarXSheet2.ElevationRatioOf(capped);
             exaggeration = RebarXSheet2.ElevationExaggeration(capped);
             down = ratio / exaggeration / 1000;
             callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
-            AssertSloped(callouts[0], "P1-09", 0.1, -(0.075 + 4 * down), 0.6, ratio / 1000);
+            AssertSloped(callouts[0], "P1-08", 0.1, -(0.075 + 4 * down), 0.6, ratio / 1000);
             Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40\u00D8)", "TOP \u221212.500" }));
             AssertCalloutsClear(callouts, capped, 0.075, down);
         }
@@ -1140,8 +1146,9 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// <see cref="TwoPatterns"/> with its H16 rings in two zones: 2 m apart in the top 100 mm, which holds two rings, at 0
-        /// and 0.1 m, and 3 m apart below.
+        /// <see cref="TwoPatterns"/>' zones with its H16 rings in two zones: 2 m apart in the top 100 mm, which holds two rings,
+        /// at 0 and 0.1 m, and 3 m apart below. Its bars that stop end where their zone ends, as RebarX draws them by default
+        /// since #1500, where TwoPatterns keeps the drawing page's ends, one lap past.
         /// </summary>
         private static PileTypeSchedule TwoRingZones(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null)
         {
