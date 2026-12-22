@@ -925,7 +925,7 @@ namespace mbi.rebarx.ui
         private void ShowTypeRow()
         {
             if (_typeRow == null || _typeRow.IsDisposed) return;
-            ReadResult read = _reads[RebarXTables.PileTypes];
+            ReadResult read = ReadOf(RebarXTables.PileTypes);
             IReadOnlyList<string> types = CageTypes();
             if (!read.Found || types.Count == 0)
             {

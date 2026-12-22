@@ -248,6 +248,11 @@ namespace mbi.platform.window
         private Font _italic;
         private Font _choiceFont;
         private Bitmap _glyph;
+        // The row measures its words through this surface, as SceneRenderer does: TextRenderer's overload with no device
+        // context ignores NoPadding on .NET Framework, and adds Windows' text padding to each measure (13 px at 21 px,
+        // measured), which the row's words are drawn without.
+        private readonly Bitmap _measureSurface = new Bitmap(1, 1);
+        private readonly Graphics _measuring;
         private Rectangle _labelBox;
         private Rectangle _noteBox;
         // Choices and the chosen one set by the module, not chosen by the user: no Chose for them.
@@ -267,6 +272,7 @@ namespace mbi.platform.window
             if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("A choice row has a label.", nameof(label));
             if (theme == null) throw new ArgumentNullException(nameof(theme));
             Label = label;
+            _measuring = Graphics.FromImage(_measureSurface);
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                      | ControlStyles.ResizeRedraw, true);
             // The row itself takes no focus: its choices do.
@@ -519,6 +525,8 @@ namespace mbi.platform.window
                 _glyph?.Dispose();
                 _words = _italic = _choiceFont = null;
                 _glyph = null;
+                _measuring.Dispose();
+                _measureSurface.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -536,10 +544,12 @@ namespace mbi.platform.window
         {
             int top = Px(Above);
             int choiceHeight = Px(ChoiceHeight);
-            int labelWidth = TextRenderer.MeasureText(Label, _words, Size.Empty, OneLine).Width;
-            // The label's words start where a table's caption's do under it: a Label draws its words with Windows' padding
-            // on each side (TextRenderer without NoPadding), which the row's words are drawn without.
-            int inset = (TextRenderer.MeasureText(Label, _words, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width - labelWidth) / 2;
+            Size label = TextRenderer.MeasureText(_measuring, Label, _words, Size.Empty, OneLine);
+            int labelWidth = label.Width;
+            // The label's words start where a table's caption's do under it: a Label draws its words after Windows' left
+            // text padding, which the row's words are drawn without. WinForms' GlyphOverhangPadding puts it at ceil(h / 6)
+            // for a line h high: 4, 5 and 7 px at 14, 21 and 28 px, measured from the ink.
+            int inset = (int)Math.Ceiling(label.Height / 6.0);
             int x0 = inset + labelWidth + Px(LabelGap);
             int bottom = top + choiceHeight;
             if (place) _labelBox = new Rectangle(inset, top, labelWidth, choiceHeight);
@@ -576,7 +586,7 @@ namespace mbi.platform.window
             else if (_note != null)
             {
                 int room = Math.Max(1, width - x0);
-                Size size = TextRenderer.MeasureText(_note, _words, new Size(room, int.MaxValue), Wrap);
+                Size size = TextRenderer.MeasureText(_measuring, _note, _words, new Size(room, int.MaxValue), Wrap);
                 int noteTop = top + Math.Max(0, (choiceHeight - _words.Height) / 2);
                 if (place) _noteBox = new Rectangle(x0, noteTop, room, size.Height);
                 bottom = Math.Max(bottom, noteTop + size.Height);
@@ -657,7 +667,7 @@ namespace mbi.platform.window
             }
         }
 
-        private static string Ellipsis(string text, Font font, int width)
+        private string Ellipsis(string text, Font font, int width)
         {
             const string dots = "\u2026";
             for (int length = text.Length - 1; length > 0; length--)
@@ -668,8 +678,8 @@ namespace mbi.platform.window
             return dots;
         }
 
-        private static int Measure(string text, Font font) =>
-            string.IsNullOrEmpty(text) ? 0 : TextRenderer.MeasureText(text, font, Size.Empty, OneLine).Width;
+        private int Measure(string text, Font font) =>
+            string.IsNullOrEmpty(text) ? 0 : TextRenderer.MeasureText(_measuring, text, font, Size.Empty, OneLine).Width;
 
         private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
 
