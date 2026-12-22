@@ -340,9 +340,14 @@ namespace RebarX.UI.Tests
                     column.Values(Rows(schema, reads[schema].Snapshot));
             }
             Assert.Equal(1, made);
+            // The Drawing tab asks for the same reads (ReadOf) and is given the same read (#1377 task 5, -7961871097).
+            Assert.Same(results.Current, results.ReadOf(reads));
+            Assert.Equal(1, made);
 
             reads = Reads();
             Assert.NotNull(results.Current);
+            Assert.Equal(2, made);
+            Assert.Null(results.ReadOf(null));
             Assert.Equal(2, made);
         }
 

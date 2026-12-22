@@ -62,30 +62,31 @@ namespace mbi.rebarx.ui
         /// <summary>How a read is made of the tables: <see cref="RebarXRead.Of"/>, or, in a test, one that fails.</summary>
         internal Func<IReadOnlyDictionary<TableSchema, ReadResult>, IContentHasher, RebarXRead> Make { get; set; } = RebarXRead.Of;
 
+        /// <summary>What the core makes of the tables as read now (<see cref="ReadOf"/>).</summary>
+        internal RebarXRead Current => ReadOf(_reads());
+
         /// <summary>
-        /// What the core makes of the tables as read now, made once for each reads. Null before a read, where a table was
-        /// refused or there is no hasher (<see cref="RebarXRead.Of"/>), and where the core failed, which is logged once.
+        /// What the core makes of <paramref name="reads"/>, made once for each reads and shared: the result columns read it
+        /// (<see cref="Current"/>), and so does the Drawing tab, so the core runs once for each change (#1377 task 5's «one
+        /// schedule per change», -7961871097). Null for no reads, where a table was refused or there is no hasher
+        /// (<see cref="RebarXRead.Of"/>), and where the core failed, which is logged once.
         /// </summary>
-        internal RebarXRead Current
+        internal RebarXRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
-            get
+            if (reads == null) return null;
+            if (ReferenceEquals(reads, _readOf)) return _read;
+            _readOf = reads;
+            _read = null;
+            try
             {
-                IReadOnlyDictionary<TableSchema, ReadResult> reads = _reads();
-                if (reads == null) return null;
-                if (ReferenceEquals(reads, _readOf)) return _read;
-                _readOf = reads;
-                _read = null;
-                try
-                {
-                    _read = Make(reads, _hasher);
-                }
-                catch (Exception ex)
-                {
-                    // The type alone: a message may hold a cell's text or a path (as RebarXDrawingTab logs its own).
-                    _log?.Warning("RebarX could not work out the results (" + ex.GetType().Name + ").");
-                }
-                return _read;
+                _read = Make(reads, _hasher);
             }
+            catch (Exception ex)
+            {
+                // The type alone: a message may hold a cell's text or a path (as RebarXDrawingTab logs its own).
+                _log?.Warning("RebarX could not work out the results (" + ex.GetType().Name + ").");
+            }
+            return _read;
         }
 
         /// <summary>

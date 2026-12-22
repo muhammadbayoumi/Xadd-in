@@ -145,6 +145,65 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Pile_types_shows_each_types_masses_and_Checks_after_its_last_column()
+        {
+            // #1378 part 2 (#1377 task 5's rows 16-17): the example's P1, its 24 piles' masses as the sheet prints them (#1449).
+            WorkbookSnapshot book = Example.Workbook();
+            var reads = RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId]));
+            PileTypeSchedule type = RebarXRead.Of(reads, TextHasher.Instance).Schedule.Types.Single();
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: TextHasher.Instance), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PileTypesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                DataGridView grid = Grid(Child<TableView>(body));
+                string[] results = { RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks };
+                int last = grid.Columns[RebarXTables.PileTypes.Columns.Last().Header].Index;
+                Assert.Equal(Enumerable.Range(last + 1, results.Length), results.Select(header => grid.Columns[header].Index));
+
+                DataGridViewRow p1 = grid.Rows[0];
+                Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
+                Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type)), p1.Cells[RebarXResults.Mass].Value);
+                Assert.Equal(CellValue.Empty, p1.Cells[RebarXResults.Checks].Value);
+            });
+        }
+
+        [Fact]
+        public void The_Drawing_tab_draws_from_the_read_the_result_columns_made()
+        {
+            // #1377 task 5's «one schedule per change, shared with the Drawing tab», moved to #1378 part 2 (-7961871097): the
+            // tab builds no snapshot of its own once the columns have read the tables, so the hasher every snapshot is
+            // fingerprinted with is not asked again.
+            var hasher = new CountingHasher();
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: hasher), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PileTypesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                Assert.Equal(CellValue.Empty, Grid(Child<TableView>(body)).Rows[0].Cells[RebarXResults.Checks].Value);
+                int once = hasher.Calls;
+                Assert.True(once > 0, "The columns read the tables through a snapshot.");
+
+                using (var tab = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+                    Assert.Equal(new[] { "P1" }, tab.Controls.OfType<ComboBox>().Single().Items.Cast<string>());
+                Assert.Equal(once, hasher.Calls);
+            });
+        }
+
+        private sealed class CountingHasher : IContentHasher
+        {
+            internal int Calls;
+
+            public string Sha256Hex(string text)
+            {
+                Calls++;
+                return TextHasher.Instance.Sha256Hex(text);
+            }
+        }
+
+        [Fact]
         public void A_table_the_workbook_does_not_hold_shows_its_headers_and_says_why()
         {
             WithWindow(Reader.Of(new[] { Example.Table(PileTables.Piles) }), (content, form) =>
