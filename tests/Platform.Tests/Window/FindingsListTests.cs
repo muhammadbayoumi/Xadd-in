@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
@@ -236,6 +238,65 @@ namespace Platform.Tests.Window
                 Assert.True(list.ShowsEmpty);
                 Assert.Equal(1, left);
                 Assert.Equal(FindingsList.EmptyText, list.LastAnnouncement);
+            }
+        }
+
+        // The failed banner's Check again, as the window draws it (ActionButton).
+        private static Button CheckAgainButton(FindingsList list)
+        {
+            var all = new List<Control>();
+            var open = new Stack<Control>(new Control[] { list });
+            while (open.Count > 0)
+                foreach (Control c in open.Pop().Controls)
+                {
+                    all.Add(c);
+                    open.Push(c);
+                }
+            return all.OfType<Button>().Single(b => b.Name == FindingsList.CheckAgainId);
+        }
+
+        [Fact]
+        public void Check_again_pressed_from_the_keyboard_leaves_the_focus_on_the_rows_and_says_the_checks_run_again()
+        {
+            var findings = new Findings();
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                int left = 0;
+                list.FocusLeft += (s, e) => left++;
+                findings.Raise(Set(true, Found("'Pile' is empty, so the row has no key.", Severity.Error)));
+                Button again = CheckAgainButton(list);
+                Assert.True(again.Focus());
+
+                // The press turns its own button unpressable, which can't keep the focus: it goes to the rows the failed set
+                // still lists, not to whatever follows the list in the window (round 4's keys walk).
+                again.PerformClick();
+                Assert.False(again.Enabled);
+                Assert.True(list.Grid.Focused);
+                Assert.Equal(0, left);
+                Assert.Equal(FindingsList.CheckingAgainText, list.LastAnnouncement);
+            }
+        }
+
+        [Fact]
+        public void Check_again_pressed_with_no_rows_listed_asks_the_window_to_give_the_focus_to_the_list_s_tab()
+        {
+            var findings = new Findings();
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                int left = 0;
+                list.FocusLeft += (s, e) => left++;
+                findings.Raise(Set(true));
+                Button again = CheckAgainButton(list);
+                Assert.True(again.Focus());
+
+                again.PerformClick();
+                Assert.False(again.Enabled);
+                Assert.Equal(1, left);
+                Assert.Equal(FindingsList.CheckingAgainText, list.LastAnnouncement);
             }
         }
     }
