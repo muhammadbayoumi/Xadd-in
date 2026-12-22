@@ -5,7 +5,10 @@ using System.Runtime.InteropServices;
 
 namespace mbi.gallery
 {
-    /// <summary>The Windows calls the capture makes: the screen copy, and the DPI facts capture.json records.</summary>
+    /// <summary>
+    /// The Windows calls the gallery makes: the screen copy, the DPI facts capture.json records, and the client Windows gives a
+    /// scenario's window (#1526).
+    /// </summary>
     internal static class Native
     {
         private const uint SrcCopy = 0x00CC0020;
@@ -185,6 +188,37 @@ namespace mbi.gallery
         public static int WindowDpi(IntPtr window) => (int)GetDpiForWindow(window);
 
         public static int SystemDpi() => (int)GetDpiForSystem();
+
+        /// <summary>
+        /// The window's client size as Windows has it (GetClientRect), in the calling thread's DPI context. WinForms' own
+        /// ClientSize is the size it last asked for until the window next moves (#1526).
+        /// </summary>
+        public static Size ClientSize(IntPtr window)
+        {
+            RECT client;
+            if (!GetClientRect(window, out client)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            return new Size(client.Right - client.Left, client.Bottom - client.Top);
+        }
+
+        /// <summary>
+        /// Asks the window for its frame again (SetWindowPos with SWP_FRAMECHANGED), without moving, sizing, reordering or
+        /// activating it: Windows sends WM_NCCALCSIZE, and on the WM_WINDOWPOSCHANGED that follows WinForms reads the window's
+        /// bounds and client from Windows (#1526).
+        /// </summary>
+        public static void ApplyFrame(IntPtr window)
+        {
+            if (!SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate | SwpFrameChanged))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpNoZOrder = 0x0004;
+        private const uint SwpNoActivate = 0x0010;
+        private const uint SwpFrameChanged = 0x0020;
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool GetClientRect(IntPtr window, out RECT client);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 
         /// <summary>Each monitor's bounds in physical pixels and its effective DPI, read in a Per Monitor v2 block.</summary>
         public static IReadOnlyList<MonitorFacts> Monitors()
