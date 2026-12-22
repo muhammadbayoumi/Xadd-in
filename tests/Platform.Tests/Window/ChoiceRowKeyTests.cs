@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.platform.hosting;
@@ -27,10 +26,11 @@ namespace Platform.Tests.Window
         private const int PM_NOREMOVE = 0;
         private const int PM_REMOVE = 1;
 
-        private static void WithRow(Action<ChoiceRow, TextBox, TextBox> act)
+        private static void WithRow(Action<ChoiceRow, TextBox, TextBox> act, Keys heldFromTheStart = Keys.None)
         {
             Sta.Run(() =>
             {
+                if (heldFromTheStart != Keys.None) Hold(heldFromTheStart);
                 using (var owner = new Form { ShowInTaskbar = false })
                 using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 300, 200))
                 {
@@ -81,7 +81,6 @@ namespace Platform.Tests.Window
             {
                 var chose = new List<string>();
                 row.Chose += (s, e) => chose.Add(row.Chosen);
-                List<string> diag = DIAG1299c_Watch(row);
                 Press(Keys.Tab);
 
                 Assert.Empty(Press(Keys.Right));
@@ -92,11 +91,31 @@ namespace Platform.Tests.Window
                 Assert.Empty(Press(Keys.Up));
 
                 Assert.Equal(row.Buttons[0].Handle, GetFocus());
-                Assert.True(chose.SequenceEqual(new[] { "P2", "P3", "P2", "P1" }), "DIAG1299c chose [" + string.Join(", ", chose) + "]: " + string.Join(" | ", diag));
                 Assert.Equal(new[] { "P2", "P3", "P2", "P1" }, chose);
                 Assert.Equal(1, row.Buttons.Count(b => b.Checked));
                 Assert.Equal(1, row.Buttons.Count(b => b.TabStop));
             });
+        }
+
+        [Theory]
+        [InlineData(Keys.LButton)]
+        [InlineData(Keys.ShiftKey)]
+        public void The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down(Keys held)
+        {
+            // A run lost the arrows' test so (#1299 stage 5 round 3): the thread's key state said the left button was down
+            // from the first choice on, which no test pressed, and WinForms' RadioButton chooses on an arrow only while no
+            // mouse button is down. Shift down would turn Tab back.
+            WithRow((row, before, after) =>
+            {
+                var chose = new List<string>();
+                row.Chose += (s, e) => chose.Add(row.Chosen);
+                Press(Keys.Tab);
+                Assert.Empty(Press(Keys.Right));
+                Assert.Empty(Press(Keys.Down));
+
+                Assert.Equal(row.Buttons[2].Handle, GetFocus());
+                Assert.Equal(new[] { "P2", "P3" }, chose);
+            }, held);
         }
 
         [Fact]
@@ -104,7 +123,6 @@ namespace Platform.Tests.Window
         {
             WithRow((row, before, after) =>
             {
-                List<string> diag = DIAG1299c_Watch(row);
                 Press(Keys.Tab);
                 Assert.Equal(0, row.ChoicesScrolled);
 
@@ -113,7 +131,6 @@ namespace Platform.Tests.Window
 
                 RadioButton last = row.Buttons[39];
                 Assert.Equal(last.Handle, GetFocus());
-                Assert.True(row.Chosen == "P40", "DIAG1299c chosen " + row.Chosen + ": " + string.Join(" | ", diag));
                 Assert.Equal("P40", row.Chosen);
                 Assert.True(row.ChoicesScrolled > 0);
                 Assert.InRange(last.Top, 0, last.Parent.ClientSize.Height - last.Height);
@@ -182,78 +199,6 @@ namespace Platform.Tests.Window
             });
         }
 
-        // DIAG1299c: temporary, for #1299's diagnosis of arrows that move the focus and choose nothing. What the thread's key
-        // state said as the focus reached each choice: WinForms' RadioButton.OnEnter chooses only with no mouse button down and
-        // Tab up, and only when validation was not cancelled.
-        private static List<string> DIAG1299c_Watch(ChoiceRow row)
-        {
-            var log = new List<string>();
-            foreach (RadioButton each in row.Buttons)
-            {
-                RadioButton button = each;
-                button.GotFocus += (s, e) => log.Add("focus " + button.Text + " " + DIAG1299c_State(button));
-                button.Enter += (s, e) => log.Add("enter " + button.Text + " " + DIAG1299c_State(button));
-            }
-            return log;
-        }
-
-        private static string DIAG1299c_State(Control control)
-        {
-            PropertyInfo cancelled = typeof(Control).GetProperty("ValidationCancelled", BindingFlags.NonPublic | BindingFlags.Instance);
-            IntPtr root = DIAG1299c_GetAncestor(control.Handle, 2);
-            return "Tab=" + DIAG1299c_GetKeyState(0x09) + " Shift=" + DIAG1299c_GetKeyState(0x10) + " L=" + DIAG1299c_GetKeyState(0x01)
-                + " R=" + DIAG1299c_GetKeyState(0x02) + " M=" + DIAG1299c_GetKeyState(0x04) + " X1=" + DIAG1299c_GetKeyState(0x05)
-                + " X2=" + DIAG1299c_GetKeyState(0x06) + " buttons=" + Control.MouseButtons + " cancelled=" + cancelled?.GetValue(control)
-                + " active=" + (DIAG1299c_GetActiveWindow() == root) + " fg=" + (DIAG1299c_GetForegroundWindow() == root)
-                + " asyncL=" + DIAG1299c_GetAsyncKeyState(0x01) + " asyncTab=" + DIAG1299c_GetAsyncKeyState(0x09);
-        }
-
-        // DIAG1299c: the mechanism's prediction made to happen: a Tab or a left button that the thread's key state holds down
-        // while an arrow moves the focus. If that is the mechanism, the focus moves and nothing is chosen.
-        [Theory]
-        [InlineData(0x09)]
-        [InlineData(0x01)]
-        public void DIAG1299c_a_key_the_thread_holds_down_stops_the_arrows_choosing(int held)
-        {
-            WithRow((row, before, after) =>
-            {
-                var chose = new List<string>();
-                row.Chose += (s, e) => chose.Add(row.Chosen);
-                Press(Keys.Tab);
-                var state = new byte[256];
-                Assert.True(GetKeyboardState(state));
-                byte was = state[held];
-                state[held] = 0x80;
-                Assert.True(SetKeyboardState(state));
-                try
-                {
-                    Assert.Empty(Press(Keys.Right));
-                }
-                finally
-                {
-                    state[held] = was;
-                    SetKeyboardState(state);
-                }
-                Assert.Equal(row.Buttons[1].Handle, GetFocus());
-                Assert.Empty(chose);
-            });
-        }
-
-        [DllImport("user32.dll", EntryPoint = "GetKeyState")]
-        private static extern short DIAG1299c_GetKeyState(int key);
-
-        [DllImport("user32.dll", EntryPoint = "GetAsyncKeyState")]
-        private static extern short DIAG1299c_GetAsyncKeyState(int key);
-
-        [DllImport("user32.dll", EntryPoint = "GetActiveWindow")]
-        private static extern IntPtr DIAG1299c_GetActiveWindow();
-
-        [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
-        private static extern IntPtr DIAG1299c_GetForegroundWindow();
-
-        [DllImport("user32.dll", EntryPoint = "GetAncestor")]
-        private static extern IntPtr DIAG1299c_GetAncestor(IntPtr hwnd, int flags);
-
         private static List<int> Press(Keys key)
         {
             Post(GetFocus(), WM_KEYDOWN, (int)key);
@@ -261,6 +206,15 @@ namespace Platform.Tests.Window
             Post(GetFocus(), WM_KEYUP, (int)key);
             taken.AddRange(PumpLikeExcel());
             return taken;
+        }
+
+        // Sets a key down in this thread's key state, as a key or a mouse button no test pressed can be (see WithRow).
+        private static void Hold(Keys key)
+        {
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            state[(int)key] = 0x80;
+            Assert.True(SetKeyboardState(state));
         }
 
         // A key pressed while Shift is held: the thread's key state says Shift is down, as Windows' own would.
