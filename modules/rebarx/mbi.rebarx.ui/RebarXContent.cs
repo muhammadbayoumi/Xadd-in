@@ -338,19 +338,36 @@ namespace mbi.rebarx.ui
         {
             if (pageId == null || !PageTables.TryGetValue(pageId, out _)) return null;
             // Made first: outside a window it throws, and no container is kept.
-            Control made = MakeBody(pageId);
+            Control[] made = MakeBody(pageId);
             // The container is the window's body, which stays while a Recognize gives it other tables.
             var container = new Panel { Dock = DockStyle.Fill };
-            container.Controls.Add(made);
+            container.Controls.AddRange(made);
             _bodies[pageId] = container;
             return container;
         }
 
-        // What a page's body holds: its one table, which fills the page, or Cage's three, one under the other in a page that
-        // scrolls.
-        private Control MakeTables(IReadOnlyList<(TableSchema Schema, string Caption)> tables)
+        // What a page's body holds: its tables, then the page's legend line (#1377 Q1 A), which names the kinds of value the
+        // tables show and hides while they show typed ones alone (TableView.MakeLegend). Added last, the line is docked first:
+        // at the top, above the first table, where it stays while Cage's tables scroll under it. Where Cage shows zones, its
+        // row of pile types comes after the line (#1299 part c), so it is docked before it: at the very top, the line under it.
+        private Control[] MakeBody(string pageId)
         {
-            if (tables.Count == 1) return View(tables[0].Schema, tables[0].Caption);
+            var views = new List<TableView>();
+            Control made = MakeTables(BodyTables(pageId), views);
+            Control legend = views[0].MakeLegend(views);
+            return pageId == CagePage && !CageShowsTypes() ? new Control[] { made, legend, CageRow(made) } : new[] { made, legend };
+        }
+
+        // The page's tables, each also put in views: its one table, which fills the page, or Cage's three, one under the other
+        // in a page that scrolls.
+        private Control MakeTables(IReadOnlyList<(TableSchema Schema, string Caption)> tables, List<TableView> views)
+        {
+            if (tables.Count == 1)
+            {
+                TableView one = View(tables[0].Schema, tables[0].Caption);
+                views.Add(one);
+                return one;
+            }
 
             // Each table as high as its rows (the owner's fix, #310 -7881554240), one under the other; the page scrolls when
             // they are higher than it.
@@ -371,6 +388,7 @@ namespace mbi.rebarx.ui
                 view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 view.Margin = Padding.Empty;
                 stack.Controls.Add(view, 0, i);
+                views.Add(view);
             }
             var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             page.Controls.Add(stack);
@@ -452,7 +470,7 @@ namespace mbi.rebarx.ui
             }
             if (Content.Page(pageId) == null) return;
             foreach (Control old in container.Controls.Cast<Control>().ToArray()) old.Dispose();
-            container.Controls.Add(MakeBody(pageId));
+            container.Controls.AddRange(MakeBody(pageId));
         }
 
         // The tables a page's body holds: the page's own, save Cage with no pile type to choose, whose body is the Pile types
@@ -462,10 +480,6 @@ namespace mbi.rebarx.ui
 
         // Whether Cage's body is the Pile types table itself (#1299 part b): Pile types is read and holds no type.
         private bool CageShowsTypes() => _reads[RebarXTables.PileTypes].Found && CageTypes().Count == 0;
-
-        // What a page's body holds: its tables, and over Cage's three its row of pile types (#1299 part c).
-        private Control MakeBody(string pageId) =>
-            pageId == CagePage && !CageShowsTypes() ? CageBody() : MakeTables(BodyTables(pageId));
 
         // Calculate, from the press of its item: writes the BBS sheet of the tables read, shows what the press ended in, and
         // tells the user when it went wrong. The window's thread, as the write must be (IResultSheets); the tables are those
@@ -616,7 +630,8 @@ namespace mbi.rebarx.ui
             PageAction add = takesData && words != null
                 ? new PageAction(RebarXWords.AddActionId(schema.TableId), words.Add, null, new ButtonAction(view.AddRow, () => view.CanAddRow))
                 : null;
-            // The values the reading derives, in italics (#986): a zone's From and To; a type's blank Cover and Pile count.
+            // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A): a zone's From–to; a
+            // type's blank Cover, Bottom cover and Pile count.
             if (IsZoneTable(schema))
             {
                 foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema)) view.AddDerived(derived);
@@ -999,18 +1014,13 @@ namespace mbi.rebarx.ui
         /// <summary>Cage's row of pile types now shown, for tests and the gallery; null while no Cage body holds one.</summary>
         internal ChoiceRow TypeRow => _typeRow;
 
-        // Cage's body where it shows zones: the row of pile types over the three tables, docked at the top outside the part that
-        // scrolls, so the chosen type stays in view while a table is edited (stage 3, point 3).
-        private Control CageBody()
+        // Cage's row of pile types where Cage shows zones (MakeBody): docked at the top of the body, outside the part that
+        // scrolls, so the chosen type stays in view while a table is edited (stage 3, point 3). Tab reaches the row first, then
+        // the tables; the legend line between them takes no focus.
+        private ChoiceRow CageRow(Control tables)
         {
-            Control tables = MakeTables(BodyTables(CagePage));
             ChoiceRow row = _context.CreateChoiceRow(TypeRowLabel);
             row.Dock = DockStyle.Top;
-            var body = new Panel { Dock = DockStyle.Fill };
-            // The tables first, the row last: the docked control at the back is laid out first, so the row takes the top and the
-            // tables what it leaves. Tab reaches the row first.
-            body.Controls.Add(tables);
-            body.Controls.Add(row);
             row.TabIndex = 0;
             tables.TabIndex = 1;
             row.Chose += (sender, e) => ChooseCageType(row.Chosen);
@@ -1020,7 +1030,7 @@ namespace mbi.rebarx.ui
             };
             _typeRow = row;
             ShowTypeRow();
-            return body;
+            return row;
         }
 
         // The row shows Pile types' types, the chosen one chosen, each the drawings leave out marked with why, and the chosen

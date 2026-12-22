@@ -49,13 +49,21 @@ namespace RebarX.UI.Tests
             // Cage's body is the Pile types table and not its zone tables (#1299 part b). Pile types' own empty state is
             // Cage_NoTypes_ShowsPileTypesEmpty's (RebarXEditingTests.Cage.cs). Settings keeps its row.
             var store = new Store(Keyed.Where(k => k.Table != PileTables.Types).Select(k => k.Table).ToArray());
+            // Cage shows the example's first type, P1, and a zone table that shows one type's zones names the type, as the table
+            // may hold other types' zones (#1299 stage 5).
+            var forP1 = new Dictionary<string, string>
+            {
+                [PileTables.Longitudinal] = "No longitudinal zones for P1 yet.",
+                [PileTables.Spiral] = "No spiral zones for P1 yet.",
+                [PileTables.Rings] = "No ring zones for P1 yet.",
+            };
             With(store, rig =>
             {
                 foreach ((string page, string table, string empty, string add) in Keyed.Where(k => k.Table != PileTables.Types))
                 {
                     TableView view = rig.Open(page).Single(v => Grid(v).Schema.TableId == table);
                     Assert.True(view.ShowsEmpty, table);
-                    Assert.Contains(empty, Descendants(view).OfType<Label>().Select(l => l.Text));
+                    Assert.Contains(forP1.TryGetValue(table, out string named) ? named : empty, Descendants(view).OfType<Label>().Select(l => l.Text));
                     // The Add above the grid, and the empty state's own, both say the table's words.
                     Button[] buttons = Descendants(view).OfType<Button>().Where(b => b.Text == add).ToArray();
                     Assert.Equal(2, buttons.Length);
@@ -353,7 +361,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void StarLine_ShowsNoDerivedOrFallbackValue()
         {
-            // #1318's gate, quality S1: the zone tables' italic From, and Pile types' Cover from Settings, stay off the «*» row.
+            // #1318's gate, quality S1: the zone tables' italic From–to, and Pile types' Cover from Settings, stay off the «*» row.
             var store = new Store();
             With(store, rig =>
             {
@@ -362,10 +370,10 @@ namespace RebarX.UI.Tests
                     TableEditor zones = Grid(view);
                     DataGridViewRow star = zones.Rows[zones.RowCount - 1];
                     Assert.Equal("*", star.HeaderCell.Value);
-                    Assert.True(star.Cells[PileTables.From].Value == null || ((CellValue)star.Cells[PileTables.From].Value).IsBlank,
-                                Grid(view).Schema.TableId);
-                    // A row above still has its From.
-                    Assert.False(((CellValue)zones.Rows[0].Cells[PileTables.From].Value).IsBlank);
+                    object span = star.Cells[RebarXDerived.SpanHeader].Value;
+                    Assert.True(span == null || ((CellValue)span).IsBlank, Grid(view).Schema.TableId);
+                    // A row above still has its From–to.
+                    Assert.False(((CellValue)zones.Rows[0].Cells[RebarXDerived.SpanHeader].Value).IsBlank);
                 }
 
                 TableEditor types = Grid(rig.Open(RebarXContent.PileTypesPage).Single());

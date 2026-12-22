@@ -133,8 +133,7 @@ namespace mbi.gallery
             {
                 Whole(h),
                 Cell(h, 1, "Length", "Typed Length"),
-                Cell(h, 1, PileTables.From, "From, derived: italic, read-only; tooltip [words pending #296]"),
-                Cell(h, 1, PileTables.To, "To, derived: italic, read-only"),
+                Cell(h, 1, RebarXDerived.SpanHeader, "From–to, derived: italic, on the right, read-only; tooltip [words pending #296]"),
                 Delete(h, 0, "× after the keys Type and No."),
             });
 
