@@ -278,6 +278,30 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(P1());
             Assert.Equal(cuts[2].At, RebarXSheet2.Assign(cuts)[2].Single().At);
             Assert.Empty(RebarXSheet2.Assign(new SectionCut[0]));
+
+            // Two sections, each the first of its spiral zone: every section has a detail, so the ring goes to the last.
+            var run = new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25);
+            var upper = new SpiralZoneRow(0, "P1", 0, 6000, 12, 100);
+            var lower = new SpiralZoneRow(1, "P1", 6000, 18000, 12, 150);
+            var whole = new RingZoneRow(0, "P1", 0, 18000, 20, 2000);
+            IReadOnlyList<IReadOnlyList<DetailItem>> two = RebarXSheet2.Assign(new[]
+            {
+                new SectionCut("A", 3000, run, upper, whole), new SectionCut("B", 12000, run, lower, whole),
+            });
+            Assert.Equal(new[] { new[] { "spiral 0-6000" }, new[] { "spiral 6000-18000", "ring 0-18000" } },
+                         two.Select(items => items.Select(i => i.ToString()).ToArray()).ToArray());
+            Assert.Equal(12000, two[1][1].At);
+
+            // A ring zone the free section does not show: its detail stands there and carries the level of the first
+            // section that shows the zone (9000), not the last (15000).
+            var lowerRing = new RingZoneRow(0, "P1", 6000, 18000, 20, 2000);
+            IReadOnlyList<IReadOnlyList<DetailItem>> four = RebarXSheet2.Assign(new[]
+            {
+                new SectionCut("A", 3000, run, upper, null), new SectionCut("B", 5000, run, upper, null),
+                new SectionCut("C", 9000, run, lower, lowerRing), new SectionCut("D", 15000, run, lower, lowerRing),
+            });
+            Assert.Equal("ring 6000-18000", Assert.Single(four[1]).ToString());
+            Assert.Equal(9000, four[1][0].At);
             Assert.Throws<ArgumentNullException>(() => RebarXSheet2.Assign(null));
         }
 

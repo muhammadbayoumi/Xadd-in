@@ -45,6 +45,8 @@ namespace RebarX.UI.Tests.Drawing
             // tall under its body's top, 9 mm under the detail's (s2:713).
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Scene scene = DetailsScene.Draw(type, new[] { Spiral(type, 0) }, "v1");
+            // The bars' layer takes the spiral's role, which names its CAD layer (SheetCad.LayerName).
+            Assert.Equal(PileRoles.Spiral, LayerOf(scene, "details").Role);
             Polyline[] halves = LayerOf(scene, "details").Primitives.Cast<Polyline>().ToArray();
             Assert.Equal(6, halves.Length);
 
@@ -119,6 +121,7 @@ namespace RebarX.UI.Tests.Drawing
             // P1's ring, 09: A = 976, B = 1200, 20 mm bars. r = 48.8 mm, its centre at (r, -(9 + r)) mm.
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Scene scene = DetailsScene.Draw(type, new[] { Ring(type, 9000) }, "v1");
+            Assert.Equal(PileRoles.Ring, LayerOf(scene, "details").Role);
             var centre = new Point2(48.8 * Mm, -57.8 * Mm);
             double frac = 1200 / (Math.PI * (976 - 20));
 
