@@ -1,0 +1,29 @@
+Track: UI
+
+#1379's stage-5 review found this in round 2: reviewer F's F-S2, and G-O4 from the check that round 1's fixes held. It was seen on the Drawing pane mock, `claude/1379-drawing-pane-mock` at 798cfaf2, which never merges.
+
+**What is wrong**
+1. **A false cause.**
+   - When no table was refused and nothing is drawn, the pane says «Not drawn: RebarX could not read which pile types it draws».
+   - The same words appear when the read succeeded and drawing threw. In that case `RebarXDrawingTab.cs` logs «RebarX could not draw the pile types (X).» and leaves the drawings null.
+   - The words come from Cage's `NothingDrawn` on 1299c's branch, which the mock wires to the pane.
+2. **No next step.**
+   - A table that cannot be read gives «The table RebarX_SpiralZones could not be read (Busy).» (`Unread`, `RebarXContent.cs@6c42ab85:586`). The pane and Cage's row repeat it as «Not drawn: the table … (Busy)», without the full stop.
+   - The message shows the Excel table's name and the enum's name «(Busy)».
+   - It gives no way out, though ⋯ More › Recognize again exists (`RebarXContent.cs`, «Recognize again»).
+
+**Proposed words** (reviewer F's; the owner confirms them):
+- «Spiral zones could not be read while Excel was busy. Choose Recognize again.»
+- «Spiral zones could not be read. Choose Recognize again.» (for the other reasons)
+- «RebarX could not draw the pile types. The log has the cause.» Once #1169 gives the log a path, this points to it.
+
+**Sources**
+- The writing guide: say what went wrong, then how to fix it (Supabase `apps/design-system/content/docs/copywriting.mdx@86c813ec:64-73`), and be specific (`:75-80`).
+- #1464 covers only the enum names of the left-out reasons.
+
+**Where**
+- The words appear in three places: the page, Cage's row and the Drawing pane. One change should fix all three.
+- The pane's own words for these cases arrive with #1379's build.
+
+=====
+

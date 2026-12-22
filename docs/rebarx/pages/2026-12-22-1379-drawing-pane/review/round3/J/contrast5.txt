@@ -1,0 +1,9 @@
+clay-light bar 3.74
+clay-light outline 3.96
+clay-light outline-vs-bar 1.06
+mint-light bar 3.85
+mint-light outline 4.08
+clay-dark bar 1.61
+clay-dark outline 1.6
+mint-dark bar 1.94
+mint-dark outline 1.94
