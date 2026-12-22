@@ -79,18 +79,19 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// K-04's suggestion, where the core gives one («Zone end only», #1447 -7953917413): the two zones' Lengths that cut
-        /// the run as one bar, with the change in the type's kg a pile, and each run the move makes longer than one stock bar
-        /// (question 3, -7958877657). Revision 3 of #1447's page gives the words for a run whose lines stop; the words for one
+        /// K-04's suggestion, where the core gives one (#1447): how far to raise the run's lap with the bars below the size
+        /// change, and where it then runs, the zones' Lengths left as typed (the owner, -7965792946, as a suggestion,
+        /// -7965930660), with the change in the type's kg a pile, and each run the rise makes longer than one stock bar
+        /// (question 3, -7958877657). The owner confirmed the words for #1447's two runs (-7965998991); the words for one
         /// line, and for lines that change size or reach the bottom, are the session's own. None without the core's.
         /// </summary>
         private static string Suggestion(Reader data, BarShapeReference reference)
         {
-            if (!data.Has(CuttingKeys.Zone)) return "";
-            int zone = data.Count(CuttingKeys.Zone);
-            var words = new StringBuilder(" To cut them as one bar, set longitudinal zone " + Whole(zone) + "'s Length to "
-                                          + data.Mm(CuttingKeys.ZoneLength) + " and zone " + Whole(zone + 1) + "'s to "
-                                          + data.Mm(CuttingKeys.NextLength) + " (" + data.Kg(CuttingKeys.Kg) + " kg a pile).");
+            if (!data.Has(CuttingKeys.Rise)) return "";
+            var words = new StringBuilder(" To cut them as one bar, raise their lap with the " + data.Bar(CuttingKeys.NextBar, reference)
+                                          + " bars by " + data.Mm(CuttingKeys.Rise) + " mm, so that it runs from "
+                                          + data.Mm(CuttingKeys.RaisedFrom) + " to " + data.Mm(CuttingKeys.RaisedTo) + " mm ("
+                                          + data.Kg(CuttingKeys.Kg) + " kg a pile).");
             int longer = data.Count(CuttingKeys.Longer);
             for (int j = 1; j <= longer && !data.Failed; j++)
             {

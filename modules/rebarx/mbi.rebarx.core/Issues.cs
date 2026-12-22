@@ -361,17 +361,20 @@ namespace mbi.rebarx.core
         public const string Beside = "beside";
 
         /// <summary>
-        /// K-04's suggestion (#1447, «Zone end only»): the longitudinal zone whose end it moves, counted from 1, top down,
-        /// among its type's zones. The suggestion's keys, this one to <see cref="Longer"/>, are there only where K-04 has a
-        /// suggestion.
+        /// K-04's suggestion (#1447, the owner's lap rise, -7965792946): the size, mm, of the bars below the size change, whose
+        /// lap with the run's bars it raises. The suggestion's keys, this one to <see cref="Longer"/>, are there only where
+        /// K-04 has a suggestion.
         /// </summary>
-        public const string Zone = "zone";
+        public const string NextBar = "nextBar";
 
-        /// <summary>K-04's suggestion: that zone's Length, mm, as the suggestion sets it.</summary>
-        public const string ZoneLength = "zoneLength";
+        /// <summary>K-04's suggestion: how far the lap rises, mm, its zones' Lengths left as typed.</summary>
+        public const string Rise = "rise";
 
-        /// <summary>K-04's suggestion: the Length of the zone below it, mm, which takes what the zone gives up.</summary>
-        public const string NextLength = "nextLength";
+        /// <summary>K-04's suggestion: where the raised lap starts, mm down the cage.</summary>
+        public const string RaisedFrom = "raisedFrom";
+
+        /// <summary>K-04's suggestion: where the raised lap ends, mm down the cage.</summary>
+        public const string RaisedTo = "raisedTo";
 
         /// <summary>K-04's suggestion: the change it makes in the type's kg a pile, negative where it saves steel.</summary>
         public const string Kg = "kg";
@@ -410,7 +413,9 @@ namespace mbi.rebarx.core
             return Numbered("longerRun", j);
         }
 
-        /// <summary>The zone that run ends in, counted as <see cref="Zone"/> is: longerZone1 and on.</summary>
+        /// <summary>
+        /// The longitudinal zone that run ends in, counted from 1, top down, among its type's zones: longerZone1 and on.
+        /// </summary>
         public static string LongerZone(int j)
         {
             return Numbered("longerZone", j);

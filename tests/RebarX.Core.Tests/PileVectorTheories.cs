@@ -101,10 +101,13 @@ namespace RebarX.Core.Tests
                 { "model-fields-high", 142 },
                 { "model-fields-low", 142 },
                 { "model-fields-refused", 151 },
-                { "zone-end-suggestion", 193 },     // #1447: K-04's suggestion at the zone end, one run made longer
-                { "zone-end-suggestion-taken", 191 },
-                { "zone-end-suggestion-size", 160 },    // the run made longer changes size at its zone's end
-                { "zone-end-suggestion-bottom", 128 },  // the run made longer reaches the cage's bottom
+                { "lap-rise", 193 },      // #1447: K-04 suggests raising the lap where the bar size changes; one run made longer
+                { "lap-rise-lines-that-stop", 191 },      // the run's lines stop: no lap ends them, nothing suggested
+                { "lap-rise-size", 160 },     // the run made longer changes size at its zone's end
+                { "lap-rise-bottom", 128 },       // the run made longer reaches the cage's bottom
+                { "lap-rise-adds-steel", 146 },       // the rise saves the upper bars' last bar but adds more to the lower
+                { "lap-rise-whole-lap", 143 },        // the lap rises all its length, the owner's limit
+                { "lap-rise-lower-bars-run-up", 160 },    // the lap already lies in the upper zone: nothing suggested
                 { "zone-end-past-the-bottom", 94 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
             };
 

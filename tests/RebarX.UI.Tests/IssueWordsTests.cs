@@ -94,12 +94,12 @@ namespace RebarX.UI.Tests
             Assert.Equal("Bar P1-02 laps P1-01 and P1-03 at once, from 11,000 to 12,000 mm.", onLap.Title);
             Assert.Equal("Its lap with P1-01 overlaps its lap with P1-03.", onLap.Detail);
 
-            // At zone 1's end, the default since #1500, zone 1 ending 500 mm higher cuts the H25 bars as one stock bar, and the
-            // H20 bars, which then run 7,500 mm to the bottom, still take one (#1447 -7953917413; the model's numbers).
+            // The lap with the H20 raised 500 mm cuts the H25 bars as one stock bar, and the H20 bars, which then run 7,500 mm
+            // to the bottom, still take one (#1447 -7965792946; the model's numbers).
             Finding halfLap = Single(workbook, PileRules.LastBarHalfLap);
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", halfLap.Title);
-            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
-                         + " Length to 10,500 and zone 2's to 7,500 (−129.5 kg a pile).", halfLap.Detail);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H20 bars by 500 mm, so that it runs from 10,500 to 12,000 mm (−129.5 kg a pile).", halfLap.Detail);
         }
 
         [Fact]
@@ -136,27 +136,28 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void At_the_zone_end_a_last_bar_mostly_lap_suggests_the_zone_lengths_that_cut_its_run_as_one_bar()
+        public void At_the_zone_end_a_last_bar_mostly_lap_suggests_the_lap_rise_that_cuts_its_run_as_one_bar()
         {
             // #1447's pile: the H25 bars run 1,000 mm above the cut-off and a lap past zone 1's end, 12,500 mm, so their last
-            // bar adds 500 mm. Zone 1 ending 500 mm higher cuts them as one stock bar, and the 10 H20 lines that stop at zone
-            // 2's end then run 12,500 mm («Zone end only», #1447 -7953917413; question 3, -7958877657). The words are revision
-            // 3 of #1447's page; the numbers the model's, case zone-end-suggestion.
+            // bar adds 500 mm. Their lap with the H20 raised 500 mm, the zones as typed, cuts them as one stock bar, and the 10
+            // H20 lines that stop at zone 2's end then run 12,500 mm (the owner's lap rise, #1447 -7965792946, as a suggestion,
+            // -7965930660; question 3, -7958877657). The words are the ones the owner confirmed (-7965998991); the numbers the
+            // model's, case lap-rise.
             WorkbookSnapshot workbook = Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
                                                  Sheet.Row(3, 8000, 10, 18));
 
             Finding h25 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-02 ");
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", h25.Title);
-            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
-                         + " Length to 9,500 and zone 2's to 12,500 (−99.8 kg a pile). Then the H20 bars on the 10 lines that stop at"
-                         + " zone 2's end run 12,500 mm, longer than one stock bar.", h25.Detail);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
+                         + " 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar.", h25.Detail);
 
-            // The H20 bars that go on change size at 22,000 and run down a lap, to 13,200 mm; zone 2 ending 800 mm higher cuts
-            // them as one bar, and no run grows past a stock bar.
+            // The H20 bars that go on change size at 22,000 and run down a lap, to 13,200 mm; that lap raised 1,200 mm, all of
+            // it, cuts them as one bar, and no run grows past a stock bar.
             Finding h20 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-04 ");
             Assert.Equal("Bar P1-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap.", h20.Title);
-            Assert.Equal("The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's"
-                         + " Length to 10,800 and zone 3's to 9,200 (−64.7 kg a pile).", h20.Detail);
+            Assert.Equal("The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H18 bars by 1,200 mm, so that it runs from 20,800 to 22,000 mm (−35.1 kg a pile).", h20.Detail);
         }
 
         [Fact]
@@ -167,47 +168,59 @@ namespace RebarX.UI.Tests
                                               Sheet.Row(3, 8000, 19, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
-            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
-                         + " Length to 9,500 and zone 2's to 12,500 (−126.4 kg a pile). Then the H20 bar on the one line that stops at"
-                         + " zone 2's end runs 12,500 mm, longer than one stock bar.", finding.Detail);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−126.4 kg a pile). Then the H20 bar on the"
+                         + " one line that stops at zone 2's end runs 12,500 mm, longer than one stock bar.", finding.Detail);
         }
 
         [Fact]
         public void A_run_the_suggestion_makes_longer_that_changes_size_says_so()
         {
-            // Lower bars run up, zone 1 to 11,500 and all 20 lines on to the bottom: the H20 bars run from a lap above 11,500
-            // to the H18 at 22,000, one stock bar, until zone 1 ends 500 mm higher (the model's case zone-end-suggestion-size).
-            Finding finding = Single(Pile1447(30000, "Lower bars run up", Sheet.Row(1, 11500, 20, 25), Sheet.Row(2, 10500, 20, 20),
-                                              Sheet.Row(3, 8000, 20, 18)),
+            // Zone 2 ending at 20,800 and all 20 lines on to the bottom: the H20 bars run from 10,000 to the end of their lap
+            // with the H18, 22,000, one stock bar, until the H25 lap rises 500 mm (the model's case lap-rise-size).
+            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 10800, 20, 20),
+                                              Sheet.Row(3, 9200, 20, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
-            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
-                         + " Length to 11,000 and zone 2's to 11,000 (−70.2 kg a pile). Then the H20 bars on the 20 lines that change"
-                         + " size at zone 2's end run 12,500 mm, longer than one stock bar.", finding.Detail);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−70.2 kg a pile). Then the H20 bars on the"
+                         + " 20 lines that change size at zone 2's end run 12,500 mm, longer than one stock bar.", finding.Detail);
         }
 
         [Fact]
         public void A_run_the_suggestion_makes_longer_that_reaches_the_bottom_says_so()
         {
-            // #1447's pile cut at 22,000: the H20 bars reach the cage's bottom (the model's case zone-end-suggestion-bottom).
+            // #1447's pile cut at 22,000: the H20 bars reach the cage's bottom (the model's case lap-rise-bottom).
             Finding finding = Single(Pile1447(22000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
-            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
-                         + " Length to 9,500 and zone 2's to 12,500 (−70.2 kg a pile). Then the H20 bars on the 20 lines that reach the"
-                         + " bottom of the cage run 12,500 mm, longer than one stock bar.", finding.Detail);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−70.2 kg a pile). Then the H20 bars on the"
+                         + " 20 lines that reach the bottom of the cage run 12,500 mm, longer than one stock bar.", finding.Detail);
         }
 
         [Fact]
         public void A_suggestion_that_adds_steel_shows_its_kg_with_a_plus()
         {
-            // H16 to 10,000 over H32: the H16 run down an H32 lap, 1,920, to 12,560 mm. Zone 1 ending 575 mm higher saves their
-            // 1,525 mm last bars and makes each H32 bar 575 mm longer, which weighs more (the model's numbers).
+            // H16 to 10,000 over H32: the H16 run down an H32 lap, 1,920, to 12,560 mm. Raising it 575 mm saves their 1,525 mm
+            // last bars but starts the H32 bars 575 mm higher, which weighs more (the model's case lap-rise-adds-steel).
             Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 16), Sheet.Row(2, 20000, 20, 32)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
-            Assert.Equal("The H16 bars run 12,560 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
-                         + " Length to 9,425 and zone 2's to 20,575 (+24.1 kg a pile).", finding.Detail);
+            Assert.Equal("The H16 bars run 12,560 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H32 bars by 575 mm, so that it runs from 9,425 to 11,345 mm (+24.1 kg a pile).", finding.Detail);
+        }
+
+        [Fact]
+        public void Lower_bars_run_up_leave_K04_without_a_suggestion()
+        {
+            // The H20 bars run their lap up into zone 1, all of it, so none is left to raise: K-04 keeps its own line (the
+            // model's case lap-rise-lower-bars-run-up).
+            Finding finding = Single(Pile1447(30000, "Lower bars run up", Sheet.Row(1, 11500, 20, 25), Sheet.Row(2, 10500, 20, 20),
+                                              Sheet.Row(3, 8000, 20, 18)),
+                                     PileRules.LastBarHalfLap, "Bar P1-02 ");
+
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars.", finding.Detail);
         }
 
         [Theory]
@@ -244,15 +257,18 @@ namespace RebarX.UI.Tests
                                            CuttingKeys.LongerBar(2), "18", CuttingKeys.LongerLines(2), "1", CuttingKeys.LongerRun(2), "12600",
                                            CuttingKeys.LongerZone(2), "3", CuttingKeys.LongerEnd(2), "size"));
 
-            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
-                         + " Length to 9,500 and zone 2's to 12,500 (−99.8 kg a pile). Then the H20 bars on the 10 lines that stop at"
-                         + " zone 2's end run 12,500 mm, longer than one stock bar. Then the H18 bar on the one line that changes size"
-                         + " at zone 3's end runs 12,600 mm, longer than one stock bar.", detail);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
+                         + " 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar. Then the H18 bar on the one"
+                         + " line that changes size at zone 3's end runs 12,600 mm, longer than one stock bar.", detail);
         }
 
         [Theory]
         [InlineData(CuttingKeys.Longer, "1")]          // the run made longer, with none of its values
         [InlineData(CuttingKeys.Kg, "about 100")]
+        [InlineData(CuttingKeys.Rise, "half a metre")]
+        [InlineData(CuttingKeys.RaisedFrom, "")]
+        [InlineData(CuttingKeys.NextBar, "H20")]       // a bar is its size, the words add the letter
         public void A_suggestion_whose_data_do_not_read_leaves_K04_its_rule_id_and_data(string key, string value)
         {
             Assert.False(IssueWords.TryWord(HalfLap(key, value), BarShapeReference.Bs8666Of2005, out string title, out string detail));
@@ -330,9 +346,9 @@ namespace RebarX.UI.Tests
             var data = new Dictionary<string, string>
             {
                 [CuttingKeys.Mark] = "P1-02", [CuttingKeys.Length] = "2000", [CuttingKeys.Lap] = "1500", [CuttingKeys.Excess] = "500",
-                [CuttingKeys.Bar] = "25", [CuttingKeys.Run] = "12500", [CuttingKeys.Stock] = "12000", [CuttingKeys.Zone] = "1",
-                [CuttingKeys.ZoneLength] = "9500", [CuttingKeys.NextLength] = "12500", [CuttingKeys.Kg] = "-99.78275044577413",
-                [CuttingKeys.Longer] = "0",
+                [CuttingKeys.Bar] = "25", [CuttingKeys.Run] = "12500", [CuttingKeys.Stock] = "12000", [CuttingKeys.NextBar] = "20",
+                [CuttingKeys.Rise] = "500", [CuttingKeys.RaisedFrom] = "9500", [CuttingKeys.RaisedTo] = "11000",
+                [CuttingKeys.Kg] = "-99.78275044577413", [CuttingKeys.Longer] = "0",
             };
             for (int i = 0; i < keysAndValues.Length; i += 2)
                 data[keysAndValues[i]] = keysAndValues[i + 1];
