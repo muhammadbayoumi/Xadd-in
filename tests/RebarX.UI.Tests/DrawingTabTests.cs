@@ -369,6 +369,83 @@ namespace RebarX.UI.Tests
             }
         });
 
+        // A press holds a change, and the window lets the body go inside the press: the view's capture change comes inside
+        // the body's Dispose, and the press's end makes no canvas in the body going (#1605's gate).
+        [Fact]
+        public void A_press_whose_body_the_window_lets_go_makes_no_canvas() => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes());
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                RadioButton sheet = Views(body)[1];
+                int made;
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sheet.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0));
+                    RecognizeAgain(content);
+                    sheet.Capture = true;
+                    made = context.Captions.Count;
+                    body.Dispose();
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.True(body.IsDisposed);
+                Assert.Equal(made, context.Captions.Count);
+                Assert.Empty(context.Warnings);
+            }
+        });
+
+        // A press holds a change that leaves P2 out. Before the press ends, a change outside it (the button reads up) draws P2
+        // again. The press's end draws nothing over it: neither the reads it held, nor no reads at all (#1605's gate).
+        [Fact]
+        public void A_refill_outside_a_held_press_stays_when_the_press_ends() => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes());
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                RadioButton sheet = Views(body)[1];
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sheet.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0));
+                    RecognizeAgain(content);
+                    sheet.Capture = true;
+                    Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
+                    LeftButton(down: false);
+                    reader.Add(TwoTypes(p2CageLength: 10000));
+                    RecognizeAgain(content);
+                    Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
+                    sheet.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
+                Assert.DoesNotContain(Shown(body).OfType<Label>(), l => l.Text.StartsWith("Not drawn", StringComparison.Ordinal));
+                Assert.Empty(context.Warnings);
+            }
+        });
+
         [Theory]
         [InlineData(WriteOutcome.Busy)]
         [InlineData(WriteOutcome.Locked)]
