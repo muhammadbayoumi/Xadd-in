@@ -65,6 +65,12 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-data-new-" + page, () => OpenTakingData(theme, newWorkbook: true), page);
                 yield return Make(pack.Item1 + "-data-drawing", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: OpenDrawing);
                 yield return Make(pack.Item1 + "-data-sheet-2", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: ShowSheet);
+                // The box beside the code (#1556), as the host shows it: ticked is data-settings; cleared, blank (ticked by
+                // its fallback), a value that is neither (no box, the row says why), and the box current with the focus.
+                yield return Make(pack.Item1 + "-data-settings-box-cleared", () => OpenTakingData(theme, newWorkbook: false, box: CellValue.FromBoolean(false)), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-data-settings-box-blank", () => OpenTakingData(theme, newWorkbook: false, box: CellValue.Empty), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-data-settings-box-wrong", () => OpenTakingData(theme, newWorkbook: false, box: CellValue.FromText("Yes")), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-data-settings-box-focused", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, after: FocusBox);
                 yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
                 yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
                 // #1022's review: the states with no picture yet. Every option blank, each in italics as the choice RebarX
@@ -107,6 +113,16 @@ namespace mbi.gallery
             RadioButton sheet = Descendants(form).OfType<RadioButton>().SingleOrDefault(r => r.Text == RebarXDrawingTab.SheetView)
                                 ?? throw new InvalidOperationException("The Drawing tab shows no '" + RebarXDrawingTab.SheetView + "' view to choose.");
             sheet.Checked = true;
+        }
+
+        // The box beside the code (#1556) current, with the keyboard's focus, as Tab or a click leaves it.
+        private static void FocusBox(Form form)
+        {
+            string header = RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode);
+            DataGridView grid = Descendants(form).OfType<DataGridView>()
+                                                 .Single(g => g.Columns.Contains("Column") && g.Rows.Cast<DataGridViewRow>().Any(r => (r.Cells["Column"].Value as string) == header));
+            grid.Focus();
+            grid.CurrentCell = grid.Rows.Cast<DataGridViewRow>().Single(r => (r.Cells["Column"].Value as string) == header).Cells["Value"];
         }
 
         // The record scrolled to its end, so its last section, Project specs, is in the picture: the record is the one
@@ -215,7 +231,7 @@ namespace mbi.gallery
         /// Calculate writes for them, or with <paramref name="newWorkbook"/> as Choose element › Pile leaves a workbook, each
         /// input table empty, Settings in its starting row, and no schedule, as Calculate has not run in it.
         /// </summary>
-        private static InMemoryTableStore Tables(bool newWorkbook)
+        private static InMemoryTableStore Tables(bool newWorkbook, CellValue? box = null)
         {
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
@@ -224,6 +240,12 @@ namespace mbi.gallery
                 IReadOnlyList<CellValue[]> rows = !newWorkbook ? SampleRows(schema)
                     : schema == RebarXTables.Settings ? new[] { schema.Columns.Select(c => start[c.Header]).ToArray() }
                     : new CellValue[0][];
+                // The Settings row's box as the state gives it (#1556).
+                if (box.HasValue && schema == RebarXTables.Settings)
+                {
+                    int at = schema.Columns.ToList().FindIndex(c => c.Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode));
+                    rows = rows.Select(r => { CellValue[] copy = r.ToArray(); copy[at] = box.Value; return copy; }).ToList();
+                }
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
             }
             if (!newWorkbook)
@@ -240,9 +262,9 @@ namespace mbi.gallery
         private static Form Open(WindowTheme theme, Reader reader) => Open(theme, view => new RebarXContent(new Context(view), reader));
 
         // RebarX as the host makes it in Excel: reading and writing the tables in memory, and drawing what it reads.
-        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook)
+        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook, CellValue? box = null)
         {
-            InMemoryTableStore tables = Tables(newWorkbook);
+            InMemoryTableStore tables = Tables(newWorkbook, box);
             return Open(theme, view => new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
                                                          workbook: Workbook, store: new Store(tables)));
         }

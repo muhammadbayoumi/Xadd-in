@@ -51,7 +51,7 @@ namespace Platform.Tests.Window
                 Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(box);
                 Assert.Equal(held, box.Value);
                 // The other values stay text.
-                Assert.IsType<DataGridViewTextBoxCell>(view.Record.Grids[0].Rows[0].Cells[TableRecord.ValueName]);
+                Assert.IsType<TableRecord.RecordValueCell>(view.Record.Grids[0].Rows[0].Cells[TableRecord.ValueName]);
             });
         }
 
