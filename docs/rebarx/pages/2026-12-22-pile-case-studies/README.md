@@ -2,6 +2,8 @@
 
 Sixteen bored-pile cases went through RebarX's own Export on main `e0b1119a`. Each sheet was read against EN 1536, ACI 318M-25, FHWA GEC 10 and AASHTO LRFD, and every finding is filed as an issue: #1521 to #1525, plus evidence on #1340, #1407, #1460, #1421 and #1132. The record is #1513.
 
+**Second pass, 2026-12-22: drawing conventions.** The owner added BS 8666:2020, ACI MNL-66(20) with ACI 315R-18, and ISO 7200:2004 to the library. The same sheets were read against them, and five more findings are filed: #1555 (the BS 8666 edition), #1556 (5 mm dimensions and the 1 mm step), #1557 (the title block against ISO 7200), #1560 (legend and notation) and #1561 (the first spiral turn at the head). The BBS's form is noted on #788. The page's Conventions section shows them, and the artifact keeps the first page as rev-1.
+
 The page is [index.html](index.html), also kept as the artifact [RebarX pile case studies](https://claude.ai/artifact/3fp7KByQ8EWXk5NRw577mv).
 
 ## What is here
@@ -26,4 +28,4 @@ python docs/rebarx/pages/2026-12-22-pile-case-studies/build.py <out>
 
 ## Sources
 
-The standards are the owner's copies. The page and the checks cite them by clause and paraphrase them, and none is in the repository. The standards not in the owner's library are listed on the page and on #1513. Until they arrive, the sheet's drawing conventions (BS 8666, ISO 3766, ISO 128 and the others) are not checked against a source.
+The standards are the owner's copies. The page and the checks cite them by clause and paraphrase them, and none is in the repository. BS 8666:2020 is a scan: it was read by OCR and checked against its page images. The standards still missing from the owner's library are listed on the page and on #1513. Until they arrive, the conventions they hold (ISO 3766's bar symbols, ISO 128's lines, IStructE's detailing and the others) are not checked against a source.

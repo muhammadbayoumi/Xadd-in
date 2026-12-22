@@ -90,6 +90,10 @@ namespace mbi.rebarx.ui
                 Row(PileTables.SpiralEndTurns),
                 Row(PileTables.Projection),
                 Row(PileTables.Embedment),
+                // How far the bars that stop where a zone has fewer bars run past it (#1500): the engineer's, since the design
+                // drawing sets where a bar is no longer needed and its anchorage past it (#1494; ACI 318-19 §9.7.3.3).
+                Row(PileTables.BarsPastZoneChange, "Default: the design drawing's zone end"),
+                Row(PileTables.BarsPastZoneChangeLength),
             }),
             // The detailer's and the supplier's.
             new RecordSection(DetailingTitle, DetailingLine, new[]
