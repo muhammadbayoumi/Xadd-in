@@ -40,7 +40,8 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Pile types' italic values: a blank Cover shows the Cover of Settings' row, as a type takes it; a blank Pile count
+        /// Pile types' italic values: a blank Cover shows the Cover of Settings' row, as a type takes it; a blank Bottom cover
+        /// shows Settings' Bottom cover, or 75 mm where that row's is blank too, as the core takes it (#1304); a blank Pile count
         /// shows how many rows of Piles name the type, matched as the core matches marks (<see cref="PileMarks"/>).
         /// </summary>
         /// <param name="settings">Settings as read, or null where it was not read.</param>
@@ -48,11 +49,21 @@ namespace mbi.rebarx.ui
         internal static IReadOnlyList<BlankFallback> TypeFallbacks(TableSnapshot settings, TableSnapshot piles)
         {
             CellValue cover = SettingsCover(settings);
+            CellValue bottomCover = settings != null && settings.Rows.Count > 0
+                ? settings.Rows[0][RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover)]
+                : CellValue.Empty;
+            // A read row's blank Bottom cover is the core's 75 mm; with no row read, nothing shows, as for Cover.
+            if (settings != null && settings.Rows.Count > 0 && bottomCover.Kind == CellKind.Empty)
+                bottomCover = CellValue.FromNumber(PilePreferences.DefaultBottomCover);
+            else if (bottomCover.Kind != CellKind.Number) bottomCover = CellValue.Empty;
             Func<CellValue, CellValue> count = TypeCount(piles);
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             return new[]
             {
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, TableEditorWords.Pending),
+                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover), row => bottomCover,
+                                  TableEditorWords.Pending),
+                // Piles' piles hold the count only where Piles names the type; a type it does not name shows nothing.
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row => count(row[typeColumn]),
                                   TableEditorWords.Pending),
             };

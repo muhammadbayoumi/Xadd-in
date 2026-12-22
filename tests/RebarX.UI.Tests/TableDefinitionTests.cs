@@ -60,9 +60,9 @@ namespace RebarX.UI.Tests
                 [PileTables.Settings] = new[]
                 {
                     "Stock length | Number | required | mm",
-                    "Longitudinal lap | Number | required | Ø",
-                    "Spiral lap | Number | required | Ø",
-                    "Ring lap | Number | required | Ø",
+                    "Longitudinal lap | Number | optional | Ø",
+                    "Spiral lap | Number | optional | Ø",
+                    "Ring lap | Number | optional | Ø",
                     "Minimum clear spacing | Number | required | mm",
                     "Cover | Number | optional | mm",
                     "Size change lap bar | Choice | optional |  | Larger; Smaller",
@@ -82,6 +82,7 @@ namespace RebarX.UI.Tests
                     "Approved by | Text | optional | ",
                     "Project notes | Text | optional | ",
                     "Bar sizes | Text | optional | mm",
+                    "Bottom cover | Number | optional | mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -90,6 +91,7 @@ namespace RebarX.UI.Tests
                     "Cover | Number | optional | mm",
                     "Cage length | Number | required | mm",
                     "Pile count | Number | optional | ",
+                    "Bottom cover | Number | optional | mm",
                 },
                 [PileTables.Longitudinal] = new[]
                 {
@@ -162,7 +164,8 @@ namespace RebarX.UI.Tests
             string[] expected =
             {
                 "The project's values, one row. A pile type takes its " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)
-                    + " unless it gives its own. The longitudinal bars that reach the cut-off run "
+                    + " and " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) + " unless it gives its own; a blank "
+                    + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection)
                     + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Embedment)
@@ -175,7 +178,7 @@ namespace RebarX.UI.Tests
                     + " prints as one note under the sheet's own notes. Units: millimetres; laps and the projection in bar diameters (Ø).",
                 "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
-                    + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
+                    + " or " + RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
                     + " is counted from Piles. Units: millimetres.",
                 Zones(PileTables.Longitudinal, "longitudinal bars"),
                 Zones(PileTables.Spiral, "spiral"),
@@ -287,22 +290,22 @@ namespace RebarX.UI.Tests
                 // The drawing sheet's values (#755, #681), all blank.
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
                 CellValue.FromText(RebarXTables.DefaultBarSizes),     // BS 4449's preferred sizes, the project's bar list (#1301)
+                CellValue.FromNumber(PilePreferences.DefaultBottomCover),    // 75 mm below the cage (#1304)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
             Assert.Equal(75, PilePreferences.DefaultCover);
             Assert.Equal(40, PilePreferences.DefaultProjection);
             Assert.Equal(75, PilePreferences.DefaultEmbedment);
+            Assert.Equal(75, PilePreferences.DefaultBottomCover);
         }
 
         /// <summary>
-        /// The owner's answer 1: the laps are required, so the read that ends the creation reports each blank lap until the
-        /// engineer types it, and nothing else. Each blank lap is reported by the platform (value.missing) and by the core
-        /// (V-01), on the same cell: the two findings R3 shows as one, the core's folded under the platform's (the owner's
-        /// answer, #335 issuecomment-7671650049; #334).
+        /// A blank lap takes the code's (#1368, the owner's ruling of 2026-12-21, which replaces answer 1 for the laps), so the
+        /// read that ends the creation reports nothing on Settings: neither the platform nor the core.
         /// </summary>
         [Fact]
-        public void The_read_after_creation_reports_each_blank_lap_from_the_platform_and_from_the_core_and_nothing_else()
+        public void The_read_after_creation_reports_nothing_on_Settings()
         {
             IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
             TableSnapshot read = Sheet.Read(RebarXTables.Settings, RebarXTables.Settings.Columns.Select(c => Value2(start[c.Header])).ToArray());
@@ -310,10 +313,9 @@ namespace RebarX.UI.Tests
             IReadOnlyList<Issue> issues = PileSchedule.Build(input.Project).Issues
                                                       .Where(i => i.Cells.Any(c => c.Table == PileTables.Settings)).ToList();
 
-            string[] laps = { "Longitudinal lap 5", "Spiral lap 5", "Ring lap 5" };
-            Assert.Equal(laps.Select(lap => "value.missing " + lap), read.Problems.Select(p => p.RuleId + " " + p.Header + " " + p.SheetRow));
-            Assert.Equal(laps.Select(lap => PileRules.ValueImpossible + " " + lap),
-                         issues.SelectMany(i => i.Cells.Select(c => input.Find(c)).Select(cell => i.RuleId + " " + cell.Header + " " + cell.SheetRow)));
+            Assert.True(double.IsNaN(input.Project.Preferences.LapLongitudinal));
+            Assert.Empty(read.Problems);
+            Assert.Empty(issues);
         }
 
         private static string Describe(ColumnSpec column)

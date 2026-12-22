@@ -319,7 +319,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[]
                 {
                     "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
-                    H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
+                    H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
                 }, Column(sections[0]));
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
@@ -396,15 +396,16 @@ namespace RebarX.UI.Tests
                     "What the detailer and the supplier decide. ACI 315R-18, Part B.",
                     "What every drawing sheet prints in its title block and notes.",
                 }, sections.Select(g => g.AccessibleDescription));
-                string minimum = PilePreferences.MinimumLap.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 // The rows that say where their value comes from; every other row says nothing.
                 var sources = new Dictionary<string, string>
                 {
                     { "Minimum lap", "ACI 318-19 Table 25.5.2.1 and §25.7.3.6" },
-                    { H(PileTables.LapLongitudinal), "The engineer; at least " + minimum + " mm" },
-                    { H(PileTables.LapSpiral), "The engineer; at least " + minimum + " mm" },
-                    { H(PileTables.LapRing), "The engineer; a welded ring takes its weld" },
+                    // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
+                    { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm" },
+                    { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48Ø" },
+                    { H(PileTables.LapRing), "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
+                    { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
                     { H(PileTables.StockLength), "The supplier" },
                 };

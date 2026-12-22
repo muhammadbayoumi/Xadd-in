@@ -38,8 +38,12 @@ namespace mbi.rebarx.ui
         internal static readonly string MinimumLapValue = PilePreferences.MinimumLap.ToString(CultureInfo.InvariantCulture);
         internal const string MinimumLapUnit = "mm";
         internal const string MinimumLapSource = "ACI 318-19 Table 25.5.2.1 and §25.7.3.6";
-        // A lap's Source, with the same minimum the fixed row shows.
-        internal static readonly string LapSource = "The engineer; at least " + MinimumLapValue + " " + MinimumLapUnit;
+        // The laps' Sources: the code's lap a blank cell takes (#1368, the owner's ruling of 2026-12-21), with its clause. The
+        // ring's is not from the code, and says so («وضح انها مش طبقاا للكود»).
+        internal const string LapLongitudinalSource =
+            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm";
+        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48Ø";
+        internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
 
         /// <summary>
         /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
@@ -58,11 +62,12 @@ namespace mbi.rebarx.ui
                 // The project's bar sizes (#1301, part a), after the standard its bars' shapes are read from: the study's order
                 // (docs/rebarx/pages/2026-12-21-data-entry/build.py). Its Source is blank until #296 writes the window's words.
                 Row(RebarXTables.BarSizes),
-                Row(PileTables.LapLongitudinal, LapSource),
-                Row(PileTables.LapSpiral, LapSource),
-                Row(PileTables.LapRing, "The engineer; a welded ring takes its weld"),
+                Row(PileTables.LapLongitudinal, LapLongitudinalSource),
+                Row(PileTables.LapSpiral, LapSpiralSource),
+                Row(PileTables.LapRing, LapRingSource),
                 // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
                 Row(PileTables.Cover, "The engineer; a pile type may give its own"),
+                Row(PileTables.BottomCover, "The engineer; a pile type may give its own; blank = 75 mm"),
                 Row(PileTables.MinClearSpacing, "Default: MNL-66 drilled pier detail"),
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),

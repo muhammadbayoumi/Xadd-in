@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
 
@@ -434,7 +435,7 @@ namespace mbi.platform.hosting
             }
         }
 
-        private sealed class ShellContext : IShellContext, IShellTabs
+        private sealed class ShellContext : IShellContext, IShellTabs, IShellValidation
         {
             private readonly ShellHost _host;
 
@@ -464,6 +465,9 @@ namespace mbi.platform.hosting
             public void Redraw() => _host.Redraw(Session);
 
             public void ShowTab(string tabId) => _host.ShowTab(Session, tabId);
+
+            /// <summary>The host's validation scheduler (#870), or null where its services give none.</summary>
+            public IValidationScheduler Scheduler => (_host._services as IHostValidation)?.Scheduler;
 
             public TableView CreateTable(TableSchema schema)
             {

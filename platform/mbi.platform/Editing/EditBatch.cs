@@ -106,6 +106,16 @@ namespace mbi.platform.editing
         /// <summary>Sets one cell. Setting a cell again replaces the earlier value (#542 item 3).</summary>
         public EditBatch Set(string tableId, RowRef row, string header, CellValue value)
         {
+            SetCell(tableId, row, header, value);
+            return this;
+        }
+
+        /// <summary>
+        /// <see cref="Set"/>, giving the cell's set as the batch now holds it: the part its ticket names the outcome of
+        /// (<see cref="EditTicket.OutcomeOf(CellSet)"/>). Setting the cell again replaces it with another.
+        /// </summary>
+        internal CellSet SetCell(string tableId, RowRef row, string header, CellValue value)
+        {
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (row == null) throw new ArgumentNullException(nameof(row));
             if (header == null) throw new ArgumentNullException(nameof(header));
@@ -123,7 +133,7 @@ namespace mbi.platform.editing
                 _setAt.Add(cell, _sets.Count);
                 _sets.Add(set);
             }
-            return this;
+            return set;
         }
 
         /// <summary>Inserts one row at a body position of the snapshot the batch is built on.</summary>

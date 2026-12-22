@@ -16,8 +16,14 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, Settings and Pile types have a Bottom cover: the clear cover from the bottom of the cage to the pile's toe, 75 mm when left blank. A pile whose cage and bottom cover do not fit between its cut-off and toe is warned, and the warning names the Bottom cover cell. A pile type may give its own; a blank one shows Settings' value in italics.
+- In RebarX's window tables, when Excel takes only part of a paste, only the cells and rows it refused are marked. Before, a cell it had written showed the refusal too, and kept it. A cell you type into again while a paste waits for Excel now keeps "Waiting for Excel" until what you typed is written. Before, it showed the paste's result instead.
+- In RebarX, sheet 2 now draws wide piles under a pile cap, which it used to refuse. When a pile drawn at 1:20 would look wider than its cap is thick, the elevation and the main bars beside it are drawn at a smaller scale across, so the pile is drawn no wider than the cap is thick. A cap wider than the elevation's space stops at its edges, between break lines.
+- In RebarX's window, a pile's Type and Cap and a zone's Bar now pick from lists: the pile types in Pile types, the pile caps in Pile caps, and the bar sizes in Settings. A value typed in Excel that the list does not hold stays as typed and is marked with a warning.
+- RebarX uses the ACI 318-19 laps when a lap in Settings is left blank: 48 bar diameters for main bars up to 19 mm, 60 from 20 mm, and 48 for the spiral; a ring takes 48, which is not from the code. A new workbook now draws on its first Calculate.
 - In RebarX's window, the Output heading now has Bar schedule: the bar bending schedule Calculate wrote to the RebarX BBS sheet.
 - In RebarX's window tables, Tab now moves only between cells you can type in: it passes over × and the worked-out columns such as From and To.
+- In RebarX, sheet 2 now draws the spiral and ring details beside the sections at 1:10: the spiral as a true helix with its diameter and pitch, the ring with its diameter and its lap, and each bar's label. A sheet with a single section grows that section's row to hold both details.
 - In RebarX's window, Settings has a Bar sizes list: the bar sizes the project uses, separated by commas, starting with 8, 10, 12, 16, 20, 25, 32 and 40 mm. An entry that is not a whole number of millimetres from 4 to 60 is marked.
 - In RebarX's Drawing pane, when no pile type can be drawn, each type left out is now listed with its reason above "Nothing to draw yet.", as it already was when other types are drawn.
 - In RebarX, sheet 2 now draws the main bars beside the elevation: each bar at the elevation's scale with its mark, count, size and length, and each lap with its length.

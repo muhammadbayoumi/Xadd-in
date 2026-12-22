@@ -1,0 +1,27 @@
+diff --git a/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs b/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
+index b81bf343..fabb8b8e 100644
+--- a/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
++++ b/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
+@@ -5,6 +5,13 @@ using System.Linq;
+ 
+ namespace mbi.rebarx.core
+ {
++    /// <summary>THROWAWAY probe for #1447's page, never merged: a coupler in place of the lap where the bar size changes.</summary>
++    public static class PileScheduleOptionProbe
++    {
++        /// <summary>True: the size change takes no lap, the two bars joined end to end by a coupler.</summary>
++        public static bool CouplerAtSizeChange;
++    }
++
+     /// <summary>
+     /// Builds the bar schedule of RebarX v0.1 for piles (#231): reads the tables, raises the issues, and cuts the bars
+     /// of every bar type no Error stopped. The independent model tools/rebarx/pile_model.py states the same rules.
+@@ -1027,7 +1034,7 @@ namespace mbi.rebarx.core
+                     }
+                     if (zone.Bar != above.Bar)
+                     {
+-                        double lap = LapLength(BarRole.Longitudinal, larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
++                        double lap = PileScheduleOptionProbe.CouplerAtSizeChange ? 0 : LapLength(BarRole.Longitudinal, larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
+                         foreach (Line line in lines)
+                         {
+                             EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end, _projection);

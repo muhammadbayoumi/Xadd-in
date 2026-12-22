@@ -610,15 +610,18 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Sheet_2_s_exaggeration_rounds_the_proportion_and_draws_the_cap_s_breaks_at_its_pixel()
         {
-            // Sheet 2's own exaggeration on the capped P1: the cage 524 / (1 + 1425 / 18000) mm tall at 1:20 across, so
-            // 8.0927... times as tall as wide; the note rounds it to two places.
+            // Sheet 2's own exaggeration on the capped P1: the cage 524 / (1 + 1425 / 18000) mm tall, its 1500 mm cap drawn
+            // 1500 / 18000 of that thick, 40.46 mm, and the pile no wider than that (#1329, «1. ≤ cap thickness»): 1:29.66
+            // across. So the cage is drawn 18000 / 1500 = 12 times as tall as wide, at 1200 / 1500 = 0.8 vertical; the note
+            // rounds the proportion to two places, so a float a hair off 12 is written 12.
             PileTypeSchedule type = Capped();
             double exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            Assert.Equal(0.8, exaggeration, 12);
             double tall = exaggeration * 18000 / 1200;
-            Assert.InRange(tall, 8.09, 8.10);
+            Assert.Equal(12, tall, 9);
             Scene scene = ElevationScene.Draw(type, "v1", exaggeration);
 
-            Assert.Equal("drawn 8.09\u00D7 as tall as wide \u00B7 vertical 0.54",
+            Assert.Equal("drawn 12\u00D7 as tall as wide \u00B7 vertical 0.80",
                          Assert.IsType<Label>(Layer(scene, "annotation").Primitives[19]).Text);
 
             // The break lines take the given exaggeration's pixel down, not the Drawing tab's 4.
@@ -694,6 +697,92 @@ namespace RebarX.UI.Tests
 
             // No side: nothing of the cap runs down either break but the break line itself.
             Assert.DoesNotContain(cap.OfType<Polygon>(), polygon => polygon.Stroke.HasValue);
+        }
+
+        [Fact]
+        public void A_cap_past_its_reach_stops_there_between_its_break_lines_and_its_texts_follow_it()
+        {
+            // Sheet 2's break-line answer (#1329 -7909260086): a cap drawn past the elevation's box stops at the box's edges.
+            // The capped P1's cap is drawn 1.8 m out from the axis and its zigzag 4 px further; a reach of 1.5 m stops it at
+            // 1.5 m less the zigzag, so the zigzag ends on the reach, on each side.
+            Scene scene = ElevationScene.Draw(Capped(), "v1", capReach: 1500);
+            double across = 1.2 / 110, down = 18.0 / 440, reach = 1.5, half = reach - 4 * across;      // m
+
+            IReadOnlyList<Primitive> cap = Layer(scene, "cap").Primitives;
+            Assert.Equal(5, cap.Count);
+            AssertBox(Assert.IsType<Polygon>(cap[0]), half, 1.425, -0.075, PileRoles.Concrete, null, "type", "P1");
+            AssertPoints(Assert.IsType<Polyline>(cap[1]).Points, (-half, 1.425), (half, 1.425));
+            AssertPoints(Assert.IsType<Polyline>(cap[2]).Points, (-half, -0.075), (half, -0.075));
+            foreach ((int i, int side) in new[] { (3, -1), (4, 1) })
+            {
+                double x = side * half;
+                AssertPoints(Assert.IsType<Polyline>(cap[i]).Points, (x, 1.425 + 6 * down), (x, 0.675 + 6 * down),
+                    (x - side * 4 * across, 0.675 + 2 * down), (x + side * 4 * across, 0.675 - 2 * down), (x, 0.675 - 6 * down),
+                    (x, -0.075 - 6 * down));
+            }
+            Bounds drawn = cap.Aggregate(Bounds.Empty, (bounds, primitive) => bounds.Union(primitive.Bounds));
+            Assert.Equal(-reach, drawn.MinX, 9);
+            Assert.Equal(reach, drawn.MaxX, 9);
+
+            // The cap's texts stand where they stand on a whole cap, from the breaks where the cap now stops: CAP TOP and its
+            // mark in from the left one, SOFFIT and its mark in from the right one, and SEE DETAIL 1 between the face and the
+            // right break.
+            IReadOnlyList<Primitive> annotation = Layer(scene, "annotation").Primitives;
+            Assert.Equal(25, annotation.Count);
+            AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 14 * across, 1.425 - 3 * down, "CAP TOP \u22121.075", LabelAlignment.TopLeft);
+            AssertMark(annotation[22], half - 8 * across, -0.075, 6 * down, across);
+            AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomRight);
+            AssertLabel(Assert.IsType<Label>(annotation[24]), (0.6 + half) / 2, 0.675, "SEE DETAIL 1", LabelAlignment.Centre);
+
+            // The reach cuts the cap alone: the pile, its bars and its other texts are drawn as without one.
+            Scene whole = ElevationScene.Draw(Capped(), "v1");
+            foreach (Layer layer in scene.Layers.Where(l => l.Id != "cap" && l.Id != "annotation"))
+                AssertSameLayer(Layer(whole, layer.Id), layer);
+            AssertSamePrimitives(Layer(whole, "annotation").Primitives.Take(20).ToList(), annotation.Take(20).ToList());
+        }
+
+        [Fact]
+        public void A_reach_the_cap_does_not_pass_changes_nothing()
+        {
+            // The capped P1's cap ends 1.8 m from the axis and its zigzag 4 px, 43.6 mm, further: a reach beyond that, or an
+            // infinite one, draws the scene drawn without a reach. So does a type without a cap, whatever the reach.
+            Scene whole = ElevationScene.Draw(Capped(), "v1");
+            AssertSameScene(whole, ElevationScene.Draw(Capped(), "v1", capReach: 1850));
+            AssertSameScene(whole, ElevationScene.Draw(Capped(), "v1", capReach: double.PositiveInfinity));
+
+            PileTypeSchedule uncapped = TwoPatterns(projection: 40, embedment: 75);
+            Assert.Null(uncapped.Cap);
+            AssertSameScene(ElevationScene.Draw(uncapped, "v1"), ElevationScene.Draw(uncapped, "v1", capReach: 100));
+
+            // The reach goes with a given exaggeration too, as sheet 2 gives both.
+            Scene given = ElevationScene.Draw(Capped(), "v1", 0.5, 1500);
+            Assert.Equal(0.5, given.VerticalExaggeration);
+            Assert.Equal(1.5, Layer(given, "cap").Primitives.Aggregate(Bounds.Empty, (bounds, primitive) => bounds.Union(primitive.Bounds)).MaxX, 9);
+        }
+
+        [Theory]
+        // The pile's face is 0.6 m from the axis and the zigzag 4 px, 43.6 mm: a reach short of 643.6 mm would cut the cap
+        // inside the pile, so the cap is drawn as wide as the pile, its breaks on the faces.
+        [InlineData(643.0)]
+        [InlineData(600.0)]
+        [InlineData(1.0)]
+        public void A_reach_inside_the_pile_s_face_draws_the_cap_as_wide_as_the_pile(double reach)
+        {
+            Scene scene = ElevationScene.Draw(Capped(), "v1", capReach: reach);
+            AssertBox(Assert.IsType<Polygon>(Layer(scene, "cap").Primitives[0]), 0.6, 1.425, -0.075, PileRoles.Concrete, null, "type", "P1");
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(-1500.0)]
+        [InlineData(double.NegativeInfinity)]
+        [InlineData(double.NaN)]
+        public void A_reach_that_is_no_length_is_refused(double reach)
+        {
+            var refused = Assert.Throws<ArgumentOutOfRangeException>(() => ElevationScene.Draw(Capped(), "v1", capReach: reach));
+            Assert.Equal("capReach", refused.ParamName);
+            Assert.Throws<ArgumentOutOfRangeException>(() => ElevationScene.Draw(Capped(), "v1", 0.5, reach));
         }
 
         [Fact]
@@ -1004,6 +1093,38 @@ namespace RebarX.UI.Tests
             Assert.Equal(0, label.Angle);
             Assert.Equal("drawing.annotation", label.Role);
             Assert.Equal(new EntityRef("type", "P1"), label.Entity);
+        }
+
+        /// <summary>Two scenes alike: the same exaggeration and layers, each layer as <see cref="AssertSameLayer"/> holds.</summary>
+        private static void AssertSameScene(Scene expected, Scene actual)
+        {
+            Assert.Equal(expected.VerticalExaggeration, actual.VerticalExaggeration);
+            Assert.Equal(expected.Layers.Select(layer => layer.Id), actual.Layers.Select(layer => layer.Id));
+            for (int i = 0; i < expected.Layers.Count; i++) AssertSameLayer(expected.Layers[i], actual.Layers[i]);
+        }
+
+        /// <summary>Two layers alike: the same id and role, and the same primitives (<see cref="AssertSamePrimitives"/>).</summary>
+        private static void AssertSameLayer(Layer expected, Layer actual)
+        {
+            Assert.Equal((expected.Id, expected.Role), (actual.Id, actual.Role));
+            AssertSamePrimitives(expected.Primitives, actual.Primitives);
+        }
+
+        /// <summary>
+        /// Two lists of primitives alike, one by one: of the same kind, standing for the same entity, with exactly the same
+        /// bounds, and a label with the same text at the same anchor.
+        /// </summary>
+        private static void AssertSamePrimitives(IReadOnlyList<Primitive> expected, IReadOnlyList<Primitive> actual)
+        {
+            Assert.Equal(expected.Count, actual.Count);
+            for (int i = 0; i < expected.Count; i++)
+            {
+                Assert.Equal(expected[i].GetType(), actual[i].GetType());
+                Assert.Equal(expected[i].Entity, actual[i].Entity);
+                Assert.Equal(expected[i].Bounds, actual[i].Bounds);
+                if (expected[i] is Label label)
+                    Assert.Equal((label.Text, label.Anchor), (((Label)actual[i]).Text, ((Label)actual[i]).Anchor));
+            }
         }
 
         /// <summary>A line's points, in metres to 6 places.</summary>

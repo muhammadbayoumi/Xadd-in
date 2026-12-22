@@ -222,8 +222,9 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// P-05, Warning: a pile's levels do not hold its type's cage (data: type, pile, problem = toe, cutOff, toe; or
-        /// problem = cage, with cage and length, mm). "toe": the toe is above the cut-off; "cage": the cage is longer than
-        /// cut-off − toe (#231 issuecomment-7516569156).
+        /// problem = cage, with cage, length and bottomCover, mm). "toe": the toe is above the cut-off; "cage": the cage and
+        /// its bottom cover are longer than cut-off − toe (#231 issuecomment-7516569156, #1304); its cells end with the
+        /// type's cage length and the bottom cover's cell, the type's own or Settings'.
         /// </summary>
         public const string LevelsDoNotHoldCage = "P-05";
 
