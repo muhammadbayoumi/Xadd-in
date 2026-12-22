@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    // RebarX's validator (#870 part 3): made beside the service where the context gives a scheduler, started once after the
+    // open's read, run again after the debounce of each change, and disposed with the content.
+    public partial class RebarXEditingTests
+    {
+        private static string SpiralZonesId => RebarXTables.SpiralZones.TableId;
+
+        [Fact]
+        public void Validator_AfterTheFirstRead_HoldsRebarXFindings()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store(SpiralZonesId);
+            With(store, rig =>
+            {
+                IFindingsView findings = rig.Content.Findings;
+                Assert.NotNull(findings);
+                // Started at the open with no debounce: stage 2 is under way, its result still to be posted.
+                Assert.Equal(1, clock.Started);
+                Assert.Empty(clock.Live);
+                Assert.Same(FindingSet.Empty, findings.Current);
+                int raised = 0;
+                findings.Changed += (sender, change) => raised++;
+
+                rig.Context.RunPosted();
+
+                Assert.Equal(1, raised);
+                // A type with no spiral zones: Z-02, from RebarXFindings (stage 2).
+                Assert.Contains(findings.Current.Findings, f => f.RuleId == PileRules.NoZones);
+                Assert.Empty(rig.Context.Errors);
+            }, make: WithScheduler(store, clock));
+        }
+
+        [Fact]
+        public void Validator_AChange_RunsAgainAfterTheDebounce_NotBefore()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                IFindingsView findings = rig.Content.Findings;
+                Assert.DoesNotContain(findings.Current.Findings, f => f.SectionId == RebarXContent.PilesPage);
+
+                // A number column typed as text in the sheet: a read problem, stage 1's, counted on the Piles page.
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, RebarXTables.Piles.Columns[2].Header, CellValue.FromText("abc"));
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+
+                // The change waits out the host's debounce; nothing ran yet.
+                Assert.Equal(1, clock.Started);
+                Assert.Equal(ShellContextValidationDebounce, Assert.Single(clock.Live).Delay);
+                Assert.DoesNotContain(findings.Current.Findings, f => f.SectionId == RebarXContent.PilesPage);
+
+                clock.Elapse();
+                rig.Context.RunPosted();
+
+                Assert.Equal(2, clock.Started);
+                Assert.Contains(findings.Current.Findings, f => f.SectionId == RebarXContent.PilesPage);
+            }, make: WithScheduler(store, clock));
+        }
+
+        [Fact]
+        public void Validator_NoScheduler_NoneIsMade_AndTheContentWorks()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                Assert.Null(rig.Content.Findings);
+                Assert.Single(rig.Open(RebarXContent.PilesPage));
+                Assert.Equal(0, rig.Context.Posted);
+            });
+        }
+
+        [Fact]
+        public void Validator_NoService_NoneIsMade()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            With(store, rig =>
+            {
+                Assert.Null(rig.Content.Findings);
+                Assert.Equal(0, clock.Started);
+            }, withStore: false, make: context =>
+            {
+                ((EditingContext)context).Scheduler = clock;
+                return new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: null);
+            });
+        }
+
+        [Fact]
+        public void Validator_DisposedWithTheContent_DropsTheRunInFlight()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store(SpiralZonesId);
+            IFindingsView findings = null;
+            EditingContext context = null;
+            int raised = 0;
+            With(store, rig =>
+            {
+                // The first run's stage 2 is done, its result posted and not yet published, as the content goes.
+                findings = rig.Content.Findings;
+                findings.Changed += (sender, change) => raised++;
+                context = rig.Context;
+                Assert.Equal(1, clock.Started);
+            }, make: WithScheduler(store, clock));
+
+            context.RunPosted();
+            Assert.Equal(0, raised);
+            Assert.Same(FindingSet.Empty, findings.Current);
+        }
+
+        [Fact]
+        public void Validator_DisposedWithTheContent_CancelsTheWait()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, RebarXTables.Piles.Columns[2].Header, CellValue.FromNumber(4321));
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                Assert.Single(clock.Live);
+            }, make: WithScheduler(store, clock));
+
+            // The change's wait went with the content: no run after it.
+            Assert.Empty(clock.Live);
+            clock.Elapse();
+            Assert.Equal(1, clock.Started);
+        }
+
+        [Fact]
+        public void SectionOf_ATable_IsThePageThatShowsIt()
+        {
+            Assert.Equal(RebarXContent.PilesPage, RebarXContent.SectionOf(RebarXTables.Piles.TableId));
+            Assert.Equal(RebarXContent.CagePage, RebarXContent.SectionOf(SpiralZonesId));
+            Assert.Equal(RebarXContent.SettingsPage, RebarXContent.SectionOf(RebarXTables.Settings.TableId));
+            Assert.Null(RebarXContent.SectionOf("NoSuchTable"));
+        }
+
+        private static readonly TimeSpan ShellContextValidationDebounce = mbi.platform.hosting.ShellContextValidation.Debounce;
+
+        private static Func<mbi.platform.hosting.IShellContext, RebarXContent> WithScheduler(Store store, FakeScheduler clock) => context =>
+        {
+            ((EditingContext)context).Scheduler = clock;
+            return new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: store);
+        };
+
+        /// <summary>The host's scheduler with no clock and no thread: a wait runs on <see cref="Elapse"/>, stage 2 at once.</summary>
+        private sealed class FakeScheduler : IValidationScheduler
+        {
+            private readonly List<Wait> _waits = new List<Wait>();
+
+            public int Started { get; private set; }
+
+            /// <summary>The waits neither run nor disposed.</summary>
+            public IReadOnlyList<Wait> Live => _waits.Where(w => !w.Done).ToList();
+
+            public IDisposable After(TimeSpan delay, Action action)
+            {
+                var wait = new Wait(delay, action);
+                _waits.Add(wait);
+                return wait;
+            }
+
+            public Task<T> Background<T>(Func<Task<T>> work)
+            {
+                Started++;
+                return work();
+            }
+
+            /// <summary>Runs every live wait, as the timer would once its delay ends.</summary>
+            public void Elapse()
+            {
+                foreach (Wait wait in Live)
+                {
+                    wait.Done = true;
+                    wait.Action();
+                }
+            }
+
+            internal sealed class Wait : IDisposable
+            {
+                public Wait(TimeSpan delay, Action action)
+                {
+                    Delay = delay;
+                    Action = action;
+                }
+
+                public TimeSpan Delay { get; }
+                public Action Action { get; }
+                public bool Done { get; set; }
+                public void Dispose() => Done = true;
+            }
+        }
+    }
+}
