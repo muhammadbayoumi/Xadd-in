@@ -169,8 +169,12 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>MOCK: the pane's follow state, for the gallery's log.</summary>
+        // MOCK (round 2, S7): the sections' first row with the gap above it, px, for the log: where the height rule acts.
+        private int _mockFirstRow;
+
         internal string MockState => "followed=" + _followed + " shown=" + _shownMark + " blank=" + _followedBlank + " posted=" + _followPosted
-                                     + " row=" + (_rowSet ? _row ?? "-" : "") + (_rowFromPiles ? "@piles" : "") + " words=" + _words
+                                     + " row=" + (_rowSet ? _row ?? "-" : "") + (_rowFromPiles ? "@piles" : "")
+                                     + " first=" + _mockFirstRow + " words=" + _words
                                      + " trace=" + string.Join(",", MockTrace);
 
         /// <summary>MOCK (round 2, N1): the type Export writes, and whether it has a sheet, for the gallery's log.</summary>
@@ -458,6 +462,7 @@ namespace mbi.rebarx.ui
                                                                 wide ? 1 : 3, wide);
                 _sectionsRow.Height = height;
                 _elevation.Height = Math.Max(Px(MockFloorDip), _body.ClientSize.Height - 2 * pad - sectionsFirst);
+                _mockFirstRow = sectionsFirst;
             }
             finally
             {
