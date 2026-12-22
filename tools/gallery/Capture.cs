@@ -33,6 +33,13 @@ namespace mbi.gallery
         /// <summary>Captures every scenario into <paramref name="folder"/>; 0 when every one was captured settled.</summary>
         public static int Run(IReadOnlyList<Scenario> scenarios, string folder)
         {
+            // MOCK ONLY (#1438's mock-up, never merges): MBI_GALLERY_ONLY keeps the states whose id holds one of its parts.
+            string only = Environment.GetEnvironmentVariable("MBI_GALLERY_ONLY");
+            if (!string.IsNullOrWhiteSpace(only))
+            {
+                string[] parts = only.Split(',');
+                scenarios = scenarios.Where(s => parts.Any(p => s.Id.IndexOf(p.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+            }
             List<string> clashes = scenarios.SelectMany(s => s.Sizes.Select(size => FileName(s, size)))
                 .GroupBy(f => f, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
             if (clashes.Count > 0)
