@@ -12,7 +12,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Q1, the values: 'A' derived and page-filled italic in muted, inherited italic in tertiary with v26's ↓ (round 3),
-        /// one From–to column and the legend; 'B' v26 exactly (inherited regular in tertiary with a ↓); 'C' today's italics
+        /// one From–to column and the legend; 'B' v26's looks (inherited upright in tertiary with a ↓); 'C' today's italics
         /// for all three, two columns, no legend. Headers stay upright under every option (round 3).
         /// </summary>
         public static char Values = 'A';

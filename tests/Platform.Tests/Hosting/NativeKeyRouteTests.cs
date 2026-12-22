@@ -509,11 +509,13 @@ namespace Platform.Tests.Hosting
 
         // #1377's mock, round 2's two code checks (never merges). With no row header, does Shift+Space still select the row,
         // so Delete still reaches the rows the keyboard chose? And does the grid keep the focus while its row menu is open, so
-        // the selection, drawn only while the grid holds the focus or its menu is open (SelectionShown), stays drawn?
+        // the selection, drawn only while the grid holds the focus or its menu is open (SelectionShown), stays drawn? Both
+        // check Q3 A: round 3's Recommended() keeps the row header (Q3 B), so each turns it off (stage 5's re-check, C3.S1).
         [Fact]
         public void Probe1377_Shift_Space_selects_the_row_with_no_row_header()
         {
             GridLookMock.Recommended();
+            GridLookMock.RowHeader = false;
             try
             {
                 WithTableInShell(TwoPiles(), (owner, window, table, store) =>
@@ -536,11 +538,13 @@ namespace Platform.Tests.Hosting
         public void Probe1377_the_grid_keeps_the_focus_while_its_row_menu_is_open()
         {
             GridLookMock.Recommended();
+            GridLookMock.RowHeader = false;
             try
             {
                 WithTableInShell(TwoPiles(), (owner, window, table, store) =>
                 {
                     TableEditor grid = table.Editor;
+                    Assert.False(grid.RowHeadersVisible);
                     ClickCell(grid, 0, "Length");
                     grid.OpenRowMenu(0);
                     PumpLikeExcel();

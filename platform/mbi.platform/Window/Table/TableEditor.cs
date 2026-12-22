@@ -536,10 +536,11 @@ namespace mbi.platform.window
             e.Value = Shown(value, FormatOf(column.Name));
             e.FormattingApplied = true;
             e.CellStyle.Alignment = AlignmentOf(value.Kind);
-            // #1377's mock, Q1 A and B: italic means Excel's table holds no such value. A derived value and a page-filled one
-            // are italic, in muted (round 3: the page fills its values, the table holds none of them); an inherited one is
-            // italic in tertiary with v26's «↓» (A, round 3), or regular in tertiary with the «↓» (B). The arrow is added
-            // to the value's words here; a build draws it.
+            // #1377's mock, Q1 A and B: a derived value and a page-filled one (which Excel's table holds, SetFilled) are
+            // italic, in muted; an inherited one is italic in tertiary with v26's «↓» (A, round 3), or upright in tertiary
+            // with the «↓» (B), which alone then sets it apart from a typed value. The arrow is part of the value's words,
+            // which Windows draws, so it is no owner-drawn exception (profile §3); a build keeps it there, and gives copying
+            // and UI Automation's value the value alone (stage 5's re-check, reviewer A N2).
             if (GridLookMock.NewValues)
             {
                 if (filled || derived)

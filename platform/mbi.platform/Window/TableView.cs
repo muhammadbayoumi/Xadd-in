@@ -274,9 +274,11 @@ namespace mbi.platform.window
                 Word("Derived", _legendItalic, colours.MutedText);
             }
             _legend.BackColor = _theme.Background;
-            // Round 2: the page's first line keeps the 8-px gap a caption has above it (LookCaption), and v26's key keeps 4 px
-            // under it (.key, margin 0 0 4px, v26.html:153); the caption under it adds its own 8.
-            _legend.Padding = new Padding(0, DpiScale.ToPixels(8, _dpi), 0, DpiScale.ToPixels(4, _dpi));
+            // The page's first line keeps a caption's gap above it and half of it under it, as LookCaption does; half is
+            // also v26's key's 4 px (.key, margin 0 0 4px, v26.html:153). The caption under it adds its own gap. One named
+            // value, CaptionGap, not two typed ones (stage 5's re-check, reviewer A S10).
+            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
+            _legend.Padding = new Padding(0, gap, 0, gap / 2);
             _legend.Visible = inherited || derived;
             _legend.ResumeLayout();
         }
@@ -658,6 +660,9 @@ namespace mbi.platform.window
         internal static int FrameHeight(BorderStyle style) =>
             style == BorderStyle.FixedSingle ? 2 : style == BorderStyle.Fixed3D ? 2 * SystemInformation.Border3DSize.Height : 0;
 
+        /// <summary>The gap above a table's heading, in logical px; half of it goes below. The legend line keeps the same.</summary>
+        private const int CaptionGap = 8;
+
         // The heading in the window's colours and at its DPI: the table's font in semibold, with a gap above and below.
         private void LookCaption()
         {
@@ -667,7 +672,7 @@ namespace mbi.platform.window
             _captionFont = BoldFont.Swap(_captionFont, _font, f => _caption.Font = f);
             _caption.ForeColor = _theme.Foreground;
             _caption.BackColor = _theme.Background;
-            int gap = DpiScale.ToPixels(8, _dpi);
+            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
             _caption.Padding = new Padding(0, gap, 0, gap / 2);
             int line = _captionFont.Height + gap + gap / 2;
             if (_add != null)
