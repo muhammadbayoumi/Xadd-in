@@ -30,13 +30,15 @@ SIZES = ("1100x640", "600x400")
 # "-issues" state, every other one is "-issues-<state>". The q states and the marked ones are the mock-up's only.
 LOOKS = ["list", "empty", "long", "checking", "failed", "failed-none", "press", "press-expanded", "gone", "many", "counts",
          "today-failed", "failed-values", "q1b", "q1b-detail", "q1c", "q1c-wide", "q2b", "q2c", "q2d", "q3b", "q3b-counts", "q3c", "q3c-stock",
-         "q4b", "native", "native-focused"]
+         "q4b", "native", "native-focused", "hover", "q6b"]
 # Round 2's behaviour states, drawn in Clay light only: what they show does not change with the look.
 BEHAVIOUR = ["note-edit", "note-hidden", "press-keyless", "no-answer", "thousand", "tick", "tick-fixed", "tick-none", "saved",
-             "keys", "keys-shift-tab", "keys-enter", "keys-space", "keys-check-again", "many-edit"]
+             "keys", "keys-shift-tab", "keys-enter", "keys-space", "keys-check-again", "many-edit",
+             # Round 4's asks (round 5): the note's x from the keys, tables never read, the two notes from real edits.
+             "keys-no-answer-x", "never-read", "note-hidden-real", "cage-note"]
 MARKED = ["marked", "empty-marked", "checking-marked", "failed-marked"]
 # The tab's own states in the other themes the window draws, to be checked.
-OWN = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "native", "native-focused", "today-failed", "q2c", "q2d"]
+OWN = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "native", "native-focused", "today-failed", "q2c", "q2d", "hover", "q6b"]
 # The focused row's ring in the contrast theme (round 3, A M2).
 CONTRAST_ONLY = ["tick", "tick-fixed"]
 OTHERS = ["mint-light", "mint-dark", "contrast"]

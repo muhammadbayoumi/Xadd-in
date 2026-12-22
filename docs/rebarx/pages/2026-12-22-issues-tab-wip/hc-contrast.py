@@ -42,6 +42,8 @@ PAIRS = [
     ('Q5 B\'s chevron on the selected row (GrayText on Highlight)', 3.0, 'GrayText', 'Hilight'),
     ('Q5 B\'s sign on the selected row (WindowText on Highlight)', 3.0, 'WindowText', 'Hilight'),
     ('A banner\'s words, and Q1 B\'s badge', 4.5, 'WindowText', 'Window'),
+    # Round 4, A should 1: Q5 B's focused row before Windows shows focus cues: only its selection fill marks it.
+    ("Q5 B's focused row without the cues: its selection fill on the page (Highlight on Window)", 3.0, 'Hilight', 'Window'),
 ]
 
 looks = [(name, colours(f)) for f, name in THEMES] + [("this machine's system colours (the stand-in)", STAND_IN)]

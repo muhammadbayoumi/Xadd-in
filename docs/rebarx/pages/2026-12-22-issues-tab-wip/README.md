@@ -6,7 +6,10 @@ Saved here so nothing waits unsaved (owner, 2026-12-22, #328 -7965361801). The p
 - `build.py` builds the page from those images and the study's record on #1438 (copied word for word into `record/`); `page.html`, `head.part`, `helpers.part` and `overlap.js` are its template and checks.
 - `colours.ps1` measures the contrast pairs from the theme objects; `colours-r3.json` is round 3's result.
 - `sheet-r3.md` is round 3's sheet, as posted on #1438 (-7964060466).
+- `sheet-r4.md` and `sheet-r5.md` are rounds 4 and 5's sheets, as posted on #1438.
+- `capture.ps1` takes round 5's captures (every Issues state, every pack) on a hidden desktop, with the gallery's log beside each folder; `fill.py` reads the measuring and run times from that log into the sheet's cost table and questions; `compose.py` composes the captures.
+- `hc-contrast.py` measures Windows' four contrast themes from their `.theme` files; round 5 adds Q5 B's focus fill.
 
-**Waits on muhammadbayoumi/Xadd-in#1438:** stage 5's review rounds until one is clean (round 3: reviewer B 1 must fix, 10 should fixes; reviewer A pending), then the page goes to the owner.
+**Waits on muhammadbayoumi/Xadd-in#1438:** stage 5's review rounds until one is clean (round 5 on sheet-r5.md), then the page goes to the owner.
 
-**Not done yet:** round 3's fixes and round 4; the page's STAGE5_ID, REVIEW and RECORD; publishing it; its final copy goes under `docs/rebarx/pages/` through the build's PR.
+**Not done yet:** round 5's review and any further rounds; Q6 on the page; the page's STAGE5_ID, REVIEW and RECORD; publishing it; its final copy goes under `docs/rebarx/pages/` through the build's PR.

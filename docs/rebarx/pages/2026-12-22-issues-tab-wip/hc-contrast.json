@@ -277,5 +277,36 @@
     "passes": true
    }
   ]
+ },
+ {
+  "row": "Q5 B's focused row without the cues: its selection fill on the page (Highlight on Window)",
+  "needs": 3.0,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 6.799462390225287,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 11.806101373637615,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 11.16944919360136,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 7.269278977830847,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 4.498861479739532,
+    "passes": true
+   }
+  ]
  }
 ]
