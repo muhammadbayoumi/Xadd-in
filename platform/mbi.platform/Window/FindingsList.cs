@@ -179,7 +179,7 @@ namespace mbi.platform.window
                 Replace(ref _top, set.ChecksFailed && !MockLook.NoFailedLine ? new NoticeRow(this, ChecksFailedText)
                                   : MockLook.TableRows && order.Count > 0 ? new NoticeRow(this, null) : null, remake);
                 Control state = set.InputFingerprint == null ? new SkeletonRows(this)
-                    : order.Count == 0 && !set.ChecksFailed ? (Control)Empty()
+                    : order.Count == 0 && (!set.ChecksFailed || MockLook.NoFailedLine) ? (Control)Empty()
                     : null;
                 Replace(ref _state, state, remake);
                 // One tab stop for the list: its first row (WAI-ARIA APG, listbox: the list is one stop, the arrows move in it).
