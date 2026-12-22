@@ -207,6 +207,110 @@
    }
   ]
  },
+ "clay-light-data-cage.webp": {
+  "theme": "clay-light",
+  "state": "clay-light-data-cage",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 2509,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-light-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-data-cage.webp": {
+  "theme": "clay-dark",
+  "state": "clay-dark-data-cage",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 1672,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
  "clay-light-piles.webp": {
   "theme": "clay-light",
   "state": "clay-light-piles",

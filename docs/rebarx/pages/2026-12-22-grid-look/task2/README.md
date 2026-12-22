@@ -13,11 +13,12 @@ Each row draws the state at two sizes:
 - RebarX's pages at 1100 × 640, the window's working size, and at 600 × 400, its least size (`WindowSizes.MinimumWidth` and `MinimumHeight`).
 - The TableEditor scenarios at the gallery's two page widths, 720 × 315 and 320 × 315.
 
-Everything was drawn at 150 %, the display's own scale. The design profile's 100 % and 200 % (§4) were not drawn: the gallery draws at the display's scale, and that scale is a system setting.
+Everything was drawn at 150 %, the scale of this machine's one display. The design profile's 100 % and 200 % (§4) were not drawn. Each needs a display at that scale, and this display's scale is a system setting, which was left alone. For 200 %, §4 names the Virtual Display Driver, which the owner installs (#172): «until it is installed, only a scale the owner's own monitors are set to can be drawn».
 
 | Image | State | What changes | Rows |
 |---|---|---|---|
-| `cage` | RebarX, Cage | Before, each table's current cell is drawn in Windows' highlight while the grid does not have the focus; from part 1 it is not drawn. From and To take the derived look in part 1. Part 2 adds the legend «Typed · Derived» and makes From and To one «From–to» column, set on the right. At 600 × 400 the legend's line pushes Rings' row below the visible area; the page scrolls to it, as it already scrolled before. | 2, 4, 5, 10 |
+| `cage` | RebarX, Cage | Before, each table's current cell is drawn in Windows' highlight while the grid does not have the focus; from part 1 it is not drawn. From and To take the derived look in part 1. Part 2 adds the legend «Typed · Derived» and makes From and To one «From–to» column, set on the right. At 600 × 400 the legend's line pushes Rings' row below the visible area; the page scrolls to it, as it already scrolled before. This Cage opens on a reader with no edit service, so the page fills nothing, and Type and No. stay upright; `data-cage` draws them filled. | 2, 4, 5, 10 |
+| `data-cage` | RebarX, Cage taking data: the gallery's `data-cage` state, which opens Cage as Excel does | The page takes data and fills each zone's Type and No. from the chosen pile type, P1. Before, they are italic in the grid's own text colour. From part 1 they take row 2's look, italic in muted-foreground, as From and To do. The current cell, the legend and From–to change as on `cage`. | 1, 2, 4, 5, 10 |
 | `pile-types` | RebarX, Pile types | The current cell, as on Cage. Part 1 draws the blank Cover and Bottom cover as inherited, with « ↓». It does the same to the counted Pile count, which is why #1519 merges only together with #1562. Part 2 draws Pile count in the derived look, without « ↓», and adds the legend «Typed · Inherited ↓ · Derived». | 2, 3, 4, 10 |
 | `piles` | RebarX, Piles | The current cell, as on Cage. Every value on Piles is typed, so the page has no legend. | 1, 4, 10 |
 | `schedule` | RebarX, Bar schedule | The current cell, as on Cage. No legend. | 4, 10 |
@@ -35,3 +36,5 @@ Rows 6 and 7 are not looks of their own, so no picture shows them. #1519's tests
 3. `python -I compose.py --capture <before> --capture <part 1> --capture <part 2> --builds builds.json --states states.txt --out shots`.
 
 `compose.py` stops on any picture that is not captured and settled, and on captures taken at more than one scale. Clay light keeps three quarters of a capture's pixels and Clay dark half, as on stage 4's page. `shots/shots.json` names, for each image, the capture files it was made from. The captures themselves are not kept.
+
+The images were captured twice. The second capture added `data-cage`, which #1562's requirements re-review asked for, and the sixteen images of the first came out byte for byte the same.

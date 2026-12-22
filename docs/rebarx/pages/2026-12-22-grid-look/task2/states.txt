@@ -2,6 +2,8 @@ clay-light-pile-types
 clay-dark-pile-types
 clay-light-cage
 clay-dark-cage
+clay-light-data-cage
+clay-dark-data-cage
 clay-light-piles
 clay-dark-piles
 clay-light-schedule
