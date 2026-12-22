@@ -1014,7 +1014,11 @@ namespace mbiXaddin.UI.Commands
                 _iconService, logger: _log, rootLabel: ResolveDisplay(item, registry).Label,
                 layout: ResolveLayout(item),
                 facetState: _facets.HiddenFor(target?.Name ?? item.CONTROL_KEY),
-                onToggleFacet: key => ToggleFacet(target?.Name ?? item.CONTROL_KEY, key));
+                onToggleFacet: key => ToggleFacet(target?.Name ?? item.CONTROL_KEY, key),
+                // The items' images come from this row's own CONTROL_CONFIG (#1480).
+                controlConfig: item.CONTROL_CONFIG,
+                itemIconCell: ConfigCell.Name(RibbonControlsTab, item.ITEM_KEY, "CONTROL_CONFIG.ItemIcon"),
+                allIconCell: ConfigCell.Name(RibbonControlsTab, item.ITEM_KEY, "CONTROL_CONFIG.AllIcon"));
         }
 
         /// <summary>

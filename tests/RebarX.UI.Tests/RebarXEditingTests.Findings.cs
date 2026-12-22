@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using mbi.platform.editing;
+using mbi.platform.window;
 using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -161,6 +162,35 @@ namespace RebarX.UI.Tests
             Assert.Empty(clock.Live);
             clock.Elapse();
             Assert.Equal(1, clock.Started);
+        }
+
+        [Fact]
+        public void Findings_AreMarkedOnTheGrid_AndFollowTheNextRun()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store(SpiralZonesId);
+            With(store, rig =>
+            {
+                TableView types = rig.Open(RebarXContent.PileTypesPage).Single();
+                TableEditor grid = Grid(types);
+                Assert.DoesNotContain(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.ErrorText.Length > 0);
+
+                rig.Context.RunPosted();
+
+                // Z-02 (part 2) names the pile type with no spiral zones: its row in Pile types shows it.
+                Finding z02 = rig.Content.Findings.Current.Findings.First(f => f.RuleId == PileRules.NoZones);
+                Assert.Contains(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.ErrorText == "Error: " + z02.Title);
+
+                // A disposed view follows nothing: the next run raises no mark on it, and throws nothing.
+                types.Dispose();
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, RebarXTables.Piles.Columns[2].Header, CellValue.FromNumber(4321));
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                clock.Elapse();
+                rig.Context.RunPosted();
+                Assert.Equal(2, clock.Started);
+                Assert.Empty(rig.Context.Errors);
+            }, make: WithScheduler(store, clock));
         }
 
         [Fact]

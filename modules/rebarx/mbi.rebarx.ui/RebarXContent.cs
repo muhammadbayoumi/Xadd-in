@@ -642,6 +642,8 @@ namespace mbi.rebarx.ui
                 _listViews.Add((view, schema));
                 view.Disposed += (s, e) => _listViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
+            // The validator's findings on the table's cells, rows and columns (#870 part 4), set before the first Bind.
+            if (_validator != null) view.Follow(_validator);
             if (read.Found)
             {
                 view.Bind(read.Snapshot);
