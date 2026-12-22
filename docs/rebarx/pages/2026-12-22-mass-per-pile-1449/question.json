@@ -1,0 +1,19 @@
+[
+ {
+  "question": "Q1: With one pile, P3's row shows Mass per pile 177.1 kg and Mass 177.0 kg, and 177.1 × 1 is not 177.0. What should Mass per pile show?",
+  "options": [
+   {
+    "label": "A · Mass ÷ piles: P3 reads 177.0 × 1 = 177.0 kg (Recommended)",
+    "description": "Mass per pile becomes Mass ÷ Pile count, rounded as the sheet rounds. At the sample's counts only P3 changes: 177.0 × 1 = 177.0 ✓. Over counts 1 to 40 it multiplies out at 2, 2 and 8 counts for P1, P2 and P3 and is off at 38, 38 and 32. At 0 piles no type shows a Mass per pile (–), beside Mass 0.0: this page's addition, as #1449 gives none. Why A, this session's own reading: it multiplies out on 3 of the 6 drawn rows, B on 2, and C on 2 with 1 left blank. From 1 to 40 piles it multiplies out at every count where B does, and at one pile too: “Option 1 makes every one-pile row exact, since Mass ÷ 1 = Mass.” (#1449 -7948604416) Both its figures come from the printed masses, as Mass does under #659. Its cost: the figure moves with the count, P3 reading 177.0, 177.2 and 177.1 kg at 1, 2 and 3 piles. Section Q1 · A of the page."
+   },
+   {
+    "label": "B · As today, with a line on why they differ: P3 reads 177.1 × 1 against 177.0 kg",
+    "description": "Both figures stay as today, and one line of words says why they differ, on the sheet and in the window (this page's draft, drawn on the page). P3 stays 177.1 × 1 = 177.1 against 177.0 ✗. Over counts 1 to 40 it multiplies out at 1, 1 and 7 counts for P1, P2 and P3 and is off at 39, 39 and 33. At 0 piles every type reads Mass per pile × 0 = 0.0 ✓. Section Q1 · B of the page."
+   },
+   {
+    "label": "C · Only over one pile: P3 shows no Mass per pile beside 177.0 kg",
+    "description": "Mass per pile is left blank where Pile count is not over one, and stays as today elsewhere. At the sample's counts only P3 changes: no Mass per pile (–) beside Mass 177.0. Over counts 1 to 40 it multiplies out at 1, 1 and 7 counts for P1, P2 and P3 and is off at 38, 38 and 32, showing none at 1 pile. At 0 piles no type shows a Mass per pile (–), beside Mass 0.0. Section Q1 · C of the page."
+   }
+  ]
+ }
+]
