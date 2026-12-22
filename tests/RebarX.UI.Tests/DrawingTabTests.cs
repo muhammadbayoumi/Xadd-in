@@ -147,18 +147,12 @@ namespace RebarX.UI.Tests
                 AssertNothingDrawn(body);
         }
 
-        [Theory]
-        [InlineData("no spiral zone")]
-        [InlineData("empty laps")]
-        public void When_no_type_is_drawn_the_types_left_out_are_still_listed(string fault)
+        [Fact]
+        public void When_no_type_is_drawn_the_types_left_out_are_still_listed()
         {
-            // The coordinator's two inputs of #1357 (-7913350717): P1 with no spiral zone (Z-02), or Settings' three laps
-            // left empty (V-01). Either leaves P1 out for an Error, and nothing is drawn: the list still says why.
-            TableSnapshot changed = fault == "no spiral zone"
-                ? Sheet.Read(RebarXTables.SpiralZones)
-                : Example.Settings(Sheet.Row(12000, null, null, null, 100, 75, "Larger", "Upper bars run down", "One lap above",
-                                             "Pair as one bar", "From top with bottom ring", "One and a half",
-                                             "Twenty five mm", "BS 8666:2005", "Type", null, null));
+            // The coordinator's input of #1357 (-7913350717): P1 with no spiral zone (Z-02) is left out for an Error, and
+            // nothing is drawn: the list still says why.
+            TableSnapshot changed = Sheet.Read(RebarXTables.SpiralZones);
             TableSnapshot[] tables = RebarXTables.All.Select(t => t.TableId == changed.TableId ? changed : Example.Table(t.TableId)).ToArray();
             PileDrawings expected = Expected(Sheet.Workbook(tables));
             Assert.Empty(expected.Types);
@@ -172,6 +166,24 @@ namespace RebarX.UI.Tests
                 // The list above, the empty state filling the rest.
                 Assert.Equal((DockStyle.Top, DockStyle.Fill), (shown[0].Dock, shown[1].Dock));
                 Assert.Empty(body.Controls.OfType<ComboBox>());
+            }
+        }
+
+        [Fact]
+        public void Blank_laps_take_the_codes_and_P1_is_drawn()
+        {
+            // #1357's other input: Settings' three laps left empty. Since #1368 each takes the code's lap, so P1 is drawn.
+            TableSnapshot settings = Example.Settings(Sheet.Row(12000, null, null, null, 100, 75, "Larger", "Upper bars run down",
+                                                                "One lap above", "Pair as one bar", "From top with bottom ring",
+                                                                "One and a half", "Twenty five mm", "BS 8666:2005", "Type", null, null));
+            TableSnapshot[] tables = RebarXTables.All.Select(t => t.TableId == settings.TableId ? settings : Example.Table(t.TableId)).ToArray();
+            PileDrawings expected = Expected(Sheet.Workbook(tables));
+            Assert.Empty(expected.LeftOut);
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Assert.Equal(new[] { "P1" }, Picker(body).Items.Cast<string>());
+                AssertDraws(Assert.Single(expected.Types), Canvases(body));
             }
         }
 
