@@ -1394,6 +1394,7 @@ namespace RebarX.Core.Tests
             var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength) }
                 .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
             AddSteadyType(input);
+            AddRisingType(input);
 
             PileSchedule schedule = input.Build();
 
@@ -1404,6 +1405,7 @@ namespace RebarX.Core.Tests
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
             Assert.True(Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
             Assert.False(Expect.Type(schedule, "P2").IsBlocked(BarRole.Longitudinal));
+            Assert.False(Expect.Type(schedule, "P3").IsBlocked(BarRole.Longitudinal));
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
@@ -1417,6 +1419,7 @@ namespace RebarX.Core.Tests
             var input = new Input { Preferences = Input.With(pastChange: past, pastChangeLength: length) }
                 .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
             AddSteadyType(input);
+            AddRisingType(input);
 
             PileSchedule schedule = input.Build();
 
@@ -1429,6 +1432,7 @@ namespace RebarX.Core.Tests
             else Expect.Blocks(issue);
             Assert.Equal(stops, Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
             Assert.False(Expect.Type(schedule, "P2").IsBlocked(BarRole.Longitudinal));
+            Assert.False(Expect.Type(schedule, "P3").IsBlocked(BarRole.Longitudinal));
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
@@ -1450,6 +1454,7 @@ namespace RebarX.Core.Tests
             var input = new Input { Preferences = Input.With(pastChange: (BarsPastZoneChange)3) }
                 .WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 12, 20);
             AddSteadyType(input);
+            AddRisingType(input);
 
             PileSchedule schedule = input.Build();
 
@@ -1459,6 +1464,7 @@ namespace RebarX.Core.Tests
             Assert.Equal("true", issue.Data["whole"]);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
             Assert.False(Expect.Type(schedule, "P2").IsBlocked(BarRole.Longitudinal));
+            Assert.False(Expect.Type(schedule, "P3").IsBlocked(BarRole.Longitudinal));
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
@@ -1469,6 +1475,19 @@ namespace RebarX.Core.Tests
             input.Longitudinal.Add(new LongitudinalZoneRow(input.Longitudinal.Count, "P2", 0, 12000, 16, 20));
             input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
             input.Rings.Add(new RingZoneRow(1, "P2", 0, 12000, 16, 2500));
+        }
+
+        /// <summary>
+        /// A third type, P3, with 12T20 to 6 m and then 16T20: its count rises and never drops, so it reads Added bars start
+        /// and never Bars past zone change, and a refusal of the second must leave it alone (#1534's gate, tests SHOULD-1).
+        /// </summary>
+        private static void AddRisingType(Input input)
+        {
+            input.Types.Add(new PileTypeRow(input.Types.Count, "P3", 1000, 75, 12000, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(input.Longitudinal.Count, "P3", 0, 6000, 12, 20));
+            input.Longitudinal.Add(new LongitudinalZoneRow(input.Longitudinal.Count, "P3", 6000, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(input.Spiral.Count, "P3", 0, 12000, 10, 150));
+            input.Rings.Add(new RingZoneRow(input.Rings.Count, "P3", 0, 12000, 16, 2500));
         }
 
         // ---- F-01, K-01, K-02, K-03 ----------------------------------------------------------------------------
