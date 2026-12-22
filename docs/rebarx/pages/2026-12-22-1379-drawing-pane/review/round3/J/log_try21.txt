@@ -1,0 +1,92 @@
+#1 clay-light-o1a-types-p1 [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 first=528 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#2 clay-light-o1a-types-p1 [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 first=513 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#3 clay-light-o1a-types-p2 [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 first=528 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#4 clay-light-o1a-types-p2 [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 first=513 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#5 clay-light-o1a-five-cuts [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 first=528 words= trace=P1,P1
+    export: chosen=P1 sheet=False split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 3222, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 20H25 / H12@200 / Ring H20@2000' lines=4
+    sec Section D, P1 cell=[405, 360] cap='Section D / 10H25, lapped: 20 bars / H12@200 / Ring H20@2000' lines=4
+    sec Section E, P1 cell=[405, 360] cap='Section E / 10H25 / H12@150 / Ring H20@2000' lines=4
+#6 clay-light-o1a-five-cuts [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 first=513 words= trace=P1,P1
+    export: chosen=P1 sheet=False split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 3147, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 20H25 / H12@200 / Ring H20@2000' lines=4
+    sec Section D, P1 cell=[345, 345] cap='Section D / 10H25, lapped: 20 bars / H12@200 / Ring H20@2000' lines=4
+    sec Section E, P1 cell=[345, 345] cap='Section E / 10H25 / H12@150 / Ring H20@2000' lines=4

@@ -29,6 +29,7 @@ His two questions, answered on #1555:
 | `patch2020.py` | Three edits that make an exported copy of main print as BS 8666:2020 would have it: shape 75's + 25, the edition's name, and the H note in two lines. They are never applied to the repository. |
 | `page.html`, `overlap.js` | The template and its layout check. |
 | `runs/out-y2005/`, `runs/out-y2020/` | What #1513's case harness wrote for all 16 cases (`facts.json`), and CS-02's sheet. One run is main 36195a5f as it is; the other is the patched copy. |
+| `proof/` | How the build that made the owner's choice real was checked against these runs, and what the check gave. |
 
 ## Rebuild
 

@@ -1,0 +1,160 @@
+clay-light-o1a-types-p1                       1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-types-p1                       600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-types-p2                       1100 before=P1     after=P2       head='Pile type P2'                           made=2 body=[453, 760] elev=[405, 606] cage=1.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+clay-light-o1a-types-p2                       600  before=P1     after=P2       head='Pile type P2'                           made=2 body=[393, 400] elev=[345, 606] cage=0.68 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+clay-light-o1a-band-as-chosen                 1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-band-as-chosen                 600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-cells-three                    1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-cells-three                    600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-keyboard                       1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=0.63 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-keyboard                       600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-interim-types-p2               1100 before=P1     after=P2       head='Pile type P2'                           made=2 body=[453, 760] elev=[405, 606] cage=1.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+clay-light-o1a-interim-types-p2               600  before=P1     after=P2       head='Pile type P2'                           made=2 body=[393, 400] elev=[345, 606] cage=0.59 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+clay-light-o1a-refused                        1100 before=P1     after=P1       head='Drawing'                                made=0 body=None elev=None cage=None nsec=0
+     pane: followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1
+clay-light-o1a-refused                        600  before=P1     after=P1       head='Drawing'                                made=0 body=None elev=None cage=None nsec=0
+     pane: followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1
+clay-light-o1a-section-fails                  1100 before=P1     after=P2       head='Pile type P2'                           made=2 body=[453, 760] elev=[405, 606] cage=0.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+clay-light-o1a-section-fails                  600  before=P1     after=P2       head='Pile type P2'                           made=2 body=[393, 400] elev=[345, 606] cage=0.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+clay-light-o1a-page-return                    1100 before=P1     after=P2       head='Pile type P2'                           made=8 body=[453, 760] elev=[405, 606] cage=1.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2
+clay-light-o1a-page-return                    600  before=P1     after=P2       head='Pile type P2'                           made=8 body=[393, 400] elev=[345, 606] cage=0.68 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2
+clay-light-o1a-long-mark                      1100 before=P4-NORTH-ABUTMENT-TEMPORARY after=P4-NORTH-ABUTMENT-TEMPORARY head='Pile type P4-NORTH-ABUTMENT-TEM…'       made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY
+clay-light-o1a-long-mark                      600  before=P4-NORTH-ABUTMENT-TEMPORARY after=P4-NORTH-ABUTMENT-TEMPORARY head='Pile type P4-NORTH-ABUTMEN…'            made=0 body=[393, 400] elev=[345, 606] cage=0.83 nsec=3
+     pane: followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY
+clay-light-o1a-rename                         1100 before=P1     after=P4       head='Pile type P4'                           made=2 body=None elev=None cage=None nsec=0
+     pane: followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4
+clay-light-o1a-rename                         600  before=P1     after=P4       head='Pile type P4'                           made=2 body=None elev=None cage=None nsec=0
+     pane: followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4
+clay-light-o1a-cleared-keep                   1100 before=P1     after=P1       head='Pile type P1'                           made=6 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+clay-light-o1a-cleared-keep                   600  before=P1     after=P1       head='Pile type P1'                           made=6 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+clay-light-o1a-cleared-blank                  1100 before=P1     after=P1       head='Pile type P1'                           made=7 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+clay-light-o1a-cleared-blank                  600  before=P1     after=P1       head='Pile type P1'                           made=7 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+clay-light-o1a-piles-notype-keep              1100 before=A-01   after=C-01     head='Pile type P3'                           made=1 body=[453, 760] elev=[405, 606] cage=1.0 nsec=1
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-
+clay-light-o1a-piles-notype-keep              600  before=A-01   after=C-01     head='Pile type P3'                           made=1 body=[393, 400] elev=[345, 606] cage=0.68 nsec=1
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-
+clay-light-o1a-piles-notype-blank             1100 before=A-01   after=C-01     head='Drawing'                                made=2 body=None elev=None cage=None nsec=0
+     pane: followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-
+clay-light-o1a-piles-notype-blank             600  before=A-01   after=C-01     head='Drawing'                                made=2 body=None elev=None cage=None nsec=0
+     pane: followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-
+clay-light-o1a-piles-type-renamed-keep        1100 before=A-01   after=B-02     head='Drawing'                                made=1 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3
+clay-light-o1a-piles-type-renamed-keep        600  before=A-01   after=B-02     head='Drawing'                                made=1 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3
+clay-light-o1a-piles-type-renamed-blank       1100 before=A-01   after=B-02     head='Drawing'                                made=2 body=None elev=None cage=None nsec=0
+     pane: followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3
+clay-light-o1a-piles-type-renamed-blank       600  before=A-01   after=B-02     head='Drawing'                                made=2 body=None elev=None cage=None nsec=0
+     pane: followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3
+clay-light-o1a-hidden-rebind                  1100 before=P1     after=P2       head='Pile type P2'                           made=11 body=[453, 760] elev=[405, 606] cage=1.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2
+clay-light-o1a-hidden-rebind                  600  before=P1     after=P2       head='Pile type P2'                           made=11 body=[393, 400] elev=[345, 606] cage=0.68 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2
+clay-light-o1a-cage-switch                    1100 before=P1     after=P11     head='Pile type P1'                           made=4 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1
+clay-light-o1a-cage-switch                    600  before=P1     after=P11     head='Pile type P1'                           made=4 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1
+clay-light-o1a-types-star-keep                1100 before=P1     after=(new row) head='Pile type P2'                           made=2 body=[453, 760] elev=[405, 606] cage=1.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-
+clay-light-o1a-types-star-keep                600  before=P1     after=(new row) head='Pile type P2'                           made=2 body=[393, 400] elev=[345, 606] cage=0.68 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-
+clay-light-o1a-types-star-blank               1100 before=P1     after=(new row) head='Drawing'                                made=0 body=None elev=None cage=None nsec=0
+     pane: followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-
+clay-light-o1a-types-star-blank               600  before=P1     after=(new row) head='Drawing'                                made=0 body=None elev=None cage=None nsec=0
+     pane: followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-
+clay-light-o1a-piles-b02                      1100 before=A-01   after=B-02     head='Pile type P3'                           made=1 body=[453, 760] elev=[405, 606] cage=1.0 nsec=1
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3
+clay-light-o1a-piles-b02                      600  before=A-01   after=B-02     head='Pile type P3'                           made=1 body=[393, 400] elev=[345, 606] cage=0.68 nsec=1
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3
+clay-light-o1a-left-out                       1100 before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+clay-light-o1a-left-out                       600  before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+clay-light-o1a-five-cuts                      1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=5
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-five-cuts                      600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=5
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-expand                         1100 before=P1     after=None     head='Pile type P1'                           made=0 body=[1143, 760] elev=[1095, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-expand                         600  before=P1     after=None     head='Pile type P1'                           made=0 body=[873, 400] elev=[825, 606] cage=0.67 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-zoom                           1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=0.37 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-o1a-zoom                           600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.2 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-light-today                              1100 before=P1     after=P1       head='Drawing'                                made=0 body=[453, 760] elev=[453, 720] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+clay-light-today                              600  before=P1     after=P1       head='Drawing'                                made=0 body=[393, 400] elev=[393, 720] cage=0.45 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+clay-light-o1a-cage-look-a                    1100 before=(Cage: P1 at the open) after=P21     head='Pile type P2'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2
+clay-light-o1a-cage-look-a                    600  before=(Cage: P1 at the open) after=P21     head='Pile type P2'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=2
+     pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2
+clay-dark-o1a-types-p1                        1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-dark-o1a-types-p1                        600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+clay-dark-o1a-left-out                        1100 before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+clay-dark-o1a-left-out                        600  before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+clay-dark-today-left-out                      1100 before=P1     after=P3       head='Drawing'                                made=0 body=[453, 760] elev=[453, 720] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+clay-dark-today-left-out                      600  before=P1     after=P3       head='Drawing'                                made=0 body=[393, 400] elev=[393, 720] cage=0.4 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+mint-light-o1a-types-p1                       1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+mint-light-o1a-types-p1                       600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+mint-light-o1a-left-out                       1100 before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+mint-light-o1a-left-out                       600  before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+mint-light-today-left-out                     1100 before=P1     after=P3       head='Drawing'                                made=0 body=[453, 760] elev=[453, 720] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+mint-light-today-left-out                     600  before=P1     after=P3       head='Drawing'                                made=0 body=[393, 400] elev=[393, 720] cage=0.4 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+mint-dark-o1a-types-p1                        1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+mint-dark-o1a-types-p1                        600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+mint-dark-o1a-left-out                        1100 before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+mint-dark-o1a-left-out                        600  before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+mint-dark-today-left-out                      1100 before=P1     after=P3       head='Drawing'                                made=0 body=[453, 760] elev=[453, 720] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+mint-dark-today-left-out                      600  before=P1     after=P3       head='Drawing'                                made=0 body=[393, 400] elev=[393, 720] cage=0.4 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+contrast-o1a-types-p1                         1100 before=P1     after=P1       head='Pile type P1'                           made=0 body=[453, 760] elev=[405, 606] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+contrast-o1a-types-p1                         600  before=P1     after=P1       head='Pile type P1'                           made=0 body=[393, 400] elev=[345, 606] cage=0.68 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+contrast-o1a-left-out                         1100 before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+contrast-o1a-left-out                         600  before=P1     after=P3       head='Pile type P3'                           made=0 body=None elev=None cage=None nsec=0
+     pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+contrast-today-left-out                       1100 before=P1     after=P3       head='Drawing'                                made=0 body=[453, 760] elev=[453, 720] cage=1.0 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+contrast-today-left-out                       600  before=P1     after=P3       head='Drawing'                                made=0 body=[393, 400] elev=[393, 720] cage=0.4 nsec=3
+     pane: followed= shown=P1 blank=False posted=False pending= words= trace=
