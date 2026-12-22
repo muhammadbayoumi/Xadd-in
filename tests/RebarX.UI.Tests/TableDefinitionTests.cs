@@ -83,6 +83,8 @@ namespace RebarX.UI.Tests
                     "Project notes | Text | optional | ",
                     "Bar sizes | Text | optional | mm",
                     "Bottom cover | Number | optional | mm",
+                    "Bars past zone change | Choice | optional |  | None; One lap; Typed length",
+                    "Length past zone change | Number | optional | mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -303,6 +305,8 @@ namespace RebarX.UI.Tests
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
                 CellValue.FromText(RebarXTables.DefaultBarSizes),     // BS 4449's preferred sizes, the project's bar list (#1301)
                 CellValue.FromNumber(PilePreferences.DefaultBottomCover),    // 75 mm below the cage (#1304)
+                CellValue.FromText("None"),     // the bars that stop end at their zone (#1494, #1500)
+                CellValue.Empty,                // no length past it
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

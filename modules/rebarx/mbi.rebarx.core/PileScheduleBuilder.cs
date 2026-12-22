@@ -17,6 +17,10 @@ namespace mbi.rebarx.core
 
         // The longest projection into the pile cap, in bar diameters: the laps' range, the session's own (#788).
         private const double MaxProjection = MaxLap;
+
+        // The longest typed run of a bar that stops past its zone, mm (#1500): the session's own range, to catch typing mistakes.
+        // It is longer than the blank lap of the largest bar the core takes (60Ø × PileTables.MaxBar, 60 mm = 3,600 mm).
+        private const double MaxBarsPastZoneChange = 5000;
         private const double MaxMinSpacing = 1000;
         private const double MaxDiameter = PileTables.MaxDiameter, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MaxPitch = 2000;
@@ -122,6 +126,8 @@ namespace mbi.rebarx.core
             CheckArrangementOption(PileTables.SizeChangeLapPosition, _preferences.SizeChangeLapPosition,
                                    types.Where(t => t.SizesVary));
             CheckArrangementOption(PileTables.AddedBarsStart, _preferences.AddedBarsStart, types.Where(CountRises));
+            CheckArrangementOption(PileTables.BarsPastZoneChange, _preferences.BarsPastZoneChange, types.Where(CountDrops));
+            CheckBarsPastZoneChangeLength(types);
             // S-01 is a Warning, so a refused LapClearSpacing stops that check alone. The rings' spread and the spiral's end
             // turns shape those bars: refused, either stops its bars in every type that has zones of them.
             _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _preferences.LapClearSpacing, Enumerable.Empty<OutputKey>());
@@ -1065,6 +1071,20 @@ namespace mbi.rebarx.core
             }
         }
 
+        /// <summary>
+        /// How far a longitudinal bar of <paramref name="bar"/> mm that stops where a zone has fewer bars runs past the zone
+        /// above, mm (#1494): none, its own lap, or the typed length. Read only when no Error stopped the arrangement.
+        /// </summary>
+        private double StoppingRunOn(double bar)
+        {
+            switch (_preferences.BarsPastZoneChange)
+            {
+                case BarsPastZoneChange.OneLap: return LapLength(BarRole.Longitudinal, bar);
+                case BarsPastZoneChange.TypedLength: return _preferences.BarsPastZoneChangeLength;
+                default: return 0;
+            }
+        }
+
         /// <summary>A run cut as its bars are: full stock bars from its top, each lapped by the next, the last at its bottom.</summary>
         private IEnumerable<Piece> StockPieces(Piece run)
         {
@@ -1082,7 +1102,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The longitudinal bars' runs, top down, bar line by bar line. Where a zone has fewer bars than the one above, the
-        /// bars added last stop, each running one lap past its zone. Where it has more, bars are added, starting one lap above
+        /// bars added last stop at the end of the zone above, or run past it as far as
+        /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Where it has more, bars are added, starting one lap above
         /// it or at its top (<see cref="mbi.rebarx.core.AddedBarsStart"/>). Where the bar size changes, every bar line ends
         /// and goes on in the new size, lapped by the larger or the smaller bar's lap
         /// (<see cref="mbi.rebarx.core.SizeChangeLapBar"/>), the upper bars running down or the lower bars up
@@ -1114,7 +1135,7 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(groups, last, Math.Min(cage, end + LapLength(BarRole.Longitudinal, last.Bar)), _projection, above);
+                        EndRun(groups, last, Math.Min(cage, end + StoppingRunOn(last.Bar)), _projection, above);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -1520,6 +1541,23 @@ namespace mbi.rebarx.core
             return false;
         }
 
+        /// <summary>
+        /// V-01 on the length the bars that stop run past their zone (#1500), 0 to <see cref="MaxBarsPastZoneChange"/>: read only
+        /// when <see cref="BarsPastZoneChange.TypedLength"/> is chosen, when a blank one is refused too. Refused while read,
+        /// it stops the arrangement of every type whose count drops; typed and not read, it is checked and stops nothing.
+        /// </summary>
+        private void CheckBarsPastZoneChangeLength(List<TypeState> types)
+        {
+            double length = _preferences.BarsPastZoneChangeLength;
+            bool read = _preferences.BarsPastZoneChange == BarsPastZoneChange.TypedLength;
+            if (!read && double.IsNaN(length)) return;
+            List<TypeState> fed = read ? types.Where(CountDrops).ToList() : new List<TypeState>();
+            if (CheckPreference(PileTables.BarsPastZoneChangeLength, length, 0, MaxBarsPastZoneChange,
+                                fed.SelectMany(ArrangementKeys))) return;
+            foreach (TypeState type in fed)
+                StopArrangement(type);
+        }
+
         /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
         private void CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum
         {
@@ -1608,14 +1646,19 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>The longitudinal count rises going down between two neighbouring zones whose counts are valid.</summary>
-        private static bool CountRises(TypeState type)
+        private static bool CountRises(TypeState type) => CountChanges(type, (above, below) => below > above);
+
+        /// <summary>The longitudinal count drops going down between two neighbouring zones whose counts are valid (#1500).</summary>
+        private static bool CountDrops(TypeState type) => CountChanges(type, (above, below) => below < above);
+
+        private static bool CountChanges(TypeState type, Func<double, double, bool> change)
         {
             List<PileZoneRow> zones = Sorted(type.Zones(BarRole.Longitudinal));
             for (int i = 1; i < zones.Count; i++)
             {
                 double above = ((LongitudinalZoneRow)zones[i - 1]).Count;
                 double below = ((LongitudinalZoneRow)zones[i]).Count;
-                if (IsValidCount(above) && IsValidCount(below) && below > above) return true;
+                if (IsValidCount(above) && IsValidCount(below) && change(above, below)) return true;
             }
             return false;
         }

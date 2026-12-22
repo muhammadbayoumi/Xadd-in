@@ -54,7 +54,7 @@ namespace mbi.platform.window
             ImageAlign = ContentAlignment.MiddleLeft;
             TextAlign = ContentAlignment.MiddleLeft;
             ShowDropDownArrow = true;
-            Click += (s, e) => _slot.Press();
+            Click += (s, e) => SlotPress.Press(this, _slot);
         }
 
         /// <summary>The place the button holds.</summary>

@@ -49,8 +49,9 @@ namespace mbi.rebarx.ui
         internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
 
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
-        // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity). From the code's
-        // rows lead Design and code since #1291 Q4 grouped the page by who decides.
+        // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
+        // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
+        // #1291 Q4 grouped the page by who decides.
         internal const string DensityLabel = "Steel density, \u03C1";
         internal static readonly string DensityValue = BarCutting.SteelDensity.ToString(CultureInfo.InvariantCulture);
         internal const string DensityUnit = "kg/m\u00B3";
@@ -58,7 +59,8 @@ namespace mbi.rebarx.ui
         internal const string MassLabel = "Bar mass, \u03BC";
         internal const string MassValue = "\u03C1 \u00D7 \u03C0 \u00D7 (d / 1000)\u00B2 / 4";
         internal const string MassUnit = "kg/m";
-        internal const string MassSource = "Steel density 7850 kg/m\u00B3 times the bar's nominal area; d in mm";
+        internal static readonly string MassSource =
+            "Steel density " + DensityValue + " " + DensityUnit + " times the bar's nominal area; d in mm";
 
         /// <summary>
         /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
@@ -91,7 +93,12 @@ namespace mbi.rebarx.ui
                 Row(PileTables.SpiralEndTurns),
                 Row(PileTables.Projection),
                 Row(PileTables.Embedment),
+                // How far the bars that stop where a zone has fewer bars run past it (#1500): the engineer's, since the design
+                // drawing sets where a bar is no longer needed and its anchorage past it (#1494; ACI 318-19 §9.7.3.3).
+                Row(PileTables.BarsPastZoneChange, "Default: the design drawing's zone end"),
+                Row(PileTables.BarsPastZoneChangeLength),
                 // MOCK (#1132 step 3), table B: the materials and the method, the specification's figures, then the testing.
+                // After #1534's two rows, which keep their places after Embedment (#1132 stage 5 round 3, F3).
                 Row(PileTables.ConcreteGrade, Engineer),
                 Row(PileTables.Slump, Engineer),
                 Row(PileTables.SteelGrade, Engineer),

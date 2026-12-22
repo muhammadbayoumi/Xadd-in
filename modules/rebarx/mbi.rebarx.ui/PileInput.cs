@@ -179,6 +179,8 @@ namespace mbi.rebarx.ui
                     Number(setting(PileTables.Projection)),
                     Number(setting(PileTables.Embedment)),
                     Number(setting(PileTables.BottomCover)),
+                    barsPastZoneChange: Option<BarsPastZoneChange>(PileTables.BarsPastZoneChange, setting),
+                    barsPastZoneChangeLength: Number(setting(PileTables.BarsPastZoneChangeLength)),
                     // MOCK (#1132 step 3): #1132's inputs.
                     cslTubeDiameter: Number(setting(PileTables.CslTubeDiameter)),
                     cslAboveCutOff: Number(setting(PileTables.CslAboveCutOff)),

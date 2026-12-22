@@ -64,8 +64,9 @@ namespace mbi.rebarx.ui.results
         /// two can never disagree. A total row reads "Total written" while any Error stands (<see cref="BbsSchedule.HasError"/>),
         /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise. Every mass is as printed
         /// (<see cref="BbsSchedule.Kg"/>): a row sums its bars' printed masses, and a total sums the rows as printed (#659), the by-type
-        /// total 0 when no type is written. A table with no rows has none: the by-size table when no bar is written, the by-type table
-        /// when the schedule holds no type.
+        /// total 0 when no type is written. A type's Mass per pile is its Mass over its pile count, as printed, and empty for a type of
+        /// no pile (<see cref="KgPerPile(PileTypeSchedule)"/>, #1449). A table with no rows has none: the by-size table when no bar is
+        /// written, the by-type table when the schedule holds no type.
         /// </summary>
         public static BbsMasses Of(BbsSchedule bbs)
         {
@@ -103,11 +104,13 @@ namespace mbi.rebarx.ui.results
                     leftOut.Remove(type.Mark);
                     continue;
                 }
-                // The type's mass sums its bars as printed, so its row adds up from the schedule's Mass column.
-                double kg = BbsSchedule.Kg(type.Bars.Sum(b => BbsSchedule.Kg(b.KgTotal)));
+                // The type's Mass and Mass per pile, read where every place that shows them reads them (#1449).
+                double kg = TypeKg(type);
+                double? perPile = KgPerPile(type);
                 typeRows.Add(new[]
                 {
-                    CellValue.FromText(type.Mark), CellValue.FromNumber(type.Piles), CellValue.FromNumber(BbsSchedule.Kg(type.KgPerPile)),
+                    CellValue.FromText(type.Mark), CellValue.FromNumber(type.Piles),
+                    perPile.HasValue ? CellValue.FromNumber(perPile.Value) : CellValue.Empty,
                     CellValue.FromNumber(kg), CellValue.Empty,
                 });
                 written += kg;
@@ -122,6 +125,34 @@ namespace mbi.rebarx.ui.results
             return new BbsMasses(new ResultTable(BySizeName, BySizeColumns, sizeRows, sizeRows.Count > 0 ? sizeTotal : null),
                                  new ResultTable(ByTypeName, ByTypeColumns, typeRows, typeRows.Count > 0 ? typeTotal : null));
         }
+
+        /// <summary>
+        /// A pile type's Mass as the sheet prints it: the sum of its bars' printed masses, so the type's row adds up from the
+        /// schedule's Mass column (#659). Every place that shows a type's Mass reads it here: the by-type table, and the Pile
+        /// types page and Cage's type line once they show it (#1378).
+        /// </summary>
+        /// <param name="type">A type of the schedule.</param>
+        public static double TypeKg(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            return BbsSchedule.Kg(type.Bars.Sum(b => BbsSchedule.Kg(b.KgTotal)));
+        }
+
+        /// <summary>
+        /// A pile type's Mass per pile as the sheet prints it: its Mass (<see cref="TypeKg"/>) over its pile count, rounded as
+        /// every mass is (<see cref="BbsSchedule.Kg"/>), so one pile reads the Mass itself. Null, an empty cell, for a type of no
+        /// pile, whose Mass is 0. This is the owner's answer A on #1449 (issuecomment-7957299383). Every place that shows a type's
+        /// Mass per pile reads it here, as for <see cref="TypeKg"/>.
+        /// </summary>
+        /// <param name="type">A type of the schedule.</param>
+        public static double? KgPerPile(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            return KgPerPile(TypeKg(type), type.Piles);
+        }
+
+        /// <summary>A Mass over a pile count, rounded as every mass is; null for no pile (#1449).</summary>
+        internal static double? KgPerPile(double kg, int piles) => piles > 0 ? BbsSchedule.Kg(kg / piles) : (double?)null;
 
         private static IReadOnlyList<CellValue> LeftOutRow(BbsLeftOut left, CellValue piles)
         {

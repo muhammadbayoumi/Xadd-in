@@ -83,7 +83,7 @@ namespace mbi.platform.window
                 item.ImageAlign = ContentAlignment.MiddleLeft;
                 item.TextAlign = ContentAlignment.MiddleLeft;
                 ButtonSlot pressed = slot;
-                item.Click += (s, e) => pressed.Press();
+                item.Click += (s, e) => SlotPress.Press((ToolStripItem)s, pressed);
                 _slots[item] = slot;
                 _b1a.Items.Add(item);
             }
