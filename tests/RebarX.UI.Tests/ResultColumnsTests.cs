@@ -1,0 +1,367 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// The results beside the inputs on RebarX's input pages (#1378 part 2; the study -7944721620, the owner's answers
+    /// -7945365417): each is the core's own number, the dash where the core gives none, and the dash in every result cell
+    /// of a row Excel has not read back.
+    /// </summary>
+    public class ResultColumnsTests
+    {
+        private static readonly CellValue Dash = CellValue.FromText("–");
+
+        [Fact]
+        public void Pile_types_shows_Checks_after_its_last_column()
+        {
+            IReadOnlyList<DerivedColumn> columns = Results(Reads()).TypeColumns(RebarXTables.PileTypes);
+
+            Assert.Equal(new[] { RebarXResults.Checks }, columns.Select(c => c.Header));
+            Assert.All(columns, c => Assert.Equal(RebarXTables.PileTypes.Columns.Last().Header, c.After));
+            Assert.All(columns, c => Assert.Equal(TableEditorWords.Pending, c.Description));
+        }
+
+        [Theory]
+        [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { "0" })]
+        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", "0", null })]
+        [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { "0", "0" })]
+        public void A_zone_table_shows_its_zones_results_after_its_last_column(string table, string[] headers, string[] formats)
+        {
+            TableSchema schema = RebarXTables.Find(table);
+            IReadOnlyList<DerivedColumn> columns = Results(Reads()).ZoneColumns(schema);
+
+            Assert.Equal(headers, columns.Select(c => c.Header));
+            Assert.Equal(formats, columns.Select(c => c.NumberFormat));
+            Assert.All(columns, c => Assert.Equal(schema.Columns.Last().Header, c.After));
+        }
+
+        [Fact]
+        public void Only_Pile_types_and_the_zone_tables_show_results()
+        {
+            RebarXResults results = Results(Reads());
+            Assert.Throws<ArgumentException>(() => results.TypeColumns(RebarXTables.Find(PileTables.Longitudinal)));
+            Assert.Throws<ArgumentException>(() => results.ZoneColumns(RebarXTables.PileTypes));
+            Assert.Throws<ArgumentException>(() => results.ZoneColumns(RebarXTables.Piles));
+            Assert.Throws<ArgumentNullException>(() => results.TypeColumns(null));
+            Assert.Throws<ArgumentNullException>(() => results.ZoneColumns(null));
+            Assert.Throws<ArgumentNullException>(() => new RebarXResults(TextHasher.Instance, null, null));
+        }
+
+        // The example's P1 (Fixtures.Example), whose numbers the study's page shows from the core (#1378 stage 3,
+        // -7944721620): clear spacing 132 and 284 mm, turns 31.5 and 101.5, spiral lengths 102,769 and 331,339 mm, bars
+        // "10 (last 1,250)" and "30 (last 4,225)", and 10 rings cut to 4,225 mm.
+        [Fact]
+        public void A_zones_results_are_the_cores_own_numbers()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            RebarXResults results = Results(reads);
+            PileTypeSchedule p1 = Schedule(reads).Types.Single();
+
+            IReadOnlyList<CellValue> clear = Values(results, PileTables.Longitudinal, RebarXResults.ClearSpacing, reads);
+            Assert.Equal(p1.Zones.Where(z => z.Table == PileTables.Longitudinal).Select(z => CellValue.FromNumber(z.ClearSpacing.Value)), clear);
+            Assert.Equal(new[] { 132.0, 284 }, clear.Select(v => Math.Round(v.Number)));
+
+            IReadOnlyList<CellValue> turns = Values(results, PileTables.Spiral, RebarXResults.Turns, reads);
+            IReadOnlyList<CellValue> length = Values(results, PileTables.Spiral, RebarXResults.SpiralLength, reads);
+            IReadOnlyList<CellValue> bars = Values(results, PileTables.Spiral, RebarXResults.Bars, reads);
+            Assert.Equal(new[] { 31.5, 101.5 }, turns.Select(v => v.Number));
+            Assert.Equal(p1.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => CellValue.FromNumber(z.SpiralLength.Value)), length);
+            Assert.Equal(new[] { 102769.0, 331339 }, length.Select(v => Math.Round(v.Number)));
+            Assert.Equal(new[] { CellValue.FromText("10 (last 1250)"), CellValue.FromText("30 (last 4225)") }, bars);
+
+            Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
+            Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+        }
+
+        [Theory]
+        [InlineData(0, 0, "")]
+        [InlineData(1, 0, "1 error")]
+        [InlineData(2, 0, "2 errors")]
+        [InlineData(0, 1, "1 warning")]
+        [InlineData(0, 3, "3 warnings")]
+        [InlineData(1, 2, "1 error · 2 warnings")]
+        [InlineData(12, 1, "12 errors · 1 warning")]
+        public void Checks_counts_a_types_errors_and_warnings_in_words(int errors, int warnings, string words)
+        {
+            Assert.Equal(words, RebarXResults.ChecksWords(errors, warnings));
+        }
+
+        // P1 is typed 23 piles where Piles has 24 rows (P-06, a Warning naming P1). P2 has the same zones and no piles, an
+        // Info (P-03) that is not counted. With Settings' Stock length 0, one Error (V-01) stops every type's bars.
+        [Fact]
+        public void A_types_Checks_are_the_issues_that_name_it_or_stop_it()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23), Sheet.Row("P2", 1200, 75, 18000, 0));
+            Dictionary<string, object[][]> rows = Example.Rows();
+            TableSnapshot[] zones = new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }
+                .Select(t => Sheet.Read(RebarXTables.Find(t), rows[t].Concat(rows[t].Select(r => new object[] { "P2" }.Concat(r.Skip(1)).ToArray())).ToArray()))
+                .ToArray();
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(zones.Concat(new[] { types }).ToArray());
+            Assert.Contains(Schedule(reads).Issues, i => i.RuleId == PileRules.TypeWithoutPiles && i.Severity == IssueSeverity.Info);
+
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.Empty },
+                         Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+
+            object[] noStock = Example.SettingsRow();
+            noStock[0] = 0;
+            IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(zones.Concat(new[] { types, Example.Settings(noStock) }).ToArray());
+            Assert.Single(Schedule(stopped).Issues, i => i.Severity == IssueSeverity.Error);
+            Assert.Equal(new[] { CellValue.FromText("1 error · 1 warning"), CellValue.FromText("1 error") },
+                         Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
+        }
+
+        [Fact]
+        public void A_type_row_with_no_mark_shows_the_dash_in_Checks()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row(null, 900, 75, 12000, 1));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(types);
+
+            Assert.Equal(new[] { CellValue.Empty, Dash }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+        }
+
+        // A zone naming a type that is not there is left out (V-04): the core makes no zone of it.
+        [Fact]
+        public void A_zone_the_core_leaves_out_shows_the_dash()
+        {
+            TableSnapshot longitudinal = Sheet.Read(RebarXTables.Find(PileTables.Longitudinal),
+                Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 8000, 10, 25), Sheet.Row("P9", 1, 5000, 8, 20));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(longitudinal);
+
+            IReadOnlyList<CellValue> clear = Values(Results(reads), PileTables.Longitudinal, RebarXResults.ClearSpacing, reads);
+            Assert.Equal(new[] { 132.0, 284 }, clear.Take(2).Select(v => Math.Round(v.Number)));
+            Assert.Equal(Dash, clear[2]);
+        }
+
+        // A spiral zone with a pitch of 0 is refused (V-01), which stops the type's spiral: no turns, no length, no bars.
+        [Fact]
+        public void A_stopped_bar_type_shows_the_dash_in_its_zones_results()
+        {
+            TableSnapshot spiral = Sheet.Read(RebarXTables.Find(PileTables.Spiral), Sheet.Row("P1", 1, 3000, 12, 0), Sheet.Row("P1", 2, 15000, 12, 150));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(spiral);
+            Assert.True(Schedule(reads).Types.Single().IsBlocked(BarRole.Spiral));
+            RebarXResults results = Results(reads);
+
+            foreach (string header in new[] { RebarXResults.Turns, RebarXResults.SpiralLength, RebarXResults.Bars })
+                Assert.Equal(new[] { Dash, Dash }, Values(results, PileTables.Spiral, header, reads));
+            // The rings are not stopped, and keep their numbers.
+            Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
+        }
+
+        // P1's main bars are 32 mm down to where the upper bars' lap ends, 11,920 mm (Settings' «Upper bars run down»), and
+        // 25 mm below it. Its one ring zone's rings sit inside either size: two marks, of two cut lengths.
+        [Fact]
+        public void A_ring_zone_across_a_change_of_bar_size_shows_each_cut_length()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(SizeChange());
+            Assert.Equal(new[] { (6, 4175), (4, 4225) },
+                         Schedule(reads).Types.Single().Bars.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.Length)));
+            RebarXResults results = Results(reads);
+
+            Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
+            Assert.Equal(new[] { CellValue.FromText("4175, 4225") }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+        }
+
+        // Two ring zones meet at 10,000 mm: the lower zone's first ring there is left out, since the upper zone's last ring
+        // is there (PileScheduleBuilder.RingPositions), so each zone's rings are its own.
+        [Fact]
+        public void Two_ring_zones_each_show_their_own_rings()
+        {
+            TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings), Sheet.Row("P1", 1, 10000, 16, 2000), Sheet.Row("P1", 2, 8000, 16, 2000));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(SizeChange(), rings);
+            RebarXResults results = Results(reads);
+
+            Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
+            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromNumber(4000) },
+                         Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+        }
+
+        // With Settings' «From top», the upper zone's rings stop at 10,000 mm, so the lower zone's first ring is at its top,
+        // 11,920 mm, where the main bars change size. It sits inside the 32 mm bars: a piece of the lower zone, one ring at
+        // 11,920 mm, that lies inside the upper zone as well. The core does not say which zone made a bar (#1532), so
+        // neither zone shows a count it cannot vouch for; counted by where the bars lie, the upper zone would show 7 rings
+        // where the core made 6.
+        [Fact]
+        public void Ring_zones_whose_bars_the_core_does_not_tell_apart_show_the_dash()
+        {
+            TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings), Sheet.Row("P1", 1, 11920, 16, 2000), Sheet.Row("P1", 2, 6080, 16, 2000));
+            object[] fromTop = Example.SettingsRow();
+            fromTop[10] = "From top";
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(SizeChange(), rings, Example.Settings(fromTop));
+            PileTypeSchedule p1 = Schedule(reads).Types.Single();
+            Assert.Equal(new[] { (6, 0.0, 11920.0), (1, 11920.0, 11920.0), (3, 11920.0, 18000.0) },
+                         p1.Bars.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.From, b.To)));
+            RebarXResults results = Results(reads);
+
+            Assert.Equal(new[] { Dash, Dash }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
+            Assert.Equal(new[] { Dash, Dash }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+        }
+
+        // The window holds P1 with 24 piles; Excel's read holds 23: an edit not read back yet. Every result of the row shows
+        // the dash until the read holds the window's values.
+        [Fact]
+        public void A_row_whose_values_Excel_has_not_read_back_shows_the_dash()
+        {
+            TableSnapshot shown = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24));
+            TableSnapshot read = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(read);
+            DerivedColumn checks = Results(reads).TypeColumns(RebarXTables.PileTypes).Single();
+
+            Assert.Equal(new[] { Dash }, checks.Values(Rows(RebarXTables.PileTypes, shown)));
+            Assert.Equal(new[] { CellValue.FromText("1 warning") }, checks.Values(Rows(RebarXTables.PileTypes, read)));
+
+            TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
+            TableSnapshot pitch = Sheet.Read(spiral, Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 15000, 12, 125));
+            foreach (DerivedColumn column in Results(reads).ZoneColumns(spiral))
+            {
+                IReadOnlyList<CellValue> values = column.Values(Rows(spiral, pitch));
+                Assert.NotEqual(Dash, values[0]);
+                Assert.Equal(Dash, values[1]);
+            }
+        }
+
+        [Fact]
+        public void A_row_added_in_the_window_shows_the_dash()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            TableSchema rings = RebarXTables.Find(PileTables.Rings);
+            var editor = new TableEditor(rings, TableEditorColours.For(WindowTheme.Contrast()));
+            editor.Bind(reads[rings].Snapshot);
+            editor.InsertRow(new Dictionary<string, CellValue>
+            {
+                [RebarXTables.HeaderOf(PileTables.Rings, PileTables.Type)] = CellValue.FromText("P1"),
+            });
+
+            foreach (DerivedColumn column in Results(reads).ZoneColumns(rings))
+            {
+                IReadOnlyList<CellValue> values = column.Values(editor.EditorRows);
+                Assert.Equal(2, values.Count);
+                Assert.Equal(Dash, values[editor.EditorRows.ToList().FindIndex(r => r.IsNew)]);
+                Assert.NotEqual(Dash, values[editor.EditorRows.ToList().FindIndex(r => !r.IsNew)]);
+            }
+        }
+
+        [Fact]
+        public void With_no_read_every_result_shows_the_dash()
+        {
+            TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
+            IReadOnlyList<TableEditorRow> rows = Rows(spiral, Example.Table(PileTables.Spiral));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            Dictionary<TableSchema, ReadResult> refused = reads.ToDictionary(p => p.Key, p => p.Value);
+            refused[RebarXTables.Piles] = ReadResult.Fail(WriteOutcome.Busy, null);
+
+            var none = new[]
+            {
+                new RebarXResults(TextHasher.Instance, null, () => null),
+                new RebarXResults(null, null, () => reads),
+                new RebarXResults(TextHasher.Instance, null, () => refused),
+            };
+            foreach (RebarXResults results in none)
+            {
+                Assert.Null(results.Current);
+                foreach (DerivedColumn column in results.ZoneColumns(spiral))
+                    Assert.Equal(new[] { Dash, Dash }, column.Values(rows));
+            }
+        }
+
+        [Fact]
+        public void The_core_runs_once_for_each_read()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            int made = 0;
+            var results = new RebarXResults(TextHasher.Instance, null, () => reads)
+            {
+                Make = (r, h) =>
+                {
+                    made++;
+                    return RebarXRead.Of(r, h);
+                },
+            };
+            foreach (string table in new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings })
+            {
+                TableSchema schema = RebarXTables.Find(table);
+                foreach (DerivedColumn column in results.ZoneColumns(schema))
+                    column.Values(Rows(schema, reads[schema].Snapshot));
+            }
+            Assert.Equal(1, made);
+
+            reads = Reads();
+            Assert.NotNull(results.Current);
+            Assert.Equal(2, made);
+        }
+
+        // The type alone is written: a message may hold a cell's text or a path.
+        [Fact]
+        public void A_failure_of_the_core_is_logged_once_and_shows_the_dash()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            var log = new Log();
+            var results = new RebarXResults(TextHasher.Instance, log, () => reads)
+            {
+                Make = (r, h) => throw new InvalidOperationException(@"C:\Users\someone\secret.xlsx"),
+            };
+            TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
+            IReadOnlyList<TableEditorRow> rows = Rows(spiral, reads[spiral].Snapshot);
+
+            foreach (DerivedColumn column in results.ZoneColumns(spiral))
+                Assert.Equal(new[] { Dash, Dash }, column.Values(rows));
+            Assert.Equal(new[] { "RebarX could not work out the results (InvalidOperationException)." }, log.Warnings);
+        }
+
+        // ---- helpers ------------------------------------------------------------------------------------------------
+
+        // The example's ten tables as the window reads them; a table given replaces the example's of its id.
+        private static IReadOnlyDictionary<TableSchema, ReadResult> Reads(params TableSnapshot[] instead)
+        {
+            WorkbookSnapshot book = Example.Workbook(instead);
+            return RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId]));
+        }
+
+        // P1's main bars: 20 of 32 mm in the upper zone, 10 of 25 mm in the lower.
+        private static TableSnapshot SizeChange() => Sheet.Read(RebarXTables.Find(PileTables.Longitudinal),
+            Sheet.Row("P1", 1, 10000, 20, 32), Sheet.Row("P1", 2, 8000, 10, 25));
+
+        private static RebarXResults Results(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            new RebarXResults(TextHasher.Instance, null, () => reads);
+
+        // The core's own schedule of the reads, as Calculate makes it.
+        private static PileSchedule Schedule(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            PileSchedule.Build(PileInput.Read(RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance)).Project);
+
+        // A result column's values for the rows of its table's read, as the window's grid holds them.
+        private static IReadOnlyList<CellValue> Values(RebarXResults results, string table, string header,
+                                                       IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            TableSchema schema = RebarXTables.Find(table);
+            IReadOnlyList<DerivedColumn> columns = table == PileTables.Types ? results.TypeColumns(schema) : results.ZoneColumns(schema);
+            return columns.Single(c => c.Header == header).Values(Rows(schema, reads[schema].Snapshot));
+        }
+
+        // The rows as a window's grid holds them, bound to the read.
+        private static IReadOnlyList<TableEditorRow> Rows(TableSchema schema, TableSnapshot read)
+        {
+            var editor = new TableEditor(schema, TableEditorColours.For(WindowTheme.Contrast()));
+            editor.Bind(read);
+            return editor.EditorRows;
+        }
+
+        private sealed class Log : IModuleLog
+        {
+            public List<string> Warnings { get; } = new List<string>();
+
+            public void Info(string message) { }
+
+            public void Warning(string message) => Warnings.Add(message);
+
+            public void Error(string message, Exception exception) { }
+        }
+    }
+}
