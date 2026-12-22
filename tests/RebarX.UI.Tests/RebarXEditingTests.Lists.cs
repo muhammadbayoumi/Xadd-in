@@ -111,6 +111,60 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void CapList_FollowsPileCaps()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableView piles = rig.Open(RebarXContent.PilesPage).Single();
+                Assert.Equal(new[] { "PC1" }, ListOf(piles, PileCap));
+
+                store.Tables.SetCell(PileTables.Caps, Sheet.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Caps, PileTables.Cap),
+                                     CellValue.FromText("PC2"));
+                store.Changed(PileTables.Caps);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Equal(new[] { "PC2" }, ListOf(piles, PileCap));
+                Assert.Equal("Warning: PC1 is not a pile cap in Pile caps.", Grid(piles).Rows[0].Cells[PileCap].ErrorText);
+            });
+        }
+
+        [Fact]
+        public void SourceNotRead_GivesAnEmptyList_AndMarksNothing()
+        {
+            var store = new Store();
+            store.Tables.Remove(PileTables.Caps);
+            store.Tables.Remove(PileTables.Settings);
+            With(store, rig =>
+            {
+                TableView piles = rig.Open(RebarXContent.PilesPage).Single();
+                Assert.Empty(ListOf(piles, PileCap));
+                Assert.Equal(string.Empty, Grid(piles).Rows[0].Cells[PileCap].ErrorText);
+                TableView longitudinal = rig.Open(RebarXContent.CagePage)[0];
+                Assert.Empty(ListOf(longitudinal, ZoneBar));
+                Assert.Equal(string.Empty, Grid(longitudinal).Rows[0].Cells[ZoneBar].ErrorText);
+            });
+        }
+
+        [Fact]
+        public void MarkWithSpaces_TypedInExcel_IsNotMarked()
+        {
+            // RebarX's checks trim a mark before matching it (PileMarks.Normalize): the window does not mark what they accept.
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableView piles = rig.Open(RebarXContent.PilesPage).Single();
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 1, PileType, CellValue.FromText(" p1 "));
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Equal(string.Empty, Grid(piles).Rows[0].Cells[PileType].ErrorText);
+            });
+        }
+
+        [Fact]
         public void OffListType_TypedInExcel_IsMarked()
         {
             var store = new Store();

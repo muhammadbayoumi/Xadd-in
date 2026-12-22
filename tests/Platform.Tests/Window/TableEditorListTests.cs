@@ -182,6 +182,8 @@ namespace Platform.Tests.Window
                 Assert.Equal("P9", cell.FormattedValue);
                 Assert.Equal("Warning: P9 is not a pile type.", cell.ErrorText);
                 Assert.Equal(string.Empty, editor.Cell("A-02", "Type").ErrorText);
+                // Spaces around a value are not counted, as a check matches a mark.
+                Assert.Equal(string.Empty, editor.Cell("A-02", "Type").ErrorText);
                 // A number matches by the text the cell shows.
                 Assert.Equal(string.Empty, editor.Cell("A-02", "Bar").ErrorText);
                 Assert.Equal("Warning: 16 is not a bar size.", editor.Cell("A-01", "Bar").ErrorText);
@@ -191,7 +193,25 @@ namespace Platform.Tests.Window
             {
                 e.SetList("Type", new[] { "p1", "P2" }, NotAType);
                 e.SetList("Bar", new[] { "20", "25" }, v => v + " is not a bar size.");
-            }, PilesRead(a01Type: "P9"));
+            }, Read(new[] { T("A-01"), T("P9"), N(16), T("Bored") }, new[] { T("A-02"), T(" P2 "), N(20), T("Driven") }));
+        }
+
+        [Fact]
+        public void SetList_WhileItsListIsOpen_ClosesItFirst()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Cell("A-01", "Type");
+                Assert.True(editor.BeginEdit(false));
+                Assert.True(editor.IsCurrentCellInEditMode);
+
+                editor.SetList("Type", new[] { "P1", "P2", "P3" }, NotAType);
+
+                // The open drop-down is closed, so it never shows the old items; the new ones stand.
+                Assert.False(editor.IsCurrentCellInEditMode);
+                Assert.Null(editor.EditingControl);
+                Assert.Equal(new[] { "P1", "P2", "P3" }, Items(editor, "Type"));
+            }, e => e.SetList("Type", new[] { "P1", "P2" }, NotAType));
         }
 
         [Fact]

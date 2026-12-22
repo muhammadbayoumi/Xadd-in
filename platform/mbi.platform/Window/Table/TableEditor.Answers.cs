@@ -321,8 +321,8 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// A list column's cell: a value that is not blank and that no item holds, matched by the text the cell shows (case
-        /// ignored), carries a warning in the list's words; an empty list marks nothing. A finding already on the cell, as a
+        /// A list column's cell: a value that is not blank and that no item holds, matched by the text the cell shows (trimmed,
+        /// case ignored, as RebarX's checks match a mark), carries a warning in the list's words; an empty list marks nothing. A finding already on the cell, as a
         /// read's problem, stands instead: it is an error, and the error wins. The mark stops no write and is no table problem.
         /// </summary>
         private void MarkOffList(TableEditorRow row, string header)
@@ -339,7 +339,7 @@ namespace mbi.platform.window
             string shown = value.IsBlank ? null : Shown(value, FormatOf(header));
             Mark mark = null;
             if (shown != null && list.Items.Count > 0 && !_findings.ContainsKey(cell)
-                && !list.Items.Contains(shown, StringComparer.OrdinalIgnoreCase))
+                && !list.Items.Contains(shown.Trim(), StringComparer.OrdinalIgnoreCase))
             {
                 string words = list.OffList(shown);
                 mark = new Mark(Severity.Warning, Prefixed(Severity.Warning, words), words);
