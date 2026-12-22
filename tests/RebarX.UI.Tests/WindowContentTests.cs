@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using mbi.platform.editing;
+using mbi.platform.modules;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using Xunit;
 
@@ -20,7 +22,10 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class WindowContentTests
     {
-        private static readonly string[] Order = { "Pile types", "Cage", "Piles", "Pile caps", "Settings" };
+        private static readonly string[] Order = { "Pile types", "Cage", "Piles", "Pile caps", "Bar schedule", "Settings" };
+
+        // The moment of the samples' press: fixed, so the stamp is the same at each run.
+        private static readonly DateTimeOffset Pressed = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
 
         [Fact]
         public void A_workbook_without_RebarXs_tables_opens_on_the_concepts_first_page()
@@ -60,8 +65,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal("Piles", element.Title);
                 Assert.Equal(Order, element.Pages.Select(p => p.Title));
 
-                // A page of one table counts its rows; Cage's three tables and Settings' one row are not counted.
-                Assert.Equal(new int?[] { 1, null, Example.Rows()[PileTables.Piles].Length, 1, null }, element.Pages.Select(p => p.Count));
+                // A page of one table counts its rows; Cage's three tables and Settings' one row are not counted, and Bar
+                // schedule has no count while the workbook holds no schedule.
+                Assert.Equal(new int?[] { 1, null, Example.Rows()[PileTables.Piles].Length, 1, null, null }, element.Pages.Select(p => p.Count));
             }
         }
 
@@ -80,10 +86,8 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage,
                                  RebarXContent.PileCapsPage },
                     pages.Where(p => p.Section == RebarXContent.InputSection).Select(p => p.Id));
-                Assert.Equal(new string[] { "Input", "Input", "Input", "Input", null }, pages.Select(p => p.Section));
+                Assert.Equal(new string[] { "Input", "Input", "Input", "Input", "Output", null }, pages.Select(p => p.Section));
                 Assert.Equal(RebarXContent.SettingsPage, pages.Single(p => p.Section == null).Id);
-                // No page sits under Output until the Bar schedule page comes (part 2d).
-                Assert.DoesNotContain(pages, p => p.Section == RebarXContent.OutputSection);
             }
 
             // The first open's page is under none.
@@ -126,7 +130,7 @@ namespace RebarX.UI.Tests
             using (var content = new RebarXContent(null, Reader.Of(new[] { Example.Table(PileTables.Piles) })))
             {
                 Assert.Equal(Order, Pages(content).Select(p => p.Title));
-                Assert.Equal(new int?[] { null, null, Example.Rows()[PileTables.Piles].Length, null, null }, Pages(content).Select(p => p.Count));
+                Assert.Equal(new int?[] { null, null, Example.Rows()[PileTables.Piles].Length, null, null, null }, Pages(content).Select(p => p.Count));
             }
         }
 
@@ -168,8 +172,10 @@ namespace RebarX.UI.Tests
             var context = new LoggingContext();
             using (new RebarXContent(context, new Reader { Outcome = WriteOutcome.Locked, Detail = "sheet protected" }))
             {
-                Assert.Equal(RebarXTables.All.Count, context.Warnings.Count);
+                // The ten tables and the bar schedule, which is read with them (#1097).
+                Assert.Equal(RebarXTables.All.Count + 1, context.Warnings.Count);
                 Assert.Contains("RebarX could not read RebarX_Piles (Locked): sheet protected", context.Warnings);
+                Assert.Contains("RebarX could not read RebarX_BBS (Locked): sheet protected", context.Warnings);
             }
             var quiet = new LoggingContext();
             using (new RebarXContent(quiet, new Reader()))
@@ -264,6 +270,102 @@ namespace RebarX.UI.Tests
                          RebarXContent.Unread(RebarXTables.Piles, ReadResult.Fail(WriteOutcome.Busy, "editing")));
         }
 
+        // ---- Bar schedule (R4 step 2d, #1097) ----
+
+        [Fact]
+        public void The_tree_lists_Bar_schedule_under_Output_after_the_input_pages_and_before_Settings()
+        {
+            using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+            {
+                WindowPage[] pages = Pages(content).ToArray();
+                Assert.Equal(new[] { "Pile types", "Cage", "Piles", "Pile caps", "Bar schedule", "Settings" }, pages.Select(p => p.Title));
+                // The one page under Output (v26, review-v26.html line 185), fifth.
+                WindowPage schedule = Assert.Single(pages, p => p.Section == RebarXContent.OutputSection);
+                Assert.Same(pages[4], schedule);
+                Assert.Equal(("schedule", "Output"), (RebarXContent.SchedulePage, schedule.Section));
+                Assert.Equal(RebarXContent.SchedulePage, schedule.Id);
+                // Calculate's output: it opens no tab and exports no sheet, as the pages a pile type is drawn from do.
+                Assert.Null(schedule.OpensWithTab);
+                Assert.Null(schedule.Export);
+            }
+        }
+
+        [Fact]
+        public void A_workbook_with_only_the_BBS_table_has_no_RebarX_element()
+        {
+            // The schedule is Calculate's output and none of RebarX's tables: a workbook that keeps it alone opens on Start.
+            using (var content = new RebarXContent(null, Reader.Of(new[] { ExampleSchedule() })))
+            {
+                WindowPage page = Assert.Single(Pages(content));
+                Assert.Equal((RebarXContent.NoElementPage, "Start"), (page.Id, page.Title));
+            }
+        }
+
+        [Fact]
+        public void Bar_schedule_counts_the_BBS_rows_and_has_no_count_when_the_table_is_missing()
+        {
+            TableSnapshot schedule = ExampleSchedule();
+            Assert.NotEmpty(schedule.Rows);
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)).Concat(new[] { schedule }));
+            using (var content = new RebarXContent(null, reader))
+            {
+                Assert.Equal(schedule.Rows.Count, content.Content.Page(RebarXContent.SchedulePage).Count);
+
+                // Recognize again reads it again with the ten: the sheet now holds one bar.
+                reader.Add(new[] { Sheet.Read(BbsTable.Schema, Sheet.Row("P1", "P1-01", "H25", 24, 20, 480, 18000, "00", null, null, null, 1234.5)) });
+                Press(content.Content.Page(RebarXContent.SchedulePage).OtherActions.Single());
+                Assert.Equal(1, content.Content.Page(RebarXContent.SchedulePage).Count);
+            }
+
+            // No schedule in the workbook, as before the first Calculate: the page is there, with no count.
+            using (var content = new RebarXContent(null, Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)))))
+                Assert.Null(content.Content.Page(RebarXContent.SchedulePage).Count);
+        }
+
+        [Fact]
+        public void A_written_Calculate_reads_the_BBS_again()
+        {
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            var sheets = new Sheets(reader);
+            var context = new LoggingContext();
+            using (var content = new RebarXContent(context, reader, sheets, TextHasher.Instance, new WorkbookRef("wb-1", "Piles.xlsx"), () => Pressed))
+            {
+                Assert.Null(content.Content.Page(RebarXContent.SchedulePage).Count);
+                int reads = reader.ReadsOf(BbsTable.Schema.TableId);
+                StatusItem calculate = Assert.Single(content.Content.StatusItems);
+
+                // A press that writes the sheet: the page reads the schedule the host now holds, and counts it, before the
+                // press's one redraw.
+                Assert.True(calculate.Place.Press());
+                Assert.Equal(reads + 1, reader.ReadsOf(BbsTable.Schema.TableId));
+                Assert.Equal(ExampleSchedule().Rows.Count, content.Content.Page(RebarXContent.SchedulePage).Count);
+                Assert.Equal(1, context.Redraws);
+
+                // A press the host refuses writes nothing, and reads nothing again.
+                sheets.Refuse = true;
+                Assert.True(calculate.Place.Press());
+                Assert.Equal(reads + 1, reader.ReadsOf(BbsTable.Schema.TableId));
+            }
+        }
+
+        /// <summary>
+        /// The table RebarX_BBS as the sheet holds it once Calculate wrote the example's seven tables: the rows of
+        /// <see cref="RebarXBbs.Of"/>'s set, read back through the platform's reader.
+        /// </summary>
+        internal static TableSnapshot ExampleSchedule() =>
+            ScheduleOf(RebarXBbs.Of(BbsSchedule.Of(PileInput.Read(Example.Workbook())), Pressed, "Piles.xlsx"));
+
+        /// <summary>The set's RebarX_BBS table as the sheet holds it after the write, read back.</summary>
+        internal static TableSnapshot ScheduleOf(ResultSheetSet set)
+        {
+            ResultTable table = set.Sheets.SelectMany(s => s.Blocks).Select(b => b.Table).Single(t => t != null && t.Name == BbsSchedule.TableName);
+            return Sheet.Read(BbsTable.Schema, table.Rows.Select(row => row.Select(Value2).ToArray()).ToArray());
+        }
+
+        // A value as Excel gives it back: text, a number, or nothing.
+        private static object Value2(CellValue cell) =>
+            cell.Kind == CellKind.Text ? cell.Text : cell.Kind == CellKind.Number ? (object)cell.Number : null;
+
         private static IEnumerable<WindowPage> Pages(RebarXContent content) => content.Content.Groups.Single().Elements.Single().Pages;
 
         // Presses a page's action as the window does: the place holds the action, and a press runs its job.
@@ -274,6 +376,7 @@ namespace RebarX.UI.Tests
         private sealed class Reader : ITableReader
         {
             private readonly Dictionary<string, TableSnapshot> _tables = new Dictionary<string, TableSnapshot>(StringComparer.Ordinal);
+            private readonly Dictionary<string, int> _reads = new Dictionary<string, int>(StringComparer.Ordinal);
 
             public WriteOutcome Outcome { get; set; } = WriteOutcome.Missing;
 
@@ -298,10 +401,51 @@ namespace RebarX.UI.Tests
             /// <summary>The workbook without a table.</summary>
             public void Clear() => _tables.Clear();
 
+            /// <summary>How many times a table was read.</summary>
+            public int ReadsOf(string tableId)
+            {
+                int reads;
+                return _reads.TryGetValue(tableId, out reads) ? reads : 0;
+            }
+
             public ReadResult Read(TableSchema schema)
             {
+                _reads[schema.TableId] = ReadsOf(schema.TableId) + 1;
                 TableSnapshot found;
                 return _tables.TryGetValue(schema.TableId, out found) ? ReadResult.Of(found) : ReadResult.Fail(Outcome, Detail);
+            }
+        }
+
+        /// <summary>
+        /// The host's result sheets over the reader's workbook: a write puts the set's RebarX_BBS table in it, as Excel holds
+        /// it then, and is Written; with <see cref="Refuse"/> it writes nothing and is Refused, as the planner refuses a table
+        /// on a sheet the user renamed.
+        /// </summary>
+        private sealed class Sheets : IResultSheets
+        {
+            private readonly Reader _workbook;
+
+            public Sheets(Reader workbook)
+            {
+                _workbook = workbook;
+            }
+
+            public bool Refuse { get; set; }
+
+            public ResultSheetsWrite Write(WorkbookRef workbook, ResultSheetSet set, string inputFingerprint, ResultSheetAgreements agreed)
+            {
+                if (Refuse)
+                {
+                    var names = new WorkbookNames(new[] { "Mine" }, new[] { new WorkbookTable(BbsSchedule.TableName, "Mine") }, new string[0]);
+                    ResultSheetPlan plan = ResultSheetPlanner.Plan(set.Stamp, set.Sheets[0], names, name => throw new InvalidOperationException(name));
+                    return ResultSheetsWrite.Refused(RebarXBbs.SheetName, plan.Refusal);
+                }
+                _workbook.Add(new[] { ScheduleOf(set) });
+                return ResultSheetsWrite.Written(new[]
+                {
+                    new WrittenResultSheet(RebarXBbs.SheetName, created: true, isDiverted: false, outputFingerprint: new string('b', 64),
+                                           droppedTables: null, changedTables: null, pageSetupApplied: false),
+                });
             }
         }
 
