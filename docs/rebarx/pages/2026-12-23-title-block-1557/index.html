@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المشكلة 5 · #1557: ترويسة اللوحة مقابل ISO 7200:2004</title>
+<meta name="claude:search" content="A decision page for a reinforcement shop drawing set: four points on where the sections of a bored pile type and their spiral and ring details go when the type has more than three section cuts, after the owner chose to draw sections at 1:20 when 1:10 does not fit. Each option shows the real sheets the tool draws, which sheet each view lands on and at which scale, the title block under each numbering, and the labels that overlap when the details are placed at 1:20. Written in Arabic, right to left, with the drawings in English.">
+<style>
+/* The mbi-ask skeleton's page (~/.claude/skills/mbi-ask/builder/page.html), with a context section, a
+   comparison table, crops and a sources list added for #1429, and #1556's note question. Self-contained: no font, script or picture is
+   fetched; the sheets are PNGs written into the page. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1;--paper:#ffffff}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff;--paper:#ffffff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main,section.wide{max-width:1240px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.25;margin:0 0 8px}
+h2{font-size:19px;line-height:1.35;margin:0 0 8px}
+h3{font-size:16px;margin:14px 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{color:var(--mute)}
+/* A name (A3, ISO 3098, #1106) inside running text: not a number the page shows. */
+.outcome p.quote{font-family:ui-monospace,Consolas,monospace;font-size:.92em;margin:.2em 0;padding:.3em .6em;border-inline-start:3px solid var(--line,#ccc);text-align:left}
+[data-name],code,.ltr{unicode-bidi:isolate;direction:ltr}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+.brief{font-weight:600}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+svg.sheets text{font-size:24px}
+svg.column text{font-size:15px}
+.paper{fill:var(--paper)}
+.outline{fill:none;stroke:var(--ink);stroke-width:1.5}
+.outline.dashed{stroke-dasharray:10 7;stroke:var(--mute)}
+.block{fill:var(--concrete);stroke:var(--mute);stroke-width:.6}
+.over{fill:var(--measure);fill-opacity:.25;stroke:var(--measure);stroke-width:1}
+.hit{fill:none;stroke:var(--measure);stroke-width:.4}
+svg text.measure{fill:var(--measure)}
+.steel{fill:none;stroke:var(--steel);stroke-width:2}.steel.first{stroke:var(--measure);stroke-width:3.5}.dimline{fill:none;stroke:var(--measure);stroke-width:1}svg.head{max-width:560px}svg.head text{font-size:13px}svg.tb{max-width:640px;margin:8px 0}svg.tb text{fill:#16202a;font-family:"Segoe UI",Arial,sans-serif}svg.tb text.mut{fill:#5e6570}svg.tb .rule{fill:none;stroke:#16202a;stroke-width:.25}svg.a4{max-width:560px}svg.a4 text{font-size:8.5px;font-weight:500;fill:#16202a}svg.a4 text.head{font-size:7.4px}svg.a4 text.big{font-size:13px;font-weight:700}svg.a4 .outline{stroke:#16202a}svg.a4 .thin{stroke-width:.7}svg.a4 .grid{stroke:#8795a3;stroke-width:.6}svg.a4 .measure-box{fill:none;stroke:#b42318;stroke-width:1.6}svg.a4 text.measure{fill:#b42318}svg.sizes{max-width:560px}svg.sizes text{font-size:14px;fill:#16202a}svg.a1{display:block;width:100%;max-width:760px;margin:8px 0}svg.a1 text{font-size:8.4px;font-weight:500;fill:#16202a}svg.a1 text.head{font-size:7.6px}svg.a1 text.title{font-size:12px;font-weight:700}svg.a1 .outline{stroke:#16202a;stroke-width:1.2}svg.a1 .grid{stroke:#8795a3;stroke-width:.6}svg.a1 .bar{fill:none;stroke:#16202a;stroke-width:1.4}.revs{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 10px;font-size:14px}.revs a{color:var(--accent)}.revs a cite{color:inherit;text-decoration:underline}
+.outcome{font-variant-numeric:tabular-nums}
+.outcome p{max-width:none}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:6px 0 14px}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:start;vertical-align:top}
+thead th{background:var(--panel)}
+td.bad{color:var(--measure);font-weight:600}
+.crops{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.crops figure{background:var(--paper);color:#16202a}
+.crops figcaption{color:#56626e}
+.crops img,.crops svg{display:block;height:auto}
+.files li{margin-bottom:4px}
+.sources li{margin-bottom:6px}
+.drawings{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin:0 0 10px}
+@media (max-width:760px){.drawings{grid-template-columns:minmax(0,1fr)}}
+.crop img{display:block;max-width:100%;width:250px;height:auto}
+.crop.wide img{width:560px}
+.crop.mid img{width:330px}
+svg.cols text{font-size:13px}
+.frame{fill:#ffffff;stroke:#56626e;stroke-width:.6}
+.gone{fill:none;stroke:var(--measure);stroke-width:.8;stroke-dasharray:4 3}
+.edge{stroke:#16202a;stroke-width:1.6}
+.slot{fill:none;stroke:#56626e;stroke-width:.6;stroke-dasharray:3 2}
+.unit{fill:#e8ecf0;stroke:#56626e;stroke-width:.5}
+.pile{fill:#c9d1da;stroke:#16202a;stroke-width:.6}
+.details{fill:none;stroke:#1f4fd1;stroke-width:.9}
+svg text.refused{fill:var(--measure)}
+.scroll{overflow-x:auto}
+.note{color:var(--mute);font-size:14px}
+section.question{margin:0 0 28px}
+section.question>h2{font-size:21px;margin:0 0 12px}
+.option h3{font-size:17px;margin:0 0 6px}
+.crop img{display:block;max-width:100%;height:auto}
+.crop.zoom img{width:auto;max-height:420px}
+.crop.title img{width:auto;max-width:100%}
+table.views{width:auto;min-width:300px;font-size:14px}
+table.views caption{text-align:start;font-weight:600;margin-bottom:4px}
+.lead .quote{display:block;margin:6px 0;padding:4px 10px;border-inline-start:3px solid var(--accent);color:var(--ink)}
+svg.plan text{font-size:11px}
+.planfig{background:var(--panel);max-width:520px}
+.slot{fill:none;stroke:var(--mute);stroke-width:.5;stroke-dasharray:3 2}
+.unit{fill:#c9d1da;stroke:#56626e;stroke-width:.5}
+.details{fill:none;stroke:#1f4fd1;stroke-width:.8}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>المشكلة <span data-name="">5</span> · <span data-name="">#1557</span>: ترويسة اللوحة مقابل <span data-name="">ISO 7200:2004</span></h1>
+<p class="lead"><p>أكملت <span data-name="">#1557</span> باستثنائك: <span data-name="">«كمل #1557 كاستثناء»</span>. ترويسة اللوحة <span data-name="">2</span> اليوم لا تحمل حقلين يجعلهما <span data-name="">ISO 7200:2004</span> إلزاميين، وعناوينها أطول مما يوصي به. والصفحة مبنية من الحالة <span data-name="">CS-02</span> (الخازوق <span data-name="">P1</span>).</p><p>السؤال الأول: ماذا تضيف الترويسة؟ الاختيارات A وB وC. السؤال الثاني: من «المالك القانوني» الذي تطبعه؟ الاختيارات D وE وF.</p></p>
+<div class="warnings"></div>
+</header>
+<section class="wide"><h2>ما يطلبه المعيار، وما حسمته من قبل</h2><ol><li><b>ما يطلبه <span data-name="">ISO 7200:2004</span></b> (ملخص بكلماتي):<ul><li>المالك القانوني (<span data-name="">5.1.2</span>، إلزامي): اسم الشركة المالكة للمستند، أو اسمها التجاري، أو شعارها.</li><li>نوع المستند (<span data-name="">5.3.6</span>، إلزامي، <span data-key="k.t30">30</span> حرفًا): دور المستند، وهو من أهم مفاتيح البحث عنه.</li><li>العنوان (<span data-name="">5.2.2</span>، إلزامي، <span data-key="k.t25">25</span>/<span data-key="k.t30">30</span> حرفًا موصى بها): ما يحتويه المستند، بمصطلحات معروفة وبلا اختصارات.</li><li>العنوان الفرعي (<span data-name="">5.2.3</span>، اختياري، <span data-key="k.two">2</span> × <span data-key="k.t25">25</span>/<span data-key="k.t30">30</span> حرفًا): معلومات إضافية، بلا اختصارات.</li></ul></li><li><b>محسوم من قبل، فلا أسألك عنه:</b> الصفوف الأربعة التي حددتها في <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">2026-12-21</span></span> (العنوان؛ DRAWN وREVIEWED وAPPROVED؛ SCALE وSHEET SIZE وUNITS وSHEET؛ ثم DRAWING NO. وREV. وDATE في الأسفل)، بارتفاع <span data-key="k.h_approved">50</span> مم. فيها REV. بجانب رقم اللوحة كما يطلب البند <span data-name="">5.1.4</span>، وقيمتها آخر صف في جدول المراجعات. لم تُبنَ بعد: الكود اليوم يرسم ثلاثة صفوف بارتفاع <span data-key="k.h_today">40</span> مم:</li></ol><svg class="tb" viewBox="-2 -2 154 44" role="img" aria-label="today"><rect class="paper" x="-2" y="-2" width="154" height="44"/><rect class="rule" x="0" y="0" width="150" height="40"/><line class="rule" x1="0" y1="16" x2="150" y2="16"/><text x="1.50" y="2.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING TITLE</text><text x="75.00" y="8.60" style="font-size:3.6px;font-weight:700" text-anchor="middle">PILE TYPE <tspan data-name="">P1</tspan>: REINFORCEMENT DETAILS</text><text x="75.00" y="13.40" style="font-size:2.1px;font-weight:400" text-anchor="middle"><tspan data-key="k.piles">24</tspan> PILES · DIA. <tspan data-key="k.dia">1,200</tspan> · CAGE <tspan data-key="k.cage">18,000</tspan> · ELEVATION, SECTIONS AND BAR SCHEDULE</text><rect class="rule" x="0.000" y="16" width="37.500" height="10"/><text x="1.50" y="18.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWN</text><text x="18.75" y="23.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[AB]</text><rect class="rule" x="37.500" y="16" width="37.500" height="10"/><text x="39.00" y="18.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">REVIEWED</text><text x="56.25" y="23.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[CD]</text><rect class="rule" x="75.000" y="16" width="37.500" height="10"/><text x="76.50" y="18.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">APPROVED</text><text x="93.75" y="23.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[EF]</text><rect class="rule" x="112.500" y="16" width="37.500" height="10"/><text x="114.00" y="18.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DATE</text><text x="131.25" y="23.60" style="font-size:2.6px;font-weight:400" text-anchor="middle"><tspan data-name="">2026-12-22</tspan></text><rect class="rule" x="0.000" y="26" width="75.000" height="14"/><text x="1.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING NUMBER</text><text x="37.50" y="37.60" style="font-size:4.2px;font-weight:700" text-anchor="middle"><tspan data-name="">RX-CS-P1-02</tspan></text><rect class="rule" x="75.000" y="26" width="37.500" height="14"/><text x="76.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SCALE</text><text x="93.75" y="37.60" style="font-size:3px;font-weight:400" text-anchor="middle">AS SHOWN</text><rect class="rule" x="112.500" y="26" width="37.500" height="14"/><text x="114.00" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SHEET</text><text x="131.25" y="37.60" style="font-size:3px;font-weight:400" text-anchor="middle"><tspan data-key="k.sheet">2</tspan> OF <tspan data-key="k.sheets">3</tspan></text></svg><ol start="3"><li><b>اليوم في <span data-name="">CS-02</span>:</b> العنوان <span data-key="k.len_t_today">35</span> حرفًا والعنوان الفرعي <span data-key="k.len_s_today">74</span> حرفًا، وفيه الاختصار DIA.؛ ولا مالك قانوني ولا نوع مستند.</li><li><b>في كل الاختيارات</b> يسقط «AND BAR SCHEDULE» من العنوان الفرعي، لأن جدول الحديد صار في لوحته الخاصة كما قررت في <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">2026-12-18</span></span>.</li></ol></section>
+<main>
+<section class="question" id="q-fields"><h2>ترويسة اللوحة: حقلا المعيار الإلزاميان وطول العناوين</h2><div class="options"><article class="option recommended" id="option-A"><p class="badge">مُوصى به</p><h2>A · صف جديد للمالك القانوني ونوع المستند، والعنوان للعنصر وحده</h2><p class="brief">صف <span data-key="A.row">10</span> مم في أعلى الترويسة: <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate">LEGAL OWNER</span> و<span class="ltr" style="white-space:nowrap;unicode-bidi:isolate">DOCUMENT TYPE = REINFORCEMENT SHOP DRAWING</span> (<span data-key="A.len_doc">26</span> حرفًا من <span data-key="k.t30">30</span>). العنوان <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">PILE TYPE P1</span></span> (<span data-key="A.len_t">12</span> حرفًا من <span data-key="k.t25">25</span>/<span data-key="k.t30">30</span>)، والفرعي بكلمات كاملة (<span data-key="A.len_s">50</span> حرفًا من <span data-key="k.two">2</span> × <span data-key="k.t25">25</span>/<span data-key="k.t30">30</span>). الترويسة <span data-key="A.height">60</span> مم.</p><svg class="tb" viewBox="-2 -2 154 64" role="img" aria-label="A"><rect class="paper" x="-2" y="-2" width="154" height="64"/><rect class="rule" x="0" y="0" width="150" height="60"/><rect class="rule" x="0.000" y="0" width="75.000" height="10"/><text x="1.50" y="2.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">LEGAL OWNER</text><text x="37.50" y="7.60" style="font-size:2.6px;font-weight:700" text-anchor="middle">[CONTRACTOR]</text><rect class="rule" x="75.000" y="0" width="75.000" height="10"/><text x="76.50" y="2.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DOCUMENT TYPE</text><text x="112.50" y="7.60" style="font-size:2.6px;font-weight:700" text-anchor="middle">REINFORCEMENT SHOP DRAWING</text><line class="rule" x1="0" y1="26" x2="150" y2="26"/><text x="1.50" y="12.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING TITLE</text><text x="75.00" y="18.60" style="font-size:3.6px;font-weight:700" text-anchor="middle">PILE TYPE <tspan data-name="">P1</tspan></text><text x="75.00" y="23.40" style="font-size:2.1px;font-weight:400" text-anchor="middle"><tspan data-key="k.piles">24</tspan> PILES · DIAMETER <tspan data-key="k.dia">1,200</tspan> · ELEVATION AND SECTIONS</text><rect class="rule" x="0.000" y="26" width="50.000" height="10"/><text x="1.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWN</text><text x="25.00" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[AB]</text><rect class="rule" x="50.000" y="26" width="50.000" height="10"/><text x="51.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">REVIEWED</text><text x="75.00" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[CD]</text><rect class="rule" x="100.000" y="26" width="50.000" height="10"/><text x="101.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">APPROVED</text><text x="125.00" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[EF]</text><rect class="rule" x="0.000" y="36" width="37.500" height="10"/><text x="1.50" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SCALE</text><text x="18.75" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">AS SHOWN</text><rect class="rule" x="37.500" y="36" width="37.500" height="10"/><text x="39.00" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SHEET SIZE</text><text x="56.25" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle"><tspan data-name="">A1</tspan></text><rect class="rule" x="75.000" y="36" width="37.500" height="10"/><text x="76.50" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">UNITS</text><text x="93.75" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">mm / m</text><rect class="rule" x="112.500" y="36" width="37.500" height="10"/><text x="114.00" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SHEET</text><text x="131.25" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle"><tspan data-key="k.sheet">2</tspan> OF <tspan data-key="k.sheets">3</tspan></text><rect class="rule" x="0.000" y="46" width="75.000" height="14"/><text x="1.50" y="48.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING NO.</text><text x="37.50" y="57.60" style="font-size:4px;font-weight:700" text-anchor="middle"><tspan data-name="">RX-CS-P1-02</tspan></text><rect class="rule" x="75.000" y="46" width="18.750" height="14"/><text x="76.50" y="48.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">REV.</text><text x="84.38" y="57.60" style="font-size:4px;font-weight:700" text-anchor="middle"><tspan data-name="">0</tspan></text><rect class="rule" x="93.750" y="46" width="56.250" height="14"/><text x="95.25" y="48.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DATE</text><text x="121.88" y="57.60" style="font-size:3px;font-weight:400" text-anchor="middle"><tspan data-name="">2026-12-22</tspan></text></svg><div class="outcome"><p>الترويسة <span data-key="A.height">60</span> مم بدل <span data-key="k.h_approved">50</span>: الحقول الإلزامية كلها موجودة، وكل حقل في طوله الموصى به. يُكتب DIAMETER بدل DIA.، ويسقط CAGE <span data-key="k.cage">18,000</span> من العنوان الفرعي لأن المسقط الرأسي يقيسه.</p></div><p class="why">نوع المستند يحمل REINFORCEMENT SHOP DRAWING، فيكفي العنوان أن يسمّي العنصر، ويبقى كل حقل في طوله الموصى به بلا اختصار. <cite>ISO 7200:2004، البنود 5.1.2 و5.2.2 و5.2.3 و5.3.6. إسقاط CAGE من العنوان الفرعي رأي الجلسة.</cite></p></article><article class="option" id="option-B"><h2>B · الصف الجديد نفسه، والعناوين كما هي</h2><p class="brief">صف <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate">LEGAL OWNER</span> و<span class="ltr" style="white-space:nowrap;unicode-bidi:isolate">DOCUMENT TYPE</span> نفسه (<span data-key="B.len_doc">26</span> حرفًا). العنوان كما هو (<span data-key="B.len_t">35</span> حرفًا)، والفرعي <span data-key="B.len_s">60</span> حرفًا مع DIA. الترويسة <span data-key="B.height">60</span> مم.</p><svg class="tb" viewBox="-2 -2 154 64" role="img" aria-label="B"><rect class="paper" x="-2" y="-2" width="154" height="64"/><rect class="rule" x="0" y="0" width="150" height="60"/><rect class="rule" x="0.000" y="0" width="75.000" height="10"/><text x="1.50" y="2.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">LEGAL OWNER</text><text x="37.50" y="7.60" style="font-size:2.6px;font-weight:700" text-anchor="middle">[CONTRACTOR]</text><rect class="rule" x="75.000" y="0" width="75.000" height="10"/><text x="76.50" y="2.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DOCUMENT TYPE</text><text x="112.50" y="7.60" style="font-size:2.6px;font-weight:700" text-anchor="middle">REINFORCEMENT SHOP DRAWING</text><line class="rule" x1="0" y1="26" x2="150" y2="26"/><text x="1.50" y="12.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING TITLE</text><text x="75.00" y="18.60" style="font-size:3.6px;font-weight:700" text-anchor="middle">PILE TYPE <tspan data-name="">P1</tspan>: REINFORCEMENT DETAILS</text><text x="75.00" y="23.40" style="font-size:2.1px;font-weight:400" text-anchor="middle"><tspan data-key="k.piles">24</tspan> PILES · DIA. <tspan data-key="k.dia">1,200</tspan> · CAGE <tspan data-key="k.cage">18,000</tspan> · ELEVATION AND SECTIONS</text><rect class="rule" x="0.000" y="26" width="50.000" height="10"/><text x="1.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWN</text><text x="25.00" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[AB]</text><rect class="rule" x="50.000" y="26" width="50.000" height="10"/><text x="51.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">REVIEWED</text><text x="75.00" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[CD]</text><rect class="rule" x="100.000" y="26" width="50.000" height="10"/><text x="101.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">APPROVED</text><text x="125.00" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[EF]</text><rect class="rule" x="0.000" y="36" width="37.500" height="10"/><text x="1.50" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SCALE</text><text x="18.75" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">AS SHOWN</text><rect class="rule" x="37.500" y="36" width="37.500" height="10"/><text x="39.00" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SHEET SIZE</text><text x="56.25" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle"><tspan data-name="">A1</tspan></text><rect class="rule" x="75.000" y="36" width="37.500" height="10"/><text x="76.50" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">UNITS</text><text x="93.75" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">mm / m</text><rect class="rule" x="112.500" y="36" width="37.500" height="10"/><text x="114.00" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SHEET</text><text x="131.25" y="43.60" style="font-size:2.6px;font-weight:400" text-anchor="middle"><tspan data-key="k.sheet">2</tspan> OF <tspan data-key="k.sheets">3</tspan></text><rect class="rule" x="0.000" y="46" width="75.000" height="14"/><text x="1.50" y="48.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING NO.</text><text x="37.50" y="57.60" style="font-size:4px;font-weight:700" text-anchor="middle"><tspan data-name="">RX-CS-P1-02</tspan></text><rect class="rule" x="75.000" y="46" width="18.750" height="14"/><text x="76.50" y="48.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">REV.</text><text x="84.38" y="57.60" style="font-size:4px;font-weight:700" text-anchor="middle"><tspan data-name="">0</tspan></text><rect class="rule" x="93.750" y="46" width="56.250" height="14"/><text x="95.25" y="48.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DATE</text><text x="121.88" y="57.60" style="font-size:3px;font-weight:400" text-anchor="middle"><tspan data-name="">2026-12-22</tspan></text></svg><div class="outcome"><p>الحقلان الإلزاميان موجودان، لكن العنوان يبقى <span data-key="B.len_t">35</span> حرفًا، فوق <span data-key="k.t25">25</span>/<span data-key="k.t30">30</span>، ويبقى الاختصار DIA. الذي ينصح المعيار بتجنبه.</p></div></article><article class="option" id="option-C"><h2>C · الصفوف الأربعة كما اعتمدتها، بلا حقل جديد</h2><p class="brief">الترويسة كما اعتمدتها: <span data-key="C.height">50</span> مم، والعنوان <span data-key="C.len_t">35</span> حرفًا والفرعي <span data-key="C.len_s">60</span>. لا مالك قانوني ولا نوع مستند.</p><svg class="tb" viewBox="-2 -2 154 54" role="img" aria-label="C"><rect class="paper" x="-2" y="-2" width="154" height="54"/><rect class="rule" x="0" y="0" width="150" height="50"/><line class="rule" x1="0" y1="16" x2="150" y2="16"/><text x="1.50" y="2.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING TITLE</text><text x="75.00" y="8.60" style="font-size:3.6px;font-weight:700" text-anchor="middle">PILE TYPE <tspan data-name="">P1</tspan>: REINFORCEMENT DETAILS</text><text x="75.00" y="13.40" style="font-size:2.1px;font-weight:400" text-anchor="middle"><tspan data-key="k.piles">24</tspan> PILES · DIA. <tspan data-key="k.dia">1,200</tspan> · CAGE <tspan data-key="k.cage">18,000</tspan> · ELEVATION AND SECTIONS</text><rect class="rule" x="0.000" y="16" width="50.000" height="10"/><text x="1.50" y="18.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWN</text><text x="25.00" y="23.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[AB]</text><rect class="rule" x="50.000" y="16" width="50.000" height="10"/><text x="51.50" y="18.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">REVIEWED</text><text x="75.00" y="23.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[CD]</text><rect class="rule" x="100.000" y="16" width="50.000" height="10"/><text x="101.50" y="18.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">APPROVED</text><text x="125.00" y="23.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">[EF]</text><rect class="rule" x="0.000" y="26" width="37.500" height="10"/><text x="1.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SCALE</text><text x="18.75" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">AS SHOWN</text><rect class="rule" x="37.500" y="26" width="37.500" height="10"/><text x="39.00" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SHEET SIZE</text><text x="56.25" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle"><tspan data-name="">A1</tspan></text><rect class="rule" x="75.000" y="26" width="37.500" height="10"/><text x="76.50" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">UNITS</text><text x="93.75" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle">mm / m</text><rect class="rule" x="112.500" y="26" width="37.500" height="10"/><text x="114.00" y="28.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">SHEET</text><text x="131.25" y="33.60" style="font-size:2.6px;font-weight:400" text-anchor="middle"><tspan data-key="k.sheet">2</tspan> OF <tspan data-key="k.sheets">3</tspan></text><rect class="rule" x="0.000" y="36" width="75.000" height="14"/><text x="1.50" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DRAWING NO.</text><text x="37.50" y="47.60" style="font-size:4px;font-weight:700" text-anchor="middle"><tspan data-name="">RX-CS-P1-02</tspan></text><rect class="rule" x="75.000" y="36" width="18.750" height="14"/><text x="76.50" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">REV.</text><text x="84.38" y="47.60" style="font-size:4px;font-weight:700" text-anchor="middle"><tspan data-name="">0</tspan></text><rect class="rule" x="93.750" y="36" width="56.250" height="14"/><text x="95.25" y="38.60" style="font-size:1.7px;font-weight:400" text-anchor="start" class="mut">DATE</text><text x="121.88" y="47.60" style="font-size:3px;font-weight:400" text-anchor="middle"><tspan data-name="">2026-12-22</tspan></text></svg><div class="outcome"><p>يبقى حقلان إلزاميان (<span data-key="C.missing">2</span>) غير موجودين: المالك القانوني ونوع المستند. والعنوان <span data-key="C.len_t">35</span> حرفًا.</p></div></article></div></section><section class="question" id="q-owner"><h2>من «المالك القانوني» الذي تطبعه الترويسة؟</h2><div class="options"><article class="option recommended" id="option-D"><p class="badge">مُوصى به</p><h2>D · الطرف الذي تختاره في Settings، والمقاول افتراضيًا</h2><p class="brief">تختار في Settings أحد الأطراف الـ<span data-key="D.parties">6</span>، ويبدأ المشروع الجديد بالمقاول (CONTRACTOR)، وتطبع خانة LEGAL OWNER اسمه.</p><div class="outcome"><p>تختار أحد الأطراف الـ<span data-key="D.parties">6</span> الظاهرة على اللوحة، فتطبع الخانة اسمه. مكتب التصميم الذي يصدر اللوحات باسمه يختار نفسه، بلا حقل جديد.</p></div><p class="why">اللوحة تخرج FOR APPROVAL من الجهة التي تقدّمها للاعتماد، وهي المقاول عادةً، والاختيار يغطي من يصدرها باسمه هو. توصية الجلسة: لا مصدر يحسمها.</p></article><article class="option" id="option-E"><h2>E · المقاول دائمًا</h2><p class="brief">الخانة تطبع اسم المقاول من كتلته دائمًا (<span data-key="E.parties">1</span> طرف، بلا إعداد).</p><div class="outcome"><p>طرف واحد (<span data-key="E.parties">1</span>) بلا إعداد: اللوحات التي يصدرها مكتب تصميم باسمه تُنسب للمقاول.</p></div></article><article class="option" id="option-F"><h2>F · اسم يُكتب في Settings</h2><p class="brief">حقل جديد في Settings (<span data-key="F.fields">1</span>) يُكتب فيه اسم المالك، مستقلًا عن كتل الأطراف.</p><div class="outcome"><p>حقل جديد (<span data-key="F.fields">1</span>) يقبل أي جهة ولو لم تكن بين الأطراف، لكن الاسم يُكتب مرتين إن كان أحدهم.</p></div></article></div></section>
+</main>
+<section class="wide"><h2>المصادر</h2><ul class="sources"><li><cite>ISO 7200:2004، البنود 5.1.2 و5.1.4 و5.2.2 و5.2.3 و5.3.6، والجدولان 2 و3 (نسختك، ليست في المستودع).</cite></li><li><cite>#1106 -7902135497: صفوفك الأربعة (2026-12-21)، وصفحتها docs/rebarx/pages/2026-12-21-a1-sheet-blocks.</cite></li><li><cite>#755 -7888904651: REV آخر صف في جدول المراجعات. #788 -7835233929: جدول الحديد في لوحته.</cite></li><li><cite>main 36195a5f: SheetBlockContent.TitleBlock (ثلاثة صفوف)، وRebarXSheet2.cs (العنوان في السطر 377، والعنوان الفرعي في 634، والأطراف في Labels). الحالة CS-02 من تشغيل #1513 على BS 8666:2020.</cite></li><li><cite>#1557: الملاحظة التي قرأت ترويسة CS-02 على main e87a8009.</cite></li></ul></section>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>

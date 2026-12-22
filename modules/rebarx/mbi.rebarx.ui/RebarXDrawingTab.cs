@@ -74,7 +74,8 @@ namespace mbi.rebarx.ui
         private const string FontName = "Segoe UI";
 
         private readonly IShellContext _context;
-        private readonly IContentHasher _hasher;
+        // What the core makes of the reads, the content's one read of them, which the result columns share (#1378 part 2).
+        private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> _core;
         // The body the window asked for last, or null before it asked.
         private PlaceKeepingPanel _body;
         private ComboBox _picker;
@@ -85,6 +86,9 @@ namespace mbi.rebarx.ui
         private string _shownMark;
         // The canvases whose paint failed (DrawingCanvas.DrawFailed), made again before they show another type.
         private readonly HashSet<DrawingCanvas> _failed = new HashSet<DrawingCanvas>();
+        // The view a press is on while the reads a model change brought inside it are held, and those reads (HoldForPress).
+        private RadioButton _pressedView;
+        private IReadOnlyDictionary<TableSchema, ReadResult> _heldReads;
         // The tab's two views, a choice of two under the list of types (the session's own form: a ComboBox for two items
         // hides one of them), and the sheet's canvas, made the first time the sheet is shown.
         private RadioButton _drawingsChoice;
@@ -104,16 +108,19 @@ namespace mbi.rebarx.ui
         private Timer _savedTimer;
 
         /// <summary>
-        /// Makes the tab's maker. <paramref name="context"/> makes the canvases; <paramref name="hasher"/> builds the snapshot
-        /// the drawings are read from, as Calculate's, and where the host gives none nothing is drawn. <paramref name="reads"/>
-        /// gives the tables read now, which the export writes the sheet of; <paramref name="statusChanged"/> is called when
-        /// <see cref="Saved"/> changes. Either may be null, and the export then has no sheet, or the line no signal.
+        /// Makes the tab's maker. <paramref name="context"/> makes the canvases; <paramref name="core"/> gives what the core
+        /// makes of a reads, the one read the content shares with its result columns (<see cref="RebarXResults.ReadOf"/>:
+        /// snapshot, input and schedule, as Calculate reads them), and where it gives none nothing is drawn.
+        /// <paramref name="reads"/> gives the tables read now, which the export writes the sheet of;
+        /// <paramref name="statusChanged"/> is called when <see cref="Saved"/> changes. Either may be null, and the export
+        /// then has no sheet, or the line no signal.
         /// </summary>
-        internal RebarXDrawingTab(IShellContext context, IContentHasher hasher,
+        /// <exception cref="ArgumentNullException"><paramref name="core"/> is null.</exception>
+        internal RebarXDrawingTab(IShellContext context, Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> core,
                                   Func<IReadOnlyDictionary<TableSchema, ReadResult>> reads = null, Action statusChanged = null)
         {
             _context = context;
-            _hasher = hasher;
+            _core = core ?? throw new ArgumentNullException(nameof(core));
             _reads = reads;
             _statusChanged = statusChanged;
             // No confirm: the save dialog is the question. Each acts only while the chosen type has a sheet.
@@ -153,36 +160,43 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// Forgets what the tab read, as the content calls it at each Recognize and at each change it follows, then fills the
         /// body again from <paramref name="reads"/>, if it was made and the window still holds it, keeping the chosen mark
-        /// when it is still drawn, and else the first.
+        /// when it is still drawn, and else the first. Reads that come inside a press on a view are held, and the refill is
+        /// done when the press is over; until then the tab answers from the reads its body shows (<see cref="HoldForPress"/>,
+        /// <see cref="ReadsShown"/>, #1574).
         /// </summary>
         internal void Refill(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
-            _readOf = null;
-            if (_body == null) return;
-            if (_body.IsDisposed)
-            {
-                _body = null;
-                return;
-            }
-            Fill(reads, _picker?.SelectedItem as string);
+            if (_body != null && _body.IsDisposed) _body = null;
+            if (HoldForPress(reads)) return;
+            Redo(reads);
         }
 
-        /// <summary>
-        /// The tab's one path from the tables read to the drawings and the sheets: the found tables as one snapshot, read as
-        /// Calculate reads them (<see cref="PileInput.Read"/>), the core's schedule of its project, and
-        /// <see cref="PileDrawings.Draw"/> of it. Null when a table was refused (<see cref="RebarXCalculate.Usable"/>, the
-        /// rule Calculate runs by), or when there is no hasher to build the snapshot with. Each scene's version is the
-        /// snapshot's fingerprint, the inputs' fingerprint that <see cref="mbi.platform.drawing.Scene.Version"/> and
-        /// <see cref="PileDrawings.Draw"/> define it as (#1196's correction from #1248's gate).
-        /// </summary>
-        private static TabRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
+        // The refill itself, at once or when the press that held it is over: forget what the tab read, then fill the body again
+        // keeping the chosen mark, if the window still holds the body.
+        private void Redo(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
-            if (reads == null || hasher == null) return null;
-            if (!RebarXCalculate.Usable(reads)) return null;
-            WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, hasher);
-            PileInput input = PileInput.Read(snapshot);
-            PileSchedule schedule = PileSchedule.Build(input.Project);
-            return new TabRead(input, schedule, PileDrawings.Draw(schedule, snapshot.Fingerprint), snapshot.Fingerprint);
+            _readOf = null;
+            if (_body != null && !_body.IsDisposed && !_body.Disposing) Fill(reads, _picker?.SelectedItem as string);
+        }
+
+        // The reads the tab answers from: the content's; or while a press holds newer ones, those its body shows, so that the
+        // click that ends the press and the window's redraw inside it ask about the type the body shows (#1574).
+        private IReadOnlyDictionary<TableSchema, ReadResult> ReadsShown() => _heldReads != null ? _readOf : _reads?.Invoke();
+
+        /// <summary>
+        /// The tab's one path from the tables read to the drawings and the sheets: what the core makes of the reads, the
+        /// content's one read of them (<see cref="RebarXRead"/>: the found tables as one snapshot, read as Calculate reads them,
+        /// and the core's schedule of its project), and <see cref="PileDrawings.Draw"/> of it. Null when any table was refused
+        /// (<see cref="RebarXRead.Complete"/>: the sheet's blocks print tables Calculate never reads, #1598), or when there is
+        /// no hasher to build the snapshot with. Each scene's version is the snapshot's fingerprint, the inputs' fingerprint that
+        /// <see cref="mbi.platform.drawing.Scene.Version"/> and <see cref="PileDrawings.Draw"/> define it as (#1196's
+        /// correction from #1248's gate).
+        /// </summary>
+        private TabRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            RebarXRead read = _core(reads);
+            if (read == null || !read.Complete) return null;
+            return new TabRead(read.Input, read.Schedule, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), read.Snapshot.Fingerprint);
         }
 
         // What the reads give the tab, read once for each reads (ReadOf): the body's drawings and the export's sheets are
@@ -198,7 +212,7 @@ namespace mbi.rebarx.ui
             _sheet = null;
             try
             {
-                _read = ReadOf(reads, _hasher);
+                _read = ReadOf(reads);
             }
             catch (Exception ex)
             {
@@ -210,21 +224,32 @@ namespace mbi.rebarx.ui
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
         // canvases; or the label that says nothing can be drawn, under the types left out when there are any.
+        // Where types are drawn before and after, the list and the views stay the controls they were (#1574). A press on one
+        // of them first moves the focus, a value left open in a table is confirmed as the focus leaves it, and that model
+        // change refills the tab inside the press: a control made again in its place never saw the button go down, so the
+        // press was lost.
         private void Fill(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark)
         {
-            foreach (Control old in _body.Controls.Cast<Control>().ToArray()) old.Dispose();
+            PileDrawings drawings = Current(reads)?.Drawings;
+            bool drawn = drawings != null && drawings.Types.Count > 0;
+            ComboBox picker = drawn && InBody(_picker) ? _picker : null;
+            Control views = drawn && InBody(_sheetChoice?.Parent) ? _sheetChoice.Parent : null;
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
-            _picker = null;
-            _drawingsChoice = null;
-            _sheetChoice = null;
+            foreach (Control old in _body.Controls.Cast<Control>().ToArray())
+                if (old != picker && old != views) old.Dispose();
+            _picker = picker;
+            if (views == null)
+            {
+                _drawingsChoice = null;
+                _sheetChoice = null;
+            }
             _sheetCanvas = null;
             _elevation = null;
             _sections.Clear();
             _failed.Clear();
             _drawings = null;
 
-            PileDrawings drawings = Current(reads)?.Drawings;
-            if (drawings == null || drawings.Types.Count == 0)
+            if (!drawn)
             {
                 // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
                 // the empty state, which is in front so that it docks last and fills what the list leaves.
@@ -234,20 +259,75 @@ namespace mbi.rebarx.ui
             }
             _drawings = drawings;
 
-            // Each control is docked to the top and put in front of the others, so it lies under those added before it.
-            _picker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = PickerName };
-            foreach (PileTypeDrawing type in drawings.Types) _picker.Items.Add(type.Mark);
+            // Each control is docked to the top and put in front of the others, so it lies under those added before it. A kept
+            // list takes the reads' marks, and chooses nothing while it is filled.
+            if (_picker == null) _picker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = PickerName };
+            else _picker.SelectedIndexChanged -= PickerChanged;
+            object[] marks = drawings.Types.Select(t => (object)t.Mark).ToArray();
+            if (!_picker.Items.Cast<object>().SequenceEqual(marks))
+            {
+                _picker.Items.Clear();
+                _picker.Items.AddRange(marks);
+            }
             Stack(_picker);
             if (drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
 
-            Stack(Views(keepSheet));
+            Stack(views ?? Views(keepSheet));
 
             int index = keepMark == null ? -1 : _picker.Items.IndexOf(keepMark);
             PileTypeDrawing chosen = drawings.Types[Math.Max(0, index)];
             _elevation = Canvas(ElevationCaption(chosen.Mark), ElevationHeightDip);
             Show(chosen);
             _picker.SelectedIndex = Math.Max(0, index);
-            _picker.SelectedIndexChanged += (sender, e) => Choose();
+            _picker.SelectedIndexChanged += PickerChanged;
+        }
+
+        // Whether the body the window holds now holds the control: one the window asked for again holds none of the last's.
+        private bool InBody(Control control) => _body != null && control != null && !control.IsDisposed && control.Parent == _body;
+
+        private void PickerChanged(object sender, EventArgs e) => Choose();
+
+        // A press on a view takes the focus as the button goes down, and a value left open in a table is confirmed as the focus
+        // leaves it: the model change comes inside the press. Its reads are held until the press is over, so the press ends on
+        // the view it began on, whatever the refill moves or makes again. A "Not drawn" line above the views comes or goes,
+        // and with nothing drawn the views go (#1574). True when the reads are held. A refill outside a press drops what was held.
+        private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            RadioButton pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
+                : new[] { _drawingsChoice, _sheetChoice }.FirstOrDefault(view => view != null && InBody(view.Parent) && view.Focused);
+            if (pressed == null)
+            {
+                _heldReads = null;
+                return false;
+            }
+            _heldReads = reads;
+            if (_pressedView != pressed)
+            {
+                // A view whose press never ended, its body let go, waits for nothing any more.
+                if (_pressedView != null) _pressedView.MouseCaptureChanged -= PressOver;
+                _pressedView = pressed;
+                pressed.MouseCaptureChanged += PressOver;
+                // The view takes the capture once the focus has moved; a press that leaves it without one has nothing to wait for.
+                pressed.BeginInvoke(new Action(() =>
+                {
+                    if (_pressedView == pressed && !pressed.Capture) PressOver(pressed, EventArgs.Empty);
+                }));
+            }
+            return true;
+        }
+
+        // The press on the view is over: the button came up and the view let the capture go, or the view never took it. The
+        // refill the press held is done, and the window redraws, as it does after the content's refill.
+        private void PressOver(object sender, EventArgs e)
+        {
+            if (sender != _pressedView) return;
+            _pressedView.MouseCaptureChanged -= PressOver;
+            _pressedView = null;
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = _heldReads;
+            _heldReads = null;
+            if (reads == null) return;
+            Redo(reads);
+            _context?.Redraw();
         }
 
         // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657).
@@ -415,7 +495,7 @@ namespace mbi.rebarx.ui
         {
             string picked = _picker != null && !_picker.IsDisposed ? _picker.SelectedItem as string : null;
             if (picked != null) return picked;
-            return Current(_reads?.Invoke())?.FirstDrawn;
+            return Current(ReadsShown())?.FirstDrawn;
         }
 
         // The chosen type's sheet 2, or null where the reads are not usable, the schedule does not compute, or the sheet does
@@ -423,7 +503,7 @@ namespace mbi.rebarx.ui
         private Sheet SheetOf(string mark)
         {
             if (mark == null) return null;
-            TabRead project = Current(_reads?.Invoke());
+            TabRead project = Current(ReadsShown());
             if (project == null) return null;
             if (_sheetMark == mark) return _sheet;
             _sheetMark = mark;
