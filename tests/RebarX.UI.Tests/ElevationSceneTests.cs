@@ -831,6 +831,10 @@ namespace RebarX.UI.Tests
             PileTypeSchedule thirty = ThirtyMetres();
             Assert.Equal(40, thirty.Bars.First(bar => bar.Role == BarRole.Longitudinal).PerPile);
             Assert.Equal(new[] { "LAP 1000 mm (40\u00D8) / TOP 11.000", "LAP 1000 mm (40\u00D8) / TOP 22.000" }, LapCallouts(thirty));
+            // Its 01 is two pieces on each line, so the bars beside the pile bracket two laps: none beside the upper 01, which
+            // starts no lap, though the lower 01, of its mark, does (my own read of fix round 2: MainBarsScene.Same).
+            Assert.Equal(2, MainBarsScene.Draw(thirty, "v1", RebarXSheet2.ElevationExaggeration(thirty)).Layers
+                                         .Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Polyline>().Count());
             string[] texts = PaperCallouts(thirty);
             Assert.Contains("01 \u00B7 20 H25", texts);
             Assert.Contains("02 \u00B7 20 H25", texts);
