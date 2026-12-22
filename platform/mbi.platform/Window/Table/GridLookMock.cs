@@ -11,20 +11,25 @@ namespace mbi.platform.window
         public static bool On;
 
         /// <summary>
-        /// Q1, the values: 'A' page-filled regular in muted, derived italic in muted under an italic header, inherited
-        /// italic in tertiary, one From–to column and the legend; 'B' v26 exactly (inherited regular in tertiary with a ↓);
-        /// 'C' today's italics for all three, two columns, no legend.
+        /// Q1, the values: 'A' derived and page-filled italic in muted, inherited italic in tertiary with v26's ↓ (round 3),
+        /// one From–to column and the legend; 'B' v26 exactly (inherited regular in tertiary with a ↓); 'C' today's italics
+        /// for all three, two columns, no legend. Headers stay upright under every option (round 3).
         /// </summary>
         public static char Values = 'A';
 
         /// <summary>Q2: the unit after each header, «Length (mm)».</summary>
         public static bool Units = true;
 
-        /// <summary>Q3 B: today's 40-px row header. False: none, the row's mark in its first cell.</summary>
-        public static bool RowHeader;
+        /// <summary>
+        /// Q3 B, recommended from round 3: today's 40-px row header. False (Q3 A): none, the row's mark in its first cell.
+        /// </summary>
+        public static bool RowHeader = true;
 
-        /// <summary>Q4: 'A' «* New zone» across the blank row; 'B' the «*» alone in its first cell.</summary>
-        public static char Star = 'A';
+        /// <summary>
+        /// Q4: 'A' «* New zone» across the blank row; 'B', recommended from round 3, Windows' «*» in the row header with the
+        /// row blank, or the «*» alone in its first cell where there is no row header.
+        /// </summary>
+        public static char Star = 'B';
 
         /// <summary>Record row 9: a number column's header on the right, over its values.</summary>
         public static bool NumberHeadersRight = true;
@@ -48,7 +53,7 @@ namespace mbi.platform.window
         public static bool Results;
 
         /// <summary>
-        /// Round 2, #1423 b and c: a table the window only shows (Bar schedule) has no ×, no «*» row and takes no typing.
+        /// Round 2, #1423: a table the window only shows (Bar schedule) has no ×, no «*» row and takes no typing.
         /// </summary>
         public static bool ResultsTable = true;
 
@@ -66,8 +71,9 @@ namespace mbi.platform.window
             On = true;
             Values = 'A';
             Units = true;
-            RowHeader = false;
-            Star = 'A';
+            // Round 3: the row header kept (Q3 B), with Windows' «*» in it (Q4 B).
+            RowHeader = true;
+            Star = 'B';
             NumberHeadersRight = true;
             SelectionWithFocus = true;
             Fill = true;
@@ -77,7 +83,7 @@ namespace mbi.platform.window
             ResultsTable = true;
         }
 
-        /// <summary>Whether the grid draws the A or B values (one From–to column, page-filled regular).</summary>
+        /// <summary>Whether the grid draws the A or B values (one From–to column, the legend).</summary>
         public static bool NewValues => On && Values != 'C';
     }
 }

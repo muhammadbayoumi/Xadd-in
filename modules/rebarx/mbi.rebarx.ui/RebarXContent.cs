@@ -325,7 +325,7 @@ namespace mbi.rebarx.ui
             if (tables.Count == 1)
             {
                 TableView one = View(tables[0].Schema, tables[0].Caption);
-                return WithLegend(one, one, tables);
+                return WithLegend(one, new[] { one });
             }
 
             // Each table as high as its rows (the owner's fix, #310 -7881554240), one under the other; the page scrolls when
@@ -336,6 +336,7 @@ namespace mbi.rebarx.ui
                 ColumnCount = 1, RowCount = tables.Count, Margin = Padding.Empty,
             };
             stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            var views = new List<TableView>();
             for (int i = 0; i < tables.Count; i++)
             {
                 stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -347,26 +348,23 @@ namespace mbi.rebarx.ui
                 view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 view.Margin = Padding.Empty;
                 stack.Controls.Add(view, 0, i);
+                views.Add(view);
             }
             var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             page.Controls.Add(stack);
-            return WithLegend(page, (TableView)stack.GetControlFromPosition(0, 0), tables);
+            return WithLegend(page, views);
         }
 
-        // #1377's mock, Q1: the page's one legend line above its first table, naming the kinds of value the page shows: a
-        // zone table's derived From–to, Pile types' inherited Cover and Pile count.
-        private static Control WithLegend(Control made, TableView first, IReadOnlyList<(TableSchema Schema, string Caption)> tables)
+        // #1377's mock, Q1: the page's one legend line above its first table, naming the kinds of value the page shows. Round
+        // 3: the kinds its grids show, which the first table's view works out again at each read and fallback of any of them
+        // (TableView.MakeLegend), not the tables the page holds: Piles shows none, Pile types' Pile count is derived.
+        private static Control WithLegend(Control made, IReadOnlyList<TableView> views)
         {
-            if (!GridLookMock.NewValues || first == null) return made;
-            bool derived = tables.Any(t => t.Schema == RebarXTables.LongitudinalZones || t.Schema == RebarXTables.SpiralZones || t.Schema == RebarXTables.RingZones);
-            bool inherited = tables.Any(t => t.Schema == RebarXTables.PileTypes);
-            // Round 2: Pile types' result columns (#1378's input) are derived too.
-            derived |= inherited && GridLookMock.Results;
-            if (!derived && !inherited) return made;
+            if (!GridLookMock.NewValues || views.Count == 0) return made;
             var holder = new Panel { Dock = DockStyle.Fill };
             holder.Controls.Add(made);
             // Added after, so it is docked first, at the top.
-            holder.Controls.Add(first.MakeLegend(inherited, derived));
+            holder.Controls.Add(views[0].MakeLegend(views));
             return holder;
         }
 
@@ -639,7 +637,7 @@ namespace mbi.rebarx.ui
             }
             else view.SetEmpty(Unread(schema, read), null, null);
             if (takesData) Attach(view, schema, words);
-            // #1377's mock, round 2 (#1423 b and c): Bar schedule as a results table, with no ×, no «*» row and no typing.
+            // #1377's mock, round 2 (#1423): Bar schedule as a results table, with no ×, no «*» row and no typing.
             else if (schema == BbsTable.Schema && read.Found) view.ShowAsResultsMock();
             return view;
         }
@@ -652,18 +650,14 @@ namespace mbi.rebarx.ui
         private void AddResultsMock(TableView view)
         {
             if (!GridLookMock.On || !GridLookMock.Results || _mockHasher == null || _reads == null || !RebarXCalculate.Usable(_reads)) return;
-            PileSchedule schedule;
-            BbsMasses masses;
-            try
-            {
-                PileInput input = PileInput.Read(RebarXCalculate.SnapshotOf(_reads, 0, _mockHasher));
-                schedule = PileSchedule.Build(input.Project);
-                masses = BbsMasses.Of(BbsSchedule.Of(input));
-            }
-            catch (Exception)
-            {
-                return;
-            }
+            // Round 3: no catch. A fault of the core's shows as one, never as columns quietly missing.
+            PileInput input = PileInput.Read(RebarXCalculate.SnapshotOf(_reads, 0, _mockHasher));
+            PileSchedule schedule = PileSchedule.Build(input.Project);
+            BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(input));
+            // Round 3: a type the core left out shows the core's own words for it, the header of its by-type column "Not
+            // calculated", in place of a blank mass. The rule ids that column holds, which say why, stay the BBS sheet's.
+            const int NotCalculated = 4;
+            CellValue notCalculated = CellValue.FromText(BbsMasses.ByTypeColumns[NotCalculated].Header);
             string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             string after = RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount);
             string MarkOf(TableEditorRow row) => PileMarks.Normalize(row[type].Text);
@@ -672,7 +666,8 @@ namespace mbi.rebarx.ui
                 string mark = MarkOf(row);
                 IReadOnlyList<CellValue> printed = mark.Length == 0 ? null
                     : masses.ByType.Rows.FirstOrDefault(r => PileMarks.Comparer.Equals(r[0].Text ?? string.Empty, mark));
-                return printed == null ? CellValue.Empty : printed[column];
+                if (printed == null) return CellValue.Empty;
+                return printed[column].IsBlank && !printed[NotCalculated].IsBlank ? notCalculated : printed[column];
             }
             CellValue Checks(TableEditorRow row)
             {

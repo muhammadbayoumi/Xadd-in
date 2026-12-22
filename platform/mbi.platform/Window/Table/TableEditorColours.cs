@@ -19,6 +19,7 @@ namespace mbi.platform.window
         private TableEditorColours(string name, bool dark, bool contrast, Color background, Color foreground, Color gridLine,
             Color? headerBack, Color? headerFore, Color? headerEdge,
             Color deleteFore, Color deleteHover, Color deletePressed, Color deleteOff, Color skeleton, Color mutedText, Color tertiaryText,
+            Color selectedRow,
             Color menuBack, Color menuFore, Color menuHover, Color menuBorder, Color menuOff,
             Color waitingBack, Color waitingFore, Color? added, Color? deleted, Color? error, Color? warning)
         {
@@ -49,6 +50,7 @@ namespace mbi.platform.window
             Skeleton = skeleton;
             MutedText = mutedText;
             TertiaryText = tertiaryText;
+            SelectedRow = selectedRow;
         }
 
         /// <summary>
@@ -89,6 +91,9 @@ namespace mbi.platform.window
                 // #1377's mock: a derived or page-filled value's text, and an inherited one's.
                 Over(bg, t.MutedForeground),
                 Over(bg, t.TertiaryForeground),
+                // #1377's mock, round 3: a row selected whole while the grid has no focus keeps Studio's bg-200
+                // (grid.css@86c813ec:190-192), which is Supabase's card (compat.css@86c813ec:23), Oxygen's card.
+                Over(bg, t.Card),
                 // The row menu is Windows' menu in the pack's popover colours (SHEET.md, "Row menu", class T): popover, its
                 // text foreground (Oxygen has no popover-foreground), accent on the item under the pointer or the keyboard,
                 // border for its edge, tertiary-foreground for an item a rule turns off.
@@ -120,8 +125,11 @@ namespace mbi.platform.window
                 SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
                 SystemColors.Control, SystemColors.ControlText, null,
                 SystemColors.ControlText, SystemColors.Highlight, SystemColors.Highlight, SystemColors.GrayText, SystemColors.GrayText,
-                // #1377's mock: a contrast theme keeps Windows' text colour; the italics stay the cue.
-                SystemColors.WindowText, SystemColors.WindowText,
+                // #1377's mock: a derived or page-filled value keeps Windows' text colour, so its italics are its only cue;
+                // an inherited value takes Windows' grey text, as the editor's other tertiary roles do here, with its «↓».
+                SystemColors.WindowText, SystemColors.GrayText,
+                // A row selected whole keeps Windows' highlight while the grid has no focus (round 3).
+                SystemColors.Highlight,
                 SystemColors.Menu, SystemColors.MenuText, SystemColors.Highlight, SystemColors.WindowFrame, SystemColors.GrayText,
                 // No fill and no role colour: a contrast theme keeps Windows' own (#147 N4); its shapes are the access part's.
                 SystemColors.Window, SystemColors.WindowText, null, null, null, null);
@@ -189,6 +197,12 @@ namespace mbi.platform.window
 
         /// <summary><c>tertiary-foreground</c>: an inherited value (#1377's mock).</summary>
         public Color TertiaryText { get; }
+
+        /// <summary>
+        /// <c>card</c>, Studio's <c>bg-200</c>: a row selected whole while the grid has no focus (#1377's mock, round 3);
+        /// Windows' highlight under a contrast theme.
+        /// </summary>
+        public Color SelectedRow { get; }
 
         /// <summary><c>popover</c>: the row menu's fill.</summary>
         public Color MenuBack { get; }

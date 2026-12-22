@@ -54,6 +54,12 @@ namespace mbi.platform.window
         private ActionButton _add;
         // A check of the «*» row is posted and not yet run: the edits that come meanwhile need no other.
         private bool _keepPosted;
+        // #1377's mock, round 3: the page's legend line where this view keeps it (MakeLegend), the page's views whose values
+        // it names, its italic font, and the view that keeps the line of this view's page.
+        private FlowLayoutPanel _legend;
+        private IReadOnlyList<TableView> _legendPage;
+        private Font _legendItalic;
+        private TableView _legendOwner;
 
         /// <summary>The id of the Add button's action (<see cref="SetAdd"/>), and the button's name.</summary>
         internal const string AddActionId = "table.add";
@@ -119,7 +125,12 @@ namespace mbi.platform.window
         /// <summary>Sets the italic value a blank cell of a column shows (<see cref="TableEditor.SetFallback"/>).</summary>
         /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
         /// <exception cref="ArgumentException">The table has no such column.</exception>
-        public void SetFallback(BlankFallback fallback) => _editor.SetFallback(fallback);
+        public void SetFallback(BlankFallback fallback)
+        {
+            _editor.SetFallback(fallback);
+            // #1377's mock, round 3: a fallback set again (live follow) changes the kinds of value the page shows.
+            LegendChanged();
+        }
 
         /// <summary>
         /// Gives a column a list to pick from, and marks a value off it as a warning (<see cref="TableEditor.SetList"/>, #1301
@@ -202,41 +213,78 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// #1377's mock, Q1: the page's one legend line, «Typed · Inherited · Derived», each word in its look and only the
-        /// kinds the page shows, in native labels with the view's colours and text.
+        /// #1377's mock, Q1: the page's one legend line, «Typed · Inherited · Derived», each word in its look, in native labels
+        /// with the view's colours and text. Round 3: its words are the kinds of value the page's grids show
+        /// (<paramref name="page"/>, this view among them), not the tables the page holds: «Typed» first, «Inherited» while an
+        /// inherited value shows, «Derived» while a derived, page-filled or result value shows, and no line while every value
+        /// shown is typed. This view keeps the line: it makes it again at each read of a grid of the page, a fallback set, and
+        /// the window's theme and DPI, in fonts it owns.
         /// </summary>
-        public Control MakeLegend(bool inherited, bool derived)
+        /// <exception cref="ArgumentNullException"><paramref name="page"/> is null.</exception>
+        public Control MakeLegend(IReadOnlyList<TableView> page)
         {
-            TableEditorColours colours = _editor.Colours;
-            var line = new FlowLayoutPanel
+            if (page == null) throw new ArgumentNullException(nameof(page));
+            _legendPage = page.Where(v => v != null).ToList();
+            foreach (TableView view in _legendPage) view._legendOwner = this;
+            _legendOwner = this;
+            _legend = new FlowLayoutPanel
             {
-                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
-                BackColor = _theme.Background, Margin = Padding.Empty,
-                // Round 2: the page's first line keeps the 8-px gap a caption has above it (LookCaption), and v26's key keeps
-                // 4 px under it (.key, margin 0 0 4px, v26.html:153); the caption under it adds its own 8.
-                Padding = new Padding(0, DpiScale.ToPixels(8, _dpi), 0, DpiScale.ToPixels(4, _dpi)),
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty,
             };
-            Font font = _editor.Font;
-            var italic = new Font(font, FontStyle.Italic);
-            line.Disposed += (s, e) => italic.Dispose();
+            LookLegend();
+            return _legend;
+        }
+
+        // The legend line again (MakeLegend), for the page's grids as they are now, in the window's colours and at its DPI.
+        // The labels are made anew in this view's own fonts, so none keeps a font a DPI change disposes (#1099, #1366); the
+        // old ones go before their italic font does.
+        private void LookLegend()
+        {
+            if (_legend == null || _legend.IsDisposed || _font == null) return;
+            bool inherited = false, derived = false;
+            if (GridLookMock.NewValues)
+            {
+                foreach (TableView view in _legendPage)
+                {
+                    // A table shown as its record, or gone with a page made again, shows no grid.
+                    if (view.IsDisposed || view._record != null) continue;
+                    bool i, d;
+                    view._editor.KindsShown(out i, out d);
+                    inherited |= i;
+                    derived |= d;
+                }
+            }
+            _legend.SuspendLayout();
+            foreach (Control old in _legend.Controls.Cast<Control>().ToArray()) old.Dispose();
+            _legendItalic?.Dispose();
+            _legendItalic = new Font(_font, FontStyle.Italic);
+            TableEditorColours colours = _editor.Colours;
             void Word(string text, Font face, Color colour) =>
-                line.Controls.Add(new Label { Text = text, AutoSize = true, Font = face, ForeColor = colour, Margin = Padding.Empty, UseMnemonic = false });
-            Word("Typed", font, colours.Foreground);
+                _legend.Controls.Add(new Label { Text = text, AutoSize = true, Font = face, ForeColor = colour, Margin = Padding.Empty, UseMnemonic = false });
+            Word("Typed", _font, colours.Foreground);
             if (inherited)
             {
-                Word(" \u00B7 ", font, colours.MutedText);
-                if (GridLookMock.Values == 'B') Word("Inherited \u2193", font, colours.TertiaryText);
-                else Word("Inherited", italic, colours.TertiaryText);
+                Word(" \u00B7 ", _font, colours.MutedText);
+                // Round 3: an inherited value carries v26's «↓» under Q1 A too, in italics there and regular under Q1 B.
+                Word("Inherited \u2193", GridLookMock.Values == 'B' ? _font : _legendItalic, colours.TertiaryText);
             }
             if (derived)
             {
-                Word(" \u00B7 ", font, colours.MutedText);
-                Word("Derived", italic, colours.MutedText);
+                Word(" \u00B7 ", _font, colours.MutedText);
+                Word("Derived", _legendItalic, colours.MutedText);
             }
-            return line;
+            _legend.BackColor = _theme.Background;
+            // Round 2: the page's first line keeps the 8-px gap a caption has above it (LookCaption), and v26's key keeps 4 px
+            // under it (.key, margin 0 0 4px, v26.html:153); the caption under it adds its own 8.
+            _legend.Padding = new Padding(0, DpiScale.ToPixels(8, _dpi), 0, DpiScale.ToPixels(4, _dpi));
+            _legend.Visible = inherited || derived;
+            _legend.ResumeLayout();
         }
 
-        /// <summary>#1377's mock, round 2 (#1423 b and c): the table as a results table, with no ×, no «*» row and no typing.</summary>
+        // The page view that keeps the legend line, told of each read and fallback of this view's grid.
+        private void LegendChanged() => _legendOwner?.LookLegend();
+
+        /// <summary>#1377's mock, round 2 (#1423): the table as a results table, with no ×, no «*» row and no typing.</summary>
         public void ShowAsResultsMock()
         {
             _editor.ShowAsResultsMock();
@@ -374,6 +422,8 @@ namespace mbi.platform.window
             _sheetRow = _editor.EditorRows.FirstOrDefault(r => !r.IsNew)?.SheetRow ?? 0;
             _record?.Fill(_problems, _sheetRow);
             ShowEmpty();
+            // #1377's mock, round 3: the page's legend names the kinds of value its grids show after this read.
+            LegendChanged();
             Parent?.PerformLayout();
         }
 
@@ -455,6 +505,7 @@ namespace mbi.platform.window
             _record?.ApplyTheme(theme);
             LookCaption();
             RemakeEmpty();
+            LookLegend();
         }
 
         /// <summary>Sizes the table for the window's DPI: the grid's, and the empty state's words and gaps.</summary>
@@ -487,6 +538,8 @@ namespace mbi.platform.window
                 }
                 LookCaption();
                 RemakeEmpty();
+                // #1377's mock, round 3: the legend's labels take the new font before the old one is disposed.
+                LookLegend();
                 old?.Dispose();
             }
             finally
@@ -568,6 +621,9 @@ namespace mbi.platform.window
             {
                 _font?.Dispose();
                 _captionFont?.Dispose();
+                // #1377's mock: the legend line goes with the view that keeps it, its labels before their italic font.
+                if (_legend != null && !_legend.IsDisposed) _legend.Dispose();
+                _legendItalic?.Dispose();
             }
             base.Dispose(disposing);
         }

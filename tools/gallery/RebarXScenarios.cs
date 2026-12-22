@@ -114,7 +114,8 @@ namespace mbi.gallery
                 ("q1c-types", () => { GridLookMock.Recommended(); GridLookMock.Values = 'C'; }, RebarXContent.PileTypesPage),
                 ("q1c-cage", () => { GridLookMock.Recommended(); GridLookMock.Values = 'C'; }, RebarXContent.CagePage),
                 ("q2b-cage", () => { GridLookMock.Recommended(); GridLookMock.Units = false; }, RebarXContent.CagePage),
-                ("q4b-cage", () => { GridLookMock.Recommended(); GridLookMock.Star = 'B'; }, RebarXContent.CagePage),
+                // Round 3: Q3 B and Q4 B are the recommendation, so Q4's other option is A, the row's own «*» line.
+                ("q4a-cage", () => { GridLookMock.Recommended(); GridLookMock.Star = 'A'; }, RebarXContent.CagePage),
                 ("lines-rows-cage", () => { GridLookMock.Recommended(); GridLookMock.RowLinesOnly = true; }, RebarXContent.CagePage),
                 ("header-flat-cage", () => { GridLookMock.Recommended(); GridLookMock.FlatLightHeader = true; }, RebarXContent.CagePage),
             };
@@ -138,7 +139,7 @@ namespace mbi.gallery
                     yield return Make1377(at + look.Name + "-cage-loading", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, LoadingAll);
                     Action marked = () => { look.Set(); _marks = true; };
                     yield return Make1377(at + look.Name + "-piles-marks", Then(marked, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
-                    // Round 2 (#1423 b and c): Bar schedule, a table the window only shows.
+                    // Round 2 (#1423): Bar schedule, a table the window only shows.
                     yield return Make1377(at + look.Name + "-schedule", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes);
                 }
                 // Round 2 (#1378's input): Pile types with the core's results for each type, as #1378 recommends them.
@@ -149,13 +150,14 @@ namespace mbi.gallery
                     Action set = () => { option.Set(); _marks = false; };
                     yield return Make1377(at + option.Name, Then(set, () => OpenTakingData(theme, newWorkbook: false)), option.Page, BothSizes);
                 }
-                Action rowHeader = () => { GridLookMock.Recommended(); GridLookMock.RowHeader = true; _marks = true; };
-                yield return Make1377(at + "q3b-piles-marks", Then(rowHeader, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
+                // Round 3: Q3's other option is A, no row header, with Windows' «*» kept as recommended (Q4 B).
+                Action noRowHeader = () => { GridLookMock.Recommended(); GridLookMock.RowHeader = false; _marks = true; };
+                yield return Make1377(at + "q3a-piles-marks", Then(noRowHeader, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
                 // Round 2: each option's own moving state, so Q3 and Q4 compare like with like.
-                Action rowHeaderClean = () => { GridLookMock.Recommended(); GridLookMock.RowHeader = true; _marks = false; };
-                yield return Make1377(at + "q3b-cage-menu", Then(rowHeaderClean, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, MenuOpen);
-                Action nativeStar = () => { GridLookMock.Recommended(); GridLookMock.Star = 'B'; _marks = false; };
-                yield return Make1377(at + "q4b-cage-star", Then(nativeStar, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, StarCurrent);
+                Action noRowHeaderClean = () => { GridLookMock.Recommended(); GridLookMock.RowHeader = false; _marks = false; };
+                yield return Make1377(at + "q3a-cage-menu", Then(noRowHeaderClean, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, MenuOpen);
+                Action ownStar = () => { GridLookMock.Recommended(); GridLookMock.Star = 'A'; _marks = false; };
+                yield return Make1377(at + "q4a-cage-star", Then(ownStar, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, StarCurrent);
             }
             WindowTheme contrast = WindowTheme.Contrast();
             foreach (var look in looks)
@@ -167,6 +169,33 @@ namespace mbi.gallery
             }
             Action contrastResults = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
             yield return Make1377("contrast-1377-rec-results-types", Then(contrastResults, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+            // Round 3: Piles with the read's own problems under Windows' colours.
+            Action contrastMarks = () => { GridLookMock.Recommended(); _marks = true; };
+            yield return Make1377("contrast-1377-rec-piles-marks", Then(contrastMarks, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
+
+            // Round 3, the states stage 5 asked for, in Clay light. Cage with a zone's Bar a list of Settings' sizes (#1448):
+            // today and as recommended, the current cell on a Bar, and another zone on a size the list does not hold.
+            WindowTheme clayLight = WindowTheme.From(PackRegistry.ClayLight);
+            foreach (var look in looks)
+            {
+                Action set = () => { look.Set(); _marks = false; };
+                yield return Make1377("clay-light-1377-" + look.Name + "-cage-list", Then(set, () => OpenTakingData(clayLight, newWorkbook: false, offListBar: true)),
+                                      RebarXContent.CagePage, BothSizes, BarCurrent);
+            }
+            // Piles as recommended and with Q3's other option: a value stage 1 refuses, a row selected whole, and a row
+            // waiting for Excel to delete it.
+            var stage5 = new (string Name, Action Set)[]
+            {
+                ("rec", () => GridLookMock.Recommended()),
+                ("q3a", () => { GridLookMock.Recommended(); GridLookMock.RowHeader = false; }),
+            };
+            foreach (var look in stage5)
+            {
+                Action set = () => { look.Set(); _marks = false; };
+                yield return Make1377("clay-light-1377-" + look.Name + "-refused", Then(set, () => OpenTakingData(clayLight, newWorkbook: false)), RebarXContent.PilesPage, BothSizes, EastingRefused);
+                yield return Make1377("clay-light-1377-" + look.Name + "-selected", Then(set, () => OpenTakingData(clayLight, newWorkbook: false)), RebarXContent.PilesPage, BothSizes, RowSelected);
+                yield return Make1377("clay-light-1377-" + look.Name + "-deleting", Then(set, () => OpenTakingData(clayLight, newWorkbook: false)), RebarXContent.PilesPage, BothSizes, RowDeleting);
+            }
 
             // Round 2: Oxygen's other look, Mint (Supabase's colours), light and dark: today and the recommendation on the pages
             // the questions are drawn on, the results, and the two stage 3 candidates. Mint's colours are its own; the grid's
@@ -243,12 +272,14 @@ namespace mbi.gallery
             AddCell(marks, 2, "A derived value: From\u2013to", grid, "From\u2013to", 0);
             Control legend = Legend(form);
             if (legend != null) marks.Add(Numbered(4, "The legend line", legend));
-            AddCell(marks, 5, "From\u2013to, one derived column under an italic header", grid, "From\u2013to", -1);
+            AddCell(marks, 5, "From\u2013to, one derived column", grid, "From\u2013to", -1);
             AddCell(marks, 8, "A unit in the window's header: Length (mm)", grid, "Length", -1);
             AddCell(marks, 9, "A number column's header on the right: Count", grid, "Count", -1);
-            marks.Add(Numbered(11, "The row's first cell, where its mark goes with no row header", grid,
-                               () => grid.GetCellDisplayRectangle(first.Index, 1, false)));
-            marks.Add(Numbered(12, "The \u00ab*\u00bb row: \u00ab* New zone\u00bb", grid, () => grid.GetRowDisplayRectangle(grid.Rows.Count - 1, false)));
+            marks.Add(Numbered(11, grid.RowHeadersVisible ? "The row header, where the row's mark goes" : "The row's first cell, where its mark goes with no row header", grid,
+                               () => grid.GetCellDisplayRectangle(grid.RowHeadersVisible ? -1 : first.Index, 1, false)));
+            marks.Add(Numbered(12, grid.RowHeadersVisible && GridLookMock.Star == 'B'
+                                       ? "The \u00ab*\u00bb row: Windows' \u00ab*\u00bb in its row header, the row blank"
+                                       : "The \u00ab*\u00bb row: \u00ab* New zone\u00bb", grid, () => grid.GetRowDisplayRectangle(grid.Rows.Count - 1, false)));
             AddCell(marks, 13, "The last column, the grid filled to its width", grid, last.Name, -1);
             marks.Add(Numbered(14, "The grid lines between rows and columns", grid,
                                () => Rectangle.Union(grid.GetCellDisplayRectangle(first.Index, 0, false), grid.GetCellDisplayRectangle(last.Index, 0, false))));
@@ -287,7 +318,8 @@ namespace mbi.gallery
             DataGridViewColumn first = grid.Columns.GetFirstColumn(DataGridViewElementStates.Visible);
             var marks = new List<Marker>();
             AddCell(marks, 7, "A cell's own mark: Easting typed as text", grid, "Easting", 1);
-            marks.Add(Numbered(11, "A row's own mark on its first cell: the key typed twice", grid, () => grid.GetCellDisplayRectangle(first.Index, 3, false)));
+            marks.Add(Numbered(11, grid.RowHeadersVisible ? "A row's own mark in its row header: the key typed twice" : "A row's own mark on its first cell: the key typed twice", grid,
+                               () => grid.GetCellDisplayRectangle(grid.RowHeadersVisible ? -1 : first.Index, 3, false)));
             return marks;
         }
 
@@ -344,6 +376,54 @@ namespace mbi.gallery
             };
             form.Shown += shown;
         }
+
+        // Round 3: the first grid's first row, its Bar current and the focus in the grid. Windows draws a list cell's
+        // drop-down arrow on the current cell only.
+        private static void BarCurrent(Form form) => WhenShown(form, () =>
+        {
+            TableEditor editor = Descendants(form).OfType<TableEditor>().First();
+            editor.Focus();
+            editor.CurrentCell = editor.Rows[0].Cells[RebarXTables.HeaderOf(RebarXTables.LongitudinalZones.TableId, PileTables.Bar)];
+        });
+
+        // Round 3: Piles' second row, its Easting typed with a unit, as text, and left for Northing as Tab leaves it: stage 1
+        // refuses the text and keeps the editor open on it.
+        private static void EastingRefused(Form form) => WhenShown(form, () =>
+        {
+            TableEditor editor = Descendants(form).OfType<TableEditor>().First();
+            editor.Focus();
+            editor.CurrentCell = editor.Rows[1].Cells["Easting"];
+            editor.BeginEdit(true);
+            editor.EditingControl.Text = "512343.80 m";
+            editor.NotifyCurrentCellDirty(true);
+            try
+            {
+                editor.CurrentCell = editor.Rows[1].Cells["Northing"];
+            }
+            catch (InvalidOperationException)
+            {
+                // WinForms says so when a cell's validation keeps the current cell.
+            }
+        });
+
+        // Round 3: Piles' second row selected whole, as Shift+Space selects it where rows are selected by their header
+        // (RowHeaderSelect): the rest of the selection cleared, the current cell kept, and the focus in the grid.
+        private static void RowSelected(Form form) => WhenShown(form, () =>
+        {
+            TableEditor editor = Descendants(form).OfType<TableEditor>().First();
+            editor.Focus();
+            editor.CurrentCell = editor.Rows[1].Cells[FirstInput(editor).Index];
+            editor.ClearSelection();
+            editor.Rows[1].Selected = true;
+        });
+
+        // Round 3: Piles' third row waiting for Excel to delete it, as the window leaves a row while Excel deletes it
+        // (TableEdits). The gallery's tables in memory answer at once, so the wait is set as the editor shows it.
+        private static void RowDeleting(Form form) => WhenShown(form, () =>
+        {
+            TableEditor editor = Descendants(form).OfType<TableEditor>().First();
+            editor.SetRowPending(editor.EditorRows[2], RowPending.Deleted);
+        });
 
         private static DataGridViewColumn FirstInput(TableEditor editor) =>
             editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly).OrderBy(c => c.DisplayIndex).First();
@@ -494,7 +574,7 @@ namespace mbi.gallery
         /// Calculate writes for them, or with <paramref name="newWorkbook"/> as Choose element › Pile leaves a workbook, each
         /// input table empty, Settings in its starting row, and no schedule, as Calculate has not run in it.
         /// </summary>
-        private static InMemoryTableStore Tables(bool newWorkbook)
+        private static InMemoryTableStore Tables(bool newWorkbook, bool offListBar = false)
         {
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
@@ -503,6 +583,7 @@ namespace mbi.gallery
                 IReadOnlyList<CellValue[]> rows = !newWorkbook ? SampleRows(schema)
                     : schema == RebarXTables.Settings ? new[] { schema.Columns.Select(c => start[c.Header]).ToArray() }
                     : new CellValue[0][];
+                if (offListBar && !newWorkbook && schema == RebarXTables.LongitudinalZones) rows = OffListBar(rows);
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
             }
             if (!newWorkbook)
@@ -513,15 +594,29 @@ namespace mbi.gallery
             return tables;
         }
 
+        // Round 3: Longitudinal's samples with P1's second zone on a 17 mm bar, a size Settings' Bar sizes do not list, so its
+        // Bar carries the list's warning (#1448). The schedule stays the one Calculate wrote for the samples.
+        private static IReadOnlyList<CellValue[]> OffListBar(IReadOnlyList<CellValue[]> rows)
+        {
+            List<CellValue[]> copy = rows.Select(r => r.ToArray()).ToList();
+            string bar = RebarXTables.HeaderOf(RebarXTables.LongitudinalZones.TableId, PileTables.Bar);
+            IReadOnlyList<ColumnSpec> columns = RebarXTables.LongitudinalZones.Columns;
+            for (int i = 0; i < columns.Count; i++)
+            {
+                if (columns[i].Header == bar) copy[1][i] = CellValue.FromNumber(17);
+            }
+            return copy;
+        }
+
         private static CellValue[] Row(params object[] cells) =>
             cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();
 
         private static Form Open(WindowTheme theme, Reader reader) => Open(theme, view => new RebarXContent(new Context(view), reader));
 
         // RebarX as the host makes it in Excel: reading and writing the tables in memory, and drawing what it reads.
-        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook)
+        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook, bool offListBar = false)
         {
-            InMemoryTableStore tables = Tables(newWorkbook);
+            InMemoryTableStore tables = Tables(newWorkbook, offListBar);
             return Open(theme, view => new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
                                                          workbook: Workbook, store: new Store(tables)));
         }

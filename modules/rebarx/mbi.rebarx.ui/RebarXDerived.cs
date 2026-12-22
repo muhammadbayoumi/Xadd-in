@@ -69,12 +69,13 @@ namespace mbi.rebarx.ui
             {
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, TableEditorWords.Pending),
                 // Piles' piles hold the count only where Piles names the type; a type it does not name shows nothing.
+                // #1377's mock: the count is worked out from Piles, not taken from it, so it is drawn as a derived value.
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row =>
                 {
                     int count;
                     string mark = PileMarks.Normalize(PileInput.MarkOf(row[typeColumn]));
                     return mark.Length > 0 && counts.TryGetValue(mark, out count) ? CellValue.FromNumber(count) : CellValue.Empty;
-                }, TableEditorWords.Pending),
+                }, TableEditorWords.Pending, FallbackKind.Derived),
             };
         }
 
@@ -89,7 +90,8 @@ namespace mbi.rebarx.ui
 
         private static CellValue Number(double value) => double.IsNaN(value) ? CellValue.Empty : CellValue.FromNumber(value);
 
-        // #1377's mock: a zone's span as v26 writes it, "0–10000"; blank where the reading cannot place the zone.
+        // #1377's mock: a zone's span, "0–10000". v26 writes it "0–10,000"; the grid writes numbers without grouping, as
+        // Length does, so the span takes none either. Blank where the reading cannot place the zone.
         private static CellValue Span(double from, double to) =>
             double.IsNaN(from) || double.IsNaN(to) ? CellValue.Empty
             : CellValue.FromText(from.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "\u2013"

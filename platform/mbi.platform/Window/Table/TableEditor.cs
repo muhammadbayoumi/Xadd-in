@@ -468,6 +468,9 @@ namespace mbi.platform.window
             if (_readOnlyReason != null) return _readOnlyReason;
             if (!Keyed) return _words.OneRowRule;
             TableEditorRow row = TableRowAt(rowIndex);
+            // #1377's mock, round 3: the «*» row is no row of the table yet, so its × is off, for UI Automation, its tooltip
+            // and the row menu too. Main has no such case: its × there is live.
+            if (GridLookMock.On && row != null && ReferenceEquals(row, NewRowLine)) return TableEditorWords.Pending;
             return row != null && row.Pending == RowPending.Deleted ? _words.AlreadyDeleting : null;
         }
 
@@ -503,12 +506,6 @@ namespace mbi.platform.window
         protected override void OnCellFormatting(DataGridViewCellFormattingEventArgs e)
         {
             base.OnCellFormatting(e);
-            // #1377's mock: a derived column's header in italics (Q1 A and B, v26 th.lh).
-            if (e.RowIndex == -1 && e.ColumnIndex >= 0 && GridLookMock.NewValues && _derived.ContainsKey(Columns[e.ColumnIndex].Name))
-            {
-                e.CellStyle.Font = Italic();
-                return;
-            }
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.RowIndex >= Rows.Count) return;
             DataGridViewColumn column = Columns[e.ColumnIndex];
             TableEditorRow row = TableRowAt(e.RowIndex);
@@ -529,45 +526,45 @@ namespace mbi.platform.window
                 {
                     value = shown;
                     italic = true;
-                    inherited = true;
+                    // #1377's mock, round 3: a value worked out from another table (Pile count's count) is derived, not
+                    // inherited.
+                    if (fallback.Kind == FallbackKind.Derived) derived = true;
+                    else inherited = true;
                 }
             }
 
             e.Value = Shown(value, FormatOf(column.Name));
             e.FormattingApplied = true;
             e.CellStyle.Alignment = AlignmentOf(value.Kind);
-            // #1377's mock, Q1 A and B: italic means Excel's table holds no such value. A page-filled value is the table's,
-            // so regular, in muted; a derived one italic, in muted; an inherited one italic in tertiary (A), or regular in
-            // tertiary with v26's ↓ (B).
+            // #1377's mock, Q1 A and B: italic means Excel's table holds no such value. A derived value and a page-filled one
+            // are italic, in muted (round 3: the page fills its values, the table holds none of them); an inherited one is
+            // italic in tertiary with v26's «↓» (A, round 3), or regular in tertiary with the «↓» (B). The arrow is added
+            // to the value's words here; a build draws it.
             if (GridLookMock.NewValues)
             {
-                if (filled)
-                {
-                    italic = false;
-                    e.CellStyle.ForeColor = _colours.MutedText;
-                }
-                else if (derived)
+                if (filled || derived)
                 {
                     e.CellStyle.ForeColor = _colours.MutedText;
-                    if (_derived[column.Name].Numeric) e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+                    DerivedColumn spec;
+                    if (_derived.TryGetValue(column.Name, out spec) && spec.Numeric) e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
                 }
                 else if (inherited)
                 {
                     e.CellStyle.ForeColor = _colours.TertiaryText;
-                    if (GridLookMock.Values == 'B')
-                    {
-                        italic = false;
-                        e.Value = e.Value + " \u2193";
-                    }
+                    e.Value = e.Value + " \u2193";
+                    if (GridLookMock.Values == 'B') italic = false;
                 }
             }
             if (italic) e.CellStyle.Font = Italic();
             FormatAnswers(e, row, italic);
-            // #1377's mock, record row 10: no selection drawn while the grid has neither the focus nor its menu open.
+            // #1377's mock, record row 10: no selection drawn while the grid has neither the focus nor its menu open. Round 3,
+            // as Studio's grid draws it (grid.css@86c813ec:190-192): only the current cell's selection goes; a row selected
+            // whole keeps bg-200, Windows' highlight under a contrast theme.
             if (GridLookMock.On && GridLookMock.SelectionWithFocus && !SelectionShown)
             {
-                e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
-                e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
+                bool wholeRow = (Rows.GetRowState(e.RowIndex) & DataGridViewElementStates.Selected) != 0;
+                e.CellStyle.SelectionBackColor = wholeRow ? _colours.SelectedRow : e.CellStyle.BackColor;
+                e.CellStyle.SelectionForeColor = wholeRow && _colours.IsContrast ? SystemColors.HighlightText : e.CellStyle.ForeColor;
             }
         }
 
@@ -589,16 +586,48 @@ namespace mbi.platform.window
         internal string NewRowWords { get; set; }
 
         /// <summary>
-        /// #1377's mock, round 2 (#1423 b and c): a table the window only shows, such as Bar schedule, as a results table: no ×,
-        /// no «*» row, and no typing. Today such a grid draws the × column and takes typing that is written nowhere.
+        /// #1377's mock, round 2 (#1423): a table the window only shows, such as Bar schedule, as a results table: no ×, no «*»
+        /// row, and no typing. Today such a grid draws the × column and takes typing that is written nowhere. Round 3: read-only
+        /// with a reason, as a read-only workbook's table is, so a refused paste or Delete says why.
         /// </summary>
         public void ShowAsResultsMock()
         {
             if (!GridLookMock.On || !GridLookMock.ResultsTable) return;
             NewRowLineOn = false;
             Columns[DeleteColumnName].Visible = false;
-            ReadOnly = true;
+            SetReadOnly(TableEditorWords.Pending);
             FitColumns();
+        }
+
+        /// <summary>
+        /// #1377's mock, round 3: the kinds of value the grid shows on its rows now, for the page's legend. Derived: a derived
+        /// column's value (a result's too), a page-filled column's, or a fallback worked out from another table; inherited: a
+        /// fallback taken from another table. The «*» row and a blank value show none.
+        /// </summary>
+        internal void KindsShown(out bool inherited, out bool derived)
+        {
+            inherited = false;
+            derived = false;
+            TableEditorRow star = NewRowLine;
+            foreach (TableEditorRow row in _rows)
+            {
+                DataGridViewRow gridRow;
+                if (ReferenceEquals(row, star) || !_gridRowOf.TryGetValue(row, out gridRow)) continue;
+                foreach (DataGridViewColumn column in Columns)
+                {
+                    if (!column.Visible || column.Name == DeleteColumnName) continue;
+                    object held = gridRow.Cells[column.Index].Value;
+                    CellValue value = held is CellValue ? (CellValue)held : CellValue.Empty;
+                    BlankFallback fallback;
+                    if (_derived.ContainsKey(column.Name) || _filled.Contains(column.Name)) derived |= !value.IsBlank;
+                    else if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback) && !fallback.Value(row).IsBlank)
+                    {
+                        if (fallback.Kind == FallbackKind.Derived) derived = true;
+                        else inherited = true;
+                    }
+                    if (inherited && derived) return;
+                }
+            }
         }
 
         /// <inheritdoc />
@@ -739,11 +768,39 @@ namespace mbi.platform.window
             if (first == null) return;
             Rectangle cell = GetCellDisplayRectangle(first.Index, e.RowIndex, false);
             string words = GridLookMock.Star == 'B' || string.IsNullOrEmpty(NewRowWords) ? NewRowMark : NewRowMark + " " + NewRowWords;
-            int left = cell.X + Scaled(4);
-            var at = new Rectangle(left, e.RowBounds.Y, Math.Max(0, ClientSize.Width - left), e.RowBounds.Height - 1);
+            // Round 3: the words where Windows' text cell writes a value, so they line up with the values above them: inside
+            // the cell's borders and its style's padding, then the text cell's own margins, in the flags it draws with
+            // (DataGridViewTextBoxCell.PaintPrivate and DataGridViewUtilities.ComputeTextFormatFlagsForCellStyleAlignment,
+            // .NET Framework 4.8). Round 2 started them Scaled(4) in from the cell's edge, 6 px right of the values at 150 %.
+            DataGridViewCell under = Rows.SharedRow(e.RowIndex).Cells[first.Index];
+            Padding padding = under.GetInheritedStyle(null, e.RowIndex, false).Padding;
+            // The borders as the row paints them (DataGridViewRow.PaintCells and the grid's SingleVerticalBorderAdded and
+            // SingleHorizontalBorderAdded): a left line on the first column only where no row header is shown.
+            bool single = AdvancedCellBorderStyle.All == DataGridViewAdvancedCellBorderStyle.Single;
+            DataGridViewAdvancedBorderStyle border = under.AdjustCellBorderStyle(
+                AdvancedCellBorderStyle, new DataGridViewAdvancedBorderStyle(),
+                !RowHeadersVisible && (single || CellBorderStyle == DataGridViewCellBorderStyle.SingleVertical),
+                !ColumnHeadersVisible && (single || CellBorderStyle == DataGridViewCellBorderStyle.SingleHorizontal),
+                true, e.RowIndex == FirstDisplayedScrollingRowIndex);
+            int left = cell.X + BorderWidth(border.Left) + padding.Left + TextCellMarginLeft;
+            int top = cell.Y + BorderWidth(border.Top) + padding.Top + TextCellMarginTop;
+            int bottom = cell.Bottom - BorderWidth(border.Bottom) - padding.Bottom - TextCellMarginBottom;
+            var at = new Rectangle(left, top, Math.Max(0, ClientSize.Width - left), Math.Max(0, bottom - top));
             TextRenderer.DrawText(e.Graphics, words, Font, at, _colours.TertiaryText,
-                                  TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                                  TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix
+                                  | TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.EndEllipsis);
         }
+
+        // #1377's mock, round 3: DataGridViewTextBoxCell's text margins, in device pixels at every DPI as Windows applies them
+        // (its horizontalTextMarginLeft, verticalTextMarginTopWithoutWrapping and verticalTextMarginBottom).
+        private const int TextCellMarginLeft = 0;
+        private const int TextCellMarginTop = 2;
+        private const int TextCellMarginBottom = 1;
+
+        // A cell border's width as DataGridViewCell.BorderWidths gives it: none, one pixel, or two for a double one.
+        private static int BorderWidth(DataGridViewAdvancedCellBorderStyle style) =>
+            style == DataGridViewAdvancedCellBorderStyle.None ? 0
+            : style == DataGridViewAdvancedCellBorderStyle.InsetDouble || style == DataGridViewAdvancedCellBorderStyle.OutsetDouble ? 2 : 1;
 
         /// <inheritdoc />
         protected override void OnCurrentCellChanged(EventArgs e)
@@ -962,11 +1019,18 @@ namespace mbi.platform.window
         {
             e.PaintBackground(e.ClipBounds, false);
             e.Handled = true;
-            // #1377's mock, Q4: the «*» row has no ×.
-            if (GridLookMock.On && NewRowLine != null && ReferenceEquals(TableRowAt(e.RowIndex), NewRowLine)) return;
             PushButtonState state = DeleteState(e.RowIndex);
             bool focused = ContainsFocus && CurrentCell != null && CurrentCell.RowIndex == e.RowIndex && CurrentCell.ColumnIndex == e.ColumnIndex;
             var cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
+            // #1377's mock, Q4: the «*» row has no × under either option. Round 3: while its cell is current, the focus cue
+            // alone, where the flat × draws it.
+            if (GridLookMock.On && NewRowLine != null && ReferenceEquals(TableRowAt(e.RowIndex), NewRowLine))
+            {
+                int edge = Math.Min(Scaled(FlatBlock), Math.Min(cell.Width, cell.Height));
+                var at = new Rectangle(cell.X + (cell.Width - edge) / 2, cell.Y + (cell.Height - edge) / 2, edge, edge);
+                if (focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(at, -Scaled(2), -Scaled(2)), _colours.DeleteOff, e.CellStyle.BackColor);
+                return;
+            }
 
             if (HighContrast)
             {

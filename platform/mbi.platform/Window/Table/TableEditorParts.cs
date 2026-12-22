@@ -180,16 +180,21 @@ namespace mbi.platform.window
         /// <param name="header">The column's header.</param>
         /// <param name="value">The value a blank cell of a row shows.</param>
         /// <param name="description">What the italic value says besides the value, on its tooltip (#147 item 24).</param>
+        /// <param name="kind">#1377's mock: where the value comes from, another table (the default) or a count of one.</param>
         /// <exception cref="ArgumentException">The header or the description is blank.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
-        public BlankFallback(string header, Func<TableEditorRow, CellValue> value, string description)
+        public BlankFallback(string header, Func<TableEditorRow, CellValue> value, string description, FallbackKind kind = FallbackKind.Inherited)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A fallback names its column.", nameof(header));
             if (string.IsNullOrWhiteSpace(description)) throw new ArgumentException("An italic value is described in words.", nameof(description));
             Header = TableHeaders.Normalize(header);
             Value = value ?? throw new ArgumentNullException(nameof(value));
             Description = description;
+            Kind = kind;
         }
+
+        /// <summary>#1377's mock: whether the value is inherited from another table or derived from one.</summary>
+        public FallbackKind Kind { get; }
 
         /// <summary>The column's header, normalised as <see cref="TableHeaders"/> says.</summary>
         public string Header { get; }
@@ -199,6 +204,20 @@ namespace mbi.platform.window
 
         /// <summary>What an italic value says besides the value.</summary>
         public string Description { get; }
+    }
+
+    /// <summary>
+    /// #1377's mock: where a blank cell's fallback comes from. An inherited value is another table's value the row takes,
+    /// such as the cover Settings gives a type; a derived one is worked out from another table, such as a type's piles
+    /// counted on Piles, and is drawn as a derived column's values are.
+    /// </summary>
+    public enum FallbackKind
+    {
+        /// <summary>Another table's value, taken as it is.</summary>
+        Inherited,
+
+        /// <summary>A value worked out from another table.</summary>
+        Derived,
     }
 
     /// <summary>One row the editor shows: where the table holds it, and its values as the window holds them now.</summary>

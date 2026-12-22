@@ -352,13 +352,15 @@ namespace mbi.platform.window
         {
             if (rowIndex < 0 || rowIndex >= Rows.Count) throw new ArgumentOutOfRangeException(nameof(rowIndex));
             Rectangle at = GetCellDisplayRectangle(-1, rowIndex, false);
-            // #1377's mock, Q3 A: with no row header the menu opens at the row's current cell, else its first cell.
+            // #1377's mock, Q3 A: with no row header the menu opens at the row's current cell, else its first cell. Round 3:
+            // under the cell's bottom edge, so the menu leaves the cell's value in view.
             if (!RowHeadersVisible)
             {
                 int column = CurrentCell != null && CurrentCell.RowIndex == rowIndex ? CurrentCell.ColumnIndex
                            : Columns.GetFirstColumn(DataGridViewElementStates.Visible).Index;
                 Rectangle cell = GetCellDisplayRectangle(column, rowIndex, false);
-                at = new Rectangle(cell.X, cell.Y, cell.Width / 2, cell.Height);
+                ShowRowMenu(rowIndex, new Point(cell.X + cell.Width / 2, cell.Bottom));
+                return;
             }
             ShowRowMenu(rowIndex, new Point(at.Right, at.Top + at.Height / 2));
         }

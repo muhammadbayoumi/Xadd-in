@@ -42,6 +42,10 @@ namespace mbi.platform.window
         internal string RowName(int rowIndex)
         {
             string key = ShownKey(rowIndex);
+            // #1377's mock, round 3: the «*» row is named by its words, «New zone», as it shows them. Main names it as a row
+            // without a key, "[words pending #296]".
+            if (GridLookMock.On && key != null && !string.IsNullOrEmpty(NewRowWords) && NewRowLine != null && ReferenceEquals(TableRowAt(rowIndex), NewRowLine))
+                return NewRowWords;
             return key == null ? null : key.Length == 0 ? _words.UnnamedRow : key;
         }
 
