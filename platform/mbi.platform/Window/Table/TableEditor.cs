@@ -558,12 +558,15 @@ namespace mbi.platform.window
             }
             if (italic) e.CellStyle.Font = Italic();
             FormatAnswers(e, row, italic);
-            // #1377's mock, record row 10: the current cell's selection is not drawn while the grid has neither the focus nor
-            // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Round 3: a row selected whole
-            // keeps Windows' highlight, as DataGridView draws it with or without the focus. Studio keeps bg-200 there
-            // (grid.css@86c813ec:190-192), Supabase's card (compat.css@86c813ec:23), which measures 1.02 to 1.15:1 on the
-            // background in the four packs, under WCAG 1.4.11's 3:1, so it does not ship (Oxygen decisions/0008).
+            // #1377's mock, record row 10: the current cell's own selection is not drawn while the grid has neither the focus
+            // nor its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Any other selected cell,
+            // such as the rest of a Shift+arrow block, keeps Windows' highlight, where Studio is silent (D16; stage 5's
+            // re-check, reviewer B). Round 3: a row selected whole keeps it too, as DataGridView draws it with or without the
+            // focus. Studio keeps bg-200 there (grid.css@86c813ec:190-192), Supabase's card (compat.css@86c813ec:23), which
+            // measures 1.02 to 1.15:1 on the background in the four packs, under WCAG 1.4.11's 3:1, so it does not ship
+            // (Oxygen decisions/0008).
             if (GridLookMock.On && GridLookMock.SelectionWithFocus && !SelectionShown
+                && e.RowIndex == CurrentCellAddress.Y && e.ColumnIndex == CurrentCellAddress.X
                 && (Rows.GetRowState(e.RowIndex) & DataGridViewElementStates.Selected) == 0)
             {
                 e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
@@ -639,8 +642,8 @@ namespace mbi.platform.window
             base.OnCellContentClick(e);
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name != DeleteColumnName) return;
             TableEditorRow row = TableRowAt(e.RowIndex);
-            // #1377's mock, Q4: the «*» row has no ×, so a press there deletes nothing.
-            if (GridLookMock.On && row != null && ReferenceEquals(row, NewRowLine)) return;
+            // #1377's mock, Q4: the «*» row's × is off (DeleteOffReason), so RequestDelete says why, as every off × does
+            // (stage 5's re-check, reviewer B).
             if (row != null) RequestDelete(new[] { row });
         }
 
