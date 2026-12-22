@@ -153,8 +153,7 @@ namespace RebarX.UI.Tests
                 Assert.Null(content.CreateTabBody("any"));
                 // The Drawing tab's canvases are made only in a window too.
                 Assert.Throws<InvalidOperationException>(() => content.CreateTabBody("rebarx.drawing"));
-                // Its checks (#870 part 2) read the snapshot they are handed, never the window: RebarXFindingsTests holds them.
-                Assert.IsType<ArgumentNullException>(Record.Exception(() => { content.ValidateAsync(null, CancellationToken.None); }));
+                Assert.Same(mbi.platform.validation.FindingSet.Empty, content.ValidateAsync(null, CancellationToken.None).Result);
             }
         }
 
