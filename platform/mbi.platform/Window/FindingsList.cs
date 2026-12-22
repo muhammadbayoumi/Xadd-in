@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.designsystem;
 using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.window.core;
@@ -392,6 +393,19 @@ namespace mbi.platform.window
         private int LineBox(int titleHeight) => Math.Max(Px(Sign), Math.Min(titleHeight, _text.Height));
 
         // A row's height at a width: its padding, the title, each line under it, and the line under the row.
+        /// <summary>
+        /// A mark's colour on its row: its own, and on a hovered row its own only where it still reads on the hover fill
+        /// (WCAG 2.2 1.4.3 for words, 4.5:1; 1.4.11 for the signs, 3:1). Elsewhere it takes the hovered title's colour,
+        /// and the sign's shape still tells its kind (1.4.1). In a contrast theme every mark takes it, as Windows pairs
+        /// Highlight with HighlightText; in a pack, where its colour falls short (Mint light's Warning sign, 2.80:1).
+        /// </summary>
+        private Color Ink(Color colour, bool hot, double need)
+        {
+            if (!hot) return colour;
+            if (_theme.IsContrast) return _theme.HoverForeground;
+            return PackColours.ContrastRatio(colour, _theme.Hover) >= need ? colour : _theme.HoverForeground;
+        }
+
         private int HeightOf(FindingItem item, int width)
         {
             int words = WordsWidth(width, item.CanGoTo);
@@ -416,7 +430,7 @@ namespace mbi.platform.window
             int box = LineBox(titleHeight);
             int top = bounds.Top + padY;
             BannerKind kind = KindOf(item.Finding.Severity);
-            g.DrawImage(Icon(BannerBar.IconOf(kind), theme.Page.Icon(kind)), bounds.Left + padX, top + (box - sign) / 2, sign, sign);
+            g.DrawImage(Icon(BannerBar.IconOf(kind), Ink(theme.Page.Icon(kind), hot, 3.0)), bounds.Left + padX, top + (box - sign) / 2, sign, sign);
             int titleTop = top + (box - firstLine) / 2;
             TextRenderer.DrawText(g, item.Finding.Title, _text, new Rectangle(left, titleTop, words, titleHeight),
                                   hot ? theme.HoverForeground : theme.Foreground, Words);
@@ -425,11 +439,11 @@ namespace mbi.platform.window
             {
                 int h = Measure(line, _text, words);
                 y += Px(LineGap);
-                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), theme.MutedForeground, Words);
+                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), Ink(theme.MutedForeground, hot, 4.5), Words);
                 y += h;
             }
             if (item.CanGoTo)
-                g.DrawImage(Icon("chevron-right", theme.InactiveForeground), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
+                g.DrawImage(Icon("chevron-right", Ink(theme.InactiveForeground, hot, 3.0)), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
             using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, bounds.Left, bounds.Bottom - 1, bounds.Width, 1);
             // Keyboard focus: the window's 2 DIP ring in the pack's ring role (WindowRenderer.DrawFocus).
             if (focused)
@@ -558,6 +572,8 @@ namespace mbi.platform.window
             }
 
             // Each row's height at the column's width, when the width changes or the rows are new.
+            private bool _measurePosted;
+
             private void Measure(bool force)
             {
                 int width = Columns.Count == 0 ? 0 : Columns[0].Width;
@@ -571,10 +587,19 @@ namespace mbi.platform.window
                 }
             }
 
+            // The grid is still sizing its fill column when it says the width changed: a row's height set then throws
+            // (InvalidOperationException), and setting one can change the width again, as the scroll bar comes or goes.
+            // The rows are measured once that is done, on the next message; several changes take one measure.
             protected override void OnColumnWidthChanged(DataGridViewColumnEventArgs e)
             {
                 base.OnColumnWidthChanged(e);
-                Measure(force: false);
+                if (_measurePosted || !IsHandleCreated) return;
+                _measurePosted = true;
+                BeginInvoke((Action)(() =>
+                {
+                    _measurePosted = false;
+                    if (!IsDisposed) Measure(force: false);
+                }));
             }
 
             protected override void OnHandleCreated(EventArgs e)
