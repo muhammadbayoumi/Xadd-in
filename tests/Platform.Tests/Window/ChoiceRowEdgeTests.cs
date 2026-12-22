@@ -111,6 +111,104 @@ namespace Platform.Tests.Window
             });
         }
 
+        // At 150 %, the scale the gallery's pictures are taken at: the row's Radius of 6 comes to 9, the ring's 2 to 3, and the
+        // edge's and the band's 1 to 2. Each corner's arcs, the group's, the raised choice's, the ring's and the band's, are
+        // round one centre, the radius in from both sides of the choice.
+        private const int Dpi150 = 144;
+
+        [Theory]
+        [MemberData(nameof(PacksOfA))]
+        public void In_A_the_chosen_fill_stays_inside_the_groups_edge_at_the_lines_ends(string pack)
+        {
+            // A's edge was a pen half its width inside the group's shape, on the fill's radius: round a corner it lay inside the
+            // fill's own outline, and the fill showed outside the edge (#545453 outside Clay light's #8C8B89 at 150 %, stage 5
+            // round 3). Outside the edge's inner rim, the line's first choice is the same pixels chosen and at rest.
+            Sta.Run(() =>
+            {
+                WindowTheme theme = WindowTheme.From(PackOf(pack));
+                int r = DpiScale.ToPixels(6, Dpi150), edge = DpiScale.ToPixels(1, Dpi150);
+                using (Bitmap chosen = FirstChoice(theme, ChoiceRowLook.A, "P1", false))
+                using (Bitmap rest = FirstChoice(theme, ChoiceRowLook.A, "P2", false))
+                    foreach (Point p in Corners(chosen, r, d => d >= r - edge + 0.71, false))
+                        Near(rest.GetPixel(p.X, p.Y), chosen.GetPixel(p.X, p.Y), "P1 chosen, against P1 at rest, at " + p);
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(PacksOfA))]
+        public void In_B_the_band_hides_the_raised_choices_edge_at_its_corners(string pack)
+        {
+            // B's band lay on the raised choice's edge, a pen half its width inside the choice's shape: round a corner the edge
+            // reached further in than the band, and an arc of it showed inside the band (#A9A9A4 on Clay light's white choice
+            // at 150 %, stage 5 round 3). Inside the ring there is only the band and the choice's face.
+            Sta.Run(() =>
+            {
+                WindowTheme theme = WindowTheme.From(PackOf(pack));
+                ChoiceRowColours c = theme.Choice;
+                int r = DpiScale.ToPixels(6, Dpi150), ring = DpiScale.ToPixels(2, Dpi150);
+                using (Bitmap focused = FirstChoice(theme, ChoiceRowLook.B, "P1", true))
+                    foreach (Point p in Corners(focused, r, d => d <= r - ring - 0.71, true))
+                        Between(c.Background, c.Raised, focused.GetPixel(p.X, p.Y), "P1 focused, inside its ring, at " + p);
+            });
+        }
+
+        // The line's first choice, P1, at 150 %, with the type given chosen: at rest, or with the keyboard's focus and its cues.
+        private static Bitmap FirstChoice(WindowTheme theme, ChoiceRowLook look, string chosen, bool focused)
+        {
+            using (var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 640, 240) })
+            using (var row = new ChoiceRow("Pile type", theme, Dpi150) { Look = look, Dock = DockStyle.Fill })
+            {
+                row.SetChoices(new[] { "P1", "P2", "P3" }.Select(m => new ChoiceRowItem(m)).ToList(), chosen);
+                RadioButton first = row.Buttons[0];
+                if (!focused)
+                {
+                    row.Bounds = new Rectangle(0, 0, 600, 160);
+                    IntPtr unused = row.Handle;
+                    row.PerformLayout();
+                    return Print(first);
+                }
+                form.Controls.Add(row);
+                form.Show();
+                Application.DoEvents();
+                Assert.True(first.Focus(), "P1 takes the keyboard's focus");
+                SendMessage(first.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
+                Application.DoEvents();
+                return Print(first);
+            }
+        }
+
+        // The pixels of a choice's corners, each corner's square the radius wide, whose centres lie at a distance from that
+        // corner's arc centre that keep allows: the two on the left, or all four.
+        private static IEnumerable<Point> Corners(Bitmap b, int r, Func<double, bool> keep, bool all)
+        {
+            var centres = new List<Point> { new Point(r, r), new Point(r, b.Height - r) };
+            if (all) centres.AddRange(new[] { new Point(b.Width - r, r), new Point(b.Width - r, b.Height - r) });
+            foreach (Point o in centres)
+            {
+                int left = o.X == r ? 0 : o.X, top = o.Y == r ? 0 : o.Y;
+                for (int x = left; x < left + r; x++)
+                    for (int y = top; y < top + r; y++)
+                    {
+                        double dx = x + 0.5 - o.X, dy = y + 0.5 - o.Y;
+                        if (keep(Math.Sqrt(dx * dx + dy * dy))) yield return new Point(x, y);
+                    }
+            }
+        }
+
+        // Two drawings of the same outline: within two levels in each channel.
+        private static void Near(Color expected, Color seen, string where) =>
+            Assert.True(Math.Abs(expected.R - seen.R) <= 2 && Math.Abs(expected.G - seen.G) <= 2 && Math.Abs(expected.B - seen.B) <= 2,
+                where + ": #" + (seen.ToArgb() & 0xFFFFFF).ToString("X6") + ", not #" + (expected.ToArgb() & 0xFFFFFF).ToString("X6"));
+
+        // A blend of two colours only: each channel between theirs, give or take a level.
+        private static void Between(Color one, Color other, Color seen, string where)
+        {
+            Func<int, int, int, bool> within = (a, b, s) => s >= Math.Min(a, b) - 1 && s <= Math.Max(a, b) + 1;
+            Assert.True(within(one.R, other.R, seen.R) && within(one.G, other.G, seen.G) && within(one.B, other.B, seen.B),
+                where + ": #" + (seen.ToArgb() & 0xFFFFFF).ToString("X6") + ", not a blend of #" + (one.ToArgb() & 0xFFFFFF).ToString("X6") +
+                " and #" + (other.ToArgb() & 0xFFFFFF).ToString("X6"));
+        }
+
         private const int WM_UPDATEUISTATE = 0x0128;
         private const int UIS_CLEAR = 2;
         private const int UISF_HIDEFOCUS = 1;
