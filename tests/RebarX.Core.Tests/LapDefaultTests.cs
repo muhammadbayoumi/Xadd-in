@@ -157,6 +157,68 @@ namespace RebarX.Core.Tests
             Assert.NotEmpty(Expect.Bars(type, BarRole.Spiral));
         }
 
+        /// <summary>
+        /// Where the bar size changes, T16 to T25, the larger bar's lap sets the lap: blank, that is the T25's 60Ø, as typed 60
+        /// gives, and not 48Ø (#1409 gate, tests SHOULD-1).
+        /// </summary>
+        [Fact]
+        public void A_blank_lap_at_a_size_change_takes_the_larger_bars_default()
+        {
+            string Schedule(double lap) => Longitudinal(new Input { Preferences = Input.With(lapLong: lap) }
+                .WithLongitudinal(0, 6000, 10, 16, 6000, 12000, 10, 25));
+
+            string blank = Schedule(Blank);
+
+            Assert.Equal(Schedule(60), blank);
+            Assert.NotEqual(Schedule(48), blank);
+        }
+
+        /// <summary>
+        /// Bars added going down start one lap above their zone: blank, a T20's 60Ø, 1200 mm, so at 6000 - 1200 = 4800 (#1409
+        /// gate, tests SHOULD-2).
+        /// </summary>
+        [Fact]
+        public void Bars_added_with_a_blank_lap_start_one_default_lap_above_their_zone()
+        {
+            var input = new Input { Preferences = Input.With(lapLong: Blank) }.WithLongitudinal(0, 6000, 10, 20, 6000, 12000, 14, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 4800);
+            Assert.DoesNotContain(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 5200);
+        }
+
+        /// <summary>
+        /// Bars that stop run one lap past their zone: blank, a T16's 48Ø, 768 mm, so to 6000 + 768 = 6768 (#1409 gate, tests
+        /// SHOULD-3).
+        /// </summary>
+        [Fact]
+        public void Bars_that_stop_with_a_blank_lap_run_one_default_lap_past_their_zone()
+        {
+            var input = new Input { Preferences = Input.With(lapLong: Blank) }.WithLongitudinal(0, 6000, 14, 16, 6000, 12000, 10, 16);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.To == 6768);
+        }
+
+        /// <summary>
+        /// A T25 ring with a blank lap: its centre line, 830 - 2 x 20 - 25 mm across inside the T20 bars, plus 48 x 25 mm,
+        /// rounded up to 25 mm. One bar diameter, 25 mm, is a whole rounding step, so 47Ø would differ (#1409 gate, SHOULD-4).
+        /// </summary>
+        [Fact]
+        public void A_blank_ring_lap_is_48_bars_long_exactly()
+        {
+            var input = new Input { Preferences = Input.With(lapRing: Blank) };
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 25, 2500);
+
+            ScheduleBar ring = Expect.Bars(Expect.Type(input.Build(), "P1"), BarRole.Ring).First();
+
+            Assert.Equal(BarCutting.RoundUp(System.Math.PI * (830 - 2 * 20 - 25) + 48 * 25, 25), ring.Length);
+        }
+
         /// <summary>P1 with a 20 m cage, longer than a 12 m stock bar, so its longitudinal runs are lapped.</summary>
         private static Input LongCage(PilePreferences settings, double bar)
         {
