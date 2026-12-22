@@ -100,6 +100,31 @@ namespace mbi.platform.window
             return true;
         }
 
+        /// <summary>
+        /// MOCK ONLY (#1438 stage 4, never merges): the parts the gallery's numbered markers point at, each with its control
+        /// and its area in that control's client coordinates.
+        /// </summary>
+        public IEnumerable<Tuple<string, Control, Func<Rectangle>>> MockParts()
+        {
+            FindingRow first = _rows.FirstOrDefault();
+            if (first != null)
+                foreach (var part in first.MockParts()) yield return part;
+            FindingRow detailed = _rows.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.Finding.Detail));
+            if (detailed != null && detailed != first)
+                foreach (var part in detailed.MockParts().Where(p => p.Item1.StartsWith("The detail", StringComparison.Ordinal)))
+                    yield return part;
+            FindingRow info = _rows.FirstOrDefault(r => r.Finding.Severity == Severity.Info);
+            if (info != null)
+                yield return Tuple.Create("An Info row (" + info.Finding.RuleId + "), after the errors and the warnings", (Control)info,
+                    (Func<Rectangle>)(() => info.ClientRectangle));
+            Control top = _top, state = _state;
+            if (top != null)
+                yield return Tuple.Create("The checks-failed line", top, (Func<Rectangle>)(() => top.ClientRectangle));
+            if (state != null)
+                yield return Tuple.Create(state is SkeletonRows ? "The skeleton rows" : "The empty state", state,
+                    (Func<Rectangle>)(() => state.ClientRectangle));
+        }
+
         internal void ApplyTheme(WindowTheme theme)
         {
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
@@ -370,6 +395,35 @@ namespace mbi.platform.window
             private int WordsLeft => _list.Px(PadX) + _list.Px(Sign) + _list.Px(Gap);
 
             private int WordsWidth(int width) => Math.Max(0, width - WordsLeft - _list.Px(Gap) - _list.Px(Sign) - _list.Px(PadX));
+
+            // MOCK ONLY (#1438 stage 4, never merges): where OnPaint draws each part, for the gallery's markers.
+            internal IEnumerable<Tuple<string, Control, Func<Rectangle>>> MockParts()
+            {
+                int padY = _list.Px(PadY), padX = _list.Px(PadX), sign = _list.Px(Sign), words = WordsWidth(Width);
+                int titleHeight = _list.Measure(Finding.Title, _list._title, words);
+                int firstLine = Math.Min(titleHeight, _list._title.Height);
+                yield return Part("The " + WordOf(Finding.Severity) + " sign", new Rectangle(padX, padY + Math.Max(0, (firstLine - sign) / 2), sign, sign));
+                yield return Part("The title, in full", new Rectangle(WordsLeft, padY, words, titleHeight));
+                int y = padY + Math.Max(sign, titleHeight);
+                if (!string.IsNullOrWhiteSpace(Finding.Detail))
+                {
+                    int h = _list.Measure(Finding.Detail, _list._line, words);
+                    y += _list.Px(LineGap);
+                    yield return Part("The detail, muted", new Rectangle(WordsLeft, y, words, h));
+                    y += h;
+                }
+                if (_place != null)
+                {
+                    int h = _list.Measure(_place, _list._line, words);
+                    y += _list.Px(LineGap);
+                    yield return Part("The place line, muted", new Rectangle(WordsLeft, y, words, h));
+                }
+                yield return Part("The chevron", new Rectangle(Width - padX - sign, (Height - 1 - sign) / 2, sign, sign));
+                yield return Part("The line under the row", new Rectangle(0, Height - 1, Width, 1));
+            }
+
+            private Tuple<string, Control, Func<Rectangle>> Part(string name, Rectangle area) =>
+                Tuple.Create(name, (Control)this, (Func<Rectangle>)(() => area));
 
             protected override bool IsInputKey(Keys keyData)
             {

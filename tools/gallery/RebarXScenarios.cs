@@ -115,6 +115,38 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountInfo = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q4b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Fail, () => MockLook.NoFailedLine = true), Checked, Markers, OpenIssues);
+            // MOCK ONLY (#1438 stage 4): the reference sheet's numbered markers, in Clay light.
+            if (pack != "clay-light") yield break;
+            yield return new Scenario(Surface, pack + "-issues-marked", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, IssueMarkers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-empty-marked", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run), Checked, IssueMarkers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-checking-marked", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Never), form => form.Visible, IssueMarkers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-failed-marked", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, IssueMarkers, OpenIssues);
+        }
+
+        // MOCK ONLY (#1438 stage 4): the tab with its count, the status item, and the list's parts.
+        private static IEnumerable<Marker> IssueMarkers(Form form)
+        {
+            foreach (Control part in Descendants(form))
+            {
+                if (part is ToolStrip strip && strip.Visible)
+                {
+                    foreach (ToolStripItem item in strip.Items)
+                    {
+                        if (!item.Visible || item.Bounds.Width == 0) continue;
+                        if (item.Text == "Issues")
+                            yield return new Marker(item.GetType().Name == "TabButton" ? "The Issues tab, its count drawn as the sidebar's sign"
+                                : "The pane's header: the open tab's name", strip, () => item.Bounds);
+                        if (item.Tag is StatusItem status && status.Id == "rebarx.issues")
+                            yield return new Marker("The status item: " + item.Text, strip, () => item.Bounds);
+                    }
+                }
+                if (part is FindingsList list)
+                    foreach (var p in list.MockParts()) yield return new Marker(p.Item1, p.Item2, p.Item3);
+            }
         }
 
         private static void OpenIssues(Form form)
