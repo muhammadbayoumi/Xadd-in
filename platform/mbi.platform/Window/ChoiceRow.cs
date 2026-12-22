@@ -245,6 +245,7 @@ namespace mbi.platform.window
 
         // Windows' error glyph, the one the tables mark a row with (DataGridView's, #147 item 4, the owner's «دائرة Windows»).
         private static readonly Lazy<Bitmap> ErrorGlyph = new Lazy<Bitmap>(LoadErrorGlyph);
+        private static readonly object ErrorGlyphLock = new object();
 
         private readonly List<Segment> _segments = new List<Segment>();
         // The choices sit in this area, which shows at most MaxLines of them. The scrollbar beside it is Windows' own, and is
@@ -1065,18 +1066,24 @@ namespace mbi.platform.window
             }
         }
 
+        // The rows share ErrorGlyph, and each scales it as it is made. GDI+ lets one thread at a time use an image, so a row
+        // made at the same time on another thread waits here: without this lock it threw «Object is currently in use
+        // elsewhere» (#1299 stage 5 round 3).
         private static Bitmap ScaledGlyph(int dpi)
         {
-            Bitmap source = ErrorGlyph.Value;
-            int width = DpiScale.ToPixels(source.Width, dpi), height = DpiScale.ToPixels(source.Height, dpi);
-            var scaled = new Bitmap(width, height);
-            using (Graphics graphics = Graphics.FromImage(scaled))
+            lock (ErrorGlyphLock)
             {
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                graphics.DrawImage(source, new Rectangle(0, 0, width, height));
+                Bitmap source = ErrorGlyph.Value;
+                int width = DpiScale.ToPixels(source.Width, dpi), height = DpiScale.ToPixels(source.Height, dpi);
+                var scaled = new Bitmap(width, height);
+                using (Graphics graphics = Graphics.FromImage(scaled))
+                {
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    graphics.DrawImage(source, new Rectangle(0, 0, width, height));
+                }
+                return scaled;
             }
-            return scaled;
         }
 
         /// <summary>The choices, for tests and the gallery: each a native radio button.</summary>
