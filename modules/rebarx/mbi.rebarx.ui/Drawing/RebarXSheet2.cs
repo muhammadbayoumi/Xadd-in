@@ -676,9 +676,10 @@ namespace mbi.rebarx.ui.drawing
             public List<double> Units;                                    // each unit's height down the column
             public double Stack;                                          // the middle column's height: the row and the units
 
-            // The middle column: the sections with their details beside them at 1:10; else the sections at 1:10 without the
-            // details, each details box reserved and empty and the reason kept (the coordinator's ruling on #1406, 2026-12-22,
-            // so no sheet that printed is taken away). A type that fits neither is refused, the last step saying why.
+            // The middle column: the sections with their details beside them at 1:10; else, where the details make the column
+            // too tall, the sections at 1:10 without them, each details box reserved and empty and the reason kept (the
+            // coordinator's ruling on #1406, 2026-12-22, so no sheet that printed is taken away). A type that fits neither is
+            // refused, the last step saying why.
             public static Layout Of(PileTypeSchedule type)
             {
                 Bounds inside = SheetFrame.Inside(SheetSize.A1, Margin);
@@ -687,10 +688,10 @@ namespace mbi.rebarx.ui.drawing
                 Layout with = Place(type, cuts, details, SectionRatio, inside);
                 string refusal = with.Refusal(inside);
                 if (refusal == null) return with;
-                if (details.Any(items => items.Count > 0))
+                if (with.Stack > inside.Height + 1e-6 && details.Any(items => items.Count > 0))
                 {
-                    // The details make the column overflow. Their boxes are as wide as before, so only the height can have
-                    // stopped them.
+                    // The details make the column too tall. A step that fails for any other reason is refused with its own
+                    // words, as before #1521.
                     IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
                     Layout without = Place(type, cuts, none, SectionRatio, inside);
                     if ((refusal = without.Refusal(inside)) == null)
