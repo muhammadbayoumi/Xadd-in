@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.platform.window;
+using Oxygen.Tokens;
+using Platform.Tests.Editing;
+using Xunit;
+
+namespace Platform.Tests.Window
+{
+    /// <summary>
+    /// The grid's headers and widths (#1377 task 3; record rows 8, 9 and 13). A column's unit stands in its header after its
+    /// words, "Length (mm)", in the window only: it comes from <see cref="ColumnSpec.Unit"/> or <see cref="DerivedColumn.Unit"/>,
+    /// and a copy gives the words alone, as Excel's own headers hold them. A number column's header stands on the right, over
+    /// its values. The columns fill the grid's width, none narrower than its header or its widest value, and the key and the ×
+    /// keep their width. No window is shown: the form's handle and the grid's are made, and nothing is drawn on screen.
+    /// </summary>
+    public class TableEditorHeaderTests
+    {
+        private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
+        {
+            new ColumnSpec("Pile", ColumnType.Text, true),
+            new ColumnSpec("Length", ColumnType.Number, false, unit: "mm"),
+            new ColumnSpec("Count", ColumnType.Integer, false),
+            new ColumnSpec("Type", ColumnType.Text, false),
+            new ColumnSpec("Bar", ColumnType.Number, false, unit: "mm"),
+            new ColumnSpec("Kind", ColumnType.Choice, false, choices: new[] { "Bored", "Driven" }),
+        }, new TableSheetLayout("Piles"));
+
+        // The columns the grid scrolls, which fill its width. Pile is the key, frozen with the × after it.
+        private static readonly string[] Scrolled = { "Length", "Count", "Type", "Bar", "Kind" };
+
+        // Every table column's least width, whatever its header and values (TableEditor's TextColumn and ChoiceColumn).
+        private const int Floor = 40;
+
+        private static CellValue T(string s) => CellValue.FromText(s);
+
+        private static CellValue N(double d) => CellValue.FromNumber(d);
+
+        private static TableSnapshot Read(params CellValue[][] rows)
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), rows);
+            return store.Read(Piles).Snapshot;
+        }
+
+        private static TableSnapshot PilesRead() => Read(
+            new[] { T("A-01"), N(12000), N(4), T("P1"), N(16), T("Bored") },
+            new[] { T("A-02"), N(14500), N(6), T("P2"), N(20), T("Driven") });
+
+        private static DerivedColumn Span() =>
+            new DerivedColumn("Span", "Length", rows => rows.Select(r => N(500)).ToList(), numeric: true, unit: "mm");
+
+        /// <summary>
+        /// An editor docked in a form <paramref name="width"/> px wide, on an STA thread for the combo box's editor. The form's
+        /// handle and the grid's are made and the form is never shown, so the grid lays its columns out as a shown one does.
+        /// </summary>
+        private static void With(Action<Form, Editor> act, Action<Editor> beforeBind = null, int width = 900)
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(width, 400) })
+                using (var editor = new Editor())
+                {
+                    form.Controls.Add(editor);
+                    IntPtr unused = form.Handle;
+                    IntPtr own = editor.Handle;
+                    beforeBind?.Invoke(editor);
+                    editor.Bind(PilesRead());
+                    act(form, editor);
+                    Assert.Empty(editor.DataErrors);
+                }
+            });
+        }
+
+        private sealed class Editor : TableEditor
+        {
+            public Editor() : base(Piles, TableEditorColours.From(PackRegistry.ClayLight))
+            {
+                Dock = DockStyle.Fill;
+                DataError += (s, e) =>
+                {
+                    DataErrors.Add(e.Exception);
+                    e.ThrowException = false;
+                };
+            }
+
+            public List<Exception> DataErrors { get; } = new List<Exception>();
+
+            public DataGridViewCell Cell(string key, string column) => Rows[EditorRows.ToList().IndexOf(FindRow(key))].Cells[column];
+        }
+
+        private static DataGridViewContentAlignment HeaderAlignment(TableEditor editor, string column) =>
+            editor.Columns[column].HeaderCell.InheritedStyle.Alignment;
+
+        // The width the grid's columns take, its row headers' included.
+        private static int Taken(TableEditor editor) =>
+            editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible) + (editor.RowHeadersVisible ? editor.RowHeadersWidth : 0);
+
+        // The least width a column of the table takes: its header's and its widest value's, and never under the floor.
+        private static int Least(DataGridViewColumn column) =>
+            Math.Max(Floor, column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
+
+        // The columns end at the grid's right edge, and none is narrower than its header or its widest value.
+        private static void Fills(TableEditor editor)
+        {
+            Assert.Equal(editor.ClientSize.Width, Taken(editor));
+            Whole(editor);
+        }
+
+        private static void Whole(TableEditor editor)
+        {
+            foreach (DataGridViewColumn column in editor.Columns)
+            {
+                if (column == editor.DeleteColumn) continue;
+                Assert.True(column.Width >= Least(column), $"{column.Name} is {column.Width} px; its header and values take {Least(column)}.");
+            }
+        }
+
+        private static string TextOf(object data) =>
+            data as string ?? (data is MemoryStream stream ? Encoding.UTF8.GetString(stream.ToArray()) : string.Empty);
+
+        // Each column's name, its place among the columns and its place on screen.
+        private static List<string> Places(TableEditor editor) =>
+            editor.Columns.Cast<DataGridViewColumn>().Select(c => c.Name + "@" + c.Index + "/" + c.DisplayIndex).ToList();
+
+        [Fact]
+        public void A_unit_stands_after_the_header_s_words_and_the_column_keeps_its_name()
+        {
+            With((form, editor) =>
+            {
+                Assert.Equal("Length (mm)", editor.Columns["Length"].HeaderText);
+                Assert.Equal("Length", editor.Columns["Length"].Name);
+                Assert.Equal("Bar (mm)", editor.Columns["Bar"].HeaderText);
+                // A column with no unit shows its words alone.
+                Assert.Equal("Pile", editor.Columns["Pile"].HeaderText);
+                Assert.Equal("Count", editor.Columns["Count"].HeaderText);
+                Assert.Equal("Kind", editor.Columns["Kind"].HeaderText);
+                // A screen reader reads the header as it is shown, unit included, and each cell by it.
+                Assert.Equal("Length (mm)", editor.Columns["Length"].HeaderCell.AccessibilityObject.Name);
+                Assert.Equal("Length (mm), A-01", editor.Cell("A-01", "Length").AccessibilityObject.Name);
+            });
+        }
+
+        [Fact]
+        public void A_derived_column_shows_its_own_unit_and_a_numeric_one_its_header_on_the_right()
+        {
+            With((form, editor) =>
+            {
+                Assert.Equal("Span (mm)", editor.Columns["Span"].HeaderText);
+                Assert.Equal("Span", editor.Columns["Span"].Name);
+                Assert.Equal(DataGridViewContentAlignment.MiddleRight, HeaderAlignment(editor, "Span"));
+                Assert.Equal("Note", editor.Columns["Note"].HeaderText);
+                Assert.Equal(DataGridViewContentAlignment.MiddleLeft, HeaderAlignment(editor, "Note"));
+            }, e =>
+            {
+                e.AddDerived(Span());
+                e.AddDerived(new DerivedColumn("Note", "Type", rows => rows.Select(r => T("n")).ToList()));
+            });
+        }
+
+        [Fact]
+        public void A_number_column_s_header_stands_on_the_right_over_its_values_in_every_pack()
+        {
+            With((form, editor) =>
+            {
+                foreach (TableEditorColours colours in new[]
+                         {
+                             TableEditorColours.From(PackRegistry.ClayDark), TableEditorColours.Contrast(), TableEditorColours.From(PackRegistry.ClayLight),
+                         })
+                {
+                    editor.Colours = colours;
+                    Assert.Equal(DataGridViewContentAlignment.MiddleRight, HeaderAlignment(editor, "Length"));
+                    Assert.Equal(DataGridViewContentAlignment.MiddleRight, HeaderAlignment(editor, "Count"));
+                    Assert.Equal(DataGridViewContentAlignment.MiddleLeft, HeaderAlignment(editor, "Pile"));
+                    Assert.Equal(DataGridViewContentAlignment.MiddleLeft, HeaderAlignment(editor, "Type"));
+                    Assert.Equal(DataGridViewContentAlignment.MiddleLeft, HeaderAlignment(editor, "Kind"));
+                }
+                // Over values that stand on the right.
+                DataGridViewCell length = editor.Cell("A-01", "Length");
+                Assert.Equal(DataGridViewContentAlignment.MiddleRight,
+                             editor.FormatCell(length.ColumnIndex, length.RowIndex, length.Value, new DataGridViewCellStyle()).CellStyle.Alignment);
+            });
+        }
+
+        [Fact]
+        public void SetList_keeps_the_header_s_unit_and_look_its_widths_and_every_column_s_place()
+        {
+            List<string> before = null;
+            With((form, editor) =>
+            {
+                var bar = Assert.IsType<DataGridViewComboBoxColumn>(editor.Columns["Bar"]);
+                Assert.Equal("Bar", bar.Name);
+                Assert.Equal("Bar (mm)", bar.HeaderText);
+                Assert.Equal(DataGridViewContentAlignment.MiddleRight, HeaderAlignment(editor, "Bar"));
+                Assert.IsType<DataGridViewComboBoxColumn>(editor.Columns["Type"]);
+                Assert.Equal("Type", editor.Columns["Type"].HeaderText);
+                Assert.Equal(DataGridViewContentAlignment.MiddleLeft, HeaderAlignment(editor, "Type"));
+                Assert.Equal(before, Places(editor));
+                Fills(editor);
+            }, e =>
+            {
+                before = Places(e);
+                DataGridViewColumn old = e.Columns["Bar"];
+                DataGridViewAutoSizeColumnMode mode = old.AutoSizeMode;
+                int least = old.MinimumWidth, width = old.Width;
+                float weight = old.FillWeight;
+                e.SetList("Bar", new[] { "16", "20" }, v => v + " is not a bar size.");
+                e.SetList("Type", new[] { "P1", "P2" }, v => v + " is not a pile type.");
+                // The grid's handle laid the columns out before the read: the list column takes the old one's widths.
+                DataGridViewColumn bar = e.Columns["Bar"];
+                Assert.Equal(DataGridViewAutoSizeColumnMode.Fill, mode);
+                Assert.Equal(mode, bar.AutoSizeMode);
+                Assert.Equal(least, bar.MinimumWidth);
+                Assert.Equal(weight, bar.FillWeight);
+                Assert.Equal(width, bar.Width);
+            });
+        }
+
+        [Fact]
+        public void A_copy_of_whole_rows_carries_no_header_so_Excel_s_own_headers_stay_words_and_the_window_keeps_its_units()
+        {
+            With((form, editor) =>
+            {
+                // Ctrl+A, then Ctrl+C: every row whole. In a grid that selects rows, Windows' copy carries no column header
+                // (its EnableWithAutoHeaderText, as found here), so a paste over Excel's table reaches its rows, never its
+                // header row, and no unit leaves the window.
+                editor.SelectAll();
+                DataObject copied = editor.GetClipboardContent();
+                string text = copied.GetText();
+                Assert.Contains("A-01", text.Split(new[] { "\r\n" }, StringSplitOptions.None)[0]);
+                string csv = TextOf(copied.GetData(DataFormats.CommaSeparatedValue));
+                string html = TextOf(copied.GetData(DataFormats.Html));
+                foreach (string words in new[] { "Pile", "Length", "Span", "Count", "Type", "Bar", "Kind", "(mm)" })
+                {
+                    Assert.DoesNotContain(words, text);
+                    Assert.DoesNotContain(words, csv);
+                    Assert.DoesNotContain(words, html);
+                }
+                // The window still shows the units.
+                Assert.Equal("Length (mm)", editor.Columns["Length"].HeaderText);
+                Assert.Equal("Span (mm)", editor.Columns["Span"].HeaderText);
+            }, e => e.AddDerived(Span()));
+        }
+
+        [Fact]
+        public void The_columns_fill_the_grid_and_share_the_room_left_by_their_own_widths()
+        {
+            With((form, editor) =>
+            {
+                Fills(editor);
+                // The key and the × as wide as they need, and no wider.
+                Assert.Equal(Least(editor.Columns["Pile"]), editor.Columns["Pile"].Width);
+                // The rest share the room in proportion to what each needs, as the approved mock (#1377 stage 4, round 2).
+                int room = editor.ClientSize.Width - editor.RowHeadersWidth - editor.Columns["Pile"].Width - editor.DeleteColumn.Width;
+                int needs = Scrolled.Sum(c => Least(editor.Columns[c]));
+                foreach (string name in Scrolled)
+                {
+                    double share = (double)room * Least(editor.Columns[name]) / needs;
+                    Assert.InRange(editor.Columns[name].Width, share - 1, share + 1);
+                }
+            });
+        }
+
+        [Fact]
+        public void A_wider_grid_widens_only_the_scrolled_columns_and_a_narrower_one_keeps_each_whole()
+        {
+            With((form, editor) =>
+            {
+                int pile = editor.Columns["Pile"].Width, delete = editor.DeleteColumn.Width;
+                Dictionary<string, int> before = Scrolled.ToDictionary(c => c, c => editor.Columns[c].Width);
+
+                form.Width += 500;
+                Fills(editor);
+                Assert.Equal(pile, editor.Columns["Pile"].Width);
+                Assert.Equal(delete, editor.DeleteColumn.Width);
+                foreach (string name in Scrolled) Assert.True(editor.Columns[name].Width > before[name], $"{name} stayed {before[name]} px.");
+
+                // Narrower than the columns: each keeps its header and its widest value, and the grid scrolls.
+                form.Width = 200;
+                Assert.True(Taken(editor) > editor.ClientSize.Width, "The columns are cut to the grid's width.");
+                Whole(editor);
+                Assert.Equal(pile, editor.Columns["Pile"].Width);
+                Assert.Equal(delete, editor.DeleteColumn.Width);
+            });
+        }
+
+        [Fact]
+        public void A_glyph_widens_its_filled_column_and_a_narrower_grid_keeps_the_glyph_s_room()
+        {
+            With((form, editor) =>
+            {
+                Assert.True(editor.SetFinding(editor.FindRow("A-01"), "Count", Severity.Error, "Too few."));
+                DataGridViewCell cell = editor.Cell("A-01", "Count");
+                Assert.True(editor.Columns["Count"].Width >= cell.PreferredSize.Width, "The glyph has no room.");
+                Fills(editor);
+                form.Width = 200;
+                Assert.True(editor.Columns["Count"].Width >= cell.PreferredSize.Width, "Narrowed, the column lost the glyph's room.");
+            });
+        }
+
+        [Fact]
+        public void A_view_counts_a_scroll_bar_only_where_its_columns_least_widths_overflow_it()
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(1400, 400) })
+                using (var table = new TableView(Piles, WindowTheme.From(PackRegistry.ClayLight), 96, null))
+                {
+                    form.Controls.Add(table);
+                    IntPtr made = form.Handle;
+                    IntPtr own = table.Editor.Handle;
+                    table.Width = 1200;
+                    table.Bind(PilesRead());
+                    TableEditor editor = table.Editor;
+                    int least = editor.RowHeadersWidth
+                                + editor.Columns.Cast<DataGridViewColumn>().Sum(c => c == editor.DeleteColumn ? c.Width : Least(c));
+                    int fits = table.GetPreferredSize(new Size(1200, 0)).Height;
+                    // Narrower than the columns are at 1,200 px, but as wide as their least widths: they shrink, and no scroll bar shows.
+                    Assert.Equal(fits, table.GetPreferredSize(new Size(least, 0)).Height);
+                    Assert.Equal(fits + SystemInformation.HorizontalScrollBarHeight, table.GetPreferredSize(new Size(least - 1, 0)).Height);
+                    // Laid out at that width, the grid takes it whole.
+                    table.Width = least;
+                    Assert.Equal(editor.ClientSize.Width, Taken(editor));
+                    Whole(editor);
+                }
+            });
+        }
+    }
+}
