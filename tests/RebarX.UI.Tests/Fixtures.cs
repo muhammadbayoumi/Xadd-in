@@ -87,8 +87,11 @@ namespace RebarX.UI.Tests
     /// </summary>
     internal static class Example
     {
-        /// <summary>The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]).</summary>
-        public const double ModelKgTotal = 41002.5689006219;
+        /// <summary>
+        /// The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]): the bars that
+        /// stop at 10 m end there, Bars past zone change's default (#1494, #1500).
+        /// </summary>
+        public const double ModelKgTotal = 39615.35939452119;
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
@@ -167,7 +170,7 @@ namespace RebarX.UI.Tests
         private static double Y(int i) => 2000 + 3.6 * (i / 6);
     }
 
-    /// <summary>The eight options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
+    /// <summary>The ten options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
     internal static class Options
     {
         public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
@@ -181,6 +184,7 @@ namespace RebarX.UI.Tests
             [PileTables.CutLengthRounding] = typeof(CutLengthRounding),
             [PileTables.BarShapeReference] = typeof(BarShapeReference),
             [PileTables.KeyPlanPiles] = typeof(KeyPlanPiles),
+            [PileTables.BarsPastZoneChange] = typeof(BarsPastZoneChange),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>

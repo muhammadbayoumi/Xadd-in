@@ -191,13 +191,14 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
-        /// Bars that stop run one lap past their zone: blank, a T16's 48Ø, 768 mm, so to 6000 + 768 = 6768 (#1409 gate, tests
-        /// SHOULD-3).
+        /// Bars that stop run one lap past their zone when BarsPastZoneChange is OneLap (#1500): blank, a T16's 48Ø, 768 mm,
+        /// so to 6000 + 768 = 6768 (#1409 gate, tests SHOULD-3).
         /// </summary>
         [Fact]
         public void Bars_that_stop_with_a_blank_lap_run_one_default_lap_past_their_zone()
         {
-            var input = new Input { Preferences = Input.With(lapLong: Blank) }.WithLongitudinal(0, 6000, 14, 16, 6000, 12000, 10, 16);
+            var input = new Input { Preferences = Input.With(lapLong: Blank, pastChange: BarsPastZoneChange.OneLap) }
+                .WithLongitudinal(0, 6000, 14, 16, 6000, 12000, 10, 16);
 
             PileSchedule schedule = input.Build();
 

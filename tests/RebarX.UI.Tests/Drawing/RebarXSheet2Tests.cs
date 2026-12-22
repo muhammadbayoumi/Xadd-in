@@ -34,7 +34,8 @@ namespace RebarX.UI.Tests.Drawing
 
         // tests/RebarX.Core.Tests/vectors/pile_schedule.json, the case "example-p1-whole-mm", built in code: P1, 1200 mm,
         // 18 m, 24 piles, its rounding to a whole mm; the vector has no cap. The projection is 40 bar diameters, as s2:68-71
-        // runs the case (step 10's ANCH): its two longitudinal runs are then both lapped, as s2's main bars draw them.
+        // runs the case (step 10's ANCH), and the bars that stop run one lap past their zone, as s2 drew them before #1494
+        // (Bars past zone change One lap, #1500): its two longitudinal runs are then both lapped, as s2's main bars draw them.
         internal static PileTypeSchedule P1() => Schedule().Types.Single();
 
         // P1's 24 piles: a 6 × 4 grid 3.6 m apart from (1000, 2000), marked P1 to P24 in the table's order, west to east and
@@ -52,7 +53,8 @@ namespace RebarX.UI.Tests.Drawing
             string[] types = otherType ? new[] { "P1", "P2" } : new[] { "P1" };
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40,
-                                    keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type),
+                                    keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
+                                    barsPastZoneChange: BarsPastZoneChange.OneLap),
                 types.Select((t, i) => new PileTypeRow(i, t, 1200, 75, 18000, t == "P1" ? piles.Count : 1)),
                 types.SelectMany((t, i) => new[] { new LongitudinalZoneRow(2 * i, t, 0, 10000, 20, 25), new LongitudinalZoneRow(2 * i + 1, t, 10000, 18000, 10, 25) }),
                 types.SelectMany((t, i) => new[] { new SpiralZoneRow(2 * i, t, 0, 3000, 12, 100), new SpiralZoneRow(2 * i + 1, t, 3000, 18000, 12, 150) }),
