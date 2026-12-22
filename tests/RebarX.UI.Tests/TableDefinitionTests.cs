@@ -233,9 +233,21 @@ namespace RebarX.UI.Tests
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
                 .Except(new[] { PileTables.From, PileTables.To })
+                .Except(NotReadYet)
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }
+
+        // #1132's inputs the core holds (#1488) before the workbook gives them: #1132's build plan step 3 adds their
+        // columns and takes this list away.
+        private static readonly string[] NotReadYet =
+        {
+            PileTables.CslTubeDiameter, PileTables.CslAboveCutOff, PileTables.SpacerFewest, PileTables.SpacerSpacing,
+            PileTables.OverCasting, PileTables.PositionTolerance, PileTables.VerticalityTolerance, PileTables.ConcreteGrade,
+            PileTables.Slump, PileTables.ConcreteMethod, PileTables.ConcreteTests, PileTables.SteelGrade,
+            PileTables.TestPileTitle, PileTables.SettingOutPiles, PileTables.CoordinateGrid, PileTables.CslTubes,
+            PileTables.TestPile, PileTables.Platform,
+        };
 
         [Fact]
         public void A_header_is_found_from_the_cores_names_and_nothing_else()
