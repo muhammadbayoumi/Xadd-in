@@ -196,6 +196,19 @@ namespace mbi.rebarx.ui.drawing
             return "section-" + cut.Letter;
         }
 
+        /// <summary>
+        /// Why sheet 2 of a type is drawn without its spiral and ring details, or null when they are drawn: they would make the
+        /// middle column overflow, so the type keeps its sheet without them (#1406).
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The type does not fit sheet 2 even without its details, as <see cref="Of(PileTypeSchedule, TitleBlock, IReadOnlyList{string}, int, string)"/> refuses it.</exception>
+        public static string DetailsLeftOut(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            return Layout.Of(type).DetailsLeftOut;
+        }
+
         /// <summary>The slot id of a section's details, the spiral and the ring beside it: "details-" and its cut's letter.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="cut"/> is null.</exception>
         public static string DetailsSlotId(SectionCut cut)
@@ -519,6 +532,7 @@ namespace mbi.rebarx.ui.drawing
             public List<Bounds> Sections;
             public IReadOnlyList<IReadOnlyList<DetailItem>> Details;      // each cut's details (Assign)
             public List<Bounds> DetailsBoxes;                             // each cut's details box, its unit's full height
+            public string DetailsLeftOut;                                 // why the details are left out, or null
             public List<SheetSlot> Slots;
             public double UnitAxisX, UnitAxisDown;
 
@@ -549,6 +563,20 @@ namespace mbi.rebarx.ui.drawing
 
                 // s2:582-584: the top row and the units 2 mm apart, the stack centred in the frame's height.
                 double stack = RowHeight + StackGap + units.Sum(u => u + StackGap) - StackGap;
+
+                // Where the details make the middle column overflow, the type keeps the sheet it had before them: every unit
+                // unitHeight tall, each details slot reserved and empty, and the reason kept (the coordinator's ruling on #1406,
+                // 2026-12-22, so no sheet that printed is taken away; how to draw them there waits for the owner).
+                string leftOut = null;
+                if (stack > inside.Height + 1e-6 && details.Any(items => items.Count > 0))
+                {
+                    leftOut = string.Format(CultureInfo.InvariantCulture,
+                        "The spiral and ring details do not fit the middle column ({0:0.##} of {1:0.##} mm); sheet 2 is drawn without them.",
+                        stack, inside.Height);
+                    details = cuts.Select(_ => (IReadOnlyList<DetailItem>)new DetailItem[0]).ToList();
+                    units = cuts.Select(_ => unitHeight).ToList();
+                    stack = RowHeight + StackGap + units.Sum(u => u + StackGap) - StackGap;
+                }
                 if (stack > inside.Height + 1e-6)
                     throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                         "The box \"{0}\" and {1} sections, {2} mm tall, need {3:0.##} mm down the middle column and the frame's drawing area has {4:0.##} mm: the pile type does not fit sheet 2.",
@@ -568,6 +596,7 @@ namespace mbi.rebarx.ui.drawing
                     Cuts = cuts,
                     Sections = new List<Bounds>(),
                     Details = details,
+                    DetailsLeftOut = leftOut,
                     DetailsBoxes = new List<Bounds>(),
                     Slots = new List<SheetSlot>
                     {

@@ -258,6 +258,33 @@ namespace RebarX.UI.Tests.Drawing
                     new LongitudinalZoneRow(2, "P1", 12000, 18000, 10, 25) },
             new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
 
+        [Fact]
+        public void Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_AndTheSheetIsDrawnWithoutThem()
+        {
+            // #1406 requirements SHOULD-1: a 1200 mm pile, 18 m, its spiral closer at the top and the toe. Each of its three
+            // sections already holds a spiral detail, so the ring stands beside the last and that unit grows to 190.5 mm: the
+            // middle column would need 611.25 mm of 574. The sheet is drawn as before the details, and the reason is kept
+            // (the coordinator's ruling, 2026-12-22).
+            PileTypeSchedule type = Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 15000, 12, 150),
+                        new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) });
+            Assert.Equal(3, PileSections.CutsOf(type).Count);
+
+            Assert.Equal("The spiral and ring details do not fit the middle column (611.25 of 574 mm); sheet 2 is drawn without them.",
+                         RebarXSheet2.DetailsLeftOut(type));
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
+            // Each section's details slot is reserved and empty, as main draws the type, and each unit keeps its height.
+            Assert.Equal(new[] { "details-A", "details-B", "details-C" },
+                         RebarXSheet2.Slots(type).Select(s => s.Id).Where(id => id.StartsWith("details-", StringComparison.Ordinal)));
+            Assert.All(RebarXSheet2.Slots(type).Where(s => s.Id.StartsWith("details-", StringComparison.Ordinal)),
+                       s => Assert.Equal(150.25, s.Paper.Height, 6));
+
+            // A type whose details fit keeps them, and nothing is left out.
+            Assert.Null(RebarXSheet2.DetailsLeftOut(P1()));
+            Assert.Contains(Sheet2().Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
+        }
+
         private static string[][] Assigned(PileTypeSchedule type)
             => RebarXSheet2.Assign(PileSections.CutsOf(type)).Select(items => items.Select(i => i.ToString()).ToArray()).ToArray();
 
