@@ -12,7 +12,7 @@ namespace mbi.rebarx.core
     public static class CslTubes
     {
         /// <summary>
-        /// One tube for each 300 mm of the pile's diameter, mm: PDI's sample CSL specification, the owner's «A» (#1132).
+        /// One tube for each 300 mm of the pile's diameter, mm: PDI's sample CSL specification, the owner's "A" (#1132).
         /// </summary>
         public const double MillimetresPerTube = 300;
 

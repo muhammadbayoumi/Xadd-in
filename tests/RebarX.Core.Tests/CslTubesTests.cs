@@ -24,6 +24,7 @@ namespace RebarX.Core.Tests
         [InlineData(3000, 8)]
         [InlineData(300, 4)]
         [InlineData(2100.0000000000005, 7)]   // 7 steps that divide a hair above 7: the 1e-9 keeps them 7
+        [InlineData(1200.001, 5)]              // a thousandth of a mm past 4 steps is a part of a step: the epsilon stays tiny
         public void The_count_is_one_tube_per_300_mm_between_4_and_8(double diameter, int expected)
         {
             Assert.Equal(expected, CslTubes.Count(diameter, null));
@@ -64,6 +65,7 @@ namespace RebarX.Core.Tests
         {
             Assert.Equal(19000, CslTubes.Length(18000, 1000));
             Assert.Equal(18000, CslTubes.Length(18000, 0));
+            Assert.Equal(13250, CslTubes.Length(12500, 750));
         }
 
         [Theory]
@@ -82,6 +84,8 @@ namespace RebarX.Core.Tests
         public void The_radius_puts_the_tube_inside_the_longitudinal_bars()
         {
             Assert.Equal(463, CslTubes.Radius(1026, 25, 50), 9);
+            Assert.Equal(458, CslTubes.Radius(1026, 32, 46), 9);    // a bar and half a tube that differ
+            Assert.Equal(26, CslTubes.Radius(152, 25, 50), 9);      // just over half a tube still fits
         }
 
         [Theory]
@@ -113,6 +117,9 @@ namespace RebarX.Core.Tests
         public void No_tubes_have_no_angles()
         {
             Assert.Empty(CslTubes.Angles(0, 20));
+            IReadOnlyList<double> oneBar = CslTubes.Angles(2, 1);
+            Assert.Equal(Math.PI, oneBar[0], 12);
+            Assert.Equal(2 * Math.PI, oneBar[1], 12);
         }
 
         [Fact]
