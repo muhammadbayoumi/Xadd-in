@@ -219,7 +219,8 @@ namespace Gallery.Tests
 
         /// <summary>
         /// Any window is shown with its scenario's size as its client, logical or in pixels: one with Windows' frame, as before
-        /// #1526, and one that draws its own frame as the module window does. Made and sized in a Per Monitor v2 block, so a
+        /// #1526, and one that draws its own frame, whose client takes the window's top, as the module window's does, and its
+        /// left side too, so that its width is corrected as well as its height. Made and sized in a Per Monitor v2 block, so a
         /// size in pixels is the window's own, with no DPI scaling between the harness and the window.
         /// </summary>
         [Theory]
@@ -259,7 +260,7 @@ namespace Gallery.Tests
             }
         }
 
-        /// <summary>A window that draws its own frame as the module window does: its client keeps the window's top.</summary>
+        /// <summary>A window that draws its own frame: its client takes the window's top, as the module window's does, and its left side.</summary>
         private sealed class DrawsItsFrame : Form
         {
             private const int WM_NCCALCSIZE = 0x0083;
@@ -276,11 +277,12 @@ namespace Gallery.Tests
                     base.WndProc(ref m);
                     return;
                 }
-                // As DrawnFrame.TryNcCalcSize: Windows' client keeps its sides and bottom, and its top goes back to the window's.
+                // As DrawnFrame.TryNcCalcSize, the client's top goes back to the window's; unlike it, so does its left side.
                 Rect proposed = Marshal.PtrToStructure<Rect>(m.LParam);
                 base.WndProc(ref m);
                 Rect client = Marshal.PtrToStructure<Rect>(m.LParam);
                 client.Top = proposed.Top;
+                client.Left = proposed.Left;
                 Marshal.StructureToPtr(client, m.LParam, false);
                 m.Result = IntPtr.Zero;
             }

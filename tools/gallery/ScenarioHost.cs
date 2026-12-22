@@ -59,7 +59,8 @@ namespace mbi.gallery
         // is read back from Windows and, where it differs, the window is corrected by the difference. A frame change comes
         // first (the shipped call, as WindowView takes its frame), so WinForms reads its bounds from Windows: ShellWindow's
         // minimum is read from them, and with the client WinForms asked for it would hold the window at the taller size. A
-        // window with Windows' frame reads back equal and is left as it is.
+        // window with Windows' frame reads back equal and is left as it is. A window wider than the desktop stays as wide as
+        // Windows lets it be, as on a CI runner's 1,024-pixel screen, and WinForms then holds the client it really has.
         private static void SizeClient(Form form, Size client)
         {
             form.ClientSize = client;
