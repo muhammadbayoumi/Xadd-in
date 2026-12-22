@@ -10,6 +10,7 @@ using mbi.platform.modules;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
 
@@ -174,6 +175,8 @@ namespace mbi.rebarx.ui
         private string _cageType;
         // The zone views now shown, each with its table: their rows are the chosen type's, and follow a change of it.
         private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
+        // Cage's row of pile types now shown, above its three tables (#1299 part c); null while no Cage body holds one.
+        private ChoiceRow _typeRow;
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
         // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
@@ -303,7 +306,7 @@ namespace mbi.rebarx.ui
         {
             if (pageId == null || !PageTables.TryGetValue(pageId, out _)) return null;
             // Made first: outside a window it throws, and no container is kept.
-            Control made = MakeTables(BodyTables(pageId));
+            Control made = MakeBody(pageId);
             // The container is the window's body, which stays while a Recognize gives it other tables.
             var container = new Panel { Dock = DockStyle.Fill };
             container.Controls.Add(made);
@@ -414,7 +417,7 @@ namespace mbi.rebarx.ui
             }
             if (Content.Page(pageId) == null) return;
             foreach (Control old in container.Controls.Cast<Control>().ToArray()) old.Dispose();
-            container.Controls.Add(MakeTables(BodyTables(pageId)));
+            container.Controls.Add(MakeBody(pageId));
         }
 
         // The tables a page's body holds: the page's own, save Cage with no pile type to choose, whose body is the Pile types
@@ -424,6 +427,10 @@ namespace mbi.rebarx.ui
 
         // Whether Cage's body is the Pile types table itself (#1299 part b): Pile types is read and holds no type.
         private bool CageShowsTypes() => _reads[RebarXTables.PileTypes].Found && CageTypes().Count == 0;
+
+        // What a page's body holds: its tables, and over Cage's three its row of pile types (#1299 part c).
+        private Control MakeBody(string pageId) =>
+            pageId == CagePage && !CageShowsTypes() ? CageBody() : MakeTables(BodyTables(pageId));
 
         // Calculate, from the press of its item: writes the BBS sheet of the tables read, shows what the press ended in, and
         // tells the user when it went wrong. The window's thread, as the write must be (IResultSheets); the tables are those
@@ -679,6 +686,9 @@ namespace mbi.rebarx.ui
             CountRows();
             SetCalculateText();
             _drawing.Refill(_reads);
+            // Cage's row follows every change in place (#1299 part c): its types come from Pile types, its line from Settings
+            // and Piles too, and its error glyphs from the drawings of all the tables.
+            ShowTypeRow();
             _context?.Redraw();
         }
 
@@ -766,6 +776,7 @@ namespace mbi.rebarx.ui
             _cageType = CageTypes().FirstOrDefault(t => PileMarks.Comparer.Equals(t, mark))
                         ?? throw new ArgumentException("Pile types holds no type '" + type + "'.", nameof(type));
             ShowChosenType();
+            ShowTypeRow();
         }
 
         // The pile types Cage chooses among: Pile types' Type marks as read last, in table order, a blank one left out and one
@@ -875,6 +886,118 @@ namespace mbi.rebarx.ui
         // may be the window's own write from a table in that body, a type added there, whose gesture is still running. With no
         // dispatcher there is nothing to post to: a Recognize makes the body again.
         private void RefillCageSoon() => _context?.Dispatcher?.Post(() => { if (!_disposed) Refill(CagePage); });
+
+        // ---- Cage's row of pile types (#1299 part c) ----
+
+        /// <summary>The row's label: the concept's (v26, review-v26.html line 405), and the Drawing tab's list's name.</summary>
+        internal const string TypeRowLabel = "Pile type";
+
+        /// <summary>Cage's row of pile types now shown, for tests and the gallery; null while no Cage body holds one.</summary>
+        internal ChoiceRow TypeRow => _typeRow;
+
+        // Cage's body where it shows zones: the row of pile types over the three tables, docked at the top outside the part that
+        // scrolls, so the chosen type stays in view while a table is edited (stage 3, point 3).
+        private Control CageBody()
+        {
+            Control tables = MakeTables(BodyTables(CagePage));
+            ChoiceRow row = _context.CreateChoiceRow(TypeRowLabel);
+            row.Dock = DockStyle.Top;
+            var body = new Panel { Dock = DockStyle.Fill };
+            // The tables first, the row last: the docked control at the back is laid out first, so the row takes the top and the
+            // tables what it leaves. Tab reaches the row first.
+            body.Controls.Add(tables);
+            body.Controls.Add(row);
+            row.TabIndex = 0;
+            tables.TabIndex = 1;
+            row.Chose += (sender, e) => ChooseCageType(row.Chosen);
+            row.Disposed += (sender, e) =>
+            {
+                if (ReferenceEquals(_typeRow, row)) _typeRow = null;
+            };
+            _typeRow = row;
+            ShowTypeRow();
+            return body;
+        }
+
+        // The row shows Pile types' types, the chosen one chosen, each the drawings leave out marked with why, and the chosen
+        // one's line under it; or, where Pile types was not read, why there is no type to choose, in the words a table that was
+        // not read says it (reference map rows 15 to 21). Choices already shown take their new words in place.
+        private void ShowTypeRow()
+        {
+            if (_typeRow == null || _typeRow.IsDisposed) return;
+            ReadResult read = _reads[RebarXTables.PileTypes];
+            IReadOnlyList<string> types = CageTypes();
+            if (!read.Found || types.Count == 0)
+            {
+                _typeRow.SetNote(read.Found ? RebarXWords.Of(RebarXTables.PileTypes.TableId).Empty : Unread(RebarXTables.PileTypes, read));
+                _typeRow.SetLine(null);
+                return;
+            }
+            IReadOnlyList<PileLeftOut> leftOut = _drawing.LeftOut(_reads);
+            _typeRow.SetChoices(types.Select(t => new ChoiceRowItem(t, NotDrawn(t, leftOut))).ToList(), _cageType);
+            _typeRow.SetLine(LineOf(_cageType, NotDrawn(_cageType, leftOut)));
+        }
+
+        // Why the drawings leave a type out, as the Drawing tab says it without the mark («Not drawn (Error)»); null where they
+        // draw it.
+        private static string NotDrawn(string type, IReadOnlyList<PileLeftOut> leftOut)
+        {
+            PileLeftOut left = type == null ? null : leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
+            return left == null ? null : "Not drawn (" + left.Reason + ")";
+        }
+
+        // The chosen type's line (reference map rows 15 to 18): its mark, then Diameter, Cover, Cage length and Pile count from
+        // its row in Pile types, each length with its header's unit, mm. A blank Cover or Pile count shows in italics what the
+        // table shows in italics for it, and is left out where the table shows nothing; a blank Diameter or Cage length is left
+        // out. Then why the type is not drawn, where it is not.
+        private IReadOnlyList<ChoiceRowRun> LineOf(string type, string notDrawn)
+        {
+            if (type == null) return null;
+            var runs = new List<ChoiceRowRun> { new ChoiceRowRun(type) };
+            RowSnapshot row = PileTypeRow(type);
+            if (row != null)
+            {
+                AddLength(runs, "\u00d8", row, PileTables.Diameter, CellValue.Empty);
+                AddLength(runs, "cover ", row, PileTables.Cover, RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)));
+                AddLength(runs, "cage ", row, PileTables.CageLength, CellValue.Empty);
+                CellValue typed = row[TypeHeader(PileTables.PileCount)];
+                bool derived = IsBlank(typed);
+                CellValue count = derived ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
+                if (!IsBlank(count)) runs.Add(new ChoiceRowRun(string.Empty, Piles(count), derived));
+            }
+            if (notDrawn != null) runs.Add(new ChoiceRowRun(notDrawn));
+            return runs;
+        }
+
+        // One length of the line: the typed value, else the fallback in italics, else nothing.
+        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, CellValue fallback)
+        {
+            CellValue typed = row[TypeHeader(column)];
+            bool derived = IsBlank(typed);
+            CellValue shown = derived ? fallback : typed;
+            if (IsBlank(shown)) return;
+            runs.Add(new ChoiceRowRun(words, shown.Kind == CellKind.Number ? Number(shown.Number) + " mm" : shown.ToString(), derived));
+        }
+
+        // «1 pile», «24 piles»; a value that is not a number as the table shows it.
+        private static string Piles(CellValue count) =>
+            count.Kind != CellKind.Number ? count.ToString() : Number(count.Number) + (count.Number == 1 ? " pile" : " piles");
+
+        // A number with its group separators, as Microsoft's style guide writes four digits or more (point 4), in the separators
+        // the tables show numbers in (TableEditor's, the culture's).
+        private static string Number(double value) => value.ToString("#,##0.##########", System.Globalization.CultureInfo.CurrentCulture);
+
+        private static bool IsBlank(CellValue value) =>
+            value.Kind == CellKind.Empty || (value.Kind == CellKind.Text && string.IsNullOrWhiteSpace(value.Text));
+
+        private static string TypeHeader(string column) => RebarXTables.HeaderOf(PileTables.Types, column);
+
+        // The chosen type's row in Pile types: the first whose Type is the type, as CageTypes keeps the first.
+        private RowSnapshot PileTypeRow(string type)
+        {
+            TableSnapshot types = SnapshotOf(RebarXTables.PileTypes);
+            return types?.Rows.FirstOrDefault(r => PileMarks.Comparer.Equals(PileInput.MarkOf(r[TypeHeader(PileTables.Type)]), type));
+        }
 
         private WindowContent Tree()
         {

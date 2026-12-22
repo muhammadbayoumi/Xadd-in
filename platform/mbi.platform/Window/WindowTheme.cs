@@ -90,6 +90,8 @@ namespace mbi.platform.window
                 AvatarFill = Over(bg, t.Card),
                 // C's banners, empty state and skeleton (W-S6 part 3, #903).
                 Page = PageColours.From(pack),
+                // A module's choice rows, such as Cage's pile type (#1299 part c).
+                Choice = ChoiceRowColours.From(pack),
             };
         }
 
@@ -121,6 +123,7 @@ namespace mbi.platform.window
                 // B2's avatar: Windows' own window colour, ringed in WindowText.
                 AvatarFill = SystemColors.Window,
                 Page = PageColours.Contrast(),
+                Choice = ChoiceRowColours.Contrast(),
             };
         }
 
@@ -224,6 +227,9 @@ namespace mbi.platform.window
 
         /// <summary>C's colours: its banners, empty state and skeleton (W-S6 part 3, #903).</summary>
         public PageColours Page { get; private set; }
+
+        /// <summary>A module's choice rows' colours (<see cref="ChoiceRow"/>, #1299 part c).</summary>
+        public ChoiceRowColours Choice { get; private set; }
 
         /// <summary>
         /// The colours a module's drawing canvases are drawn in: <see cref="DrawingPalettes.From"/> of the pack, or

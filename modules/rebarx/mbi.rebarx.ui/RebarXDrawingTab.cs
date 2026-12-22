@@ -151,6 +151,14 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
+        /// The pile types the drawings of <paramref name="reads"/> leave out, with why (#310 -7736065657): Cage's type row
+        /// marks each (#1299 part c, reference map row 18). Read once for each reads, with the tab's own drawings, so the tab
+        /// and the row cost one read between them. None where nothing could be drawn at all.
+        /// </summary>
+        internal IReadOnlyList<PileLeftOut> LeftOut(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            Current(reads)?.Drawings?.LeftOut ?? (IReadOnlyList<PileLeftOut>)new PileLeftOut[0];
+
+        /// <summary>
         /// Forgets what the tab read, as the content calls it at each Recognize and at each change it follows, then fills the
         /// body again from <paramref name="reads"/>, if it was made and the window still holds it, keeping the chosen mark
         /// when it is still drawn, and else the first.

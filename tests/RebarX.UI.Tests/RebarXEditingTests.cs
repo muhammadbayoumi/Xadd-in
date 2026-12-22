@@ -790,6 +790,9 @@ namespace RebarX.UI.Tests
         public TableView CreateTable(TableSchema schema) =>
             _view != null ? _view.CreateTable(schema) : throw new InvalidOperationException("No window here.");
 
+        public ChoiceRow CreateChoiceRow(string label) =>
+            _view != null ? _view.CreateChoiceRow(label) : throw new InvalidOperationException("No window here.");
+
         public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption)
         {
             Canvases++;

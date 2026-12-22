@@ -47,27 +47,46 @@ namespace mbi.rebarx.ui
         /// <param name="piles">Piles as read, or null where it was not read.</param>
         internal static IReadOnlyList<BlankFallback> TypeFallbacks(TableSnapshot settings, TableSnapshot piles)
         {
-            CellValue cover = settings != null && settings.Rows.Count > 0
-                ? settings.Rows[0][RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)]
-                : CellValue.Empty;
-            if (cover.Kind != CellKind.Number) cover = CellValue.Empty;
-
-            // Counted by the core's own count (PileMarks.CountByType), over each pile's Type as the reading gives it the core.
-            string typeHeader = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type);
-            IReadOnlyDictionary<string, int> counts = PileMarks.CountByType(
-                piles == null ? Enumerable.Empty<string>() : piles.Rows.Select(pile => PileInput.MarkOf(pile[typeHeader])));
-
+            CellValue cover = SettingsCover(settings);
+            Func<CellValue, CellValue> count = TypeCount(piles);
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             return new[]
             {
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, TableEditorWords.Pending),
-                // Piles' piles hold the count only where Piles names the type; a type it does not name shows nothing.
-                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row =>
-                {
-                    int count;
-                    string mark = PileMarks.Normalize(PileInput.MarkOf(row[typeColumn]));
-                    return mark.Length > 0 && counts.TryGetValue(mark, out count) ? CellValue.FromNumber(count) : CellValue.Empty;
-                }, TableEditorWords.Pending),
+                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row => count(row[typeColumn]),
+                                  TableEditorWords.Pending),
+            };
+        }
+
+        /// <summary>
+        /// The Cover a type with a blank Cover takes: Settings' Cover where it holds a number, else none (an empty value). The
+        /// table's italics and Cage's type line both show it (#1299 part c).
+        /// </summary>
+        /// <param name="settings">Settings as read, or null where it was not read.</param>
+        internal static CellValue SettingsCover(TableSnapshot settings)
+        {
+            CellValue cover = settings != null && settings.Rows.Count > 0
+                ? settings.Rows[0][RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)]
+                : CellValue.Empty;
+            return cover.Kind == CellKind.Number ? cover : CellValue.Empty;
+        }
+
+        /// <summary>
+        /// The Pile count a type with a blank Pile count shows, from its Type cell: how many rows of Piles name the type, by the
+        /// core's own count (<see cref="PileMarks.CountByType"/>) over each pile's Type as the reading gives it the core. A
+        /// type Piles does not name shows none (an empty value). The table's italics and Cage's type line both show it.
+        /// </summary>
+        /// <param name="piles">Piles as read, or null where it was not read.</param>
+        internal static Func<CellValue, CellValue> TypeCount(TableSnapshot piles)
+        {
+            string typeHeader = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Type);
+            IReadOnlyDictionary<string, int> counts = PileMarks.CountByType(
+                piles == null ? Enumerable.Empty<string>() : piles.Rows.Select(pile => PileInput.MarkOf(pile[typeHeader])));
+            return type =>
+            {
+                int count;
+                string mark = PileMarks.Normalize(PileInput.MarkOf(type));
+                return mark.Length > 0 && counts.TryGetValue(mark, out count) ? CellValue.FromNumber(count) : CellValue.Empty;
             };
         }
 

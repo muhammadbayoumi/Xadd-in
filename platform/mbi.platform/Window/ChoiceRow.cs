@@ -1,0 +1,893 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.designsystem;
+using mbi.platform.drawing;
+using mbi.platform.hosting;
+using Oxygen.Tokens;
+
+namespace mbi.platform.window
+{
+    /// <summary>
+    /// How a <see cref="ChoiceRow"/> draws its choices: the three looks of #1299's stage 3, point 1, drawn for the owner side
+    /// by side. Each is drawn over native radio buttons, so the keyboard, focus and UI Automation stay Windows' own. Only until
+    /// the owner chooses: the chosen look then stays, and this goes with the two others.
+    /// </summary>
+    public enum ChoiceRowLook
+    {
+        /// <summary>
+        /// Concept v26's group (<c>.seg15</c>, review-v26.html lines 24-25): one edge in <c>input</c>, the chosen choice filled
+        /// with <c>foreground</c> and its words in <c>background</c>, the others' words in <c>muted-foreground</c>.
+        /// </summary>
+        A,
+
+        /// <summary>
+        /// Claude's segmented control: a <c>muted</c> track, the chosen choice raised on <c>card</c> with an edge in
+        /// <c>border-control-hover</c>, so the choice clears 3:1 (stage 3, point 1).
+        /// </summary>
+        B,
+
+        /// <summary>Windows' own push-like radio buttons (<see cref="FlatStyle.System"/>), which need no exception.</summary>
+        C,
+    }
+
+    /// <summary>One choice of a <see cref="ChoiceRow"/>: its words, and why it carries the error glyph, where it does.</summary>
+    public sealed class ChoiceRowItem
+    {
+        /// <summary>Makes a choice.</summary>
+        /// <param name="text">Its words, which are also its name in UI Automation.</param>
+        /// <param name="error">
+        /// Why it carries Windows' error glyph, in the words its tooltip says; null or blank where it carries none.
+        /// </param>
+        /// <exception cref="ArgumentException"><paramref name="text"/> is null, empty or white space.</exception>
+        public ChoiceRowItem(string text, string error = null)
+        {
+            if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A choice has words.", nameof(text));
+            Text = text;
+            Error = string.IsNullOrWhiteSpace(error) ? null : error;
+        }
+
+        /// <summary>The choice's words.</summary>
+        public string Text { get; }
+
+        /// <summary>Why the choice carries the error glyph, or null where it carries none.</summary>
+        public string Error { get; }
+    }
+
+    /// <summary>
+    /// One part of the line under a <see cref="ChoiceRow"/>: words, then a value, the value in italics where the reading
+    /// derived it, as the tables draw a derived value (#986). The row puts « · » between parts.
+    /// </summary>
+    public sealed class ChoiceRowRun
+    {
+        /// <summary>Makes a part of the line.</summary>
+        /// <param name="words">What comes before the value, such as "cover "; may be empty.</param>
+        /// <param name="value">The value, such as "75 mm"; may be empty.</param>
+        /// <param name="derived">Whether the value is derived, and drawn in italics.</param>
+        /// <exception cref="ArgumentException">Both <paramref name="words"/> and <paramref name="value"/> are empty.</exception>
+        public ChoiceRowRun(string words, string value = null, bool derived = false)
+        {
+            Words = words ?? string.Empty;
+            Value = value ?? string.Empty;
+            if (Words.Length + Value.Length == 0) throw new ArgumentException("A part of the line has words or a value.", nameof(words));
+            Derived = derived;
+        }
+
+        /// <summary>What comes before the value.</summary>
+        public string Words { get; }
+
+        /// <summary>The value.</summary>
+        public string Value { get; }
+
+        /// <summary>Whether the value is derived, and drawn in italics.</summary>
+        public bool Derived { get; }
+
+        /// <summary>The part's words and value, as a screen reader reads them.</summary>
+        public override string ToString() => Words + Value;
+    }
+
+    /// <summary>
+    /// The colours a <see cref="ChoiceRow"/> is drawn in: one Oxygen pack's roles, each laid over what is under it, because
+    /// GDI+ fills opaque, as <see cref="WindowTheme"/> lays the frame's. Which role each part takes is listed on #1299's
+    /// reference map (stage 2, rows 5 to 11) and in stage 3, point 1. A Windows contrast theme takes Windows' own colours
+    /// (<see cref="Contrast"/>), as the profile keeps contrast themes native (section 3).
+    /// </summary>
+    public sealed class ChoiceRowColours
+    {
+        private ChoiceRowColours(Color background, Color words, Color strong, Color edge, Color chosenFill, Color chosenWords,
+            Color hover, Color hoverWords, Color track, Color trackWords, Color raised, Color raisedEdge, Color raisedWords,
+            Color focus, bool contrast)
+        {
+            Background = background; Words = words; Strong = strong; Edge = edge; ChosenFill = chosenFill;
+            ChosenWords = chosenWords; Hover = hover; HoverWords = hoverWords; Track = track; TrackWords = trackWords;
+            Raised = raised; RaisedEdge = raisedEdge; RaisedWords = raisedWords; Focus = focus; IsContrast = contrast;
+        }
+
+        /// <summary>Makes the row's colours from one of Oxygen's packs.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
+        public static ChoiceRowColours From(Pack pack)
+        {
+            if (pack == null) throw new ArgumentNullException(nameof(pack));
+            var t = new WinFormsColors(pack.Colors);
+            Color bg = t.Background;
+            Color hover = PackColours.Over(bg, t.Accent);
+            Color track = PackColours.Over(bg, t.Muted);
+            Color raised = PackColours.Over(track, t.Card);
+            return new ChoiceRowColours(
+                bg,
+                // The label, the line and a choice at rest: Supabase's text-foreground-light (FormLabel and FormDescription,
+                // form.tsx@86c813ec:103 and 144; toggle.tsx@86c813ec:10), which compat.css@86c813ec:16 maps to
+                // muted-foreground.
+                PackColours.Over(bg, t.MutedForeground),
+                PackColours.Over(bg, t.Foreground),
+                // A's edge: the toggle's border-control (toggle.tsx@86c813ec:16), the pack's input, raised to 3:1 by Oxygen
+                // 0018 and 0023 (reference map row 8).
+                PackColours.Over(bg, t.Input),
+                // A's chosen choice: concept v26's pressed button, background:var(--fg); color:var(--bg) (review-v26.html line 25).
+                PackColours.Over(bg, t.Foreground),
+                bg,
+                // A's hover and press: accent, the window's own (WindowTheme.Hover; the toggle's hover:bg-accent).
+                hover,
+                PackColours.Over(hover, t.Foreground),
+                // B's track and its raised choice (stage 3, point 1): muted and card, with an edge in border-control-hover.
+                track,
+                PackColours.Over(track, t.MutedForeground),
+                raised,
+                PackColours.Over(track, t.BorderControlHover),
+                PackColours.Over(raised, t.Foreground),
+                // The keyboard's ring: the window's (WindowTheme.Focus, #149).
+                PackColours.Over(bg, t.Ring),
+                false);
+        }
+
+        /// <summary>Windows' own colours, for a contrast theme: the chosen choice in Highlight, the rest in WindowText.</summary>
+        public static ChoiceRowColours Contrast() => new ChoiceRowColours(
+            SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText, SystemColors.WindowText,
+            SystemColors.Highlight, SystemColors.HighlightText,
+            // No fill under the pointer: Highlight there would read as chosen.
+            SystemColors.Window, SystemColors.WindowText,
+            SystemColors.Window, SystemColors.WindowText, SystemColors.Highlight, SystemColors.WindowText, SystemColors.HighlightText,
+            SystemColors.WindowText, true);
+
+        /// <summary><c>background</c>: the row's ground.</summary>
+        public Color Background { get; }
+        /// <summary><c>muted-foreground</c>: the label, the line, and A's choices at rest.</summary>
+        public Color Words { get; }
+        /// <summary><c>foreground</c>: B's choice under the pointer.</summary>
+        public Color Strong { get; }
+        /// <summary><c>input</c>: A's edge.</summary>
+        public Color Edge { get; }
+        /// <summary><c>foreground</c>: A's chosen choice's fill.</summary>
+        public Color ChosenFill { get; }
+        /// <summary><c>background</c>: A's chosen choice's words.</summary>
+        public Color ChosenWords { get; }
+        /// <summary><c>accent</c>: A's choice under the pointer or pressed.</summary>
+        public Color Hover { get; }
+        /// <summary><c>foreground</c> over <see cref="Hover"/>.</summary>
+        public Color HoverWords { get; }
+        /// <summary><c>muted</c>: B's track.</summary>
+        public Color Track { get; }
+        /// <summary><c>muted-foreground</c> over the track: B's choices at rest.</summary>
+        public Color TrackWords { get; }
+        /// <summary><c>card</c> over the track: B's chosen choice.</summary>
+        public Color Raised { get; }
+        /// <summary><c>border-control-hover</c>: B's chosen choice's edge.</summary>
+        public Color RaisedEdge { get; }
+        /// <summary><c>foreground</c>: B's chosen choice's words.</summary>
+        public Color RaisedWords { get; }
+        /// <summary><c>ring</c>: the keyboard's ring.</summary>
+        public Color Focus { get; }
+        /// <summary>Whether these are Windows' contrast colours: both drawn looks then draw as A does.</summary>
+        public bool IsContrast { get; }
+    }
+
+    /// <summary>
+    /// A row that chooses one of a few choices, such as Cage's pile type (#1299 part c): its label, the choices as a segmented
+    /// row that wraps onto more lines in their order, and a line under them that describes the chosen one. Each choice is a
+    /// native <see cref="RadioButton"/> (<see cref="Appearance.Button"/>), so Tab enters on the chosen one, the arrows move
+    /// the choice and choose it, wrapping at the ends, and UI Automation reads a group named by the label holding radio
+    /// buttons named by their words. The window makes it (<see cref="IShellContext.CreateChoiceRow"/>) and draws it again at
+    /// each theme and DPI; the module docks it and fills it. With no choice to make, it says why in place of the choices
+    /// (<see cref="SetNote"/>). UI thread only.
+    /// </summary>
+    public sealed class ChoiceRow : Control
+    {
+        // The sizes, in DIP, each from the reference map of #1299 (stage 2) unless said otherwise.
+        // A choice is 28 high, with 8 on each side of its words, which are 12 (row 6: LangSelector.tsx@86c813ec:68,
+        // h-7 px-2 text-xs; Claude's 28, measured).
+        private const int ChoiceHeight = 28;
+        private const int ChoicePadding = 8;
+        private const int ChoiceText = 12;
+        // The corners: rounded-md (row 7: toggle.tsx@86c813ec:10).
+        private const int Radius = 6;
+        // The label and the line: text-sm (FormLabel and FormDescription, form.tsx@86c813ec:103 and 144).
+        private const int WordsText = 14;
+        // Between the label and the choices: concept v26's row, gap 10 (review-v26.html line 25).
+        private const int LabelGap = 10;
+        // Between wrapped lines of choices, and between C's buttons: the toggle group's gap-1 (toggle-group.tsx@86c813ec:22).
+        private const int Gap = 4;
+        // A choice is never wider than this, its words cut with an ellipsis and whole in its tooltip (point 2). The session's
+        // own value, put to the owner with the mock: three long marks still fit beside the label at the window's smallest
+        // width (WindowSizes.SidebarHiddenUpTo).
+        private const int Cap = 160;
+        // Between the error glyph and the words: the session's own, as a table's glyph sits beside its text.
+        private const int GlyphGap = 4;
+        // Above the choices and below the row: the tables' caption rhythm (TableView.LookCaption: 8 above, 4 below), so the
+        // row sits as a caption does over the first table.
+        private const int Above = 8;
+        private const int Below = 4;
+        // Between the choices and the line under them: the session's own, half the space above.
+        private const int LineGap = 4;
+        // B's raised choice sits this far inside the track: Claude's segmented control, measured (stage 3, point 1).
+        private const int Inset = 2;
+
+        private const string Separator = " \u00b7 ";
+
+        private const TextFormatFlags OneLine =
+            TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+
+        private const TextFormatFlags Wrap =
+            TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
+
+        // Windows' error glyph, the one the tables mark a row with (DataGridView's, #147 item 4, the owner's «دائرة Windows»).
+        private static readonly Lazy<Bitmap> ErrorGlyph = new Lazy<Bitmap>(LoadErrorGlyph);
+
+        private readonly List<Segment> _segments = new List<Segment>();
+        private readonly ToolTip _tips = new ToolTip();
+        private readonly List<Placed> _placed = new List<Placed>();
+        private IReadOnlyList<ChoiceRowRun> _line = new ChoiceRowRun[0];
+        private string _note;
+        private ChoiceRowLook _look = ChoiceRowLook.A;
+        private ChoiceRowColours _colours;
+        private int _dpi;
+        private Font _words;
+        private Font _italic;
+        private Font _choiceFont;
+        private Bitmap _glyph;
+        private Rectangle _labelBox;
+        private Rectangle _noteBox;
+        // Choices and the chosen one set by the module, not chosen by the user: no Chose for them.
+        private bool _updating;
+
+        /// <summary>
+        /// Makes a row in Clay light at 96 DPI, for a host with no window (tests). A module asks the window for one
+        /// (<see cref="IShellContext.CreateChoiceRow"/>), which draws it in the window's colours and at its DPI.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="label"/> is null, empty or white space.</exception>
+        public ChoiceRow(string label) : this(label, WindowTheme.From(PackRegistry.ClayLight), DpiScale.Default)
+        {
+        }
+
+        internal ChoiceRow(string label, WindowTheme theme, int dpi)
+        {
+            if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("A choice row has a label.", nameof(label));
+            if (theme == null) throw new ArgumentNullException(nameof(theme));
+            Label = label;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                     | ControlStyles.ResizeRedraw, true);
+            // The row itself takes no focus: its choices do.
+            SetStyle(ControlStyles.Selectable, false);
+            TabStop = false;
+            // A group named by its label (reference map row 4; concept v26's role=group aria-label).
+            AccessibleRole = AccessibleRole.Grouping;
+            AccessibleName = label;
+            _tips.ShowAlways = true;
+            TakeDpi(dpi);
+            ApplyTheme(theme);
+        }
+
+        /// <summary>The row's label, which also names its group in UI Automation.</summary>
+        public string Label { get; }
+
+        /// <summary>
+        /// How the choices are drawn (stage 3, point 1): A, B or C. Only until the owner chooses; then this goes.
+        /// </summary>
+        public ChoiceRowLook Look
+        {
+            get => _look;
+            set
+            {
+                if (!Enum.IsDefined(typeof(ChoiceRowLook), value)) throw new ArgumentOutOfRangeException(nameof(value));
+                if (_look == value) return;
+                _look = value;
+                foreach (Segment segment in _segments) TakeLook(segment);
+                Lay();
+                Invalidate(true);
+            }
+        }
+
+        /// <summary>The choices now shown, in their order; none while the row shows a note.</summary>
+        public IReadOnlyList<ChoiceRowItem> Items => _segments.Select(s => s.Item).ToList();
+
+        /// <summary>The chosen choice's words, or null where none is chosen.</summary>
+        public string Chosen => _segments.FirstOrDefault(s => s.Checked)?.Item.Text;
+
+        /// <summary>Why there is no choice to make, as the row says it in place of the choices; null while it shows choices.</summary>
+        public string Note => _note;
+
+        /// <summary>The line under the choices, part by part; empty where there is none.</summary>
+        public IReadOnlyList<ChoiceRowRun> Line => _line;
+
+        /// <summary>
+        /// The user chose a choice, with the pointer or the keyboard: <see cref="Chosen"/> holds it. Never raised for what
+        /// <see cref="SetChoices"/> sets.
+        /// </summary>
+        public event EventHandler Chose;
+
+        /// <summary>
+        /// Shows <paramref name="items"/>, in their order, with <paramref name="chosen"/> chosen. The choices already shown are
+        /// given their new words in place, so a choice the keyboard is on keeps the focus; when the row held the focus, the
+        /// chosen choice has it after. Raises no <see cref="Chose"/>.
+        /// </summary>
+        /// <param name="items">The choices; at least one.</param>
+        /// <param name="chosen">The words of the chosen one, matched exactly; null to choose none.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="items"/> is null, or holds null.</exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="items"/> is empty, or <paramref name="chosen"/> is not the words of one of them.
+        /// </exception>
+        public void SetChoices(IReadOnlyList<ChoiceRowItem> items, string chosen)
+        {
+            if (items == null || items.Any(i => i == null)) throw new ArgumentNullException(nameof(items));
+            if (items.Count == 0) throw new ArgumentException("A choice row shows at least one choice; SetNote says why it has none.", nameof(items));
+            if (chosen != null && !items.Any(i => string.Equals(i.Text, chosen, StringComparison.Ordinal)))
+                throw new ArgumentException("The chosen one is not among the choices.", nameof(chosen));
+            // The same choices again change nothing, the focus included: what the user just chose comes back this way, from
+            // inside the radio button's own Enter while an arrow moves the focus.
+            if (_note == null && Shows(items, chosen)) return;
+            bool hadFocus = ContainsFocus;
+            _updating = true;
+            try
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    Segment segment = i < _segments.Count ? _segments[i] : Add();
+                    segment.Item = items[i];
+                    segment.AccessibleName = items[i].Text;
+                    segment.AccessibleDescription = items[i].Error;
+                }
+                for (int i = 0; i < items.Count; i++)
+                    _segments[i].Checked = chosen != null && string.Equals(items[i].Text, chosen, StringComparison.Ordinal);
+                // Tab enters on the chosen choice, or on the first while none is chosen (APG radio group; WinForms keeps one
+                // tab stop among radio buttons, which a choice added since must not undo).
+                Segment entry = _segments.Take(items.Count).FirstOrDefault(s => s.Checked) ?? _segments[0];
+                for (int i = 0; i < items.Count; i++) _segments[i].TabStop = ReferenceEquals(_segments[i], entry);
+                // The focus moves to the chosen choice before a choice it was on goes, so it never passes through the tables.
+                if (hadFocus) entry.Focus();
+                while (_segments.Count > items.Count)
+                {
+                    Segment gone = _segments[_segments.Count - 1];
+                    _segments.RemoveAt(_segments.Count - 1);
+                    gone.Dispose();
+                }
+                _note = null;
+            }
+            finally
+            {
+                _updating = false;
+            }
+            Lay();
+            Invalidate(true);
+        }
+
+        // Whether the row shows these choices, in this order, with these words and errors, and this one chosen.
+        private bool Shows(IReadOnlyList<ChoiceRowItem> items, string chosen)
+        {
+            if (items.Count != _segments.Count) return false;
+            for (int i = 0; i < items.Count; i++)
+            {
+                ChoiceRowItem shown = _segments[i].Item;
+                if (shown == null || !string.Equals(shown.Text, items[i].Text, StringComparison.Ordinal)
+                    || !string.Equals(shown.Error, items[i].Error, StringComparison.Ordinal)
+                    || _segments[i].Checked != string.Equals(items[i].Text, chosen, StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Shows why there is no choice to make, beside the label in place of the choices, such as a table that could not be
+        /// read. The choices go.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="note"/> is null, empty or white space.</exception>
+        public void SetNote(string note)
+        {
+            if (string.IsNullOrWhiteSpace(note)) throw new ArgumentException("A note says why there is no choice.", nameof(note));
+            _updating = true;
+            try
+            {
+                foreach (Segment segment in _segments) segment.Dispose();
+                _segments.Clear();
+            }
+            finally
+            {
+                _updating = false;
+            }
+            _note = note;
+            Lay();
+            Invalidate(true);
+        }
+
+        /// <summary>Shows the line under the choices, part by part; null or none shows no line.</summary>
+        public void SetLine(IReadOnlyList<ChoiceRowRun> runs)
+        {
+            if (runs != null && runs.Any(r => r == null)) throw new ArgumentNullException(nameof(runs));
+            _line = runs == null ? new ChoiceRowRun[0] : runs.ToArray();
+            // A screen reader reads the line as the group's description, as aria-describedby would give it.
+            AccessibleDescription = _line.Count == 0 ? null : string.Join(Separator, _line.Select(r => r.ToString()));
+            Lay();
+            Invalidate();
+        }
+
+        /// <summary>Draws the row in <paramref name="theme"/>'s colours.</summary>
+        internal void ApplyTheme(WindowTheme theme)
+        {
+            if (theme == null) throw new ArgumentNullException(nameof(theme));
+            _colours = theme.Choice;
+            BackColor = _colours.Background;
+            foreach (Segment segment in _segments) segment.BackColor = _colours.Background;
+            Invalidate(true);
+        }
+
+        /// <summary>Draws the row at <paramref name="dpi"/>.</summary>
+        internal void ApplyDpi(int dpi)
+        {
+            if (dpi == _dpi) return;
+            TakeDpi(dpi);
+            Lay();
+            Invalidate(true);
+        }
+
+        /// <summary>The row's height at <paramref name="width"/>, as it lays itself out.</summary>
+        internal int HeightAt(int width) => Lay(width, false);
+
+        private void TakeDpi(int dpi)
+        {
+            _dpi = dpi <= 0 ? DpiScale.Default : dpi;
+            Font words = _words, italic = _italic, choice = _choiceFont;
+            _words = new Font(SceneRenderer.LabelTypeface, Px(WordsText), FontStyle.Regular, GraphicsUnit.Pixel);
+            _italic = new Font(SceneRenderer.LabelTypeface, Px(WordsText), FontStyle.Italic, GraphicsUnit.Pixel);
+            _choiceFont = new Font(SceneRenderer.LabelTypeface, Px(ChoiceText), FontStyle.Regular, GraphicsUnit.Pixel);
+            Font = _words;
+            foreach (Segment segment in _segments) segment.Font = _choiceFont;
+            words?.Dispose();
+            italic?.Dispose();
+            choice?.Dispose();
+            Bitmap glyph = _glyph;
+            _glyph = ScaledGlyph(_dpi);
+            glyph?.Dispose();
+        }
+
+        private Segment Add()
+        {
+            var segment = new Segment(this) { Font = _choiceFont, BackColor = _colours?.Background ?? BackColor };
+            TakeLook(segment);
+            _segments.Add(segment);
+            Controls.Add(segment);
+            return segment;
+        }
+
+        // A and B are drawn here, over the radio button; C is Windows' own push-like radio button, which draws itself.
+        private void TakeLook(Segment segment)
+        {
+            segment.FlatStyle = _look == ChoiceRowLook.C ? FlatStyle.System : FlatStyle.Standard;
+        }
+
+        // The user checked a choice: the pointer, Space, or an arrow that moved onto it.
+        private void OnSegmentChecked(Segment segment)
+        {
+            if (_updating || !segment.Checked) return;
+            Chose?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            Lay();
+        }
+
+        /// <inheritdoc/>
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(_colours.Background);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics graphics = e.Graphics;
+            TextRenderer.DrawText(graphics, Label, _words, _labelBox, _colours.Words,
+                OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            if (_note != null) TextRenderer.DrawText(graphics, _note, _words, _noteBox, _colours.Words, Wrap | TextFormatFlags.Left);
+            foreach (Placed piece in _placed)
+                TextRenderer.DrawText(graphics, piece.Text, piece.Italic ? _italic : _words, piece.Box, _colours.Words,
+                    OneLine | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        }
+
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _tips.Dispose();
+                _words?.Dispose();
+                _italic?.Dispose();
+                _choiceFont?.Dispose();
+                _glyph?.Dispose();
+                _words = _italic = _choiceFont = null;
+                _glyph = null;
+            }
+            base.Dispose(disposing);
+        }
+
+        // Lays the label, the choices or the note, and the line out at the row's width, and takes the height they need.
+        private void Lay()
+        {
+            if (_words == null) return;
+            int height = Lay(ClientSize.Width, true);
+            if (Height != height) Height = height;
+        }
+
+        // The layout at width: where each part goes, set on the parts where place is true; the height it needs either way.
+        private int Lay(int width, bool place)
+        {
+            int top = Px(Above);
+            int choiceHeight = Px(ChoiceHeight);
+            int labelWidth = TextRenderer.MeasureText(Label, _words, Size.Empty, OneLine).Width;
+            int x0 = labelWidth + Px(LabelGap);
+            int bottom = top + choiceHeight;
+            if (place) _labelBox = new Rectangle(0, top, labelWidth, choiceHeight);
+
+            if (_segments.Count > 0)
+            {
+                int gap = _look == ChoiceRowLook.C ? Px(Gap) : 0;
+                int room = Math.Max(1, width - x0);
+                int x = x0, y = top;
+                var line = new List<Segment>();
+                foreach (Segment segment in _segments)
+                {
+                    int natural = NaturalWidth(segment);
+                    int w = Math.Max(1, Math.Min(natural, Math.Min(Px(Cap), room)));
+                    if (line.Count > 0 && x + gap + w > width)
+                    {
+                        if (place) CloseLine(line);
+                        line.Clear();
+                        x = x0;
+                        y += choiceHeight + Px(Gap);
+                    }
+                    if (line.Count > 0) x += gap;
+                    if (place)
+                    {
+                        segment.Bounds = new Rectangle(x, y, w, choiceHeight);
+                        segment.Cut = natural > w;
+                    }
+                    x += w;
+                    line.Add(segment);
+                }
+                if (place) CloseLine(line);
+                bottom = y + choiceHeight;
+            }
+            else if (_note != null)
+            {
+                int room = Math.Max(1, width - x0);
+                Size size = TextRenderer.MeasureText(_note, _words, new Size(room, int.MaxValue), Wrap);
+                int noteTop = top + Math.Max(0, (choiceHeight - _words.Height) / 2);
+                if (place) _noteBox = new Rectangle(x0, noteTop, room, size.Height);
+                bottom = Math.Max(bottom, noteTop + size.Height);
+            }
+
+            if (place) _placed.Clear();
+            if (_line.Count > 0)
+            {
+                int lineHeight = _words.Height;
+                int x = x0, y = bottom + Px(LineGap);
+                for (int i = 0; i < _line.Count; i++)
+                {
+                    ChoiceRowRun run = _line[i];
+                    int separator = i == 0 ? 0 : Measure(Separator, _words);
+                    int words = Measure(run.Words, _words);
+                    int value = Measure(run.Value, run.Derived ? _italic : _words);
+                    // A part that does not fit starts the next line, without its separator.
+                    if (i > 0 && x + separator + words + value > width)
+                    {
+                        x = x0;
+                        y += lineHeight;
+                        separator = 0;
+                    }
+                    if (place)
+                    {
+                        if (separator > 0) _placed.Add(new Placed(Separator, false, new Rectangle(x, y, separator, lineHeight)));
+                        int at = x + separator;
+                        if (words > 0) _placed.Add(new Placed(run.Words, false, new Rectangle(at, y, Math.Min(words, Math.Max(1, width - at)), lineHeight)));
+                        at += words;
+                        if (value > 0) _placed.Add(new Placed(run.Value, run.Derived, new Rectangle(at, y, Math.Min(value, Math.Max(1, width - at)), lineHeight)));
+                    }
+                    x += separator + words + value;
+                }
+                bottom = y + lineHeight;
+            }
+            if (place) UpdateTips();
+            return bottom + Px(Below);
+        }
+
+        // The choices of one line: each knows where its line's group begins and ends, in its own coordinates, so that it draws
+        // its part of the group's one edge and of the chosen fill, rounded at the line's ends.
+        private static void CloseLine(List<Segment> line)
+        {
+            if (line.Count == 0) return;
+            int left = line[0].Left, right = line[line.Count - 1].Right;
+            foreach (Segment segment in line)
+            {
+                segment.GroupLeft = left - segment.Left;
+                segment.GroupRight = right - segment.Left;
+            }
+        }
+
+        // A choice's width with its words whole: its words, the glyph where it has one, and the padding on each side. C's
+        // button adds its own edge.
+        private int NaturalWidth(Segment segment)
+        {
+            int width = Measure(segment.Item.Text, _choiceFont) + 2 * Px(ChoicePadding);
+            if (segment.Item.Error != null && _look != ChoiceRowLook.C) width += _glyph.Width + Px(GlyphGap);
+            if (_look == ChoiceRowLook.C) width += 2 * Px(Gap);
+            return width;
+        }
+
+        // The tooltip of each choice: its whole words where they are cut, as Windows' full-name tooltips are (point 2), and
+        // why it carries the error glyph. C's button shows its words cut, as Windows draws no ellipsis on a button.
+        private void UpdateTips()
+        {
+            foreach (Segment segment in _segments)
+            {
+                if (segment.Item == null) continue;
+                string shown = segment.Item.Text;
+                if (_look == ChoiceRowLook.C && segment.Cut)
+                    shown = Ellipsis(segment.Item.Text, _choiceFont, Math.Max(1, segment.Width - 2 * Px(ChoicePadding) - 2 * Px(Gap)));
+                if (!string.Equals(segment.Text, shown, StringComparison.Ordinal)) segment.Text = shown;
+                var tip = new List<string>();
+                if (segment.Cut) tip.Add(segment.Item.Text);
+                if (segment.Item.Error != null) tip.Add(segment.Item.Error);
+                _tips.SetToolTip(segment, tip.Count == 0 ? null : string.Join(Environment.NewLine, tip));
+            }
+        }
+
+        private static string Ellipsis(string text, Font font, int width)
+        {
+            const string dots = "\u2026";
+            for (int length = text.Length - 1; length > 0; length--)
+            {
+                string cut = text.Substring(0, length).TrimEnd() + dots;
+                if (Measure(cut, font) <= width) return cut;
+            }
+            return dots;
+        }
+
+        private static int Measure(string text, Font font) =>
+            string.IsNullOrEmpty(text) ? 0 : TextRenderer.MeasureText(text, font, Size.Empty, OneLine).Width;
+
+        private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        // Draws a choice of look A or B: its part of the group, its glyph and words, and the keyboard's ring.
+        private void PaintSegment(Segment segment, Graphics graphics)
+        {
+            ChoiceRowColours c = _colours;
+            Rectangle box = segment.ClientRectangle;
+            graphics.Clear(c.Background);
+            if (segment.Item == null) return;
+            bool chosen = segment.Checked;
+            bool hot = segment.Hot || segment.Pressed;
+            var group = new Rectangle(segment.GroupLeft, 0, Math.Max(1, segment.GroupRight - segment.GroupLeft), box.Height);
+            int radius = Px(Radius);
+            int edge = Math.Max(1, Px(1));
+            SmoothingMode smoothing = graphics.SmoothingMode;
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color words;
+            if (_look == ChoiceRowLook.A || c.IsContrast)
+            {
+                if (chosen || hot)
+                {
+                    using (GraphicsPath fill = Rounded(group, radius, 0f))
+                    using (var brush = new SolidBrush(chosen ? c.ChosenFill : c.Hover))
+                        graphics.FillPath(brush, fill);
+                }
+                using (GraphicsPath line = Rounded(group, radius, edge / 2f))
+                using (var pen = new Pen(c.Edge, edge))
+                    graphics.DrawPath(pen, line);
+                words = chosen ? c.ChosenWords : hot ? c.HoverWords : c.Words;
+            }
+            else
+            {
+                using (GraphicsPath track = Rounded(group, radius, 0f))
+                using (var brush = new SolidBrush(c.Track))
+                    graphics.FillPath(brush, track);
+                if (chosen)
+                {
+                    Rectangle raised = Rectangle.Inflate(box, -Px(Inset), -Px(Inset));
+                    int inner = Math.Max(1, radius - Px(Inset));
+                    using (GraphicsPath fill = Rounded(raised, inner, 0f))
+                    using (var brush = new SolidBrush(c.Raised))
+                        graphics.FillPath(brush, fill);
+                    using (GraphicsPath line = Rounded(raised, inner, edge / 2f))
+                    using (var pen = new Pen(c.RaisedEdge, edge))
+                        graphics.DrawPath(pen, line);
+                }
+                words = chosen ? c.RaisedWords : hot ? c.Strong : c.TrackWords;
+            }
+            graphics.SmoothingMode = smoothing;
+
+            Rectangle content = Rectangle.Inflate(box, -Px(ChoicePadding), 0);
+            if (segment.Item.Error != null && _glyph != null)
+            {
+                int textWidth = Math.Min(Measure(segment.Item.Text, _choiceFont), Math.Max(0, content.Width - _glyph.Width - Px(GlyphGap)));
+                int start = content.Left + Math.Max(0, (content.Width - _glyph.Width - Px(GlyphGap) - textWidth) / 2);
+                graphics.DrawImage(_glyph, start, box.Top + (box.Height - _glyph.Height) / 2, _glyph.Width, _glyph.Height);
+                content = new Rectangle(start + _glyph.Width + Px(GlyphGap), content.Top, Math.Max(1, content.Right - start - _glyph.Width - Px(GlyphGap)), content.Height);
+                TextRenderer.DrawText(graphics, segment.Item.Text, _choiceFont, content, words,
+                    OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            }
+            else
+            {
+                TextRenderer.DrawText(graphics, segment.Item.Text, _choiceFont, content, words,
+                    OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+            }
+
+            // The keyboard's ring: the window's, 2 DIP inset in ring (PageTree.DrawRow; WindowTheme.Focus, #149).
+            if (segment.Focused && segment.Cues)
+            {
+                using (var pen = new Pen(c.Focus, Math.Max(1, Px(2))) { Alignment = PenAlignment.Inset })
+                    graphics.DrawRectangle(pen, new Rectangle(0, 0, box.Width, box.Height));
+            }
+        }
+
+        // A rounded rectangle, its edge inset by inset so that a pen of twice that width lies inside the rectangle.
+        private static GraphicsPath Rounded(Rectangle r, int radius, float inset)
+        {
+            var box = new RectangleF(r.X + inset, r.Y + inset, Math.Max(1f, r.Width - 2 * inset), Math.Max(1f, r.Height - 2 * inset));
+            float d = Math.Max(1f, Math.Min(radius * 2f, Math.Min(box.Width, box.Height)));
+            var path = new GraphicsPath();
+            path.AddArc(box.X, box.Y, d, d, 180, 90);
+            path.AddArc(box.Right - d, box.Y, d, d, 270, 90);
+            path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
+            path.AddArc(box.X, box.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        // DataGridView's error glyph, the one the tables mark a row with, its ground made clear as DataGridView makes it.
+        private static Bitmap LoadErrorGlyph()
+        {
+            try
+            {
+                var glyph = new Bitmap(typeof(DataGridViewCell), "DataGridViewRow.error.bmp");
+                glyph.MakeTransparent();
+                return glyph;
+            }
+            catch (ArgumentException)
+            {
+                return SystemIcons.Error.ToBitmap();
+            }
+        }
+
+        private static Bitmap ScaledGlyph(int dpi)
+        {
+            Bitmap source = ErrorGlyph.Value;
+            int width = DpiScale.ToPixels(source.Width, dpi), height = DpiScale.ToPixels(source.Height, dpi);
+            var scaled = new Bitmap(width, height);
+            using (Graphics graphics = Graphics.FromImage(scaled))
+            {
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                graphics.DrawImage(source, new Rectangle(0, 0, width, height));
+            }
+            return scaled;
+        }
+
+        /// <summary>The choices, for tests and the gallery: each a native radio button.</summary>
+        internal IReadOnlyList<RadioButton> Buttons => _segments.Cast<RadioButton>().ToList();
+
+        /// <summary>Whether a choice's words are cut at the row's width, for tests and the gallery.</summary>
+        internal bool IsCut(int index) => _segments[index].Cut;
+
+        private struct Placed
+        {
+            internal Placed(string text, bool italic, Rectangle box)
+            {
+                Text = text;
+                Italic = italic;
+                Box = box;
+            }
+
+            internal string Text { get; }
+            internal bool Italic { get; }
+            internal Rectangle Box { get; }
+        }
+
+        // One choice: a native radio button drawn as a button, whose look A and B the row draws.
+        private sealed class Segment : RadioButton
+        {
+            private readonly ChoiceRow _row;
+
+            internal Segment(ChoiceRow row)
+            {
+                _row = row;
+                Appearance = Appearance.Button;
+                AutoCheck = true;
+                AutoSize = false;
+                UseMnemonic = false;
+                TextAlign = ContentAlignment.MiddleCenter;
+                Margin = Padding.Empty;
+                SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+            }
+
+            internal ChoiceRowItem Item { get; set; }
+            internal int GroupLeft { get; set; }
+            internal int GroupRight { get; set; }
+            internal bool Cut { get; set; }
+            internal bool Hot { get; private set; }
+            internal bool Pressed { get; private set; }
+            internal bool Cues => ShowFocusCues;
+
+            protected override void OnPaint(PaintEventArgs pevent)
+            {
+                if (FlatStyle == FlatStyle.System) base.OnPaint(pevent);
+                else _row.PaintSegment(this, pevent.Graphics);
+            }
+
+            protected override void OnPaintBackground(PaintEventArgs pevent)
+            {
+                if (FlatStyle == FlatStyle.System) base.OnPaintBackground(pevent);
+            }
+
+            protected override void OnCheckedChanged(EventArgs e)
+            {
+                base.OnCheckedChanged(e);
+                Invalidate();
+                _row.OnSegmentChecked(this);
+            }
+
+            protected override void OnMouseEnter(EventArgs eventargs)
+            {
+                Hot = true;
+                Invalidate();
+                base.OnMouseEnter(eventargs);
+            }
+
+            protected override void OnMouseLeave(EventArgs eventargs)
+            {
+                Hot = false;
+                Pressed = false;
+                Invalidate();
+                base.OnMouseLeave(eventargs);
+            }
+
+            protected override void OnMouseDown(MouseEventArgs mevent)
+            {
+                if (mevent.Button == MouseButtons.Left) Pressed = true;
+                Invalidate();
+                base.OnMouseDown(mevent);
+            }
+
+            protected override void OnMouseUp(MouseEventArgs mevent)
+            {
+                Pressed = false;
+                Invalidate();
+                base.OnMouseUp(mevent);
+            }
+
+            protected override void OnGotFocus(EventArgs e)
+            {
+                Invalidate();
+                base.OnGotFocus(e);
+            }
+
+            protected override void OnLostFocus(EventArgs e)
+            {
+                Invalidate();
+                base.OnLostFocus(e);
+            }
+        }
+    }
+}

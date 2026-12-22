@@ -338,6 +338,7 @@ namespace mbi.gallery
             // changes of either (#1375's gate: a bare canvas drew Clay dark on Clay light's paper, at 96 DPI). Named in
             // full: a using of mbi.platform.drawing would make the file's Label (the control's) ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => _view.CreateCanvas(caption);
+            public ChoiceRow CreateChoiceRow(string label) => _view.CreateChoiceRow(label);
         }
 
         /// <summary>

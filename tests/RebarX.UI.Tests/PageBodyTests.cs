@@ -794,6 +794,7 @@ namespace RebarX.UI.Tests
             // ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) =>
                 new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
+            public ChoiceRow CreateChoiceRow(string label) => _view.CreateChoiceRow(label);
         }
 
         /// <summary>A workbook's tables by id; a table it does not hold is missing.</summary>
