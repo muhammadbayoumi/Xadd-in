@@ -107,6 +107,7 @@ namespace RebarX.Core.Tests
                 { "laps-each-bar-alone", 358 },
                 { "rings-even", 199 },
                 { "rings-from-top", 199 },
+                { "rings-bs8666-2020", 199 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
                 { "bottom-cover", 562 },
                 { "bottom-cover-refused", 143 },
                 { "model-fields", 142 },

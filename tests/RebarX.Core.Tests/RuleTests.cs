@@ -995,7 +995,7 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(1)]
+        [InlineData(2)]     // past BS 8666:2005, the last of the two editions (#1555)
         [InlineData(-1)]
         public void A_shape_reference_refused_stops_every_bar_of_every_type(int reference)
         {
@@ -1009,7 +1009,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BarShapeReference);
-            Assert.Equal("0", issue.Data["max"]);
+            Assert.Equal("1", issue.Data["max"]);
             Assert.Equal("true", issue.Data["whole"]);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
                           (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"));
