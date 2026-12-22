@@ -358,23 +358,28 @@ namespace mbi.platform.window
         /// </summary>
         /// <param name="window">The window the press was made in.</param>
         /// <param name="dpi">The window's DPI from Windows (<see cref="ShellWindow.Dpi"/>), never <c>DeviceDpi</c>, which stays
-        /// 96 for a Per-Monitor v2 form in Excel (SP-S2). The card needs no <see cref="DpiContext"/>: it is made in a press
-        /// handler, and Windows runs a window's messages in that window's DPI context, so the card is Per-Monitor v2 too.</param>
+        /// 96 for a Per-Monitor v2 form in Excel (SP-S2).</param>
         /// <param name="theme">The window's theme.</param>
         /// <param name="frame">Windows' frame calls.</param>
         /// <param name="request">The question.</param>
         /// <param name="emphasis">The action's emphasis: destructive reads red.</param>
         /// <param name="opened">Told the card before it shows, so its window can retheme it while it is open; may be null.</param>
+        /// <param name="dpiApi">Windows' thread DPI calls: the dim and the card are made inside a Per-Monitor v2
+        /// <see cref="DpiContext"/>, as every handle the window makes (#545), whoever calls; null leaves the thread's context.</param>
         /// <returns>Whether the user answered yes.</returns>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public static bool AskOver(Form window, int dpi, WindowTheme theme, IWindowFrameApi frame, ConfirmRequest request,
-            ButtonEmphasis emphasis, Action<AlertCard> opened = null)
+            ButtonEmphasis emphasis, Action<AlertCard> opened = null, IDpiApi dpiApi = null)
         {
             if (window == null) throw new ArgumentNullException(nameof(window));
             if (theme == null) throw new ArgumentNullException(nameof(theme));
             if (request == null) throw new ArgumentNullException(nameof(request));
             Rectangle client = window.RectangleToScreen(window.ClientRectangle);
-            // The dim's 40 % is WinForms' own layered alpha (Form.Opacity): no native call, so no seam (G13).
+            // The mock's native calls each have their seam: the corner and edge through IWindowFrameApi, the DPI through
+            // ShellWindow.Dpi (IShellWindowApi.DpiOf) and the thread's context through DpiContext. Its PrintWindow snapshot
+            // served only Supabase's blur, which the study leaves out (#887 row 2), and the dim's 40 % is WinForms' own
+            // layered alpha (Form.Opacity), so neither needs a native call (G13).
+            using (dpiApi != null ? DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi) : null)
             using (var dim = new DimForm { Bounds = client, BackColor = Color.Black, Opacity = 0.4, Owner = window })
             using (var card = new AlertCard(theme, dpi, request.Title, request.Message, request.Label, emphasis, null, frame, client.Height))
             {

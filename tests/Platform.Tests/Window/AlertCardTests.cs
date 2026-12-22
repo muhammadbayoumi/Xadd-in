@@ -148,6 +148,15 @@ namespace Platform.Tests.Window
         [Fact]
         public void An_open_card_takes_the_new_theme_when_Office_s_theme_changes() => Sta.Run(() =>
         {
+            var frame = new DrawnFrameTests.FakeApi();
+            using (var shown = new AlertCard(WindowTheme.From(PackRegistry.ClayLight), 96, "Install update?", Notes, "Install",
+                ButtonEmphasis.Primary, null, frame, 500))
+            {
+                shown.Show();
+                Assert.Equal(new[] { "light" }, frame.ExplorerLooks);
+                shown.Retheme(WindowTheme.From(PackRegistry.ClayDark));
+                Assert.Equal(new[] { "light", "dark" }, frame.ExplorerLooks);
+            }
             using (AlertCard card = Card(PackRegistry.ClayLight))
             {
                 card.Retheme(WindowTheme.From(PackRegistry.ClayDark));
@@ -310,6 +319,49 @@ namespace Platform.Tests.Window
             }
         });
 
+        [Fact]
+        public void AskOver_makes_the_dim_and_the_card_inside_a_per_monitor_v2_context_and_restores_the_thread_s() => Sta.Run(() =>
+        {
+            using (var window = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 800, 600) })
+            {
+                window.Show();
+                var api = new FakeDpiApi();
+                int setsWhileOpen = -1, width = 0;
+                AlertCard.AskOver(window, 144, WindowTheme.From(PackRegistry.ClayLight), null, new ConfirmRequest("Delete page?", null, "Delete"),
+                    ButtonEmphasis.Destructive, card => window.BeginInvoke((Action)(() =>
+                    {
+                        setsWhileOpen = api.Sets.Count;
+                        width = card.ClientSize.Width;
+                        card.DialogResult = DialogResult.Cancel;
+                    })), api);
+                Assert.Equal(new[] { mbi.platform.hosting.DpiAwareness.PerMonitorV2 }, api.Asked);
+                Assert.Equal(1, setsWhileOpen);
+                // The card is drawn at the window's DPI it is given: Clay's 400 at 150 %.
+                Assert.Equal(600, width);
+                Assert.Equal(new[] { FakeDpiApi.PerMonitorV2, FakeDpiApi.Old }, api.Sets);
+            }
+        });
+
+        private sealed class FakeDpiApi : mbi.platform.hosting.IDpiApi
+        {
+            public static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
+            public static readonly IntPtr Old = new IntPtr(-2);
+            public readonly List<mbi.platform.hosting.DpiAwareness> Asked = new List<mbi.platform.hosting.DpiAwareness>();
+            public readonly List<IntPtr> Sets = new List<IntPtr>();
+
+            public IntPtr ContextOf(mbi.platform.hosting.DpiAwareness awareness)
+            {
+                Asked.Add(awareness);
+                return PerMonitorV2;
+            }
+
+            public IntPtr SetThreadContext(IntPtr context)
+            {
+                Sets.Add(context);
+                return Old;
+            }
+        }
+
         private static readonly string Notes =
             string.Join("\n", new string[40]).Replace("\n", "A release note line, long enough to wrap once on the card.\n");
 
@@ -458,6 +510,32 @@ namespace Platform.Tests.Window
                 Assert.True(SlotPress.Press(button, Delete(ran)));
                 Assert.Equal(1, asked);
                 Assert.Single(ran);
+            }
+        });
+
+        [Fact]
+        public void An_item_on_a_context_menu_finds_the_window_of_the_control_it_opened_from() => Sta.Run(() =>
+        {
+            using (var window = new Form { ShowInTaskbar = false })
+            using (var other = new Form { ShowInTaskbar = false })
+            using (var button = new Button())
+            using (var menu = new ContextMenuStrip())
+            {
+                window.Controls.Add(button);
+                window.Show();
+                // Another window is the active one: only the control the menu opened from leads to the right window.
+                other.Show();
+                other.Activate();
+                var item = new ToolStripMenuItem("Delete");
+                menu.Items.Add(item);
+                menu.Show(button, Point.Empty);
+                var ran = new List<string>();
+                int asked = 0;
+                SlotPress.SetAsker(window, (r, e) => { asked++; return true; });
+                Assert.True(SlotPress.Press(item, Delete(ran)));
+                Assert.Equal(1, asked);
+                Assert.Single(ran);
+                menu.Close();
             }
         });
 

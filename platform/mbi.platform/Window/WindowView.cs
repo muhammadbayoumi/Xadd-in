@@ -75,8 +75,10 @@ namespace mbi.platform.window
         /// Windows' call that gives a table's native parts the dark look (guard G13), which the host gives; null leaves them in
         /// Windows' default look.
         /// </param>
+        /// <param name="dpiApi">Windows' thread DPI calls, which the host gives (guard G13): the confirm card is made inside a
+        /// Per-Monitor v2 <see cref="DpiContext"/> with it (#545, #994); null leaves the thread's context as it is.</param>
         /// <exception cref="ArgumentNullException"><paramref name="window"/>, <paramref name="theme"/> or <paramref name="api"/> is null.</exception>
-        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api, IControlThemeApi controlTheme = null)
+        public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api, IControlThemeApi controlTheme = null, IDpiApi dpiApi = null)
         {
             _window = window ?? throw new ArgumentNullException(nameof(window));
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
@@ -85,7 +87,7 @@ namespace mbi.platform.window
             // G2: a press on a button that asks first shows the confirm card over this window (#887, #994).
             SlotPress.SetAsker(window, (request, emphasis) =>
             {
-                try { return AlertCard.AskOver(window, window.Dpi, _theme, _api, request, emphasis, card => _openCard = card); }
+                try { return AlertCard.AskOver(window, window.Dpi, _theme, _api, request, emphasis, card => _openCard = card, dpiApi); }
                 finally { _openCard = null; }
             });
 
