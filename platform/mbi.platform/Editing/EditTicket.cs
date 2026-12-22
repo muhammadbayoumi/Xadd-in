@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 
 namespace mbi.platform.editing
 {
@@ -67,6 +68,28 @@ namespace mbi.platform.editing
         Queued,
     }
 
+    /// <summary>
+    /// What became of one part of a batch: a cell it sets, a row it inserts or a row it deletes
+    /// (<see cref="EditTicket.OutcomeOf(CellSet)"/>, #1310).
+    /// </summary>
+    public enum PartOutcome
+    {
+        /// <summary>Excel wrote it.</summary>
+        Written,
+
+        /// <summary>Not written yet: the batch waits (<see cref="EditStatus.Waiting"/>).</summary>
+        Waiting,
+
+        /// <summary>Not written, and dropped with the batch (<see cref="EditStatus.Refused"/>), for <see cref="EditTicket.Refusal"/>.</summary>
+        Refused,
+
+        /// <summary>
+        /// Not this batch's to write any more: a newer batch set the same cell while this one waited, so the newer batch's
+        /// ticket says what became of it (design 3.6.4 step 6). Only a cell is replaced.
+        /// </summary>
+        Replaced,
+    }
+
     /// <summary>What the window tells the user about a batch that was written.</summary>
     public enum EditNotice
     {
@@ -121,6 +144,7 @@ namespace mbi.platform.editing
         /// <summary>
         /// Whether a refused batch had already written part of itself: a batch over several tables, or a write followed by
         /// an insert, is several store calls, and a call refused after another was written leaves the first written.
+        /// <see cref="OutcomeOf(CellSet)"/> names which parts were written.
         /// </summary>
         public bool PartlyWritten { get; }
 
@@ -128,8 +152,9 @@ namespace mbi.platform.editing
         /// Where each row the batch inserted sits when the ticket is given (returned by <see cref="EditService.Submit"/>, or
         /// raised by <see cref="EditService.PendingEnded"/>), by the key Excel holds it under and its sheet row, in the order of
         /// <see cref="EditBatch.Inserts"/>: later batches written in the same call, which delete or insert rows above it, are
-        /// counted in. An entry is <c>null</c> for a row such a later batch deleted. Empty unless written. Only the service knows
-        /// where a queued insert landed.
+        /// counted in. An entry is <c>null</c> for a row such a later batch deleted, and for a row not inserted
+        /// (<see cref="OutcomeOf(RowInsert)"/>). Empty while the batch waits, and when it inserted no row: a refused batch that
+        /// inserted rows before the refusal names them too (#1310). Only the service knows where a queued insert landed.
         /// </summary>
         public IReadOnlyList<RowRef> Inserted { get; private set; } = NoRows;
 
@@ -138,12 +163,62 @@ namespace mbi.platform.editing
 
         private static readonly IReadOnlyList<RowRef> NoRows = new ReadOnlyCollection<RowRef>(new RowRef[0]);
 
-        internal static EditTicket Written(EditBatch batch, EditNotice notice = EditNotice.None, IList<RowRef> inserted = null) =>
-            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false)
-            {
-                Notice = notice,
-                Inserted = inserted == null ? NoRows : new ReadOnlyCollection<RowRef>(inserted),
-            };
+        // What the batch had written when the ticket was given, and the cells a newer batch replaced (OutcomeOf); null for none.
+        private HashSet<object> _written;
+        private HashSet<object> _replaced;
+
+        // Every part of the batch, made the first time an outcome is asked for, to tell another batch's part from this one's.
+        private HashSet<object> _parts;
+
+        /// <summary>
+        /// What became of one cell the batch sets, as <see cref="EditBatch.Sets"/> holds it (#1310). A written batch wrote every
+        /// cell; a waiting one, those written so far; a refused one, those written before the refusal, none unless
+        /// <see cref="PartlyWritten"/>, so only the rest shows refused. A cell a newer batch set while this one waited is
+        /// <see cref="PartOutcome.Replaced"/> on any of them.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="set"/> is not one of the batch's.</exception>
+        public PartOutcome OutcomeOf(CellSet set) => Outcome(set, nameof(set));
+
+        /// <summary>
+        /// What became of one row the batch inserts, as <see cref="EditBatch.Inserts"/> holds it, as
+        /// <see cref="OutcomeOf(CellSet)"/> says of a cell; a row is never replaced. <see cref="Inserted"/> names where a row
+        /// written sits.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="insert"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="insert"/> is not one of the batch's.</exception>
+        public PartOutcome OutcomeOf(RowInsert insert) => Outcome(insert, nameof(insert));
+
+        /// <summary>
+        /// What became of one row the batch deletes, as <see cref="EditBatch.Deletes"/> holds it, as
+        /// <see cref="OutcomeOf(CellSet)"/> says of a cell; a row is never replaced.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="delete"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="delete"/> is not one of the batch's.</exception>
+        public PartOutcome OutcomeOf(RowDelete delete) => Outcome(delete, nameof(delete));
+
+        private PartOutcome Outcome(object part, string name)
+        {
+            if (part == null) throw new ArgumentNullException(name);
+            if (_parts == null) _parts = new HashSet<object>(Batch.Sets.Concat<object>(Batch.Inserts).Concat(Batch.Deletes));
+            if (!_parts.Contains(part)) throw new ArgumentException("The part is not one of the batch's.", name);
+            if (_replaced != null && _replaced.Contains(part)) return PartOutcome.Replaced;
+            if (Status == EditStatus.Written || (_written != null && _written.Contains(part))) return PartOutcome.Written;
+            return Status == EditStatus.Waiting ? PartOutcome.Waiting : PartOutcome.Refused;
+        }
+
+        /// <summary>
+        /// Names the parts the batch has written and the cells a newer batch replaced (<see cref="OutcomeOf(CellSet)"/>), as
+        /// they are now: the ticket keeps them as given.
+        /// </summary>
+        internal void SetParts(IEnumerable<object> written, IEnumerable<object> replaced)
+        {
+            _written = new HashSet<object>(written);
+            _replaced = new HashSet<object>(replaced);
+        }
+
+        internal static EditTicket Written(EditBatch batch, EditNotice notice = EditNotice.None) =>
+            new EditTicket(batch, EditStatus.Written, EditRefusal.None, WaitReason.None, None, null, false) { Notice = notice };
 
         internal static EditTicket Waiting(EditBatch batch, WaitReason reason, string detail) =>
             new EditTicket(batch, EditStatus.Waiting, EditRefusal.None, reason, None, detail, false);

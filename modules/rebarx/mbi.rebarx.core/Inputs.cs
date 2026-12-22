@@ -622,6 +622,72 @@ namespace mbi.rebarx.core
         public KeyPlanPiles KeyPlanPiles { get; }
 
         /// <summary>
+        /// A bar type's lap for a bar, in bar diameters: its typed preference, or where that is blank the code's for the bar
+        /// (#1368): <see cref="DefaultLapLongitudinalSmall"/> under <see cref="LargeBarFrom"/> and
+        /// <see cref="DefaultLapLongitudinalLarge"/> from it for a longitudinal bar, <see cref="DefaultLapSpiral"/> for a
+        /// spiral, and <see cref="DefaultLapRing"/> for a ring.
+        /// </summary>
+        /// <param name="role">The bar type.</param>
+        /// <param name="bar">The bar diameter, mm.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> is not one of the enum's values.</exception>
+        public double LapInBars(BarRole role, double bar)
+        {
+            double typed = TypedLap(role);
+            if (!double.IsNaN(typed)) return typed;
+            switch (role)
+            {
+                case BarRole.Longitudinal:
+                    return bar < LargeBarFrom ? DefaultLapLongitudinalSmall : DefaultLapLongitudinalLarge;
+                case BarRole.Spiral:
+                    return DefaultLapSpiral;
+                default:
+                    return DefaultLapRing;
+            }
+        }
+
+        /// <summary>
+        /// A bar's lap, mm: <see cref="LapInBars"/> times the bar. A typed lap is that alone, and K-03 refuses one shorter
+        /// than <see cref="MinimumLap"/>; a blank one is raised to <see cref="MinimumLap"/> for a longitudinal or spiral bar,
+        /// and a ring's has no minimum (#1368). The schedule cuts every bar with it, and sheet 2's notes print it (#1450).
+        /// </summary>
+        /// <param name="role">The bar type.</param>
+        /// <param name="bar">The bar diameter, mm.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> is not one of the enum's values.</exception>
+        public double LapLength(BarRole role, double bar)
+        {
+            double length = LapInBars(role, bar) * bar;
+            if (!double.IsNaN(TypedLap(role)) || role == BarRole.Ring) return length;
+            return Math.Max(MinimumLap, length);
+        }
+
+        /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>
+        private double TypedLap(BarRole role)
+        {
+            switch (role)
+            {
+                case BarRole.Longitudinal:
+                    return LapLongitudinal;
+                case BarRole.Spiral:
+                    return LapSpiral;
+                case BarRole.Ring:
+                    return LapRing;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(role), role, "RebarX has no such bar type.");
+            }
+        }
+
+        /// <summary>
+        /// The extra turns the spiral takes at each of its two ends: 1.5 with
+        /// <see cref="mbi.rebarx.core.SpiralEndTurns.OneAndAHalf"/> (ACI 318-19 §25.7.3.4, from secondary sources; the owner's
+        /// default, #231 issuecomment-7550283817), and none otherwise. The schedule winds them onto its top and bottom spiral
+        /// zones, and sheet 2's notes print them (#1450).
+        /// </summary>
+        public double SpiralExtraTurns
+        {
+            get { return SpiralEndTurns == SpiralEndTurns.OneAndAHalf ? 1.5 : 0; }
+        }
+
+        /// <summary>
         /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters (#788 item
         /// 3, the owner's «اوافق على الموصى» on #660 issuecomment-7834487602); NaN when blank, which projects nothing. Each
         /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock
