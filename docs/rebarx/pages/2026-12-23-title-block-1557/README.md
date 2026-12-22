@@ -36,10 +36,23 @@ python -P build.py --model runs/out-y2020/facts.json --work runs --out index.htm
   characters.
 - **The machinery** is #788's page's. 61 numbers are checked, and the layout check is clean in all 4 drawings.
 
-## Not done yet
+## The owner's answers: #1557 is settled
 
-1. Record the owner's answers here and on #1557.
-2. Tell the coordinator whether #1557 is then buildable.
-3. Merge.
+2026-12-23, word for word:
 
-Waits on muhammadbayoumi/Xadd-in#1557: the owner's answers to the page's two questions.
+> «A · صف جديد للمالك ونوع المستند، والعنوان للعنصر (مُوصى به)»
+
+> «D · طرف تختاره في Settings، والمقاول افتراضيًا (مُوصى به)»
+
+**The agreed title block**, which section A draws, from the top:
+1. **A new 10 mm row:** LEGAL OWNER and DOCUMENT TYPE, half each. DOCUMENT TYPE reads `REINFORCEMENT SHOP DRAWING`.
+2. **The owner's four rows of 2026-12-21, unchanged.** The block is 60 mm tall.
+
+**The titles:**
+- The title names the element only: `PILE TYPE P1`.
+- The supplementary title is in full words: `24 PILES · DIAMETER 1,200 · ELEVATION AND SECTIONS`.
+
+**The legal owner** is the party chosen in Settings among the six party blocks. A new project picks the contractor.
+
+The record and what the build touches are on #1557 (the owner's answers and the agreed result). The coordinator decides
+how the build splits.
