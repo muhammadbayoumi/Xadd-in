@@ -98,8 +98,9 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         /// <remarks>
         /// A BBS of a schedule alone has no input, so its <see cref="HasError"/> reads the core's Errors only and the summary
-        /// refuses it. The sheet builds its BBS from the input (<see cref="Of(PileInput)"/>); this one serves the tests of the
-        /// split, which build their schedules in code.
+        /// refuses it. The sheet builds its BBS from the input (<see cref="Of(PileInput)"/>). This one serves the tests of the
+        /// split, which build their schedules in code, and Cage's type line, which needs only the split, to know which types
+        /// the sheet leaves out (RebarXContent.KgPerPileOf).
         /// </remarks>
         public static BbsSchedule Of(PileSchedule schedule)
         {

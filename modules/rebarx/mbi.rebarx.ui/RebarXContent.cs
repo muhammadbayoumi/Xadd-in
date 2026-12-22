@@ -1074,9 +1074,14 @@ namespace mbi.rebarx.ui
         }
 
         // The chosen type's line (reference map rows 15 to 18): its mark, then Diameter, Cover, Cage length and Pile count from
-        // its row in Pile types, each length with its header's unit, mm. A blank Cover or Pile count shows in italics what the
-        // table shows in italics for it, and is left out where the table shows nothing; a blank Diameter or Cage length is left
-        // out. Then the type's Mass per pile (MassPerPile), and why the type is not drawn, where it is not.
+        // its row in Pile types, each length with its header's unit, mm. Each value takes its kind's look, as the table draws
+        // the same value (#1377 Q1 A, -7954919905):
+        // - a typed value is upright;
+        // - a blank Cover shows the table's fallback for it, Settings' cover taken as it is, inherited;
+        // - a blank Pile count shows the piles Piles names the type with, worked out, derived.
+        // A typed count stays as typed where Piles counts otherwise: the masses go by the counted piles, and only P-06 says so
+        // (Q1 A's own words). A blank value with no fallback is left out, as is a blank Diameter or Cage length. Then the
+        // type's Mass per pile (MassPerPile), and why the type is not drawn, where it is not.
         private IReadOnlyList<ChoiceRowRun> LineOf(string type, string notDrawn)
         {
             if (type == null) return null;
@@ -1084,13 +1089,14 @@ namespace mbi.rebarx.ui
             RowSnapshot row = PileTypeRow(type);
             if (row != null)
             {
-                AddLength(runs, "\u00d8", row, PileTables.Diameter, CellValue.Empty);
-                AddLength(runs, "cover ", row, PileTables.Cover, RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)));
-                AddLength(runs, "cage length ", row, PileTables.CageLength, CellValue.Empty);
+                AddLength(runs, "\u00d8", row, PileTables.Diameter);
+                AddLength(runs, "cover ", row, PileTables.Cover, RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)),
+                          FallbackKind.Inherited);
+                AddLength(runs, "cage length ", row, PileTables.CageLength);
                 CellValue typed = row[TypeHeader(PileTables.PileCount)];
-                bool derived = IsBlank(typed);
-                CellValue count = derived ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
-                if (!IsBlank(count)) runs.Add(new ChoiceRowRun(string.Empty, Piles(count), derived));
+                bool counted = IsBlank(typed);
+                CellValue count = counted ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
+                if (!IsBlank(count)) runs.Add(new ChoiceRowRun(string.Empty, Piles(count), counted ? FallbackKind.Derived : (FallbackKind?)null));
                 runs.Add(MassPerPile(type));
             }
             if (notDrawn != null) runs.Add(new ChoiceRowRun(notDrawn));
@@ -1100,24 +1106,29 @@ namespace mbi.rebarx.ui
         // The words of the sheet's by-type column the line's last value is (BbsMasses.ByTypeColumns).
         private const string MassPerPileHeader = "Mass per pile";
 
-        // The type's Mass per pile (#1378 study row 4, moved here by the coordinator, #1378 -7960577236): what the sheet prints
-        // for the type, read where every place that shows it reads it (BbsMasses.KgPerPile, #1449), in the column's format,
-        // after its words lowercased as the line takes a header, with kg (#1378 Q2), in italics as a value the reading derives
-        // (#986). The dash where the sheet prints none (#1449 A; the study's row 15): a type of no pile, as the pile count
-        // before it shows; a type the sheet leaves out, whose Errors Pile types' Checks shows; a type the core builds none of;
-        // and where no schedule could be read, as the line's end says.
+        // The type's Mass per pile (#1378 study row 4, moved here by the coordinator, #1378 -7960577236). It is what Calculate
+        // prints for the type for the tables as they stand, read where every place that shows it reads it (BbsMasses.KgPerPile,
+        // #1449). It is drawn in the column's format, after its words lowercased as the line takes a header, with kg (#1378
+        // Q2), and derived (#1377 Q1 A). The dash, upright as no value (#1299 stage 5 round 5, reviewer 1's O3), stands where
+        // Calculate prints none (#1449 A; the study's row 15):
+        // - a type of no pile, as the pile count before it shows;
+        // - a type the sheet leaves out, whose Errors the Issues tab shows;
+        // - a type the core builds none of;
+        // - and where no schedule could be read, as the line's end says.
         private ChoiceRowRun MassPerPile(string type)
         {
             ResultColumn column = BbsMasses.ByTypeColumns.Single(c => c.Header == MassPerPileHeader);
+            string words = column.Header.ToLowerInvariant() + " ";
             double? kg = KgPerPileOf(type);
-            return new ChoiceRowRun(column.Header.ToLowerInvariant() + " ",
-                                    kg.HasValue ? kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg" : "\u2013",
-                                    derived: true);
+            return kg.HasValue
+                ? new ChoiceRowRun(words, kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg", FallbackKind.Derived)
+                : new ChoiceRowRun(words, "\u2013");
         }
 
-        // The sheet's Mass per pile of the type, or null where it prints none. The schedule is the one the drawings read for
-        // each change (RebarXDrawingTab.Schedule), and the sheet's split of it is made once (BbsSchedule.LeftOut); at the merge
-        // with #1378 part 2 both come from RebarXResults.Current instead, as the drawings' LeftOut will.
+        // The Mass per pile Calculate prints for the type, for the tables as they stand, or null where it prints none. The
+        // schedule is the one the drawings read for each change (RebarXDrawingTab.Schedule), and the sheet's split of it is
+        // made once (BbsSchedule.LeftOut). At the merge with #1378 part 2 both come from RebarXResults.Current instead, as the
+        // drawings' LeftOut will.
         private double? KgPerPileOf(string type)
         {
             PileSchedule schedule = _drawing.Schedule(_reads);
@@ -1131,14 +1142,20 @@ namespace mbi.rebarx.ui
             return _sheetLeftOut.Contains(scheduled.Mark) ? null : BbsMasses.KgPerPile(scheduled);
         }
 
-        // One length of the line: the typed value, else the fallback in italics, else nothing.
-        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, CellValue fallback)
+        // One length of the line with no fallback: the typed value, else nothing.
+        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column) =>
+            AddLength(runs, words, row, column, CellValue.Empty, FallbackKind.Inherited);
+
+        // One length of the line: the typed value, upright; else the fallback, in its kind's look (#1377 Q1 A); else nothing.
+        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, CellValue fallback,
+                                      FallbackKind fallbackKind)
         {
             CellValue typed = row[TypeHeader(column)];
-            bool derived = IsBlank(typed);
-            CellValue shown = derived ? fallback : typed;
+            bool blank = IsBlank(typed);
+            CellValue shown = blank ? fallback : typed;
             if (IsBlank(shown)) return;
-            runs.Add(new ChoiceRowRun(words, shown.Kind == CellKind.Number ? Number(shown.Number) + " mm" : shown.ToString(), derived));
+            runs.Add(new ChoiceRowRun(words, shown.Kind == CellKind.Number ? Number(shown.Number) + " mm" : shown.ToString(),
+                                      blank ? fallbackKind : (FallbackKind?)null));
         }
 
         // «1 pile», «24 piles»; a value that is not a number as the table shows it.

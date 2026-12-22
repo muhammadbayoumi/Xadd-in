@@ -59,22 +59,29 @@ namespace mbi.platform.window
     }
 
     /// <summary>
-    /// One part of the line under a <see cref="ChoiceRow"/>: words, then a value, the value in italics where the reading
-    /// derived it, as the tables draw a derived value (#986). The row puts « · » between parts.
+    /// One part of the line under a <see cref="ChoiceRow"/>: words, then a value. The value takes its kind's look, as the
+    /// tables draw a value of that kind (#1377 Q1 A, -7954919905):
+    /// - a typed value is upright, in the line's colour;
+    /// - a value worked out is italic, as a derived column's are;
+    /// - another table's value taken as it is is italic and lighter, with «↓» after it.
+    /// The row puts « · » between parts.
     /// </summary>
     public sealed class ChoiceRowRun
     {
         /// <summary>Makes a part of the line.</summary>
         /// <param name="words">What comes before the value, such as "cover "; may be empty.</param>
         /// <param name="value">The value, such as "75 mm"; may be empty.</param>
-        /// <param name="derived">Whether the value is derived, and drawn in italics.</param>
+        /// <param name="kind">
+        /// Where the value comes from where nobody typed it (<see cref="FallbackKind"/>): another table's value taken as it is,
+        /// or a value worked out. Null draws the value as a typed one.
+        /// </param>
         /// <exception cref="ArgumentException">Both <paramref name="words"/> and <paramref name="value"/> are empty.</exception>
-        public ChoiceRowRun(string words, string value = null, bool derived = false)
+        public ChoiceRowRun(string words, string value = null, FallbackKind? kind = null)
         {
             Words = words ?? string.Empty;
             Value = value ?? string.Empty;
             if (Words.Length + Value.Length == 0) throw new ArgumentException("A part of the line has words or a value.", nameof(words));
-            Derived = derived;
+            Kind = kind;
         }
 
         /// <summary>What comes before the value.</summary>
@@ -83,11 +90,34 @@ namespace mbi.platform.window
         /// <summary>The value.</summary>
         public string Value { get; }
 
-        /// <summary>Whether the value is derived, and drawn in italics.</summary>
-        public bool Derived { get; }
+        /// <summary>Where the value comes from where nobody typed it, which decides its look; null for a typed value.</summary>
+        public FallbackKind? Kind { get; }
 
-        /// <summary>The part's words and value, as a screen reader reads them.</summary>
+        /// <summary>The part's words and value, as a screen reader reads them: a value without its mark, as a cell's.</summary>
         public override string ToString() => Words + Value;
+    }
+
+    /// <summary>
+    /// One piece of the line under a <see cref="ChoiceRow"/> as the row draws it, for tests: its words, a value's mark
+    /// included; whether they are italic; their colour; and where they go, in the row's coordinates.
+    /// </summary>
+    internal readonly struct ChoiceRowPiece
+    {
+        internal ChoiceRowPiece(string text, bool italic, Color colour, Rectangle box)
+        {
+            Text = text;
+            Italic = italic;
+            Colour = colour;
+            Box = box;
+        }
+
+        internal string Text { get; }
+
+        internal bool Italic { get; }
+
+        internal Color Colour { get; }
+
+        internal Rectangle Box { get; }
     }
 
     /// <summary>
@@ -281,6 +311,8 @@ namespace mbi.platform.window
         private string _note;
         private ChoiceRowLook _look = ChoiceRowLook.A;
         private ChoiceRowColours _colours;
+        // The looks of the line's values, the tables' own (#1377 Q1 A): the row decides none of its own.
+        private TableEditorColours _values;
         private int _dpi;
         private Font _words;
         private Font _italic;
@@ -523,6 +555,8 @@ namespace mbi.platform.window
         {
             if (theme == null) throw new ArgumentNullException(nameof(theme));
             _colours = theme.Choice;
+            // The line's pieces keep their kinds, not colours (Placed), so they take the new theme's at the next paint.
+            _values = TableEditorColours.For(theme);
             _darkNative = theme.IsDark && !theme.IsContrast;
             BackColor = _colours.Background;
             _area.BackColor = _colours.Background;
@@ -624,9 +658,23 @@ namespace mbi.platform.window
                 OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             if (_note != null) TextRenderer.DrawText(graphics, _note, _words, _noteBox, _colours.Words, Wrap | TextFormatFlags.Left);
             foreach (Placed piece in _placed)
-                TextRenderer.DrawText(graphics, piece.Text, piece.Italic ? _italic : _words, piece.Box, _colours.Words,
+                TextRenderer.DrawText(graphics, piece.Text, FontOf(piece.Kind), piece.Box, ColourOf(piece.Kind),
                     OneLine | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         }
+
+        // A piece of the line's font and colour, from its kind's look (#1377 Q1 A, TableEditorColours.LookOf). A typed value
+        // keeps the line's colour, as do the words and separators around the values.
+        private Font FontOf(ValueKind kind) => _values.LookOf(kind).Italic ? _italic : _words;
+
+        private Color ColourOf(ValueKind kind)
+        {
+            Color text = _values.LookOf(kind).Text;
+            return text.IsEmpty ? _colours.Words : text;
+        }
+
+        // A part's value's kind, as the tables name it (TableEditor.KindAt): a value with no fallback kind is typed.
+        private static ValueKind KindOf(FallbackKind? kind) =>
+            kind == null ? ValueKind.Typed : kind == FallbackKind.Derived ? ValueKind.Derived : ValueKind.Inherited;
 
         /// <inheritdoc/>
         protected override void Dispose(bool disposing)
@@ -706,9 +754,13 @@ namespace mbi.platform.window
                 for (int i = 0; i < _line.Count; i++)
                 {
                     ChoiceRowRun run = _line[i];
+                    ValueKind kind = KindOf(run.Kind);
+                    // The value as drawn: an inherited one with its mark, «↓», after it, measured with it, as a cell draws one
+                    // (TableCellWords.Shown). A screen reader hears the value alone (Describe).
+                    string shown = run.Value.Length == 0 ? string.Empty : run.Value + _values.LookOf(kind).Mark;
                     int separator = i == 0 ? 0 : Measure(Separator, _words);
                     int words = Measure(run.Words, _words);
-                    int value = Measure(run.Value, run.Derived ? _italic : _words);
+                    int value = Measure(shown, FontOf(kind));
                     // A part that does not fit starts the next line, without its separator.
                     if (i > 0 && x + separator + words + value > width)
                     {
@@ -718,11 +770,11 @@ namespace mbi.platform.window
                     }
                     if (place)
                     {
-                        if (separator > 0) _placed.Add(new Placed(Separator, false, new Rectangle(x, y, separator, lineHeight)));
+                        if (separator > 0) _placed.Add(new Placed(Separator, ValueKind.Typed, new Rectangle(x, y, separator, lineHeight)));
                         int at = x + separator;
-                        if (words > 0) _placed.Add(new Placed(run.Words, false, new Rectangle(at, y, Math.Min(words, Math.Max(1, width - at)), lineHeight)));
+                        if (words > 0) _placed.Add(new Placed(run.Words, ValueKind.Typed, new Rectangle(at, y, Math.Min(words, Math.Max(1, width - at)), lineHeight)));
                         at += words;
-                        if (value > 0) _placed.Add(new Placed(run.Value, run.Derived, new Rectangle(at, y, Math.Min(value, Math.Max(1, width - at)), lineHeight)));
+                        if (value > 0) _placed.Add(new Placed(shown, kind, new Rectangle(at, y, Math.Min(value, Math.Max(1, width - at)), lineHeight)));
                     }
                     x += separator + words + value;
                 }
@@ -1104,6 +1156,10 @@ namespace mbi.platform.window
         /// <summary>Where the line's words are drawn, in the row's coordinates; empty with no line.</summary>
         internal Rectangle LineBounds => _placed.Count == 0 ? Rectangle.Empty : _placed.Select(p => p.Box).Aggregate(Rectangle.Union);
 
+        /// <summary>The line's pieces as the row draws them, in order: each one's words, look and place (tests).</summary>
+        internal IReadOnlyList<ChoiceRowPiece> LinePieces =>
+            _placed.Select(p => new ChoiceRowPiece(p.Text, FontOf(p.Kind).Italic, ColourOf(p.Kind), p.Box)).ToList();
+
         /// <summary>A choice's tooltip as it shows it: its whole words where they are cut, and its error; empty with none.</summary>
         internal string TipOf(int index) => _tips.GetToolTip(_segments[index]);
 
@@ -1198,17 +1254,19 @@ namespace mbi.platform.window
             }
         }
 
+        // A piece of the line where the row draws it: its words, and the kind whose look they take (FontOf, ColourOf). The words
+        // and separators around the values take a typed value's look.
         private struct Placed
         {
-            internal Placed(string text, bool italic, Rectangle box)
+            internal Placed(string text, ValueKind kind, Rectangle box)
             {
                 Text = text;
-                Italic = italic;
+                Kind = kind;
                 Box = box;
             }
 
             internal string Text { get; }
-            internal bool Italic { get; }
+            internal ValueKind Kind { get; }
             internal Rectangle Box { get; }
         }
 

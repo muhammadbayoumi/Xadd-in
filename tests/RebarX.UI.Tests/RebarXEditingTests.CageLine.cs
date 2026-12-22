@@ -10,11 +10,18 @@ using Xunit;
 
 namespace RebarX.UI.Tests
 {
-    // Cage's type line ends with the type's Mass per pile (#1378 study row 4, which the coordinator moved into #1299's line,
-    // #1378 -7960577236): the value the sheet prints for the type in its by-type table, in that column's words and format and
-    // in kg (#1378 Q2, -7945365417), in italics as a value the reading derives (#986); the dash where the sheet prints none
-    // (#1449 A, -7957299383; the study's row 15). It follows the type's pile count, and comes before why the type is not
-    // drawn, where it is not.
+    // Cage's type line shows each value in its kind's look, as Pile types draws the same value (#1377 Q1 A, -7954919905):
+    // - a typed value is upright;
+    // - a blank Cover shows Settings' cover, inherited;
+    // - a blank Pile count shows the piles Piles names the type with, derived.
+    // Where Piles counts otherwise, a typed count stays on the line, upright: the masses go by the counted piles, and only
+    // P-06 says so (Q1 A's own words).
+    //
+    // The line ends with the type's Mass per pile (#1378 study row 4, which the coordinator moved into #1299's line, #1378
+    // -7960577236). It is what Calculate prints for the type in the sheet's by-type table, for the tables as they stand, in
+    // that column's words and format and in kg (#1378 Q2, -7945365417), derived. Where it prints none, the line shows the dash
+    // (#1449 A, -7957299383; the study's row 15), upright, as no value (#1299 stage 5 round 5, reviewer 1's O3). It follows
+    // the type's pile count, and comes before why the type is not drawn, where it is not.
     public partial class RebarXEditingTests
     {
         // The words the sheet's by-type table heads the column with (BbsMasses.ByTypeColumns).
@@ -40,7 +47,7 @@ namespace RebarX.UI.Tests
                     ChoiceRowRun mass = MassPart(row);
                     Assert.Equal("mass per pile ", mass.Words);
                     Assert.Equal(printed.Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg", mass.Value);
-                    Assert.True(mass.Derived);
+                    Assert.Equal(FallbackKind.Derived, mass.Kind);
                 }
             });
         }
@@ -64,7 +71,8 @@ namespace RebarX.UI.Tests
                 Assert.Equal("0 piles", row.Line[row.Line.ToList().IndexOf(mass) - 1].Value);
                 Assert.Equal("mass per pile ", mass.Words);
                 Assert.Equal("\u2013", mass.Value);
-                Assert.True(mass.Derived);
+                // No value, so no kind: the dash is upright (#1299 stage 5 round 5, reviewer 1's O3).
+                Assert.Null(mass.Kind);
             });
         }
 
@@ -115,6 +123,97 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Fact]
+        public void Cage_line_shows_a_blank_Cover_as_Settings_cover_inherited_and_a_typed_one_upright()
+        {
+            // P1's Cover is blank: the line shows the cover P1 takes, Settings' 65 mm, as Pile types shows it in P1's blank cell,
+            // Settings' value taken as it is, so inherited. P2 types its 75 mm: upright.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            object[] settings = (object[])Example.Rows()[PileTables.Settings][0].Clone();
+            settings[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Cover)] = 65;
+            rows[PileTables.Settings] = new[] { settings };
+            rows[PileTables.Types] = new[] { Sheet.Row("P1", 1200, null, 18000, 24), rows[PileTables.Types][1] };
+            With(new Store(rows), rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+
+                rig.Content.ChooseCageType("P1");
+                ChoiceRowRun cover = Part(row, "cover ");
+                Assert.Equal("65 mm", cover.Value);
+                Assert.Equal(FallbackKind.Inherited, cover.Kind);
+
+                rig.Content.ChooseCageType("P2");
+                cover = Part(row, "cover ");
+                Assert.Equal("75 mm", cover.Value);
+                Assert.Null(cover.Kind);
+            });
+        }
+
+        [Fact]
+        public void Cage_line_shows_a_blank_Pile_count_as_the_piles_Piles_counts_derived_and_a_typed_one_upright()
+        {
+            // P1's Pile count is blank: the line shows the 24 piles Piles names P1 with, worked out as the core counts them, so
+            // derived. P2 types its 4, and Piles names it nowhere: upright.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Types] = new[] { Sheet.Row("P1", 1200, 75, 18000, null), rows[PileTables.Types][1] };
+            With(new Store(rows), rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+
+                rig.Content.ChooseCageType("P1");
+                ChoiceRowRun count = CountPart(row);
+                Assert.Equal("24 piles", count.Value);
+                Assert.Equal(FallbackKind.Derived, count.Kind);
+
+                rig.Content.ChooseCageType("P2");
+                count = CountPart(row);
+                Assert.Equal("4 piles", count.Value);
+                Assert.Null(count.Kind);
+            });
+        }
+
+        [Fact]
+        public void Cage_line_keeps_a_typed_count_Piles_counts_otherwise_with_the_mass_per_pile_Calculate_prints()
+        {
+            // P2 types 4, and Piles names it twice. The core counts the rows (#310 -7747486697, «من Piles إن وُجدت صفوف»): the
+            // drawings and the sheet take 2 piles, the sheet's No. of members, and the typed 4 feeds only P-06, a Warning. The
+            // owner's #1377 Q1 A (-7954919905) keeps a typed count on the row, upright, while its masses use the counted one,
+            // and only P-06 says so. So the line shows the typed «4 piles» upright, and the mass per pile Calculate prints.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Piles] = new[]
+            {
+                Sheet.Row("K1", "P2", 1000, 2000, -2.5, -20.5, null, "PC1"), Sheet.Row("K2", "P2", 1003.6, 2000, -2.5, -20.5, null, "PC1"),
+            };
+            rows[PileTables.Caps] = new[] { Sheet.Row("PC1", 1500) };
+            var store = new Store(rows);
+            PileSchedule schedule = ScheduleOf(store);
+            Assert.Equal(2, schedule.Types.Single(t => t.Mark == "P2").Piles);
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.TypedCountDiffers);
+            Assert.Equal(2, SheetByType(store, "P2", "No. of members").Number);
+            With(store, rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P2");
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+
+                ChoiceRowRun count = CountPart(row);
+                Assert.Equal("4 piles", count.Value);
+                Assert.Null(count.Kind);
+                ChoiceRowRun mass = MassPart(row);
+                Assert.Equal(SheetMassPerPile(store, "P2").Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg",
+                             mass.Value);
+                Assert.Equal(FallbackKind.Derived, mass.Kind);
+            });
+        }
+
+        // The line's one part with these words before its value.
+        private static ChoiceRowRun Part(ChoiceRow row, string words) => Assert.Single(row.Line, p => p.Words == words);
+
+        // The line's part that holds the type's pile count: the one right before its Mass per pile.
+        private static ChoiceRowRun CountPart(ChoiceRow row) => row.Line[row.Line.ToList().IndexOf(MassPart(row)) - 1];
+
         // The line's part that holds the type's Mass per pile: the one part with its words, right after the type's pile count,
         // and followed only by why the type is not drawn, where it is not.
         private static ChoiceRowRun MassPart(ChoiceRow row)
@@ -135,10 +234,14 @@ namespace RebarX.UI.Tests
         private static PileSchedule ScheduleOf(Store store) => PileSchedule.Build(PileInput.Read(WorkbookOf(store)).Project);
 
         // What the sheet prints in its by-type table's Mass per pile for the type (BbsMasses.Of).
-        private static CellValue SheetMassPerPile(Store store, string mark)
+        private static CellValue SheetMassPerPile(Store store, string mark) => SheetByType(store, mark, MassPerPileHeader);
+
+        // What the sheet prints for the type in one of its by-type table's columns, named by its header (BbsMasses.Of).
+        private static CellValue SheetByType(Store store, string mark, string header)
         {
             ResultTable byType = BbsMasses.Of(BbsSchedule.Of(PileInput.Read(WorkbookOf(store)))).ByType;
-            int column = BbsMasses.ByTypeColumns.ToList().FindIndex(c => c.Header == MassPerPileHeader);
+            int column = BbsMasses.ByTypeColumns.ToList().FindIndex(c => c.Header == header);
+            Assert.True(column >= 0, header);
             return byType.Rows.Single(r => r[0].Text == mark)[column];
         }
 

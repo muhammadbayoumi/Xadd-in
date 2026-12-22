@@ -153,6 +153,11 @@ namespace mbi.gallery
                                       form => Choose(form, "P4"), noZones: new[] { "P4" });
                 yield return RowState(a + "-no-piles", pack.Item2, ChoiceRowLook.A, new[] { three[0], Counted(three[1], 0), three[2] },
                                       form => Choose(form, "P2"), noPiles: new[] { "P2" });
+                // P2 types 4 piles while Piles names it twice, so P-06 warns on its count. The line keeps the typed 4, upright,
+                // and its mass per pile is what Calculate prints for the 2 counted (#1377 Q1 A, -7954919905; #1299 stage 5
+                // round 5, reviewer 2's should fix 1).
+                yield return RowState(a + "-typed-count-differs", pack.Item2, ChoiceRowLook.A, new[] { three[0], Counted(three[1], 4), three[2] },
+                                      form => Choose(form, "P2"));
             }
             foreach (var pack in new[] { ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)) })
                 foreach (ChoiceRowLook look in Looks)
