@@ -1,0 +1,281 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// The results the core gives each zone row of a pile type, <see cref="PileTypeSchedule.Zones"/> (#1422, #1378 part 1):
+    /// a longitudinal zone's clear spacing, and a spiral zone's turns and spiral length. Every expected value is worked out by
+    /// hand beside it, on <see cref="Input"/>'s P1: a 1000 mm pile, cover 75, T10 spiral, so the spiral's inside diameter is
+    /// 1000 − 2 × 75 − 2 × 10 = 830 mm and the helix's centre-line diameter 830 + 10 = 840 mm.
+    /// </summary>
+    public class CageZoneTests
+    {
+        // ---- Clear spacing ------------------------------------------------------------------------------------------
+
+        [Theory]
+        // 4T20 on the circle 830 − 20 = 810 mm: 810 × sin(π/4) − 20 = 810 × 0.70710678… − 20 = 552.75649… mm.
+        [InlineData(4, 552.75649276110)]
+        // 16T20: 810 × sin(π/16) − 20 = 810 × 0.19509032… − 20 = 138.02316… mm.
+        [InlineData(16, 138.02316083306)]
+        // 20T20: 810 × sin(π/20) − 20 = 810 × 0.15643447… − 20 = 106.71192… mm, above the minimum of 100.
+        [InlineData(20, 106.71191668259)]
+        public void A_longitudinal_zone_carries_the_clear_spacing_of_its_bars(int count, double clear)
+        {
+            var input = new Input();
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, count, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            CageZone zone = Zone(schedule, PileTables.Longitudinal, 0);
+            Assert.Equal(clear, zone.ClearSpacing.Value, 8);
+            Assert.Null(zone.Turns);
+            Assert.Null(zone.SpiralLength);
+        }
+
+        [Fact]
+        public void A_zone_of_fewer_than_2_bars_has_no_clear_spacing()
+        {
+            // One bar has no neighbour: there is no spacing to give, and S-01 has none to check.
+            var input = new Input().WithLongitudinal(0, 12000, 1, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            CageZone zone = Zone(schedule, PileTables.Longitudinal, 0);
+            Assert.Null(zone.ClearSpacing);
+            Assert.NotNull(Zone(schedule, PileTables.Spiral, 0).Turns);     // the other bar types still have theirs
+        }
+
+        // ---- Turns and spiral length --------------------------------------------------------------------------------
+
+        [Theory]
+        // One zone, 0 to 12000 at 150, is both the top and the bottom: 12000 / 150 = 80 turns, + 1.5 + 1.5 = 83.
+        [InlineData(SpiralEndTurns.OneAndAHalf, 83.0)]
+        // No end turns: 12000 / 150 = 80 turns.
+        [InlineData(SpiralEndTurns.None, 80.0)]
+        public void A_single_spiral_zone_takes_both_end_turns_as_settings_say(SpiralEndTurns endTurns, double turns)
+        {
+            PileSchedule schedule = new Input { Preferences = Input.With(endTurns: endTurns) }.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(turns, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
+        }
+
+        [Theory]
+        // Top 0–2000 at 100: 2000 / 100 = 20, + 1.5 = 21.5. Middle 2000–9000 at 200: 7000 / 200 = 35, a change of pitch
+        // takes none. Bottom 9000–12000 at 120: 3000 / 120 = 25, + 1.5 = 26.5.
+        [InlineData(SpiralEndTurns.OneAndAHalf, 21.5, 35.0, 26.5)]
+        // No end turns: 20, 35 and 25.
+        [InlineData(SpiralEndTurns.None, 20.0, 35.0, 25.0)]
+        public void The_top_and_bottom_spiral_zones_take_the_end_turns_and_a_change_of_pitch_takes_none(
+            SpiralEndTurns endTurns, double top, double middle, double bottom)
+        {
+            var input = ThreeSpiralZones(endTurns);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(top, Zone(schedule, PileTables.Spiral, 1).Turns.Value, 10);
+            Assert.Equal(middle, Zone(schedule, PileTables.Spiral, 2).Turns.Value, 10);
+            Assert.Equal(bottom, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
+        }
+
+        [Fact]
+        public void A_spiral_zone_s_length_is_its_turns_times_the_helix_s_turn()
+        {
+            // One turn of the helix on the 840 mm centre line: √((π × 840)² + pitch²).
+            //   at 100: √(2638.93783² + 100²) = 2640.83185 mm;  at 200: √(2638.93783² + 200²) = 2646.50578 mm;
+            //   at 120: √(2638.93783² + 120²) = 2641.66479 mm.
+            // Top: 21.5 × 2640.83185 = 56,777.885 mm. Middle: 35 × 2646.50578 = 92,627.702 mm. Bottom: 26.5 × 2641.66479 =
+            // 70,004.117 mm.
+            PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf).Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(56777.884797, Zone(schedule, PileTables.Spiral, 1).SpiralLength.Value, 5);
+            Assert.Equal(92627.702444, Zone(schedule, PileTables.Spiral, 2).SpiralLength.Value, 5);
+            Assert.Equal(70004.116948, Zone(schedule, PileTables.Spiral, 0).SpiralLength.Value, 5);
+            Assert.Null(Zone(schedule, PileTables.Spiral, 0).ClearSpacing);
+        }
+
+        [Fact]
+        public void A_single_spiral_zone_s_length_counts_both_end_turns()
+        {
+            // 83 turns × √((π × 840)² + 150²) = 83 × 2643.19747 = 219,385.390 mm.
+            PileSchedule schedule = new Input().Build();
+
+            Assert.Equal(219385.390010, Zone(schedule, PileTables.Spiral, 0).SpiralLength.Value, 5);
+        }
+
+        // ---- What has no value --------------------------------------------------------------------------------------
+
+        [Fact]
+        public void Stopped_longitudinal_bars_have_no_clear_spacing()
+        {
+            // A gap from 6000 to 7000 (Z-01) stops the longitudinal bars, though their geometry is known: 16T20 would be
+            // 138.02 mm apart. The spiral is not stopped and keeps its 83 turns.
+            var input = new Input().WithLongitudinal(0, 6000, 16, 20, 7000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.True(p1.IsBlocked(BarRole.Longitudinal));
+            Assert.Null(Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing);
+            Assert.Null(Zone(schedule, PileTables.Longitudinal, 1).ClearSpacing);
+            Assert.False(p1.IsBlocked(BarRole.Spiral));
+            Assert.Equal(83.0, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
+        }
+
+        [Fact]
+        public void A_stopped_spiral_has_no_turns_and_no_length()
+        {
+            // A gap from 6000 to 7000 (Z-01) stops the spiral alone; the longitudinal zone keeps its 138.02 mm (as above).
+            var input = new Input();
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 6000, 10, 150));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 7000, 12000, 10, 150));
+
+            PileSchedule schedule = input.Build();
+
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.True(p1.IsBlocked(BarRole.Spiral));
+            foreach (int row in new[] { 0, 1 })
+            {
+                Assert.Null(Zone(schedule, PileTables.Spiral, row).Turns);
+                Assert.Null(Zone(schedule, PileTables.Spiral, row).SpiralLength);
+            }
+            Assert.False(p1.IsBlocked(BarRole.Longitudinal));
+            Assert.Equal(138.02316083306, Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing.Value, 8);
+        }
+
+        [Fact]
+        public void A_ring_zone_has_no_results_of_these()
+        {
+            PileSchedule schedule = new Input().Build();
+
+            CageZone ring = Zone(schedule, PileTables.Rings, 0);
+            Assert.Equal((0.0, 12000.0), (ring.From, ring.To));
+            Assert.Null(ring.ClearSpacing);
+            Assert.Null(ring.Turns);
+            Assert.Null(ring.SpiralLength);
+        }
+
+        // ---- S-01 reads the same value ------------------------------------------------------------------------------
+
+        [Fact]
+        public void S01_warns_on_the_clear_spacing_the_zone_carries()
+        {
+            // 24T20: 810 × sin(π/24) − 20 = 810 × 0.13052619… − 20 = 85.72622… mm, under the minimum of 100.
+            var input = new Input();
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 24, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Issue spacing = Expect.Single(schedule, PileRules.ClearSpacing);
+            double clear = double.Parse(spacing.Data["clear"], CultureInfo.InvariantCulture);
+            Assert.Equal(85.72621569824, clear, 8);
+            Assert.Equal(clear, Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing.Value);     // every digit
+        }
+
+        [Fact]
+        public void The_clear_spacing_is_given_when_S01_does_not_run()
+        {
+            // A refused minimum (V-01) skips S-01; the 24T20 zone's 85.72622 mm is geometry and is still given.
+            var input = new Input { Preferences = Input.With(minimum: -1) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 24, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing);
+            Assert.Contains(schedule.Issues, i => i.Cells.Any(c => c.Column == PileTables.MinClearSpacing));
+            Assert.Equal(85.72621569824, Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing.Value, 8);
+        }
+
+        // ---- The numbers the owner saw -----------------------------------------------------------------------------
+
+        [Fact]
+        public void The_gallery_s_P1_gives_the_numbers_of_1378_s_page()
+        {
+            // The gallery's sample P1, typed in (tools/gallery/TableEditorSamples.cs): a 1200 mm pile, cover 75, an 18 m cage,
+            // 20T25 to 10 m then 10T25, a T12 spiral at 100 to 3 m then at 150. #1378's page showed the owner 132 and 284 mm,
+            // 31.5 and 101.5 turns, 102,769 and 331,339 mm.
+            // The spiral's inside diameter: 1200 − 2 × 75 − 2 × 12 = 1026 mm; the bars' circle 1026 − 25 = 1001 mm.
+            //   20T25: 1001 × sin(π/20) − 25 = 1001 × 0.15643447 − 25 = 131.59090 mm.
+            //   10T25: 1001 × sin(π/10) − 25 = 1001 × 0.30901699 − 25 = 284.32601 mm.
+            // Turns: 3000 / 100 + 1.5 = 31.5 at the top; 15000 / 150 + 1.5 = 101.5 at the bottom.
+            // One turn on the 1026 + 12 = 1038 mm centre line, π × 1038 = 3260.97317 mm around:
+            //   at 100: √(3260.97317² + 100²) = 3262.50610 mm, × 31.5 = 102,768.942 mm;
+            //   at 150: √(3260.97317² + 150²) = 3264.42124 mm, × 101.5 = 331,338.756 mm.
+            var input = new Input().WithLongitudinal(0, 10000, 20, 25, 10000, 18000, 10, 25);
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, 18000, 2);
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 3000, 12, 100));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150));
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 18000, 20, 2000);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.DoesNotContain(schedule.Issues, i => i.Severity == IssueSeverity.Error);
+            Assert.Equal(131.59089951, Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing.Value, 7);
+            Assert.Equal(284.32601137, Zone(schedule, PileTables.Longitudinal, 1).ClearSpacing.Value, 7);
+            Assert.Equal(31.5, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
+            Assert.Equal(101.5, Zone(schedule, PileTables.Spiral, 1).Turns.Value, 10);
+            Assert.Equal(102768.942110, Zone(schedule, PileTables.Spiral, 0).SpiralLength.Value, 5);
+            Assert.Equal(331338.756049, Zone(schedule, PileTables.Spiral, 1).SpiralLength.Value, 5);
+        }
+
+        // ---- The list -----------------------------------------------------------------------------------------------
+
+        [Fact]
+        public void Each_zone_row_has_one_entry_in_the_order_of_the_zone_lists()
+        {
+            // Rows typed out of order are listed as the zone lists sort them: longitudinal, spiral, then rings.
+            var input = new Input().WithLongitudinal(6000, 12000, 16, 20, 0, 6000, 16, 20);
+            input.Rings.Clear();
+            input.Rings.Add(new RingZoneRow(0, "P1", 6000, 12000, 16, 2500));
+            input.Rings.Add(new RingZoneRow(1, "P1", 0, 6000, 16, 2500));
+
+            PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf, input).Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[]
+                         {
+                             (PileTables.Longitudinal, 1, 0.0, 6000.0), (PileTables.Longitudinal, 0, 6000.0, 12000.0),
+                             (PileTables.Spiral, 1, 0.0, 2000.0), (PileTables.Spiral, 2, 2000.0, 9000.0),
+                             (PileTables.Spiral, 0, 9000.0, 12000.0),
+                             (PileTables.Rings, 1, 0.0, 6000.0), (PileTables.Rings, 0, 6000.0, 12000.0),
+                         },
+                         Expect.Type(schedule, "P1").Zones.Select(z => (z.Table, z.Row, z.From, z.To)));
+        }
+
+        // ---- Helpers ------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// P1's spiral in three zones, typed out of order: row 0 is the bottom, 9000–12000 at 120; row 1 the top, 0–2000 at
+        /// 100; row 2 the middle, 2000–9000 at 200.
+        /// </summary>
+        private static Input ThreeSpiralZones(SpiralEndTurns endTurns, Input input = null)
+        {
+            input = input ?? new Input();
+            input.Preferences = Input.With(endTurns: endTurns);
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 9000, 12000, 10, 120));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 0, 2000, 10, 100));
+            input.Spiral.Add(new SpiralZoneRow(2, "P1", 2000, 9000, 10, 200));
+            return input;
+        }
+
+        /// <summary>P1's one zone of <paramref name="table"/> at <paramref name="row"/>.</summary>
+        private static CageZone Zone(PileSchedule schedule, string table, int row)
+        {
+            List<CageZone> found = Expect.Type(schedule, "P1").Zones.Where(z => z.Table == table && z.Row == row).ToList();
+            Assert.True(found.Count == 1, "P1 has " + found.Count + " zones of " + table + " at row " + row + ".");
+            return found[0];
+        }
+    }
+}
