@@ -59,6 +59,7 @@ namespace mbi.rebarx.core
         private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
         private double _projection;     // bar diameters the runs that reach the cut-off start above it; 0 blank or refused
         private double? _embedment;     // mm the piles' heads enter their caps; 0 blank, null refused: no type has a cap
+        private bool _shapesOk;         // the BarShapeReference option passed V-01: its edition gives a ring's length (#1555)
 
         // Each pile cap by its name, trimmed and ignoring case: its thickness, mm, or null when V-01 refused it (#788).
         private readonly Dictionary<string, double?> _caps = new Dictionary<string, double?>(PileMarks.Comparer);
@@ -774,7 +775,7 @@ namespace mbi.rebarx.core
             {
                 LapCheck(type, BarRole.Longitudinal, longZones);
                 LapCheck(type, BarRole.Spiral, spiralZones);
-                if (_laps[BarRole.Ring].Ok)
+                if (_laps[BarRole.Ring].Ok && _shapesOk)
                 {
                     foreach (KeyValuePair<PileZoneRow, List<double>> fit in ringsThatFit)
                     {
@@ -1453,7 +1454,7 @@ namespace mbi.rebarx.core
             {
                 foreach (Stretch piece in sizes.Pieces(zone, positions[zone]))
                 {
-                    // BS 8666:2005 Table 3, shape 75: A the outside diameter, the centre line and one bar; B the lap (#669).
+                    // BS 8666 shape 75, in either edition: A the outside diameter, the centre line and one bar; B the lap (#669).
                     bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
                                          RingCentre(inner, piece.Bar, zone.Bar) + zone.Bar, LapLength(BarRole.Ring, zone.Bar), null,
                                          piece.From, piece.To)
@@ -1467,11 +1468,14 @@ namespace mbi.rebarx.core
             return bars;
         }
 
-        /// <summary>A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap.</summary>
+        /// <summary>
+        /// A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap, with the 25 mm BS 8666:2020
+        /// adds (<see cref="BarShapes.RingLength"/>, #1555), rounded up to the step. K-02 holds it to the stock length.
+        /// </summary>
         private int RingLength(double inner, double dl, double dr)
         {
             double centre = RingCentre(inner, dl, dr);
-            return BarCutting.RoundUp(Math.PI * centre + LapLength(BarRole.Ring, dr), _step);
+            return BarCutting.RoundUp(BarShapes.RingLength(_preferences.BarShapeReference, centre, LapLength(BarRole.Ring, dr)), _step);
         }
 
         /// <summary>A ring's centre-line diameter, mm: on the spiral's inside diameter, inside the longitudinal bar it sits inside.</summary>
@@ -1623,11 +1627,12 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The bar-shapes reference every bar's shape code is read from (#669): refused, it stops every bar type in every type
-        /// with zones of it, as a refused rounding does.
+        /// with zones of it, as a refused rounding does. Its edition also gives a ring's length (#1555), so K-02 reads no
+        /// ring of a refused one, as no rule reads a refused stock length.
         /// </summary>
         private void CheckShapeReference(List<TypeState> types)
         {
-            CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types);
+            _shapesOk = CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types);
         }
 
         /// <summary>An option every bar is made by: refused, it stops every bar type in every type with zones of it.</summary>

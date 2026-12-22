@@ -190,7 +190,8 @@ namespace Platform.Tests.Drawing.Pdf
             string content = ContentOf(ModelOnly(Concrete, 1,
                 new Polyline(default(EntityRef), new[] { new Point2(0, 2), new Point2(4, 2) }, false, Stroke(Concrete, LineKind.Dashed))));
 
-            Assert.Contains("0.25 w\n[" + N(6 * Dip) + " " + N(4 * Dip) + "] 0 d\n0 G\n70 110 m\n120 110 l\nS\n", content);
+            // Its dashes end square (0 J), so they print at LinePattern's lengths whatever the width (#1518).
+            Assert.Contains("0.25 w\n[" + N(6 * Dip) + " " + N(4 * Dip) + "] 0 d\n0 J\n0 G\n70 110 m\n120 110 l\nS\n", content);
         }
 
         [Fact]

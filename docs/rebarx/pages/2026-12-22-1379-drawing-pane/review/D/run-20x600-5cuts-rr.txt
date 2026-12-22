@@ -1,0 +1,35 @@
+case: types=20 piles=600 steps=120 cuts=5 piles order=round-robin body=393x445 px @144
+
+== O1 A (mock) ==
+open: content 0.3 ms (reads in memory here), body 230.7 ms (one read: snapshot, schedule, every type's scenes), size 6.5 ms, first paint 81.4 ms over 6 canvases (longest 33.7)
+canvases: Section A, P1 99x99, Section B, P1 99x99, Section C, P1 99x99, Section D, P1 99x99, Section E, P1 99x99, Elevation, P1 345x546
+-- Pile types: the current row moves one row, each a new type, 120 steps
+   handler (synchronous, inside the grid's key): median 1.5 ms, p95 14.5, max 33.2
+   paint of every canvas after it: median 7.6 ms, p95 65.2, max 95.5; longest single canvas median 3.4, max 44.4
+   handler + paint: median 9.2 ms, p95 77.7, max 109.3
+   canvases made per step: median 6, total 720; window redraws asked: total 120 over 120 steps
+   steps that changed nothing (no canvas made, no redraw): 0
+   controls in the body: first 12, last 12; managed memory 2611 KB -> 2663 KB
+-- Piles: the current row moves one row down the table, 120 steps
+   handler (synchronous, inside the grid's key): median 1.3 ms, p95 3.2, max 7.7
+   paint of every canvas after it: median 6.8 ms, p95 10.5, max 14.5; longest single canvas median 3.2, max 9.2
+   handler + paint: median 8.3 ms, p95 12.4, max 18.5
+   canvases made per step: median 6, total 720; window redraws asked: total 120 over 120 steps
+   steps that changed nothing (no canvas made, no redraw): 0
+   controls in the body: first 12, last 12; managed memory 2659 KB -> 2711 KB
+heading now: Elevation and sections ú P1
+an edit (Refill with new reads): median 24.0 ms, max 27.8 ms (no paint)
+window handles made: 00 (0 = none)
+
+== today (#1315 picker) ==
+open: content 0.1 ms (reads in memory here), body 43.1 ms (one read: snapshot, schedule, every type's scenes), size 0.6 ms, first paint 23.1 ms over 6 canvases (longest 10.0)
+canvases: Section E, P1 393x360, Section D, P1 393x360, Section C, P1 393x360, Section B, P1 393x360, Section A, P1 393x360, Elevation, P1 393x720
+-- the picker: one press of Down, each a new type, 120 steps
+   handler (synchronous, inside the grid's key): median 0.3 ms, p95 0.5, max 54.1
+   paint of every canvas after it: median 14.8 ms, p95 18.2, max 20.2; longest single canvas median 5.5, max 8.5
+   handler + paint: median 15.2 ms, p95 18.8, max 68.1
+   canvases made per step: median 0, total 0; window redraws asked: total 0 over 120 steps
+   steps that changed nothing (no canvas made, no redraw): 120
+   controls in the body: first 10, last 10; managed memory 3589 KB -> 3619 KB
+an edit (Refill with new reads): median 29.5 ms, max 32.6 ms (no paint)
+window handles made: 00 (0 = none)

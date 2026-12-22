@@ -1,0 +1,62 @@
+using System;
+using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
+using Xunit;
+
+namespace RebarX.UI.Tests.Drawing
+{
+    /// <summary>
+    /// The one label form's two new uses (#1328 b3a): bars that one callout names together, and a lap's words.
+    /// </summary>
+    public class BarLabelsTests
+    {
+        [Fact]
+        public void Several_marks_are_named_by_their_numbers_in_the_order_given_then_the_parts_as_one_mark_s_are()
+        {
+            // Rev 7 names a spiral zone's two bars «05, 06 · T12 @100» (docs/rebarx/pages/2026-12-21-sheet-2-content/build.py:597).
+            Assert.Equal("05, 06 \u00B7 H12 @100", BarLabels.Of(new[] { "P1-05", "P1-06" }, "H12 @100", null));
+            Assert.Equal("06, 05 \u00B7 H12 @100", BarLabels.Of(new[] { "P1-06", "P1-05" }, "H12 @100", null));
+            Assert.Equal("07 \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of(new[] { "P1-07" }, "10 H25", 12000));
+            Assert.Equal("01, 02", BarLabels.Of(new[] { "P1-01", "P1-02" }, null, null));
+
+            // One mark is written as the list of that one mark is.
+            Assert.Equal(BarLabels.Of(new[] { "P1-01" }, "10 H25", 12000), BarLabels.Of("P1-01", "10 H25", 12000));
+            Assert.Equal("01 \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of("P1-01", "10 H25", 12000));
+        }
+
+        [Fact]
+        public void A_label_is_written_from_its_parts_its_count_and_spacing_left_out_where_not_given()
+        {
+            // #1546's code quality pass, SHOULD-2: the callouts and the bars beside the pile give the label's parts, and
+            // BarLabels joins them, once.
+            const BarShapeReference bs = BarShapeReference.Bs8666Of2005;
+            Assert.Equal("01 \u00B7 20 H25", BarLabels.Of(new[] { "P2-01" }, 20, 25, bs, null, null));
+            Assert.Equal("05, 06 \u00B7 H12 @100", BarLabels.Of(new[] { "P1-05", "P1-06" }, null, 12, bs, 100, null));
+            Assert.Equal("09 \u00B7 6 H16 @3000", BarLabels.Of(new[] { "P1-09" }, 6, 16, bs, 3000, null));
+            Assert.Equal("09 \u00B7 1 H16 @112.5", BarLabels.Of(new[] { "P1-09" }, 1, 16, bs, 112.5, null));
+            Assert.Equal("07 \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of(new[] { "P1-07" }, 10, 25, bs, null, 12000));
+            Assert.Equal("marks", Assert.Throws<ArgumentException>(() => BarLabels.Of(new string[0], 10, 25, bs, null, null)).ParamName);
+        }
+
+        [Fact]
+        public void Several_marks_refuse_no_list_an_empty_one_and_a_missing_mark()
+        {
+            Assert.Equal("marks", Assert.Throws<ArgumentNullException>(() => BarLabels.Of((string[])null, "H12 @100", null)).ParamName);
+            Assert.Equal("marks", Assert.Throws<ArgumentException>(() => BarLabels.Of(new string[0], "H12 @100", null)).ParamName);
+            Assert.Equal("marks", Assert.Throws<ArgumentNullException>(() => BarLabels.Of(new[] { "P1-05", null }, "H12 @100", null)).ParamName);
+            Assert.Equal("mark", Assert.Throws<ArgumentNullException>(() => BarLabels.Of((string)null, "10 H25", null)).ParamName);
+        }
+
+        [Theory]
+        // The main bars beside the pile wrote a lap so before #1328 b3a (MainBarsScene, s2:672-678), and the elevation's lap
+        // callout writes it the same way (s2:603-605). The overlap is rounded to a whole millimetre before it is counted in bars.
+        [InlineData(1500.0, 25.0, "LAP 1500 mm (60\u00D8)")]
+        [InlineData(1000.4, 25.0, "LAP 1000 mm (40\u00D8)")]
+        [InlineData(999.6, 25.0, "LAP 1000 mm (40\u00D8)")]
+        [InlineData(1000.0, 32.0, "LAP 1000 mm (31.25\u00D8)")]
+        public void A_lap_is_its_overlap_in_whole_millimetres_and_in_its_bar_s_diameters(double overlap, double bar, string expected)
+        {
+            Assert.Equal(expected, BarLabels.Lap(overlap, bar));
+        }
+    }
+}

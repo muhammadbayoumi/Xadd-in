@@ -1,0 +1,114 @@
+diff --git a/modules/rebarx/mbi.rebarx.core/Inputs.cs b/modules/rebarx/mbi.rebarx.core/Inputs.cs
+index b2ee3461..64549d35 100644
+--- a/modules/rebarx/mbi.rebarx.core/Inputs.cs
++++ b/modules/rebarx/mbi.rebarx.core/Inputs.cs
+@@ -25,6 +25,12 @@ public static class PileTables
+         /// <summary>The largest bar size the core accepts, mm: V-01's range, the core's own.</summary>
+         public const double MaxBar = 60;
+ 
++        /// <summary>
++        /// The most bars a longitudinal zone may bundle, V-01's range (#1501): a pile cage's bars are lapped, and EN 1992-1-1
++        /// §8.9.3(3) laps no bundle of more than three bars.
++        /// </summary>
++        public const double MaxBarsPerBundle = 3;
++
+         /// <summary>
+         /// The project's values, Settings, the page's name the owner chose (#310 issuecomment-7761283160): stock length,
+         /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three
+@@ -89,6 +95,12 @@ public static class PileTables
+         /// </summary>
+         public const string BarsPastZoneChangeLength = "BarsPastZoneChangeLength";
+ 
++        /// <summary>
++        /// Column: how far apart the laps of a bundle's bars are staggered (<see cref="mbi.rebarx.core.BundleLapStagger"/>;
++        /// #1501).
++        /// </summary>
++        public const string BundleLapStagger = "BundleLapStagger";
++
+         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
+         public const string LapClearSpacing = "LapClearSpacing";
+ 
+@@ -211,6 +223,12 @@ public static class PileTables
+         /// <summary>Column: the number of longitudinal bars in a zone.</summary>
+         public const string Count = "Count";
+ 
++        /// <summary>
++        /// Column: how many of a longitudinal zone's bars are bundled side by side, 1 to <see cref="MaxBarsPerBundle"/>;
++        /// blank is 1, single bars (#1501).
++        /// </summary>
++        public const string BarsPerBundle = "BarsPerBundle";
++
+         /// <summary>Column: a zone's bar diameter, mm.</summary>
+         public const string Bar = "Bar";
+ 
+@@ -406,6 +424,23 @@ public enum BarsPastZoneChange
+         TypedLength = 2,
+     }
+ 
++    /// <summary>
++    /// How far apart the laps of a bundle's bars are staggered (#1501, the owner's «A · حزم بوصلات متخالفة (موصى به)», #1494
++    /// -7955087371): each bar of a bundle after its first has its laps this far below those of the bar before it, start to
++    /// start. A bundle is never lapped at one section.
++    /// </summary>
++    public enum BundleLapStagger
++    {
++        /// <summary>
++        /// 1.3 laps, as EN 1992-1-1 §8.9.3(3) asks for a bundle of two bars of 32 mm (φn ≥ 32 mm) or of three bars: the
++        /// default, the owner's choice.
++        /// </summary>
++        OnePointThreeLaps = 0,
++
++        /// <summary>One lap, the least that keeps the laps apart, as ACI 318-19 §25.6.1.7 asks: no two of them overlap.</summary>
++        OneLap = 1,
++    }
++
+     /// <summary>
+     /// How S-01 counts the bars at a lap, where a bar laps its own continuation: a stock-length lap, or the lap where the
+     /// longitudinal bar size changes (#231 issuecomment-7550283817).
+@@ -668,6 +703,9 @@ public sealed class PilePreferences
+         /// That run, mm, read when <paramref name="barsPastZoneChange"/> is
+         /// <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/>; NaN when blank, which is then refused.
+         /// </param>
++        /// <param name="bundleLapStagger">
++        /// How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.
++        /// </param>
+         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
+                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
+                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+@@ -689,7 +727,8 @@ public PilePreferences(double stockLength, double lapLongitudinal, double lapSpi
+                                SettingOutPiles settingOutPiles = SettingOutPiles.KeyPlanPiles,
+                                CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N,
+                                BarsPastZoneChange barsPastZoneChange = BarsPastZoneChange.None,
+-                               double barsPastZoneChangeLength = double.NaN)
++                               double barsPastZoneChangeLength = double.NaN,
++                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps)
+         {
+             StockLength = stockLength;
+             LapLongitudinal = lapLongitudinal;
+@@ -726,6 +765,7 @@ public PilePreferences(double stockLength, double lapLongitudinal, double lapSpi
+             CoordinateGrid = coordinateGrid;
+             BarsPastZoneChange = barsPastZoneChange;
+
+diff --git a/modules/rebarx/mbi.rebarx.core/Results.cs b/modules/rebarx/mbi.rebarx.core/Results.cs
+index 90d207d1..2871e232 100644
+--- a/modules/rebarx/mbi.rebarx.core/Results.cs
++++ b/modules/rebarx/mbi.rebarx.core/Results.cs
+@@ -153,6 +153,18 @@ public static int RoundUp(double length, int step)
+             return (int)Math.Ceiling((length - Tolerance) / step) * step;
+         }
+ 
++        /// <summary>
++        /// A length rounded down to a multiple of <paramref name="step"/> mm; a length within <see cref="Tolerance"/> below a
++        /// multiple is that multiple. Where a bundle's laps are staggered, each bar's first stock bar is so rounded (#1501).
++        /// </summary>
++        /// <param name="length">The length, mm.</param>
++        /// <param name="step">The step, mm: 1 or more.</param>
++        public static int RoundDown(double length, int step)
++        {
++            if (step < 1) throw new ArgumentOutOfRangeException(nameof(step), step, "A step is 1 mm or more.");
++            return (int)Math.Floor((length + Tolerance) / step) * step;
++        }
++
+         /// <summary>
+         /// Cuts a run from stock bars lapped by <paramref name="lap"/>: a run no longer than a stock bar is one bar;
+         /// a longer one takes as few bars as cover it, every bar but the last a full stock bar, and the last no longer

@@ -522,15 +522,24 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// The standard every bar's shape code, its dimension letters and the steel's letter are read from (#669: a RebarX
-    /// setting, BS 8666 its first value, and other references may follow). <see cref="BarShapes"/> holds what each gives.
+    /// The standard every bar's shape code, its dimension letters, the steel's letter and the ring's length are read from
+    /// (#669: a RebarX setting, BS 8666 its first value; #1555: both editions stay in the settings, the owner's answer
+    /// -7963549076). <see cref="BarShapes"/> holds what each gives. The workbook keeps a project's edition by its name
+    /// (<see cref="BarShapes.Name"/>), so a project that names one keeps it whatever its number.
     /// </summary>
     public enum BarShapeReference
     {
         /// <summary>
-        /// BS 8666:2005, the owner's choice for the first reference (#669 issuecomment-7799899845): the default.
+        /// BS 8666:2020, in effect since 31 December 2020, when it withdrew 2005 (its foreword): the default, the owner's
+        /// choice for a new project (#1555 -7963703376, «2020 هي الافتراضية للمشروع الجديد»), which a blank cell takes too.
         /// </summary>
-        Bs8666Of2005 = 0,
+        Bs8666Of2020 = 0,
+
+        /// <summary>
+        /// BS 8666:2005, RebarX's first reference (#669 issuecomment-7799899845), which a project may keep: its sheet is the
+        /// one RebarX drew before #1555.
+        /// </summary>
+        Bs8666Of2005 = 1,
     }
 
     /// <summary>
@@ -689,7 +698,7 @@ namespace mbi.rebarx.core
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
-                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
+                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2020,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
                                double projection = double.NaN, double embedment = double.NaN,
                                double bottomCover = 0, double cslTubeDiameter = double.NaN,
