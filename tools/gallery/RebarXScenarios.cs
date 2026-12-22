@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -82,7 +83,157 @@ namespace mbi.gallery
                 // Start page; it takes the window's focus ring, never Windows' highlight.
                 yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
                     () => Open(theme, Samples(all: false, none: true)), form => form.Visible, Markers, form => FocusRow(form, RebarXContent.GroupId));
+                foreach (Scenario state in Mock1132(pack.Item1, theme)) yield return state;
             }
+        }
+
+        // ---- MOCK (#1132 step 3): the new columns' states; never merges ----
+
+        private static IEnumerable<Scenario> Mock1132(string name, WindowTheme theme)
+        {
+            string design = RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade);
+            string detailing = RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpacerFewest);
+            string sheet = RebarXTables.HeaderOf(PileTables.Settings, PileTables.KeyPlanPiles);
+            var rows = new (string Name, Func<IReadOnlyList<CellValue[]>> Make)[]
+            {
+                ("new", NewProjectRow), ("blank", () => Settings1132(blank: true)), ("problems", () => Settings1132(blank: false)),
+            };
+            foreach (var row in rows)
+            {
+                var make = row.Make;
+                bool problems = row.Name == "problems";
+                if (problems)
+                    yield return Make(name + "-1132-settings-problems-top", () => Open(theme, Samples(all: true, settingsRows: make())), RebarXContent.SettingsPage,
+                                      SettingsSizes, form => CoreFindings(form, make()));
+                foreach (var at in new[] { ("design", design), ("detailing", detailing), ("sheet", sheet) })
+                {
+                    string header = at.Item2;
+                    yield return Make(name + "-1132-settings-" + row.Name + "-" + at.Item1, () => Open(theme, Samples(all: true, settingsRows: make())),
+                                      RebarXContent.SettingsPage, SettingsSizes, form =>
+                                      {
+                                          if (problems) CoreFindings(form, make());
+                                          ScrollToRow(form, header);
+                                      });
+                }
+            }
+            yield return Make(name + "-1132-pile-types", () => Open(theme, Samples(all: true)), RebarXContent.PileTypesPage, SettingsSizes);
+            yield return Make(name + "-1132-pile-types-problems", () => Open(theme, Samples(all: true, typesRows: TypesProblems())),
+                              RebarXContent.PileTypesPage, SettingsSizes, form => CoreFindings(form, null, TypesProblems()));
+            yield return Make(name + "-1132-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, SettingsSizes);
+            yield return Make(name + "-1132-piles-platform", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, SettingsSizes,
+                              form => ScrollToColumn(form, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform)));
+        }
+
+        // A new project's Settings row, as creation writes it.
+        private static IReadOnlyList<CellValue[]> NewProjectRow()
+        {
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            return new[] { RebarXTables.Settings.Columns.Select(c => start[c.Header]).ToArray() };
+        }
+
+        private static readonly string[] Inputs1132 =
+        {
+            PileTables.CslTubeDiameter, PileTables.CslAboveCutOff, PileTables.SpacerFewest, PileTables.SpacerSpacing, PileTables.OverCasting,
+            PileTables.PositionTolerance, PileTables.VerticalityTolerance, PileTables.ConcreteGrade, PileTables.Slump, PileTables.ConcreteMethod,
+            PileTables.ConcreteTests, PileTables.SteelGrade, PileTables.TestPileTitle, PileTables.SettingOutPiles, PileTables.CoordinateGrid,
+        };
+
+        /// <summary>
+        /// The sample Settings row with every one of #1132's values blank; or with a CSL tube diameter V-01 refuses (5, typed in
+        /// cm), a verticality typed as text ("1:75"), a setting-out choice no list holds ("All piles"), and the text values filled:
+        /// the core's vectors' C40, 180 +/- 20, Tremie and B500B, and a long Pile tests text made for this state.
+        /// </summary>
+        private static IReadOnlyList<CellValue[]> Settings1132(bool blank)
+        {
+            CellValue[] row = TableEditorSamples.SettingsRows()[0].ToArray();
+            IReadOnlyList<ColumnSpec> columns = RebarXTables.Settings.Columns;
+            var values = new Dictionary<string, CellValue>(StringComparer.Ordinal);
+            if (blank)
+                foreach (string core in Inputs1132) values[core] = CellValue.Empty;
+            else
+            {
+                values[PileTables.CslTubeDiameter] = CellValue.FromNumber(5);
+                values[PileTables.VerticalityTolerance] = CellValue.FromText("1:75");
+                values[PileTables.SettingOutPiles] = CellValue.FromText("All piles");
+                values[PileTables.ConcreteGrade] = CellValue.FromText("C40");
+                values[PileTables.Slump] = CellValue.FromText("180 +/- 20");
+                values[PileTables.ConcreteMethod] = CellValue.FromText("Tremie");
+                values[PileTables.ConcreteTests] = CellValue.FromText(LongTests);
+                values[PileTables.SteelGrade] = CellValue.FromText("B500B");
+            }
+            foreach (KeyValuePair<string, CellValue> value in values)
+            {
+                string header = RebarXTables.HeaderOf(PileTables.Settings, value.Key);
+                for (int i = 0; i < columns.Count; i++)
+                    if (columns[i].Header == header) row[i] = value.Value;
+            }
+            return new[] { row };
+        }
+
+        /// <summary>The longest Pile tests text the states draw: made for this state, as no project's is on record.</summary>
+        private const string LongTests = "Cross-hole sonic logging on every pile; low-strain integrity test on 10 % of the piles; static load test on each test pile";
+
+        /// <summary>
+        /// Pile types with P1's Diameter typed as text ("1200 mm"), so no count shows; P2's CSL tubes 20, past V-01's 16; and P3's
+        /// Test pile mistyped "Yse".
+        /// </summary>
+        private static IReadOnlyList<CellValue[]> TypesProblems()
+        {
+            CellValue[][] rows = TableEditorSamples.PileTypesRows().Select(r => r.ToArray()).ToArray();
+            rows[0][1] = CellValue.FromText("1200 mm");
+            rows[1][6] = CellValue.FromNumber(20);
+            rows[2][7] = CellValue.FromText("Yse");
+            return rows;
+        }
+
+        // The core's findings on the tables the state reads, shown as the validator would show them: the gallery's context
+        // has no scheduler, so nothing runs the validator (RebarXContent).
+        private static void CoreFindings(Form form, IReadOnlyList<CellValue[]> settingsRows, IReadOnlyList<CellValue[]> typesRows = null)
+        {
+            IEnumerable<TableSnapshot> tables = RebarXTables.BbsTables.Select(t => TableEditorSamples.Read(t,
+                t == RebarXTables.Settings && settingsRows != null ? settingsRows : t == RebarXTables.PileTypes && typesRows != null ? typesRows : SampleRows(t)));
+            FindingSet set = RebarXFindings.Of(new WorkbookSnapshot(tables, 1, TableEditorSamples.Hasher.Instance), System.Threading.CancellationToken.None);
+            var shown = new FixedFindings(set);
+            foreach (TableView view in Descendants(form).OfType<TableView>()) view.Follow(shown);
+        }
+
+        private sealed class FixedFindings : IFindingsView
+        {
+            public FixedFindings(FindingSet current)
+            {
+                Current = current;
+            }
+
+            public FindingSet Current { get; }
+
+            public event EventHandler<FindingsChanged> Changed
+            {
+                add { }
+                remove { }
+            }
+        }
+
+        // The record scrolled so the row whose Column is the header is near its top.
+        private static void ScrollToRow(Form form, string header)
+        {
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            ScrollableControl record = Descendants(view).OfType<ScrollableControl>().Single(c => c.AutoScroll);
+            foreach (DataGridView grid in Descendants(record).OfType<DataGridView>())
+                foreach (DataGridViewRow row in grid.Rows)
+                    if (string.Equals(Convert.ToString(row.Cells[0].FormattedValue), header, StringComparison.Ordinal))
+                    {
+                        int top = grid.Top - record.AutoScrollPosition.Y + grid.GetRowDisplayRectangle(row.Index, false).Top;
+                        record.AutoScrollPosition = new System.Drawing.Point(0, Math.Max(0, top - 12));
+                        return;
+                    }
+            throw new InvalidOperationException("Settings shows no row '" + header + "'.");
+        }
+
+        // The page's grid scrolled so its column is the first shown.
+        private static void ScrollToColumn(Form form, string header)
+        {
+            DataGridView grid = Descendants(form).OfType<DataGridView>().First(g => g.Columns.Cast<DataGridViewColumn>().Any(c => c.HeaderText == header));
+            grid.FirstDisplayedScrollingColumnIndex = grid.Columns.Cast<DataGridViewColumn>().First(c => c.HeaderText == header).Index;
         }
 
         private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>
@@ -167,13 +318,13 @@ namespace mbi.gallery
         /// <paramref name="bbs"/> the schedule is, as before the first Calculate.
         /// </summary>
         private static Reader Samples(bool all, bool none = false, bool settings = true, IReadOnlyList<CellValue[]> settingsRows = null,
-                                      bool bbs = true)
+                                      bool bbs = true, IReadOnlyList<CellValue[]> typesRows = null)
         {
             var reader = new Reader();
             if (none) return reader;
             if (settings) reader.Add(RebarXTables.Settings, settingsRows ?? SampleRows(RebarXTables.Settings));
             foreach (TableSchema schema in new[] { RebarXTables.PileTypes, RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones, RebarXTables.Piles })
-                reader.Add(schema, SampleRows(schema));
+                reader.Add(schema, schema == RebarXTables.PileTypes && typesRows != null ? typesRows : SampleRows(schema));
             if (all) reader.Add(RebarXTables.PileCaps, SampleRows(RebarXTables.PileCaps));
             if (bbs) reader.Add(BbsTable.Schema, SampleRows(BbsTable.Schema));
             return reader;

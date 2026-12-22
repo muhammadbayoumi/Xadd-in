@@ -19,6 +19,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double MaxCageLength = 200000;
 
+        /// <summary>MOCK (#1132 step 3): the largest pile diameter V-01 accepts, mm, moved from the builder.</summary>
+        public const double MaxDiameter = 10000;
+
         /// <summary>The smallest bar size the core accepts, mm: V-01's range, the core's own.</summary>
         public const double MinBar = 4;
 
@@ -475,6 +478,16 @@ namespace mbi.rebarx.core
         No = 0,
 
         /// <summary>Chosen.</summary>
+        Yes = 1,
+    }
+
+    /// <summary>MOCK (#1132 step 3): whether a pile type is a test pile, as Pile types' Yes/No list gives it; No the default.</summary>
+    public enum TestPile
+    {
+        /// <summary>Not a test pile: the default, which a blank cell takes.</summary>
+        No = 0,
+
+        /// <summary>A test pile.</summary>
         Yes = 1,
     }
 

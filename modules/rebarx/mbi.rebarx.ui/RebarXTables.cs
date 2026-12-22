@@ -144,7 +144,25 @@ namespace mbi.rebarx.ui
                 [PileTables.Checked] = ("Checked", null),
                 [PileTables.Approved] = ("Approved", null),
                 [PileTables.Document] = ("Document no.", null),
+                // MOCK (#1132 step 3): #1132's inputs, table A's words (#1132 -7955014568).
+                [PileTables.CslTubeDiameter] = ("CSL tube diameter", Millimetres),
+                [PileTables.CslAboveCutOff] = ("CSL tube projection", Millimetres),
+                [PileTables.SpacerFewest] = ("Minimum spacers per level", null),
+                [PileTables.SpacerSpacing] = ("Maximum spacer spacing", Millimetres),
+                [PileTables.OverCasting] = ("Over-casting", Millimetres),
+                [PileTables.PositionTolerance] = ("Position tolerance", Millimetres),
+                [PileTables.VerticalityTolerance] = ("Verticality tolerance", OneIn),
+                [PileTables.ConcreteGrade] = ("Concrete grade", null),
+                [PileTables.Slump] = ("Slump", null),
+                [PileTables.ConcreteMethod] = ("Piling method", null),
+                [PileTables.ConcreteTests] = ("Pile tests", null),
+                [PileTables.SteelGrade] = ("Steel grade", null),
+                [PileTables.CslTubes] = ("CSL tubes", null),
+                [PileTables.Platform] = ("Platform", Metres),
             };
+
+        /// <summary>MOCK (#1132 step 3): the verticality tolerance's unit, the N of 1:N.</summary>
+        private const string OneIn = "1:N";
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -152,6 +170,7 @@ namespace mbi.rebarx.ui
             [Millimetres] = "millimetres",
             [BarDiameters] = "laps and the projection in bar diameters (Ø)",
             [Metres] = "metres",
+            [OneIn] = "the verticality tolerance as the N of 1:N",
         };
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
@@ -164,7 +183,14 @@ namespace mbi.rebarx.ui
                                                       + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
-                                                      + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes.",
+                                                      + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
+                                                      // MOCK (#1132 step 3): row 12's sentences.
+                                                      + " The CSL tubes run " + Header(PileTables.CslAboveCutOff) + " above the cut-off, and the concrete is cast "
+                                                      + Header(PileTables.OverCasting) + " above it. A blank " + Header(PileTables.CslTubeDiameter) + ", "
+                                                      + Header(PileTables.CslAboveCutOff) + ", " + Header(PileTables.SpacerFewest) + ", "
+                                                      + Header(PileTables.SpacerSpacing) + ", " + Header(PileTables.OverCasting) + ", "
+                                                      + Header(PileTables.PositionTolerance) + " or " + Header(PileTables.VerticalityTolerance)
+                                                      + " takes the value a new project starts with.",
                            new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
@@ -203,11 +229,33 @@ namespace mbi.rebarx.ui
                 // adds to the cage; a new project starts with 75 mm (PilePreferences.DefaultBottomCover). Appended last, so every
                 // column before it keeps its place.
                 Number(PileTables.BottomCover, CellValue.FromNumber(PilePreferences.DefaultBottomCover), required: false),
+                // MOCK (#1132 step 3): #1132's inputs in the core's order, appended last (table A, rows 1, 5 and 6).
+                Number(PileTables.CslTubeDiameter, CellValue.FromNumber(CslTubes.DefaultTubeDiameter), required: false),
+                Number(PileTables.CslAboveCutOff, CellValue.FromNumber(CslTubes.DefaultAboveCutOff), required: false),
+                Number(PileTables.SpacerFewest, CellValue.FromNumber(Spacers.DefaultFewestPerLevel), required: false),
+                Number(PileTables.SpacerSpacing, CellValue.FromNumber(Spacers.DefaultLevelSpacing), required: false),
+                Number(PileTables.OverCasting, CellValue.FromNumber(PileLevels.DefaultOverCasting), required: false),
+                Number(PileTables.PositionTolerance, CellValue.FromNumber(PilePreferences.DefaultPositionTolerance), required: false),
+                Number(PileTables.VerticalityTolerance, CellValue.FromNumber(PilePreferences.DefaultVerticalityTolerance), required: false),
+                Text(PileTables.ConcreteGrade),
+                Text(PileTables.Slump),
+                Text(PileTables.ConcreteMethod),
+                Text(PileTables.ConcreteTests),
+                Text(PileTables.SteelGrade, CellValue.FromText(PilePreferences.DefaultSteelGrade)),
+                Option<TestPileTitle>(PileTables.TestPileTitle, TestPileTitleName),
+                Option<SettingOutPiles>(PileTables.SettingOutPiles),
+                Option<CoordinateGrid>(PileTables.CoordinateGrid, CoordinateGrids.Name),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
                                               + Header(PileTables.Cover) + " or " + Header(PileTables.BottomCover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
-                                              + " is counted from Piles.", new[]
+                                              + " is counted from Piles."
+                                              // MOCK (#1132 step 3): row 12's sentences, the rule's numbers the core's own.
+                                              + " A blank " + Header(PileTables.CslTubes) + " takes one tube per "
+                                              + CslTubes.MillimetresPerTube.ToString(CultureInfo.InvariantCulture) + " mm of the " + Header(PileTables.Diameter)
+                                              + ", at least " + CslTubes.Fewest.ToString(CultureInfo.InvariantCulture) + " and at most "
+                                              + CslTubes.Most.ToString(CultureInfo.InvariantCulture) + "; 0 is none. " + Words(PileTables.TestPile)
+                                              + " is Yes for a type of test piles.", new[]
             {
                 Mark(PileTables.Type),
                 Number(PileTables.Diameter),
@@ -215,6 +263,8 @@ namespace mbi.rebarx.ui
                 Number(PileTables.CageLength),
                 Number(PileTables.PileCount, required: false),
                 Number(PileTables.BottomCover, required: false),     // #1304, appended last
+                Number(PileTables.CslTubes, required: false),        // MOCK (#1132 step 3)
+                Option<TestPile>(PileTables.TestPile),               // MOCK (#1132 step 3)
             }, PileTables.Type);
 
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),
@@ -230,7 +280,9 @@ namespace mbi.rebarx.ui
                                           + Header(PileTables.PileCount) + ". Its " + Words(PileTables.OnKeyPlan)
                                           + " is Yes for each pile the key plan shows when Settings' " + Words(PileTables.KeyPlanPiles)
                                           + " is " + Words(nameof(KeyPlanPiles.ChosenPiles)) + ". Its " + Header(PileTables.Cap)
-                                          + " names the pile cap it stands under, one of RebarX " + Words(PileTables.Caps) + "'; a blank one, none.", new[]
+                                          + " names the pile cap it stands under, one of RebarX " + Words(PileTables.Caps) + "'; a blank one, none."
+                                          // MOCK (#1132 step 3): row 12's sentence.
+                                          + " Its " + Header(PileTables.Platform) + " is the working platform's level; a blank one, none.", new[]
             {
                 Mark(PileTables.Pile),
                 Mark(PileTables.Type),
@@ -240,6 +292,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Toe, required: false, format: Level),
                 Option<OnKeyPlan>(PileTables.OnKeyPlan),
                 Mark(PileTables.Cap, required: false),
+                Number(PileTables.Platform, required: false, format: Level),     // MOCK (#1132 step 3)
             }, PileTables.Pile);
 
             PileCaps = Add(PileTables.Caps, "One row for each pile cap: its " + Header(PileTables.Cap) + ", which Piles names, and its "
@@ -515,6 +568,19 @@ namespace mbi.rebarx.ui
             var spec = new ColumnSpec(Words(core), ColumnType.Choice, required, choices: words);
             CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
             return new Column(core, spec, start, choices);
+        }
+
+        /// <summary>
+        /// MOCK (#1132 step 3): the Test pile title list's words, by Q1's option in MBIX_Q1: A (recommended) the titles' own
+        /// words, B the six-choices page's names, C the core's names in words.
+        /// </summary>
+        private static string TestPileTitleName(TestPileTitle title)
+        {
+            string option = Environment.GetEnvironmentVariable("MBIX_Q1") ?? "A";
+            bool first = title == TestPileTitle.TestPileType;
+            if (option == "B") return first ? "\u201CTEST PILE TYPE\u201D in the title" : "\u201C(TEST PILE)\u201D after the title";
+            if (option == "C") return Words(title.ToString());
+            return first ? "TEST PILE TYPE \u2026" : "PILE TYPE \u2026 (TEST PILE)";
         }
 
         /// <summary>A party's role as its Role cell offers it: the owner's words for his six blocks (#1106 -7891703007, #1264).</summary>

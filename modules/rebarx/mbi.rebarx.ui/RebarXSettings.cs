@@ -23,14 +23,16 @@ namespace mbi.rebarx.ui
         // the part of ACI 315R-18 the section comes from. The third cites no standard: it is the sheet's own.
         internal const string DesignTitle = "Design and code";
         internal const string DesignSource = "ACI 315R-18, Part A";
-        internal const string DesignLine = "What the engineer sets from the code and the design drawings. " + DesignSource + ".";
+        // MOCK (#1132 step 3), row 15: the line names the specification, where the tolerances, tests and over-casting come from.
+        internal const string DesignLine = "What the engineer sets from the code, the specification and the design drawings. " + DesignSource + ".";
         internal const string DetailingTitle = "Detailing and fabrication";
         internal const string DetailingSource = "ACI 315R-18, Part B";
         internal const string DetailingLine = "What the detailer and the supplier decide. " + DetailingSource + ".";
         /// <summary>The third section's heading: the drawing sheet's values (#755, #681).</summary>
         internal const string SheetTitle = "Drawing sheet";
         /// <summary>The line under <see cref="SheetTitle"/>.</summary>
-        internal const string SheetLine = "What every drawing sheet prints in its title block and notes.";
+        // MOCK (#1132 step 3): the key plan, the title and the setting-out table's grid are not the title block or the notes.
+        internal const string SheetLine = "What every drawing sheet prints.";
 
         // v26's fixed row: the shortest lap the schedule takes, rule K-03 (PilePreferences.MinimumLap; review-v26.html:607).
         // Its Source names the code clause a user can look up; the rule's id is never shown (#1022 -7883720469).
@@ -88,6 +90,17 @@ namespace mbi.rebarx.ui
                 Row(PileTables.SpiralEndTurns),
                 Row(PileTables.Projection),
                 Row(PileTables.Embedment),
+                // MOCK (#1132 step 3), table B: the materials and the method, the specification's figures, then the testing.
+                Row(PileTables.ConcreteGrade, Engineer),
+                Row(PileTables.Slump, Engineer),
+                Row(PileTables.SteelGrade, Engineer),
+                Row(PileTables.ConcreteMethod, Engineer),
+                Row(PileTables.OverCasting, Blank(Engineer, PileLevels.DefaultOverCasting, " mm")),
+                Row(PileTables.PositionTolerance, Blank(Engineer, PilePreferences.DefaultPositionTolerance, " mm")),
+                Row(PileTables.VerticalityTolerance, Engineer + "; blank = 1:" + Number(PilePreferences.DefaultVerticalityTolerance)),
+                Row(PileTables.ConcreteTests, Engineer),
+                Row(PileTables.CslTubeDiameter, Blank(Engineer, CslTubes.DefaultTubeDiameter, " mm")),
+                Row(PileTables.CslAboveCutOff, Blank(Engineer, CslTubes.DefaultAboveCutOff, " mm")),
             }),
             // The detailer's and the supplier's.
             new RecordSection(DetailingTitle, DetailingLine, new[]
@@ -98,12 +111,19 @@ namespace mbi.rebarx.ui
                 Row(PileTables.SizeChangeLapPosition),
                 Row(PileTables.AddedBarsStart),
                 Row(PileTables.RingDistribution),
+                // MOCK (#1132 step 3), table B: the cage's supports, which the detailer shows.
+                Row(PileTables.SpacerFewest, Blank(Detailer, Spacers.DefaultFewestPerLevel, "")),
+                Row(PileTables.SpacerSpacing, Blank(Detailer, Spacers.DefaultLevelSpacing, " mm")),
             }),
             // The drawing sheet's values: its key plan, its title block and its notes (#755, #681). Those on main; the rest
             // join when they land.
             new RecordSection(SheetTitle, SheetLine, new[]
             {
                 Row(PileTables.KeyPlanPiles),
+                // MOCK (#1132 step 3), table B: what the sheet prints, after Key plan piles; the grid's Source its EPSG code.
+                Row(PileTables.TestPileTitle),
+                Row(PileTables.SettingOutPiles),
+                Row(PileTables.CoordinateGrid, "EPSG:" + Number(CoordinateGrids.Epsg(CoordinateGrid.Wgs84UtmZone38N))),
                 Row(RebarXTables.ProjectName),
                 Row(RebarXTables.DrawnBy),
                 Row(RebarXTables.CheckedBy),
@@ -111,6 +131,14 @@ namespace mbi.rebarx.ui
                 Row(RebarXTables.Notes),
             }),
         };
+
+        // MOCK (#1132 step 3): who decides, and what a blank takes (row 16).
+        private const string Engineer = "The engineer";
+        private const string Detailer = "The detailer";
+
+        private static string Blank(string who, double value, string unit) => who + "; blank = " + Number(value) + unit;
+
+        private static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
 
         private static RecordRow Row(string core, string source = null) =>
             RecordRow.Column(RebarXTables.HeaderOf(PileTables.Settings, core), source);

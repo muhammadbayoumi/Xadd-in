@@ -18,7 +18,7 @@ namespace mbi.rebarx.core
         // The longest projection into the pile cap, in bar diameters: the laps' range, the session's own (#788).
         private const double MaxProjection = MaxLap;
         private const double MaxMinSpacing = 1000;
-        private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
+        private const double MaxDiameter = PileTables.MaxDiameter, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MaxPitch = 2000;
         private const double MaxCount = 1000;
         private const double MaxPiles = 100000;

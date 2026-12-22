@@ -66,6 +66,7 @@ namespace mbi.rebarx.ui
                 piles == null ? Enumerable.Empty<string>() : piles.Rows.Select(pile => PileInput.MarkOf(pile[typeHeader])));
 
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            string diameterColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter);
             return new[]
             {
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, TableEditorWords.Pending),
@@ -77,6 +78,15 @@ namespace mbi.rebarx.ui
                     int count;
                     string mark = PileMarks.Normalize(PileInput.MarkOf(row[typeColumn]));
                     return mark.Length > 0 && counts.TryGetValue(mark, out count) ? CellValue.FromNumber(count) : CellValue.Empty;
+                }, TableEditorWords.Pending),
+                // MOCK (#1132 step 3), row 18: a blank CSL tubes shows the rule's count for the row's Diameter, by the core's
+                // own rule; none where the Diameter is blank, not a number, or outside V-01's range.
+                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), row =>
+                {
+                    CellValue diameter = row[diameterColumn];
+                    return diameter.Kind == CellKind.Number && diameter.Number > 0 && diameter.Number <= PileTables.MaxDiameter
+                        ? CellValue.FromNumber(CslTubes.Count(diameter.Number, null))
+                        : CellValue.Empty;
                 }, TableEditorWords.Pending),
             };
         }
