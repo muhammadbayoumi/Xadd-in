@@ -46,8 +46,14 @@ namespace Platform.Tests.Drawing
             => new Polyline(default(EntityRef), new[] { new Point2(0, y), new Point2(1, y) }, false, stroke);
 
         // A sheet of one model viewport at 1:50 holding each layer given.
-        private static Sheet ModelOnly(params Layer[] layers)
-            => new Sheet(SheetSize.A4, new[] { new Viewport("model", new Scene(new Point2(0, 0), layers, 1, "model"), Model()) });
+        private static Sheet ModelOnly(params Layer[] layers) => ModelAt(1, layers);
+
+        // The same, y drawn `exaggeration` times x.
+        private static Sheet ModelAt(double exaggeration, params Layer[] layers)
+            => new Sheet(SheetSize.A4, new[]
+            {
+                new Viewport("model", new Scene(new Point2(0, 0), layers, exaggeration, "model"), Model(exaggeration)),
+            });
 
         private static Layer On(string id, params Primitive[] primitives) => new Layer(id, Spiral, primitives, 0);
 
@@ -199,6 +205,39 @@ namespace Platform.Tests.Drawing
                 .Select(line => line.Stroke).Where(s => s.Role == Spiral).ToList();
             Assert.NotEmpty(printed);
             Assert.All(printed, s => Assert.Equal(0.84, s.Width, 12));
+        }
+
+        // Each format, with a turn the viewport draws as its chords: whole under an exaggeration of 3, where an arc is no
+        // longer round on paper; or at 1:50 unexaggerated, centred 2.4 m right of the middle, so that the viewport's right
+        // edge at 2.5 m cuts it.
+        public static IEnumerable<object[]> ChordedTurns => Formats.SelectMany(format => new[]
+        {
+            new object[] { format[0], 3.0, 0.0 },
+            new object[] { format[0], 1.0, 2.4 },
+        });
+
+        [Theory]
+        [MemberData(nameof(ChordedTurns))]
+        public void An_arc_drawn_as_its_chords_prints_at_its_own_width_everywhere(string format, double exaggeration, double centreX)
+        {
+            // A turn of a spiral 1.2 mm wide on paper. The page, the CAD file and the sheet's scene print its chords at
+            // 1.2 mm, as they print the whole arc.
+            var turn = new Arc(default(EntityRef), new Point2(centreX, 0), 0.5, 0, 2 * Math.PI, Stroke(1.2, SizeUnit.Paper));
+            Sheet sheet = ModelAt(exaggeration, On("turn", turn));
+
+            string content = ContentOf(sheet);
+            Assert.DoesNotContain(" c\n", content);
+            Assert.Contains("\n1.2 w\n", content);
+
+            List<Entity> chords = RoundTrip(format, sheet).Entities.Where(e => e.Layer.Name == SheetCad.LayerName(Spiral, "turn")).ToList();
+            Assert.NotEmpty(chords);
+            Assert.All(chords, e => Assert.Equal(LineWeightType.W120, Assert.IsType<LwPolyline>(e).LineWeight));
+
+            List<Primitive> drawn = SheetScene.Of(sheet).Layers.SelectMany(layer => layer.Primitives).ToList();
+            Assert.DoesNotContain(drawn, p => p is Arc);
+            List<StrokeStyle> printed = drawn.OfType<Polyline>().Select(line => line.Stroke).Where(s => s.Role == Spiral).ToList();
+            Assert.NotEmpty(printed);
+            Assert.All(printed, s => Assert.Equal(1.2, s.Width, 12));
         }
 
         [Fact]

@@ -90,23 +90,71 @@ namespace RebarX.UI.Tests.Drawing
                     {
                         double width = line.Stroke.Kind == LineKind.Solid ? bar : bar * Helix.BackShare;
                         Assert.Equal(new StrokeStyle(PileRoles.Spiral, line.Stroke.Kind, width, SizeUnit.World), line.Stroke);
+                    }
 
-                        Polyline lit = Assert.IsType<Polyline>(after);
-                        Assert.Equal(line.Entity, lit.Entity);
-                        Assert.Equal(line.Points, lit.Points);
-                        Assert.Equal(line.Closed, lit.Closed);
-                        Assert.Equal(new StrokeStyle(PileRoles.Spiral, line.Stroke.Kind, RebarXSheet2.HelixMm, SizeUnit.Paper), lit.Stroke);
-                        spirals++;
-                    }
-                    else
-                    {
-                        Assert.Same(before, after);
-                    }
+                    if (AssertLight(before, after)) spirals++;
                 }
 
             Assert.True(spirals > 1, "The elevation draws the helix's front and back halves.");
             Assert.Equal(SpiralStrokes(drawn).Count, spirals);
         }
+
+        [Fact]
+        public void LightHelix_prints_a_spiral_arc_light_and_leaves_an_arc_of_another_role()
+        {
+            // ElevationScene draws its helix as lines, but an arc of the spiral prints light the same way, solid or dashed.
+            // An arc of another role, a ring's, stays as it is.
+            var entity = new mbi.platform.EntityRef(PileEntities.Bar, "P1-05");
+            var front = new Arc(entity, new Point2(0, -1), 0.6, 0, Math.PI,
+                                new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 0.012, SizeUnit.World));
+            var back = new Arc(entity, new Point2(0, -1), 0.6, Math.PI, Math.PI,
+                               new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, 0.012 * Helix.BackShare, SizeUnit.World));
+            var ring = new Arc(entity, new Point2(0, -3), 0.6, 0, 2 * Math.PI,
+                               new StrokeStyle(PileRoles.Ring, LineKind.Solid, 0.012, SizeUnit.World));
+            var scene = new Scene(new Point2(0, 0), new[]
+            {
+                new Layer("spiral", PileRoles.Spiral, new Primitive[] { front, back }, 1),
+                new Layer("ring", PileRoles.Ring, new Primitive[] { ring }, 1),
+            }, 1, "v1");
+
+            Scene light = RebarXSheet2.LightHelix(scene);
+
+            Assert.True(AssertLight(front, light.Layers[0].Primitives[0]));
+            Assert.True(AssertLight(back, light.Layers[0].Primitives[1]));
+            Assert.False(AssertLight(ring, light.Layers[1].Primitives[0]));
+            Assert.Equal(new[] { LineKind.Solid, LineKind.Dashed },
+                         light.Layers[0].Primitives.Cast<Arc>().Select(arc => arc.Stroke.Kind));
+        }
+
+        // Checks `after`, LightHelix's copy of `before`. A spiral line or arc comes back as the same shape of the same
+        // entity, at HelixMm on paper, its kind kept: true. Any other shape comes back as the very same object: false.
+        private static bool AssertLight(Primitive before, Primitive after)
+        {
+            switch (before)
+            {
+                case Polyline line when line.Stroke.Role == PileRoles.Spiral:
+                    Polyline litLine = Assert.IsType<Polyline>(after);
+                    Assert.Equal(line.Entity, litLine.Entity);
+                    Assert.Equal(line.Points, litLine.Points);
+                    Assert.Equal(line.Closed, litLine.Closed);
+                    Assert.Equal(Lit(line.Stroke.Kind), litLine.Stroke);
+                    return true;
+                case Arc arc when arc.Stroke.Role == PileRoles.Spiral:
+                    Arc litArc = Assert.IsType<Arc>(after);
+                    Assert.Equal(arc.Entity, litArc.Entity);
+                    Assert.Equal(arc.Centre, litArc.Centre);
+                    Assert.Equal(arc.Radius, litArc.Radius);
+                    Assert.Equal(arc.StartAngle, litArc.StartAngle);
+                    Assert.Equal(arc.SweepAngle, litArc.SweepAngle);
+                    Assert.Equal(Lit(arc.Stroke.Kind), litArc.Stroke);
+                    return true;
+                default:
+                    Assert.Same(before, after);
+                    return false;
+            }
+        }
+
+        private static StrokeStyle Lit(LineKind kind) => new StrokeStyle(PileRoles.Spiral, kind, RebarXSheet2.HelixMm, SizeUnit.Paper);
 
         [Fact]
         public void The_details_keep_the_bar_s_width_and_the_sections_the_reinforcement_s_weight()
