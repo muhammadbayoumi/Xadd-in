@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
@@ -68,6 +69,26 @@ namespace RebarX.UI.Tests.Drawing
             Near(minY, actual.MinY);
             Near(maxX, actual.MaxX);
             Near(maxY, actual.MaxY);
+        }
+
+        [Fact]
+        public void Sheet2_DetailsThatReachTheBlocks_AreNotLeftOut_TheTypeIsRefusedWithThem()
+        {
+            // A 1850 mm pile with one cut: its details' box reaches into the blocks column, so sheet 2 refuses the type. The
+            // details are left out only where they make the middle column too tall (#1406), so the refusal names the box of the
+            // unit that holds them, as main does: taller than the unit without them.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1850, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                                                           new[] { Spiral(0, 0, 18000, 150) });
+            IReadOnlyList<DetailItem> details = RebarXSheet2.Assign(PileSections.CutsOf(type)).Single();
+            double with = SectionUnits.HeightWith(type, details, RebarXSheet2.SectionRatio);
+            Assert.True(with > SectionUnits.Height(type, RebarXSheet2.SectionRatio) + 1);
+
+            var e = Assert.Throws<InvalidOperationException>(() => Sheet2(type, 3));
+            Match box = Regex.Match(e.Message, "\"details-A\" \\(([0-9.]+), ([0-9.]+)\\)-\\(([0-9.]+), ([0-9.]+)\\) and \"blocks\"");
+            Assert.True(box.Success, e.Message);
+            double height = double.Parse(box.Groups[4].Value, CultureInfo.InvariantCulture) - double.Parse(box.Groups[2].Value, CultureInfo.InvariantCulture);
+            Assert.InRange(height, with - 0.011, with + 0.011);
+            Assert.Throws<InvalidOperationException>(() => RebarXSheet2.DetailsLeftOut(type));
         }
 
         [Fact]
