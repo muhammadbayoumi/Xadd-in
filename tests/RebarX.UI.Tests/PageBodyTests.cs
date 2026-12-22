@@ -97,6 +97,9 @@ namespace RebarX.UI.Tests
                         PileZoneRow zone = zones[t].Single(z => z.Row == i);
                         Assert.Equal(CellValue.FromText(zone.From + "\u2013" + zone.To),
                                      grid.Rows[i].Cells[RebarXDerived.SpanHeader].Value);
+                        // Text, set on the right as the numbers beside it are.
+                        Assert.Equal(DataGridViewContentAlignment.MiddleRight,
+                                     Formatted(grid.Rows[i].Cells[RebarXDerived.SpanHeader]).Alignment);
                     }
                 }
 
@@ -857,6 +860,18 @@ namespace RebarX.UI.Tests
         }
 
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();
+
+        // The style a cell is drawn in. The editor raises DataGridView's CellFormatting first and then sets its own look
+        // on the same arguments (TableEditor.OnCellFormatting), so the arguments the event saw hold the whole style.
+        private static DataGridViewCellStyle Formatted(DataGridViewCell cell)
+        {
+            DataGridViewCellFormattingEventArgs formatted = null;
+            DataGridViewCellFormattingEventHandler capture = (s, e) => formatted = e;
+            cell.DataGridView.CellFormatting += capture;
+            try { Assert.IsType<string>(cell.FormattedValue); }
+            finally { cell.DataGridView.CellFormatting -= capture; }
+            return Assert.IsType<DataGridViewCellFormattingEventArgs>(formatted).CellStyle;
+        }
 
         // A page's body as the window gets it from the content (RebarXContent.CreatePageBody): the container the window
         // keeps, which holds the page's tables and, above them, the page's legend line.
