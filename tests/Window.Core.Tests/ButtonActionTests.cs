@@ -166,7 +166,7 @@ namespace Window.Core.Tests
             // Reached without the compiler, as here by reflection, each refuses its job as well.
             Func<Task> waits = () => Task.CompletedTask;
             ConstructorInfo action = typeof(ButtonAction).GetConstructor(new[] { typeof(Func<Task>), typeof(Func<bool>),
-                typeof(Func<string>), typeof(ButtonEmphasis), typeof(string), typeof(ButtonShortcut) });
+                typeof(Func<string>), typeof(ButtonEmphasis), typeof(ConfirmRequest), typeof(ButtonShortcut) });
             ConstructorInfo place = typeof(ButtonSlot).GetConstructor(new[] { typeof(ButtonScope), typeof(string),
                 typeof(string), typeof(Func<Task>), typeof(Func<bool>) });
             MethodInfo put = typeof(ButtonSlot).GetMethod("Put",
@@ -212,19 +212,19 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void An_action_carries_its_emphasis_confirm_text_and_shortcut()
+        public void An_action_carries_its_emphasis_confirm_and_shortcut()
         {
             var settingsKey = new ButtonShortcut(ConsoleKey.OemComma, ConsoleModifiers.Control);
             var settings = new ButtonSlot(ButtonScope.Fixed, "g4.settings", "settings", new ButtonAction(Nothing, shortcut: settingsKey));
             var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
-                new ButtonAction(Nothing, emphasis: ButtonEmphasis.Destructive, confirmText: "Delete it?"));
+                new ButtonAction(Nothing, emphasis: ButtonEmphasis.Destructive, confirm: new ConfirmRequest("Delete it?", null, "Delete")));
 
             Assert.Equal(ButtonEmphasis.Secondary, settings.Emphasis);
-            Assert.Null(settings.ConfirmText);
+            Assert.Null(settings.Confirm);
             Assert.Equal(settingsKey, settings.Shortcut);
 
             Assert.Equal(ButtonEmphasis.Destructive, delete.Emphasis);
-            Assert.Equal("Delete it?", delete.ConfirmText);
+            Assert.Equal("Delete it?", delete.Confirm.Title);
             Assert.Null(delete.Shortcut);
         }
 
@@ -237,7 +237,7 @@ namespace Window.Core.Tests
             foreach (var action in new[] { plain, work })
             {
                 Assert.Equal(ButtonEmphasis.Secondary, action.Emphasis);
-                Assert.Null(action.ConfirmText);
+                Assert.Null(action.Confirm);
                 Assert.Null(action.Shortcut);
             }
 
@@ -252,7 +252,7 @@ namespace Window.Core.Tests
             var usage = new ButtonSlot(ButtonScope.PerProduct, "g4.usage", "gauge");
 
             Assert.Equal(ButtonEmphasis.Secondary, usage.Emphasis);
-            Assert.Null(usage.ConfirmText);
+            Assert.Null(usage.Confirm);
             Assert.Null(usage.Shortcut);
         }
 
@@ -266,45 +266,61 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void A_blank_confirm_text_is_refused()
+        public void A_confirm_request_refuses_a_blank_question_message_or_label()
         {
-            Assert.Equal("confirmText", Assert.Throws<ArgumentException>(
-                () => new ButtonAction(Nothing, confirmText: "")).ParamName);
-            Assert.Equal("confirmText", Assert.Throws<ArgumentException>(
-                () => new ButtonAction((t, p) => Task.CompletedTask, confirmText: "  ")).ParamName);
+            Assert.Equal("title", Assert.Throws<ArgumentException>(() => new ConfirmRequest("", null, "Delete")).ParamName);
+            Assert.Equal("title", Assert.Throws<ArgumentException>(() => new ConfirmRequest("  ", null, "Delete")).ParamName);
+            Assert.Equal("title", Assert.Throws<ArgumentException>(() => new ConfirmRequest(null, null, "Delete")).ParamName);
+            Assert.Equal("message", Assert.Throws<ArgumentException>(() => new ConfirmRequest("Delete it?", " ", "Delete")).ParamName);
+            Assert.Equal("label", Assert.Throws<ArgumentException>(() => new ConfirmRequest("Delete it?", null, null)).ParamName);
+            Assert.Equal("label", Assert.Throws<ArgumentException>(() => new ConfirmRequest("Delete it?", null, "")).ParamName);
+            Assert.Equal("label", Assert.Throws<ArgumentException>(() => new ConfirmRequest("Delete it?", null, " Delete")).ParamName);
+            Assert.Equal("label", Assert.Throws<ArgumentException>(() => new ConfirmRequest("Delete it?", null, "Delete ")).ParamName);
+            Assert.Equal("label", Assert.Throws<ArgumentException>(
+                () => new ConfirmRequest("Delete it?", null, new string('W', ConfirmRequest.MaxLabelLength + 1))).ParamName);
         }
 
         [Fact]
-        public void A_product_s_action_put_in_a_place_brings_its_own_emphasis_confirm_text_and_shortcut()
+        public void A_confirm_request_keeps_its_question_message_and_label()
+        {
+            var asked = new ConfirmRequest("Delete it?", "The page is removed.", new string('W', ConfirmRequest.MaxLabelLength));
+            Assert.Equal("Delete it?", asked.Title);
+            Assert.Equal("The page is removed.", asked.Message);
+            Assert.Equal(32, asked.Label.Length);
+            Assert.Null(new ConfirmRequest("Delete it?", null, "Delete").Message);
+        }
+
+        [Fact]
+        public void A_product_s_action_put_in_a_place_brings_its_own_emphasis_confirm_and_shortcut()
         {
             var key = new ButtonShortcut(ConsoleKey.Delete);
             var slot = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
-                new ButtonAction(Nothing, emphasis: ButtonEmphasis.Destructive, confirmText: "Delete it?", shortcut: key));
+                new ButtonAction(Nothing, emphasis: ButtonEmphasis.Destructive, confirm: new ConfirmRequest("Delete it?", null, "Delete"), shortcut: key));
 
             slot.Put("rebarx.codes", "book-open", new ButtonAction(Nothing));
 
             Assert.Equal(ButtonEmphasis.Secondary, slot.Emphasis);
-            Assert.Null(slot.ConfirmText);
+            Assert.Null(slot.Confirm);
             Assert.Null(slot.Shortcut);
             Assert.Equal(ButtonState.Active, slot.State);
 
             slot.Put("g1.delete", "trash-2", (ButtonAction)null);
 
             Assert.Equal(InactiveReason.NotDecided, slot.Reason);
-            Assert.Null(slot.ConfirmText);
+            Assert.Null(slot.Confirm);
 
             var write = new ButtonShortcut(ConsoleKey.F5);
             var work = new ButtonAction((t, p) => new TaskCompletionSource<bool>().Task,
-                emphasis: ButtonEmphasis.Primary, confirmText: "Write it?", shortcut: write);
+                emphasis: ButtonEmphasis.Primary, confirm: new ConfirmRequest("Write it?", null, "Write"), shortcut: write);
             Assert.Equal(ButtonEmphasis.Primary, work.Emphasis);
-            Assert.Equal("Write it?", work.ConfirmText);
+            Assert.Equal("Write it?", work.Confirm.Title);
             Assert.Equal(write, work.Shortcut);
 
             slot.Put("rebarx.write-schedule", null, work);
 
             Assert.Same(work, slot.Action);
             Assert.Equal(ButtonEmphasis.Primary, slot.Emphasis);
-            Assert.Equal("Write it?", slot.ConfirmText);
+            Assert.Equal("Write it?", slot.Confirm.Title);
             Assert.Equal(write, slot.Shortcut);
             Assert.True(slot.PressConfirmed(work));
             Assert.True(slot.Running.IsRunning);
@@ -335,14 +351,14 @@ namespace Window.Core.Tests
         {
             int deleted = 0;
             var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
-                new ButtonAction(() => deleted++, emphasis: ButtonEmphasis.Destructive, confirmText: "Delete it?"));
+                new ButtonAction(() => deleted++, emphasis: ButtonEmphasis.Destructive, confirm: new ConfirmRequest("Delete it?", null, "Delete")));
 
             Assert.Equal(ButtonState.Active, delete.State);
             Assert.Throws<InvalidOperationException>(() => delete.Press());
             Assert.Equal(0, deleted);
 
             ButtonAction asked = delete.Action;
-            Assert.Equal("Delete it?", asked.ConfirmText);
+            Assert.Equal("Delete it?", asked.Confirm.Title);
             Assert.True(delete.PressConfirmed(asked));
             Assert.Equal(1, deleted);
         }
@@ -353,7 +369,7 @@ namespace Window.Core.Tests
             int deleted = 0;
             bool can = false;
             var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
-                new ButtonAction(() => deleted++, () => can, confirmText: "Delete it?"));
+                new ButtonAction(() => deleted++, () => can, confirm: new ConfirmRequest("Delete it?", null, "Delete")));
             ButtonAction asked = delete.Action;
 
             Assert.False(delete.PressConfirmed(asked));
@@ -387,14 +403,15 @@ namespace Window.Core.Tests
         {
             var deleted = new List<string>();
             var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
-                new ButtonAction(() => deleted.Add("page A's item"), emphasis: ButtonEmphasis.Destructive, confirmText: "Delete it?"));
+                new ButtonAction(() => deleted.Add("page A's item"), emphasis: ButtonEmphasis.Destructive, confirm: new ConfirmRequest("Delete it?", null, "Delete")));
             ButtonAction asked = delete.Action;
 
             // While the question is open, the window's thread runs other work: another page puts its own item's action
             // in the place, with the same words.
             delete.Put("g1.delete", "trash-2",
-                new ButtonAction(() => deleted.Add("page B's item"), emphasis: ButtonEmphasis.Destructive, confirmText: "Delete it?"));
-            Assert.Equal(asked.ConfirmText, delete.ConfirmText);
+                new ButtonAction(() => deleted.Add("page B's item"), emphasis: ButtonEmphasis.Destructive, confirm: new ConfirmRequest("Delete it?", null, "Delete")));
+            Assert.Equal(asked.Confirm.Title, delete.Confirm.Title);
+            Assert.Equal(asked.Confirm.Label, delete.Confirm.Label);
 
             Assert.False(delete.PressConfirmed(asked));
             Assert.Empty(deleted);
@@ -406,11 +423,11 @@ namespace Window.Core.Tests
             int deleted = 0;
             int overwritten = 0;
             var main = new ButtonSlot(ButtonScope.PerProduct, "a2.main", null,
-                new ButtonAction(() => deleted++, emphasis: ButtonEmphasis.Destructive, confirmText: "Delete the project?"));
+                new ButtonAction(() => deleted++, emphasis: ButtonEmphasis.Destructive, confirm: new ConfirmRequest("Delete the project?", null, "Delete")));
             ButtonAction asked = main.Action;
 
             main.Put("a2.main", null, new ButtonAction(() => overwritten++, emphasis: ButtonEmphasis.Destructive,
-                confirmText: "Overwrite every result sheet?"));
+                confirm: new ConfirmRequest("Overwrite every result sheet?", null, "Overwrite")));
             Assert.False(main.PressConfirmed(asked));
             main.Put("a2.main", null, new ButtonAction(() => overwritten++));
             Assert.False(main.PressConfirmed(asked));
@@ -428,7 +445,7 @@ namespace Window.Core.Tests
         public void A_yes_needs_the_action_it_answers()
         {
             var delete = new ButtonSlot(ButtonScope.PerProduct, "g1.delete", "trash-2",
-                new ButtonAction(Nothing, confirmText: "Delete it?"));
+                new ButtonAction(Nothing, confirm: new ConfirmRequest("Delete it?", null, "Delete")));
 
             Assert.Equal("asked", Assert.Throws<ArgumentNullException>(() => delete.PressConfirmed(null)).ParamName);
         }
@@ -439,10 +456,10 @@ namespace Window.Core.Tests
             int started = 0;
             var write = new ButtonSlot(ButtonScope.PerProduct, "rebarx.write-schedule", null,
                 new ButtonAction((t, p) => { started++; return new TaskCompletionSource<bool>().Task; },
-                    confirmText: "Overwrite the schedule?"));
+                    confirm: new ConfirmRequest("Overwrite the schedule?", null, "Overwrite")));
             ButtonAction asked = write.Action;
 
-            Assert.Equal("Overwrite the schedule?", write.ConfirmText);
+            Assert.Equal("Overwrite the schedule?", write.Confirm.Title);
             Assert.Throws<InvalidOperationException>(() => write.Press());
             Assert.Equal(0, started);
 
@@ -457,7 +474,7 @@ namespace Window.Core.Tests
         {
             int ran = 0;
             var reset = new ButtonSlot(ButtonScope.PerProduct, "g1.reset", "rotate-ccw",
-                new ButtonAction(() => ran++, confirmText: "Reset the page?"));
+                new ButtonAction(() => ran++, confirm: new ConfirmRequest("Reset the page?", null, "Reset")));
 
             Assert.Equal(ButtonEmphasis.Secondary, reset.Emphasis);
             Assert.Throws<InvalidOperationException>(() => reset.Press());

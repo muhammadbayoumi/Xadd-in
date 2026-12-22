@@ -96,7 +96,7 @@ namespace mbi.platform.window
             else SlotLook.PutState(item, slot, words);
             item.Text = words;
             ButtonSlot pressed = slot;
-            item.Click += (s, e) => pressed.Press();
+            item.Click += (s, e) => SlotPress.Press((ToolStripItem)s, pressed);
             return item;
         }
 

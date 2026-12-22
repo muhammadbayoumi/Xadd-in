@@ -13,7 +13,7 @@ namespace mbi.window.core
     /// <list type="bullet">
     /// <item><description>the words that say why the job cannot act now, for the button's tooltip and its accessible description;</description></item>
     /// <item><description>an emphasis;</description></item>
-    /// <item><description>a confirm text, which the window asks before the job runs;</description></item>
+    /// <item><description>a confirm request, which the window asks on its confirm card before the job runs (#887);</description></item>
     /// <item><description>a shortcut;</description></item>
     /// <item><description>in place of a job, work that runs in the background, with progress and Cancel.</description></item>
     /// </list>
@@ -56,17 +56,16 @@ namespace mbi.window.core
         /// Words that are empty or only white space count as none.
         /// </param>
         /// <param name="emphasis">How strongly the window draws the button.</param>
-        /// <param name="confirmText">The question the window asks before the job runs, or null where it runs at once.</param>
+        /// <param name="confirm">What the window asks before the job runs, or null where it runs at once.</param>
         /// <param name="shortcut">The key that presses the button, or null.</param>
         /// <exception cref="ArgumentNullException"><paramref name="run"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="run"/> is an async method, <paramref name="whyNot"/> is given without a condition, or
-        /// <paramref name="confirmText"/> is empty or only white space.
+        /// <paramref name="run"/> is an async method, or <paramref name="whyNot"/> is given without a condition.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="emphasis"/> is not one of the three.</exception>
         public ButtonAction(Action run, Func<bool> canRun = null, Func<string> whyNot = null,
-            ButtonEmphasis emphasis = ButtonEmphasis.Secondary, string confirmText = null, ButtonShortcut shortcut = null)
-            : this(RequireJob(run, nameof(run)), null, canRun, whyNot, emphasis, confirmText, shortcut)
+            ButtonEmphasis emphasis = ButtonEmphasis.Secondary, ConfirmRequest confirm = null, ButtonShortcut shortcut = null)
+            : this(RequireJob(run, nameof(run)), null, canRun, whyNot, emphasis, confirm, shortcut)
         {
         }
 
@@ -80,13 +79,13 @@ namespace mbi.window.core
         /// <param name="canRun">Whether it can act now.</param>
         /// <param name="whyNot">The words that say why it cannot act now.</param>
         /// <param name="emphasis">How strongly the window draws the button.</param>
-        /// <param name="confirmText">The question the window asks first.</param>
+        /// <param name="confirm">What the window asks first.</param>
         /// <param name="shortcut">The key that presses the button.</param>
         /// <exception cref="ArgumentException">Always, where code reaches it without the compiler.</exception>
         [Obsolete(WorkThatWaits, true)]
         public ButtonAction(Func<Task> run, Func<bool> canRun = null, Func<string> whyNot = null,
-            ButtonEmphasis emphasis = ButtonEmphasis.Secondary, string confirmText = null, ButtonShortcut shortcut = null)
-            : this(RefuseWorkThatWaits(nameof(run)), null, canRun, whyNot, emphasis, confirmText, shortcut)
+            ButtonEmphasis emphasis = ButtonEmphasis.Secondary, ConfirmRequest confirm = null, ButtonShortcut shortcut = null)
+            : this(RefuseWorkThatWaits(nameof(run)), null, canRun, whyNot, emphasis, confirm, shortcut)
         {
         }
 
@@ -101,44 +100,43 @@ namespace mbi.window.core
         /// Words that are empty or only white space count as none.
         /// </param>
         /// <param name="emphasis">How strongly the window draws the button.</param>
-        /// <param name="confirmText">The question the window asks before the work starts, or null where it starts at once.</param>
+        /// <param name="confirm">What the window asks before the work starts, or null where it starts at once.</param>
         /// <param name="shortcut">The key that presses the button, or null.</param>
         /// <exception cref="ArgumentNullException"><paramref name="work"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="whyNot"/> is given without a condition, or <paramref name="confirmText"/> is empty or only white
-        /// space.
+        /// <paramref name="whyNot"/> is given without a condition.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="emphasis"/> is not one of the three.</exception>
         public ButtonAction(Func<CancellationToken, IProgress<double>, Task> work, Func<bool> canRun = null, Func<string> whyNot = null,
-            ButtonEmphasis emphasis = ButtonEmphasis.Secondary, string confirmText = null, ButtonShortcut shortcut = null)
-            : this(null, work ?? throw new ArgumentNullException(nameof(work)), canRun, whyNot, emphasis, confirmText, shortcut)
+            ButtonEmphasis emphasis = ButtonEmphasis.Secondary, ConfirmRequest confirm = null, ButtonShortcut shortcut = null)
+            : this(null, work ?? throw new ArgumentNullException(nameof(work)), canRun, whyNot, emphasis, confirm, shortcut)
         {
         }
 
         private ButtonAction(Action run, Func<CancellationToken, IProgress<double>, Task> work, Func<bool> canRun,
-            Func<string> whyNot, ButtonEmphasis emphasis, string confirmText, ButtonShortcut shortcut)
+            Func<string> whyNot, ButtonEmphasis emphasis, ConfirmRequest confirm, ButtonShortcut shortcut)
         {
             if (whyNot != null && canRun == null)
                 throw new ArgumentException("Words that say why a job cannot act need the condition that says so.", nameof(whyNot));
             if (emphasis != ButtonEmphasis.Secondary && emphasis != ButtonEmphasis.Primary && emphasis != ButtonEmphasis.Destructive)
                 throw new ArgumentOutOfRangeException(nameof(emphasis), emphasis, "An emphasis is secondary, primary or destructive.");
-            // Null is the one way to say a job runs without asking, so a blank question is refused where it is given.
-            if (confirmText != null && string.IsNullOrWhiteSpace(confirmText))
-                throw new ArgumentException("A confirm text is a question, or null where the job runs at once.", nameof(confirmText));
             _run = run;
             _work = work;
             _canRun = canRun;
             _whyNot = whyNot;
             Emphasis = emphasis;
-            ConfirmText = confirmText;
+            Confirm = confirm;
             Shortcut = shortcut;
         }
 
         /// <summary>How strongly the window draws the button.</summary>
         public ButtonEmphasis Emphasis { get; }
 
-        /// <summary>The question the window asks before the job runs, or null where it runs at once.</summary>
-        public string ConfirmText { get; }
+        /// <summary>
+        /// What the window asks before the job runs, on its confirm card (G2), or null where the job runs at once. The
+        /// label reads as destructive when <see cref="Emphasis"/> is <see cref="ButtonEmphasis.Destructive"/>.
+        /// </summary>
+        public ConfirmRequest Confirm { get; }
 
         /// <summary>The key that presses the button, or null.</summary>
         public ButtonShortcut Shortcut { get; }
