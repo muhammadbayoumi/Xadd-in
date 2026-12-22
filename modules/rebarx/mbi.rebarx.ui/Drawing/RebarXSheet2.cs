@@ -10,13 +10,18 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// RebarX's sheet 2 of a pile type as a platform <see cref="Sheet"/> (#1313, #1106 T5b part 1): A1 landscape, the
-    /// frame 10 mm in, the main bars in the left band, the elevation beside them, the three sections at 1:10 in the middle
-    /// column, and the blocks in a 150 mm column at the right, as the owner agreed it on #1230. The main bars are a viewport
-    /// of their own (<see cref="MainBarsSlot"/>, drawn by <see cref="MainBarsScene"/>: #1314 part a, sheet 2 rev 7), no
-    /// longer a reserved slot. Beside each section that shows a spiral zone first or takes a ring zone (<see cref="Assign"/>),
-    /// its spiral and ring details are a viewport too, at the sections' 1:10 (<see cref="DetailsScene"/>, #1373); a
-    /// section's unit grows to hold them. The places that are still open are reserved (<see cref="Slots"/>): the details
-    /// slot of a section with no detail, and the pile head's and the pile toe's details in the top row. Nothing is drawn in them.
+    /// frame 10 mm in, the main bars in the left band, the elevation beside them, the sections in the middle column, and the
+    /// blocks in a 150 mm column at the right, as the owner agreed it on #1230. The main bars are a viewport of their own
+    /// (<see cref="MainBarsSlot"/>, drawn by <see cref="MainBarsScene"/>: #1314 part a, sheet 2 rev 7), no longer a reserved
+    /// slot. Beside each section that shows a spiral zone first or takes a ring zone (<see cref="Assign"/>), its spiral and
+    /// ring details are a viewport too, at the section's scale (<see cref="DetailsScene"/>, #1373, #1521); a section's unit
+    /// grows to hold them. The places that are still open are reserved (<see cref="Slots"/>): the details slot of a section
+    /// with no detail, and the pile head's and the pile toe's details in the top row. Nothing is drawn in them.
+    /// <para>
+    /// The sections stand at 1:10 with their details, or at 1:10 without them, as #1406 keeps a sheet that printed; a type
+    /// that fits neither is refused. Their units are laid out by <see cref="SectionsLayout"/> (<see cref="SectionUnits"/>), as
+    /// the sections sheet (<see cref="RebarXSheet3"/>, #1521) lays out its own.
+    /// </para>
     /// <para>
     /// Every place is read from the builders of the agreed pages, cited where it is used: "s2" is
     /// docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 6; rev 7, the owner's reference page, for its main bars,
@@ -76,9 +81,30 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal const double TitleMm = 5, TextMm = 3.5;
 
+        /// <summary>
+        /// The sections' scale where they do not fit their room at 1:10, their details' too: 1:20 (#1521, the owner's
+        /// choice A, «الاختيار A الموصى به»), the next of ISO 5455's series as #736 cites it for the key plan.
+        /// </summary>
+        public const double CoarserSectionRatio = 20;
+
+        /// <summary>
+        /// The most cuts a type can have without a sections sheet (<see cref="RebarXSheet3.Needed"/>): a type with more has one,
+        /// every section on it with its details beside it, the owner's answers (c) «لا، كلها على لوحة القطاعات» and (d)
+        /// «دائمًا عند أكثر من 3» on #1521 (-7961376045).
+        /// </summary>
+        public const int MostSections = 3;
+
         // ---- the builders' places ---------------------------------------------------------------------------------------
 
         private const double Margin = SheetFrame.DefaultMarginMm;                          // blk:27, M = 10.0
+
+        // The sheet's size and its frame's drawing area, the margin in from its edges: the sections sheet's too (#1521).
+        internal static SheetSize Size => SheetSize.A1;
+
+        internal static Bounds Inside => SheetFrame.Inside(Size, Margin);
+
+        // The blocks column's name in a box check's words.
+        internal const string BlocksBoxId = "blocks";
 
         // The main bars, per type (s2:431-462, main_bars(x0)): drawn from x0 = M + 16 (s2:567), one line COL_W = 38 apart for
         // each longitudinal run (s2:424, s2:441), a run being the type's longitudinal bars of one from, to and size, in the
@@ -162,27 +188,8 @@ namespace mbi.rebarx.ui.drawing
         private const double ToeWidth = 170.12, ToeHeight = 91.0, ToeGap = 6;
         private const double RowHeight = HeadHeight;
 
-        // A section's unit, per type, as s2:524-531 (units()) sizes it from s3:124-181 (unit()), placed at x0 = EDGE = 3
-        // (s2:528, s3:46): the pile's radius R = D / 2 at the scale (s3:127); its axis at x0 + left + R across and EDGE + 10 + R
-        // down (s3:131, left = 9 with dimensions); the unit w + 2 EDGE wide (s2:530), w = left + 2R + LEAD + the widest
-        // call-out (s3:166, LEAD = 6 at s3:47), and ty + 1.5 H + EDGE tall (s3:181, s2:530), ty = cy + R + 9 (s3:167, H = 3.5
-        // at s3:45; the call-outs, beside the circle, end above it). P1 (R = 60): 167.04 by 150.25, the axis at (72, 73).
-        private const double UnitEdge = 3, UnitLeft = 9, UnitTop = 10, UnitLead = 6, UnitUnder = 9, UnitTextHeight = TextMm;
-
-        // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
-        // room kept is P1's, 167.04 - 141 = 26.04 mm.
-        private const double CallOutRoom = 26.04;
-
-        // The row and the units stand 2 mm apart (s2:591, s2:604).
-        private const double StackGap = 2;
-
-        // The details beside each section: 6 mm right of the widest unit (s2:593), as wide as the largest A of a spiral or a ring
-        // at the sections' scale and 20 mm (s2:606).
-        private const double DetailsGap = 6, DetailsMore = 20;
-
-        // The room a unit keeps above and below its details where they make it grow (#1373, the owner's answer 2): this
-        // session's choice, the unit's own edge (s3:46, EDGE = 3).
-        private const double DetailsRoom = UnitEdge;
+        // A section's unit and its details' box, their sizes at a scale and the gaps between them, are SectionUnits': the
+        // sections sheet lays them out too (#1521). The row and the units stand SectionUnits.GapMm apart (s2:591, s2:604).
 
         // ---- the blocks ---------------------------------------------------------------------------------------------------
 
@@ -221,7 +228,7 @@ namespace mbi.rebarx.ui.drawing
         {
             get
             {
-                Bounds inside = SheetFrame.Inside(SheetSize.A1, Margin);
+                Bounds inside = Inside;
                 return new Bounds(inside.MaxX - ColumnWidthMm, inside.MinY, inside.MaxX, inside.MaxY);
             }
         }
@@ -363,11 +370,15 @@ namespace mbi.rebarx.ui.drawing
                     "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0.##} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
                     type.Row.CageLength, CageHeight(type), ratio, exaggeration), nameof(type));
 
-            SheetSize size = SheetSize.A1;
+            SheetSize size = Size;
             Layout layout = Layout.Of(type);
-            Check(layout.Boxes(), SheetFrame.Inside(size, Margin));
+            Check(layout.Boxes(), Inside);
 
-            var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, Paper(type, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size), size) };
+            var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS", "ELEVATION, SECTIONS AND BAR SCHEDULE", 2);
+            var viewports = new List<Viewport>
+            {
+                Viewport.PaperSpace(PaperId, Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size), size),
+            };
 
             // The cap reaches no further from the pile's axis than the elevation's box lets it on its nearer side (#1329's
             // break-line answer): that room on paper, in the model's millimetres at the type's scale across.
@@ -384,20 +395,9 @@ namespace mbi.rebarx.ui.drawing
             viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(type, version, exaggeration),
                                               Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
 
-            for (int i = 0; i < layout.Cuts.Count; i++)
-            {
-                SectionCut cut = layout.Cuts[i];
-                Bounds unit = layout.Sections[i];
-                var axis = new Point2(unit.MinX + layout.UnitAxisX, unit.MaxY - layout.UnitAxisDown);
-                viewports.Add(Holding(new Viewport(SectionId(cut), SectionScene.Draw(type, cut, version), Placed(unit, SectionRatio, 1, axis))));
-
-                // Its details at 1:10, their top-left at the slot's left, centred in the slot's height as s2:855 centres them.
-                IReadOnlyList<DetailItem> items = layout.Details[i];
-                if (items.Count == 0) continue;
-                Bounds box = layout.DetailsBoxes[i];
-                var origin = new Point2(box.MinX, box.MaxY - (box.Height - DetailsScene.Height(type, items)) / 2);
-                viewports.Add(Holding(new Viewport(DetailsSlotId(cut), DetailsScene.Draw(type, items, version), Placed(box, SectionRatio, 1, origin))));
-            }
+            // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
+            // draws them.
+            viewports.AddRange(layout.Sections.Viewports(type, version));
             return new Sheet(size, viewports);
         }
 
@@ -465,7 +465,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // Refuses a list of the blocks that holds a null item, naming the list, as the platform's own checks name theirs.
-        private static void NoNullItem<T>(IReadOnlyList<T> items, string name) where T : class
+        internal static void NoNullItem<T>(IReadOnlyList<T> items, string name) where T : class
         {
             for (int i = 0; i < items.Count; i++)
                 if (items[i] == null) throw new ArgumentException("Item " + i + " is null.", name);
@@ -475,8 +475,10 @@ namespace mbi.rebarx.ui.drawing
         /// The viewport given, once its box holds what its scene draws: every primitive but the texts, mapped to paper. A
         /// type whose drawing passes its box is refused, never clipped: the message names the box.
         /// </summary>
+        /// <param name="viewport">The viewport, its box and its scene.</param>
+        /// <param name="sheet">The number of the type's sheet it is on, for the message: 2 unless the sections sheet's.</param>
         /// <exception cref="InvalidOperationException">The scene's drawing passes the viewport's box.</exception>
-        internal static Viewport Holding(Viewport viewport)
+        internal static Viewport Holding(Viewport viewport, int sheet = 2)
         {
             Bounds drawn = viewport.Scene.Layers.SelectMany(l => l.Primitives).Where(p => !(p is Label))
                                    .Aggregate(Bounds.Empty, (bounds, p) => bounds.Union(p.Bounds));
@@ -488,7 +490,8 @@ namespace mbi.rebarx.ui.drawing
             });
             if (!viewport.Paper.Inflate(1e-6, 1e-6).Contains(paper))
                 throw new InvalidOperationException("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
-                                                    + Show(paper) + ": the pile type does not fit sheet 2.");
+                                                    + Show(paper) + ": the pile type does not fit sheet "
+                                                    + sheet.ToString(CultureInfo.InvariantCulture) + ".");
             return viewport;
         }
 
@@ -514,9 +517,17 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="InvalidOperationException">A box passes the drawing area, or two boxes overlap: the message names them.</exception>
         internal static void Check(IReadOnlyList<(string Id, Bounds Paper)> boxes, Bounds inside)
         {
+            string conflict = Conflict(boxes, inside);
+            if (conflict != null) throw new InvalidOperationException(conflict);
+        }
+
+        // What Check refuses, said as it says it, or null where the boxes keep to the drawing area and apart. The sections sheet
+        // checks its boxes so too.
+        internal static string Conflict(IReadOnlyList<(string Id, Bounds Paper)> boxes, Bounds inside)
+        {
             foreach ((string id, Bounds paper) in boxes)
                 if (!inside.Contains(paper))
-                    throw new InvalidOperationException("The box \"" + id + "\" " + Show(paper) + " passes the frame's drawing area " + Show(inside) + ".");
+                    return "The box \"" + id + "\" " + Show(paper) + " passes the frame's drawing area " + Show(inside) + ".";
             for (int i = 0; i < boxes.Count; i++)
                 for (int j = i + 1; j < boxes.Count; j++)
                 {
@@ -524,15 +535,16 @@ namespace mbi.rebarx.ui.drawing
                     double across = Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX);
                     double up = Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY);
                     if (across > 1e-9 && up > 1e-9)
-                        throw new InvalidOperationException("The boxes \"" + boxes[i].Id + "\" " + Show(a) + " and \"" + boxes[j].Id + "\" " + Show(b) + " overlap.");
+                        return "The boxes \"" + boxes[i].Id + "\" " + Show(a) + " and \"" + boxes[j].Id + "\" " + Show(b) + " overlap.";
                 }
+            return null;
         }
 
         private static string Show(Bounds b)
             => string.Format(CultureInfo.InvariantCulture, "({0:0.##}, {1:0.##})-({2:0.##}, {3:0.##})", b.MinX, b.MinY, b.MaxX, b.MaxY);
 
-        // A viewport at 1:ratio across whose scene's origin falls on the paper point given.
-        private static PaperTransform Placed(Bounds paper, double ratio, double verticalExaggeration, Point2 origin)
+        /// <summary>A viewport's transform at 1:<paramref name="ratio"/> across, its scene's origin on the paper point given.</summary>
+        internal static PaperTransform Placed(Bounds paper, double ratio, double verticalExaggeration, Point2 origin)
         {
             double scale = 1000 / ratio, up = scale * verticalExaggeration;
             var centre = new Point2((paper.Centre.X - origin.X) / scale, (paper.Centre.Y - origin.Y) / up);
@@ -541,9 +553,34 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the paper space: the frame, its grid reference and the blocks -------------------------------------------------
 
-        private static Scene Paper(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
-                                   IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                                   int sheets, string version, SheetSize size)
+        /// <summary>What a sheet's title block names: its title, what the sheet shows, and its number among the type's sheets.</summary>
+        internal readonly struct SheetTitle
+        {
+            internal SheetTitle(string title, string shows, int number)
+            {
+                Title = title;
+                Shows = shows;
+                Number = number;
+            }
+
+            /// <summary>The title, as "PILE TYPE P1: REINFORCEMENT DETAILS".</summary>
+            internal string Title { get; }
+
+            /// <summary>What the sheet shows, the last part of the line under the title (blk:224).</summary>
+            internal string Shows { get; }
+
+            /// <summary>The sheet's number among the type's sheets: the drawing number's and SHEET n OF m's.</summary>
+            internal int Number { get; }
+        }
+
+        /// <summary>
+        /// A type's sheet's paper space: the frame, its grid reference and the blocks column, the title block naming the sheet
+        /// as <paramref name="heading"/> says. Sheet 2 and the sections sheet (<see cref="RebarXSheet3"/>) share it, so the
+        /// blocks stand in the same place on every sheet of a type (the owner on #660, -7834871397).
+        /// </summary>
+        internal static Scene Paper(PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock, IReadOnlyList<string> notes,
+                                    IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                                    IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size)
         {
             var blocks = new List<SheetBlock>();
             foreach (string id in SheetBlocks.OwnerOrder)
@@ -563,7 +600,7 @@ namespace mbi.rebarx.ui.drawing
             };
             foreach ((SheetBlock block, Bounds box) in boxes)
             {
-                IReadOnlyList<Primitive> content = Content(block.Id, box, type, titleBlock, notes, parties, revisions, references, keyPlan, sheets);
+                IReadOnlyList<Primitive> content = Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets);
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
@@ -585,7 +622,7 @@ namespace mbi.rebarx.ui.drawing
 
         // What each block holds: the title and the project from Settings, the parties, the revisions and the references from
         // their tables (#1264), the notes as given (SheetNotes, #1450); the key plan from the schedule's key plan piles (#736).
-        private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, TitleBlock titleBlock,
+        private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock,
                                                         IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                                         IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                                                         IReadOnlyList<KeyPlanPile> keyPlan, int sheets)
@@ -595,11 +632,12 @@ namespace mbi.rebarx.ui.drawing
                 case "title":
                     // blk:223-224: the title and the line under it.
                     string subtitle = PileCount(type.Piles) + " · DIA. " + Thousands(type.Row.Diameter)
-                                      + " · CAGE " + Thousands(type.Row.CageLength) + " · ELEVATION, SECTIONS AND BAR SCHEDULE";
-                    return SheetBlockContent.TitleBlock(box, "PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS", subtitle,
+                                      + " · CAGE " + Thousands(type.Row.CageLength) + " · " + heading.Shows;
+                    return SheetBlockContent.TitleBlock(box, heading.Title, subtitle,
                                                         titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),
-                                                        titleBlock.DrawingNumber(type.Mark, 2), "AS SHOWN",       // blk:228, SCALE
-                                                        "2 OF " + sheets.ToString(CultureInfo.InvariantCulture));  // blk:228, SHEET
+                                                        titleBlock.DrawingNumber(type.Mark, heading.Number), "AS SHOWN",       // blk:228, SCALE
+                                                        heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
+                                                        + sheets.ToString(CultureInfo.InvariantCulture));                      // blk:228, SHEET
                 case "project":
                     return SheetBlockContent.Project(box, titleBlock.Project, null, null);
                 case "revisions":
@@ -677,64 +715,62 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the places of one type's sheet ------------------------------------------------------------------------------
 
-        private sealed class Layout
+        internal sealed class Layout
         {
             public Bounds Elevation;
             public Bounds MainBars;
             public Point2 CutOff;
-            public IReadOnlyList<SectionCut> Cuts;
-            public List<Bounds> Sections;
-            public IReadOnlyList<IReadOnlyList<DetailItem>> Details;      // each cut's details (Assign)
-            public List<Bounds> DetailsBoxes;                             // each cut's details box, its unit's full height
+            public SectionsLayout Sections;                               // the sections the middle column draws, at their scale
             public string DetailsLeftOut;                                 // why the details are left out, or null
             public List<SheetSlot> Slots;
-            public double UnitAxisX, UnitAxisDown;
+            public List<double> Units;                                    // each unit's height down the column
+            public double Stack;                                          // the middle column's height: the row and the units
 
+            // The middle column: the sections with their details beside them at 1:10; else, where the details make the column
+            // too tall, the sections at 1:10 without them, each details box reserved and empty and the reason kept (the
+            // coordinator's ruling on #1406, 2026-12-22, so no sheet that printed is taken away). A column too tall even so is
+            // refused. The boxes are checked after, by Of (Check), so Slots and DetailsLeftOut answer for the layout chosen.
             public static Layout Of(PileTypeSchedule type)
             {
-                SheetSize size = SheetSize.A1;
-                Bounds inside = SheetFrame.Inside(size, Margin);
-                double h = size.Height;
-                Func<double, double> up = down => h - down;             // a builder's y, down from the top, as the sheet's
+                Bounds inside = Inside;
                 IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+                IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
+                Layout with = Place(type, cuts, details, SectionRatio, inside);
+                string refusal = with.TooTall(inside);
+                if (refusal == null) return with;
+                if (details.Any(items => items.Count > 0))
+                {
+                    // The details make the column too tall.
+                    IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
+                    Layout without = Place(type, cuts, none, SectionRatio, inside);
+                    if ((refusal = without.TooTall(inside)) == null)
+                    {
+                        without.DetailsLeftOut = string.Format(CultureInfo.InvariantCulture,
+                            "The spiral and ring details do not fit the middle column ({0:0.##} of {1:0.##} mm); sheet 2 is drawn without them.",
+                            with.Stack, inside.Height);
+                        return without;
+                    }
+                }
+                throw new InvalidOperationException(refusal);
+            }
+
+            // The middle column at 1:ratio: the head and toe row at the column's top and under it each cut's unit, its
+            // details beside it or their box empty, all SectionUnits.GapMm apart and centred in the frame's height (s2:582-584).
+            private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
+                                        double ratio, Bounds inside)
+            {
+                double h = Size.Height;
+                double Up(double down) => h - down;                        // a builder's y, down from the top, as the sheet's
 
                 // The places across, from the type's main bars (s2:567-573).
                 double mainBarsRight = MainBarsRight(type);
                 double elevationX = mainBarsRight + MainBarsGap - ElevationLeft;
                 double middleX = elevationX + ElevationWidth + MiddleGap;
 
-                // The units, from the type's diameter (s3:127-131, s3:166-181, s2:530).
-                double r = type.Row.Diameter / 2 / SectionRatio;
-                double unitWidth = 2 * UnitEdge + UnitLeft + 2 * r + UnitLead + CallOutRoom;
-                double unitHeight = UnitEdge + UnitTop + 2 * r + UnitUnder + 1.5 * UnitTextHeight + UnitEdge;
-
-                // Each unit holds its section, unitHeight tall at its top, and beside it its details (#1373): a unit grows past
-                // unitHeight when its details, with DetailsRoom above and below, need more (the owner's answer 2 on #1373), so a
-                // type of one section keeps its sheet 2.
-                IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
-                List<double> units = details.Select(items => items.Count == 0 ? unitHeight
-                                                             : Math.Max(unitHeight, DetailsScene.Height(type, items) + 2 * DetailsRoom)).ToList();
-
-                // s2:582-584: the top row and the units 2 mm apart, the stack centred in the frame's height.
-                double stack = RowHeight + StackGap + units.Sum(u => u + StackGap) - StackGap;
-
-                // Where the details make the middle column overflow, the type keeps the sheet it had before them: every unit
-                // unitHeight tall, each details slot reserved and empty, and the reason kept (the coordinator's ruling on #1406,
-                // 2026-12-22, so no sheet that printed is taken away; how to draw them there waits for the owner).
-                string leftOut = null;
-                if (stack > inside.Height + 1e-6 && details.Any(items => items.Count > 0))
-                {
-                    leftOut = string.Format(CultureInfo.InvariantCulture,
-                        "The spiral and ring details do not fit the middle column ({0:0.##} of {1:0.##} mm); sheet 2 is drawn without them.",
-                        stack, inside.Height);
-                    details = cuts.Select(_ => (IReadOnlyList<DetailItem>)new DetailItem[0]).ToList();
-                    units = cuts.Select(_ => unitHeight).ToList();
-                    stack = RowHeight + StackGap + units.Sum(u => u + StackGap) - StackGap;
-                }
-                if (stack > inside.Height + 1e-6)
-                    throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
-                        "The box \"{0}\" and {1} sections, {2} mm tall, need {3:0.##} mm down the middle column and the frame's drawing area has {4:0.##} mm: the pile type does not fit sheet 2.",
-                        HeadDetailSlot, cuts.Count, Heights(units), stack, inside.Height));
+                // Each unit holds its section at its top, and beside it its details (#1373), which make it grow where they need
+                // more room (the owner's answer 2 on #1373).
+                List<double> units = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
+                double stack = RowHeight + units.Sum(u => SectionUnits.GapMm + u);
                 double y = Margin + (inside.Height - stack) / 2;
 
                 var layout = new Layout
@@ -744,34 +780,41 @@ namespace mbi.rebarx.ui.drawing
                     MainBars = new Bounds(inside.MinX, inside.MinY, mainBarsRight + MainBarsGap / 2, inside.MaxY),
                     Elevation = new Bounds(mainBarsRight + MainBarsGap / 2, inside.MinY, middleX - MiddleGap / 2, inside.MaxY),
                     // The cut-off TOP + CAP_BAND under the frame's top (s11:360, step 10's :94).
-                    CutOff = new Point2(elevationX + ElevationAxis, up(Margin + RoomTop + Room - CageHeight(type))),
-                    UnitAxisX = UnitEdge + UnitLeft + r,
-                    UnitAxisDown = UnitEdge + UnitTop + r,
-                    Cuts = cuts,
-                    Sections = new List<Bounds>(),
-                    Details = details,
-                    DetailsLeftOut = leftOut,
-                    DetailsBoxes = new List<Bounds>(),
+                    CutOff = new Point2(elevationX + ElevationAxis, Up(Margin + RoomTop + Room - CageHeight(type))),
+                    Sections = new SectionsLayout(ratio, 2),
+                    Units = units,
+                    Stack = stack,
                     Slots = new List<SheetSlot>
                     {
-                        new SheetSlot(HeadDetailSlot, new Bounds(middleX, up(y + RowHeight), middleX + HeadWidth, up(y + RowHeight - HeadHeight))),
-                        new SheetSlot(ToeDetailSlot, new Bounds(middleX + HeadWidth + ToeGap, up(y + RowHeight),
-                                                                middleX + HeadWidth + ToeGap + ToeWidth, up(y + RowHeight - ToeHeight))),
+                        new SheetSlot(HeadDetailSlot, new Bounds(middleX, Up(y + RowHeight), middleX + HeadWidth, Up(y + RowHeight - HeadHeight))),
+                        new SheetSlot(ToeDetailSlot, new Bounds(middleX + HeadWidth + ToeGap, Up(y + RowHeight),
+                                                                middleX + HeadWidth + ToeGap + ToeWidth, Up(y + RowHeight - ToeHeight))),
                     },
                 };
 
-                double largestA = type.Bars.Where(b => b.Role != BarRole.Longitudinal && b.A.HasValue).Select(b => b.A.Value).DefaultIfEmpty(0).Max();
-                double detailsX = middleX + unitWidth + DetailsGap, detailsRight = detailsX + largestA / SectionRatio + DetailsMore;
-                y += RowHeight + StackGap;
+                double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
+                double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm, detailsRight = detailsX + SectionUnits.DetailsWidth(type, ratio);
+                y += RowHeight;
                 for (int i = 0; i < cuts.Count; i++)
                 {
-                    layout.Sections.Add(new Bounds(middleX, up(y + unitHeight), middleX + unitWidth, up(y)));
-                    var box = new Bounds(detailsX, up(y + units[i]), detailsRight, up(y));
-                    layout.DetailsBoxes.Add(box);
-                    if (details[i].Count == 0) layout.Slots.Add(new SheetSlot(DetailsSlotId(cuts[i]), box));
-                    y += units[i] + StackGap;
+                    y += SectionUnits.GapMm;
+                    layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + unitHeight), middleX + unitWidth, Up(y)),
+                                        details[i], new Bounds(detailsX, Up(y + units[i]), detailsRight, Up(y)));
+                    y += units[i];
                 }
+                layout.Slots.AddRange(layout.Sections.Slots());
                 return layout;
+            }
+
+            // Why the middle column does not fit, said as the sheet refuses it, or null where it fits: the column too tall for the
+            // frame's drawing area, naming the head's box and the sections' heights.
+            private string TooTall(Bounds inside)
+            {
+                if (Stack > inside.Height + 1e-6)
+                    return string.Format(CultureInfo.InvariantCulture,
+                        "The box \"{0}\" and {1} sections, {2} mm tall, need {3:0.##} mm down the middle column and the frame's drawing area has {4:0.##} mm: the pile type does not fit sheet 2.",
+                        HeadDetailSlot, Units.Count, Heights(Units), Stack, inside.Height);
+                return null;
             }
 
             // The units' heights for a message: one height when they are all alike, as "each 150.25", or each in turn.
@@ -803,11 +846,9 @@ namespace mbi.rebarx.ui.drawing
             public IReadOnlyList<(string Id, Bounds Paper)> Boxes()
             {
                 var boxes = new List<(string, Bounds)> { (ElevationId, Elevation), (MainBarsSlot, MainBars) };
-                for (int i = 0; i < Cuts.Count; i++) boxes.Add((SectionId(Cuts[i]), Sections[i]));
-                for (int i = 0; i < Cuts.Count; i++)
-                    if (Details[i].Count > 0) boxes.Add((DetailsSlotId(Cuts[i]), DetailsBoxes[i]));
+                boxes.AddRange(Sections.Drawn());
                 boxes.AddRange(Slots.Select(s => (s.Id, s.Paper)));
-                boxes.Add(("blocks", BlocksColumn));
+                boxes.Add((BlocksBoxId, BlocksColumn));
                 return boxes;
             }
         }
