@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests.Drawing
             piles = piles ?? Grid();
             string[] types = otherType ? new[] { "P1", "P2" } : new[] { "P1" };
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40,
+                new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false, cover: 75, projection: 40,
                                     keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
                                     barsPastZoneChange: BarsPastZoneChange.OneLap),
                 types.Select((t, i) => new PileTypeRow(i, t, 1200, 75, 18000, t == "P1" ? piles.Count : 1)),
@@ -521,7 +521,7 @@ namespace RebarX.UI.Tests.Drawing
         internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm, cover: 75, projection: 40, embedment: 75),
+                new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false, cover: 75, projection: 40, embedment: 75),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,

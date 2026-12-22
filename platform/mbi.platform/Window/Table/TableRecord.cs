@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -66,6 +67,9 @@ namespace mbi.platform.window
         private bool _editBlank;
         // What the value being typed into showed as its editor opened: the same text as it closes is no edit.
         private string _editShown;
+
+        // ShowValue is setting a value: the grid's CellValueChanged is then the record's own, not a box the user ticked.
+        private bool _showing;
 
         internal TableRecord(TableEditor editor, IReadOnlyList<RecordSection> sections, WindowTheme theme, int dpi, IControlThemeApi themeApi)
         {
@@ -149,12 +153,15 @@ namespace mbi.platform.window
                                                               && (p.SheetRow <= 0 || p.SheetRow == sheetRow)).ToList();
                     // The value being typed into keeps what the user typed; the read shows once the editor closes.
                     _readOwn[line] = own;
-                    bool editing = part.Grid.IsCurrentCellInEditMode && part.Grid.CurrentCell == value;
+                    // A box holds nothing typed (#1556): the grid keeps it in its edit while it is current, and the read shows
+                    // in it at once (ShowBox).
+                    bool editing = part.Grid.IsCurrentCellInEditMode && part.Grid.CurrentCell == value && !(value is RecordBoxCell);
                     if (editing && row >= 0 && _editor.TakesTyping(row, spec.Header)) continue;
                     // A read that leaves nothing to type into (no row, a load, a read-only table) drops the edit: nothing
                     // leaves it (EndTyping), and the line shows the read.
                     if (editing) DropEdit(part.Grid);
                     ShowValue(line, spec, own, row);
+                    if (value is RecordBoxCell) ShowBox(part.Grid, value);
                     // The cell's own problem in its role's colour (ColourProblems), not the row's: the grid colours a whole
                     // row (#147's «(B)»), which on a record of one row would colour every value for one cell's problem.
                     line.Tag = own.Count > 0 ? own : null;
@@ -493,7 +500,12 @@ namespace mbi.platform.window
                     line.Cells[ValueName].Style.Alignment = DataGridViewContentAlignment.MiddleRight;
                     line.Cells[UnitName].Value = record.FixedUnit ?? string.Empty;
                 }
-                else line.Cells[ValueName].ReadOnly = true;
+                else
+                {
+                    // A TRUE or FALSE value is a box (#1556): Windows' own check box, which a click or Space ticks or clears.
+                    if (_editor.Schema.FindColumn(record.Header).Type == ColumnType.Boolean) line.Cells[ValueName] = new RecordBoxCell();
+                    line.Cells[ValueName].ReadOnly = true;
+                }
             }
             grid.HandleCreated += (s, e) =>
             {
@@ -517,6 +529,12 @@ namespace mbi.platform.window
             grid.EditingControlShowing += (s, e) => ShowEditor(e);
             grid.CellValidating += (s, e) => CheckTyping(grid, e);
             grid.CellEndEdit += (s, e) => EndTyping(grid, e.RowIndex);
+            // A box takes its click or Space at once: the grid commits it, and the table takes TRUE or FALSE (Tick).
+            grid.CurrentCellDirtyStateChanged += (s, e) =>
+            {
+                if (grid.IsCurrentCellDirty && grid.CurrentCell is RecordBoxCell) grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            };
+            grid.CellValueChanged += (s, e) => { if (!_showing) Tick(grid, e.RowIndex, e.ColumnIndex); };
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };
             grid.CellPainting += (s, e) => PaintCell(grid, e);
             return grid;
@@ -575,7 +593,8 @@ namespace mbi.platform.window
         // tooltip, as the record shows a read's problem; Escape takes the value back.
         private void CheckTyping(DataGridView grid, DataGridViewCellValidatingEventArgs e)
         {
-            if (!grid.IsCurrentCellInEditMode) return;
+            // A box holds no text to check: Tick sends TRUE or FALSE, which the table's check takes.
+            if (!grid.IsCurrentCellInEditMode || grid.CurrentCell is RecordBoxCell) return;
             ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
             // No row to type into (a read with none, a load) or a table that takes nothing now: nothing to check, and
             // EndTyping sends nothing.
@@ -595,6 +614,8 @@ namespace mbi.platform.window
             ColumnSpec spec = TypedSpec(grid, rowIndex, grid.Columns[ValueName].Index);
             if (spec == null) return;
             DataGridViewRow line = grid.Rows[rowIndex];
+            // A box sent its value as it was ticked (Tick); it holds no text to send.
+            if (line.Cells[ValueName] is RecordBoxCell) return;
             string text = line.Cells[ValueName].Value as string ?? string.Empty;
             int row = RowShown();
             // Escape, or the text the cell showed: nothing leaves it; nor does anything with no row to take it. Otherwise the
@@ -611,11 +632,45 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// A box ticked or cleared (#1556): the table takes TRUE or FALSE through the grid's commit, as a typed value does, and
+        /// the record shows what the table holds then. A table that takes nothing now leaves it as the table holds it.
+        /// </summary>
+        private void Tick(DataGridView grid, int rowIndex, int columnIndex)
+        {
+            if (rowIndex < 0 || columnIndex < 0 || !(grid.Rows[rowIndex].Cells[columnIndex] is RecordBoxCell box)) return;
+            ColumnSpec spec = TypedSpec(grid, rowIndex, columnIndex);
+            if (spec == null) return;
+            DataGridViewRow line = grid.Rows[rowIndex];
+            int row = RowShown();
+            string text = box.Value is bool ticked && ticked ? "TRUE" : "FALSE";
+            TableProblem refused = row >= 0 && _editor.TakesTyping(row, spec.Header) ? _editor.CommitTyped(row, spec.Header, text) : null;
+            List<TableProblem> own;
+            if (!_readOwn.TryGetValue(line, out own)) own = new List<TableProblem>();
+            if (refused != null) own = new List<TableProblem> { refused };
+            line.Tag = own.Count > 0 ? own : null;
+            ShowValue(line, spec, own, row);
+            ColourProblems();
+        }
+
+        /// <summary>
         /// Shows the value of <paramref name="spec"/> from the table's grid's row <paramref name="row"/>, formatted by it, or
         /// a blank for -1 (no row, or a load); its unit, its tooltips with <paramref name="own"/> problems, and whether it
         /// takes typing. Fill and EndTyping both show a value through it.
         /// </summary>
         private void ShowValue(DataGridViewRow line, ColumnSpec spec, List<TableProblem> own, int row)
+        {
+            _showing = true;
+            try
+            {
+                Show(line, spec, own, row);
+            }
+            finally
+            {
+                _showing = false;
+            }
+        }
+
+        private void Show(DataGridViewRow line, ColumnSpec spec, List<TableProblem> own, int row)
         {
             DataGridViewCell value = line.Cells[ValueName];
             DataGridViewCell unit = line.Cells[UnitName];
@@ -623,7 +678,8 @@ namespace mbi.platform.window
             FollowTyping(line, spec);
             if (row < 0)
             {
-                value.Value = string.Empty;
+                // No row (a read with none, a load): no value, and a box draws none (PaintCell).
+                value.Value = value is RecordBoxCell ? null : (object)string.Empty;
                 value.ToolTipText = Tip(own, null);
                 unit.Value = _loading ? string.Empty : UnitOf(spec, null);
             }
@@ -632,7 +688,8 @@ namespace mbi.platform.window
                 int column = _editor.Columns[spec.Header].Index;
                 object raw = _editor.Rows[row].Cells[column].Value;
                 DataGridViewCellFormattingEventArgs shown = _editor.FormatCell(column, row, raw, new DataGridViewCellStyle(_editor.DefaultCellStyle));
-                value.Value = shown.Value as string ?? string.Empty;
+                if (value is RecordBoxCell) value.Value = Ticked(shown.Value as string);
+                else value.Value = shown.Value as string ?? string.Empty;
                 value.Style.Alignment = shown.CellStyle.Alignment;
                 if (shown.CellStyle.Font != null && shown.CellStyle.Font.Italic) value.Style.Font = _italic;
                 value.ToolTipText = Tip(own, _editor.ToolTipOf(column, row));
@@ -651,11 +708,37 @@ namespace mbi.platform.window
             line.Cells[ColumnName].ToolTipText = own.Count > 0 || module ? value.ToolTipText : string.Empty;
         }
 
+        /// <summary>
+        /// A box the grid holds in its edit, as it holds the current box so that Space and a click tick it, shows the value
+        /// just set rather than the one it began with.
+        /// </summary>
+        private static void ShowBox(DataGridView grid, DataGridViewCell box)
+        {
+            if (grid.IsCurrentCellInEditMode && grid.CurrentCell == box) grid.RefreshEdit();
+        }
+
+        /// <summary>
+        /// A box's value from what the table's grid shows (#1556): ticked for TRUE, cleared for FALSE, as the cell holds it or
+        /// as its fallback fills a blank; null, no box, for a blank with no fallback or a value that is neither, which the
+        /// read names as wrong.
+        /// </summary>
+        private static object Ticked(string shown) =>
+            string.Equals(shown, "TRUE", StringComparison.OrdinalIgnoreCase) ? true
+            : string.Equals(shown, "FALSE", StringComparison.OrdinalIgnoreCase) ? (object)false
+            : null;
+
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)
         {
             if (e.RowIndex < 0)
             {
                 _colours.PaintHeaderEdge(e);
+                return;
+            }
+            // A box with no value (no row, or neither TRUE nor FALSE) draws no box: the record says nothing it does not hold.
+            if (!_loading && e.ColumnIndex >= 0 && e.Value == null && grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is RecordBoxCell)
+            {
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.Border | DataGridViewPaintParts.SelectionBackground);
+                e.Handled = true;
                 return;
             }
             if (!_loading || e.ColumnIndex < 0) return;
@@ -691,6 +774,28 @@ namespace mbi.platform.window
                 if (_loading && name != ColumnName) width = Math.Max(width, SkeletonBlock.MinimumWidth(_dpi));
                 foreach (Part part in _parts) part.Grid.Columns[name].Width = width;
             }
+        }
+
+        /// <summary>
+        /// A TRUE or FALSE value (#1556): Windows' own check box, drawn and toggled by the grid, ticked or cleared as the table
+        /// holds it. Its value is the record's bool, never a cell of the table.
+        /// </summary>
+        internal sealed class RecordBoxCell : DataGridViewCheckBoxCell
+        {
+            internal RecordBoxCell()
+            {
+                ValueType = typeof(bool);
+            }
+
+            /// <inheritdoc />
+            /// <remarks>
+            /// No value (no row shown) formats as a cleared box, which PaintCell does not draw: the grid's own null value, an
+            /// empty text, is no bool and would raise its DataError.
+            /// </remarks>
+            protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
+                                                        TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
+                                                        DataGridViewDataErrorContexts context) =>
+                base.GetFormattedValue(value ?? false, rowIndex, ref cellStyle, valueTypeConverter, formattedValueTypeConverter, context);
         }
 
         /// <summary>

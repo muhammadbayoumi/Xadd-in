@@ -172,7 +172,7 @@ namespace mbi.rebarx.ui
                     Option<LapClearSpacing>(PileTables.LapClearSpacing, setting),
                     Option<RingDistribution>(PileTables.RingDistribution, setting),
                     Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting),
-                    Option<CutLengthRounding>(PileTables.CutLengthRounding, setting),
+                    Flag(PileTables.RoundAsCode, setting, blank: true),
                     Option<BarShapeReference>(PileTables.BarShapeReference, setting),
                     Option<KeyPlanPiles>(PileTables.KeyPlanPiles, setting),
                     Number(setting(PileTables.Cover)),
@@ -443,6 +443,17 @@ namespace mbi.rebarx.ui
 
         private static T Option<T>(string column, Func<string, CellValue> setting) where T : struct, Enum
             => Option<T>(PileTables.Settings, column, setting);
+
+        /// <summary>
+        /// A TRUE or FALSE cell of Settings (#1556): as typed. A blank takes <paramref name="blank"/>, what creation writes, and
+        /// so does any other value, which the platform names as wrong ("needs TRUE or FALSE"), so the schedule and the page
+        /// both show the box as the code takes it.
+        /// </summary>
+        private static bool Flag(string column, Func<string, CellValue> setting, bool blank)
+        {
+            CellValue cell = setting(column);
+            return cell.Kind == CellKind.Boolean ? cell.Boolean : blank;
+        }
 
         /// <summary>An option cell of a row: blank takes the choice numbered 0, and a text none of its choices is refused by the core (V-01).</summary>
         private static T Option<T>(string table, string column, Func<string, CellValue> cells) where T : struct, Enum

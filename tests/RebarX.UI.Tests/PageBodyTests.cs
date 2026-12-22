@@ -319,7 +319,7 @@ namespace RebarX.UI.Tests
                 // (#1024), then the code's minimum lap, then the engineer's columns.
                 Assert.Equal(new[]
                 {
-                    RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
+                    RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.RoundAsCode), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
                     H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength),
@@ -327,7 +327,7 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.CutLengthRounding), H(PileTables.SizeChangeLapBar),
+                    H(PileTables.StockLength), H(PileTables.SizeChangeLapBar),
                     H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                 }, Column(sections[1]));
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
@@ -409,6 +409,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm" },
                     { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48Ø" },
                     { H(PileTables.LapRing), "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld" },
+                    { H(PileTables.RoundAsCode), "Ticked: lengths up to 25 mm, dimensions to 5 mm; cleared: lengths up to 1 mm" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
@@ -475,13 +476,18 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapClearSpacing), "Pair as one bar" },
                     { H(PileTables.RingDistribution), "From top with bottom ring" },
                     { H(PileTables.SpiralEndTurns), "One and a half" },
-                    { H(PileTables.CutLengthRounding), "Twenty five mm" },
                     { H(PileTables.BarShapeReference), "BS 8666:2005" },
                     { H(PileTables.KeyPlanPiles), "Type" },
                     { H(PileTables.BarsPastZoneChange), "None" },
                 };
-                Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal),
+                // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
+                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
+                DataGridViewCell box = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
+                                               .Single(r => string.Equals(r.Cells["Column"].Value as string, H(PileTables.RoundAsCode), StringComparison.Ordinal))
+                                               .Cells["Value"];
+                Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(box);
+                Assert.Equal(true, box.Value);
                 foreach (KeyValuePair<string, string> option in expected)
                 {
                     DataGridViewRow row = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
@@ -755,7 +761,13 @@ namespace RebarX.UI.Tests
             Assert.Equal(columns.OrderBy(h => h, StringComparer.Ordinal),
                          rows.Where(r => columns.Contains(r, StringComparer.OrdinalIgnoreCase)).OrderBy(h => h, StringComparer.Ordinal));
             foreach (string header in columns)
-                Assert.Equal(table.Rows[0].Cells[header].FormattedValue as string ?? string.Empty, Row(sections, header).Cells["Value"].Value);
+            {
+                string shown = table.Rows[0].Cells[header].FormattedValue as string ?? string.Empty;
+                object value = Row(sections, header).Cells["Value"].Value;
+                // A TRUE or FALSE column is a box (#1556): ticked for the table's TRUE.
+                if (value is bool ticked) Assert.Equal(shown, ticked ? "TRUE" : "FALSE");
+                else Assert.Equal(shown, value);
+            }
         }
 
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();

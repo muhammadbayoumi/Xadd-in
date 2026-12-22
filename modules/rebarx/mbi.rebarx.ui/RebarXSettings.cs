@@ -44,6 +44,9 @@ namespace mbi.rebarx.ui
             "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm";
         internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48Ø";
         internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
+        // The box's Source (#1556): what each state gives, as the code's clause and the owner's answer say
+        // (-7964274316, -7964322326). It names no edition: the row above it does.
+        internal const string RoundAsCodeSource = "Ticked: lengths up to 25 mm, dimensions to 5 mm; cleared: lengths up to 1 mm";
 
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
         // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
@@ -76,6 +79,9 @@ namespace mbi.rebarx.ui
                 RecordRow.Fixed(MassLabel, MassValue, MassUnit, MassSource),
                 RecordRow.Fixed(MinimumLapLabel, MinimumLapValue, MinimumLapUnit, MinimumLapSource),
                 Row(PileTables.BarShapeReference),
+                // Beside the code (#1556, the owner's «فى settings بجانب الكود», -7964274316): whether the schedule rounds as
+                // it says.
+                Row(PileTables.RoundAsCode, RoundAsCodeSource),
                 // The project's bar sizes (#1301, part a), after the standard its bars' shapes are read from: the study's order
                 // (docs/rebarx/pages/2026-12-21-data-entry/build.py). Its Source is blank until #296 writes the window's words.
                 Row(RebarXTables.BarSizes),
@@ -99,7 +105,6 @@ namespace mbi.rebarx.ui
             new RecordSection(DetailingTitle, DetailingLine, new[]
             {
                 Row(PileTables.StockLength, "The supplier"),
-                Row(PileTables.CutLengthRounding),
                 Row(PileTables.SizeChangeLapBar),
                 Row(PileTables.SizeChangeLapPosition),
                 Row(PileTables.AddedBarsStart),

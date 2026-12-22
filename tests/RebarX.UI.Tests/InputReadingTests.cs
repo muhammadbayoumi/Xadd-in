@@ -117,7 +117,25 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(22, read);
+            Assert.Equal(20, read);
+        }
+
+        /// <summary>
+        /// The box beside the code (#1556): TRUE rounds as the code says and FALSE to the whole mm; a blank takes it ticked,
+        /// as creation writes it (the owner's «مُعلَّمة (مُوصى به)», -7964322326), and so does a value that is neither, which
+        /// the platform names as wrong, so the run stops on its error, not on a guess.
+        /// </summary>
+        [Theory]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(null, true)]
+        [InlineData("No", true)]
+        public void The_box_beside_the_code_reads_as_ticked_or_cleared_and_a_blank_is_ticked(object cell, bool expected)
+        {
+            PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(PileTables.RoundAsCode, cell))));
+
+            Assert.Equal(expected, input.Project.Preferences.RoundAsCode);
+            Assert.Equal(cell is string, input.HasError);
         }
 
         [Theory]

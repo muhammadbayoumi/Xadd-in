@@ -1042,8 +1042,10 @@ namespace RebarX.UI.Tests
                                              BarsPastZoneChange past = BarsPastZoneChange.None)
         {
             string cap = capThickness.HasValue ? "PC1" : null;
+            // Not rounded (#1556): the scene draws the schedule's numbers as they come, and these tests work them out unrounded;
+            // the rounding is the core's, tested there (CodeRoundingTests).
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition,
-                                                              projection: projection, embedment: embedment,
+                                                              roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past), new[] { type },
                                           longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, cutOff1, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, cutOff2, toe + cutOff2 - cutOff1, cap: cap) },
