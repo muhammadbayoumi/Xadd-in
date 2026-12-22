@@ -357,7 +357,7 @@ namespace mbi.rebarx.ui
                 container.ParentChanged += (sender, e) =>
                 {
                     SelectionChannel selection = Content?.Page(pageId)?.Selection;
-                    if (container.Parent != null && selection?.Source != null) _drawing.Follow(MarkOf(selection.Current));
+                    if (container.Parent != null && selection?.Source != null) _drawing.Follow(MarkOf(selection.Current), pageId == PilesPage);
                 };
             return container;
         }
@@ -394,8 +394,13 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>The Drawing tab's body (<see cref="RebarXDrawingTab"/>); null for any other tab.</summary>
-        public Control CreateTabBody(string tabId) =>
-            string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads) : null;
+        public Control CreateTabBody(string tabId)
+        {
+            if (!string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal)) return null;
+            // MOCK ONLY (#1379 round 2, M-E1): the tab's first open, from D1.5 or from Calculate, takes the row in front first.
+            if (RebarXDrawingTab.MockO1A) FollowFront();
+            return _drawing.CreateBody(_reads);
+        }
 
         /// <summary>RebarX's checks, stage 2 (#870 part 2): the core's issues as findings. Pure, so it runs off the UI thread.</summary>
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation)
@@ -1192,7 +1197,7 @@ namespace mbi.rebarx.ui
                 {
                     if (e.Source == SelectionSource.Pane || !IsFront(id)) return;
                     if (e.Source == SelectionSource.Excel && e.Selection == null) return;
-                    _drawing.Follow(MarkOf(e.Selection));
+                    _drawing.Follow(MarkOf(e.Selection), id == PilesPage);
                 };
             }
             // Calculate is the tree's one item in the status line. Its words are set as the tree is made, at the open and at
@@ -1246,7 +1251,7 @@ namespace mbi.rebarx.ui
             {
                 WindowPage page = Content?.Page(body.Key);
                 if (body.Value.Parent == null || page?.OpensWithTab != RebarXDrawingTab.TabId || page.Selection.Source == null) continue;
-                _drawing.Follow(MarkOf(page.Selection.Current));
+                _drawing.Follow(MarkOf(page.Selection.Current), body.Key == PilesPage);
             }
         }
 

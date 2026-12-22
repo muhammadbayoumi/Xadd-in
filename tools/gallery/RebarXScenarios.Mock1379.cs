@@ -102,6 +102,24 @@ namespace mbi.gallery
             yield return O1A(pack, "o1a-five-cuts", theme, FiveCutRows, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"), sweep: true);
             yield return O1A(pack, "o1a-expand", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P1"); Expand(f); });
             yield return O1A(pack, "o1a-zoom", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P1"); ZoomIn(f); }, density: "a");
+            // Stage 5 round 2 (M-E1): the pane's first open after the row was chosen, under both rules: it draws the row's type.
+            yield return O1A(pack, "o1a-first-open-keep", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"),
+                             openFirst: false, more: new Action<Form>[] { OpenDrawing });
+            yield return O1A(pack, "o1a-first-open-blank", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"), noMark: "blank",
+                             openFirst: false, more: new Action<Form>[] { OpenDrawing });
+            // Round 2 (N1): a fresh window in the interim, the pane never opened: Export writes the row's type.
+            yield return O1A(pack, "o1a-interim-fresh", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"), interim: true,
+                             openFirst: false);
+            // Round 2 (S1): the interim, from a drawn type to a left-out one: the split goes inactive, with its reason.
+            yield return O1A(pack, "o1a-interim-left-out", theme, LeftOutRows, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"), interim: true,
+                             more: new Action<Form>[] { f => ChooseRow(f, "P3") });
+            // Round 2 (S5): a drawn type while another is left out: the list first, as main has it.
+            yield return O1A(pack, "o1a-left-out-other", theme, LeftOutRows, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"));
+            // Round 2 (M-E3): Tab to the last section, then Page Down.
+            yield return O1A(pack, "o1a-keyboard-last", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"),
+                             more: new Action<Form>[] { FocusLastSection });
+            yield return O1A(pack, "o1a-keyboard-pagedown", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P1"),
+                             more: new Action<Form>[] { FocusLastSection, f => Press(f, Keys.PageDown) });
             yield return O1A(pack, "today", theme, null, RebarXContent.PileTypesPage, null, o1a: false, density: null);
             yield return O1ACage(pack, theme);
         }
@@ -109,7 +127,7 @@ namespace mbi.gallery
         private static Scenario O1A(string pack, string name, WindowTheme theme, Func<TableSchema, IReadOnlyList<CellValue[]>> rows,
                                     string page, Action<Form> choose, bool sweep = false, string noMark = "keep", string density = "co",
                                     bool o1a = true, bool interim = false, TableSchema refused = null, Action<Form>[] more = null,
-                                    string cells = "wide", string fails = null)
+                                    string cells = "wide", string fails = null, bool openFirst = true)
         {
             string state = pack + "-" + name;
             int step = 0;
@@ -175,8 +193,38 @@ namespace mbi.gallery
                 form =>
                 {
                     Pick(form, page);
-                    OpenDrawing(form);
+                    // Round 2 (M-E1): a state may open the tab after its row is chosen, as a first open does.
+                    if (openFirst) OpenDrawing(form);
                 });
+        }
+
+        // Round 2 (M-E3): the keyboard's way to the last section, as Tab gives it the focus (no button is down).
+        private static void FocusLastSection(Form form) =>
+            Descendants(form).OfType<Canvas>().LastOrDefault(c => c.Visible && (c.AccessibleName ?? "").StartsWith("Section ", StringComparison.Ordinal))?.Focus();
+
+        // A key pressed on the control with the focus, as the message loop hands it over (PreProcessMessage, then its parents).
+        private static void Press(Form form, Keys key)
+        {
+            Control focused = Focused(form) ?? throw new InvalidOperationException("Nothing has the focus.");
+            Message message = Message.Create(focused.Handle, 0x0100, (IntPtr)(int)key, IntPtr.Zero);   // WM_KEYDOWN
+            focused.PreProcessMessage(ref message);
+        }
+
+        private static Control Focused(Form form)
+        {
+            Control at = form;
+            while (at is ContainerControl container && container.ActiveControl != null) at = container.ActiveControl;
+            return at == form ? null : at;
+        }
+
+        // Export's split on the page in front, as TopRow draws it: active or not, and its reason.
+        private static string ExportSplit(Form form)
+        {
+            ToolStripItem split = Descendants(form).OfType<ToolStrip>().SelectMany(s => s.Items.Cast<ToolStripItem>())
+                .FirstOrDefault(i => i.Name == WindowButtons.ShareId && i.Visible);
+            if (split == null) return "none";
+            object active = split.GetType().GetProperty("MainActive", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(split);
+            return "active=" + active + " tip=" + split.ToolTipText + " desc=" + split.AccessibleDescription;
         }
 
         // The grid in front: the visible editor with rows.
@@ -433,6 +481,7 @@ namespace mbi.gallery
                 object content = typeof(WindowView).GetField("_content", inside).GetValue((WindowView)form.Tag);
                 var tab = content.GetType().GetField("_drawing", inside)?.GetValue(content) as RebarXDrawingTab;
                 json.Append(",\"pane\":").Append(Q(tab?.MockState));
+                json.Append(",\"export\":").Append(Q((tab?.MockExport ?? "") + " split " + ExportSplit(form)));
                 json.Append(",\"canvasesMadeAfterOpen\":").Append(MockMadeSince);
             }
             Canvas elevation = Elevation(form);
@@ -442,6 +491,10 @@ namespace mbi.gallery
                 json.Append(",\"dpi\":").Append(elevation.Dpi);
                 json.Append(",\"body\":[").Append(body.ClientSize.Width).Append(',').Append(body.ClientSize.Height).Append(']');
                 json.Append(",\"bodyScrolls\":").Append(body is ScrollableControl scroll && scroll.VerticalScroll.Visible ? "true" : "false");
+                if (body is ScrollableControl scrolled)
+                    json.Append(",\"scrollY\":[").Append(-scrolled.AutoScrollPosition.Y).Append(',').Append(scrolled.DisplayRectangle.Height)
+                        .Append(',').Append(scrolled.ClientSize.Height).Append(']');
+                json.Append(",\"focused\":").Append(Q(Focused(form)?.AccessibleName));
                 json.Append(",\"elevationPx\":[").Append(elevation.Width).Append(',').Append(elevation.Height).Append(']');
                 json.Append(",\"cageShown\":").Append(CageShown(elevation, body));
                 List<Canvas> sections = Sections(form);

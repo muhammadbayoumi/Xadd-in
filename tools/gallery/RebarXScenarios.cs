@@ -666,6 +666,10 @@ namespace mbi.gallery
 
             public void Redraw()
             {
+                // MOCK ONLY (#1379 stage 5 round 2, S1/N1; never merges): in the interim, the window is drawn again as the
+                // shell draws it (ShellHost: WindowView.Redraw), so Export's split shows the state the tab asked for.
+                if (RebarXDrawingTab.MockO1A && RebarXDrawingTab.MockInterim)
+                    _view.Redraw(new ShellViewInfo("RebarX", null, "Piles.xlsx", WindowScenarios.FixtureAccount));
             }
 
             public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);

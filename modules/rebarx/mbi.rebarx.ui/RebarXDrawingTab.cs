@@ -120,9 +120,11 @@ namespace mbi.rebarx.ui
             _reads = reads;
             _statusChanged = statusChanged;
             // No confirm: the save dialog is the question. Each acts only while the chosen type has a sheet.
-            Export = new PageAction(ExportPdfAction, ExportPdfText, null, new ButtonAction(() => Run(false), HasSheet), new[]
+            // MOCK (#1379 round 2, F-S1/N1): where O1 A shows no type, the reason says so, in adversary 4's words.
+            Func<string> whyNot = MockO1A ? (Func<string>)(() => ChosenMark() == null ? MockNoExportWords : null) : null;
+            Export = new PageAction(ExportPdfAction, ExportPdfText, null, new ButtonAction(() => Run(false), HasSheet, whyNot), new[]
             {
-                new PageAction(ExportCadAction, ExportCadText, null, new ButtonAction(() => Run(true), HasSheet)),
+                new PageAction(ExportCadAction, ExportCadText, null, new ButtonAction(() => Run(true), HasSheet, whyNot)),
             });
         }
 
@@ -472,7 +474,15 @@ namespace mbi.rebarx.ui
             if (picked != null) return picked;
             // MOCK (#1379 stage 5, C2/D1): with no picker (O1 A), the type the pane shows, never the first drawn: a pane that
             // shows none, or a type left out, has no sheet, so the split is off.
-            if (MockO1A) return _elevation != null && !_elevation.IsDisposed ? _shownMark : null;
+            if (MockO1A)
+            {
+                if (_elevation != null && !_elevation.IsDisposed) return _shownMark;
+                // Round 2 (N1): before the pane has a body, the type of the row in front, where the read draws it, as main
+                // exports its first type there; a body that draws none has nothing to export.
+                if (_body != null && !_body.IsDisposed) return null;
+                PileDrawings drawn = Current(_reads?.Invoke())?.Drawings;
+                return MockRow != null && drawn != null ? drawn.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, MockRow))?.Mark : null;
+            }
             return Current(_reads?.Invoke())?.FirstDrawn;
         }
 

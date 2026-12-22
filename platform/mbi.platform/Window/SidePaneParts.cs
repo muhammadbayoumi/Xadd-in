@@ -329,6 +329,72 @@ namespace mbi.platform.window
 
         /// <summary>The gap between the parts of a tab's body: gap-4.</summary>
         public const int GapDip = 16;
+
+        /// <summary>
+        /// The least width of a cell of <see cref="PaneCells"/> before a second one goes beside it. The study's own value
+        /// (#1379 stage 5 round 2, S7 and S9: class N, put to the owner on the stage-6 page): Supabase's cards go one to a row
+        /// below its lg: breakpoint (OverviewLearnMore.tsx@86c813ec:121), a 1,024-px viewport, which a side pane never is.
+        /// </summary>
+        public const int WideCellDip = 230;
+    }
+
+    /// <summary>
+    /// MOCK ONLY (#1379 stage 5 round 2, S9 and A-SHOULD-3; lands in P1's PR, #1431): the cells of a tab's body that shows
+    /// pictures with words under each, such as a pile type's sections. As many go to a row as fit at their least width, each
+    /// as wide as the row shares out and as high as wide up to a cap, its words under it, measured through TextRenderer (D9).
+    /// <see cref="Twice"/> lays them out again where a scroll bar the first pass showed or hid changed the width inside.
+    /// </summary>
+    public static class PaneCells
+    {
+        /// <summary>
+        /// Lays <paramref name="cells"/> and their <paramref name="words"/> out from the top of their row,
+        /// <paramref name="width"/> pixels wide: each cell <paramref name="least"/> pixels wide or more, at least
+        /// <paramref name="atLeast"/> to a row, and with <paramref name="fitCount"/> no more to a row than there are cells; the
+        /// cells <paramref name="gap"/> apart, at most <paramref name="cap"/> high, their words <paramref name="under"/> pixels
+        /// under them. Returns the height of the whole, and of its first row with the gap above it.
+        /// </summary>
+        public static (int Height, int FirstRow) Lay(IReadOnlyList<Control> cells, IReadOnlyList<Label> words, int width, int least,
+                                                     int gap, int under, int cap, int atLeast = 1, bool fitCount = true)
+        {
+            if (cells.Count == 0) return (0, 0);
+            int fit = Math.Max(1, (width + gap) / (least + gap));
+            int columns = Math.Max(atLeast, fitCount ? Math.Min(cells.Count, fit) : fit);
+            int cell = Math.Max(1, (width - (columns - 1) * gap) / columns);
+            int high = Math.Min(cell, cap);
+            int y = gap, rowHeight = 0, firstRow = 0;
+            for (int i = 0; i < cells.Count; i++)
+            {
+                int column = i % columns;
+                if (column == 0 && i > 0)
+                {
+                    if (firstRow == 0) firstRow = rowHeight;
+                    y += rowHeight + gap;
+                    rowHeight = 0;
+                }
+                Label label = words[i];
+                int wordsHeight = TextRenderer.MeasureText(label.Text, label.Font, new Size(cell, int.MaxValue),
+                                                           TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+                cells[i].Bounds = new Rectangle(column * (cell + gap), y, cell, high);
+                label.Bounds = new Rectangle(column * (cell + gap), y + high + under, cell, wordsHeight);
+                rowHeight = Math.Max(rowHeight, high + under + wordsHeight);
+            }
+            if (firstRow == 0) firstRow = rowHeight;
+            return (y + rowHeight, gap + firstRow);
+        }
+
+        /// <summary>
+        /// Runs <paramref name="layOnce"/>, and once more where the width inside <paramref name="body"/> changed as it ran: a
+        /// scroll bar the layout showed or hid (stage 5, A-S2), whose resize the layout itself drops while it runs.
+        /// </summary>
+        public static void Twice(Control body, Action layOnce)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int laidAt = body.ClientSize.Width;
+                layOnce();
+                if (body.ClientSize.Width == laidAt) break;
+            }
+        }
     }
 
     /// <summary>The bold font a part draws its heading with (D2's title, D5's heading).</summary>

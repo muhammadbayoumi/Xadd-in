@@ -26,6 +26,27 @@ namespace mbi.platform.drawing
             return base.ScrollToControl(activeControl);
         }
 
+        /// <summary>
+        /// MOCK (#1379 stage 5 round 2, M-E3; WCAG 2.1.1): Page Up and Page Down scroll the panel by a page, and Ctrl+Home and
+        /// Ctrl+End to its top and its end, whichever child has the focus: the keyboard then reaches what no child can take the
+        /// focus for (a caption, the list after the last canvas), as the wheel does. A canvas keeps Home and its arrows.
+        /// </summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (VerticalScroll.Visible)
+            {
+                int top = -AutoScrollPosition.Y, page = System.Math.Max(1, VerticalScroll.LargeChange);
+                switch (keyData)
+                {
+                    case Keys.PageUp: AutoScrollPosition = new Point(-AutoScrollPosition.X, System.Math.Max(0, top - page)); return true;
+                    case Keys.PageDown: AutoScrollPosition = new Point(-AutoScrollPosition.X, top + page); return true;
+                    case Keys.Control | Keys.Home: AutoScrollPosition = new Point(-AutoScrollPosition.X, 0); return true;
+                    case Keys.Control | Keys.End: AutoScrollPosition = new Point(-AutoScrollPosition.X, VerticalScroll.Maximum); return true;
+                }
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         /// <summary>Whether the focus is coming from the pointer: a mouse button is down. A seam a test overrides.</summary>
         protected virtual bool FocusFromPointer => MouseButtons != MouseButtons.None;
 

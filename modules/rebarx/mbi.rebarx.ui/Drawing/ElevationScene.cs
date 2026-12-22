@@ -351,7 +351,12 @@ namespace mbi.rebarx.ui.drawing
                 var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
                 if (density == "c" || density == "co")
                 {
-                    turns.Add(Box(spiral, radius, stretch.From, stretch.To, density == "c" ? PileRoles.Spiral : null,
+                    // Stage 5 round 2 (S10, B-M2's rest): the band's edge set off from the outer bars by three of the page's
+                    // pixels, never past one inside the pile's face, so the bars meet the concrete and not the outline (they
+                    // touched at 1.06:1).
+                    double across = type.Row.Diameter / PageWidth;                           // mm: one of the page's pixels
+                    double edge = Math.Min(radius + 3 * across, type.Row.Diameter / 2 - across);
+                    turns.Add(Box(spiral, edge, stretch.From, stretch.To, density == "c" ? PileRoles.Spiral : null,
                                   new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 1, SizeUnit.Device)));
                     continue;
                 }

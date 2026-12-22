@@ -48,6 +48,12 @@ namespace mbi.rebarx.ui
         /// <summary>MOCK: what a row with no drawn mark does (row 4d): "keep" the type shown, the study's, or "blank" the pane.</summary>
         internal static string MockNoMark = "keep";
 
+        /// <summary>MOCK (round 2, F-S1/N1): Export's reason where O1 A shows no type, in adversary 4's words.</summary>
+        internal const string MockNoExportWords = "The Drawing pane draws no pile type to export";
+
+        // The row the page in front last sent, as it came (round 2, M-E1); null before any.
+        private string MockRow => _rowSet ? _row : null;
+
         /// <summary>
         /// MOCK: the floor of the elevation's height, DIP (row 9). Measurement 9 (the gallery's ink sweep, 2026-12-22) found
         /// 364, the least height above the last at which two of P1's labels' glyphs overlap at 144 DPI; stage 5 (D-S4)
@@ -62,7 +68,7 @@ namespace mbi.rebarx.ui
         private const int PadDip = PaneSpacing.PaddingDip, GapDip = PaneSpacing.GapDip;
         // Row 10a: the least cell, the cell three take at the pane's least width, (280 - 2 x 16 - 2 x 16) / 3 ("three"); with
         // "wide", the body's width inside its padding at the window's least size, 230 DIP (A-S2's 66-DIP cells: 3 x 66 + 2 x 16).
-        private const int LeastCellDip = 72, LeastWideCellDip = 230;
+        private const int LeastCellDip = 72;
         // A caption's distance under its section (stage 5, A-S5): the card's p-4 between its picture and its words
         // (OverviewLearnMore.tsx@86c813ec:121-140), as the wide cells leave room for it.
         private const int CaptionGapDip = PaneSpacing.PaddingDip;
@@ -103,34 +109,44 @@ namespace mbi.rebarx.ui
         internal Func<string> MockNothingDrawn { get; set; }
 
         /// <summary>
-        /// MOCK (P2): the page in front made a row current: its type's mark, or null for a row with no drawn mark, the «*» row,
-        /// a blank mark or one no type has (row 4d): the pane keeps the type shown, or with MockNoMark "blank" shows nothing.
+        /// MOCK (P2): the page in front made a row current: its type's mark, or null for the «*» row or a blank Type; with
+        /// <paramref name="fromPiles"/>, the row is a pile's, so that the words say what to do there (row 4d). The pane keeps
+        /// the type shown, or with MockNoMark "blank" shows none.
+        /// Stage 5 round 2 (M-E1): the row is kept as it came and judged only against a read, the one that fills the body: a
+        /// row met before the pane has one (its first open, from the tab or from Calculate) is drawn when the body fills.
         /// </summary>
-        internal void Follow(string mark)
+        internal void Follow(string mark, bool fromPiles = false)
         {
             if (!MockO1A) return;
             MockTrace.Add(mark ?? "-");
             // Under «keep», a row with no drawn type leaves the pane as it is: it never replaces a follow still to be drawn.
-            if (MockNoMark != "blank" && !Known(mark)) return;
-            // Stage 5 (D-S1; adversary 2, should 1): follows coalesce. A burst, such as a rebind's «null, null, P4», draws
-            // once, its last, after the message that raised it, and never inside another control's handler.
-            _pendingFollow = mark;
-            if (_followPosted) return;
+            if (MockNoMark != "blank" && _drawings != null && !Known(mark)) return;
+            bool before = _elevation == null && MockInterim && HasSheet();
+            _row = mark;
+            _rowFromPiles = fromPiles;
+            _rowSet = true;
             if (_body == null || _body.IsDisposed || !_body.IsHandleCreated)
             {
-                Apply(mark);
+                // No body yet: nothing is drawn. The interim's Export writes the row's type meanwhile (round 2, N1), so its
+                // split is drawn again where that changes, as today's picker does (Choose).
+                if (_elevation == null && MockInterim && HasSheet() != before) _context?.Redraw();
                 return;
             }
+            // Stage 5 (D-S1; adversary 2, should 1): follows coalesce. A burst, such as a rebind's «null, null, P4», draws
+            // once, its last, after the message that raised it, and never inside another control's handler.
+            if (_followPosted) return;
             _followPosted = true;
             _body.BeginInvoke((Action)(() =>
             {
                 _followPosted = false;
-                Apply(_pendingFollow);
+                Apply();
             }));
         }
 
-        private string _pendingFollow;
+        private string _row;
+        private bool _rowFromPiles, _rowSet, _followedFromPiles;
         private bool _followPosted;
+        private string _said;
 
         /// <summary>MOCK (#1379 stage 5, D-S1): canvases made since the gallery started, for its log.</summary>
         internal static int MockMade;
@@ -154,7 +170,11 @@ namespace mbi.rebarx.ui
 
         /// <summary>MOCK: the pane's follow state, for the gallery's log.</summary>
         internal string MockState => "followed=" + _followed + " shown=" + _shownMark + " blank=" + _followedBlank + " posted=" + _followPosted
-                                     + " pending=" + _pendingFollow + " words=" + _words + " trace=" + string.Join(",", MockTrace);
+                                     + " row=" + (_rowSet ? _row ?? "-" : "") + (_rowFromPiles ? "@piles" : "") + " words=" + _words
+                                     + " trace=" + string.Join(",", MockTrace);
+
+        /// <summary>MOCK (round 2, N1): the type Export writes, and whether it has a sheet, for the gallery's log.</summary>
+        internal string MockExport => "chosen=" + ChosenMark() + " sheet=" + HasSheet();
 
         /// <summary>MOCK: each follow asked, and each front re-send, in order, for the gallery's log.</summary>
         internal readonly List<string> MockTrace = new List<string>();
@@ -162,34 +182,52 @@ namespace mbi.rebarx.ui
         private bool Known(string mark) =>
             mark != null && _drawings != null && (_drawings.Types.Any(t => Same(t.Mark, mark)) || _drawings.LeftOut.Any(t => Same(t.Mark, mark)));
 
-        private void Apply(string mark)
+        private void Apply()
         {
-            bool known = Known(mark);
-            if (!known)
+            if (_body == null || _body.IsDisposed) return;
+            // Round 2 (S1): in the interim, the split is drawn again where the type shown takes or loses a sheet, as Choose does.
+            bool before = MockInterim && HasSheet();
+            FillO1A(_reads?.Invoke() ?? _readOf);
+            if (MockInterim && HasSheet() != before) _context?.Redraw();
+        }
+
+        // Round 2 (M-E1): the row, judged against the read that fills the body. A drawn or left-out type is followed; another
+        // row, with «blank», shows the words for it; with «keep», the type shown stays. No row yet leaves today's default.
+        private void Judge(PileDrawings drawn)
+        {
+            if (!_rowSet) return;
+            bool known = _row != null && drawn != null
+                         && (drawn.Types.Any(t => Same(t.Mark, _row)) || drawn.LeftOut.Any(t => Same(t.Mark, _row)));
+            if (known)
             {
-                if (MockNoMark != "blank") return;
-                if (_followedBlank && string.Equals(mark, _followedRaw, StringComparison.Ordinal)) return;
-                _followed = null;
-                _followedBlank = true;
-                _followedRaw = mark;
-            }
-            else
-            {
-                if (!_followedBlank && Same(mark, _followed) && Same(mark, _shownMark)) return;
-                _followed = mark;
+                _followed = _row;
                 _followedBlank = false;
                 _followedRaw = null;
             }
-            if (_body == null || _body.IsDisposed) return;
-            FillO1A(_reads?.Invoke() ?? _readOf);
-            Say(Heading == null ? _words : _words == null ? Heading : Heading + ". " + _words);
+            else if (MockNoMark == "blank" && drawn != null)
+            {
+                _followed = null;
+                _followedBlank = true;
+                _followedRaw = _row;
+                _followedFromPiles = _rowFromPiles;
+            }
+        }
+
+        // Round 2 (S11): what the pane says now, said once, whether a follow or a read changed it (WCAG 4.1.3).
+        private void SayChange()
+        {
+            string said = Heading == null ? _words : _words == null ? Heading : Heading + ". " + _words;
+            if (string.Equals(said, _said, StringComparison.Ordinal)) return;
+            _said = said;
+            Say(said);
         }
 
         // Stage 5, B-S1: what the pane took from the page in front is said, as a screen reader says a change it did not move
         // focus to: UI Automation's notification event (RaiseAutomationNotification, .NET Framework 4.8), the newest only.
         private void Say(string words)
         {
-            if (string.IsNullOrEmpty(words) || _body == null || _body.IsDisposed || !_body.IsHandleCreated) return;
+            // A shut pane says nothing (round 2, E-S4): Visible is false where the pane, or the window, is hidden.
+            if (string.IsNullOrEmpty(words) || _body == null || _body.IsDisposed || !_body.IsHandleCreated || !_body.Visible) return;
             _body.AccessibilityObject.RaiseAutomationNotification(System.Windows.Forms.Automation.AutomationNotificationKind.ActionCompleted,
                 System.Windows.Forms.Automation.AutomationNotificationProcessing.MostRecent, words);
         }
@@ -198,9 +236,16 @@ namespace mbi.rebarx.ui
 
         private void FillO1A(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
+            FillO1ABody(reads);
+            SayChange();
+        }
+
+        private void FillO1ABody(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
             // Stage 5 (D-S1): a follow to another drawn type of the same read keeps the body's controls and sets their scenes,
             // as today's picker does (Show); a new read, a failed canvas, or a state with no drawing makes them again.
             PileDrawings drawn = Current(reads)?.Drawings;
+            Judge(drawn);
             if (drawn != null && ReferenceEquals(drawn, _drawings) && !_followedBlank && _failed.Count == 0
                 && _elevation != null && !_elevation.IsDisposed && _sectionsRow != null && !_sectionsRow.IsDisposed)
             {
@@ -208,6 +253,8 @@ namespace mbi.rebarx.ui
                 PileTypeDrawing same = wanted == null ? null : drawn.Types.FirstOrDefault(t => Same(t.Mark, wanted));
                 if (same != null)
                 {
+                    // Nothing to do where the type asked is the one on show (a row of the same type, a repeat).
+                    if (_words == null && Same(same.Mark, _shownMark)) return;
                     ShowO1A(same);
                     return;
                 }
@@ -241,7 +288,7 @@ namespace mbi.rebarx.ui
                 if (drawings != null && drawings.LeftOut.Count > 0) Stack(LeftOutLabel(drawings.LeftOut, 0));
                 string words = drawings == null ? MockNothingDrawn?.Invoke() ?? DrawingCanvas.EmptyText
                              : drawings.Types.Count == 0 ? DrawingCanvas.EmptyText
-                             : NoTypeWords(_followedRaw);
+                             : NoTypeWords(_followedRaw, _followedFromPiles);
                 _words = words;
                 Stack(Words(words));
                 _drawings = drawings;
@@ -257,11 +304,12 @@ namespace mbi.rebarx.ui
             {
                 // Row 5: the chosen type left out says so in place of its drawings, in today's words; the others follow.
                 _shownMark = chosenOut.Mark;
-                Label chosenWords = LeftOutLabel(new[] { chosenOut }, 0);
+                // Round 2 (S5): the other types left out first, above, as main lists them above the drawings.
+                List<PileLeftOut> others = drawings.LeftOut.Where(t => !ReferenceEquals(t, chosenOut)).ToList();
+                if (others.Count > 0) Stack(LeftOutLabel(others, 0));
+                Label chosenWords = LeftOutLabel(new[] { chosenOut }, others.Count > 0 ? Px(GapDip) : 0);
                 _words = chosenWords.Text;
                 Stack(chosenWords);
-                List<PileLeftOut> others = drawings.LeftOut.Where(t => !ReferenceEquals(t, chosenOut)).ToList();
-                if (others.Count > 0) Stack(LeftOutLabel(others, Px(GapDip)));
                 SetHeading(chosenOut.Mark);
                 return;
             }
@@ -273,18 +321,20 @@ namespace mbi.rebarx.ui
                 // rename to one a type has is followed, as the content sends the page's current row again after each change).
                 // Never the first type in its place.
                 if (drawings.LeftOut.Count > 0) Stack(LeftOutLabel(drawings.LeftOut, 0));
-                _words = mark + " is no longer in Pile types.";
+                _words = mark + " is no longer in Pile types. Add it back there to draw it again.";
                 Stack(Words(_words));
                 SetHeading(null);
                 return;
             }
             chosen = chosen ?? drawings.Types[0];
+            // Round 2 (S5): the types left out first, as main's Fill lists them above the drawings
+            // (RebarXDrawingTab.cs@e87a8009:236-242); the keyboard then meets them at the top (M-E3).
+            if (drawings.LeftOut.Count > 0) Stack(LeftOutLabel(drawings.LeftOut, 0));
             // The interim (the build before #1415): today's view switch above O1 A's body, the sheet's view kept as today.
             if (MockInterim) Stack(Views(keepSheet));
             _elevation = Canvas(ElevationCaption(chosen.Mark), 0);
             _sectionsRow = new Panel { Dock = DockStyle.Top, Height = 0, Margin = Padding.Empty };
             Stack(_sectionsRow);
-            if (drawings.LeftOut.Count > 0) Stack(LeftOutLabel(drawings.LeftOut, Px(GapDip)));
             ShowO1A(chosen);
         }
 
@@ -292,11 +342,13 @@ namespace mbi.rebarx.ui
         private static Label Words(string words) =>
             new Label { Text = words, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, UseMnemonic = false, UseCompatibleTextRendering = false };
 
-        // Row 4d with "blank" (stage 5, A-S7; copywriting.mdx:156-172, what is missing, then how to add it): the current row
-        // holds no type, or one Pile types does not hold.
-        private static string NoTypeWords(string mark) => mark == null
-            ? "This row has no pile type yet. Enter one in Type to draw it."
-            : "Pile types has no type " + mark + ". Add it there to draw it.";
+        // Row 4d with "blank" (copywriting.mdx@86c813ec:156-172: what is missing, then how to add it; round 2, F-S3, in
+        // adversary 4's words): Pile types' «*» row needs the row's values and its zones on Cage (PileScheduleBuilder.cs:236-258,
+        // 668-683); a pile with no Type needs one; a pile's Type that Pile types does not hold needs it there, or another Type.
+        private static string NoTypeWords(string mark, bool fromPiles) => mark != null
+            ? "Pile types has no type " + mark + ". Add it there, or enter another type in this pile's Type."
+            : fromPiles ? "This pile has no type yet. Enter one in Type to draw it."
+            : "No pile type in this row yet. Fill in the row and add its zones on Cage to draw it.";
 
         // Each type left out, with its reason, one to a line, in today's words (#310 -7736065657), under a gap.
         private static Label LeftOutLabel(IEnumerable<PileLeftOut> leftOut, int gapAbove) => new Label
@@ -345,35 +397,30 @@ namespace mbi.rebarx.ui
         }
 
         // Row 11 (stage 5, A-S6, C-S4, C-O4): the section's one name, «Section A», as the tab names its canvas for assistive
-        // technology («Section A, P1», SectionCaption), then each bar the cell draws on a line of its own, in the elevation's
-        // words for a zone (ElevationScene.cs:405-411): the longitudinal bars counted from the dots the section draws, with
-        // «lapped» where a bar line holds two or three there (SectionScene.cs:31-33); the spiral; and the ring the section
-        // draws, as the ring zone gives it.
+        // technology («Section A, P1», SectionCaption), then each bar the cell draws on a line of its own: the longitudinal
+        // bars, the spiral, and the ring the section draws, as the ring zone gives it.
+        // Round 2 (M1, F-M1 with E-Q1): the bars are counted from what the section draws, never from the zone row: the bar
+        // lines that hold the cut, as SectionScene picks them (SectionScene.cs:80-81), then «lapped» and the bars where a line
+        // holds two or three there; with sizes that differ, each size's bars.
         private static string CaptionOf(PileSectionDrawing section, PileTypeSchedule type)
         {
             string steel = type == null ? "" : BarShapes.SteelLetter(type.ShapeReference);
             var lines = new List<string> { "Section " + section.Cut.Letter };
-            if (section.Cut.Longitudinal != null)
+            List<List<CageBar>> held = type == null ? new List<List<CageBar>>()
+                : type.Lines.Select(line => line.Bars.Where(bar => bar.From <= section.Cut.At && section.Cut.At <= bar.To).ToList())
+                            .Where(here => here.Count > 0).ToList();
+            if (held.Count > 0)
             {
-                double count = section.Cut.Longitudinal.Count;
-                var bySize = new List<(double Size, int Dots)>();
-                if (type != null && section.Scene != null)
-                {
-                    IReadOnlyDictionary<double, string> roles = PileRoles.BarRolesBySize(type);
-                    foreach (mbi.platform.drawing.Layer layer in section.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)))
-                    {
-                        double[] sizes = roles.Where(r => r.Value == layer.Role).Select(r => r.Key).ToArray();
-                        if (sizes.Length > 0) bySize.Add((sizes.Max(), layer.Primitives.Count));
-                    }
-                }
-                int dots = bySize.Sum(b => b.Dots);
-                if (dots <= count)
-                    lines.Add(N(count) + steel + N(section.Cut.Longitudinal.Bar));
+                int bars = held.Sum(here => here.Count);
+                List<(double Size, int Bars)> bySize = held.SelectMany(here => here).GroupBy(bar => bar.Bar)
+                    .Select(g => (g.Key, g.Count())).OrderByDescending(s => s.Key).ToList();
+                string sizes = string.Join(" + ", bySize.Select(s => N(s.Bars) + steel + N(s.Size)));
+                if (bars == held.Count)
+                    lines.Add(sizes);
                 else if (bySize.Count == 1)
-                    lines.Add(N(count) + steel + N(bySize[0].Size) + ", lapped: " + N(dots) + " bars");
+                    lines.Add(N(held.Count) + steel + N(bySize[0].Size) + ", lapped: " + N(bars) + " bars");
                 else
-                    lines.Add(string.Join(" + ", bySize.OrderByDescending(b => b.Size).Select(b => N(b.Dots) + steel + N(b.Size)))
-                              + ", lapped: " + N(dots) + " bars");
+                    lines.Add(sizes + ", lapped: " + N(bars) + " bars");
             }
             if (section.Cut.Spiral != null)
                 lines.Add(steel + N(section.Cut.Spiral.Bar) + "@" + N(section.Cut.Spiral.Pitch));
@@ -390,13 +437,9 @@ namespace mbi.rebarx.ui
         {
             if (!MockO1A || _laying || _body == null || _body.IsDisposed || _elevation == null || _elevation.IsDisposed || _sectionsRow == null) return;
             // A-S2 (adversary 1): a scroll bar the layout shows or hides changes the width inside while _laying drops the event
-            // it raises; so the layout runs again, once, where the width it laid out at has changed.
-            for (int pass = 0; pass < 2; pass++)
-            {
-                int laidAt = _body.ClientSize.Width;
-                LayOnce();
-                if (_body.ClientSize.Width == laidAt) break;
-            }
+            // it raises; so the layout runs again, once, where the width it laid out at has changed. Round 2 (S9): the
+            // platform's cells do both.
+            PaneCells.Twice(_body, LayOnce);
         }
 
         private void LayOnce()
@@ -404,34 +447,16 @@ namespace mbi.rebarx.ui
             _laying = true;
             try
             {
-                int pad = Px(PadDip), gap = Px(GapDip), least = Px(LeastCellDip), under = Px(CaptionGapDip);
+                int pad = Px(PadDip), gap = Px(GapDip), under = Px(CaptionGapDip);
                 _body.Padding = new Padding(pad);
                 int width = Math.Max(1, _body.ClientSize.Width - 2 * pad);
+                // "wide": as many to a row as fit at the platform's least cell, as high as wide up to today's section height
+                // (SectionHeightDip); "three": three or more to a row, square (the page's option B).
                 bool wide = MockCells == "wide";
-                int columns = wide ? Math.Max(1, Math.Min(Math.Max(1, _sections.Count), (width + gap) / (Px(LeastWideCellDip) + gap)))
-                                   : Math.Max(3, (width + gap) / (least + gap));
-                int cell = Math.Max(1, (width - (columns - 1) * gap) / columns);
-                int high = wide ? Math.Min(cell, Px(SectionHeightDip)) : cell;
-                int y = gap, rowHeight = 0, firstRow = 0;
-                for (int i = 0; i < _sections.Count; i++)
-                {
-                    int column = i % columns;
-                    if (column == 0 && i > 0)
-                    {
-                        if (firstRow == 0) firstRow = rowHeight;
-                        y += rowHeight + gap;
-                        rowHeight = 0;
-                    }
-                    Label caption = _captions[i];
-                    int captionHeight = TextRenderer.MeasureText(caption.Text, caption.Font, new Size(cell, int.MaxValue),
-                                                                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-                    _sections[i].Bounds = new Rectangle(column * (cell + gap), y, cell, high);
-                    caption.Bounds = new Rectangle(column * (cell + gap), y + high + under, cell, captionHeight);
-                    rowHeight = Math.Max(rowHeight, high + under + captionHeight);
-                }
-                if (firstRow == 0) firstRow = rowHeight;
-                _sectionsRow.Height = _sections.Count == 0 ? 0 : y + rowHeight;
-                int sectionsFirst = _sections.Count == 0 ? 0 : gap + firstRow;
+                (int height, int sectionsFirst) = PaneCells.Lay(_sections, _captions, width, Px(wide ? PaneSpacing.WideCellDip : LeastCellDip),
+                                                                gap, under, wide ? Px(SectionHeightDip) : int.MaxValue,
+                                                                wide ? 1 : 3, wide);
+                _sectionsRow.Height = height;
                 _elevation.Height = Math.Max(Px(MockFloorDip), _body.ClientSize.Height - 2 * pad - sectionsFirst);
             }
             finally
