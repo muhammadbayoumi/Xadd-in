@@ -26,6 +26,12 @@ namespace mbi.rebarx.core
         public const double MaxBar = 60;
 
         /// <summary>
+        /// The most bars a longitudinal zone may bundle, V-01's range (#1501): a pile cage's bars are lapped, and EN 1992-1-1
+        /// §8.9.3(3) laps no bundle of more than three bars.
+        /// </summary>
+        public const double MaxBarsPerBundle = 3;
+
+        /// <summary>
         /// The project's values, Settings, the page's name the owner chose (#310 issuecomment-7761283160): stock length,
         /// the three laps, the minimum clear spacing, the cover a pile type takes unless it gives its own, the three
         /// options for where the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the
@@ -88,6 +94,12 @@ namespace mbi.rebarx.core
         /// Column: that run, mm, read when <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/> is chosen (#1500).
         /// </summary>
         public const string BarsPastZoneChangeLength = "BarsPastZoneChangeLength";
+
+        /// <summary>
+        /// Column: how far apart the laps of a bundle's bars are staggered (<see cref="mbi.rebarx.core.BundleLapStagger"/>;
+        /// #1501).
+        /// </summary>
+        public const string BundleLapStagger = "BundleLapStagger";
 
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
@@ -210,6 +222,12 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: the number of longitudinal bars in a zone.</summary>
         public const string Count = "Count";
+
+        /// <summary>
+        /// Column: how many of a longitudinal zone's bars are bundled side by side, 1 to <see cref="MaxBarsPerBundle"/>;
+        /// blank is 1, single bars (#1501).
+        /// </summary>
+        public const string BarsPerBundle = "BarsPerBundle";
 
         /// <summary>Column: a zone's bar diameter, mm.</summary>
         public const string Bar = "Bar";
@@ -407,6 +425,23 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// How far apart the laps of a bundle's bars are staggered (#1501, the owner's «A · حزم بوصلات متخالفة (موصى به)», #1494
+    /// -7955087371): each bar of a bundle after its first has its laps this far or more above those of the bar before it,
+    /// start to start, as its first stock bar is rounded down to the step. A bundle is never lapped at one section.
+    /// </summary>
+    public enum BundleLapStagger
+    {
+        /// <summary>
+        /// 1.3 laps, as EN 1992-1-1 §8.9.3(3) asks for a bundle of two bars of 32 mm (φn ≥ 32 mm) or of three bars: the
+        /// default, the owner's choice.
+        /// </summary>
+        OnePointThreeLaps = 0,
+
+        /// <summary>One lap, the least that keeps the laps apart, as ACI 318-19 §25.6.1.7 asks: no two of them overlap.</summary>
+        OneLap = 1,
+    }
+
+    /// <summary>
     /// How S-01 counts the bars at a lap, where a bar laps its own continuation: a stock-length lap, or the lap where the
     /// longitudinal bar size changes (#231 issuecomment-7550283817).
     /// </summary>
@@ -509,15 +544,24 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// The standard every bar's shape code, its dimension letters and the steel's letter are read from (#669: a RebarX
-    /// setting, BS 8666 its first value, and other references may follow). <see cref="BarShapes"/> holds what each gives.
+    /// The standard every bar's shape code, its dimension letters, the steel's letter and the ring's length are read from
+    /// (#669: a RebarX setting, BS 8666 its first value; #1555: both editions stay in the settings, the owner's answer
+    /// -7963549076). <see cref="BarShapes"/> holds what each gives. The workbook keeps a project's edition by its name
+    /// (<see cref="BarShapes.Name"/>), so a project that names one keeps it whatever its number.
     /// </summary>
     public enum BarShapeReference
     {
         /// <summary>
-        /// BS 8666:2005, the owner's choice for the first reference (#669 issuecomment-7799899845): the default.
+        /// BS 8666:2020, in effect since 31 December 2020, when it withdrew 2005 (its foreword): the default, the owner's
+        /// choice for a new project (#1555 -7963703376, «2020 هي الافتراضية للمشروع الجديد»), which a blank cell takes too.
         /// </summary>
-        Bs8666Of2005 = 0,
+        Bs8666Of2020 = 0,
+
+        /// <summary>
+        /// BS 8666:2005, RebarX's first reference (#669 issuecomment-7799899845), which a project may keep: its sheet is the
+        /// one RebarX drew before #1555.
+        /// </summary>
+        Bs8666Of2005 = 1,
     }
 
     /// <summary>
@@ -668,6 +712,9 @@ namespace mbi.rebarx.core
         /// That run, mm, read when <paramref name="barsPastZoneChange"/> is
         /// <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/>; NaN when blank, which is then refused.
         /// </param>
+        /// <param name="bundleLapStagger">
+        /// How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.
+        /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -676,7 +723,7 @@ namespace mbi.rebarx.core
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
-                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
+                               BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2020,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
                                double projection = double.NaN, double embedment = double.NaN,
                                double bottomCover = 0, double cslTubeDiameter = double.NaN,
@@ -689,7 +736,8 @@ namespace mbi.rebarx.core
                                SettingOutPiles settingOutPiles = SettingOutPiles.KeyPlanPiles,
                                CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N,
                                BarsPastZoneChange barsPastZoneChange = BarsPastZoneChange.None,
-                               double barsPastZoneChangeLength = double.NaN)
+                               double barsPastZoneChangeLength = double.NaN,
+                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -726,6 +774,7 @@ namespace mbi.rebarx.core
             CoordinateGrid = coordinateGrid;
             BarsPastZoneChange = barsPastZoneChange;
             BarsPastZoneChangeLength = barsPastZoneChangeLength;
+            BundleLapStagger = bundleLapStagger;
         }
 
         private static string Text(string value) => (value ?? string.Empty).Trim();
@@ -951,6 +1000,9 @@ namespace mbi.rebarx.core
         /// NaN when blank.
         /// </summary>
         public double BarsPastZoneChangeLength { get; }
+
+        /// <summary>How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.</summary>
+        public BundleLapStagger BundleLapStagger { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -1064,14 +1116,26 @@ namespace mbi.rebarx.core
         /// <param name="to">Where the zone ends, mm down from the top of the cage.</param>
         /// <param name="count">The number of bars, a whole number.</param>
         /// <param name="bar">The bar diameter, mm.</param>
-        public LongitudinalZoneRow(int row, string type, double from, double to, double count, double bar)
+        /// <param name="barsPerBundle">
+        /// How many of the bars are bundled side by side, a whole number 1 to <see cref="PileTables.MaxBarsPerBundle"/> that
+        /// divides <paramref name="count"/>; NaN when blank, single bars (#1501).
+        /// </param>
+        public LongitudinalZoneRow(int row, string type, double from, double to, double count, double bar,
+                                   double barsPerBundle = double.NaN)
             : base(row, type, from, to, bar)
         {
             Count = count;
+            BarsPerBundle = barsPerBundle;
         }
 
         /// <summary>The number of bars, as read; a whole number when valid.</summary>
         public double Count { get; }
+
+        /// <summary>
+        /// How many of the bars are bundled side by side, as read; NaN when blank, single bars (#1501). The zone's places are
+        /// <see cref="Count"/> divided by it.
+        /// </summary>
+        public double BarsPerBundle { get; }
 
         internal override BarRole Role
         {

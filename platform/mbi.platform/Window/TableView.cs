@@ -20,7 +20,7 @@ namespace mbi.platform.window
     /// <see cref="Bind"/>; it sets the grid up through <see cref="AddDerived"/>, <see cref="SetFallback"/>, <see cref="SetTip"/> and
     /// <see cref="NumberFormat"/>. UI thread only.
     /// </summary>
-    public sealed class TableView : Panel
+    public sealed class TableView : Panel, IShowsValueKinds
     {
         private readonly TableEditor _editor;
         private readonly IControlThemeApi _themeApi;
@@ -45,6 +45,11 @@ namespace mbi.platform.window
         private bool _applyingDpi;
         // The table shown as its record (ShowAsRecord), over the grid, which stays hidden and bound; null shows the grid.
         private TableRecord _record;
+        // The page's legend line where this view keeps it (MakeLegend), the page's parts whose kinds of value it names and
+        // whose KindsChanged it watches (#1596), and its italic font (#1377 Q1 A); all null while the view keeps none.
+        private FlowLayoutPanel _legend;
+        private IReadOnlyList<IShowsValueKinds> _legendParts;
+        private Font _legendItalic;
         // The last read the view was given, bound again when its row filter changes (ShowOnly); null before a read.
         private TableSnapshot _snapshot;
         // The findings the table marks (Follow); null while it follows none.
@@ -122,7 +127,126 @@ namespace mbi.platform.window
         /// <summary>Sets the italic value a blank cell of a column shows (<see cref="TableEditor.SetFallback"/>).</summary>
         /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
         /// <exception cref="ArgumentException">The table has no such column.</exception>
-        public void SetFallback(BlankFallback fallback) => _editor.SetFallback(fallback);
+        public void SetFallback(BlankFallback fallback)
+        {
+            _editor.SetFallback(fallback);
+            // A fallback set again, as a live follow does, changes the kinds of value the page shows.
+            LegendChanged();
+        }
+
+        /// <summary>
+        /// Makes the page's legend line, «Typed · Inherited ↓ · Derived» (#1377 Q1 A, -7954919905): it names each kind of
+        /// value only while a grid or record of <paramref name="page"/>, or another of the page's <paramref name="parts"/>,
+        /// shows one, in that kind's look, and hides while none does. This view keeps the line: it is made again each time
+        /// one of them says its kinds may have changed (<see cref="IShowsValueKinds.KindsChanged"/>), as a view does after a
+        /// read, a fallback or an added row, in the window's colours and at its DPI, and goes with this view. The page places
+        /// it, above its first table.
+        /// </summary>
+        /// <param name="page">The page's table views, this one among them.</param>
+        /// <param name="parts">
+        /// The page's parts that show values outside its grids and records, such as Cage's type line (#1596); none for a page
+        /// of tables alone.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="page"/> is null.</exception>
+        public Control MakeLegend(IReadOnlyList<TableView> page, params IShowsValueKinds[] parts)
+        {
+            if (page == null) throw new ArgumentNullException(nameof(page));
+            if (_legend != null && !_legend.IsDisposed) _legend.Dispose();
+            Unwatch();
+            IEnumerable<IShowsValueKinds> others = (parts ?? Array.Empty<IShowsValueKinds>()).Where(p => p != null);
+            _legendParts = page.Where(v => v != null).Concat<IShowsValueKinds>(others).ToList();
+            foreach (IShowsValueKinds part in _legendParts) part.KindsChanged += OnKindsChanged;
+            _legend = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty,
+            };
+            LookLegend();
+            return _legend;
+        }
+
+        /// <summary>The legend line this view keeps (<see cref="MakeLegend"/>), for tests; null while it keeps none.</summary>
+        internal Control Legend => _legend;
+
+        // The legend line again (MakeLegend), for the page's grids, records and other parts as they are now, in the window's
+        // colours and at its DPI. The labels are made anew in this view's own fonts, so none keeps a font a DPI change
+        // disposes (#1099, #1366); the old ones go before their italic font does.
+        private void LookLegend()
+        {
+            if (_legend == null || _legend.IsDisposed || _font == null) return;
+            bool inherited = false, derived = false;
+            foreach (IShowsValueKinds part in _legendParts)
+            {
+                // A part gone with a page made again shows nothing.
+                if (part is Control gone && gone.IsDisposed) continue;
+                bool i, d;
+                part.KindsShown(out i, out d);
+                inherited |= i;
+                derived |= d;
+            }
+            _legend.SuspendLayout();
+            foreach (Control old in _legend.Controls.Cast<Control>().ToArray()) old.Dispose();
+            _legendItalic?.Dispose();
+            _legendItalic = new Font(_font, FontStyle.Italic);
+            TableEditorColours colours = _editor.Colours;
+            void Word(string text, Font face, Color colour) =>
+                _legend.Controls.Add(new Label { Text = text, AutoSize = true, Font = face, ForeColor = colour, Margin = Padding.Empty, UseMnemonic = false });
+            // Each kind's word in the kind's own look, as the cells take it (TableEditorColours.LookOf): a typed value's,
+            // then the others'.
+            void KindWord(string name, ValueKind kind)
+            {
+                ValueLook look = colours.LookOf(kind);
+                Word(name + look.Mark, look.Italic ? _legendItalic : _font, look.Text.IsEmpty ? colours.Foreground : look.Text);
+            }
+            KindWord("Typed", ValueKind.Typed);
+            if (inherited)
+            {
+                Word(LegendBetween, _font, colours.DerivedText);
+                KindWord("Inherited", ValueKind.Inherited);
+            }
+            if (derived)
+            {
+                Word(LegendBetween, _font, colours.DerivedText);
+                KindWord("Derived", ValueKind.Derived);
+            }
+            _legend.BackColor = _theme.Background;
+            // The page's first line keeps a caption's gap above it and half of it under it, as LookCaption does; half is
+            // also the mock's key's 4 px. The caption under it adds its own gap.
+            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
+            _legend.Padding = new Padding(0, gap, 0, gap / 2);
+            _legend.Visible = inherited || derived;
+            _legend.ResumeLayout();
+        }
+
+        // A part of the page says its kinds may have changed: the line names them again.
+        private void OnKindsChanged(object sender, EventArgs e) => LookLegend();
+
+        // The page's parts stop telling this view's legend line of their kinds: before a line is made again, and when the
+        // view goes.
+        private void Unwatch()
+        {
+            if (_legendParts == null) return;
+            foreach (IShowsValueKinds part in _legendParts) part.KindsChanged -= OnKindsChanged;
+            _legendParts = null;
+        }
+
+        /// <summary>
+        /// Whether the table shows an inherited value and a derived one now (#1377 Q1 A): what its record shows while it
+        /// shows one (<see cref="ShowAsRecord"/>), else what its grid shows. A blank shows neither.
+        /// </summary>
+        public void KindsShown(out bool inherited, out bool derived)
+        {
+            if (_record != null) _record.KindsShown(out inherited, out derived);
+            else _editor.KindsShown(out inherited, out derived);
+        }
+
+        /// <summary>
+        /// The kinds of value the table shows may have changed (#1596): raised after each read, fallback and added row, and
+        /// when the table is shown as its record.
+        /// </summary>
+        public event EventHandler KindsChanged;
+
+        // Tells the page's legend line of each read, fallback, added row and record of this view's table.
+        private void LegendChanged() => KindsChanged?.Invoke(this, EventArgs.Empty);
 
         /// <summary>
         /// Gives a column a list to pick from, and marks a value off it as a warning (<see cref="TableEditor.SetList"/>, #1301
@@ -328,6 +452,8 @@ namespace mbi.platform.window
             Controls.SetChildIndex(_record, _caption != null ? Controls.GetChildIndex(_caption) + 1 : Controls.Count - 1);
             if (_empty != null) Controls.SetChildIndex(_empty, 0);
             _record.Fill(_problems, _sheetRow);
+            // The page's legend now names what the record shows, not the hidden grid.
+            LegendChanged();
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -352,6 +478,8 @@ namespace mbi.platform.window
             // A record shows the grid's first row: under a row filter (ShowOnly) that is the first row the filter accepted.
             _sheetRow = _editor.EditorRows.FirstOrDefault(r => !r.IsNew)?.SheetRow ?? 0;
             _record?.Fill(_problems, _sheetRow);
+            // The page's legend names the kinds of value the read shows.
+            LegendChanged();
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -396,6 +524,8 @@ namespace mbi.platform.window
             // value, Tab moved into the grid's first cell, and Enter pressed Add again. Select makes the grid the window's
             // active control, focused only while the window holds the focus, so it takes none from Excel.
             _editor.Select();
+            // A blank row shows its columns' fallbacks, which the page's legend may not have named yet.
+            LegendChanged();
             ShowEmpty();
             Parent?.PerformLayout();
         }
@@ -433,6 +563,7 @@ namespace mbi.platform.window
             _editor.Colours = TableEditorColours.For(theme);
             _record?.ApplyTheme(theme);
             LookCaption();
+            LookLegend();
             RemakeEmpty();
         }
 
@@ -465,6 +596,8 @@ namespace mbi.platform.window
                     _font = made;
                 }
                 LookCaption();
+                // The legend's labels take the new font before the old one is disposed.
+                LookLegend();
                 RemakeEmpty();
                 old?.Dispose();
             }
@@ -547,6 +680,11 @@ namespace mbi.platform.window
             {
                 if (_findings != null) _findings.Changed -= OnFindingsChanged;
                 _findings = null;
+                // The legend line goes with the view that keeps it, its labels before their italic font, and the page's parts
+                // stop telling it of their kinds.
+                Unwatch();
+                if (_legend != null && !_legend.IsDisposed) _legend.Dispose();
+                _legendItalic?.Dispose();
                 _font?.Dispose();
                 _captionFont?.Dispose();
             }
@@ -583,6 +721,12 @@ namespace mbi.platform.window
         internal static int FrameHeight(BorderStyle style) =>
             style == BorderStyle.FixedSingle ? 2 : style == BorderStyle.Fixed3D ? 2 * SystemInformation.Border3DSize.Height : 0;
 
+        // The gap above a page's first line, its caption or its legend, at 96 DPI; half of it goes under the line.
+        private const int CaptionGap = 8;
+
+        // The words between two of the legend's kinds.
+        private const string LegendBetween = " \u00B7 ";
+
         // The heading in the window's colours and at its DPI: the table's font in semibold, with a gap above and below.
         private void LookCaption()
         {
@@ -592,7 +736,7 @@ namespace mbi.platform.window
             _captionFont = BoldFont.Swap(_captionFont, _font, f => _caption.Font = f);
             _caption.ForeColor = _theme.Foreground;
             _caption.BackColor = _theme.Background;
-            int gap = DpiScale.ToPixels(8, _dpi);
+            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
             _caption.Padding = new Padding(0, gap, 0, gap / 2);
             int line = _captionFont.Height + gap + gap / 2;
             if (_add != null)
@@ -643,5 +787,25 @@ namespace mbi.platform.window
                 foreach (Control grandchild in Descendants(child)) yield return grandchild;
             }
         }
+    }
+
+    /// <summary>
+    /// A part of a page that shows values of more than one kind (#1377 Q1 A, -7954919905): typed ones, another table's values
+    /// taken as they are (<see cref="FallbackKind.Inherited"/>), or values worked out (<see cref="FallbackKind.Derived"/>).
+    /// The page's legend line (<see cref="TableView.MakeLegend"/>) names each kind while one of the page's parts shows it,
+    /// and asks again each time a part says its kinds may have changed (#1596). A <see cref="TableView"/> is one; a line
+    /// outside the grids, such as Cage's type line, is another. UI thread only.
+    /// </summary>
+    public interface IShowsValueKinds
+    {
+        /// <summary>Whether the part shows an inherited value and a derived one now. A blank shows neither.</summary>
+        /// <param name="inherited">Whether it shows another table's value taken as it is.</param>
+        /// <param name="derived">Whether it shows a value worked out.</param>
+        void KindsShown(out bool inherited, out bool derived);
+
+        /// <summary>
+        /// The kinds of value the part shows may have changed: raised after each change to the values it shows.
+        /// </summary>
+        event EventHandler KindsChanged;
     }
 }

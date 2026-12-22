@@ -1,0 +1,8 @@
+open                                                           D2 ®Elevation and sections ú P1¯; Export writes P1; window redraws asked 1
+  Cage at the open: chosen P1; Cage page's selection none (not published)
+Pile types opens, its current row P1 (sent True)               D2 ®Elevation and sections ú P1¯; Export writes P1; window redraws asked 1
+Pile types: Down to P2 (sent True)                             D2 ®Elevation and sections ú P2¯; Export writes P1; window redraws asked 2
+Piles opens; its row 7 is a P3 pile (sent True)                D2 ®Elevation and sections ú P3¯; Export writes P1; window redraws asked 3
+back to Pile types, P2 still current: nothing is raised        D2 ®Elevation and sections ú P3¯; Export writes P1; window redraws asked 3
+  even P2 sent again (sent False: a repeat, dropped)           D2 ®Elevation and sections ú P3¯; Export writes P1; window redraws asked 3
+  P2 again with a column, as #1432's spec sends (sent True)    D2 ®Elevation and sections ú P2¯; Export writes P1; window redraws asked 4

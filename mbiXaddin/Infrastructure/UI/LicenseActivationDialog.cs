@@ -9,8 +9,8 @@
  * Layout (Excel "Save your changes to this file?" style, content re-mapped):
  *   - "File name"          → "Device ID (HWID)"  (read-only + an inline Copy icon button)
  *   - "Choose a Location"  → "Choose a plan"     (a CUSTOM picker + list — fully themed, green selection,
- *                                                 lives inside the dialog so it never triggers the
- *                                                 outside-click buzz and shows no Win11 blue highlight)
+ *                                                 lives inside the dialog and shows no Win11 blue
+ *                                                 highlight)
  *   - a price line under the picker (from the external plans catalog)
  *   - "More options…"      → "Visit website"     (opens Endpoints.WebsiteUri)
  *   - Save / Don't Save…   → [Send]  [Cancel]    (Send opens WhatsApp with a pre-filled request)
@@ -305,7 +305,7 @@ namespace mbiXaddin.Infrastructure.UI
             // ── The plan list, hosted in a ToolStripDropDown ──
             // A real popup: it opens downward and can extend past the dialog (no clipping), doesn't steal
             // activation, and auto-closes on outside click. Owner-drawn ListBox → fully green-themed, no
-            // Win11 blue selection. SuppressBuzz while it's open so clicking it isn't seen as "outside".
+            // Win11 blue selection.
             _planList = new ListBox
             {
                 DrawMode = DrawMode.OwnerDrawFixed,
@@ -340,8 +340,7 @@ namespace mbiXaddin.Infrastructure.UI
             _listHost = new ToolStripControlHost(_planList) { AutoSize = false, Margin = Padding.Empty, Padding = Padding.Empty };
             _dropHost = new ToolStripDropDown { AutoClose = true, Padding = Padding.Empty, DropShadowEnabled = true };
             _dropHost.Items.Add(_listHost);
-            _dropHost.Opened += (s, e) => { SuppressBuzz = true; _planList.Focus(); };
-            _dropHost.Closed += (s, e) => SuppressBuzz = false;
+            _dropHost.Opened += (s, e) => _planList.Focus();
 
             UpdateCostLine();
         }

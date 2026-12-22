@@ -1,0 +1,2199 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace mbi.rebarx.core
+{
+    /// <summary>
+    /// Builds the bar schedule of RebarX v0.1 for piles (#231): reads the tables, raises the issues, and cuts the bars
+    /// of every bar type no Error stopped. The independent model tools/rebarx/pile_model.py states the same rules.
+    /// </summary>
+    internal sealed class PileScheduleBuilder
+    {
+        // Ranges that catch typing mistakes and keep every count inside an int.
+        private const double MinStock = 1000, MaxStock = 30000;
+        private const double MaxLap = 200;
+
+        // The longest projection into the pile cap, in bar diameters: the laps' range, the session's own (#788).
+        private const double MaxProjection = MaxLap;
+
+        // The longest typed run of a bar that stops past its zone, mm (#1500): the session's own range, to catch typing mistakes.
+        // It is longer than the blank lap of the largest bar the core takes (60Ø × PileTables.MaxBar, 60 mm = 3,600 mm).
+        private const double MaxBarsPastZoneChange = 5000;
+        private const double MaxMinSpacing = 1000;
+        private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
+        private const double MaxPitch = 2000;
+        private const double MaxCount = 1000;
+        private const double MaxPiles = 100000;
+        private const double MinLevel = -1000, MaxLevel = 10000;     // m
+
+        // The pile caps' ranges, mm, the session's own (#788): an embedment up to 1 m, and a cap up to 10 m thick, catch
+        // typing mistakes, as the other ranges do.
+        private const double MaxEmbedment = 1000, MaxThickness = 10000;
+
+        // #1132's inputs (#1488): the session's own ranges, each holding the owner's value (#1132 -7888654155) and catching
+        // typing mistakes; the spacers' level spacing has a floor, under which levels crowd the cage.
+        private const double MinCslTube = 10, MaxCslTube = 200, MaxCslAbove = 3000, MaxCslTubes = 16;
+        private const double MaxSpacerFewest = 12, MinSpacerSpacing = 500, MaxSpacerSpacing = 6000;
+        private const double MaxOverCasting = 3000, MaxPositionTolerance = 500, MinVerticality = 10, MaxVerticality = 1000;
+        private const double Tol = BarCutting.Tolerance;
+
+        // K-03: the shortest lap, mm (PilePreferences.MinimumLap).
+        private const double MinLap = PilePreferences.MinimumLap;
+
+        // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
+        // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
+        private static readonly ValueRange BarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
+        private static readonly ValueRange CountRange = new ValueRange(1, false, MaxCount, true);
+
+        private static readonly BarRole[] AllRoles = { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring };
+
+        private readonly PileProject _project;
+        private readonly PilePreferences _preferences;
+        private readonly Dictionary<BarRole, Lap> _laps;
+        private readonly List<Issue> _issues = new List<Issue>();
+        private bool _ringsOk;          // the RingDistribution option passed V-01: the rings have places
+        private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while CutLengthRounding is refused
+        private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
+        private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
+        private double _projection;     // bar diameters the runs that reach the cut-off start above it; 0 blank or refused
+        private double? _embedment;     // mm the piles' heads enter their caps; 0 blank, null refused: no type has a cap
+
+        // Each pile cap by its name, trimmed and ignoring case: its thickness, mm, or null when V-01 refused it (#788).
+        private readonly Dictionary<string, double?> _caps = new Dictionary<string, double?>(PileMarks.Comparer);
+
+        internal PileScheduleBuilder(PileProject project)
+        {
+            _project = project;
+            _preferences = project.Preferences;
+            _laps = new Dictionary<BarRole, Lap>
+            {
+                { BarRole.Longitudinal, new Lap(PileTables.LapLongitudinal, _preferences.LapLongitudinal) },
+                { BarRole.Spiral, new Lap(PileTables.LapSpiral, _preferences.LapSpiral) },
+                { BarRole.Ring, new Lap(PileTables.LapRing, _preferences.LapRing) },
+            };
+        }
+
+        internal PileSchedule Build()
+        {
+            // The marks of type rows read but scheduled under no type, one typed twice (V-03) or too long (V-05): a zone or
+            // a pile naming one raises no V-04, since its type is there and has its own Error.
+            var unscheduled = new HashSet<string>(PileMarks.Comparer);
+            List<TypeState> types = ReadTypes(unscheduled);
+            var byMark = types.ToDictionary(t => t.Mark, PileMarks.Comparer);
+            // The sizes first: where they vary, a longitudinal zone's V-01 stops the rings too (ArrangementKeys).
+            foreach (LongitudinalZoneRow zone in _project.Longitudinal)
+            {
+                TypeState type;
+                if (byMark.TryGetValue(Trim(zone.Type), out type) && IsValidBar(zone.Bar)) type.Sizes.Add(zone.Bar);
+            }
+            ReadZones(_project.Longitudinal, byMark, unscheduled);
+            ReadZones(_project.Spiral, byMark, unscheduled);
+            ReadZones(_project.Rings, byMark, unscheduled);
+
+            // The preferences, once the zones are read: where a type's longitudinal bar size changes, its rings sit inside
+            // the arrangement of those bars, so a preference that stops the arrangement stops those rings too.
+            bool stockOk = CheckPreference(PileTables.StockLength, _preferences.StockLength, MinStock, MaxStock,
+                                        AllRoles.Select(r => new OutputKey(Kind(r), null)));
+            if (!stockOk)
+            {
+                foreach (TypeState type in types)
+                    type.Blocked.UnionWith(AllRoles);
+            }
+            foreach (BarRole role in AllRoles)
+            {
+                Lap lap = _laps[role];
+                if (!lap.Typed)
+                {
+                    lap.Ok = true;      // blank: the code's lap (#1368), which no check refuses
+                    continue;
+                }
+                if (role == BarRole.Longitudinal)
+                {
+                    lap.Ok = CheckArrangementPreference(lap.Column, lap.InBars, MaxLap, types);
+                    continue;
+                }
+                lap.Ok = CheckPreference(lap.Column, lap.InBars, 0, MaxLap, new[] { new OutputKey(Kind(role), null) });
+                if (lap.Ok) continue;
+                foreach (TypeState type in types)
+                    type.Blocked.Add(role);
+            }
+            CheckProjection(types);
+            bool minimumOk = CheckPreference(PileTables.MinClearSpacing, _preferences.MinClearSpacing, 0, MaxMinSpacing,
+                                          Enumerable.Empty<OutputKey>());
+            CheckArrangementOption(PileTables.SizeChangeLapBar, _preferences.SizeChangeLapBar, types.Where(t => t.SizesVary));
+            CheckArrangementOption(PileTables.SizeChangeLapPosition, _preferences.SizeChangeLapPosition,
+                                   types.Where(t => t.SizesVary));
+            CheckArrangementOption(PileTables.AddedBarsStart, _preferences.AddedBarsStart, types.Where(CountRises));
+            CheckArrangementOption(PileTables.BarsPastZoneChange, _preferences.BarsPastZoneChange, types.Where(CountDrops));
+            CheckBarsPastZoneChangeLength(types);
+            // S-01 is a Warning, so a refused LapClearSpacing stops that check alone. The rings' spread and the spiral's end
+            // turns shape those bars: refused, either stops its bars in every type that has zones of them.
+            _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _preferences.LapClearSpacing, Enumerable.Empty<OutputKey>());
+            _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
+            CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
+            bool roundingOk = CheckRounding(types);
+            CheckShapeReference(types);
+            if (stockOk && roundingOk) stockOk = CheckStockOnStep(types);
+            bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
+            CheckEmbedment();
+            CheckModelFields();
+            ReadCaps();
+
+            List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
+            if (keyPlanOk && _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles) keyPlanOk = _marksOk;
+            var schedules = new List<PileTypeSchedule>();
+            foreach (TypeState type in types)
+                schedules.Add(Schedule(type, stockOk, minimumOk));
+            return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null);
+        }
+
+        // ---- Reading -------------------------------------------------------------------------------------------
+
+        private List<TypeState> ReadTypes(HashSet<string> unscheduled)
+        {
+            // Each type's rows in the piles table, by its mark trimmed and ignoring case, as a pile names its type.
+            IReadOnlyDictionary<string, int> rows = PileMarks.CountByType(_project.Piles.Select(p => p.Type));
+
+            var groups = new Dictionary<string, List<PileTypeRow>>(PileMarks.Comparer);
+            var order = new List<string>();
+            foreach (PileTypeRow row in _project.Types)
+            {
+                string mark = Trim(row.Mark);
+                if (mark.Length == 0)
+                {
+                    Add(PileRules.TypeWithoutMark, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                        null, null);
+                    continue;
+                }
+                if (mark.Length > PileMarks.MaxLength)
+                {
+                    unscheduled.Add(mark);
+                    Add(PileRules.TypeMarkTooLong, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                        null, new[] { IssueText.Pair("length", (long)mark.Length), IssueText.Pair("max", (long)PileMarks.MaxLength) });
+                    continue;
+                }
+                List<PileTypeRow> group;
+                if (!groups.TryGetValue(mark, out group))
+                {
+                    group = new List<PileTypeRow>();
+                    groups.Add(mark, group);
+                    order.Add(mark);
+                }
+                group.Add(row);
+            }
+
+            var types = new List<TypeState>();
+            foreach (string mark in order)
+            {
+                List<PileTypeRow> group = groups[mark];
+                if (group.Count > 1)
+                {
+                    unscheduled.Add(mark);
+                    Add(PileRules.TypeMarkRepeated, IssueSeverity.Error,
+                        group.Select(r => Cell(PileTables.Types, r.Row, PileTables.Type)),
+                        AllRoles.Select(r => new OutputKey(Kind(r), mark)),
+                        new[] { IssueText.Pair("type", mark), IssueText.Pair("count", (long)group.Count) });
+                    continue;
+                }
+
+                var type = new TypeState(group[0], mark);
+                PileTypeRow row = group[0];
+                OutputKey[] all = AllRoles.Select(r => new OutputKey(Kind(r), mark)).ToArray();
+                bool diameterOk = Check(Cell(PileTables.Types, row.Row, PileTables.Diameter), mark, row.Diameter,
+                                        0, true, MaxDiameter, false, all);
+                // A type that gives its own cover is checked on its cell; one that takes the preferences' is checked
+                // once for all of them, below.
+                bool coverOk = true;
+                if (row.Cover.HasValue)
+                {
+                    type.Cover = row.Cover.Value;
+                    type.CoverCell = Cell(PileTables.Types, row.Row, PileTables.Cover);
+                    coverOk = Check(type.CoverCell, mark, type.Cover, 0, false, MaxCover, false, all);
+                }
+                else
+                {
+                    type.Cover = _preferences.Cover;
+                    type.CoverCell = Cell(PileTables.Settings, 0, PileTables.Cover);
+                }
+                bool cageOk = Check(Cell(PileTables.Types, row.Row, PileTables.CageLength), mark, row.CageLength,
+                                    0, true, MaxCage, false, all);
+                // The bottom cover (#1304) feeds only P-05, so a refused one blocks no output. A type that gives none
+                // takes the preferences', checked once for all of them, below; blank there, it is 75 mm.
+                if (row.BottomCover.HasValue)
+                {
+                    type.BottomCover = row.BottomCover.Value;
+                    type.BottomCoverCell = Cell(PileTables.Types, row.Row, PileTables.BottomCover);
+                    type.BottomCoverOk = Check(type.BottomCoverCell, mark, type.BottomCover, 0, false, MaxCover, false,
+                                               new OutputKey[0]);
+                }
+                else
+                {
+                    type.BottomCover = double.IsNaN(_preferences.BottomCover)
+                        ? PilePreferences.DefaultBottomCover : _preferences.BottomCover;
+                    type.BottomCoverCell = Cell(PileTables.Settings, 0, PileTables.BottomCover);
+                    type.BottomCoverOk = true;
+                }
+                // The typed CSL tube count (#1132, #1488): nothing reads it yet, so a refused one blocks nothing.
+                if (row.CslTubes.HasValue)
+                    Check(Cell(PileTables.Types, row.Row, PileTables.CslTubes), mark, row.CslTubes.Value, 0, false,
+                          MaxCslTubes, true, new OutputKey[0]);
+                // Every bar line carries the type's number of piles, so a number refused stops them all; a type with
+                // rows in the piles table is counted from them, and the number typed for it then feeds only P-06.
+                int counted;
+                rows.TryGetValue(mark, out counted);
+                SourceRef typedCell = Cell(PileTables.Types, row.Row, PileTables.PileCount);
+                bool countOk;
+                if (counted > 0)
+                {
+                    countOk = true;
+                    type.Piles = counted;
+                    if (row.Piles.HasValue && Check(typedCell, mark, row.Piles.Value, 0, false, MaxPiles, true, new OutputKey[0]))
+                        type.Typed = (int)row.Piles.Value;
+                }
+                else
+                {
+                    countOk = Check(typedCell, mark, row.Piles ?? double.NaN, 0, false, MaxPiles, true, all);
+                    type.Piles = countOk ? (int)row.Piles.Value : 0;
+                }
+                type.SectionOk = diameterOk && coverOk;
+                type.CageOk = cageOk;
+                type.CountOk = countOk;
+                if (!(type.SectionOk && type.CageOk && countOk)) type.Blocked.UnionWith(AllRoles);
+                if (!cageOk) type.ArrangementStopped = true;     // the runs end at the cage bottom
+                types.Add(type);
+            }
+
+            // The preferences' bottom cover, checked once when a type takes it and it is not blank: refused, it stops
+            // P-05's cage check of those types, and nothing else.
+            List<TypeState> bottomInheriting = types.Where(t => !t.Row.BottomCover.HasValue).ToList();
+            if (bottomInheriting.Count > 0 && !double.IsNaN(_preferences.BottomCover)
+                && !Check(Cell(PileTables.Settings, 0, PileTables.BottomCover), null, _preferences.BottomCover, 0, false,
+                          MaxCover, false, new OutputKey[0]))
+            {
+                foreach (TypeState type in bottomInheriting) type.BottomCoverOk = false;
+            }
+
+            // The preferences' cover, checked once for every type that takes it: refused, it stops them all.
+            List<TypeState> inheriting = types.Where(t => !t.Row.Cover.HasValue).ToList();
+            if (inheriting.Count > 0
+                && !Check(Cell(PileTables.Settings, 0, PileTables.Cover), null, _preferences.Cover, 0, false, MaxCover, false,
+                          inheriting.SelectMany(t => AllRoles.Select(r => new OutputKey(Kind(r), t.Mark))).ToArray()))
+            {
+                foreach (TypeState type in inheriting)
+                {
+                    type.SectionOk = false;
+                    type.Blocked.UnionWith(AllRoles);
+                }
+            }
+            return types;
+        }
+
+        private void ReadZones<T>(IEnumerable<T> rows, Dictionary<string, TypeState> byMark, HashSet<string> unscheduled)
+            where T : PileZoneRow
+        {
+            foreach (T zone in rows)
+            {
+                string mark = Trim(zone.Type);
+                TypeState type;
+                if (!byMark.TryGetValue(mark, out type))
+                {
+                    if (!unscheduled.Contains(mark))
+                    {
+                        Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(zone.Table, zone.Row, PileTables.Type)),
+                            null, new[] { IssueText.Pair("type", mark) });
+                    }
+                    continue;
+                }
+
+                BarRole role = zone.Role;
+                bool longitudinal = role == BarRole.Longitudinal;
+                OutputKey[] own = Keys(type.Mark, role);
+                OutputKey[] withRings = Keys(type.Mark, role, BarRole.Ring);
+                // A longitudinal zone's place and count are part of the bars' arrangement.
+                OutputKey[] placed = longitudinal ? ArrangementKeys(type) : own;
+
+                bool fromOk = Check(Cell(zone.Table, zone.Row, PileTables.From), type.Mark, zone.From,
+                                    0, false, MaxCage, false, placed);
+                bool toOk = Check(Cell(zone.Table, zone.Row, PileTables.To), type.Mark, zone.To,
+                                  fromOk ? zone.From : 0, true, MaxCage, false, placed);
+                bool barOk = Check(Cell(zone.Table, zone.Row, PileTables.Bar), type.Mark, zone.Bar, BarRange, withRings);
+                bool ownOk;
+                var longitudinalZone = zone as LongitudinalZoneRow;
+                var spiral = zone as SpiralZoneRow;
+                var ring = zone as RingZoneRow;
+                if (longitudinalZone != null)
+                {
+                    ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Count), type.Mark, longitudinalZone.Count,
+                                  CountRange, placed);
+                }
+                else if (spiral != null)
+                {
+                    ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Pitch), type.Mark, spiral.Pitch,
+                                  barOk ? zone.Bar : 0, true, MaxPitch, false, own);
+                }
+                else
+                {
+                    ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Spacing), type.Mark, ring.Spacing,
+                                  barOk ? zone.Bar : 0, true, MaxCage, false, own);
+                }
+
+                type.Zones(role).Add(zone);
+                if (!(fromOk && toOk)) type.UnplacedZones.Add(zone);
+                if (!(fromOk && toOk && barOk && ownOk))
+                {
+                    type.InvalidZones.Add(zone);
+                    type.Blocked.Add(role);
+                    if (longitudinal) StopArrangement(type);
+                }
+                if (!barOk && role != BarRole.Ring)
+                {
+                    type.Blocked.Add(BarRole.Ring);
+                    if (role == BarRole.Longitudinal) type.LongitudinalBarsOk = false;
+                    else type.SpiralBarsOk = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gives each pile the type it belongs to, for the shop drawing; the types were counted from the same rows
+        /// (<see cref="ReadTypes"/>). P-01 and P-02 look at every row, its mark alone; P-05 at its levels.
+        /// </summary>
+        private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> unscheduled)
+        {
+            var piles = new List<SchedulePile>();
+            var groups = new Dictionary<string, List<PileRow>>(PileMarks.Comparer);
+            var order = new List<string>();
+            foreach (PileRow pile in _project.Piles)
+            {
+                string mark = Trim(pile.Mark);
+                string typeMark = Trim(pile.Type);
+                CheckOnKeyPlan(pile);
+                if (mark.Length == 0)
+                {
+                    Add(PileRules.PileWithoutMark, IssueSeverity.Warning, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Pile)),
+                        null, new[] { IssueText.Pair("type", typeMark) });
+                }
+                else
+                {
+                    List<PileRow> group;
+                    if (!groups.TryGetValue(mark, out group))
+                    {
+                        group = new List<PileRow>();
+                        groups.Add(mark, group);
+                        order.Add(mark);
+                    }
+                    group.Add(pile);
+                }
+
+                TypeState type;
+                bool known = byMark.TryGetValue(typeMark, out type);
+                piles.Add(new SchedulePile(pile, known ? type.Mark : null));
+                if (known)
+                {
+                    if (pile.HasCoordinates) type.Coordinates++;
+                }
+                else if (!unscheduled.Contains(typeMark))
+                {
+                    Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Type)),
+                        null,
+                        new[] { IssueText.Pair("pile", mark), IssueText.Pair("type", typeMark) });
+                }
+                Levels(pile, mark, typeMark, known ? type : null);
+                CapOf(pile, mark, known ? type : null);
+            }
+
+            foreach (string mark in order)
+            {
+                List<PileRow> group = groups[mark];
+                if (group.Count < 2) continue;
+                Add(PileRules.PileMarkRepeated, IssueSeverity.Warning,
+                    group.Select(p => Cell(PileTables.Piles, p.Row, PileTables.Pile)), null,
+                    new[] { IssueText.Pair("pile", mark), IssueText.Pair("count", (long)group.Count) });
+            }
+            return piles;
+        }
+
+        /// <summary>
+        /// P-05: a toe above the cut-off reads the two levels alone; a cage whose length and bottom cover (#1304) are more
+        /// than the pile reads them, the type's cage, and the cell the bottom cover came from: the type's own, or Settings'
+        /// (#1304 part b; a 0 is cited too, so the engineer sees where the cage's room was set). A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
+        /// of a known type whose toe is not above its cut-off gives that type its length, for P-07.
+        /// </summary>
+        private void Levels(PileRow pile, string mark, string typeMark, TypeState type)
+        {
+            bool cutOffOk = pile.CutOff.HasValue
+                            && Check(Cell(PileTables.Piles, pile.Row, PileTables.CutOff), typeMark, pile.CutOff.Value,
+                                     MinLevel, false, MaxLevel, false, new OutputKey[0]);
+            bool toeOk = pile.Toe.HasValue
+                         && Check(Cell(PileTables.Piles, pile.Row, PileTables.Toe), typeMark, pile.Toe.Value,
+                                  MinLevel, false, MaxLevel, false, new OutputKey[0]);
+            if (type != null) type.CutOffs.Add(cutOffOk ? pile.CutOff : null);
+            // The working platform's level (#1132, #1488): a level's range; nothing reads it yet, so it stops nothing.
+            if (pile.Platform.HasValue)
+                Check(Cell(PileTables.Piles, pile.Row, PileTables.Platform), typeMark, pile.Platform.Value, MinLevel, false,
+                      MaxLevel, false, new OutputKey[0]);
+            if (!(cutOffOk && toeOk)) return;
+
+            double cutOff = pile.CutOff.Value, toe = pile.Toe.Value;
+            SourceRef[] levels = { Cell(PileTables.Piles, pile.Row, PileTables.CutOff), Cell(PileTables.Piles, pile.Row, PileTables.Toe) };
+            if (toe > cutOff)
+            {
+                Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning, levels, null,
+                    new[] { IssueText.Pair("type", type != null ? type.Mark : typeMark), IssueText.Pair("pile", mark),
+                            IssueText.Pair("problem", "toe"), IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe) });
+                return;
+            }
+            if (type == null) return;
+            double length = (cutOff - toe) * 1000;      // mm: the length P-05 holds against the cage, and P-07 compares
+            type.Lengths.Add(new PileValue(pile.Row, length));
+            if (!(type.CageOk && type.BottomCoverOk)) return;
+            if (type.Row.CageLength + type.BottomCover <= length + Tol) return;
+            var cells = new List<SourceRef>(levels) { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) };
+            cells.Add(type.BottomCoverCell);
+            Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning, cells, null,
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", mark), IssueText.Pair("problem", "cage"),
+                        IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe),
+                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("length", length),
+                        IssueText.Pair("bottomCover", type.BottomCover) });
+        }
+
+        // ---- Pile caps (#788) -------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// V-01 on the embedment, when it is given: refused, it stops no bar, and no type has a cap, since no soffit is
+        /// known; blank, it is none.
+        /// </summary>
+        private void CheckEmbedment()
+        {
+            double embedment = _preferences.Embedment;
+            if (double.IsNaN(embedment))
+            {
+                _embedment = 0;
+                return;
+            }
+            if (CheckPreference(PileTables.Embedment, embedment, 0, MaxEmbedment, Enumerable.Empty<OutputKey>())) _embedment = embedment;
+        }
+
+        /// <summary>
+        /// V-01 on #1132's inputs in Settings (#1488): a number typed out of its range, or an option outside its choices,
+        /// is refused on its cell. Nothing reads them yet, so a refused one stops nothing; a blank number is not checked,
+        /// and takes its default.
+        /// </summary>
+        private void CheckModelFields()
+        {
+            CheckTyped(PileTables.CslTubeDiameter, _preferences.CslTubeDiameter, MinCslTube, MaxCslTube, false);
+            CheckTyped(PileTables.CslAboveCutOff, _preferences.CslAboveCutOff, 0, MaxCslAbove, false);
+            CheckTyped(PileTables.SpacerFewest, _preferences.SpacerFewest, 1, MaxSpacerFewest, true);
+            CheckTyped(PileTables.SpacerSpacing, _preferences.SpacerSpacing, MinSpacerSpacing, MaxSpacerSpacing, false);
+            CheckTyped(PileTables.OverCasting, _preferences.OverCasting, 0, MaxOverCasting, false);
+            CheckTyped(PileTables.PositionTolerance, _preferences.PositionTolerance, 0, MaxPositionTolerance, false);
+            CheckTyped(PileTables.VerticalityTolerance, _preferences.VerticalityTolerance, MinVerticality, MaxVerticality, false);
+            CheckOption(PileTables.TestPileTitle, _preferences.TestPileTitle, Enumerable.Empty<OutputKey>());
+            CheckOption(PileTables.SettingOutPiles, _preferences.SettingOutPiles, Enumerable.Empty<OutputKey>());
+            CheckOption(PileTables.CoordinateGrid, _preferences.CoordinateGrid, Enumerable.Empty<OutputKey>());
+        }
+
+        /// <summary>V-01 on a Settings number that stops nothing: NaN, a blank, is left unchecked.</summary>
+        private void CheckTyped(string column, double value, double min, double max, bool whole)
+        {
+            if (double.IsNaN(value)) return;
+            Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, whole, new OutputKey[0]);
+        }
+
+        /// <summary>
+        /// The pile caps table: a row with no name is left out (C-01); rows that share a name are warned once (C-02), and
+        /// the first counts. Each named row's thickness is checked (V-01), stopping nothing; a refused one gives its cap none.
+        /// </summary>
+        private void ReadCaps()
+        {
+            var groups = new Dictionary<string, List<PileCapRow>>(PileMarks.Comparer);
+            var order = new List<string>();
+            foreach (PileCapRow row in _project.Caps)
+            {
+                string name = Trim(row.Cap);
+                if (name.Length == 0)
+                {
+                    Add(PileRules.CapWithoutName, IssueSeverity.Warning, Cells(Cell(PileTables.Caps, row.Row, PileTables.Cap)), null, null);
+                    continue;
+                }
+                bool thicknessOk = Check(Cell(PileTables.Caps, row.Row, PileTables.Thickness), null, row.Thickness,
+                                         0, true, MaxThickness, false, new OutputKey[0]);
+                List<PileCapRow> group;
+                if (!groups.TryGetValue(name, out group))
+                {
+                    group = new List<PileCapRow>();
+                    groups.Add(name, group);
+                    order.Add(name);
+                    _caps.Add(name, thicknessOk ? row.Thickness : (double?)null);
+                }
+                group.Add(row);
+            }
+
+            foreach (string name in order)
+            {
+                List<PileCapRow> group = groups[name];
+                if (group.Count < 2) continue;
+                Add(PileRules.CapNameRepeated, IssueSeverity.Warning, group.Select(r => Cell(PileTables.Caps, r.Row, PileTables.Cap)),
+                    null, new[] { IssueText.Pair("cap", name), IssueText.Pair("count", (long)group.Count) });
+            }
+        }
+
+        /// <summary>
+        /// The cap a pile stands under: none when its Cap is blank; a name the table lacks is warned (C-03). A pile of a known
+        /// type under a cap with a thickness gives that type the thickness, for C-04 and its cap.
+        /// </summary>
+        private void CapOf(PileRow pile, string mark, TypeState type)
+        {
+            string name = Trim(pile.Cap);
+            if (name.Length == 0) return;
+            double? thickness;
+            if (!_caps.TryGetValue(name, out thickness))
+            {
+                Add(PileRules.UnknownCap, IssueSeverity.Warning, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Cap)), null,
+                    new[] { IssueText.Pair("pile", mark), IssueText.Pair("cap", name) });
+                return;
+            }
+            if (type != null && thickness.HasValue) type.Caps.Add(new PileValue(pile.Row, thickness.Value));
+        }
+
+        /// <summary>
+        /// The type's cap (#788): its piles' thicknesses grouped as P-07 groups lengths, from the thinnest, each kind the
+        /// thinnest of it; more than one kind is warned (C-04). The cap drawn is the kind with the most piles, and of two as
+        /// common the one whose first pile comes first. None when no pile has a thickness, or the embedment was refused.
+        /// </summary>
+        private PileTypeCap Cap(TypeState type)
+        {
+            List<List<PileValue>> kinds = Kinds(type.Caps);
+            if (kinds.Count == 0) return null;
+
+            if (kinds.Count > 1)
+                Add(PileRules.CapThicknessesDiffer, IssueSeverity.Warning,
+                    kinds.SelectMany(k => k.OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Cap))), null,
+                    KindsData(type, "thicknesses", "thickness", kinds));
+
+            if (!_embedment.HasValue) return null;
+            List<PileValue> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
+            return new PileTypeCap(drawn[0].Value, _embedment.Value, SharedCutOff(type.CutOffs));
+        }
+
+        /// <summary>
+        /// The cut-off level all of a type's piles share, m: null when one is blank or refused, or two differ at all (the
+        /// owner's «Real levels», #788 issuecomment-7864135860: a type whose piles differ is drawn with depths).
+        /// </summary>
+        private static double? SharedCutOff(List<double?> cutOffs)
+        {
+            if (cutOffs.Count == 0 || cutOffs.Any(c => !c.HasValue)) return null;
+            return cutOffs.All(c => c.Value == cutOffs[0].Value) ? cutOffs[0] : null;
+        }
+
+        /// <summary>
+        /// P-07: the type's pile lengths, from the shortest; a length within the tolerance of the shortest of its kind is
+        /// that kind, and each kind's piles are cited in the order of their rows, which lengths a hair apart could
+        /// otherwise reorder. Sorting the n lengths costs n log n, and each is then placed once.
+        /// </summary>
+        private void LengthsDiffer(TypeState type)
+        {
+            List<List<PileValue>> kinds = Kinds(type.Lengths);
+            if (kinds.Count < 2) return;
+
+            Add(PileRules.PileLengthsDiffer, IssueSeverity.Warning,
+                kinds.SelectMany(k => k.OrderBy(p => p.Row).SelectMany(p => new[]
+                {
+                    Cell(PileTables.Piles, p.Row, PileTables.CutOff), Cell(PileTables.Piles, p.Row, PileTables.Toe),
+                })), null, KindsData(type, "lengths", "length", kinds));
+        }
+
+        /// <summary>
+        /// The kinds of a type's per-pile values (P-07's lengths, C-04's cap thicknesses): from the smallest, a value within
+        /// the tolerance of the first, smallest, of the current kind is that kind; any other starts the next kind.
+        /// </summary>
+        private static List<List<PileValue>> Kinds(IEnumerable<PileValue> values)
+        {
+            var kinds = new List<List<PileValue>>();
+            foreach (PileValue pile in values.OrderBy(v => v.Value))
+            {
+                if (kinds.Count > 0 && pile.Value - kinds[kinds.Count - 1][0].Value <= Tol) kinds[kinds.Count - 1].Add(pile);
+                else kinds.Add(new List<PileValue> { pile });
+            }
+            return kinds;
+        }
+
+        /// <summary>
+        /// The data of P-07 and C-04: the type, the number of kinds under <paramref name="countKey"/>, then each kind from
+        /// the smallest as <paramref name="valueKey"/>N, its first value, and pilesN, its number of piles.
+        /// </summary>
+        private static List<KeyValuePair<string, string>> KindsData(TypeState type, string countKey, string valueKey,
+                                                                    List<List<PileValue>> kinds)
+        {
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair(countKey, (long)kinds.Count),
+            };
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                data.Add(IssueText.Pair(valueKey + IssueText.Integer(i + 1), kinds[i][0].Value));
+                data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
+            }
+            return data;
+        }
+
+        // ---- One pile type -------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// One type's checks, then the bars of every bar type no Error stopped. Each check is made whenever the values it
+        /// reads are valid, whatever else is stopped (owner ruling R4: an Error stops only what it feeds).
+        /// </summary>
+        private PileTypeSchedule Schedule(TypeState type, bool stockOk, bool minimumOk)
+        {
+            PileTypeRow row = type.Row;
+            if (type.CountOk && type.Piles == 0)
+            {
+                Add(PileRules.TypeWithoutPiles, IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
+                    null, new[] { IssueText.Pair("type", type.Mark) });
+            }
+            if (type.CountOk && type.Coordinates > 0 && type.Coordinates != type.Piles)
+            {
+                Add(PileRules.PileCountDiffers, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
+                    null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Piles),
+                                  IssueText.Pair("coordinates", (long)type.Coordinates) });
+            }
+            if (type.Typed.HasValue && type.Typed.Value != type.Piles)
+            {
+                Add(PileRules.TypedCountDiffers, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
+                    null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Typed.Value),
+                                  IssueText.Pair("piles", (long)type.Piles) });
+            }
+            LengthsDiffer(type);
+            PileTypeCap cap = Cap(type);
+
+            // Each bar type's zones, sorted. Z-01 reads only where each zone starts and ends, so it is checked unless a From or
+            // a To was refused.
+            var sorted = new Dictionary<BarRole, List<PileZoneRow>>();
+            foreach (BarRole role in AllRoles)
+            {
+                List<PileZoneRow> zones = Sorted(type.Zones(role));
+                sorted[role] = zones;
+                if (zones.Count == 0)
+                {
+                    if (role != BarRole.Ring)
+                    {
+                        Add(PileRules.NoZones, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                            Keys(type.Mark, role, BarRole.Ring),
+                            new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)) });
+                        type.Blocked.Add(role);
+                        type.Blocked.Add(BarRole.Ring);
+                        if (role == BarRole.Longitudinal) type.ArrangementStopped = true;
+                    }
+                    continue;
+                }
+                if (type.HasUnplacedZone(role) || Covers(type, role, zones)) continue;
+                if (role == BarRole.Longitudinal) StopArrangement(type);
+                else type.Blocked.Add(role);
+            }
+
+            List<PileZoneRow> longZones = sorted[BarRole.Longitudinal];
+            List<PileZoneRow> spiralZones = sorted[BarRole.Spiral];
+            List<PileZoneRow> ringZones = sorted[BarRole.Ring];
+
+            // Laps shorter than the minimum with a zone's bar (K-03), before the arrangement, which the longitudinal lap shapes.
+            LapMinimum(type, BarRole.Longitudinal, longZones);
+            LapMinimum(type, BarRole.Spiral, spiralZones);
+
+            // The section: the spiral's inside diameter needs the pile's diameter and cover and the largest spiral bar; the
+            // cage fits when the largest longitudinal bar has room inside it.
+            bool spiralKnown = type.SectionOk && spiralZones.Count > 0 && type.SpiralBarsOk;
+            bool longKnown = longZones.Count > 0 && type.LongitudinalBarsOk;
+            double dsMax = spiralKnown ? spiralZones.Max(z => z.Bar) : double.NaN;
+            double dlMax = longKnown ? longZones.Max(z => z.Bar) : double.NaN;
+            double inner = row.Diameter - 2 * type.Cover - 2 * dsMax;    // the spiral's inside diameter
+            bool cageFits = false, noRoom = false;
+
+            // Room inside the pile.
+            if (spiralKnown)
+            {
+                double room = longKnown ? inner - 2 * dlMax : inner;
+                if (room <= 0)
+                {
+                    noRoom = true;
+                    Add(PileRules.NoRoom, IssueSeverity.Error,
+                        Cells(Cell(PileTables.Types, row.Row, PileTables.Diameter), type.CoverCell),
+                        Keys(type.Mark, AllRoles),
+                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("part", "cage"), IssueText.Pair("room", room) });
+                    type.Blocked.UnionWith(AllRoles);
+                }
+                else
+                {
+                    cageFits = longKnown;
+                }
+            }
+
+            // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
+            // where the bar size changes the rings read it.
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
+            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, stockOk);
+
+            // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
+            // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
+            Profile sizes = null;
+            if (cageFits)
+            {
+                if (!type.SizesVary) sizes = Profile.Uniform(dlMax);
+                else if (arrangement != null) sizes = Profile.Of(arrangement.Groups);
+            }
+            Dictionary<PileZoneRow, List<double>> rings = RingPositions(ringZones, type);
+            var ringsThatFit = new List<KeyValuePair<PileZoneRow, List<double>>>();
+            if (sizes != null)
+            {
+                foreach (PileZoneRow zone in ringZones)
+                {
+                    List<double> under;
+                    if (!type.SizesVary)
+                        under = IsValidBar(zone.Bar) ? new List<double> { dlMax } : null;
+                    else
+                        under = rings.ContainsKey(zone) ? sizes.Pieces(zone, rings[zone]).Select(s => s.Bar).ToList() : null;
+                    if (under == null || under.Count == 0) continue;
+                    double ringRoom = RingCentre(inner, under.Max(), zone.Bar);
+                    if (ringRoom > 0)
+                    {
+                        ringsThatFit.Add(new KeyValuePair<PileZoneRow, List<double>>(zone, under));
+                        continue;
+                    }
+                    Add(PileRules.NoRoom, IssueSeverity.Error, Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar)),
+                        Keys(type.Mark, BarRole.Ring),
+                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("part", "ring"),
+                                IssueText.Pair("room", ringRoom) });
+                    type.Blocked.Add(BarRole.Ring);
+                }
+            }
+
+            // Laps a run cannot be cut with, and rings no stock bar can make. Where a longitudinal run can be cut, S-01 finds
+            // the laps between its stock bars too.
+            if (stockOk)
+            {
+                LapCheck(type, BarRole.Longitudinal, longZones);
+                LapCheck(type, BarRole.Spiral, spiralZones);
+                if (_laps[BarRole.Ring].Ok)
+                {
+                    foreach (KeyValuePair<PileZoneRow, List<double>> fit in ringsThatFit)
+                    {
+                        PileZoneRow zone = fit.Key;
+                        int length = fit.Value.Max(dl => RingLength(inner, dl, zone.Bar));     // the ring inside the smallest bar
+                        if (length <= _preferences.StockLength) continue;
+                        Add(PileRules.RingLongerThanStock, IssueSeverity.Error,
+                            Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Settings, 0, PileTables.StockLength)),
+                            Keys(type.Mark, BarRole.Ring),
+                            new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("length", (long)length),
+                                    IssueText.Pair("stock", _preferences.StockLength) });
+                        type.Blocked.Add(BarRole.Ring);
+                    }
+                }
+            }
+
+            // The clear spacing of each zone's longitudinal bars, where the cage fits. It is geometry, so it is known whether or
+            // not S-01 runs: S-01 checks these values, and the schedule gives them (#1422).
+            Dictionary<PileZoneRow, double> clear = cageFits ? ClearSpacings(type, longZones, inner) : new Dictionary<PileZoneRow, double>();
+
+            // The spacing of the longitudinal bars: in each zone whose values are valid, and, where the arrangement is known,
+            // at each lap, with every bar there.
+            if (cageFits && minimumOk)
+            {
+                SpacingCheck(type, longZones, clear);
+                if (_lapSpacingOk && lapStretches != null) LapSpacingCheck(type, longZones, lapStretches);
+            }
+
+            // The bars of every bar type no Error stopped, in mark order. The spiral's give each spiral zone's turns and length.
+            var bars = new List<Pending>();
+            var helices = new Dictionary<PileZoneRow, CageZone>();
+            if (!type.IsBlocked(BarRole.Longitudinal))
+                bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
+            if (!type.IsBlocked(BarRole.Spiral))
+                bars.AddRange(SpiralBars(spiralZones, inner, helices));
+            if (!type.IsBlocked(BarRole.Ring))
+                bars.AddRange(RingBars(ringZones, rings, inner, sizes));
+
+            var schedule = new List<ScheduleBar>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                Pending p = bars[i];
+                string mark = PileMarks.BarMark(type.Mark, i + 1);
+                schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, _preferences.BarShapeReference, p.Bar, p.Length,
+                                             p.PerPile, type.Piles,
+                                             p.A, p.B, p.C, p.From, p.To));
+            }
+            List<CageLine> cageLines = new List<CageLine>();
+            if (!type.IsBlocked(BarRole.Longitudinal))
+            {
+                Dictionary<Group, List<ScheduleBar>> barsOf = BarsOf(bars, schedule);
+                cageLines = CageLines(arrangement, barsOf);
+                CuttingNotices(type, arrangement, bars, barsOf);
+            }
+            List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
+                ? new List<CageLap>()
+                : lapStretches.Select(s => new CageLap(s.From, s.To)).ToList();
+            var cageRings = new List<CageRing>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                if (bars[i].Levels == null) continue;
+                foreach (double at in bars[i].Levels)
+                    cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
+            }
+            // Every zone row with its results (#1422); a bar type an Error stopped has none.
+            bool longitudinalOk = !type.IsBlocked(BarRole.Longitudinal);
+            IEnumerable<CageZone> zoneResults =
+                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null))
+                         .Concat(spiralZones.Select(z => helices.ContainsKey(z) ? helices[z] : new CageZone(z, null, null, null)))
+                         .Concat(ringZones.Select(z => new CageZone(z, null, null, null)));
+            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover, schedule, type.Blocked,
+                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
+                                        longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
+                                        ringZones.Cast<RingZoneRow>(), zoneResults, cap);
+        }
+
+        /// <summary>
+        /// Z-01: sorted, the zones must run from the top to the cage bottom with no gap and no overlap; with the cage length
+        /// refused, they are checked for gaps and overlaps alone. Returns true when they pass.
+        /// </summary>
+        private bool Covers(TypeState type, BarRole role, List<PileZoneRow> zones)
+        {
+            int before = _issues.Count;
+            bool cageKnown = type.CageOk;
+            double cage = type.Row.CageLength;
+            double cursor = 0;
+            PileZoneRow reacher = null;     // the zone that brought the cover down to the cursor
+            foreach (PileZoneRow zone in zones)
+            {
+                if (zone.From > cursor + Tol)
+                {
+                    var cells = new List<SourceRef>();
+                    if (reacher != null) cells.Add(Cell(reacher.Table, reacher.Row, PileTables.To));
+                    cells.Add(Cell(zone.Table, zone.Row, PileTables.From));
+                    Coverage(type, role, "uncovered", cursor, zone.From, cells);
+                }
+                else if (zone.From < cursor - Tol)
+                {
+                    Coverage(type, role, "overlap", zone.From, Math.Min(cursor, zone.To),
+                             Cells(Cell(reacher.Table, reacher.Row, PileTables.To), Cell(zone.Table, zone.Row, PileTables.From)));
+                }
+                if (cageKnown && zone.To > cage + Tol)
+                {
+                    Coverage(type, role, "beyond", Math.Max(zone.From, cage), zone.To,
+                             Cells(Cell(zone.Table, zone.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)));
+                }
+                if (zone.To > cursor)
+                {
+                    cursor = zone.To;
+                    reacher = zone;
+                }
+            }
+            if (cageKnown && cursor < cage - Tol)
+            {
+                Coverage(type, role, "uncovered", cursor, cage,
+                         Cells(Cell(reacher.Table, reacher.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)));
+            }
+            return _issues.Count == before;
+        }
+
+        private void Coverage(TypeState type, BarRole role, string problem, double from, double to, IEnumerable<SourceRef> cells)
+        {
+            Add(PileRules.ZonesDoNotCover, IssueSeverity.Error, cells,
+                role == BarRole.Longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                        IssueText.Pair("problem", problem), IssueText.Pair("from", from), IssueText.Pair("to", to) });
+        }
+
+        /// <summary>
+        /// K-01: each zone with a valid bar is held to <see cref="LapCuts"/>; a lap that does not cut one of them stops the
+        /// bar type.
+        /// </summary>
+        private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
+        {
+            Lap lap = _laps[role];
+            if (!lap.Ok) return;
+            List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && !LapCuts(role, z.Bar)).ToList();
+            if (over.Count == 0) return;
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
+            cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
+            Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, role),
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                        IssueText.Pair("lap", over.Max(z => LapLength(role, z.Bar))), IssueText.Pair("stock", _preferences.StockLength) });
+            type.Blocked.Add(role);
+        }
+
+        /// <summary>
+        /// K-01's limit: a lap of half a stock bar or more cannot cut a run. K-01 reads it for each zone, and S-01 for each
+        /// run, so a lap that one bar size makes too long leaves the runs of the others cut (#298 item 1).
+        /// </summary>
+        private bool LapCuts(BarRole role, double bar)
+        {
+            return LapLength(role, bar) < _preferences.StockLength / 2;
+        }
+
+        /// <summary>
+        /// K-03: a lap shorter than <see cref="MinLap"/> with a zone's bar; each zone with a valid bar is checked, as K-01
+        /// checks them. A longitudinal lap so refused stops the bars' arrangement, which the lap shapes. The lap that closes a
+        /// ring has no minimum: a welded ring takes its weld length.
+        /// </summary>
+        private void LapMinimum(TypeState type, BarRole role, List<PileZoneRow> zones)
+        {
+            Lap lap = _laps[role];
+            if (!lap.Ok) return;
+            List<PileZoneRow> under = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) < MinLap - Tol).ToList();
+            if (under.Count == 0) return;
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column) };
+            cells.AddRange(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
+            bool longitudinal = role == BarRole.Longitudinal;
+            Add(PileRules.LapTooShort, IssueSeverity.Error, cells, longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                        IssueText.Pair("lap", under.Min(z => LapLength(role, z.Bar))), IssueText.Pair("minimum", MinLap) });
+            if (longitudinal) StopArrangement(type);
+            else type.Blocked.Add(role);
+        }
+
+        /// <summary>
+        /// The clear spacing of each longitudinal zone of 2 bars or more whose values are valid, mm: the clear distance
+        /// between neighbouring bars, along the chord, its bars on the circle <paramref name="inner"/> − their size. S-01
+        /// checks these values and the schedule gives them (#1422).
+        /// </summary>
+        private static Dictionary<PileZoneRow, double> ClearSpacings(TypeState type, IEnumerable<PileZoneRow> zones, double inner)
+        {
+            var clear = new Dictionary<PileZoneRow, double>();
+            foreach (PileZoneRow zone in zones.Where(z => !type.InvalidZones.Contains(z)))
+            {
+                int count = (int)((LongitudinalZoneRow)zone).Count;
+                if (count >= 2) clear[zone] = (inner - zone.Bar) * Math.Sin(Math.PI / count) - zone.Bar;
+            }
+            return clear;
+        }
+
+        /// <summary>S-01: each zone whose clear spacing (<see cref="ClearSpacings"/>) is below the minimum.</summary>
+        private void SpacingCheck(TypeState type, IEnumerable<PileZoneRow> zones, Dictionary<PileZoneRow, double> clear)
+        {
+            double minimum = _preferences.MinClearSpacing;
+            foreach (PileZoneRow zone in zones)
+            {
+                double spacing;
+                if (!clear.TryGetValue(zone, out spacing) || spacing >= minimum - Tol) continue;
+                Add(PileRules.ClearSpacing, IssueSeverity.Warning, Cells(Cell(PileTables.Longitudinal, zone.Row, PileTables.Count)),
+                    null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
+                            IssueText.Pair("count", (long)((LongitudinalZoneRow)zone).Count), IssueText.Pair("clear", spacing),
+                            IssueText.Pair("minimum", minimum) });
+            }
+        }
+
+        /// <summary>
+        /// S-01 wherever bars stand side by side (#231 issuecomment-7550283817, issuecomment-7564656022): where a bar line's
+        /// bars overlap, at a stock-length lap, at the lap where the bar size changes, or where a bar added stands beside the
+        /// one that stopped in its place, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
+        /// there: each line's lapped bars as one bar as wide as they are together, or each bar alone
+        /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="stockOk"/>, each run whose own bar's lap
+        /// cuts it (<see cref="LapCuts"/>) is cut as its bars are, full stock bars from its top; any other run is one bar,
+        /// and its stock-length laps are not found. Neighbouring stretches with a lap are one lap, at its smallest clear
+        /// spacing.
+        /// </summary>
+        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, bool stockOk)
+        {
+            bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
+            List<List<Piece>> lines = arrangement.Lines
+                .Select(line => line.Runs.SelectMany(run => stockOk && LapCuts(BarRole.Longitudinal, run.Bar)
+                                                            ? StockPieces(run) : new[] { run }).ToList())
+                .ToList();
+            var ends = new List<double>();
+            foreach (double at in lines.SelectMany(line => line).SelectMany(p => new[] { p.From, p.To }).OrderBy(x => x))
+            {
+                if (ends.Count == 0 || at - ends[ends.Count - 1] >= Tol) ends.Add(at);
+            }
+
+            var laps = new List<LapStretch>();
+            LapStretch lap = null;      // the lap the stretch above this one belongs to, if any
+            for (int i = 1; i < ends.Count; i++)
+            {
+                double middle = (ends[i - 1] + ends[i]) / 2;
+                int present = 0, bars = 0;
+                double largest = 0, widest = 0;
+                bool lapped = false;
+                foreach (List<Piece> line in lines)
+                {
+                    int here = 0;
+                    double width = 0;
+                    foreach (Piece piece in line)
+                    {
+                        if (!(piece.From < middle && middle < piece.To)) continue;
+                        here++;
+                        width += piece.Bar;
+                        largest = Math.Max(largest, piece.Bar);
+                    }
+                    if (here == 0) continue;
+                    present++;
+                    bars += here;
+                    widest = Math.Max(widest, width);
+                    lapped |= here > 1;
+                }
+                if (!lapped)
+                {
+                    lap = null;
+                    continue;
+                }
+                int count = pairs ? present : bars;
+                double clear = count < 2
+                    ? double.PositiveInfinity
+                    : (inner - largest) * Math.Sin(Math.PI / count) - (pairs ? widest : largest);
+                if (lap == null)
+                {
+                    laps.Add(lap = new LapStretch(ends[i - 1], clear, count));
+                }
+                else if (clear < lap.Clear)
+                {
+                    lap.Clear = clear;
+                    lap.Count = count;
+                }
+                lap.To = ends[i];
+            }
+            return laps;
+        }
+
+        /// <summary>S-01 at the laps <see cref="LapStretches"/> finds: each lap whose smallest clear spacing is below the minimum is warned once.</summary>
+        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, List<LapStretch> laps)
+        {
+            double minimum = _preferences.MinClearSpacing;
+            bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
+            foreach (LapStretch found in laps.Where(l => l.Clear < minimum - Tol))
+            {
+                Add(PileRules.ClearSpacing, IssueSeverity.Warning,
+                    zones.Where(z => z.From <= found.To + Tol && z.To >= found.From - Tol)
+                         .Select(z => Cell(PileTables.Longitudinal, z.Row, PileTables.Count)),
+                    null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", found.From), IssueText.Pair("to", found.To),
+                            IssueText.Pair("count", (long)found.Count), IssueText.Pair("clear", found.Clear),
+                            IssueText.Pair("minimum", minimum), IssueText.Pair("lap", pairs ? "pairs" : "bars") });
+            }
+        }
+
+        /// <summary>
+        /// How far a longitudinal bar of <paramref name="bar"/> mm that stops where a zone has fewer bars runs past the zone
+        /// above, mm (#1494): none, its own lap, or the typed length. Read only when no Error stopped the arrangement.
+        /// </summary>
+        private double StoppingRunOn(double bar)
+        {
+            switch (_preferences.BarsPastZoneChange)
+            {
+                case BarsPastZoneChange.OneLap: return LapLength(BarRole.Longitudinal, bar);
+                case BarsPastZoneChange.TypedLength: return _preferences.BarsPastZoneChangeLength;
+                default: return 0;
+            }
+        }
+
+        /// <summary>A run cut as its bars are: full stock bars from its top, each lapped by the next, the last at its bottom.</summary>
+        private IEnumerable<Piece> StockPieces(Piece run)
+        {
+            double stock = _preferences.StockLength;
+            double lap = LapLength(BarRole.Longitudinal, run.Bar);
+            int bars = BarCutting.Cut(run.To - run.From, stock, lap, 1).Bars;     // the count alone: no step changes it
+            for (int j = 0; j < bars; j++)
+            {
+                double from = run.From + j * (stock - lap);
+                yield return new Piece(from, j == bars - 1 ? run.To : from + stock, run.Bar);
+            }
+        }
+
+        // ---- Cutting -------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// The longitudinal bars' runs, top down, bar line by bar line. Where a zone has fewer bars than the one above, the
+        /// bars added last stop at the end of the zone above, or run past it as far as
+        /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Where it has more, bars are added, starting one lap above
+        /// it or at its top (<see cref="mbi.rebarx.core.AddedBarsStart"/>). Where the bar size changes, every bar line ends
+        /// and goes on in the new size, lapped by the larger or the smaller bar's lap
+        /// (<see cref="mbi.rebarx.core.SizeChangeLapBar"/>), the upper bars running down or the lower bars up
+        /// (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>). No run starts above the top, save by the projection into the
+        /// pile cap of the runs that start there (<see cref="PilePreferences.Projection"/>), or ends past the bottom; bar
+        /// lines of one run and size are one group (#231 issuecomment-7517656844). Each bar line keeps its runs, for S-01 at
+        /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022).
+        /// </summary>
+        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage)
+        {
+            bool larger = _preferences.SizeChangeLapBar == SizeChangeLapBar.Larger;
+            bool upperRunDown = _preferences.SizeChangeLapPosition == SizeChangeLapPosition.UpperBarsRunDown;
+            bool lapAbove = _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove;
+            var groups = new List<Group>();
+            var lines = new List<Line>();       // the bar lines running, the last added last
+            var stopped = new Dictionary<int, Line>();      // the bar lines that stopped, by their place among the lines
+            for (int j = 0; j < zones.Count; j++)
+            {
+                var zone = (LongitudinalZoneRow)zones[j];
+                int count = (int)zone.Count;
+                double start = 0;
+                if (j > 0)
+                {
+                    PileZoneRow above = zones[j - 1];
+                    double end = above.To;      // where the zone above ends, and this one starts, to the tolerance
+                    start = zone.From;
+                    while (lines.Count > count)
+                    {
+                        int place = lines.Count - 1;
+                        Line last = lines[place];
+                        lines.RemoveAt(place);
+                        EndRun(groups, last, Math.Min(cage, end + StoppingRunOn(last.Bar)), _projection, above);
+                        stopped[place] = last;
+                    }
+                    if (zone.Bar != above.Bar)
+                    {
+                        double lap = LapLength(BarRole.Longitudinal, larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
+                        foreach (Line line in lines)
+                        {
+                            EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end, _projection, above);
+                            line.Start = upperRunDown ? start : Math.Max(0, start - lap);
+                            line.Bar = zone.Bar;
+                        }
+                    }
+                    if (lapAbove) start = Math.Max(0, start - LapLength(BarRole.Longitudinal, zone.Bar));
+                }
+                while (lines.Count < count)
+                {
+                    if (stopped.TryGetValue(lines.Count, out Line again))
+                    {
+                        stopped.Remove(lines.Count);    // the bar added stands where one stopped, beside it where they overlap
+                        again.Start = start;
+                        again.Bar = zone.Bar;
+                        lines.Add(again);
+                    }
+                    else
+                    {
+                        lines.Add(new Line(start, zone.Bar));
+                    }
+                }
+            }
+            double bottom = zones[zones.Count - 1].To;
+            foreach (Line line in lines)
+                EndRun(groups, line, bottom, _projection, zones[zones.Count - 1]);
+            List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
+            every.AddRange(lines);
+            return new Arrangement(groups, every);
+        }
+
+        /// <summary>
+        /// A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it. A run that starts at
+        /// the top of the cage, the cut-off, starts <paramref name="projection"/> of its own bar's diameters above it, into
+        /// the pile cap (#788).
+        /// </summary>
+        private static void EndRun(List<Group> groups, Line line, double end, double projection, PileZoneRow zone)
+        {
+            double start = line.Start > Tol ? line.Start : 0.0 - projection * line.Bar;
+            line.Groups.Add(AddRun(groups, start, end, line.Bar, zone));
+            line.Runs.Add(new Piece(start, end, line.Bar));
+        }
+
+        private static Group AddRun(List<Group> groups, double start, double end, double bar, PileZoneRow zone)
+        {
+            Group same = groups.FirstOrDefault(g => Math.Abs(g.Start - start) < Tol && Math.Abs(g.End - end) < Tol && g.Bar == bar);
+            if (same != null) same.Lines++;
+            else groups.Add(same = new Group(start, end, bar, zone));
+            return same;
+        }
+
+        /// <summary>
+        /// Each run cut from stock bars lapped by its own bar's lap; runs from the top first, the longest first. A run that
+        /// projects into the pile cap is ordered as starting at the top, so a projection renumbers no mark.
+        /// </summary>
+        private IEnumerable<Pending> LongitudinalBars(List<Group> runs)
+        {
+            double stock = _preferences.StockLength;
+            var bars = new List<Pending>();
+            foreach (Group group in runs.OrderBy(g => Math.Max(0, g.Start)).ThenByDescending(g => g.End).ThenByDescending(g => g.Bar))
+            {
+                BarRun cut = BarCutting.Cut(group.End - group.Start, stock, LapLength(BarRole.Longitudinal, group.Bar),
+                                             _step);
+                if (cut.FullBars > 0)
+                {
+                    int full = BarCutting.RoundUp(stock, _step);
+                    bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, full, group.Lines * cut.FullBars,
+                                         full, null, null, group.Start, group.End) { Group = group });
+                }
+                bars.Add(new Pending(BarRole.Longitudinal, BarShape.Straight, group.Bar, cut.LastLength, group.Lines,
+                                     cut.LastLength, null, null, group.Start, group.End) { Group = group });
+            }
+            return bars;
+        }
+
+        /// <summary>
+        /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
+        /// <see cref="ScheduleBar"/> each is counted in.
+        /// </summary>
+        private List<CageLine> CageLines(Arrangement arrangement, Dictionary<Group, List<ScheduleBar>> barsOf)
+        {
+            var lines = new List<CageLine>(arrangement.Lines.Count);
+            foreach (Line line in arrangement.Lines)
+                lines.Add(new CageLine(StockBars(line, barsOf).Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar))));
+            return lines;
+        }
+
+        /// <summary>Each group's longitudinal bars, in mark order, from the bars it gave (bars[i] is schedule[i]).</summary>
+        private static Dictionary<Group, List<ScheduleBar>> BarsOf(List<Pending> bars, List<ScheduleBar> schedule)
+        {
+            var barsOf = new Dictionary<Group, List<ScheduleBar>>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                if (bars[i].Group == null) continue;
+                List<ScheduleBar> own;
+                if (!barsOf.TryGetValue(bars[i].Group, out own)) barsOf.Add(bars[i].Group, own = new List<ScheduleBar>());
+                own.Add(schedule[i]);
+            }
+            return barsOf;
+        }
+
+        /// <summary>
+        /// A bar line's stock bars, top down, run by run: each with the mark it is counted in, its group's last mark for a
+        /// run's last bar and its first for the others, and its place in its run.
+        /// </summary>
+        private IEnumerable<StockBar> StockBars(Line line, Dictionary<Group, List<ScheduleBar>> barsOf)
+        {
+            for (int r = 0; r < line.Runs.Count; r++)
+            {
+                List<ScheduleBar> marks = barsOf[line.Groups[r]];
+                List<Piece> pieces = StockPieces(line.Runs[r]).ToList();
+                for (int i = 0; i < pieces.Count; i++)
+                    yield return new StockBar(pieces[i], (i == pieces.Count - 1 ? marks[marks.Count - 1] : marks[0]).Mark, i,
+                                              i == pieces.Count - 1);
+            }
+        }
+
+        /// <summary>
+        /// K-04, K-05 and K-06, the cutting notices the owner approved on #1447 («Build as proposed (Rec.)»,
+        /// issuecomment-7950120655): Info on how each longitudinal run is cut, which stops nothing. A run cut from more than
+        /// one stock bar gets one notice, K-04 where half or more of its last bar is lap, else K-06 with where each of its laps
+        /// runs; then K-05 where its last bar's lap with the bar above has a third bar beside it on some bar line. The runs go
+        /// in mark order, and each notice cites the zone its run ends in, by its To, and the stock length.
+        /// </summary>
+        private void CuttingNotices(TypeState type, Arrangement arrangement, List<Pending> bars,
+                                    Dictionary<Group, List<ScheduleBar>> barsOf)
+        {
+            // K-05 once a run, of its last bar's lap with a third bar beside it, as #1447's row B has it: the overlap that
+            // starts highest, then the shorter, then the third bar first in mark order, so the bar lines' order changes
+            // nothing. Every line is read, for one group's lines need not hold the same bars (#1447: on a line that stops,
+            // nothing is beside the lap). A full bar's lap is left to S-01, which warns where any lap crowds the bars.
+            var order = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string mark in bars.Where(b => b.Group != null).Select(b => b.Group).Distinct().SelectMany(g => barsOf[g]).Select(b => b.Mark))
+                order.Add(mark, order.Count);
+            var onLap = new Dictionary<string, LapBeside>(StringComparer.Ordinal);
+            foreach (Line line in arrangement.Lines)
+            {
+                List<StockBar> all = StockBars(line, barsOf).ToList();
+                for (int k = 1; k < all.Count; k++)
+                {
+                    StockBar bar = all[k], above = all[k - 1];
+                    if (bar.Place == 0 || !bar.Last) continue;      // row B is a run's last bar; its first laps none
+                    for (int c = 0; c < all.Count; c++)
+                    {
+                        if (c == k || c == k - 1) continue;
+                        double from = Math.Max(bar.Piece.From, all[c].Piece.From), to = Math.Min(above.Piece.To, all[c].Piece.To);
+                        if (to - from <= Tol) continue;
+                        var found = new LapBeside(above.Mark, all[c].Mark, order[all[c].Mark], from, to);
+                        if (!onLap.TryGetValue(bar.Mark, out LapBeside kept) || found.Before(kept)) onLap[bar.Mark] = found;
+                    }
+                }
+            }
+
+            double stock = _preferences.StockLength;
+            foreach (Group group in bars.Where(b => b.Group != null).Select(b => b.Group).Distinct())
+            {
+                List<ScheduleBar> marks = barsOf[group];
+                SourceRef[] cells = Cells(Cell(group.EndZone.Table, group.EndZone.Row, PileTables.To),
+                                          Cell(PileTables.Settings, 0, PileTables.StockLength));
+                if (marks.Count > 1)
+                {
+                    double lap = LapLength(BarRole.Longitudinal, group.Bar);
+                    double run = group.End - group.Start;
+                    ScheduleBar last = marks[marks.Count - 1];
+                    if (2 * lap >= last.Length - Tol)
+                    {
+                        Add(PileRules.LastBarHalfLap, IssueSeverity.Info, cells, null,
+                            new[] { IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.Mark, last.Mark),
+                                    IssueText.Pair(CuttingKeys.Length, (long)last.Length), IssueText.Pair(CuttingKeys.Lap, lap),
+                                    IssueText.Pair(CuttingKeys.Excess, last.Length - lap), IssueText.Pair(CuttingKeys.Bar, group.Bar),
+                                    IssueText.Pair(CuttingKeys.Run, run), IssueText.Pair(CuttingKeys.Stock, stock) });
+                    }
+                    else
+                    {
+                        // Lap j joins stock bar j - 1 to bar j, where StockPieces cuts them for the drawn cage lines too.
+                        List<Piece> pieces = StockPieces(new Piece(group.Start, group.End, group.Bar)).ToList();
+                        int laps = pieces.Count - 1;
+                        var data = new List<KeyValuePair<string, string>>
+                        {
+                            IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.First, marks[0].Mark),
+                            IssueText.Pair(CuttingKeys.Last, last.Mark), IssueText.Pair(CuttingKeys.Bar, group.Bar),
+                            IssueText.Pair(CuttingKeys.Run, run), IssueText.Pair(CuttingKeys.Stock, stock),
+                            IssueText.Pair(CuttingKeys.Laps, (long)laps),
+                        };
+                        for (int j = 1; j <= laps; j++)
+                        {
+                            data.Add(IssueText.Pair(CuttingKeys.LapFrom(j), pieces[j].From));
+                            data.Add(IssueText.Pair(CuttingKeys.LapTo(j), pieces[j - 1].To));
+                        }
+                        Add(PileRules.RunOverStock, IssueSeverity.Info, cells, null, data);
+                    }
+                }
+                foreach (string mark in marks.Select(b => b.Mark))
+                {
+                    if (!onLap.TryGetValue(mark, out LapBeside found)) continue;
+                    Add(PileRules.LapOnLap, IssueSeverity.Info, cells, null,
+                        new[] { IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.Mark, mark),
+                                IssueText.Pair(CuttingKeys.Lapped, found.Lapped), IssueText.Pair(CuttingKeys.Beside, found.Beside),
+                                IssueText.Pair(CuttingKeys.From, found.From), IssueText.Pair(CuttingKeys.To, found.To) });
+                }
+            }
+        }
+
+        /// <summary>
+        /// Each spiral zone is its own run: the exact helix, wound on the longitudinal bars. The top zone and the bottom zone
+        /// take the extra turns of the spiral's two ends, each as long as the zone's own turn; a change of pitch is no end
+        /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>). Each zone's turns and spiral length go into <paramref name="results"/>
+        /// (#1422).
+        /// </summary>
+        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner, Dictionary<PileZoneRow, CageZone> results)
+        {
+            double stock = _preferences.StockLength;
+            double extra = _preferences.SpiralExtraTurns;
+            var bars = new List<Pending>();
+            for (int i = 0; i < zones.Count; i++)
+            {
+                PileZoneRow zone = zones[i];
+                double ds = zone.Bar;
+                double pitch = ((SpiralZoneRow)zone).Pitch;
+                double outside = inner + 2 * ds;
+                double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
+                double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
+                double total = turns * perTurn;
+                results[zone] = new CageZone(zone, null, turns, total);
+                BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
+                if (cut.FullBars > 0)
+                {
+                    int full = BarCutting.RoundUp(stock, _step);
+                    bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
+                                         outside, pitch, full / perTurn, zone.From, zone.To));
+                }
+                bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1,
+                                     outside, pitch, cut.LastLength / perTurn, zone.From, zone.To));
+            }
+            return bars;
+        }
+
+        /// <summary>
+        /// Each ring zone whose values are valid, with its rings, spread as <see cref="mbi.rebarx.core.RingDistribution"/>
+        /// says; a ring on a zone boundary belongs to the zone above. With that option refused, no ring has a place.
+        /// </summary>
+        private Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type)
+        {
+            var positions = new Dictionary<PileZoneRow, List<double>>();
+            if (!_ringsOk) return positions;
+            double? last = null;
+            foreach (PileZoneRow zone in zones)
+            {
+                if (type.InvalidZones.Contains(zone))
+                {
+                    last = null;
+                    continue;
+                }
+                List<double> at = Spread(zone);
+                double bottom = at[at.Count - 1];
+                if (last.HasValue && Math.Abs(zone.From - last.Value) < Tol) at.RemoveAt(0);
+                last = bottom;
+                positions[zone] = at;
+            }
+            return positions;
+        }
+
+        /// <summary>
+        /// One ring zone's rings, top down: from its top at its spacing, with a ring at its bottom where the spacing leaves
+        /// none; or evenly, as few as keep the spacing at most the zone's, with a ring at each end; or from its top at its
+        /// spacing alone (#231 issuecomment-7550283817).
+        /// </summary>
+        private List<double> Spread(PileZoneRow zone)
+        {
+            double length = zone.To - zone.From;
+            double spacing = ((RingZoneRow)zone).Spacing;
+            var at = new List<double>();
+            if (_preferences.RingDistribution == RingDistribution.EvenWithBothEnds)
+            {
+                int intervals = (int)Math.Ceiling((length - Tol) / spacing);
+                if (intervals < 1)
+                {
+                    at.Add(zone.From);
+                    return at;
+                }
+                for (int i = 0; i <= intervals; i++)
+                    at.Add(zone.From + length * i / intervals);
+                return at;
+            }
+            int count = (int)Math.Floor((length + Tol) / spacing) + 1;
+            for (int i = 0; i < count; i++)
+                at.Add(zone.From + i * spacing);
+            if (_preferences.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < zone.To - Tol)
+                at.Add(zone.To);
+            return at;
+        }
+
+        /// <summary>Each ring zone's rings, a bar mark for each longitudinal bar size they sit inside.</summary>
+        private IEnumerable<Pending> RingBars(List<PileZoneRow> zones, Dictionary<PileZoneRow, List<double>> positions,
+                                              double inner, Profile sizes)
+        {
+            var bars = new List<Pending>();
+            foreach (PileZoneRow zone in zones)
+            {
+                foreach (Stretch piece in sizes.Pieces(zone, positions[zone]))
+                {
+                    // BS 8666:2005 Table 3, shape 75: A the outside diameter, the centre line and one bar; B the lap (#669).
+                    bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
+                                         RingCentre(inner, piece.Bar, zone.Bar) + zone.Bar, LapLength(BarRole.Ring, zone.Bar), null,
+                                         piece.From, piece.To)
+                    {
+                        Levels = piece.Levels,
+                        Centre = RingCentre(inner, piece.Bar, zone.Bar),
+                    });
+                }
+            }
+            return bars;
+        }
+
+        /// <summary>A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap.</summary>
+        private int RingLength(double inner, double dl, double dr)
+        {
+            double centre = RingCentre(inner, dl, dr);
+            return BarCutting.RoundUp(Math.PI * centre + LapLength(BarRole.Ring, dr), _step);
+        }
+
+        /// <summary>A ring's centre-line diameter, mm: on the spiral's inside diameter, inside the longitudinal bar it sits inside.</summary>
+        private static double RingCentre(double inner, double dl, double dr)
+        {
+            return inner - 2 * dl - dr;
+        }
+
+        /// <summary>
+        /// A bar type's lap, mm, by the project's one rule (<see cref="PilePreferences.LapLength"/>, #1368): sheet 2's notes
+        /// print the same (#1450). K-01, K-03 and the cutters read it here.
+        /// </summary>
+        private double LapLength(BarRole role, double bar)
+        {
+            return _preferences.LapLength(role, bar);
+        }
+
+        // ---- Helpers -------------------------------------------------------------------------------------------
+
+        private bool CheckPreference(string column, double value, double min, double max, IEnumerable<OutputKey> blocks)
+        {
+            return Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, false, blocks.ToArray());
+        }
+
+        /// <summary>
+        /// V-01 on one of the options: a value outside its choices, 0 to the enum's last, is refused, and stops what
+        /// <paramref name="blocks"/> names.
+        /// </summary>
+        private bool CheckOption<T>(string column, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
+        {
+            return CheckChoice(Cell(PileTables.Settings, 0, column), value, blocks);
+        }
+
+        /// <summary>V-01 on a cell that holds one of an enum's choices, 0 to its last.</summary>
+        private bool CheckChoice<T>(SourceRef cell, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
+        {
+            int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
+            return Check(cell, null, Convert.ToInt32(value, CultureInfo.InvariantCulture), 0, false, last, true, blocks.ToArray());
+        }
+
+        /// <summary>
+        /// V-01 on a pile's OnKeyPlan (#736): neither Yes nor No is refused on its cell. It stops the key plan only when the
+        /// plan shows the chosen piles, the one plan that reads the marks.
+        /// </summary>
+        private void CheckOnKeyPlan(PileRow pile)
+        {
+            bool read = _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles;
+            if (!CheckChoice(Cell(PileTables.Piles, pile.Row, PileTables.OnKeyPlan), pile.OnKeyPlan,
+                             read ? KeyPlanKeys : Enumerable.Empty<OutputKey>()))
+                _marksOk = false;
+        }
+
+        /// <summary>What a refused key plan setting, or a refused mark it reads, stops: the key plan of every type.</summary>
+        private static readonly OutputKey[] KeyPlanKeys = { new OutputKey(OutputKind.KeyPlan, null) };
+
+        /// <summary>
+        /// V-01 on the projection into the pile cap (#788), when it is given: refused, it stops the longitudinal bars'
+        /// arrangement in every type, as a refused longitudinal lap does; blank, it projects nothing.
+        /// </summary>
+        private void CheckProjection(List<TypeState> types)
+        {
+            double projection = _preferences.Projection;
+            if (double.IsNaN(projection)) return;
+            if (CheckArrangementPreference(PileTables.Projection, projection, MaxProjection, types)) _projection = projection;
+        }
+
+        /// <summary>
+        /// V-01 on a preference the longitudinal bars' arrangement reads, 0 to <paramref name="max"/> (the longitudinal lap,
+        /// the projection): refused, it stops the arrangement in every type, and so the rings where the bar size changes.
+        /// </summary>
+        private bool CheckArrangementPreference(string column, double value, double max, List<TypeState> types)
+        {
+            IEnumerable<OutputKey> keys = new[] { new OutputKey(OutputKind.LongitudinalBars, null) }
+                .Concat(types.Where(t => t.SizesVary).Select(t => new OutputKey(OutputKind.RingBars, t.Mark)));
+            if (CheckPreference(column, value, 0, max, keys)) return true;
+            foreach (TypeState type in types)
+                StopArrangement(type);
+            return false;
+        }
+
+        /// <summary>
+        /// V-01 on the length the bars that stop run past their zone (#1500), 0 to <see cref="MaxBarsPastZoneChange"/>: read only
+        /// when <see cref="BarsPastZoneChange.TypedLength"/> is chosen, when a blank one is refused too. Refused while read,
+        /// it stops the arrangement of every type whose count drops; typed and not read, it is checked and stops nothing.
+        /// </summary>
+        private void CheckBarsPastZoneChangeLength(List<TypeState> types)
+        {
+            double length = _preferences.BarsPastZoneChangeLength;
+            bool read = _preferences.BarsPastZoneChange == BarsPastZoneChange.TypedLength;
+            if (!read && double.IsNaN(length)) return;
+            List<TypeState> fed = read ? types.Where(CountDrops).ToList() : new List<TypeState>();
+            if (CheckPreference(PileTables.BarsPastZoneChangeLength, length, 0, MaxBarsPastZoneChange,
+                                fed.SelectMany(ArrangementKeys))) return;
+            foreach (TypeState type in fed)
+                StopArrangement(type);
+        }
+
+        /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
+        private void CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum
+        {
+            List<TypeState> types = fed.ToList();
+            if (CheckOption(column, value, types.SelectMany(ArrangementKeys))) return;
+            foreach (TypeState type in types)
+                StopArrangement(type);
+        }
+
+        /// <summary>An option one bar type's bars are cut by: refused, it stops those bars in every type with zones of them.</summary>
+        private bool CheckBarOption<T>(string column, T value, List<TypeState> types, BarRole role) where T : struct, Enum
+        {
+            List<TypeState> fed = types.Where(t => t.Zones(role).Count > 0).ToList();
+            if (CheckOption(column, value, fed.Select(t => new OutputKey(Kind(role), t.Mark)))) return true;
+            foreach (TypeState type in fed)
+                type.Blocked.Add(role);
+            return false;
+        }
+
+        /// <summary>
+        /// The step every bar's cut length is rounded up to (#670): refused, it stops every bar type in every type with zones
+        /// of it, and the checks left measure at the whole mm, the least a length can be.
+        /// </summary>
+        private bool CheckRounding(List<TypeState> types)
+        {
+            if (!CheckEveryBarOption(PileTables.CutLengthRounding, _preferences.CutLengthRounding, types)) return false;
+            _step = _preferences.CutLengthStep;
+            return true;
+        }
+
+        /// <summary>
+        /// V-01 on a stock length in its range: it must be a whole number of the rounding step (#697, the owner's answer
+        /// issuecomment-7833210681). Every cut length is rounded up to the step, the full stock bars' too, so a stock length off
+        /// the step would schedule a full bar longer than the stock bar it is cut from. Refused, it stops every bar of every
+        /// type, as a stock length out of its range does, and the checks that read it (K-01, K-02, S-01 at the stock laps) are
+        /// not made.
+        /// </summary>
+        private bool CheckStockOnStep(List<TypeState> types)
+        {
+            double stock = _preferences.StockLength;
+            double steps = stock / _step;
+            if (Math.Abs(steps - Math.Round(steps)) * _step <= BarCutting.Tolerance) return true;
+
+            Add(PileRules.ValueImpossible, IssueSeverity.Error, Cells(Cell(PileTables.Settings, 0, PileTables.StockLength)),
+                AllRoles.Select(r => new OutputKey(Kind(r), null)),
+                new[] { IssueText.Pair("field", PileTables.StockLength), IssueText.Pair("value", stock),
+                        IssueText.Pair("step", (long)_step) });
+            foreach (TypeState type in types)
+                type.Blocked.UnionWith(AllRoles);
+            return false;
+        }
+
+        /// <summary>
+        /// The bar-shapes reference every bar's shape code is read from (#669): refused, it stops every bar type in every type
+        /// with zones of it, as a refused rounding does.
+        /// </summary>
+        private void CheckShapeReference(List<TypeState> types)
+        {
+            CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types);
+        }
+
+        /// <summary>An option every bar is made by: refused, it stops every bar type in every type with zones of it.</summary>
+        private bool CheckEveryBarOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
+        {
+            var fed = types.SelectMany(t => AllRoles.Where(r => t.Zones(r).Count > 0).Select(r => (Type: t, Role: r))).ToList();
+            if (CheckOption(column, value, fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark)))) return true;
+            foreach (var f in fed)
+                f.Type.Blocked.Add(f.Role);
+            return false;
+        }
+
+        /// <summary>
+        /// What stops the longitudinal bars' arrangement stops the bars, and the rings when the bar size changes: they sit
+        /// inside the largest bar present where they sit.
+        /// </summary>
+        private static OutputKey[] ArrangementKeys(TypeState type)
+        {
+            return type.SizesVary ? Keys(type.Mark, BarRole.Longitudinal, BarRole.Ring) : Keys(type.Mark, BarRole.Longitudinal);
+        }
+
+        private static void StopArrangement(TypeState type)
+        {
+            type.ArrangementStopped = true;
+            type.Blocked.Add(BarRole.Longitudinal);
+            if (type.SizesVary) type.Blocked.Add(BarRole.Ring);
+        }
+
+        /// <summary>The longitudinal count rises going down between two neighbouring zones whose counts are valid.</summary>
+        private static bool CountRises(TypeState type) => CountChanges(type, (above, below) => below > above);
+
+        /// <summary>The longitudinal count drops going down between two neighbouring zones whose counts are valid (#1500).</summary>
+        private static bool CountDrops(TypeState type) => CountChanges(type, (above, below) => below < above);
+
+        private static bool CountChanges(TypeState type, Func<double, double, bool> change)
+        {
+            List<PileZoneRow> zones = Sorted(type.Zones(BarRole.Longitudinal));
+            for (int i = 1; i < zones.Count; i++)
+            {
+                double above = ((LongitudinalZoneRow)zones[i - 1]).Count;
+                double below = ((LongitudinalZoneRow)zones[i]).Count;
+                if (IsValidCount(above) && IsValidCount(below) && change(above, below)) return true;
+            }
+            return false;
+        }
+
+        private static List<PileZoneRow> Sorted(IEnumerable<PileZoneRow> zones)
+        {
+            return zones.OrderBy(z => z.From).ThenBy(z => z.To).ThenBy(z => z.Row).ToList();
+        }
+
+        private bool Check(SourceRef cell, string type, double value, double min, bool minExcluded, double max, bool whole,
+                           OutputKey[] blocks)
+        {
+            return Check(cell, type, value, new ValueRange(min, minExcluded, max, whole), blocks);
+        }
+
+        /// <summary>V-01: the value is finite and in its range, and whole when asked; otherwise an Error.</summary>
+        private bool Check(SourceRef cell, string type, double value, ValueRange range, OutputKey[] blocks)
+        {
+            if (range.Contains(value)) return true;
+
+            var data = new List<KeyValuePair<string, string>>();
+            if (type != null) data.Add(IssueText.Pair("type", type));
+            data.Add(IssueText.Pair("field", cell.Column));
+            data.Add(IssueText.Pair("value", value));
+            data.Add(IssueText.Pair("min", range.Min));
+            data.Add(IssueText.Pair("max", range.Max));
+            if (range.MinExcluded) data.Add(IssueText.Pair("above", "true"));
+            if (range.Whole) data.Add(IssueText.Pair("whole", "true"));
+            Add(PileRules.ValueImpossible, IssueSeverity.Error, Cells(cell), blocks, data);
+            return false;
+        }
+
+        private static bool IsValidBar(double bar)
+        {
+            return BarRange.Contains(bar);
+        }
+
+        private static bool IsValidCount(double count)
+        {
+            return CountRange.Contains(count);
+        }
+
+        private void Add(string rule, IssueSeverity severity, IEnumerable<SourceRef> cells, IEnumerable<OutputKey> blocks,
+                         IEnumerable<KeyValuePair<string, string>> data)
+        {
+            _issues.Add(new Issue(rule, severity, cells, blocks, data));
+        }
+
+        private static SourceRef Cell(string table, int row, string column)
+        {
+            return new SourceRef(table, row, column);
+        }
+
+        private static SourceRef[] Cells(params SourceRef[] cells)
+        {
+            return cells;
+        }
+
+        private static OutputKey[] Keys(string mark, params BarRole[] roles)
+        {
+            return roles.Distinct().Select(r => new OutputKey(Kind(r), mark)).ToArray();
+        }
+
+        private static OutputKind Kind(BarRole role)
+        {
+            if (role == BarRole.Longitudinal) return OutputKind.LongitudinalBars;
+            if (role == BarRole.Spiral) return OutputKind.SpiralBars;
+            return OutputKind.RingBars;
+        }
+
+        internal static string RoleName(BarRole role)
+        {
+            if (role == BarRole.Longitudinal) return "longitudinal";
+            if (role == BarRole.Spiral) return "spiral";
+            return "ring";
+        }
+
+        private static string Trim(string text) => PileMarks.Normalize(text);
+
+        /// <summary>
+        /// A pile's row and one value of it, mm: its length, cut-off − toe (P-07), or the thickness of the cap it stands
+        /// under (C-04).
+        /// </summary>
+        private struct PileValue
+        {
+            internal PileValue(int row, double value)
+            {
+                Row = row;
+                Value = value;
+            }
+
+            internal int Row { get; }
+
+            internal double Value { get; }
+        }
+
+        private sealed class TypeState
+        {
+            private readonly Dictionary<BarRole, List<PileZoneRow>> _zones = new Dictionary<BarRole, List<PileZoneRow>>
+            {
+                { BarRole.Longitudinal, new List<PileZoneRow>() },
+                { BarRole.Spiral, new List<PileZoneRow>() },
+                { BarRole.Ring, new List<PileZoneRow>() },
+            };
+
+            internal TypeState(PileTypeRow row, string mark)
+            {
+                Row = row;
+                Mark = mark;
+                LongitudinalBarsOk = true;
+                SpiralBarsOk = true;
+            }
+
+            internal PileTypeRow Row { get; }
+
+            internal string Mark { get; }
+
+            /// <summary>The lengths of the type's piles, in the order of their rows (P-07).</summary>
+            internal List<PileValue> Lengths { get; } = new List<PileValue>();
+
+            /// <summary>The thicknesses of the caps the type's piles stand under, in the order of their rows (C-04).</summary>
+            internal List<PileValue> Caps { get; } = new List<PileValue>();
+
+            /// <summary>Each of the type's piles' cut-off level, m, in the order of their rows: null where it is blank or refused.</summary>
+            internal List<double?> CutOffs { get; } = new List<double?>();
+
+            /// <summary>The pile's diameter and the cover it takes are valid.</summary>
+            internal bool SectionOk { get; set; }
+
+            /// <summary>The cage length is valid.</summary>
+            internal bool CageOk { get; set; }
+
+            internal bool LongitudinalBarsOk { get; set; }
+
+            internal bool SpiralBarsOk { get; set; }
+
+            /// <summary>The cover the type takes, mm: its own, or the preferences' when it gives none.</summary>
+            internal double Cover { get; set; }
+
+            /// <summary>The cell <see cref="Cover"/> comes from: the type's, or the preferences'.</summary>
+            internal SourceRef CoverCell { get; set; }
+
+            /// <summary>
+            /// The bottom cover the type takes, mm (#1304): its own, or the preferences', which a blank makes 75.
+            /// </summary>
+            internal double BottomCover { get; set; }
+
+            /// <summary>The cell <see cref="BottomCover"/> comes from: the type's, or the preferences'.</summary>
+            internal SourceRef BottomCoverCell { get; set; }
+
+            /// <summary>The bottom cover is valid; refused, P-05 does not hold the type's cage against its piles.</summary>
+            internal bool BottomCoverOk { get; set; }
+
+            /// <summary>The number of piles: the type's rows in the piles table, or, with none, the number typed; 0 when refused.</summary>
+            internal int Piles { get; set; }
+
+            /// <summary>The number of piles is valid.</summary>
+            internal bool CountOk { get; set; }
+
+            /// <summary>The number typed beside rows in the piles table, when valid, for P-06; null otherwise.</summary>
+            internal int? Typed { get; set; }
+
+            /// <summary>The type's piles the piles table gives coordinates for (P-04).</summary>
+            internal int Coordinates { get; set; }
+
+            internal HashSet<BarRole> Blocked { get; } = new HashSet<BarRole>();
+
+            /// <summary>The zones with a value V-01 refused.</summary>
+            internal HashSet<PileZoneRow> InvalidZones { get; } = new HashSet<PileZoneRow>();
+
+            /// <summary>The zones whose From or To V-01 refused: no check can place them on the cage.</summary>
+            internal HashSet<PileZoneRow> UnplacedZones { get; } = new HashSet<PileZoneRow>();
+
+            /// <summary>The longitudinal bar sizes V-01 accepts (<see cref="BarRange"/>), gathered before the zones are read.</summary>
+            internal HashSet<double> Sizes { get; } = new HashSet<double>();
+
+            /// <summary>The longitudinal bar size changes between zones: the rings then read the bars' arrangement.</summary>
+            internal bool SizesVary
+            {
+                get { return Sizes.Count > 1; }
+            }
+
+            /// <summary>An Error stopped the longitudinal bars' arrangement: their runs are unknown.</summary>
+            internal bool ArrangementStopped { get; set; }
+
+            internal List<PileZoneRow> Zones(BarRole role)
+            {
+                return _zones[role];
+            }
+
+            internal bool HasUnplacedZone(BarRole role)
+            {
+                return _zones[role].Any(UnplacedZones.Contains);
+            }
+
+            internal bool IsBlocked(BarRole role)
+            {
+                return Blocked.Contains(role);
+            }
+        }
+
+        /// <summary>The values V-01 accepts: finite, above or from the minimum, up to the maximum, and whole when asked.</summary>
+        private readonly struct ValueRange
+        {
+            internal ValueRange(double min, bool minExcluded, double max, bool whole)
+            {
+                Min = min;
+                MinExcluded = minExcluded;
+                Max = max;
+                Whole = whole;
+            }
+
+            internal double Min { get; }
+
+            internal bool MinExcluded { get; }
+
+            internal double Max { get; }
+
+            internal bool Whole { get; }
+
+            internal bool Contains(double value)
+            {
+                return !double.IsNaN(value) && !double.IsInfinity(value)
+                       && (MinExcluded ? value > Min : value >= Min) && value <= Max
+                       && (!Whole || Math.Floor(value) == value);
+            }
+        }
+
+        /// <summary>
+        /// One bar type's lap: the preference it is read from, its value in bar diameters (NaN when blank), and whether V-01
+        /// passed it; a blank one passes, and takes the code's lap (<see cref="LapLength"/>).
+        /// </summary>
+        private sealed class Lap
+        {
+            internal Lap(string column, double inBars)
+            {
+                Column = column;
+                InBars = inBars;
+            }
+
+            internal string Column { get; }
+
+            internal double InBars { get; }
+
+            /// <summary>The engineer gave a value: a blank (NaN) lap takes the code's (#1368).</summary>
+            internal bool Typed => !double.IsNaN(InBars);
+
+            internal bool Ok { get; set; }
+        }
+
+        /// <summary>Bar lines that run alike: from <see cref="Start"/> to <see cref="End"/>, in one size.</summary>
+        private sealed class Group
+        {
+            internal Group(double start, double end, double bar, PileZoneRow endZone)
+            {
+                Start = start;
+                End = end;
+                Bar = bar;
+                EndZone = endZone;
+                Lines = 1;
+            }
+
+            internal double Start { get; }
+
+            internal double End { get; }
+
+            internal double Bar { get; }
+
+            /// <summary>
+            /// The zone its first bar line's run ended in: the zone above where a line stops or the size changes, else the
+            /// last. Its To moves the run's end, so the cutting notices cite it (#1447).
+            /// </summary>
+            internal PileZoneRow EndZone { get; }
+
+            internal int Lines { get; set; }
+        }
+
+        /// <summary>One bar line, from where it starts to where it stops: where its run started, its size, and its runs.</summary>
+        private sealed class Line
+        {
+            internal Line(double start, double bar)
+            {
+                Start = start;
+                Bar = bar;
+            }
+
+            internal double Start { get; set; }
+
+            internal double Bar { get; set; }
+
+            /// <summary>The runs the line has ended, top down.</summary>
+            internal List<Piece> Runs { get; } = new List<Piece>();
+
+            /// <summary>The group each of <see cref="Runs"/> joined, beside it.</summary>
+            internal List<Group> Groups { get; } = new List<Group>();
+        }
+
+        /// <summary>One bar's stretch of the cage: a run, or a stock bar cut from it.</summary>
+        private readonly struct Piece
+        {
+            internal Piece(double from, double to, double bar)
+            {
+                From = from;
+                To = to;
+                Bar = bar;
+            }
+
+            internal double From { get; }
+
+            internal double To { get; }
+
+            internal double Bar { get; }
+        }
+
+        /// <summary>
+        /// A stock bar on a bar line: where it runs, the mark it is counted in, its place in its run, 0 at the top, and whether
+        /// it is the run's last bar.
+        /// </summary>
+        private readonly struct StockBar
+        {
+            internal StockBar(Piece piece, string mark, int place, bool last)
+            {
+                Piece = piece;
+                Mark = mark;
+                Place = place;
+                Last = last;
+            }
+
+            internal Piece Piece { get; }
+
+            internal string Mark { get; }
+
+            internal int Place { get; }
+
+            internal bool Last { get; }
+        }
+
+        /// <summary>A lap with a third bar beside it, for K-05: the bar lapped, the third bar and its place in mark order, and where.</summary>
+        private sealed class LapBeside
+        {
+            internal LapBeside(string lapped, string beside, int besideOrder, double from, double to)
+            {
+                Lapped = lapped;
+                Beside = beside;
+                BesideOrder = besideOrder;
+                From = from;
+                To = to;
+            }
+
+            internal string Lapped { get; }
+
+            internal string Beside { get; }
+
+            internal int BesideOrder { get; }
+
+            internal double From { get; }
+
+            internal double To { get; }
+
+            /// <summary>Whether it comes before <paramref name="other"/>: it starts higher, or as high and ends higher, or its third bar comes first.</summary>
+            internal bool Before(LapBeside other)
+            {
+                if (Math.Abs(From - other.From) >= Tol) return From < other.From;
+                if (Math.Abs(To - other.To) >= Tol) return To < other.To;
+                return BesideOrder < other.BesideOrder;
+            }
+        }
+
+        /// <summary>The longitudinal bars' arrangement: the bar lines that run alike, grouped, and every bar line.</summary>
+        private sealed class Arrangement
+        {
+            internal Arrangement(List<Group> groups, List<Line> lines)
+            {
+                Groups = groups;
+                Lines = lines;
+            }
+
+            /// <summary>Bar lines of one run and size: the schedule's bars, and the sizes the rings sit inside.</summary>
+            internal List<Group> Groups { get; }
+
+            /// <summary>Every bar line, from where it starts to where it stops: S-01 finds the laps between its bars.</summary>
+            internal List<Line> Lines { get; }
+        }
+
+        /// <summary>A lap S-01 found: where it runs, its smallest clear spacing, and how many bars were counted there.</summary>
+        private sealed class LapStretch
+        {
+            internal LapStretch(double from, double clear, int count)
+            {
+                From = from;
+                To = from;
+                Clear = clear;
+                Count = count;
+            }
+
+            internal double From { get; }
+
+            internal double To { get; set; }
+
+            internal double Clear { get; set; }
+
+            internal int Count { get; set; }
+        }
+
+        /// <summary>A stretch of the cage and the largest longitudinal bar over it; for a ring mark, how many rings it holds.</summary>
+        private sealed class Stretch
+        {
+            internal Stretch(double from, double to, double bar)
+            {
+                From = from;
+                To = to;
+                Bar = bar;
+            }
+
+            internal double From { get; }
+
+            internal double To { get; set; }
+
+            internal double Bar { get; }
+
+            internal int Rings { get; set; }
+
+            /// <summary>For a ring mark, the level of each ring it holds, top down.</summary>
+            internal List<double> Levels { get; } = new List<double>();
+        }
+
+        /// <summary>The largest longitudinal bar along the cage, stretch by stretch.</summary>
+        private sealed class Profile
+        {
+            private readonly List<Stretch> _stretches;
+
+            private Profile(List<Stretch> stretches)
+            {
+                _stretches = stretches;
+            }
+
+            /// <summary>One size from end to end, wherever a ring sits.</summary>
+            internal static Profile Uniform(double bar)
+            {
+                return new Profile(new List<Stretch> { new Stretch(double.NegativeInfinity, double.PositiveInfinity, bar) });
+            }
+
+            /// <summary>The runs cut the cage into stretches; over each, the largest bar of the runs across it.</summary>
+            internal static Profile Of(List<Group> runs)
+            {
+                var cuts = new List<double>();
+                foreach (double at in runs.SelectMany(r => new[] { r.Start, r.End }).OrderBy(x => x))
+                {
+                    if (cuts.Count == 0 || at - cuts[cuts.Count - 1] >= Tol) cuts.Add(at);
+                }
+                var stretches = new List<Stretch>();
+                for (int i = 1; i < cuts.Count; i++)
+                {
+                    double middle = (cuts[i - 1] + cuts[i]) / 2;
+                    List<Group> across = runs.Where(r => r.Start < middle && middle < r.End).ToList();
+                    if (across.Count == 0) continue;
+                    double bar = across.Max(r => r.Bar);
+                    Stretch last = stretches.Count > 0 ? stretches[stretches.Count - 1] : null;
+                    if (last != null && last.Bar == bar && Math.Abs(last.To - cuts[i - 1]) < Tol) last.To = cuts[i];
+                    else stretches.Add(new Stretch(cuts[i - 1], cuts[i], bar));
+                }
+                return new Profile(stretches);
+            }
+
+            /// <summary>
+            /// A ring zone's rings by the stretch each sits in, at the boundary of two the one of the larger bar: each piece
+            /// holds its rings and serves the zone's part of its stretch. A ring off every stretch is in no piece.
+            /// </summary>
+            internal List<Stretch> Pieces(PileZoneRow zone, List<double> rings)
+            {
+                var pieces = new List<Stretch>();
+                Stretch current = null, piece = null;
+                foreach (double at in rings)
+                {
+                    Stretch stretch = _stretches.Where(s => s.From - Tol <= at && at <= s.To + Tol)
+                                                .OrderByDescending(s => s.Bar).FirstOrDefault();
+                    if (stretch == null) continue;
+                    if (stretch != current)
+                    {
+                        current = stretch;
+                        piece = new Stretch(Math.Max(zone.From, stretch.From), Math.Min(zone.To, stretch.To), stretch.Bar);
+                        pieces.Add(piece);
+                    }
+                    piece.Rings++;
+                    piece.Levels.Add(at);
+                }
+                return pieces;
+            }
+        }
+
+        private sealed class Pending
+        {
+            internal Pending(BarRole role, BarShape shape, double bar, int length, int perPile, double? a, double? b,
+                             double? c, double from, double to)
+            {
+                Role = role;
+                Shape = shape;
+                Bar = bar;
+                Length = length;
+                PerPile = perPile;
+                A = a;
+                B = b;
+                C = c;
+                From = from;
+                To = to;
+            }
+
+            internal BarRole Role { get; }
+
+            internal BarShape Shape { get; }
+
+            internal double Bar { get; }
+
+            internal int Length { get; }
+
+            internal int PerPile { get; }
+
+            internal double? A { get; }
+
+            internal double? B { get; }
+
+            internal double? C { get; }
+
+            internal double From { get; }
+
+            internal double To { get; }
+
+            /// <summary>The longitudinal group the bar is cut for; null for the spiral and the rings.</summary>
+            internal Group Group { get; set; }
+
+            /// <summary>The levels of the rings the bar holds, top down; null for the longitudinal bars and the spiral.</summary>
+            internal IReadOnlyList<double> Levels { get; set; }
+
+            /// <summary>The rings' centre-line diameter, mm; set when <see cref="Levels"/> is.</summary>
+            internal double Centre { get; set; }
+        }
+    }
+}

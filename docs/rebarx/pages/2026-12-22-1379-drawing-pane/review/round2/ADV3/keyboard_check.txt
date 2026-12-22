@@ -1,0 +1,6 @@
+1100x640 png (1752, 1096) window x 49 .. 1702 y 40 .. 1001
+  rows with a long (89,88,86) run (the focus frame's horizontal edges): [640, 641, 642, 997, 998, 999]
+  dark pixels between the frame's last row 1000 and the window bottom 1001 : 1592
+600x400 png (1002, 736) window x 49 .. 952 y 40 .. 641
+  rows with a long (89,88,86) run (the focus frame's horizontal edges): [295, 296, 297, 637, 638, 639]
+  dark pixels between the frame's last row 640 and the window bottom 641 : 841
