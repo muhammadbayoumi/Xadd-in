@@ -39,13 +39,15 @@ namespace RebarX.UI.Tests
         };
 
         [Fact]
-        public void The_failed_words_name_the_checks_that_ran_and_claim_nothing_of_the_values()
+        public void The_failed_words_say_what_reading_the_tables_found_and_claim_nothing_of_the_values()
         {
+            // They list no checks, so none that ran is left out: Bar sizes' V-01, run as the table is read, is in what reading
+            // found, and its row may be listed under them (#1438 round 4).
             foreach (string words in new[] { RebarXIssuesTab.ListFailedText, RebarXIssuesTab.ListFailedNoneText })
             {
                 Assert.StartsWith("RebarX's checks failed", words);
-                Assert.Contains("tables' own checks", words);
-                Assert.Contains("headers, keys, required cells", words);
+                Assert.Contains("reading the tables", words, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("headers, keys", words);
                 Assert.DoesNotContain("values have no problems", words);
                 Assert.DoesNotContain("problems with the tables' values", words);
             }

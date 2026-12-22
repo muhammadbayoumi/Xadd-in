@@ -309,9 +309,9 @@ namespace mbi.platform.window
         internal void Recount(string title, int? count, string countWords)
         {
             Text = title;
-            // Grouped, as the rows' numbers are; the name says the count's words, which may stand without a count, as "issue
-            // checks failed" does (#1438 round 3).
-            Sign = count?.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+            // Grouped in one culture, as the rows' numbers are (Counts, #1438 round 4); the name says the count's words, which
+            // may stand without a count, as "checks failed" does (round 3).
+            Sign = count == null ? null : Counts.Number(count.Value);
             AccessibleName = !string.IsNullOrEmpty(countWords) ? title + ", " + countWords : Sign == null ? title : title + ", " + Sign;
             // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
             // in the end padding, follows it, as B1b's words end where its sign's box starts.

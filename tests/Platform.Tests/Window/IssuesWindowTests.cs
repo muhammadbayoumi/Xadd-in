@@ -62,11 +62,11 @@ namespace Platform.Tests.Window
                 Assert.True(after.Checked);
 
                 // Four digits are wider than B1b's 24: the box takes the count's own width, so nothing is cut. The count is
-                // grouped, as the rows' numbers are (#1438 round 3).
+                // grouped, as the rows' numbers are (#1438 round 3), the same on every machine (Counts, round 4).
                 issues.Count = 1234;
                 issues.CountWords = null;
                 view.Redraw(Info);
-                string grouped = 1234.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+                string grouped = "1,234";
                 Assert.Equal(grouped, after.Sign);
                 using (var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, 12, FontStyle.Bold, GraphicsUnit.Pixel))
                     Assert.True(after.SignBox >= TextRenderer.MeasureText(grouped, sign, Size.Empty, TextFormatFlags.NoPadding).Width);

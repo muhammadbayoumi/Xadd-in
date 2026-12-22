@@ -33,6 +33,17 @@ namespace mbi.rebarx.ui
         internal const string CheckingText = "Checking for issues...";
 
         /// <summary>
+        /// The status item's words while the tables were never read, so no check has started: at the open Excel refused every
+        /// read. What is happening, in the writing guide's form for a wait (copywriting.mdx@86c813ec:174-184); the list says why
+        /// (<see cref="FindingsList.UnreadText"/>), and the item says <see cref="CheckingText"/> once the tables are read
+        /// (#1438 round 4).
+        /// </summary>
+        internal const string WaitingText = "Waiting to read the tables...";
+
+        /// <summary>The status item's words once checked, where nothing is an Error or a Warning (#1438 round 4).</summary>
+        internal const string NoErrorsText = "No errors or warnings";
+
+        /// <summary>
         /// The status item's words while RebarX's checks gave nothing (<see cref="FindingSet.ChecksFailed"/>): the counts would
         /// be the tables' own only, so the item says the issue checks failed, in the Error tone of Supabase's failed state
         /// (AdvisorPanelBody.tsx@86c813ec:73-83). "Issue" keeps it from reading as Calculate's failure.
@@ -40,13 +51,14 @@ namespace mbi.rebarx.ui
         internal const string ChecksFailedText = "Issue checks failed";
 
         /// <summary>
-        /// The list's banner while RebarX's checks gave nothing and the tables' own findings are listed under it: it names the
-        /// checks that ran, and claims nothing of what only RebarX's checks look at, such as a value's range (#1438 round 3).
+        /// The list's banner while RebarX's checks gave nothing and what reading the tables found is listed under it: the
+        /// tables' own checks, and each column's own check run as it is read, such as Bar sizes' V-01 (#1438 rounds 3 and 4).
+        /// It lists no checks it could leave one out of, and claims nothing of what only RebarX's checks look at.
         /// </summary>
-        internal const string ListFailedText = "RebarX's checks failed, so this lists only what the tables' own checks found: headers, keys, required cells and kinds of value.";
+        internal const string ListFailedText = "RebarX's checks failed, so this lists only what reading the tables found.";
 
-        /// <summary>The list's banner while RebarX's checks gave nothing and the tables' own checks found nothing.</summary>
-        internal const string ListFailedNoneText = "RebarX's checks failed. The tables' own checks found nothing wrong with headers, keys, required cells or kinds of value.";
+        /// <summary>The list's banner while RebarX's checks gave nothing and reading the tables found nothing.</summary>
+        internal const string ListFailedNoneText = "RebarX's checks failed. Reading the tables found nothing wrong.";
 
         private readonly IShellContext _context;
         private readonly IFindingsView _findings;
@@ -56,6 +68,8 @@ namespace mbi.rebarx.ui
         private readonly Func<EntityRef, TableGoTo> _goTo;
         private readonly Action _checkAgain;
         private readonly Func<bool> _cageShowsTypes;
+        private readonly EditService _edits;
+        private FindingsList _list;
         private bool _disposed;
 
         /// <param name="context">The window's context: its list, its pages, its redraw, its log.</param>
@@ -66,9 +80,10 @@ namespace mbi.rebarx.ui
         /// <param name="goTo">Goes to the cell an entity names, and says what came of it.</param>
         /// <param name="checkAgain">Runs RebarX's checks again, the list's Check again.</param>
         /// <param name="cageShowsTypes">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
+        /// <param name="edits">The service that reads the tables, whose first read the checks wait for; null: they were read.</param>
         internal RebarXIssuesTab(IShellContext context, IFindingsView findings, Func<string, string> pageOf, Func<string, string> titleOf,
                                  Func<string, string> captionOf, Func<EntityRef, TableGoTo> goTo, Action checkAgain,
-                                 Func<bool> cageShowsTypes = null)
+                                 Func<bool> cageShowsTypes = null, EditService edits = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -78,6 +93,8 @@ namespace mbi.rebarx.ui
             _goTo = goTo ?? throw new ArgumentNullException(nameof(goTo));
             _checkAgain = checkAgain;
             _cageShowsTypes = cageShowsTypes ?? (() => false);
+            _edits = edits;
+            if (Unread) _edits.ModelChanged += OnTablesRead;
             Tab = new SideTab(TabId, TabTitle);
             Item = new StatusItem(TabId, CheckingText, StatusTone.Neutral, opensTab: TabId);
             Count();
@@ -93,20 +110,44 @@ namespace mbi.rebarx.ui
         /// <summary>The tab's body: the window's list of the findings, or null where the context makes none.</summary>
         internal Control CreateBody()
         {
-            var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log);
+            var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log,
+                                                  _edits == null ? (Func<bool>)null : () => !Unread);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null)
             {
                 list.Chosen += (sender, chosen) => GoTo(list, chosen.Finding);
+                _list = list;
             }
             return list;
         }
 
         /// <summary>
         /// What the counts say: the Errors and the Warnings (#1438 Q3), each "N errors" as Supabase's linter tabs count
-        /// (LintPageTabs.tsx@86c813ec:24-53), the two joined by " · ".
+        /// (LintPageTabs.tsx@86c813ec:24-53), the two joined by " · ", a count of none left out: the window's one wording of a
+        /// count (<see cref="Counts"/>, #1438 round 4). Empty where both are none.
         /// </summary>
-        internal static string Words(int errors, int warnings) => Plural(errors, "error") + " · " + Plural(warnings, "warning");
+        internal static string Words(int errors, int warnings) => Counts.ErrorsAndWarnings(errors, warnings);
+
+        // Whether the tables were never read, so no check has started: at the open Excel refused every read (Version 0).
+        private bool Unread => _edits != null && _edits.Current.Version == 0;
+
+        // The tables were read at last, after reads Excel refused at the open: the item says the checks run, and the list
+        // waits for them (#1438 round 4). Once: the tables are never unread again.
+        private void OnTablesRead(object sender, ModelChange change)
+        {
+            if (_disposed || Unread) return;
+            _edits.ModelChanged -= OnTablesRead;
+            try
+            {
+                if (Count()) _context.Redraw();
+                FindingsList list = _list;
+                if (list != null && !list.IsDisposed) list.TablesWereRead();
+            }
+            catch (Exception ex)
+            {
+                _context.Log?.Error("The Issues tab could not say the tables were read.", ex);
+            }
+        }
 
         /// <summary>
         /// A row's line of where its finding is: its rule where the title does not begin with it, then its first subject's
@@ -176,6 +217,7 @@ namespace mbi.rebarx.ui
             if (_disposed) return;
             _disposed = true;
             _findings.Changed -= OnChanged;
+            if (_edits != null) _edits.ModelChanged -= OnTablesRead;
         }
 
         // Raised on the window's dispatcher (IFindingsView.Changed). The window is drawn again only when the tab's count or
@@ -205,7 +247,8 @@ namespace mbi.rebarx.ui
             if (set.InputFingerprint == null)
             {
                 count = null;
-                text = CheckingText;
+                // No check has started while the tables were never read (#1438 round 4).
+                text = Unread ? WaitingText : CheckingText;
                 tone = StatusTone.Neutral;
             }
             else
@@ -213,18 +256,20 @@ namespace mbi.rebarx.ui
                 int errors = set.Count(Severity.Error), warnings = set.Count(Severity.Warning);
                 count = errors + warnings == 0 ? (int?)null : errors + warnings;
                 // The tab's screen-reader name says what its number counts (#1438 round 1), with a comma where the status line
-                // shows a middle dot, which a screen reader may read out (round 2).
-                countWords = count == null ? null : Words(errors, warnings).Replace(" · ", ", ");
+                // shows a middle dot, which a screen reader may read out (round 2); a count of none is left out (round 4).
+                countWords = count == null ? null : Counts.ErrorsAndWarnings(errors, warnings, ", ");
                 if (set.ChecksFailed)
                 {
-                    // The tab's name says the checks failed too, as the status line does (#1438 round 3).
-                    countWords = (countWords == null ? string.Empty : countWords + ", ") + "issue checks failed";
+                    // The tab's name says first that the checks failed, then what is listed, which is only what reading the
+                    // tables found (#1438 rounds 3 and 4).
+                    countWords = "checks failed" + (count == null ? string.Empty : ", " + countWords + " listed");
                     text = ChecksFailedText;
                     tone = StatusTone.Error;
                 }
                 else
                 {
-                    text = Words(errors, warnings);
+                    string words = Words(errors, warnings);
+                    text = words.Length > 0 ? words : NoErrorsText;
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Neutral;
                 }
             }
@@ -290,9 +335,5 @@ namespace mbi.rebarx.ui
         private static bool StartsWithRule(Finding finding) =>
             !string.IsNullOrEmpty(finding.RuleId) && finding.Title != null
             && finding.Title.StartsWith(finding.RuleId + " ", StringComparison.Ordinal);
-
-        // Grouped, as the rows' own numbers are ("12,000 mm"; #1438 round 3).
-        private static string Plural(int count, string word) =>
-            count.ToString("N0", CultureInfo.CurrentCulture) + " " + (count == 1 ? word : word + "s");
     }
 }

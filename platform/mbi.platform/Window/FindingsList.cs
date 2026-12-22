@@ -60,11 +60,20 @@ namespace mbi.platform.window
         public const string CheckingAgainText = "The checks are running again.";
 
         /// <summary>
-        /// The note when the checks have not answered within <see cref="AnswerWaitMs"/> of the list's first showing: what is
-        /// happening, then what comes next. It names no failure and offers nothing to press: the run goes on, and a press would
-        /// only start it again from nothing (#1438 round 3). The skeleton stays under it, as the list still waits.
+        /// The note when the checks have not answered within <see cref="AnswerWaitMs"/> of the list's first showing with the
+        /// tables read: what is happening, then what comes next. It names no failure and offers nothing to run again: the run
+        /// goes on, and a press would only start it again from nothing (#1438 round 3). Its × closes it; the skeleton stays
+        /// under it, as the list still waits (round 4).
         /// </summary>
         public const string NoAnswerText = "The checks are taking longer than 10 seconds. The list fills when they finish.";
+
+        /// <summary>
+        /// The note while the module's tables were never read, so no check has started: at the open Excel refused every read,
+        /// busy or with a cell being edited, and the module reads them at the next change Excel reports. Said at once, in place
+        /// of <see cref="NoAnswerText"/>, which only a run that started may say (#1438 round 4). A table that couldn't be read
+        /// says so under its headers on its page (RebarXContent.Unread).
+        /// </summary>
+        public const string UnreadText = "The checks start once the tables are read. A table that couldn't be read says so on its page.";
 
         /// <summary>
         /// How long the list waits for the checks' first answer before it says they are taking long: the session's own value,
@@ -103,6 +112,11 @@ namespace mbi.platform.window
         // The wait for the checks' answer (AnswerWaitMs), and whether the list says they have not answered.
         private readonly Timer _wait = new Timer { Interval = AnswerWaitMs };
         private bool _noAnswer;
+        // The tables were never read when the list last filled: no check runs until they are (FindingsListOptions.TablesRead).
+        private bool _unread;
+        // The × closed the note that the checks are taking long, or wait for the tables: it stays closed while the list waits
+        // as it did, a remake included; a set, or the tables read, ends that (#1438 round 4).
+        private bool _waitNoteClosed;
         private bool _arranging;
 
         /// <summary>Made by the window's view, in its theme and at its DPI (<c>WindowView.CreateFindingsList</c>).</summary>
@@ -136,6 +150,24 @@ namespace mbi.platform.window
 
         /// <summary>Whether the note says the checks are taking long (<see cref="NoAnswerText"/>).</summary>
         public bool ShowsNoAnswer => _noAnswer && _failed != null;
+
+        /// <summary>Whether the list waits for the module's tables to be read (<see cref="UnreadText"/>), its note shown or closed.</summary>
+        public bool WaitsForTables => _unread;
+
+        /// <summary>
+        /// The module read its tables at last, after reads Excel refused at the open (<see cref="FindingsListOptions.TablesRead"/>):
+        /// a list that said the checks wait for them waits for the checks now, as at a first showing (#1438 round 4).
+        /// </summary>
+        public void TablesWereRead()
+        {
+            if (IsDisposed || !_unread) return;
+            if (Parent == null || !Visible)
+            {
+                _stale = true;
+                return;
+            }
+            SafeFill();
+        }
 
         /// <summary>Whether the banner at the top offers Check again.</summary>
         internal bool BannerOffersCheckAgain { get; private set; }
@@ -308,12 +340,25 @@ namespace mbi.platform.window
         /// <summary>What the list says when a set could not be shown: what went wrong, then what comes next.</summary>
         internal const string NotUpdatedText = "The list couldn't be updated. It tries again after your next change to the tables.";
 
+        // The rows' posted measure threw: logged and said, never lost, as a fill's throw is; the next set fills again (round 4).
+        private void MeasureFailed(Exception ex)
+        {
+            if (IsDisposed) return;
+            _stale = true;
+            _options.Log?.Error("The findings list could not measure its rows.", ex);
+            Say(NotUpdatedText);
+        }
+
         private void Fill(bool remake = false)
         {
             FindingSet set = _findings.Current;
             bool checkedOnce = set.InputFingerprint != null;
+            // The tables were never read: no check has started, and the list says so at once (#1438 round 4).
+            bool unread = !checkedOnce && _options.TablesRead != null && !_options.TablesRead();
             // The note that the checks are taking long stays through a remake while they still have not answered (round 3).
-            bool slow = _noAnswer && !checkedOnce;
+            bool slow = _noAnswer && !checkedOnce && !unread;
+            if (checkedOnce || unread != _unread) _waitNoteClosed = false;
+            _unread = unread;
             _stale = false;
             _noAnswer = slow;
             List<FindingItem> items = checkedOnce
@@ -331,7 +376,10 @@ namespace mbi.platform.window
                 _grid.Show(items);
                 _grid.Visible = items.Count > 0;
                 string failedText = !failed ? null : items.Count > 0 ? _options.ChecksFailedText : _options.ChecksFailedNoneText;
-                if (slow) PutFailed(NoAnswerText, remake, BannerKind.Info);
+                // While the list waits: the note that the tables are not read, or that the checks are taking long, unless its ×
+                // closed it (round 4).
+                string waiting = _waitNoteClosed ? null : unread ? UnreadText : slow ? NoAnswerText : null;
+                if (waiting != null) PutFailed(waiting, remake, BannerKind.Info);
                 else PutFailed(failedText, remake || answered);
                 // A note is about the set its press was made on.
                 Note = null;
@@ -346,21 +394,18 @@ namespace mbi.platform.window
                 ResumeLayout(false);
             }
             Arrange();
-            // The focus was on a row that went: it goes to the banner's button where there is one, else to the list's tab, which
-            // the window gives it (FocusLeft), whatever the order Tab takes through the pane (#1438 round 3). The grid, hidden,
-            // may keep it where nothing else in the form takes it: that is lost too.
+            // The focus was on a row, or a banner's button, that went: it goes to the banner's button where there is one, else
+            // to the rows where there are some (round 4), else to the list's tab, which the window gives it (FocusLeft), whatever
+            // the order Tab takes through the pane (#1438 round 3). The grid, hidden, may keep it where nothing else in the
+            // form takes it: that is lost too.
             bool lost = hadFocus && (!ContainsFocus || (!_grid.Visible && _grid.ContainsFocus));
-            if (lost && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false)))
-            {
-                if (FocusLeft != null) FocusLeft(this, EventArgs.Empty);
-                else FindForm()?.SelectNextControl(this, true, true, true, true);
-            }
+            if (lost && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false))) HandTheFocusOn();
             // The last row went: the empty state is said, as a banner is (round 3).
             if (hadRows && items.Count == 0 && _state is EmptyState && Visible) Announce(EmptyText);
-            // Before the first set the list waits for the checks' answer, once; a set ends the wait. Check again starts none:
-            // its button waits, unpressable, for the set that answers it (round 3).
-            if (!checkedOnce && !slow && !_wait.Enabled) _wait.Start();
-            else if (checkedOnce) _wait.Stop();
+            // Before the first set the list waits for the checks' answer, once, from when the tables are read; a set ends the
+            // wait (round 4). Check again starts none: its button waits, unpressable, for the set that answers it (round 3).
+            if (!checkedOnce && !unread && !slow && !_wait.Enabled) _wait.Start();
+            else if (checkedOnce || unread) _wait.Stop();
         }
 
         // Tells UI Automation the words without moving the focus, as a banner does (BannerBar.Announce): Narrator reads a
@@ -379,14 +424,14 @@ namespace mbi.platform.window
         private void OnNoAnswer(object sender, EventArgs e)
         {
             _wait.Stop();
-            if (IsDisposed || _findings.Current.InputFingerprint != null) return;
+            if (IsDisposed || _unread || _findings.Current.InputFingerprint != null) return;
             try
             {
                 _noAnswer = true;
                 SuspendLayout();
                 try
                 {
-                    PutFailed(NoAnswerText, true, BannerKind.Info);
+                    if (!_waitNoteClosed) PutFailed(NoAnswerText, true, BannerKind.Info);
                 }
                 finally
                 {
@@ -402,9 +447,9 @@ namespace mbi.platform.window
             }
         }
 
-        // The banner at the top: the module's checks gave nothing (StopsWork, with Check again), or they are taking long
-        // (Info, nothing to press). Made again when its words change, at a remake, and when it answers a press of Check
-        // again; said only by a list a tab shows (round 3).
+        // The banner at the top: the module's checks gave nothing (StopsWork, with Check again), or the list waits for the
+        // tables or the checks (Info, with only its ×, which closes it: round 4). Made again when its words change, at a
+        // remake, and when it answers a press of Check again; said only by a list a tab shows (round 3).
         private void PutFailed(string text, bool again, BannerKind kind = BannerKind.StopsWork)
         {
             if (text != null && _failed != null && !again && string.Equals(text, _failedText, StringComparison.Ordinal)) return;
@@ -422,7 +467,7 @@ namespace mbi.platform.window
                 new PageAction(CheckAgainId, CheckAgainText, null,
                                new ButtonAction(CheckAgain, () => !_checkingAgain, () => CheckingAgainText)),
             };
-            _failed = new BannerBar(_theme, _theme.Page, new PageBanner(FailedId, text, kind, actions), (id, focused) => { }, _dpi)
+            _failed = new BannerBar(_theme, _theme.Page, new PageBanner(FailedId, text, kind, actions), (id, focused) => CloseWaitNote(focused), _dpi)
             {
                 Name = FailedId,
                 TabIndex = 0,
@@ -439,13 +484,35 @@ namespace mbi.platform.window
         // said, as the button can no longer say them.
         internal void CheckAgain()
         {
-            if (_failed != null && _failed.ContainsFocus) LeaveTheButton();
+            if (_failed != null && _failed.ContainsFocus) HandTheFocusOn();
             _checkingAgain = true;
             _options.CheckAgain?.Invoke();
             if (Visible) Announce(CheckingAgainText);
         }
 
-        private void LeaveTheButton()
+        // The × of the note that the list waits for the tables or the checks: the note goes, and stays gone until the list's
+        // state changes; the skeleton stays, as the list still waits. A × that held the focus hands it on first, as Check again
+        // does (#1438 round 4). The bar posts its close, so it is no longer pressing when it goes.
+        private void CloseWaitNote(bool focused)
+        {
+            if (IsDisposed || _failed == null || BannerOffersCheckAgain) return;
+            _waitNoteClosed = true;
+            if (focused || _failed.ContainsFocus) HandTheFocusOn();
+            SuspendLayout();
+            try
+            {
+                PutFailed(null, false);
+            }
+            finally
+            {
+                ResumeLayout(false);
+            }
+            Arrange();
+        }
+
+        // Where the focus goes when what held it went, or can no longer hold it: the rows where there are some, else the list's
+        // tab, which the window gives it (FocusLeft), else whatever follows the list (#1438 rounds 3 and 4).
+        private void HandTheFocusOn()
         {
             if (_grid.Visible && _grid.Items.Count > 0 && _grid.Focus()) return;
             if (FocusLeft != null) FocusLeft(this, EventArgs.Empty);
@@ -763,31 +830,148 @@ namespace mbi.platform.window
             }
 
             /// <summary>
-            /// Shows the items: each row's height from its words at the column's width; the focused row stays on its finding
-            /// while the finding stays, else on the row in its place; the first row shown stays where it can.
+            /// Shows the items. Where the rows kept stay in their order and few rows come, go or change their height, only those
+            /// are touched: the others are left as they are, as a row's words are read from the items when it paints. Otherwise
+            /// every row is made again, each with its height before it joins the grid, which then lays itself out once: a height
+            /// set on a row in the grid lays the whole grid out again, row by row (#1438 round 4, cost). The focused row stays on
+            /// its finding while the finding stays, else on the row in its place; the first row shown stays where it can.
             /// </summary>
             internal void Show(IReadOnlyList<FindingItem> items)
+            {
+                IReadOnlyList<FindingItem> before = _items;
+                IReadOnlyList<FindingItem> after = items ?? new FindingItem[0];
+                _hot = -1;
+                _ring = -1;
+                KeepPlace(() =>
+                {
+                    if (!Update(before, after)) Remake(after);
+                });
+            }
+
+            /// <summary>
+            /// The most rows a set or a width touches one by one; more are made again in one pass, as each row touched lays the
+            /// grid out again. The session's own value (#1438 round 4, cost).
+            /// </summary>
+            internal const int FewRows = 16;
+
+            /// <summary>How many rows' words were measured, for a test.</summary>
+            internal int Measures { get; private set; }
+
+            // Runs a change of the rows, then puts the focused row back on its finding while the finding stays, else on the row
+            // in its place, and the first row shown back where it can.
+            private void KeepPlace(Action change)
             {
                 string currentKey = ItemAt(CurrentCellAddress.Y)?.Finding.Key;
                 int currentAt = CurrentCellAddress.Y;
                 string topKey = ItemAt(FirstDisplayedScrollingRowIndex)?.Finding.Key;
-                _items = items ?? new FindingItem[0];
-                _hot = -1;
-                _ring = -1;
-                Rows.Clear();
+                change();
                 if (_items.Count == 0) return;
-                Rows.Add(_items.Count);
-                Measure(force: true);
-                var at = new Dictionary<string, int>(StringComparer.Ordinal);
+                var at = new Dictionary<string, int>(_items.Count, StringComparer.Ordinal);
                 for (int i = 0; i < _items.Count; i++) at[_items[i].Finding.Key] = i;
                 int current;
                 if (currentKey == null || !at.TryGetValue(currentKey, out current)) current = currentAt < 0 ? -1 : Math.Min(currentAt, _items.Count - 1);
-                if (current >= 0) CurrentCell = Rows[current].Cells[0];
+                if (current >= 0 && current != CurrentCellAddress.Y) CurrentCell = Rows[current].Cells[0];
                 int top;
-                if (topKey != null && at.TryGetValue(topKey, out top) && top < Rows.Count) FirstDisplayedScrollingRowIndex = top;
+                if (topKey != null && at.TryGetValue(topKey, out top) && top < Rows.Count && top != FirstDisplayedScrollingRowIndex)
+                    FirstDisplayedScrollingRowIndex = top;
             }
 
-            // Each row's height at the column's width, when the width changes or the rows are new.
+            // Touches only the rows that came, went or changed their height, where the rows kept are in the same order and the
+            // rows touched are few: whether it did.
+            private bool Update(IReadOnlyList<FindingItem> before, IReadOnlyList<FindingItem> after)
+            {
+                if (before.Count == 0 || after.Count == 0 || Rows.Count != before.Count) return false;
+                var afterAt = new Dictionary<string, int>(after.Count, StringComparer.Ordinal);
+                for (int i = 0; i < after.Count; i++) afterAt[after[i].Finding.Key] = i;
+                var beforeAt = new Dictionary<string, int>(before.Count, StringComparer.Ordinal);
+                for (int i = 0; i < before.Count; i++) beforeAt[before[i].Finding.Key] = i;
+                if (afterAt.Count != after.Count || beforeAt.Count != before.Count) return false;
+                int touched = 0, last = -1;
+                foreach (FindingItem item in before)
+                {
+                    int at;
+                    if (!afterAt.TryGetValue(item.Finding.Key, out at)) touched++;
+                    else if (at <= last) return false;   // a kept row moved
+                    else last = at;
+                }
+                int width = RowsWidth();
+                var measured = new Dictionary<string, int>(StringComparer.Ordinal);
+                var heights = new int[after.Count];
+                for (int i = 0; i < after.Count && touched <= FewRows; i++)
+                {
+                    int was;
+                    bool kept = beforeAt.TryGetValue(after[i].Finding.Key, out was);
+                    if (width > 0) heights[i] = Math.Max(RowTemplate.MinimumHeight, RowHeight(after[i], width, measured));
+                    if (!kept || (width > 0 && Rows[was].Height != heights[i])) touched++;
+                }
+                if (touched > FewRows)
+                {
+                    // Made again in one pass: what was measured here is not measured twice.
+                    foreach (KeyValuePair<string, int> pair in measured) _heights[pair.Key] = pair.Value;
+                    return false;
+                }
+                _items = after;
+                // The rows that went, from the last; then the rows that came, from the first: each index is then the one it ends at.
+                for (int i = before.Count - 1; i >= 0; i--)
+                    if (!afterAt.ContainsKey(before[i].Finding.Key)) Rows.RemoveAt(i);
+                for (int i = 0; i < after.Count; i++)
+                {
+                    if (!beforeAt.ContainsKey(after[i].Finding.Key)) Rows.Insert(i, NewRow(heights[i]));
+                    else if (width > 0 && Rows[i].Height != heights[i]) Rows[i].Height = heights[i];
+                }
+                if (width > 0)
+                {
+                    _heights = measured;
+                    _measuredWidth = width;
+                }
+                return true;
+            }
+
+            // Makes every row again, each with its height at the rows' width before it joins the grid, which then lays itself out
+            // once; before the grid has its window, at the template's height, measured once it has.
+            private void Remake(IReadOnlyList<FindingItem> after)
+            {
+                int width = RowsWidth();
+                var measured = new Dictionary<string, int>(StringComparer.Ordinal);
+                var rows = new DataGridViewRow[after.Count];
+                for (int i = 0; i < after.Count; i++) rows[i] = NewRow(width > 0 ? RowHeight(after[i], width, measured) : 0);
+                _items = after;
+                Rows.Clear();
+                if (rows.Length > 0) Rows.AddRange(rows);
+                if (width > 0)
+                {
+                    _heights = measured;
+                    _measuredWidth = width;
+                }
+            }
+
+            // A row of the template's, at that height where one is given.
+            private DataGridViewRow NewRow(int height)
+            {
+                var row = (DataGridViewRow)RowTemplate.Clone();
+                if (height > 0) row.Height = Math.Max(row.MinimumHeight, height);
+                return row;
+            }
+
+            // A row's height at a width: from the heights last measured where its words and the width are the same.
+            private int RowHeight(FindingItem item, int width, Dictionary<string, int> measured)
+            {
+                string key = HeightKey(item, width);
+                int h;
+                if (!measured.TryGetValue(key, out h) && !_heights.TryGetValue(key, out h))
+                {
+                    h = _list.HeightOf(item, width);
+                    Measures++;
+                }
+                measured[key] = h;
+                return h;
+            }
+
+            // The width the rows are measured at: the column's once the grid has its window, which the window gives it at the
+            // pane's width; none before, so the rows a list is made with are measured once, there (#1438 round 4, cost).
+            private int RowsWidth() => IsHandleCreated && Columns.Count > 0 ? Columns[0].Width : 0;
+
+            // Each row's height at the column's width, when the width changes or the grid gets its window.
             private bool _measurePosted;
 
             // The heights last measured, by a row's words and the width: a run that changes a few findings measures only
@@ -797,23 +981,30 @@ namespace mbi.platform.window
             // The fonts changed (a DPI change): no height measured before holds.
             internal void ForgetHeights() => _heights.Clear();
 
+            // Every row's height at the rows' width: set one by one where few change, else the rows are made again (round 4).
             private void Measure(bool force)
             {
-                int width = Columns.Count == 0 ? 0 : Columns[0].Width;
+                int width = RowsWidth();
                 if (width <= 0 || (!force && width == _measuredWidth)) return;
-                _measuredWidth = width;
                 var measured = new Dictionary<string, int>(StringComparer.Ordinal);
+                var heights = new int[_items.Count];
+                int touched = 0;
                 for (int i = 0; i < _items.Count; i++)
                 {
-                    string key = HeightKey(_items[i], width);
-                    int h;
-                    if (!_heights.TryGetValue(key, out h) && !measured.TryGetValue(key, out h)) h = _list.HeightOf(_items[i], width);
-                    measured[key] = h;
-                    DataGridViewRow row = Rows[i];
-                    h = Math.Max(row.MinimumHeight, h);
-                    if (row.Height != h) row.Height = h;
+                    heights[i] = Math.Max(RowTemplate.MinimumHeight, RowHeight(_items[i], width, measured));
+                    if (Rows[i].Height != heights[i]) touched++;
                 }
+                _measuredWidth = width;
                 _heights = measured;
+                if (touched == 0) return;
+                if (touched <= FewRows)
+                {
+                    for (int i = 0; i < _items.Count; i++)
+                        if (Rows[i].Height != heights[i]) Rows[i].Height = heights[i];
+                    return;
+                }
+                IReadOnlyList<FindingItem> items = _items;
+                KeepPlace(() => Remake(items));
             }
 
             private static string HeightKey(FindingItem item, int width) =>
@@ -822,23 +1013,39 @@ namespace mbi.platform.window
 
             // The grid is still sizing its fill column when it says the width changed: a row's height set then throws
             // (InvalidOperationException), and setting one can change the width again, as the scroll bar comes or goes.
-            // The rows are measured once that is done, on the next message; several changes take one measure.
+            // The rows are measured once that is done, on the next message; several changes take one measure. A measure that
+            // throws is logged and said, as a fill's is (round 4).
             protected override void OnColumnWidthChanged(DataGridViewColumnEventArgs e)
             {
                 base.OnColumnWidthChanged(e);
+                PostMeasure();
+            }
+
+            private void PostMeasure()
+            {
                 if (_measurePosted || !IsHandleCreated) return;
                 _measurePosted = true;
                 BeginInvoke((Action)(() =>
                 {
                     _measurePosted = false;
-                    if (!IsDisposed) Measure(force: false);
+                    if (IsDisposed) return;
+                    try
+                    {
+                        Measure(force: false);
+                    }
+                    catch (Exception ex)
+                    {
+                        _list.MeasureFailed(ex);
+                    }
                 }));
             }
 
+            // The grid gets its window at the pane's width: its rows are measured then, once (round 4, cost).
             protected override void OnHandleCreated(EventArgs e)
             {
                 base.OnHandleCreated(e);
                 AskForNativeParts();
+                PostMeasure();
             }
 
             // A dark pack asks Windows for Explorer's dark scrollbar, as the table's grid does (TableEditor.AskForNativeParts).
@@ -1090,8 +1297,8 @@ namespace mbi.platform.window
         /// <summary>The words that name no module, for a list made without options.</summary>
         internal static readonly FindingsListOptions Default = new FindingsListOptions(
             null,
-            "The module's checks failed, so this lists only what the tables' own checks found: headers, keys, required cells and kinds of value.",
-            "The module's checks failed. The tables' own checks found nothing wrong with headers, keys, required cells or kinds of value.",
+            "The module's checks failed, so this lists only what reading the tables found.",
+            "The module's checks failed. Reading the tables found nothing wrong.",
             null);
 
         /// <param name="canGoTo">Whether a finding's row goes somewhere when chosen; null: every row does.</param>
@@ -1099,8 +1306,9 @@ namespace mbi.platform.window
         /// <param name="checksFailedNoneText">The failed banner's words while the tables' own checks found nothing.</param>
         /// <param name="checkAgain">Runs the module's checks again, the banner's Check again; null: the banner has no button.</param>
         /// <param name="log">Where a list that cannot show a set logs why; null: nowhere, though the list still says so.</param>
+        /// <param name="tablesRead">Whether the module's tables were read, so its checks can run; null: they always are.</param>
         public FindingsListOptions(Func<Finding, bool> canGoTo, string checksFailedText, string checksFailedNoneText, Action checkAgain,
-                                   IModuleLog log = null)
+                                   IModuleLog log = null, Func<bool> tablesRead = null)
         {
             if (string.IsNullOrWhiteSpace(checksFailedText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedText));
             if (string.IsNullOrWhiteSpace(checksFailedNoneText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedNoneText));
@@ -1109,7 +1317,14 @@ namespace mbi.platform.window
             ChecksFailedNoneText = checksFailedNoneText;
             CheckAgain = checkAgain;
             Log = log;
+            TablesRead = tablesRead;
         }
+
+        /// <summary>
+        /// Whether the module's tables were read, so its checks can run; null: they always are. While it says they were not, the
+        /// list says the checks wait for them, until <see cref="FindingsList.TablesWereRead"/> (#1438 round 4).
+        /// </summary>
+        public Func<bool> TablesRead { get; }
 
         /// <summary>Where a list that cannot show a set logs why; null: nowhere.</summary>
         public IModuleLog Log { get; }
