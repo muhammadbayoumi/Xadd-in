@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using mbi.platform;
@@ -72,6 +73,29 @@ namespace RebarX.UI.Tests
             Finding halfLap = Single(workbook, PileRules.LastBarHalfLap);
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", halfLap.Title);
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars.", halfLap.Detail);
+        }
+
+        [Fact]
+        public void Two_runs_that_end_in_one_zone_each_keep_their_words()
+        {
+            // Lower bars run up: of the 20 H20 lines, the 10 that stop run past zone 2 and the 10 that go on end where the H16
+            // starts. Each run takes two stock bars, so the core gives each its K-06 on zone 2's Length (#1447's change f). A
+            // set holds one finding per rule and cells, so the second run's words follow the first's line.
+            object[] settings = Example.SettingsRow();
+            settings[7] = "Lower bars run up";
+            WorkbookSnapshot workbook = Example.Workbook(Example.Settings(settings),
+                                                         Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 3000, 20, 25),
+                                                                    Sheet.Row("P1", 2, 12500, 20, 20), Sheet.Row("P1", 3, 2500, 10, 16)));
+            List<Issue> runs = PileSchedule.Build(PileInput.Read(workbook).Project).Issues
+                                           .Where(i => i.RuleId == PileRules.RunOverStock).ToList();
+            Assert.Equal(2, runs.Count);
+            Assert.Equal(runs[0].Cells, runs[1].Cells);
+
+            Finding finding = Single(workbook, PileRules.RunOverStock);
+            Assert.Equal("Bars P1-02 and P1-03 lap from 12,300 to 13,500 mm.", finding.Title);
+            Assert.Equal("The H20 bars run 15,200 mm with 12,000 mm stock bars."
+                         + " Bars P1-04 and P1-05 lap from 12,300 to 13,500 mm. The H20 bars run 14,000 mm with 12,000 mm stock bars.",
+                         finding.Detail);
         }
 
         [Fact]

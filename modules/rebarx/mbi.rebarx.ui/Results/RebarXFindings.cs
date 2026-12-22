@@ -22,7 +22,8 @@ namespace mbi.rebarx.ui.results
         /// order, worded as the BBS sheet words it (<see cref="BbsSummary.Item"/>): the cutting notices #1447 worded with their
         /// title and their line apart (<see cref="IssueWords"/>), and every other issue as its rule id and data while #296 is
         /// paused. Two issues of one rule on the same cells are one finding, with the first one's words, which blocks what
-        /// either blocks, since a set holds one finding per rule and subjects.
+        /// either blocks, since a set holds one finding per rule and subjects. A cutting notice keeps the words of each run
+        /// that ends in the same zone, after the first one's line (#1447: one notice per lapped run).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
         /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> was cancelled.</exception>
@@ -38,10 +39,10 @@ namespace mbi.rebarx.ui.results
             var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (Issue issue in issues)
             {
-                Finding finding = Of(issue, input);
+                Finding finding = Of(issue, input, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
-                    findings[at] = Merged(findings[at], finding);
+                    findings[at] = Merged(findings[at], finding, worded);
                     continue;
                 }
                 byKey.Add(finding.Key, findings.Count);
@@ -51,7 +52,8 @@ namespace mbi.rebarx.ui.results
             return new FindingSet(findings, 0, "");
         }
 
-        private static Finding Of(Issue issue, PileInput input)
+        // The issue as a finding; worded when IssueWords words its rule.
+        private static Finding Of(Issue issue, PileInput input, out bool worded)
         {
             Severity severity = SeverityOf(issue.Severity);
             // A cell cited twice is one subject: a finding names each subject once. A cite of no table has none.
@@ -61,15 +63,19 @@ namespace mbi.rebarx.ui.results
                 : new List<string>();
             BarShapeReference reference = input.Project.Preferences.BarShapeReference;
             string title, detail;
-            if (!IssueWords.TryWord(issue, reference, out title, out detail)) title = BbsSummary.Item(issue, reference);
+            worded = IssueWords.TryWord(issue, reference, out title, out detail);
+            if (!worded) title = BbsSummary.Item(issue, reference);
             return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
         }
 
-        // One finding of the two that share a key: the first's words, and what either blocks.
-        private static Finding Merged(Finding first, Finding second)
+        // One finding of the two that share a key: the first's words, and what either blocks. Where the rule is worded, the
+        // second's title and line follow the first's line, so each run keeps its notice (#1447); a rule worded only by its id
+        // and data keeps the first one's words.
+        private static Finding Merged(Finding first, Finding second, bool worded)
         {
             List<string> blocks = first.Blocks.Concat(second.Blocks).Distinct(StringComparer.Ordinal).ToList();
-            return new Finding(first.RuleId, first.Severity, first.Title, first.Detail, first.SectionId, first.Subjects, first.Fixes, blocks);
+            string detail = worded ? first.Detail + " " + second.Title + " " + second.Detail : first.Detail;
+            return new Finding(first.RuleId, first.Severity, first.Title, detail, first.SectionId, first.Subjects, first.Fixes, blocks);
         }
 
         private static Severity SeverityOf(IssueSeverity severity)
