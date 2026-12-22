@@ -196,8 +196,9 @@ namespace mbi.rebarx.ui
             {
                 int errors = set.Count(Severity.Error), warnings = set.Count(Severity.Warning);
                 count = errors + warnings == 0 ? (int?)null : errors + warnings;
-                // The tab's screen-reader name says what its number counts (#1438 round 1).
-                countWords = count == null ? null : Words(errors, warnings);
+                // The tab's screen-reader name says what its number counts (#1438 round 1), with a comma where the status line
+                // shows a middle dot, which a screen reader may read out (round 2).
+                countWords = count == null ? null : Words(errors, warnings).Replace(" · ", ", ");
                 if (set.ChecksFailed)
                 {
                     text = ChecksFailedText;

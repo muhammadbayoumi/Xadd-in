@@ -34,12 +34,14 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class FindingsList : Panel
     {
-        // Supabase's row: py-3 px-4, the sign and the words gap-3 apart, the sign and the chevron 16, the title and the line
-        // under it gap-0.5 apart (AdvisorPanelBody.tsx@86c813ec:118-151), all of it text-xs: the row is a Button of the
-        // default size, tiny (Button.tsx@86c813ec:192), whose text is text-xs (packages/ui/src/lib/constants.ts@86c813ec:47).
+        // Supabase's row: py-3 px-4, the sign and the words gap-3 apart, the words and the chevron gap-2, the sign and the
+        // chevron 16, the title and the line under it gap-0.5 apart (AdvisorPanelBody.tsx@86c813ec:118-151), all of it
+        // text-xs: the row is a Button of the default size, tiny (Button.tsx@86c813ec:192), whose text is text-xs
+        // (packages/ui/src/lib/constants.ts@86c813ec:47).
         internal const int PadY = 12;
         internal const int PadX = 16;
         internal const int Gap = 12;
+        internal const int ChevronGap = 8;
         internal const int Sign = 16;
         internal const int LineGap = 2;
         internal const int TextSize = 12;
@@ -80,6 +82,8 @@ namespace mbi.platform.window
         private BannerBar _note;
         private Control _state;
         private bool _checkingAgain;
+        // A set came while no tab showed the list: it fills when it is shown again (#1438 round 2, cost).
+        private bool _stale;
         private bool _arranging;
 
         /// <summary>Made by the window's view, in its theme and at its DPI (<c>WindowView.CreateFindingsList</c>).</summary>
@@ -96,7 +100,9 @@ namespace mbi.platform.window
             AccessibleName = "Issues";
             BackColor = theme.Background;
             MakeFonts();
-            _grid = new FindingsGrid(this) { Name = "Issues.list" };
+            // Tab reaches the banners before the rows under them, as the page does (PageArea.cs:153-155): the failed banner
+            // is 0, the note 1, the rows 2, the empty state 3 (#1438 round 2).
+            _grid = new FindingsGrid(this) { Name = "Issues.list", TabIndex = 2 };
             Controls.Add(_grid);
             _findings.Changed += OnChanged;
             Fill();
@@ -161,6 +167,7 @@ namespace mbi.platform.window
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             FreeIcons();
             MakeFonts();
+            _grid.ForgetHeights();
             Fill(remake: true);
         }
 
@@ -186,10 +193,22 @@ namespace mbi.platform.window
 
         // Raised on the window's dispatcher (IFindingsView.Changed), where the list may be touched.
         // A fill that throws is logged and said, never lost: the set's other handlers still run, and the next set fills again
-        // (#1438 round 2).
+        // (#1438 round 2). A run that changes nothing the rows show leaves them, their hover and a reader's place as they
+        // are, unless it answers Check again; a list no tab shows now fills when it is shown again (round 2, cost).
         private void OnChanged(object sender, FindingsChanged change)
         {
             if (IsDisposed) return;
+            if (!_checkingAgain && !_stale && Same(change)) return;
+            if (Parent == null || !Visible)
+            {
+                _stale = true;
+                return;
+            }
+            SafeFill();
+        }
+
+        private void SafeFill()
+        {
             try
             {
                 Fill();
@@ -201,11 +220,43 @@ namespace mbi.platform.window
             }
         }
 
+        /// <inheritdoc/>
+        protected override void OnParentChanged(EventArgs e)
+        {
+            base.OnParentChanged(e);
+            if (_stale && Parent != null && Visible && !IsDisposed) SafeFill();
+        }
+
+        /// <inheritdoc/>
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (_stale && Parent != null && Visible && !IsDisposed) SafeFill();
+        }
+
+        /// <summary>
+        /// Whether a run changed nothing a list shows: no finding came or went, each kept one has its kind, words and first
+        /// subject still, and the set is checked, or failed, as before.
+        /// </summary>
+        internal static bool Same(FindingsChanged change)
+        {
+            if (change == null || change.Added.Count > 0 || change.Removed.Count > 0) return false;
+            if ((change.Previous.InputFingerprint == null) != (change.Current.InputFingerprint == null)) return false;
+            if (change.Previous.ChecksFailed != change.Current.ChecksFailed) return false;
+            return change.Kept.All(k => k.Previous.Severity == k.Current.Severity
+                                        && string.Equals(k.Previous.Title, k.Current.Title, StringComparison.Ordinal)
+                                        && string.Equals(k.Previous.Detail, k.Current.Detail, StringComparison.Ordinal)
+                                        && FirstSubject(k.Previous).Equals(FirstSubject(k.Current)));
+        }
+
+        private static EntityRef FirstSubject(Finding finding) => finding.Subjects.Count > 0 ? finding.Subjects[0] : default(EntityRef);
+
         /// <summary>What the list says when a set could not be shown: what went wrong, then what comes next.</summary>
         internal const string NotUpdatedText = "The list couldn't be updated. It tries again after your next change to the tables.";
 
         private void Fill(bool remake = false)
         {
+            _stale = false;
             FindingSet set = _findings.Current;
             bool checkedOnce = set.InputFingerprint != null;
             List<FindingItem> items = checkedOnce
@@ -236,8 +287,10 @@ namespace mbi.platform.window
                 ResumeLayout(false);
             }
             Arrange();
-            // The focus was on a row that went: it goes to the banner's button where there is one, as the list's last part.
-            if (hadFocus && !ContainsFocus && _failed != null) _failed.SelectNextControl(_failed, true, true, true, false);
+            // The focus was on a row that went: it goes to the banner's button where there is one, else to the window's next
+            // part, as a closed banner's does (PageArea.CloseBanner): the list then holds nothing to stand on (#1438 round 2).
+            if (hadFocus && !ContainsFocus && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false)))
+                FindForm()?.SelectNextControl(this, true, true, true, true);
         }
 
         // The banner while the module's checks gave nothing: made again when its words change, at a remake, and when it
@@ -261,6 +314,7 @@ namespace mbi.platform.window
             _failed = new BannerBar(_theme, _theme.Page, new PageBanner(FailedId, text, BannerKind.StopsWork, actions), (id, focused) => { }, _dpi)
             {
                 Name = FailedId,
+                TabIndex = 0,
             };
             Controls.Add(_failed);
             _failed.Announce();
@@ -288,6 +342,7 @@ namespace mbi.platform.window
             }, _dpi)
             {
                 Name = NoteId,
+                TabIndex = 1,
             };
             Controls.Add(_note);
             _note.Announce();
@@ -310,7 +365,7 @@ namespace mbi.platform.window
             if (next != null) Controls.Add(next);
         }
 
-        private EmptyState Empty() => new EmptyState(_theme, _theme.Page, EmptyText, null, null, null, _heading, _dpi) { Name = "Issues.empty" };
+        private EmptyState Empty() => new EmptyState(_theme, _theme.Page, EmptyText, null, null, null, _heading, _dpi) { Name = "Issues.empty", TabIndex = 3 };
 
         private string PlaceOf(Finding finding)
         {
@@ -411,7 +466,7 @@ namespace mbi.platform.window
         private int WordsLeft => Px(PadX) + Px(Sign) + Px(Gap);
 
         private int WordsWidth(int width, bool chevron) =>
-            Math.Max(0, width - WordsLeft - (chevron ? Px(Gap) + Px(Sign) : 0) - Px(PadX));
+            Math.Max(0, width - WordsLeft - (chevron ? Px(ChevronGap) + Px(Sign) : 0) - Px(PadX));
 
         // The first line's box: the sign's height or the title's first line, whichever is taller; the sign and the line are
         // both centred in it.
@@ -470,11 +525,13 @@ namespace mbi.platform.window
             if (item.CanGoTo)
                 g.DrawImage(Icon("chevron-right", Ink(theme.InactiveForeground, hot, 3.0)), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
             using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, bounds.Left, bounds.Bottom - 1, bounds.Width, 1);
-            // Keyboard focus: the window's 2 DIP ring in the pack's ring role (WindowRenderer.DrawFocus).
+            // Keyboard focus: the window's 2 DIP ring in the pack's ring role (WindowRenderer.DrawFocus); on a hovered row it
+            // keeps 3:1 on the hover fill as the row's marks do, and takes HighlightText over Highlight in a contrast theme
+            // (#1438 round 2; the ring's forms: #1542).
             if (focused)
             {
                 int ring = Math.Max(1, Px(2));
-                using (var pen = new Pen(theme.Focus, ring) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                using (var pen = new Pen(Ink(theme.Focus, hot, 3.0), ring) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
                     g.DrawRectangle(pen, bounds.Left, bounds.Top, bounds.Width, bounds.Height - 1);
             }
         }
@@ -599,18 +656,35 @@ namespace mbi.platform.window
             // Each row's height at the column's width, when the width changes or the rows are new.
             private bool _measurePosted;
 
+            // The heights last measured, by a row's words and the width: a run that changes a few findings measures only
+            // them. Each measure keeps only the rows it shows, so the store never outgrows the list (#1438 round 2, cost).
+            private Dictionary<string, int> _heights = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            // The fonts changed (a DPI change): no height measured before holds.
+            internal void ForgetHeights() => _heights.Clear();
+
             private void Measure(bool force)
             {
                 int width = Columns.Count == 0 ? 0 : Columns[0].Width;
                 if (width <= 0 || (!force && width == _measuredWidth)) return;
                 _measuredWidth = width;
+                var measured = new Dictionary<string, int>(StringComparer.Ordinal);
                 for (int i = 0; i < _items.Count; i++)
                 {
+                    string key = HeightKey(_items[i], width);
+                    int h;
+                    if (!_heights.TryGetValue(key, out h) && !measured.TryGetValue(key, out h)) h = _list.HeightOf(_items[i], width);
+                    measured[key] = h;
                     DataGridViewRow row = Rows[i];
-                    int h = Math.Max(row.MinimumHeight, _list.HeightOf(_items[i], width));
+                    h = Math.Max(row.MinimumHeight, h);
                     if (row.Height != h) row.Height = h;
                 }
+                _heights = measured;
             }
+
+            private static string HeightKey(FindingItem item, int width) =>
+                width.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\u0001" + (item.CanGoTo ? "1" : "0") + "\u0001"
+                + item.Finding.Title + "\u0001" + string.Join("\u0002", item.Lines);
 
             // The grid is still sizing its fill column when it says the width changed: a row's height set then throws
             // (InvalidOperationException), and setting one can change the width again, as the scroll bar comes or goes.

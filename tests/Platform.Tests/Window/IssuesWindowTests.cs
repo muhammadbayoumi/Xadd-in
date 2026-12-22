@@ -11,16 +11,17 @@ using Xunit;
 namespace Platform.Tests.Window
 {
     /// <summary>
-    /// A page the content asks to show (IShellPages.ShowPage, #1438): an expanded side pane gives the page its place back,
-    /// and a press in B1b leaves the pane as it is (#1438 round 2 of its review).
+    /// The window's parts the Issues tab leans on (#1438, round 2 of its review): a page the content asks to show
+    /// (IShellPages.ShowPage) takes back an expanded pane's place where a press in B1b does not, and a tab whose count
+    /// changes keeps its button, so a keyboard user keeps their place.
     /// </summary>
-    public class ShowPageTests
+    public class IssuesWindowTests
     {
         private static readonly WindowTheme Light = WindowTheme.From(PackRegistry.ClayLight);
 
         private static readonly mbi.platform.hosting.ShellViewInfo Info = new mbi.platform.hosting.ShellViewInfo("RebarX", null, "Book1");
 
-        private static WindowContent TwoPages() => new WindowContent(
+        private static WindowContent TwoPages(params SideTab[] tabs) => new WindowContent(
             new[]
             {
                 new PageGroup("rebarx", "RebarX", PageGroupKind.Module, new[]
@@ -32,7 +33,51 @@ namespace Platform.Tests.Window
                     }),
                 }),
             },
-            new[] { new SideTab("rebarx.issues", "Issues") });
+            tabs.Length > 0 ? tabs : new[] { new SideTab("rebarx.issues", "Issues") });
+
+        [Fact]
+        public void A_count_that_changes_keeps_its_tab_s_button_and_says_the_new_count()
+        {
+            var issues = new SideTab("rebarx.issues", "Issues") { Count = 3, CountWords = "1 error, 2 warnings" };
+            var bodies = new Bodies();
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi()))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                bodies.Drawn = TwoPages(issues, new SideTab("rebarx.drawing", "Drawing"));
+                view.Show(bodies.Drawn, bodies, Info);
+                window.ClientSize = new Size(1100, 600);
+                view.OpenTab("rebarx.issues");
+                TabButton before = view.SidePane.Tabs.Items.OfType<TabButton>().First();
+                Assert.Equal("Issues, 1 error, 2 warnings", before.AccessibleName);
+
+                issues.Count = 2;
+                issues.CountWords = "2 warnings";
+                view.Redraw(Info);
+                TabButton after = view.SidePane.Tabs.Items.OfType<TabButton>().First();
+                Assert.Same(before, after);
+                Assert.Equal("2", after.Sign);
+                Assert.Equal("Issues, 2 warnings", after.AccessibleName);
+                Assert.True(after.Checked);
+
+                // Four digits are wider than B1b's 24: the box takes the count's own width, so nothing is cut.
+                issues.Count = 1234;
+                issues.CountWords = null;
+                view.Redraw(Info);
+                using (var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, 12, FontStyle.Bold, GraphicsUnit.Pixel))
+                    Assert.True(after.SignBox >= TextRenderer.MeasureText("1234", sign, Size.Empty, TextFormatFlags.NoPadding).Width);
+                Assert.True(after.SignBox > 24);
+                Assert.Equal("Issues, 1234", after.AccessibleName);
+
+                // A count that goes keeps the button too: no sign, and the title alone.
+                issues.Count = null;
+                view.Redraw(Info);
+                Assert.Same(before, view.SidePane.Tabs.Items.OfType<TabButton>().First());
+                Assert.Null(after.Sign);
+                Assert.Equal("Issues", after.AccessibleName);
+            }
+        }
 
         [Fact]
         public void The_content_s_page_takes_back_an_expanded_pane_s_place_and_a_sidebar_press_leaves_it()
@@ -42,7 +87,9 @@ namespace Platform.Tests.Window
             {
                 IntPtr unused = window.Handle;
                 window.SetContent(view.Root);
-                view.Show(TwoPages(), new Bodies(), Info);
+                var bodies = new Bodies();
+                bodies.Drawn = TwoPages();
+                view.Show(bodies.Drawn, bodies, Info);
                 window.ClientSize = new Size(1100, 600);
                 view.OpenTab("rebarx.issues");
                 view.WidthRoot.Change(s => s.ToggleExpand());
@@ -94,7 +141,10 @@ namespace Platform.Tests.Window
 
         private sealed class Bodies : mbi.platform.hosting.IShellContent
         {
-            public WindowContent Content => throw new NotSupportedException();
+            // What Redraw reads: the test sets it before it redraws.
+            public WindowContent Drawn { get; set; }
+
+            public WindowContent Content => Drawn ?? throw new NotSupportedException();
 
             public Control CreateTabBody(string tabId) => new Panel { Name = "body." + tabId };
 
