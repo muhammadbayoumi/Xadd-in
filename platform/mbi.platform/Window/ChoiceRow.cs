@@ -981,9 +981,10 @@ namespace mbi.platform.window
                 using (GraphicsPath outer = Rounded(whole, radius, ring / 2f))
                 using (var pen = new Pen(c.Focus, ring))
                     graphics.DrawPath(pen, outer);
-                using (GraphicsPath inner = Rounded(Rectangle.Inflate(whole, -ring, -ring), Math.Max(1, radius - ring), band / 2f))
-                using (var pen = new Pen(c.Background, band))
-                    graphics.DrawPath(pen, inner);
+                if (_focusBand)
+                    using (GraphicsPath inner = Rounded(Rectangle.Inflate(whole, -ring, -ring), Math.Max(1, radius - ring), band / 2f))
+                    using (var pen = new Pen(c.Background, band))
+                        graphics.DrawPath(pen, inner);
                 graphics.SmoothingMode = smoothing;
                 graphics.PixelOffsetMode = offset;
             }
@@ -1071,6 +1072,18 @@ namespace mbi.platform.window
         /// pointer does not stay over a choice while a picture is taken.
         /// </summary>
         internal void ShowHot(int index, bool pressed) => _segments[index].ShowHot(pressed);
+
+        /// <summary>
+        /// Whether the keyboard's ring has its band inside it: false draws Supabase's ring alone, for the gallery's picture of
+        /// the band beside it, a departure the owner sees before it is built (mock only: goes with the unchosen looks).
+        /// </summary>
+        internal bool FocusBand
+        {
+            get { return _focusBand; }
+            set { _focusBand = value; foreach (Segment segment in _segments) segment.Invalidate(); }
+        }
+
+        private bool _focusBand = true;
 
         /// <summary>The choices' scrollbar, for tests and the gallery: visible only where the choices pass MaxLines.</summary>
         internal ScrollBar ChoicesScrollBar => _bar;
