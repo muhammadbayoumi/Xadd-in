@@ -510,6 +510,7 @@ namespace RebarX.UI.Tests
             public IModuleLog Log => this;
             public void Redraw() => Redraws++;
             public TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window.");
+            public ChoiceRow CreateChoiceRow(string label) => throw new InvalidOperationException("No window.");
 
             public DrawingCanvas CreateCanvas(string caption)
             {

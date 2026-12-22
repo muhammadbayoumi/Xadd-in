@@ -306,6 +306,7 @@ namespace Platform.Tests.Hosting
             public Action DuringShow;
             public readonly List<TableSchema> TablesAsked = new List<TableSchema>();
             public readonly List<string> CanvasesAsked = new List<string>();
+            public readonly List<string> ChoiceRowsAsked = new List<string>();
             public readonly List<mbi.platform.drawing.DrawingCanvas> CanvasesMade = new List<mbi.platform.drawing.DrawingCanvas>();
             public bool DisposeThrows;
             public int Disposed;
@@ -357,6 +358,15 @@ namespace Platform.Tests.Hosting
                 var canvas = new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
                 CanvasesMade.Add(canvas);
                 return canvas;
+            }
+
+            // The fake records the ask, as for a canvas, and makes a row of its own: the window's row itself is WindowView's
+            // (ChoiceRowTests).
+            public mbi.platform.window.ChoiceRow CreateChoiceRow(string label)
+            {
+                _trail.Add("view-choice-row");
+                ChoiceRowsAsked.Add(label);
+                return new mbi.platform.window.ChoiceRow(label);
             }
 
             public void Redraw(ShellViewInfo info)

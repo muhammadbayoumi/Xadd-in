@@ -175,6 +175,17 @@ namespace mbi.platform.hosting
         /// <exception cref="InvalidOperationException">The window has no view yet, or draws none (a host made without one).</exception>
         /// <exception cref="ObjectDisposedException">The window is gone.</exception>
         DrawingCanvas CreateCanvas(string caption);
+
+        /// <summary>
+        /// Makes a row that chooses one of a few choices, labelled <paramref name="label"/>, drawn as the window draws: in its
+        /// colours, at its DPI, and again when either changes (#1299 part c, Cage's pile type). Dock it in a page's or a tab's
+        /// body, which the window owns and disposes. UI thread, from <see cref="IShellContent.CreatePageBody"/> or
+        /// <see cref="IShellContent.CreateTabBody"/> on, as <see cref="CreateTable"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="label"/> is null, empty or white space.</exception>
+        /// <exception cref="InvalidOperationException">The window has no view yet, or draws none (a host made without one).</exception>
+        /// <exception cref="ObjectDisposedException">The window is gone.</exception>
+        ChoiceRow CreateChoiceRow(string label);
     }
 
     /// <summary>

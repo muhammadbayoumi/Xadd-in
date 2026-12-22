@@ -135,7 +135,7 @@ namespace mbi.gallery
         /// </summary>
         internal static bool IsGalleryClass(string className) =>
             className != null && (className.StartsWith("WindowsForms10.", StringComparison.Ordinal)
-                                   || className == "#32770" || className == "ComboLBox");
+                                   || className == "#32770" || className == "ComboLBox" || className == "tooltips_class32");
 
         /// <summary>
         /// Where a window goes in the picture of <paramref name="area"/>: <paramref name="source"/> is its visible

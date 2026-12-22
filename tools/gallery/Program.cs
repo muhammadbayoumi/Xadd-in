@@ -20,7 +20,11 @@ namespace mbi.gallery
                 using (var picker = new PickerForm(ScenarioCatalog.All)) Application.Run(picker);
                 return 0;
             }
-            return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
+            // Mock only (1299c stage 4, never merges): MBI_GALLERY_ONLY captures only the states whose id holds it.
+            string only = Environment.GetEnvironmentVariable("MBI_GALLERY_ONLY");
+            IReadOnlyList<Scenario> scenarios = string.IsNullOrEmpty(only) ? ScenarioCatalog.All
+                : System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(ScenarioCatalog.All, s => System.Text.RegularExpressions.Regex.IsMatch(s.Id, only)));
+            return RunCommand(parsed, scenarios, Console.Error);
         }
 
         /// <summary>

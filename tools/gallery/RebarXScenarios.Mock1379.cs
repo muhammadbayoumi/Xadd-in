@@ -54,6 +54,7 @@ namespace mbi.gallery
             yield return O1A(pack, "o1a-expand", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P1"); Expand(f); });
             yield return O1A(pack, "o1a-zoom", theme, null, RebarXContent.PileTypesPage, f => { ChooseRow(f, "P1"); ZoomIn(f); }, density: "a");
             yield return O1A(pack, "today", theme, null, RebarXContent.PileTypesPage, null, o1a: false, density: null);
+            yield return O1ACage(pack, theme);
         }
 
         private static Scenario O1A(string pack, string name, WindowTheme theme, Func<TableSchema, IReadOnlyList<CellValue[]>> rows,
@@ -184,7 +185,56 @@ namespace mbi.gallery
             return rows;
         }
 
-        private static IEnumerable<Marker> O1AMarkers(Form form)
+        // The Cage state (row 4a), drawn last by the ruling -7948993737: 1299c's row in look A (#1291 Q1 A; the owner has not
+        // chosen among A, B and C), from claude/vibrant-bardeen-840594 at d698659d, merged into this mock only with its
+        // session's agreement (local_d0968fd9, 2026-12-22). P2 is chosen in the row, as a press on it does; the pane follows.
+        private static Scenario O1ACage(string pack, WindowTheme theme)
+        {
+            string state = pack + "-o1a-cage-look-a";
+            int step = 0;
+            return new Scenario(Surface, state, O1ASizes, ShowMode.Modeless,
+                () =>
+                {
+                    RebarXDrawingTab.MockO1A = true;
+                    RebarXDrawingTab.MockNoMark = "keep";
+                    ElevationScene.MockDensity = "c";
+                    MockRows = null;
+                    step = 0;
+                    return OpenTakingData(theme, Tables(TableEditorSamples.PileTypesRows()));
+                },
+                form =>
+                {
+                    if (!form.Visible) return false;
+                    switch (step++)
+                    {
+                        case 0:
+                            Choose(form, "P2");
+                            SetLook(form, ChoiceRowLook.A);
+                            OpenDrawing(form);
+                            return false;
+                        default:
+                            return true;
+                    }
+                },
+                form =>
+                {
+                    Log(form, state, "(Cage: P1 at the open)", false);
+                    var found = new List<Marker>(O1AMarkers(form, grid: false));
+                    ChoiceRow row = TypeRowOf(form);
+                    IReadOnlyList<RadioButton> choices = Choices(form);
+                    for (int i = 0; i < choices.Count; i++)
+                        if (choices[i].Checked) found.Add(new Marker("Cage's row, look A: «" + row.Items[i].Text + "» chosen", choices[i]));
+                    return found;
+                },
+                form =>
+                {
+                    Pick(form, RebarXContent.CagePage);
+                    SetLook(form, ChoiceRowLook.A);
+                    OpenDrawing(form);
+                });
+        }
+
+        private static IEnumerable<Marker> O1AMarkers(Form form, bool grid = true)
         {
             var found = new List<Marker>();
             foreach (ToolStrip strip in Descendants(form).OfType<ToolStrip>().Where(s => s.Visible))
@@ -198,11 +248,11 @@ namespace mbi.gallery
                         found.Add(new Marker("D2 heading «" + title.Text + "»", strip, () => title.Bounds));
                 }
             }
-            TableEditor grid = Grid(form);
-            if (grid?.CurrentRow != null)
+            TableEditor editor = grid ? Grid(form) : null;
+            if (editor?.CurrentRow != null)
             {
-                int index = grid.CurrentRow.Index;
-                found.Add(new Marker("The page's current row: " + (CurrentKey(form) ?? "?"), grid, () => grid.GetRowDisplayRectangle(index, true)));
+                int index = editor.CurrentRow.Index;
+                found.Add(new Marker("The page's current row: " + (CurrentKey(form) ?? "?"), editor, () => editor.GetRowDisplayRectangle(index, true)));
             }
             ComboBox picker = Descendants(form).OfType<ComboBox>().FirstOrDefault(c => c.Visible && c.AccessibleName == RebarXDrawingTab.PickerName);
             if (picker != null) found.Add(new Marker("Picker «" + RebarXDrawingTab.PickerName + "» (today)", picker));

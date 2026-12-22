@@ -684,6 +684,8 @@ namespace RebarX.UI.Tests
             public TableView CreateTable(TableSchema schema) =>
                 View != null ? View.CreateTable(schema) : throw new InvalidOperationException("No window.");
             public DrawingCanvas CreateCanvas(string caption) => new DrawingCanvas { AccessibleName = caption };
+            public ChoiceRow CreateChoiceRow(string label) =>
+                View != null ? View.CreateChoiceRow(label) : throw new InvalidOperationException("No window.");
 
             public void Info(string message) { }
             public void Warning(string message) => Warnings.Add(message);

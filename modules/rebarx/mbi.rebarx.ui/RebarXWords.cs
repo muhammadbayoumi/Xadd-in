@@ -38,6 +38,25 @@ namespace mbi.rebarx.ui
             [PileTables.Caps] = new TableWords("No pile caps yet.", "Add pile cap"),
         };
 
+        // What each zone table holds, for its words while Cage shows one pile type's zones.
+        private static readonly Dictionary<string, string> Zones = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [PileTables.Longitudinal] = "longitudinal zones",
+            [PileTables.Spiral] = "spiral zones",
+            [PileTables.Rings] = "ring zones",
+        };
+
+        /// <summary>
+        /// What a zone table says while Cage shows <paramref name="type"/>'s zones alone and the table holds none of them, such
+        /// as «No longitudinal zones for P4 yet.»: the type is named, as the table may hold other types' zones (#1299 stage 5).
+        /// Null for a table that is not a zone table.
+        /// </summary>
+        internal static string ZonesEmpty(string tableId, string type)
+        {
+            string zones;
+            return tableId != null && type != null && Zones.TryGetValue(tableId, out zones) ? "No " + zones + " for " + type + " yet." : null;
+        }
+
         /// <summary>The words of a keyed table, or null for a table that has none (Settings).</summary>
         internal static TableWords Of(string tableId)
         {
