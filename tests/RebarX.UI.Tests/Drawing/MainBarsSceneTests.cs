@@ -196,11 +196,12 @@ namespace RebarX.UI.Tests.Drawing
             Near(1.0 + NoteAbove * Across / exaggeration, note.Anchor.Y);
         }
 
-        // Past 1:20, the title and its note keep their 11 and 6 mm of paper over the highest piece, at the type's own scale
-        // across (#1329). D1500 on an 18 m cage under a 1500 cap is drawn at 1:37.07. A gap left at 1:20 would print 20/37.07 as
-        // tall: 5.9 mm for the title (#1462's tests review, MUST-1).
+        // Past 1:20, each ring keeps its 5.5 mm of paper over its words' top end, and the title and its note keep their 11 and
+        // 6 mm over the highest piece, at the type's own scale across (#1329). D1500 on an 18 m cage under a 1500 cap is drawn at
+        // 1:37.07. A gap left at 1:20 would print 20/37.07 as tall: 5.9 mm for the title, and a ring 8.6 mm inside its own words
+        // (#1462's tests review, MUST-1 and its second round).
         [Fact]
-        public void Past_1_to_20_the_title_and_its_note_keep_their_paper_gaps_at_the_types_scale()
+        public void Past_1_to_20_the_rings_the_title_and_its_note_keep_their_paper_gaps_at_the_types_scale()
         {
             PileTypeSchedule type = RebarXSheet2Tests.Type(1500, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
@@ -211,7 +212,17 @@ namespace RebarX.UI.Tests.Drawing
 
             Scene scene = Draw(type);
             List<Label> texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
-            double top = Pieces(scene).SelectMany(p => p.Points).Max(p => p.Y);
+            List<Marker> rings = scene.Layers.SelectMany(l => l.Primitives).OfType<Marker>().ToList();
+            List<Polyline> pieces = Pieces(scene);
+            Assert.NotEmpty(pieces);
+            foreach (Polyline piece in pieces)
+            {
+                Label words = Assert.Single(texts, l => l.Entity == piece.Entity && l.Alignment == LabelAlignment.BottomCentre);
+                Marker ring = Assert.Single(rings, m => m.Entity == piece.Entity);
+                double middle = (piece.Points[0].Y + piece.Points[1].Y) / 2;
+                Near(middle + (words.Text.Length * 0.6 * 3.5 / 2 + 5.5) * up, ring.Point.Y);
+            }
+            double top = pieces.SelectMany(p => p.Points).Max(p => p.Y);
             Near(top + TitleAbove * up, Assert.Single(texts, l => l.Text == "MAIN BARS").Anchor.Y);
             Near(top + NoteAbove * up, Assert.Single(texts, l => l.Text == "LENGTHS TO THE ELEVATION'S SCALE").Anchor.Y);
         }
