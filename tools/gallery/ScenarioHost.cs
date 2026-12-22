@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.ExceptionServices;
@@ -17,7 +19,9 @@ namespace mbi.gallery
     public static class ScenarioHost
     {
         /// <summary>How long a scenario may take to settle before it counts as a failure.</summary>
-        public static readonly TimeSpan SettleBound = TimeSpan.FromSeconds(3);
+        /// MOCK ONLY (#1438 round 6): 6 s, as the mock-up's 1,007-row edits run about 3 s on the clock on a shared machine,
+        /// most of it other parts' work (#1575, and a call the table posts to itself): 3 s cut one of them short.
+        public static readonly TimeSpan SettleBound = TimeSpan.FromSeconds(6);
 
         /// <summary>
         /// What the add-in does to the process before its first window (ThisAddIn.Designer.cs): visual styles,
@@ -89,12 +93,62 @@ namespace mbi.gallery
         public static bool Settle(Scenario scenario, Form form, TimeSpan bound)
         {
             var watch = Stopwatch.StartNew();
-            while (true)
+            // MOCK ONLY (#1438 round 6): what held the thread longest while the scenario settled, so the waits between the
+            // issue list's ticks can be named.
+            var gaps = new MockGaps();
+            Application.AddMessageFilter(gaps);
+            try
             {
-                RunMessages(Application.DoEvents);
-                if (scenario.IsSettled(form)) return true;
-                if (watch.Elapsed >= bound) return false;
-                Thread.Sleep(10);
+                while (true)
+                {
+                    gaps.Step("the gallery's message pump");
+                    RunMessages(Application.DoEvents);
+                    gaps.Step("the scenario's settle check");
+                    if (scenario.IsSettled(form)) return true;
+                    if (watch.Elapsed >= bound) return false;
+                    gaps.Step("the gallery's 10 ms sleep");
+                    Thread.Sleep(10);
+                }
+            }
+            finally
+            {
+                Application.RemoveMessageFilter(gaps);
+                mbi.platform.window.MockLook.Log((form.Text ?? "?") + ": while it settled, the thread was held longest by " + gaps.Words());
+            }
+        }
+
+        // MOCK ONLY (#1438 round 6): the longest time between two marks, each a message dispatched or a step of the pump,
+        // and what the earlier mark was. Only gaps of 100 ms or more are listed, the longest three.
+        private sealed class MockGaps : IMessageFilter
+        {
+            private readonly Stopwatch _clock = Stopwatch.StartNew();
+            private readonly List<KeyValuePair<double, string>> _long = new List<KeyValuePair<double, string>>();
+            private double _last;
+            private string _what = "the start";
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                Control control = Control.FromHandle(m.HWnd);
+                Mark("message 0x" + m.Msg.ToString("X4") + " to " + (control == null ? "a window not the gallery's" : control.GetType().Name
+                     + (string.IsNullOrEmpty(control.Name) ? string.Empty : " '" + control.Name + "'")));
+                return false;
+            }
+
+            public void Step(string what) => Mark(what);
+
+            private void Mark(string what)
+            {
+                double now = _clock.Elapsed.TotalMilliseconds;
+                if (now - _last >= 100) _long.Add(new KeyValuePair<double, string>(now - _last, _what));
+                _last = now;
+                _what = what;
+            }
+
+            public string Words()
+            {
+                if (_long.Count == 0) return "nothing for 100 ms or more";
+                return string.Join("; ", _long.OrderByDescending(g => g.Key).Take(3).Select(g =>
+                    g.Key.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms after " + g.Value));
             }
         }
 

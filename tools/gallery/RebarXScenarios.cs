@@ -1083,7 +1083,16 @@ namespace mbi.gallery
 
             public bool IsUiThread => !_marshal.InvokeRequired;
 
-            public void Post(Action action) => _marshal.BeginInvoke(action);
+            // MOCK ONLY (#1438 round 6): a posted action of 100 ms or more is logged with its method, so the waits between
+            // the issue list's ticks can be named.
+            public void Post(Action action) => _marshal.BeginInvoke(new Action(() =>
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                action();
+                if (clock.ElapsedMilliseconds >= 100)
+                    MockLook.Log("a posted action took " + clock.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                                 + " ms: " + action.Method.DeclaringType?.FullName + "." + action.Method.Name);
+            }));
         }
 
         /// <summary>The module's log: kept in memory, as the gallery has no log file.</summary>
