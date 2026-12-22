@@ -498,6 +498,8 @@ class Option:
 
 
 def plain(fragment: str) -> str:
+    fragment = re.sub(r'<span class="sev"[^>]*>.*?</span>', "", fragment)   # a message's icon is not words
+    fragment = re.sub(r'<p class="cell">(.*?)</p>', r" \1. ", fragment)      # nor is the cell line a heading
     fragment = re.sub(r"</(p|li|div|h[1-6])>", " ", fragment)     # a block ends with a space
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", "", fragment))).strip()
 
