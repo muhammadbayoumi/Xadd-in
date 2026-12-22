@@ -196,6 +196,25 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_legend_follows_a_table_shown_as_its_record_after_the_line_was_made()
+        {
+            WithPage(Light, (piles, steel) =>
+            {
+                piles.Bind(ReadOf(Piles, new[] { T("A-01"), N(12) }));
+                steel.SetFallback(new BlankFallback("Grade", r => T("B420"), "From Settings"));
+                // The grid's second row shows the fallback.
+                steel.Bind(ReadOf(Steel, new[] { N(50), T("B500"), T("x") }, new[] { N(60), CellValue.Empty, T("x") }));
+                Control legend = piles.MakeLegend(new[] { piles, steel });
+                Assert.Equal("Typed \u00B7 Inherited" + Mark, Words(legend));
+
+                // Shown as its record, Steel shows its first row, typed: with no read since, the line names what the record
+                // shows (#1596: a table says its kinds may have changed when it is shown as its record).
+                steel.ShowAsRecord(SteelSections);
+                Assert.Null(Words(legend));
+            });
+        }
+
+        [Fact]
         public void The_legend_follows_a_fallback_and_an_added_row_and_the_new_row_line_shows_no_kind()
         {
             WithPage(Light, (piles, steel) =>
