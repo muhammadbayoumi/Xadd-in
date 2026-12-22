@@ -1,0 +1,378 @@
+1 clay-light-o1a-types-p1 [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+2 clay-light-o1a-types-p1 [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+3 clay-light-o1a-types-p2 [1650, 960] | head= Pile type P2 | made= 2 | scroll= [0, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [405, 606] cage= 1.0 nsec= 2
+4 clay-light-o1a-types-p2 [900, 600] | head= Pile type P2 | made= 2 | scroll= [0, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [345, 606] cage= 0.68 nsec= 2
+5 clay-light-o1a-band-as-chosen [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+6 clay-light-o1a-band-as-chosen [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+7 clay-light-o1a-cells-three [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 899, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+8 clay-light-o1a-cells-three [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 879, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+9 clay-light-o1a-keyboard [1650, 960] | head= Pile type P1 | made= 0 | scroll= [254, 2166, 760] | focus= Section A, P1 | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 0.63 nsec= 3
+10 clay-light-o1a-keyboard [900, 600] | head= Pile type P1 | made= 0 | scroll= [599, 2121, 400] | focus= Section A, P1 | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.0 nsec= 3
+11 clay-light-o1a-interim-types-p2 [1650, 960] | head= Pile type P2 | made= 2 | scroll= [0, 1679, 760] | focus= None | export= chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [405, 606] cage= 1.0 nsec= 2
+12 clay-light-o1a-interim-types-p2 [900, 600] | head= Pile type P2 | made= 2 | scroll= [0, 1649, 400] | focus= None | export= chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [345, 606] cage= 0.59 nsec= 2
+13 clay-light-o1a-refused [1650, 960] | head= Drawing | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown= blank=False posted=False row=P1 words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= None cage= None nsec= 0
+14 clay-light-o1a-refused [900, 600] | head= Drawing | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown= blank=False posted=False row=P1 words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= None cage= None nsec= 0
+15 clay-light-o1a-section-fails [1650, 960] | head= Pile type P2 | made= 2 | scroll= [782, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [405, 606] cage= 0.0 nsec= 2
+16 clay-light-o1a-section-fails [900, 600] | head= Pile type P2 | made= 2 | scroll= [1112, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [345, 606] cage= 0.0 nsec= 2
+17 clay-light-o1a-page-return [1650, 960] | head= Pile type P2 | made= 8 | scroll= [0, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [405, 606] cage= 1.0 nsec= 2
+18 clay-light-o1a-page-return [900, 600] | head= Pile type P2 | made= 8 | scroll= [0, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [345, 606] cage= 0.68 nsec= 2
+19 clay-light-o1a-long-mark [1650, 960] | head= Pile type P4-NORTH-ABUTMENT-TEM… | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P4-NORTH-ABUTMENT-TEMPORARY sheet=True split none
+    pane= followed=P4-NORTH-ABUTMENT-TEMPORARY shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False row=P4-NORTH-ABUTMENT-TEMPORARY words= trace=P4-NORTH-ABUTMENT-TEMPORARY,P4-NORTH-ABUTMENT-TEMPORARY
+    extra= {'currentAfter': 'P4-NORTH-ABUTMENT-TEMPORARY'}
+    cur= P4-NORTH-ABUTMENT-TEMPORARY -> P4-NORTH-ABUTMENT-TEMPORARY elev= [405, 606] cage= 1.0 nsec= 3
+20 clay-light-o1a-long-mark [900, 600] | head= Pile type P4-NORTH-ABUTMEN… | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P4-NORTH-ABUTMENT-TEMPORARY sheet=True split none
+    pane= followed=P4-NORTH-ABUTMENT-TEMPORARY shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False row=P4-NORTH-ABUTMENT-TEMPORARY words= trace=P4-NORTH-ABUTMENT-TEMPORARY,P4-NORTH-ABUTMENT-TEMPORARY
+    extra= {'currentAfter': 'P4-NORTH-ABUTMENT-TEMPORARY'}
+    cur= P4-NORTH-ABUTMENT-TEMPORARY -> P4-NORTH-ABUTMENT-TEMPORARY elev= [345, 606] cage= 0.83 nsec= 3
+21 clay-light-o1a-rename [1650, 960] | head= Pile type P4 | made= 2 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P4 shown=P4 blank=False posted=False row=P4 words=Not drawn: P4 (Error) trace=P1,P1,P2,P4,P4
+    extra= {'currentAfter': 'P4'}
+    cur= P1 -> P4 elev= None cage= None nsec= 0
+22 clay-light-o1a-rename [900, 600] | head= Pile type P4 | made= 2 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P4 shown=P4 blank=False posted=False row=P4 words=Not drawn: P4 (Error) trace=P1,P1,P2,P4,P4
+    extra= {'currentAfter': 'P4'}
+    cur= P1 -> P4 elev= None cage= None nsec= 0
+23 clay-light-o1a-cleared-keep [1650, 960] | head= Pile type P1 | made= 6 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+24 clay-light-o1a-cleared-keep [900, 600] | head= Pile type P1 | made= 6 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+25 clay-light-o1a-cleared-blank [1650, 960] | head= Pile type P1 | made= 6 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+26 clay-light-o1a-cleared-blank [900, 600] | head= Pile type P1 | made= 6 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+27 clay-light-o1a-piles-notype-keep [1650, 960] | head= Pile type P3 | made= 1 | scroll= [0, 1080, 760] | focus= None | export= chosen=P3 sheet=True split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3,-
+    extra= {'currentAfter': 'C-01'}
+    cur= A-01 -> C-01 elev= [405, 606] cage= 1.0 nsec= 1
+28 clay-light-o1a-piles-notype-keep [900, 600] | head= Pile type P3 | made= 1 | scroll= [0, 1065, 400] | focus= None | export= chosen=P3 sheet=True split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3,-
+    extra= {'currentAfter': 'C-01'}
+    cur= A-01 -> C-01 elev= [345, 606] cage= 0.68 nsec= 1
+29 clay-light-o1a-piles-notype-blank [1650, 960] | head= Drawing | made= 1 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown=P3 blank=True posted=False row=-@piles words=This pile has no type yet. Enter one in Type to draw it. trace=P1,P1,P1,P3,-
+    extra= {'currentAfter': 'C-01'}
+    cur= A-01 -> C-01 elev= None cage= None nsec= 0
+30 clay-light-o1a-piles-notype-blank [900, 600] | head= Drawing | made= 1 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown=P3 blank=True posted=False row=-@piles words=This pile has no type yet. Enter one in Type to draw it. trace=P1,P1,P1,P3,-
+    extra= {'currentAfter': 'C-01'}
+    cur= A-01 -> C-01 elev= None cage= None nsec= 0
+31 clay-light-o1a-piles-type-renamed-keep [1650, 960] | head= Drawing | made= 1 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3@piles words=P3 is no longer in Pile types. Add it back there to draw it again. trace=P1,P1,P1,P3,P3
+    extra= {'currentAfter': 'B-02'}
+    cur= A-01 -> B-02 elev= None cage= None nsec= 0
+32 clay-light-o1a-piles-type-renamed-keep [900, 600] | head= Drawing | made= 1 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3@piles words=P3 is no longer in Pile types. Add it back there to draw it again. trace=P1,P1,P1,P3,P3
+    extra= {'currentAfter': 'B-02'}
+    cur= A-01 -> B-02 elev= None cage= None nsec= 0
+33 clay-light-o1a-piles-type-renamed-blank [1650, 960] | head= Drawing | made= 1 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown=P3 blank=True posted=False row=P3@piles words=Pile types has no type P3. Add it there, or enter another type in this pile's Type. trace=P1,P1,P1,P3,P3
+    extra= {'currentAfter': 'B-02'}
+    cur= A-01 -> B-02 elev= None cage= None nsec= 0
+34 clay-light-o1a-piles-type-renamed-blank [900, 600] | head= Drawing | made= 1 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown=P3 blank=True posted=False row=P3@piles words=Pile types has no type P3. Add it there, or enter another type in this pile's Type. trace=P1,P1,P1,P3,P3
+    extra= {'currentAfter': 'B-02'}
+    cur= A-01 -> B-02 elev= None cage= None nsec= 0
+35 clay-light-o1a-hidden-rebind [1650, 960] | head= Pile type P2 | made= 11 | scroll= [0, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [405, 606] cage= 1.0 nsec= 2
+36 clay-light-o1a-hidden-rebind [900, 600] | head= Pile type P2 | made= 11 | scroll= [0, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [345, 606] cage= 0.68 nsec= 2
+37 clay-light-o1a-cage-switch [1650, 960] | head= Pile type P1 | made= 4 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P3,P1
+    extra= {'currentAfter': 'P1\x1f1'}
+    cur= P1 -> P11 elev= [405, 606] cage= 1.0 nsec= 3
+38 clay-light-o1a-cage-switch [900, 600] | head= Pile type P1 | made= 4 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P3,P1
+    extra= {'currentAfter': 'P1\x1f1'}
+    cur= P1 -> P11 elev= [345, 606] cage= 0.68 nsec= 3
+39 clay-light-o1a-types-star-keep [1650, 960] | head= Pile type P2 | made= 2 | scroll= [0, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,-
+    extra= {'currentAfter': '(new row)'}
+    cur= P1 -> (new row) elev= [405, 606] cage= 1.0 nsec= 2
+40 clay-light-o1a-types-star-keep [900, 600] | head= Pile type P2 | made= 2 | scroll= [0, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,-
+    extra= {'currentAfter': '(new row)'}
+    cur= P1 -> (new row) elev= [345, 606] cage= 0.68 nsec= 2
+41 clay-light-o1a-types-star-blank [1650, 960] | head= Drawing | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown=P1 blank=True posted=False row=- words=No pile type in this row yet. Fill in the row and add its zones on Cage to draw it. trace=P1,P1,P2,-
+    extra= {'currentAfter': '(new row)'}
+    cur= P1 -> (new row) elev= None cage= None nsec= 0
+42 clay-light-o1a-types-star-blank [900, 600] | head= Drawing | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed= shown=P1 blank=True posted=False row=- words=No pile type in this row yet. Fill in the row and add its zones on Cage to draw it. trace=P1,P1,P2,-
+    extra= {'currentAfter': '(new row)'}
+    cur= P1 -> (new row) elev= None cage= None nsec= 0
+43 clay-light-o1a-piles-b02 [1650, 960] | head= Pile type P3 | made= 1 | scroll= [0, 1080, 760] | focus= None | export= chosen=P3 sheet=True split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3
+    extra= {'currentAfter': 'B-02'}
+    cur= A-01 -> B-02 elev= [405, 606] cage= 1.0 nsec= 1
+44 clay-light-o1a-piles-b02 [900, 600] | head= Pile type P3 | made= 1 | scroll= [0, 1065, 400] | focus= None | export= chosen=P3 sheet=True split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3
+    extra= {'currentAfter': 'B-02'}
+    cur= A-01 -> B-02 elev= [345, 606] cage= 0.68 nsec= 1
+45 clay-light-o1a-left-out [1650, 960] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+46 clay-light-o1a-left-out [900, 600] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+47 clay-light-o1a-five-cuts [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 3222, 760] | focus= None | export= chosen=P1 sheet=False split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 5
+48 clay-light-o1a-five-cuts [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 3147, 400] | focus= None | export= chosen=P1 sheet=False split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 5
+49 clay-light-o1a-expand [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 1099, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': None}
+    cur= P1 -> None elev= [1095, 606] cage= 1.0 nsec= 3
+50 clay-light-o1a-expand [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 1638, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': None}
+    cur= P1 -> None elev= [825, 606] cage= 0.67 nsec= 3
+51 clay-light-o1a-zoom [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 0.37 nsec= 3
+52 clay-light-o1a-zoom [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.2 nsec= 3
+53 clay-light-o1a-first-open-keep [1650, 960] | head= Pile type P2 | made= 3 | scroll= [0, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [405, 606] cage= 1.0 nsec= 2
+54 clay-light-o1a-first-open-keep [900, 600] | head= Pile type P2 | made= 3 | scroll= [0, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [345, 606] cage= 0.68 nsec= 2
+55 clay-light-o1a-first-open-blank [1650, 960] | head= Pile type P2 | made= 3 | scroll= [0, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [405, 606] cage= 1.0 nsec= 2
+56 clay-light-o1a-first-open-blank [900, 600] | head= Pile type P2 | made= 3 | scroll= [0, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= [345, 606] cage= 0.68 nsec= 2
+57 clay-light-o1a-interim-fresh [1650, 960] | head=  | made= 0 | scroll= None | focus= None | export= chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown= blank=False posted=False row=P2 words= trace=P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= None cage= None nsec= 0
+58 clay-light-o1a-interim-fresh [900, 600] | head=  | made= 0 | scroll= None | focus= None | export= chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown= blank=False posted=False row=P2 words= trace=P1,P1,P2
+    extra= {'currentAfter': 'P2'}
+    cur= P1 -> P2 elev= None cage= None nsec= 0
+59 clay-light-o1a-interim-left-out [1650, 960] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split active=False tip=Export PDF
+The Drawing pane draws no pile type to export desc=The Drawing pane draws no pile type to export
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+60 clay-light-o1a-interim-left-out [900, 600] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split active=False tip=Export PDF
+The Drawing pane draws no pile type to export desc=The Drawing pane draws no pile type to export
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+61 clay-light-o1a-left-out-other [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2196, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+62 clay-light-o1a-left-out-other [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2151, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.62 nsec= 3
+63 clay-light-o1a-keyboard-last [1650, 960] | head= Pile type P1 | made= 0 | scroll= [1310, 2166, 760] | focus= Section C, P1 | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 0.0 nsec= 3
+64 clay-light-o1a-keyboard-last [900, 600] | head= Pile type P1 | made= 0 | scroll= [1625, 2121, 400] | focus= Section C, P1 | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.0 nsec= 3
+65 clay-light-o1a-keyboard-pagedown [1650, 960] | head= Pile type P1 | made= 0 | scroll= [1454, 2166, 760] | focus= Section C, P1 | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 0.0 nsec= 3
+66 clay-light-o1a-keyboard-pagedown [900, 600] | head= Pile type P1 | made= 0 | scroll= [1769, 2121, 400] | focus= Section C, P1 | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.0 nsec= 3
+67 clay-light-today [1650, 960] | head= Drawing | made= 0 | scroll= [0, 1879, 760] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [453, 720] cage= 1.0 nsec= 3
+68 clay-light-today [900, 600] | head= Drawing | made= 0 | scroll= [0, 1879, 400] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [393, 720] cage= 0.45 nsec= 3
+69 clay-light-o1a-cage-look-a [1650, 960] | head= Pile type P2 | made= 0 | scroll= [0, 1638, 760] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    extra= {'currentAfter': 'P2\x1f1'}
+    cur= (Cage: P1 at the open) -> P21 elev= [405, 606] cage= 1.0 nsec= 2
+70 clay-light-o1a-cage-look-a [900, 600] | head= Pile type P2 | made= 0 | scroll= [0, 1608, 400] | focus= None | export= chosen=P2 sheet=True split none
+    pane= followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    extra= {'currentAfter': 'P2\x1f1'}
+    cur= (Cage: P1 at the open) -> P21 elev= [345, 606] cage= 0.68 nsec= 2
+71 clay-dark-o1a-types-p1 [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+72 clay-dark-o1a-types-p1 [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+73 clay-dark-o1a-left-out [1650, 960] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+74 clay-dark-o1a-left-out [900, 600] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+75 clay-dark-today-left-out [1650, 960] | head= Drawing | made= 0 | scroll= [0, 1913, 760] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [453, 720] cage= 1.0 nsec= 3
+76 clay-dark-today-left-out [900, 600] | head= Drawing | made= 0 | scroll= [0, 1913, 400] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [393, 720] cage= 0.4 nsec= 3
+77 mint-light-o1a-types-p1 [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+78 mint-light-o1a-types-p1 [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+79 mint-light-o1a-left-out [1650, 960] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+80 mint-light-o1a-left-out [900, 600] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+81 mint-light-today-left-out [1650, 960] | head= Drawing | made= 0 | scroll= [0, 1913, 760] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [453, 720] cage= 1.0 nsec= 3
+82 mint-light-today-left-out [900, 600] | head= Drawing | made= 0 | scroll= [0, 1913, 400] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [393, 720] cage= 0.4 nsec= 3
+83 mint-dark-o1a-types-p1 [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+84 mint-dark-o1a-types-p1 [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+85 mint-dark-o1a-left-out [1650, 960] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+86 mint-dark-o1a-left-out [900, 600] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+87 mint-dark-today-left-out [1650, 960] | head= Drawing | made= 0 | scroll= [0, 1913, 760] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [453, 720] cage= 1.0 nsec= 3
+88 mint-dark-today-left-out [900, 600] | head= Drawing | made= 0 | scroll= [0, 1913, 400] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [393, 720] cage= 0.4 nsec= 3
+89 contrast-o1a-types-p1 [1650, 960] | head= Pile type P1 | made= 0 | scroll= [0, 2166, 760] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [405, 606] cage= 1.0 nsec= 3
+90 contrast-o1a-types-p1 [900, 600] | head= Pile type P1 | made= 0 | scroll= [0, 2121, 400] | focus= None | export= chosen=P1 sheet=True split none
+    pane= followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    extra= {'currentAfter': 'P1'}
+    cur= P1 -> P1 elev= [345, 606] cage= 0.68 nsec= 3
+91 contrast-o1a-left-out [1650, 960] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+92 contrast-o1a-left-out [900, 600] | head= Pile type P3 | made= 0 | scroll= None | focus= None | export= chosen= sheet=False split none
+    pane= followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= None cage= None nsec= 0
+93 contrast-today-left-out [1650, 960] | head= Drawing | made= 0 | scroll= [0, 1913, 760] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [453, 720] cage= 1.0 nsec= 3
+94 contrast-today-left-out [900, 600] | head= Drawing | made= 0 | scroll= [0, 1913, 400] | focus= None | export= chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    pane= followed= shown=P1 blank=False posted=False row= words= trace=
+    extra= {'currentAfter': 'P3'}
+    cur= P1 -> P3 elev= [393, 720] cage= 0.4 nsec= 3

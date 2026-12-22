@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Reviewer D's windowless measurement of #1379's mock (axis 9, cost). Named RebarX.UI.Tests so that mbi.rebarx.ui's
+    internals are visible to it, as they are to the tests. It references the gallery's Release build of the mock's HEAD
+    (d1e40ee0, built 2026-12-22 18:05), copies nothing into the worktree, and makes no window handle: the canvases are
+    made as DrawingTabTests' context makes them, and painted into bitmaps through their own OnPaint.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RebarX.UI.Tests</AssemblyName>
+    <RootNamespace>RebarX.UI.Tests</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Bin><scratchpad>/review/ADV2/dlls</Bin>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="mbi.window.core"><HintPath>$(Bin)/mbi.window.core.dll</HintPath></Reference>
+    <Reference Include="mbi.platform"><HintPath>$(Bin)/mbi.platform.dll</HintPath></Reference>
+    <Reference Include="mbi.rebarx.core"><HintPath>$(Bin)/mbi.rebarx.core.dll</HintPath></Reference>
+    <Reference Include="mbi.rebarx.ui"><HintPath>$(Bin)/mbi.rebarx.ui.dll</HintPath></Reference>
+    <Reference Include="mbi.cad"><HintPath>$(Bin)/mbi.cad.dll</HintPath></Reference>
+    <Reference Include="ACadSharp"><HintPath>$(Bin)/ACadSharp.dll</HintPath></Reference>
+  </ItemGroup>
+
+</Project>

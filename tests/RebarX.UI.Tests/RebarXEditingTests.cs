@@ -353,7 +353,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void StarLine_ShowsNoDerivedOrFallbackValue()
         {
-            // #1318's gate, quality S1: the zone tables' italic From, and Pile types' Cover from Settings, stay off the «*» row.
+            // #1318's gate, quality S1: the zone tables' italic From–to, and Pile types' Cover from Settings, stay off the «*» row.
             var store = new Store();
             With(store, rig =>
             {
@@ -362,10 +362,10 @@ namespace RebarX.UI.Tests
                     TableEditor zones = Grid(view);
                     DataGridViewRow star = zones.Rows[zones.RowCount - 1];
                     Assert.Equal("*", star.HeaderCell.Value);
-                    Assert.True(star.Cells[PileTables.From].Value == null || ((CellValue)star.Cells[PileTables.From].Value).IsBlank,
-                                Grid(view).Schema.TableId);
-                    // A row above still has its From.
-                    Assert.False(((CellValue)zones.Rows[0].Cells[PileTables.From].Value).IsBlank);
+                    object span = star.Cells[RebarXDerived.SpanHeader].Value;
+                    Assert.True(span == null || ((CellValue)span).IsBlank, Grid(view).Schema.TableId);
+                    // A row above still has its From–to.
+                    Assert.False(((CellValue)zones.Rows[0].Cells[RebarXDerived.SpanHeader].Value).IsBlank);
                 }
 
                 TableEditor types = Grid(rig.Open(RebarXContent.PileTypesPage).Single());

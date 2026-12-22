@@ -1,0 +1,1156 @@
+#1 clay-light-o1a-types-p1 [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#2 clay-light-o1a-types-p1 [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#3 clay-light-o1a-types-p2 [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#4 clay-light-o1a-types-p2 [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#5 clay-light-o1a-band-as-chosen [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#6 clay-light-o1a-band-as-chosen [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#7 clay-light-o1a-cells-three [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 899, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[119, 119] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=5 dots=20 dotDip=0.99 gap=5.19
+    sec Section B, P1 cell=[119, 119] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=5 dots=20 dotDip=0.99 gap=5.19
+    sec Section C, P1 cell=[119, 119] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=5 dots=10 dotDip=0.99 gap=11.22
+#8 clay-light-o1a-cells-three [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 879, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[99, 99] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=5
+    sec Section B, P1 cell=[99, 99] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=5
+    sec Section C, P1 cell=[99, 99] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=5
+#9 clay-light-o1a-keyboard [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [254, 2166, 760]
+    focused: Section A, P1
+    elevationPx: [405, 606]
+    cageShown: 0.63
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#10 clay-light-o1a-keyboard [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [599, 2121, 400]
+    focused: Section A, P1
+    elevationPx: [345, 606]
+    cageShown: 0.0
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.13 gap=21.71
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#11 clay-light-o1a-interim-types-p2 [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    export: chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1679, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#12 clay-light-o1a-interim-types-p2 [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    export: chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1649, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.59
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#13 clay-light-o1a-refused [1650, 960] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed= shown= blank=False posted=False row=P1 words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1,P1
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#14 clay-light-o1a-refused [900, 600] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed= shown= blank=False posted=False row=P1 words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1,P1
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#15 clay-light-o1a-section-fails [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [782, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 0.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4 dots=16 dotDip=4.62 gap=0.0
+#16 clay-light-o1a-section-fails [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [1112, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.0
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4 dots=16 dotDip=4.4 gap=0.0
+#17 clay-light-o1a-page-return [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 8
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#18 clay-light-o1a-page-return [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 8
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#19 clay-light-o1a-long-mark [1650, 960] heading='Pile type P4-NORTH-ABUTMENT-TEM…'
+    currentBeforeChoice: P4-NORTH-ABUTMENT-TEMPORARY
+    currentAfter: P4-NORTH-ABUTMENT-TEMPORARY
+    pane: followed=P4-NORTH-ABUTMENT-TEMPORARY shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False row=P4-NORTH-ABUTMENT-TEMPORARY words= trace=P4-NORTH-ABUTMENT-TEMPORARY,P4-NORTH-ABUTMENT-TEMPORARY
+    export: chosen=P4-NORTH-ABUTMENT-TEMPORARY sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P4-NORTH-ABUTMENT-TEMPORARY cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P4-NORTH-ABUTMENT-TEMPORARY cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P4-NORTH-ABUTMENT-TEMPORARY cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#20 clay-light-o1a-long-mark [900, 600] heading='Pile type P4-NORTH-ABUTMEN…'
+    currentBeforeChoice: P4-NORTH-ABUTMENT-TEMPORARY
+    currentAfter: P4-NORTH-ABUTMENT-TEMPORARY
+    pane: followed=P4-NORTH-ABUTMENT-TEMPORARY shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False row=P4-NORTH-ABUTMENT-TEMPORARY words= trace=P4-NORTH-ABUTMENT-TEMPORARY,P4-NORTH-ABUTMENT-TEMPORARY
+    export: chosen=P4-NORTH-ABUTMENT-TEMPORARY sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.83
+    sec Section A, P4-NORTH-ABUTMENT-TEMPORARY cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P4-NORTH-ABUTMENT-TEMPORARY cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P4-NORTH-ABUTMENT-TEMPORARY cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#21 clay-light-o1a-rename [1650, 960] heading='Pile type P4'
+    currentBeforeChoice: P1
+    currentAfter: P4
+    pane: followed=P4 shown=P4 blank=False posted=False row=P4 words=Not drawn: P4 (Error) trace=P1,P1,P2,P4,P4
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 2
+#22 clay-light-o1a-rename [900, 600] heading='Pile type P4'
+    currentBeforeChoice: P1
+    currentAfter: P4
+    pane: followed=P4 shown=P4 blank=False posted=False row=P4 words=Not drawn: P4 (Error) trace=P1,P1,P2,P4,P4
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 2
+#23 clay-light-o1a-cleared-keep [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 6
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#24 clay-light-o1a-cleared-keep [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 6
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#25 clay-light-o1a-cleared-blank [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 6
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#26 clay-light-o1a-cleared-blank [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P2,-,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 6
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#27 clay-light-o1a-piles-notype-keep [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: A-01
+    currentAfter: C-01
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3,-
+    export: chosen=P3 sheet=True split none
+    canvasesMadeAfterOpen: 1
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1080, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P3 cell=[405, 360] cap='Section A / 8H16 / H10@200' lines=3 dots=8 dotDip=5.55 gap=42.74
+#28 clay-light-o1a-piles-notype-keep [900, 600] heading='Pile type P3'
+    currentBeforeChoice: A-01
+    currentAfter: C-01
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3,-
+    export: chosen=P3 sheet=True split none
+    canvasesMadeAfterOpen: 1
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1065, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P3 cell=[345, 345] cap='Section A / 8H16 / H10@200' lines=3
+#29 clay-light-o1a-piles-notype-blank [1650, 960] heading='Drawing'
+    currentBeforeChoice: A-01
+    currentAfter: C-01
+    pane: followed= shown=P3 blank=True posted=False row=-@piles words=This pile has no type yet. Enter one in Type to draw it. trace=P1,P1,P1,P3,-
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 1
+#30 clay-light-o1a-piles-notype-blank [900, 600] heading='Drawing'
+    currentBeforeChoice: A-01
+    currentAfter: C-01
+    pane: followed= shown=P3 blank=True posted=False row=-@piles words=This pile has no type yet. Enter one in Type to draw it. trace=P1,P1,P1,P3,-
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 1
+#31 clay-light-o1a-piles-type-renamed-keep [1650, 960] heading='Drawing'
+    currentBeforeChoice: A-01
+    currentAfter: B-02
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3@piles words=P3 is no longer in Pile types. Add it back there to draw it again. trace=P1,P1,P1,P3,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 1
+#32 clay-light-o1a-piles-type-renamed-keep [900, 600] heading='Drawing'
+    currentBeforeChoice: A-01
+    currentAfter: B-02
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3@piles words=P3 is no longer in Pile types. Add it back there to draw it again. trace=P1,P1,P1,P3,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 1
+#33 clay-light-o1a-piles-type-renamed-blank [1650, 960] heading='Drawing'
+    currentBeforeChoice: A-01
+    currentAfter: B-02
+    pane: followed= shown=P3 blank=True posted=False row=P3@piles words=Pile types has no type P3. Add it there, or enter another type in this pile's Type. trace=P1,P1,P1,P3,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 1
+#34 clay-light-o1a-piles-type-renamed-blank [900, 600] heading='Drawing'
+    currentBeforeChoice: A-01
+    currentAfter: B-02
+    pane: followed= shown=P3 blank=True posted=False row=P3@piles words=Pile types has no type P3. Add it there, or enter another type in this pile's Type. trace=P1,P1,P1,P3,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 1
+#35 clay-light-o1a-hidden-rebind [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 11
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#36 clay-light-o1a-hidden-rebind [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,P1,P3,P2,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 11
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#37 clay-light-o1a-cage-switch [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P11
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P3,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 4
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#38 clay-light-o1a-cage-switch [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P11
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1,P3,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 4
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#39 clay-light-o1a-types-star-keep [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: (new row)
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,-
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#40 clay-light-o1a-types-star-keep [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: (new row)
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P2,-
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#41 clay-light-o1a-types-star-blank [1650, 960] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: (new row)
+    pane: followed= shown=P1 blank=True posted=False row=- words=No pile type in this row yet. Fill in the row and add its zones on Cage to draw it. trace=P1,P1,P2,-
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#42 clay-light-o1a-types-star-blank [900, 600] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: (new row)
+    pane: followed= shown=P1 blank=True posted=False row=- words=No pile type in this row yet. Fill in the row and add its zones on Cage to draw it. trace=P1,P1,P2,-
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#43 clay-light-o1a-piles-b02 [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: A-01
+    currentAfter: B-02
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3
+    export: chosen=P3 sheet=True split none
+    canvasesMadeAfterOpen: 1
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1080, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P3 cell=[405, 360] cap='Section A / 8H16 / H10@200' lines=3 dots=8 dotDip=5.55 gap=42.74
+#44 clay-light-o1a-piles-b02 [900, 600] heading='Pile type P3'
+    currentBeforeChoice: A-01
+    currentAfter: B-02
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3@piles words= trace=P1,P1,P1,P3
+    export: chosen=P3 sheet=True split none
+    canvasesMadeAfterOpen: 1
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1065, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P3 cell=[345, 345] cap='Section A / 8H16 / H10@200' lines=3
+#45 clay-light-o1a-left-out [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#46 clay-light-o1a-left-out [900, 600] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#47 clay-light-o1a-five-cuts [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=False split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 3222, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 20H25 / H12@200 / Ring H20@2000' lines=4
+    sec Section D, P1 cell=[405, 360] cap='Section D / 10H25, lapped: 20 bars / H12@200 / Ring H20@2000' lines=4
+    sec Section E, P1 cell=[405, 360] cap='Section E / 10H25 / H12@150 / Ring H20@2000' lines=4
+#48 clay-light-o1a-five-cuts [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=False split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 3147, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 20H25 / H12@200 / Ring H20@2000' lines=4
+    sec Section D, P1 cell=[345, 345] cap='Section D / 10H25, lapped: 20 bars / H12@200 / Ring H20@2000' lines=4
+    sec Section E, P1 cell=[345, 345] cap='Section E / 10H25 / H12@150 / Ring H20@2000' lines=4
+#49 clay-light-o1a-expand [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: None
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [1143, 760]
+    bodyScrolls: True
+    scrollY: [0, 1099, 760]
+    focused: None
+    elevationPx: [1095, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[349, 349] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.18 gap=22.0
+    sec Section B, P1 cell=[349, 349] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4 dots=20 dotDip=4.18 gap=22.0
+    sec Section C, P1 cell=[349, 349] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4 dots=10 dotDip=4.18 gap=47.55
+#50 clay-light-o1a-expand [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: None
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [873, 400]
+    bodyScrolls: True
+    scrollY: [0, 1638, 400]
+    focused: None
+    elevationPx: [825, 606]
+    cageShown: 0.67
+    sec Section A, P1 cell=[400, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[400, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[400, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#51 clay-light-o1a-zoom [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 0.37
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#52 clay-light-o1a-zoom [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.2
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#53 clay-light-o1a-first-open-keep [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 3
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#54 clay-light-o1a-first-open-keep [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 3
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#55 clay-light-o1a-first-open-blank [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 3
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#56 clay-light-o1a-first-open-blank [900, 600] heading='Pile type P2'
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P2,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 3
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#57 clay-light-o1a-interim-fresh [1650, 960] heading=''
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed= shown= blank=False posted=False row=P2 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+#58 clay-light-o1a-interim-fresh [900, 600] heading=''
+    currentBeforeChoice: P1
+    currentAfter: P2
+    pane: followed= shown= blank=False posted=False row=P2 words= trace=P1,P1,P2
+    export: chosen=P2 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+#59 clay-light-o1a-interim-left-out [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P1,P3
+    export: chosen= sheet=False split active=False tip=Export PDF
+The Drawing pane draws no pile type to export desc=The Drawing pane draws no pile type to export
+    canvasesMadeAfterOpen: 0
+#60 clay-light-o1a-interim-left-out [900, 600] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P1,P3
+    export: chosen= sheet=False split active=False tip=Export PDF
+The Drawing pane draws no pile type to export desc=The Drawing pane draws no pile type to export
+    canvasesMadeAfterOpen: 0
+#61 clay-light-o1a-left-out-other [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2196, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#62 clay-light-o1a-left-out-other [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2151, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.62
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#63 clay-light-o1a-keyboard-last [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [1310, 2166, 760]
+    focused: Section C, P1
+    elevationPx: [405, 606]
+    cageShown: 0.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4 dots=10 dotDip=4.33 gap=49.28
+#64 clay-light-o1a-keyboard-last [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [1625, 2121, 400]
+    focused: Section C, P1
+    elevationPx: [345, 606]
+    cageShown: 0.0
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4 dots=10 dotDip=4.13 gap=46.91
+#65 clay-light-o1a-keyboard-pagedown [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [1454, 2166, 760]
+    focused: Section C, P1
+    elevationPx: [405, 606]
+    cageShown: 0.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4 dots=10 dotDip=4.33 gap=49.28
+#66 clay-light-o1a-keyboard-pagedown [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [1769, 2121, 400]
+    focused: Section C, P1
+    elevationPx: [345, 606]
+    cageShown: 0.0
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4 dots=10 dotDip=4.13 gap=46.91
+#67 clay-light-today [1650, 960] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1879, 760]
+    focused: None
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    sec Section C, P1 cell=[453, 360] cap=None lines=None
+    sec Section B, P1 cell=[453, 360] cap=None lines=None
+    sec Section A, P1 cell=[453, 360] cap=None lines=None
+#68 clay-light-today [900, 600] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1879, 400]
+    focused: None
+    elevationPx: [393, 720]
+    cageShown: 0.45
+    sec Section C, P1 cell=[393, 360] cap=None lines=None
+    sec Section B, P1 cell=[393, 360] cap=None lines=None
+    sec Section A, P1 cell=[393, 360] cap=None lines=None
+#69 clay-light-o1a-cage-look-a [1650, 960] heading='Pile type P2'
+    currentBeforeChoice: (Cage: P1 at the open)
+    currentAfter: P21
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1638, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P2 cell=[405, 360] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4 dots=14 dotDip=4.62 gap=31.89
+    sec Section B, P2 cell=[405, 360] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#70 clay-light-o1a-cage-look-a [900, 600] heading='Pile type P2'
+    currentBeforeChoice: (Cage: P1 at the open)
+    currentAfter: P21
+    pane: followed=P2 shown=P2 blank=False posted=False row=P2 words= trace=P1,P1,P1,P2
+    export: chosen=P2 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1608, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P2 cell=[345, 345] cap='Section A / 14H20 / H10@150 / Ring H16@2000' lines=4
+    sec Section B, P2 cell=[345, 345] cap='Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000' lines=4
+#71 clay-dark-o1a-types-p1 [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#72 clay-dark-o1a-types-p1 [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#73 clay-dark-o1a-left-out [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#74 clay-dark-o1a-left-out [900, 600] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#75 clay-dark-today-left-out [1650, 960] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1913, 760]
+    focused: None
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    sec Section C, P1 cell=[453, 360] cap=None lines=None
+    sec Section B, P1 cell=[453, 360] cap=None lines=None
+    sec Section A, P1 cell=[453, 360] cap=None lines=None
+#76 clay-dark-today-left-out [900, 600] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1913, 400]
+    focused: None
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    sec Section C, P1 cell=[393, 360] cap=None lines=None
+    sec Section B, P1 cell=[393, 360] cap=None lines=None
+    sec Section A, P1 cell=[393, 360] cap=None lines=None
+#77 mint-light-o1a-types-p1 [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#78 mint-light-o1a-types-p1 [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#79 mint-light-o1a-left-out [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#80 mint-light-o1a-left-out [900, 600] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#81 mint-light-today-left-out [1650, 960] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1913, 760]
+    focused: None
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    sec Section C, P1 cell=[453, 360] cap=None lines=None
+    sec Section B, P1 cell=[453, 360] cap=None lines=None
+    sec Section A, P1 cell=[453, 360] cap=None lines=None
+#82 mint-light-today-left-out [900, 600] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1913, 400]
+    focused: None
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    sec Section C, P1 cell=[393, 360] cap=None lines=None
+    sec Section B, P1 cell=[393, 360] cap=None lines=None
+    sec Section A, P1 cell=[393, 360] cap=None lines=None
+#83 mint-dark-o1a-types-p1 [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#84 mint-dark-o1a-types-p1 [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#85 mint-dark-o1a-left-out [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#86 mint-dark-o1a-left-out [900, 600] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#87 mint-dark-today-left-out [1650, 960] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1913, 760]
+    focused: None
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    sec Section C, P1 cell=[453, 360] cap=None lines=None
+    sec Section B, P1 cell=[453, 360] cap=None lines=None
+    sec Section A, P1 cell=[453, 360] cap=None lines=None
+#88 mint-dark-today-left-out [900, 600] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1913, 400]
+    focused: None
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    sec Section C, P1 cell=[393, 360] cap=None lines=None
+    sec Section B, P1 cell=[393, 360] cap=None lines=None
+    sec Section A, P1 cell=[393, 360] cap=None lines=None
+#89 contrast-o1a-types-p1 [1650, 960] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 2166, 760]
+    focused: None
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    sec Section A, P1 cell=[405, 360] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4 dots=20 dotDip=4.33 gap=22.81
+    sec Section B, P1 cell=[405, 360] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[405, 360] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#90 contrast-o1a-types-p1 [900, 600] heading='Pile type P1'
+    currentBeforeChoice: P1
+    currentAfter: P1
+    pane: followed=P1 shown=P1 blank=False posted=False row=P1 words= trace=P1,P1
+    export: chosen=P1 sheet=True split none
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 2121, 400]
+    focused: None
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    sec Section A, P1 cell=[345, 345] cap='Section A / 20H25 / H12@100 / Ring H20@2000' lines=4
+    sec Section B, P1 cell=[345, 345] cap='Section B / 20H25 / H12@150 / Ring H20@2000' lines=4
+    sec Section C, P1 cell=[345, 345] cap='Section C / 10H25 / H12@150 / Ring H20@2000' lines=4
+#91 contrast-o1a-left-out [1650, 960] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#92 contrast-o1a-left-out [900, 600] heading='Pile type P3'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed=P3 shown=P3 blank=False posted=False row=P3 words=Not drawn: P3 (Error) trace=P1,P1,P3
+    export: chosen= sheet=False split none
+    canvasesMadeAfterOpen: 0
+#93 contrast-today-left-out [1650, 960] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    scrollY: [0, 1913, 760]
+    focused: None
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    sec Section C, P1 cell=[453, 360] cap=None lines=None
+    sec Section B, P1 cell=[453, 360] cap=None lines=None
+    sec Section A, P1 cell=[453, 360] cap=None lines=None
+#94 contrast-today-left-out [900, 600] heading='Drawing'
+    currentBeforeChoice: P1
+    currentAfter: P3
+    pane: followed= shown=P1 blank=False posted=False row= words= trace=
+    export: chosen=P1 sheet=True split active=True tip=Export PDF desc=
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    scrollY: [0, 1913, 400]
+    focused: None
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    sec Section C, P1 cell=[393, 360] cap=None lines=None
+    sec Section B, P1 cell=[393, 360] cap=None lines=None
+    sec Section A, P1 cell=[393, 360] cap=None lines=None

@@ -117,7 +117,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(22, read);
+            Assert.Equal(23, read);     // #1555: BS 8666:2020 beside 2005
         }
 
         [Theory]
