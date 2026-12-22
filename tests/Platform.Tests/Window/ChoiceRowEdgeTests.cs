@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using mbi.platform.drawing;
 using mbi.platform.hosting;
 using mbi.platform.window;
 using Oxygen.Tokens;
@@ -91,7 +92,7 @@ namespace Platform.Tests.Window
                         Application.DoEvents();
                         using (Bitmap picture = Print(choice))
                         {
-                            int w = picture.Width, h = picture.Height, ring = 2;
+                            int w = picture.Width, h = picture.Height, ring = RingPixels(DpiScale.Default);
                             bool first = chosen == "P1";
                             // Square corners: the ring's whole square, then the band's corner pixel inside it.
                             foreach (Point corner in new[] { new Point(w - 1, 0), new Point(w - 1, h - 1) }.Concat(first ? new Point[0] : new[] { new Point(0, 0), new Point(0, h - 1) }))
@@ -119,18 +120,19 @@ namespace Platform.Tests.Window
 
         [Theory]
         [MemberData(nameof(RingCases))]
-        public void The_keyboards_ring_has_two_DIP_of_the_page_colour_inside_it(ChoiceRowLook look, string pack, int dpi)
+        public void The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(ChoiceRowLook look, string pack, int dpi)
         {
-            // Supabase's toggle has its ring 2 px out from the control, with 2 px of the page's colour between them (focus-ring:
-            // ring-2, ring-offset-2, ring-offset-background; utilities.css@86c813ec:196-198, toggle.tsx@86c813ec:10), as the
-            // canvas has its ring over a 2-DIP halo (#149 -7800403240). Drawn inside the choice, the band was 1 DIP, after
-            // WinUI's secondary focus border (stage 5 round 3, should fix 2). In from each side's middle: the ring, the band,
-            // then the choice's own fill.
+            // The row's ring and its band are the canvas's ring and halo (#149 -7800403240), 2 DIP each, as Supabase's toggle has
+            // its ring 2 px out from the control with 2 px of the page's colour between them (focus-ring: ring-2, ring-offset-2,
+            // ring-offset-background; utilities.css@86c813ec:196-198, toggle.tsx@86c813ec:10). Drawn inside the choice, the band
+            // was 1 DIP, after WinUI's secondary focus border (stage 5 round 3, should fix 2); then the row typed its own 2s
+            // beside the canvas's (round 4, should fix 2). The widths are read from the canvas here, as the row must read them.
+            // In from each side's middle: the ring, the band, then the choice's own fill.
             Sta.Run(() =>
             {
                 WindowTheme theme = WindowTheme.From(PackOf(pack));
                 ChoiceRowColours c = theme.Choice;
-                int ring = DpiScale.ToPixels(2, dpi), band = DpiScale.ToPixels(2, dpi);
+                int ring = RingPixels(dpi), band = BandPixels(dpi);
                 Color fill = look == ChoiceRowLook.A ? c.ChosenFill : c.Raised;
                 using (Bitmap p = Focused(theme, look, "P2", dpi))
                 {
@@ -157,6 +159,17 @@ namespace Platform.Tests.Window
         // edge's 1 to 2. Each corner's arcs, the group's, the raised choice's, the ring's and the band's, are
         // round one centre, the radius in from both sides of the choice.
         private const int Dpi150 = 144;
+
+        // The canvas's ring and halo (DrawingCanvas.FocusRingDip and FocusHaloDip, #149 -7800403240) in whole device pixels,
+        // rounded half away from zero as the row rounds its own sizes (DpiScale.ToPixels): the row's ring and band are these
+        // (stage 5 round 4, should fix 2). Read from the canvas's own values, a part of a DIP included, so a row that keeps
+        // its own copy, or cuts a part off, fails here once the canvas changes.
+        private static int RingPixels(int dpi) => Pixels(DrawingCanvas.FocusRingDip, dpi);
+
+        private static int BandPixels(int dpi) => Pixels(DrawingCanvas.FocusHaloDip, dpi);
+
+        private static int Pixels(float dip, int dpi) =>
+            Math.Max(1, (int)Math.Round(dip * (double)dpi / DpiScale.Default, MidpointRounding.AwayFromZero));
 
         [Theory]
         [MemberData(nameof(PacksOfA))]
@@ -187,7 +200,7 @@ namespace Platform.Tests.Window
             {
                 WindowTheme theme = WindowTheme.From(PackOf(pack));
                 ChoiceRowColours c = theme.Choice;
-                int r = DpiScale.ToPixels(6, Dpi150), ring = DpiScale.ToPixels(2, Dpi150);
+                int r = DpiScale.ToPixels(6, Dpi150), ring = RingPixels(Dpi150);
                 using (Bitmap focused = FirstChoice(theme, ChoiceRowLook.B, "P1", true))
                     foreach (Point p in Corners(focused, r, d => d <= r - ring - 0.71, true))
                         Between(c.Background, c.Raised, focused.GetPixel(p.X, p.Y), "P1 focused, inside its ring, at " + p);
