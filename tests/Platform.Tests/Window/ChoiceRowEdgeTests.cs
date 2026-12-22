@@ -111,8 +111,50 @@ namespace Platform.Tests.Window
             });
         }
 
+        public static IEnumerable<object[]> RingCases() =>
+            from look in new[] { ChoiceRowLook.A, ChoiceRowLook.B }
+            from pack in new[] { "clay.light", "clay.dark", "supabase.light", "supabase.dark" }
+            from dpi in new[] { DpiScale.Default, Dpi150 }
+            select new object[] { look, pack, dpi };
+
+        [Theory]
+        [MemberData(nameof(RingCases))]
+        public void The_keyboards_ring_has_two_DIP_of_the_page_colour_inside_it(ChoiceRowLook look, string pack, int dpi)
+        {
+            // Supabase's toggle has its ring 2 px out from the control, with 2 px of the page's colour between them (focus-ring:
+            // ring-2, ring-offset-2, ring-offset-background; utilities.css@86c813ec:196-198, toggle.tsx@86c813ec:10), as the
+            // canvas has its ring over a 2-DIP halo (#149 -7800403240). Drawn inside the choice, the band was 1 DIP, after
+            // WinUI's secondary focus border (stage 5 round 3, should fix 2). In from each side's middle: the ring, the band,
+            // then the choice's own fill.
+            Sta.Run(() =>
+            {
+                WindowTheme theme = WindowTheme.From(PackOf(pack));
+                ChoiceRowColours c = theme.Choice;
+                int ring = DpiScale.ToPixels(2, dpi), band = DpiScale.ToPixels(2, dpi);
+                Color fill = look == ChoiceRowLook.A ? c.ChosenFill : c.Raised;
+                using (Bitmap p = Focused(theme, look, "P2", dpi))
+                {
+                    int w = p.Width, h = p.Height;
+                    var sides = new[]
+                    {
+                        ("top", (Func<int, Point>)(i => new Point(w / 2, i))),
+                        ("bottom", (Func<int, Point>)(i => new Point(w / 2, h - 1 - i))),
+                        ("left", (Func<int, Point>)(i => new Point(i, h / 2))),
+                        ("right", (Func<int, Point>)(i => new Point(w - 1 - i, h / 2))),
+                    };
+                    foreach (var side in sides)
+                        for (int i = 0; i <= ring + band; i++)
+                        {
+                            Point at = side.Item2(i);
+                            Color expected = i < ring ? c.Focus : i < ring + band ? c.Background : fill;
+                            Same(expected, p.GetPixel(at.X, at.Y), "P2 focused, " + i + " px in from its " + side.Item1 + " side");
+                        }
+                }
+            });
+        }
+
         // At 150 %, the scale the gallery's pictures are taken at: the row's Radius of 6 comes to 9, the ring's 2 to 3, and the
-        // edge's and the band's 1 to 2. Each corner's arcs, the group's, the raised choice's, the ring's and the band's, are
+        // edge's 1 to 2. Each corner's arcs, the group's, the raised choice's, the ring's and the band's, are
         // round one centre, the radius in from both sides of the choice.
         private const int Dpi150 = 144;
 
@@ -174,6 +216,24 @@ namespace Platform.Tests.Window
                 SendMessage(first.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
                 Application.DoEvents();
                 return Print(first);
+            }
+        }
+
+        // The choice marked, chosen, with the keyboard's focus and its cues, at the DPI given.
+        private static Bitmap Focused(WindowTheme theme, ChoiceRowLook look, string mark, int dpi)
+        {
+            using (var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 640, 240) })
+            using (var row = new ChoiceRow("Pile type", theme, dpi) { Look = look, Dock = DockStyle.Fill })
+            {
+                row.SetChoices(new[] { "P1", "P2", "P3" }.Select(m => new ChoiceRowItem(m)).ToList(), mark);
+                form.Controls.Add(row);
+                form.Show();
+                Application.DoEvents();
+                RadioButton choice = row.Buttons.Single(b => b.Text == mark);
+                Assert.True(choice.Focus(), mark + " takes the keyboard's focus");
+                SendMessage(choice.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
+                Application.DoEvents();
+                return Print(choice);
             }
         }
 
