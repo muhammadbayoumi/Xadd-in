@@ -931,14 +931,15 @@ namespace mbi.platform.window
         }
 
         // MOCK (#1132 stage 5 round 4, R4-1): the width a choice column's first choice, the value a new project shows, takes
-        // on one line, in italics as a blank shows it or upright as a typed one.
+        // on one line: upright as a typed one, or in italics with its inherited mark as a blank shows it (#1377 Q1 A).
         private int FirstChoice(DataGridViewCell cell, ColumnSpec spec)
         {
             if (spec.Choices.Count == 0) return 0;
             string first = spec.Choices[0];
             Font upright = _font ?? cell.InheritedStyle.Font;
             Font italic = _italic ?? upright;
-            return Math.Max(TextRenderer.MeasureText(first, upright).Width, TextRenderer.MeasureText(first, italic).Width)
+            return Math.Max(TextRenderer.MeasureText(first, upright).Width,
+                            TextRenderer.MeasureText(first + TableEditor.InheritedMark, italic).Width)
                    + cell.InheritedStyle.Padding.Horizontal + 8;
         }
 
