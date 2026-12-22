@@ -223,6 +223,14 @@ namespace mbi.rebarx.ui
                     text = Words(errors, warnings) + " · " + info.ToString(CultureInfo.CurrentCulture) + " info";
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : info > 0 ? StatusTone.Info : StatusTone.Neutral;
                 }
+                else if (MockLook.ErrorsOnly && !set.ChecksFailed)
+                {
+                    // MOCK: Q3 C, errors alone mark the tab and the status's tone; the words still say the warnings.
+                    count = errors == 0 ? (int?)null : errors;
+                    countWords = count == null ? null : Plural(errors, "error");
+                    text = Words(errors, warnings);
+                    tone = errors > 0 ? StatusTone.Error : StatusTone.Neutral;
+                }
                 else if (set.ChecksFailed && !MockLook.NoFailedLine)
                 {
                     // The tab's name says the checks failed too, as the status line does (#1438 round 3).

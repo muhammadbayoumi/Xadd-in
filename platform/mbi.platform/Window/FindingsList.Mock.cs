@@ -163,7 +163,7 @@ namespace mbi.platform.window
         /// gap-3, the back button (ChevronLeft 16 in 28 × 28), the title and the line under it, the kind's badge, the close.
         /// Its body (AdvisorDetail.tsx@86c813ec:23-29): px-6 py-6, the finding's words, and the press that goes to the cell.
         /// </summary>
-        private sealed class MockDetailView : Control
+        private sealed class MockDetailView : ScrollableControl
         {
             private readonly FindingsList _list;
             private readonly FindingItem _item;
@@ -174,6 +174,8 @@ namespace mbi.platform.window
                 _list = list;
                 _item = item;
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                // The detail scrolls where it is taller than the pane, so Description and Resolve stay reachable (round 3, A S8).
+                AutoScroll = true;
                 _go = new Button { Text = "Go to cell", FlatStyle = FlatStyle.System, AutoSize = true, Font = list._heading, UseVisualStyleBackColor = true };
                 Controls.Add(_go);
             }
@@ -189,7 +191,7 @@ namespace mbi.platform.window
                 Size words = TextRenderer.MeasureText(label, _list._text, Size.Empty, TextFormatFlags.NoPadding);
                 left = Px(16) + button + Px(8);
                 int badgeWidth = words.Width + Px(20);
-                right = Width - Px(16) - button - Px(8) - badgeWidth - Px(8);
+                right = ClientSize.Width - Px(16) - button - Px(8) - badgeWidth - Px(8);
                 int span = Math.Max(1, right - left);
                 titleHeight = _list.Measure(_item.Finding.Title, _list._heading, span);
                 placeHeight = _item.Place == null ? 0 : _list.Measure(_item.Place, _list._text, span);
@@ -202,7 +204,10 @@ namespace mbi.platform.window
             protected override void OnLayout(LayoutEventArgs e)
             {
                 base.OnLayout(e);
-                _go.Location = new Point(Px(24), Body(null));
+                int resolve = Body(null);
+                int end = resolve + _go.Height + Px(24);
+                if (AutoScrollMinSize.Height != end) AutoScrollMinSize = new Size(0, end);
+                _go.Location = new Point(Px(24) + AutoScrollPosition.X, resolve + AutoScrollPosition.Y);
             }
 
             // LintDetail.tsx@86c813ec:54-82: Entity (a chip), Issue, Description, Resolve; each heading text-sm mb-2, each part
@@ -214,7 +219,7 @@ namespace mbi.platform.window
                 int th, ph, left, right;
                 Rectangle badge;
                 int y = HeaderWords(out th, out ph, out left, out right, out badge) + Px(24);
-                int x = Px(24), width = Math.Max(0, Width - Px(48));
+                int x = Px(24), width = Math.Max(0, ClientSize.Width - Px(48));
                 Func<string, int> heading = words =>
                 {
                     if (g != null) TextRenderer.DrawText(g, words, _list._heading, new Point(x, y), theme.Foreground, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
@@ -265,12 +270,13 @@ namespace mbi.platform.window
                 WindowTheme theme = _list._theme;
                 Graphics g = e.Graphics;
                 g.Clear(theme.Background);
+                g.TranslateTransform(AutoScrollPosition.X, AutoScrollPosition.Y);
                 int th, ph, left, right;
                 Rectangle badge;
                 int head = HeaderWords(out th, out ph, out left, out right, out badge), button = Px(28), icon = Px(16);
                 int mid = (head - 1) / 2;
                 g.DrawImage(_list.Icon("chevron-left", theme.Foreground), Px(16) + (button - icon) / 2, mid - icon / 2, icon, icon);
-                g.DrawImage(_list.Icon("x", theme.Foreground), Width - Px(16) - button + (button - icon) / 2, mid - icon / 2, icon, icon);
+                g.DrawImage(_list.Icon("x", theme.Foreground), ClientSize.Width - Px(16) - button + (button - icon) / 2, mid - icon / 2, icon, icon);
                 BannerKind kind = KindOf(_item.Finding.Severity);
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using (var fill = new SolidBrush(theme.Page.Fill(kind)))
@@ -281,7 +287,7 @@ namespace mbi.platform.window
                 TextRenderer.DrawText(g, _item.Finding.Title, _list._heading, new Rectangle(left, top, span, th), theme.Foreground, Words);
                 if (_item.Place != null)
                     TextRenderer.DrawText(g, _item.Place, _list._text, new Rectangle(left, top + th, span, ph), theme.MutedForeground, Words);
-                using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, 0, head - 1, Width, 1);
+                using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, 0, head - 1, ClientSize.Width, 1);
                 Body(g);
             }
         }
@@ -318,7 +324,7 @@ namespace mbi.platform.window
                     DataGridViewTextBoxColumn rule = MockText("Rule", "Rule", 16);
                     rule.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
                     Columns.Add(rule);
-                    Columns.Add(MockText("Found", "What it found · what the rule checks", 44));
+                    Columns.Add(MockText("Found", "What it found", 44));
                     Columns.Add(MockText("Stands", "If it stands", 22));
                     Columns.Add(MockText("Source", "Source", 18));
                     return;
@@ -328,17 +334,45 @@ namespace mbi.platform.window
                 // cells keep their bitmaps' colours: a native image cell cannot recolour its marks on the selected row.
                 DefaultCellStyle.SelectionBackColor = theme.Hover;
                 DefaultCellStyle.SelectionForeColor = theme.HoverForeground;
+                // Row 4's spacing, as A draws it: 12 above and below, 16 at the row's ends, 12 between the parts (round 3, A S7 b).
+                int padX = _list.Px(PadX), padY = _list.Px(PadY), gap = _list.Px(Gap);
                 var sign = new DataGridViewImageColumn { Name = "Sign", ImageLayout = DataGridViewImageCellLayout.Normal, Width = _list.Px(PadX + Sign + Gap),
                                                          AutoSizeMode = DataGridViewAutoSizeColumnMode.None, SortMode = DataGridViewColumnSortMode.NotSortable };
-                sign.DefaultCellStyle.Alignment = DataGridViewContentAlignment.TopCenter;
+                sign.DefaultCellStyle.Alignment = DataGridViewContentAlignment.TopLeft;
+                sign.DefaultCellStyle.Padding = new Padding(padX, padY, gap, padY);
                 sign.DefaultCellStyle.NullValue = null;
                 Columns.Add(sign);
-                Columns.Add(MockText("Words", "Issue", 100));
+                DataGridViewTextBoxColumn words = MockText("Words", "Issue", 100);
+                words.DefaultCellStyle.Padding = new Padding(0, padY, 0, padY);
+                Columns.Add(words);
                 var go = new DataGridViewImageColumn { Name = "Go", ImageLayout = DataGridViewImageCellLayout.Normal, Width = _list.Px(Gap + Sign + PadX),
                                                        AutoSizeMode = DataGridViewAutoSizeColumnMode.None, SortMode = DataGridViewColumnSortMode.NotSortable };
-                go.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                go.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft;
+                go.DefaultCellStyle.Padding = new Padding(gap, 0, padX, 0);
                 go.DefaultCellStyle.NullValue = null;
                 Columns.Add(go);
+                CellFormatting -= MockSelectedMarks;
+                CellFormatting += MockSelectedMarks;
+            }
+
+            // Q5 B: the grid asks for each cell's value as it paints it, so the selected row's sign and chevron are handed over in
+            // the hover foreground, as A's Ink draws them, with no drawing of ours (round 3, A S7 a).
+            private void MockSelectedMarks(object sender, DataGridViewCellFormattingEventArgs e)
+            {
+                if (!MockLook.Native || e.RowIndex < 0 || e.RowIndex >= _items.Count || e.ColumnIndex < 0) return;
+                string column = Columns[e.ColumnIndex].Name;
+                if (column != "Sign" && column != "Go") return;
+                WindowTheme theme = _list._theme;
+                FindingItem item = _items[e.RowIndex];
+                bool selected = Rows[e.RowIndex].Selected;
+                if (column == "Sign")
+                {
+                    BannerKind kind = KindOf(item.Finding.Severity);
+                    e.Value = _list.Icon(BannerBar.IconOf(kind), selected ? theme.HoverForeground : theme.Page.Icon(kind));
+                }
+                else
+                    e.Value = item.CanGoTo ? _list.Icon("chevron-right", selected ? theme.HoverForeground : theme.InactiveForeground) : null;
+                e.FormattingApplied = true;
             }
 
             private static DataGridViewTextBoxColumn MockText(string name, string header, int weight) => new DataGridViewTextBoxColumn
@@ -362,8 +396,14 @@ namespace mbi.platform.window
                     DataGridViewRow row = Rows[i];
                     if (MockLook.TableRows)
                     {
-                        row.Cells["Rule"].Value = item.Finding.RuleId + "\n" + WordOf(item.Finding.Severity);
-                        row.Cells["Found"].Value = item.Finding.Title + (string.IsNullOrWhiteSpace(item.Finding.Detail) ? string.Empty : "\n" + item.Finding.Detail);
+                        // The rule as the place line shows it (RebarXIssuesTab.RuleShown): none of the tables' own check ids, and
+                        // none where the title begins with it; the place under the title, without the rule (round 3, A S9).
+                        string rule = item.Finding.RuleId, place = item.Place;
+                        bool shown = place != null && !string.IsNullOrEmpty(rule) && place.StartsWith(rule + " · ", StringComparison.Ordinal);
+                        if (shown) place = place.Substring(rule.Length + 3);
+                        row.Cells["Rule"].Value = (shown ? rule + "\n" : string.Empty) + WordOf(item.Finding.Severity);
+                        row.Cells["Found"].Value = item.Finding.Title + (string.IsNullOrWhiteSpace(place) ? string.Empty : "\n" + place)
+                                                   + (string.IsNullOrWhiteSpace(item.Finding.Detail) ? string.Empty : "\n" + item.Finding.Detail);
                         row.Cells["Stands"].Value = MockLook.Stands(item.Finding);
                         // The checks carry no source: the column stands empty, as the product would fill it (round 2, B10).
                         row.Cells["Source"].Value = null;

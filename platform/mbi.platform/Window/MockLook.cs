@@ -30,6 +30,12 @@ namespace mbi.platform.window
         /// <summary>Q3 B: the counts hold Info too.</summary>
         public static bool CountInfo;
 
+        /// <summary>
+        /// Q3 C: the tab counts errors alone, as Supabase marks its entry point only for ERROR lints and critical signals
+        /// (AdvisorButton.tsx@86c813ec:33-37, 78-90); warnings are listed and counted in the status's words, and mark nothing.
+        /// </summary>
+        public static bool ErrorsOnly;
+
         /// <summary>Q2 D: the count in the tab button's own text, drawn by the strip as any title (round 2, A8).</summary>
         public static bool TabText;
 
@@ -93,7 +99,7 @@ namespace mbi.platform.window
         /// <summary>Back to the recommended options.</summary>
         public static void Reset()
         {
-            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = NoFailedLine = TabText = PlainTitles = false;
+            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = false;
             AnswerWaitMs = null;
             TabWords = null;
             GoToResult = null;

@@ -150,6 +150,30 @@ namespace mbi.gallery
                 // Over a thousand: the tab's four-digit count, and the fill's time in MBI_MOCK_LOG.
                 yield return new Scenario(Surface, pack + "-issues-thousand", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Checked, Measured, OpenIssues);
+                // The cost with the tab open: an edit's whole run, the list's fill inside it, in MBI_MOCK_LOG (round 3, B S4).
+                yield return new Scenario(Surface, pack + "-issues-many-edit", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 300), Checks.Run), AfterChange(form => { }, FixShortPile), Measured, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-thousand-edit", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), AfterChange(form => { }, FixShortPile), Measured, OpenIssues);
+                // The keys, as a person presses them: each posted to the focused control, the focus logged after each, the
+                // cues shown first as a key press shows them (round 3, B S10). A picture where a key moves the focus.
+                yield return new Scenario(Surface, pack + "-issues-keys", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run),
+                    Walk(form => FocusIssue(form, "P-05"), Key("Down", Keys.Down), Key("Up", Keys.Up), Key("End", Keys.End), Key("Home", Keys.Home),
+                         Key("a letter", Keys.P), Key("Tab", Keys.Tab), Key("Shift+Tab", Keys.Tab, shift: true)),
+                    Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-keys-shift-tab", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), Walk(form => FocusIssue(form, "P-05"), Key("Shift+Tab", Keys.Tab, shift: true)),
+                    Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-keys-enter", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), Walk(form => FocusIssue(form, "P-05"), Key("Enter", Keys.Enter)), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-keys-space", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), Walk(form => FocusIssue(form, "P-05"), Key("Space", Keys.Space)), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-keys-enter-none", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, blankMarks: 2), Checks.Run),
+                    Walk(form => FocusWhere(form, (list, f) => !list.GoesTo(f.Key)), Key("Enter", Keys.Enter)), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-keys-check-again", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Fail), Walk(FocusCheckAgain, Key("Space", Keys.Space)), Markers, OpenIssues);
                 // A live tick: a row focused, then the tables fixed in Excel; the count goes 3 -> 1, and 2 -> 0.
                 yield return new Scenario(Surface, pack + "-issues-tick", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChecked(form => FocusIssue(form, "P-05")), Markers, OpenIssues);
@@ -188,6 +212,25 @@ namespace mbi.gallery
                 Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-native", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true), Checked, Markers, OpenIssues);
+            // Q5 B's kept selection with the list's focus on its row, the marks in the hover foreground (round 3, A S7).
+            yield return new Scenario(Surface, pack + "-issues-native-focused", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true), AfterChecked(form => FocusIssue(form, "P-05")), Markers, OpenIssues);
+            // Q3 C: errors alone mark the tab; the counts are logged, so the page can say which state holds warnings only (round 3).
+            yield return new Scenario(Surface, pack + "-issues-q3c", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.ErrorsOnly = true), Checked, Counted, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q3c-fixed", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.ErrorsOnly = true), AfterChange(form => { }, FixShortPile), Counted, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q3c-stock", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: true, zonelessType: false, stock: 20000), Checks.Run, () => MockLook.ErrorsOnly = true),
+                Checked, Counted, OpenIssues);
+            // The focused row's ring in the contrast theme, before and after a fix (round 3, A M2).
+            if (pack == "contrast")
+            {
+                yield return new Scenario(Surface, pack + "-issues-tick", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChecked(form => FocusIssue(form, "P-05")), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-tick-fixed", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChange(form => FocusIssue(form, "P-05"), FixShortPile), Markers, OpenIssues);
+            }
             // MOCK ONLY (#1438 stage 4): the reference sheet's numbered markers, in Clay light.
             if (pack != "clay-light") yield break;
             yield return new Scenario(Surface, pack + "-issues-marked", sizes, ShowMode.Modeless,
@@ -280,6 +323,108 @@ namespace mbi.gallery
             grid.CurrentCell = grid.Rows[index].Cells[column.Index];
             grid.Focus();
             LogFocus(form, "before the change");
+        }
+
+        // MOCK ONLY: the list's first row that matches, focused as Tab and the arrows leave it.
+        private static void FocusWhere(Form form, Func<FindingsList, Finding, bool> match)
+        {
+            FindingsList list = Descendants(form).OfType<FindingsList>().First();
+            int index = list.Shown.ToList().FindIndex(f => match(list, f));
+            if (index < 0) throw new InvalidOperationException("The list has no such row.");
+            DataGridView grid = Descendants(list).OfType<DataGridView>().First();
+            DataGridViewColumn column = grid.Columns.Cast<DataGridViewColumn>().First(c => c.Visible);
+            grid.CurrentCell = grid.Rows[index].Cells[column.Index];
+            grid.Focus();
+        }
+
+        // MOCK ONLY: the failed banner's Check again, focused as Tab leaves it.
+        private static void FocusCheckAgain(Form form)
+        {
+            FindingsList list = Descendants(form).OfType<FindingsList>().First();
+            Button again = Descendants(list).OfType<Button>().FirstOrDefault(b => b.Visible && b.Enabled);
+            if (again == null) throw new InvalidOperationException("The list has no button to press.");
+            again.Focus();
+        }
+
+        private static Tuple<string, Keys, bool> Key(string name, Keys key, bool shift = false) => Tuple.Create(name, key, shift);
+
+        // MOCK ONLY: a walk of keys. The cues are shown first (WM_CHANGEUISTATE to the form, as a key press shows them); then
+        // each key is posted to the focused control as Windows posts a press, so the message loop routes it as it would a
+        // person's, with Shift held in the thread's key state for that key alone; the focus is logged after each.
+        private static Func<Form, bool> Walk(Action<Form> start, params Tuple<string, Keys, bool>[] keys)
+        {
+            var at = new ConditionalWeakTable<Form, StrongBox<int>>();
+            return form =>
+            {
+                if (!Checked(form)) return false;
+                StrongBox<int> step;
+                if (!at.TryGetValue(form, out step))
+                {
+                    step = new StrongBox<int>(0);
+                    at.Add(form, step);
+                    start(form);
+                    SendMessage(form.Handle, 0x0127, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+                    LogFocus(form, "before the keys");
+                    Post(form, keys[0]);
+                    return false;
+                }
+                ReleaseShift();
+                LogFocus(form, "after " + keys[step.Value].Item1);
+                step.Value++;
+                if (step.Value >= keys.Length) return true;
+                Post(form, keys[step.Value]);
+                return false;
+            };
+        }
+
+        private static void Post(Form form, Tuple<string, Keys, bool> key)
+        {
+            Control focused = Descendants(form).FirstOrDefault(c => c.Focused) ?? form;
+            if (key.Item3)
+            {
+                var state = new byte[256];
+                GetKeyboardState(state);
+                state[(int)Keys.ShiftKey] = 0x80;
+                SetKeyboardState(state);
+            }
+            PostMessage(focused.Handle, 0x0100, (IntPtr)(int)key.Item2, (IntPtr)1);
+            PostMessage(focused.Handle, 0x0101, (IntPtr)(int)key.Item2, (IntPtr)unchecked((int)0xC0000001));
+        }
+
+        private static void ReleaseShift()
+        {
+            var state = new byte[256];
+            GetKeyboardState(state);
+            if ((state[(int)Keys.ShiftKey] & 0x80) == 0) return;
+            state[(int)Keys.ShiftKey] = 0;
+            SetKeyboardState(state);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetKeyboardState(byte[] state);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetKeyboardState(byte[] state);
+
+        // MOCK ONLY: the set's counts by kind and the tab's count, written where MBI_MOCK_LOG names, then the usual markers.
+        private static IEnumerable<Marker> Counted(Form form)
+        {
+            string log = Environment.GetEnvironmentVariable("MBI_MOCK_LOG");
+            RebarXContent content;
+            if (!string.IsNullOrEmpty(log) && Contents.TryGetValue(form, out content))
+            {
+                FindingSet set = content.Findings.Current;
+                // The tab's button is the platform's own (TabButton, internal): its sign is read as a test reads it.
+                ToolStripItem tab = Descendants(form).OfType<ToolStrip>().SelectMany(s => s.Items.Cast<ToolStripItem>()).FirstOrDefault(b => b.Name == RebarXIssuesTab.TabId);
+                object sign = tab?.GetType().GetProperty("Sign", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(tab);
+                System.IO.File.AppendAllText(log, form.Text + ": errors " + set.Count(Severity.Error) + ", warnings " + set.Count(Severity.Warning)
+                                                  + ", info " + set.Count(Severity.Info) + "; the tab's sign: " + (sign as string ?? "none")
+                                                  + "; its name: " + (tab?.AccessibleName ?? "?") + "\r\n");
+            }
+            return Markers(form);
         }
 
         // MOCK ONLY: where the keyboard's focus is, as text: Windows hides focus cues until a key is pressed, which a
