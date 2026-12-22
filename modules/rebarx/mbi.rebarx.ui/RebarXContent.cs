@@ -357,6 +357,8 @@ namespace mbi.rebarx.ui
             if (!GridLookMock.NewValues || first == null) return made;
             bool derived = tables.Any(t => t.Schema == RebarXTables.LongitudinalZones || t.Schema == RebarXTables.SpiralZones || t.Schema == RebarXTables.RingZones);
             bool inherited = tables.Any(t => t.Schema == RebarXTables.PileTypes);
+            // Round 2: Pile types' result columns (#1378's input) are derived too.
+            derived |= inherited && GridLookMock.Results;
             if (!derived && !inherited) return made;
             var holder = new Panel { Dock = DockStyle.Fill };
             holder.Controls.Add(made);

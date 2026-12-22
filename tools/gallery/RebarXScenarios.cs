@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
@@ -90,8 +91,6 @@ namespace mbi.gallery
         // #1377's mock-up (branch mock/1377-grid-look, never merged): the grid today and as proposed, each question's other
         // options with the rest as proposed, and the states that move. Each sets GridLookMock before its window opens.
 
-        private static readonly ScenarioSize[] Wide = { ScenarioSize.Logical(1100, 640) };
-
         private static readonly ScenarioSize[] BothSizes =
         {
             ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight),
@@ -130,39 +129,153 @@ namespace mbi.gallery
                 foreach (var look in looks)
                 {
                     Action set = () => { look.Set(); _marks = false; };
-                    yield return Make(at + look.Name + "-types", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
-                    yield return Make(at + look.Name + "-cage", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes);
-                    yield return Make(at + look.Name + "-piles", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
-                    yield return Make(at + look.Name + "-cage-menu", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, Wide, MenuOpen);
-                    yield return Make(at + look.Name + "-cage-star", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, Wide, StarCurrent);
-                    yield return Make(at + look.Name + "-new-types", Then(set, () => OpenTakingData(theme, newWorkbook: true)), RebarXContent.PileTypesPage, Wide);
-                    yield return Make(at + look.Name + "-cage-loading", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, Wide, LoadingAll);
+                    yield return Make1377(at + look.Name + "-types", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+                    yield return Make1377(at + look.Name + "-cage", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes);
+                    yield return Make1377(at + look.Name + "-piles", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
+                    yield return Make1377(at + look.Name + "-cage-menu", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, MenuOpen);
+                    yield return Make1377(at + look.Name + "-cage-star", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, StarCurrent);
+                    yield return Make1377(at + look.Name + "-new-types", Then(set, () => OpenTakingData(theme, newWorkbook: true)), RebarXContent.PileTypesPage, BothSizes);
+                    yield return Make1377(at + look.Name + "-cage-loading", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, LoadingAll);
                     Action marked = () => { look.Set(); _marks = true; };
-                    yield return Make(at + look.Name + "-piles-marks", Then(marked, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, Wide);
+                    yield return Make1377(at + look.Name + "-piles-marks", Then(marked, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
                     // Round 2 (#1423 b and c): Bar schedule, a table the window only shows.
-                    yield return Make(at + look.Name + "-schedule", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes);
+                    yield return Make1377(at + look.Name + "-schedule", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes);
                 }
                 // Round 2 (#1378's input): Pile types with the core's results for each type, as #1378 recommends them.
                 Action results = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
-                yield return Make(at + "rec-results-types", Then(results, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+                yield return Make1377(at + "rec-results-types", Then(results, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
                 foreach (var option in options)
                 {
                     Action set = () => { option.Set(); _marks = false; };
-                    yield return Make(at + option.Name, Then(set, () => OpenTakingData(theme, newWorkbook: false)), option.Page, Wide);
+                    yield return Make1377(at + option.Name, Then(set, () => OpenTakingData(theme, newWorkbook: false)), option.Page, BothSizes);
                 }
                 Action rowHeader = () => { GridLookMock.Recommended(); GridLookMock.RowHeader = true; _marks = true; };
-                yield return Make(at + "q3b-piles-marks", Then(rowHeader, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, Wide);
+                yield return Make1377(at + "q3b-piles-marks", Then(rowHeader, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, BothSizes);
+                // Round 2: each option's own moving state, so Q3 and Q4 compare like with like.
+                Action rowHeaderClean = () => { GridLookMock.Recommended(); GridLookMock.RowHeader = true; _marks = false; };
+                yield return Make1377(at + "q3b-cage-menu", Then(rowHeaderClean, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, MenuOpen);
+                Action nativeStar = () => { GridLookMock.Recommended(); GridLookMock.Star = 'B'; _marks = false; };
+                yield return Make1377(at + "q4b-cage-star", Then(nativeStar, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, BothSizes, StarCurrent);
             }
             WindowTheme contrast = WindowTheme.Contrast();
             foreach (var look in looks)
             {
                 Action set = () => { look.Set(); _marks = false; };
-                yield return Make("contrast-1377-" + look.Name + "-types", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, Wide);
-                yield return Make("contrast-1377-" + look.Name + "-cage", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.CagePage, Wide);
-                yield return Make("contrast-1377-" + look.Name + "-schedule", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.SchedulePage, Wide);
+                yield return Make1377("contrast-1377-" + look.Name + "-types", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+                yield return Make1377("contrast-1377-" + look.Name + "-cage", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.CagePage, BothSizes);
+                yield return Make1377("contrast-1377-" + look.Name + "-schedule", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes);
             }
             Action contrastResults = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
-            yield return Make("contrast-1377-rec-results-types", Then(contrastResults, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, Wide);
+            yield return Make1377("contrast-1377-rec-results-types", Then(contrastResults, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+
+            // The reference sheet's pictures (round 2): the recommendation with each marker on the element its row names,
+            // numbered as the sheet numbers it. The comparisons above carry no marker, so no outline covers a line they compare.
+            WindowTheme light = WindowTheme.From(PackRegistry.ClayLight);
+            Action rec = () => { GridLookMock.Recommended(); _marks = false; };
+            Action recMarks = () => { GridLookMock.Recommended(); _marks = true; };
+            yield return Make("clay-light-1377-marked-cage", Then(rec, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.CagePage, BothSizes, markers: CageMarkers);
+            yield return Make("clay-light-1377-marked-results-types", Then(results1377, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes, markers: TypesMarkers);
+            yield return Make("clay-light-1377-marked-cage-menu", Then(rec, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.CagePage, BothSizes, MenuOpen, MenuMarkers);
+            yield return Make("clay-light-1377-marked-piles-marks", Then(recMarks, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.PilesPage, BothSizes, markers: PilesMarkers);
+            yield return Make("clay-light-1377-marked-schedule", Then(rec, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes, markers: ScheduleMarkers);
+        }
+
+        private static readonly Action results1377 = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
+
+        private static Scenario Make1377(string state, Func<Form> open, string page, ScenarioSize[] sizes, Action<Form> after = null) =>
+            Make(state, open, page, sizes, after, NoMarkers);
+
+        private static IEnumerable<Marker> NoMarkers(Form form) => Enumerable.Empty<Marker>();
+
+        // A marker with its row's number on the reference sheet.
+        private static Marker Numbered(int row, string element, Control control, Func<Rectangle> area = null)
+        {
+            Marker marker = area == null ? new Marker(element, control) : new Marker(element, control, area);
+            marker.Number = row;
+            return marker;
+        }
+
+        private static DataGridViewColumn ColumnNamed(TableEditor grid, string name) =>
+            grid.Columns.Cast<DataGridViewColumn>().FirstOrDefault(c => c.Visible && (c.Name == name || c.HeaderText.StartsWith(name, StringComparison.Ordinal)));
+
+        // A cell, or a header cell where gridRow is -1; nothing where the grid has no such column or row.
+        private static void AddCell(List<Marker> marks, int row, string element, TableEditor grid, string column, int gridRow)
+        {
+            DataGridViewColumn col = ColumnNamed(grid, column);
+            if (col == null || gridRow >= grid.Rows.Count) return;
+            marks.Add(Numbered(row, element, grid, () => grid.GetCellDisplayRectangle(col.Index, gridRow, false)));
+        }
+
+        private static Control Legend(Form form) =>
+            Descendants(form).OfType<FlowLayoutPanel>().FirstOrDefault(p => p.Controls.OfType<Label>().Any(l => l.Text == "Typed"));
+
+        private static IEnumerable<Marker> CageMarkers(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().First();
+            DataGridViewColumn first = grid.Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            DataGridViewColumn last = grid.Columns.GetLastColumn(DataGridViewElementStates.Visible, DataGridViewElementStates.None);
+            var marks = new List<Marker>();
+            AddCell(marks, 1, "A typed value: Length", grid, "Length", 0);
+            AddCell(marks, 1, "A value the page fills: No.", grid, "No.", 1);
+            AddCell(marks, 2, "A derived value: From\u2013to", grid, "From\u2013to", 0);
+            Control legend = Legend(form);
+            if (legend != null) marks.Add(Numbered(4, "The legend line", legend));
+            AddCell(marks, 5, "From\u2013to, one derived column under an italic header", grid, "From\u2013to", -1);
+            AddCell(marks, 8, "A unit in the window's header: Length (mm)", grid, "Length", -1);
+            AddCell(marks, 9, "A number column's header on the right: Count", grid, "Count", -1);
+            marks.Add(Numbered(11, "The row's first cell, where its mark goes with no row header", grid,
+                               () => grid.GetCellDisplayRectangle(first.Index, 1, false)));
+            marks.Add(Numbered(12, "The \u00ab*\u00bb row: \u00ab* New zone\u00bb", grid, () => grid.GetRowDisplayRectangle(grid.Rows.Count - 1, false)));
+            AddCell(marks, 13, "The last column, the grid filled to its width", grid, last.Name, -1);
+            marks.Add(Numbered(14, "The grid lines between rows and columns", grid,
+                               () => Rectangle.Union(grid.GetCellDisplayRectangle(first.Index, 0, false), grid.GetCellDisplayRectangle(last.Index, 0, false))));
+            marks.Add(Numbered(15, "The column header row", grid,
+                               () => Rectangle.Union(grid.GetCellDisplayRectangle(first.Index, -1, false), grid.GetCellDisplayRectangle(last.Index, -1, false))));
+            marks.Add(Numbered(20, "The \u00d7, after the key, frozen", grid, () => grid.GetCellDisplayRectangle(grid.DeleteColumn.Index, 0, false)));
+            return marks;
+        }
+
+        private static IEnumerable<Marker> TypesMarkers(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().First();
+            var marks = new List<Marker>();
+            AddCell(marks, 3, "An inherited value: P1's blank Cover", grid, "Cover", 0);
+            Control legend = Legend(form);
+            if (legend != null) marks.Add(Numbered(4, "The legend line", legend));
+            AddCell(marks, 16, "A result column: Mass per pile (kg)", grid, "Mass per pile", -1);
+            AddCell(marks, 16, "A result: P1's mass per pile", grid, "Mass per pile", 0);
+            AddCell(marks, 17, "The type's checks: P2's \u00ab3 warnings\u00bb", grid, "Checks", 1);
+            return marks;
+        }
+
+        private static IEnumerable<Marker> MenuMarkers(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().First();
+            var marks = new List<Marker>();
+            marks.Add(Numbered(10, "The selection, drawn while the row menu is open", grid,
+                               () => grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, grid.CurrentCell.RowIndex, false)));
+            marks.Add(Numbered(11, "The row menu, opened at the row's cell", grid.RowMenu));
+            return marks;
+        }
+
+        private static IEnumerable<Marker> PilesMarkers(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().First();
+            DataGridViewColumn first = grid.Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            var marks = new List<Marker>();
+            AddCell(marks, 7, "A cell's own mark: Easting typed as text", grid, "Easting", 1);
+            marks.Add(Numbered(11, "A row's own mark on its first cell: the key typed twice", grid, () => grid.GetCellDisplayRectangle(first.Index, 3, false)));
+            return marks;
+        }
+
+        private static IEnumerable<Marker> ScheduleMarkers(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().First();
+            var marks = new List<Marker>();
+            marks.Add(Numbered(18, "A results table: no \u00d7, no \u00ab*\u00bb row, no typing", grid));
+            AddCell(marks, 19, "The sheet's own unit in the header: Length (mm)", grid, "Length", -1);
+            AddCell(marks, 19, "C, with no unit: turns for shape 77", grid, "C", -1);
+            return marks;
         }
 
         private static Func<Form> Then(Action set, Func<Form> open) => () =>
@@ -205,8 +318,9 @@ namespace mbi.gallery
             return rows;
         }
 
-        private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>
-            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, Markers, page == null ? (Action<Form>)null : form =>
+        private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null,
+                                     Func<Form, IEnumerable<Marker>> markers = null) =>
+            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, markers ?? Markers, page == null ? (Action<Form>)null : form =>
             {
                 Pick(form, page);
                 after?.Invoke(form);

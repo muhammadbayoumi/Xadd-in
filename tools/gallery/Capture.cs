@@ -81,12 +81,13 @@ namespace mbi.gallery
 
                 List<Marker> markers = scenario.Markers(form).ToList();
                 var placed = markers.Select(Place).ToList();
-                record.Markers.AddRange(markers.Select(m => new MarkerRow(m.Element, m.Type)));
+                var numbers = markers.Select((m, i) => m.Number ?? i + 1).ToList();
+                record.Markers.AddRange(markers.Select((m, i) => new MarkerRow(numbers[i], m.Element, m.Type)));
 
                 string path;
                 using (Bitmap picture = CopyArea(area, Native.CopyScreen, a => Native.ComposeWindows(a, BackdropColour), Native.OnInputDesktop(), out path))
                 {
-                    PaintMarkers(picture, area.Location, placed);
+                    PaintMarkers(picture, area.Location, placed, numbers);
 
                     // The surface closes before its picture is saved: one that throws while it closes (FormClosing,
                     // FormClosed, Disposed) fails like one that throws while it is shown, and leaves no picture.
@@ -166,7 +167,7 @@ namespace mbi.gallery
         }
 
         /// <summary>A dashed outline round each element and a numbered disc on its top-left corner.</summary>
-        private static void PaintMarkers(Bitmap picture, Point origin, IReadOnlyList<Rectangle> elements)
+        private static void PaintMarkers(Bitmap picture, Point origin, IReadOnlyList<Rectangle> elements, IReadOnlyList<int> numbers)
         {
             const int Disc = 22;
             var discs = new List<Rectangle>();
@@ -189,7 +190,7 @@ namespace mbi.gallery
 
                     g.FillEllipse(fill, disc);
                     g.DrawEllipse(ring, disc);
-                    TextRenderer.DrawText(g, (i + 1).ToString(), font, disc, Color.White,
+                    TextRenderer.DrawText(g, numbers[i].ToString(), font, disc, Color.White,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
             }
@@ -227,7 +228,7 @@ namespace mbi.gallery
                 sheet.AppendLine("| Marker | Element | Type |");
                 sheet.AppendLine("|---|---|---|");
                 for (int i = 0; i < record.Markers.Count; i++)
-                    sheet.AppendLine($"| {i + 1} | {record.Markers[i].Element.Replace("|", "\\|")} | {record.Markers[i].Type} |");
+                    sheet.AppendLine($"| {record.Markers[i].Number} | {record.Markers[i].Element.Replace("|", "\\|")} | {record.Markers[i].Type} |");
             }
             return sheet.ToString();
         }
@@ -310,11 +311,14 @@ namespace mbi.gallery
 
         private sealed class MarkerRow
         {
-            public MarkerRow(string element, string type)
+            public MarkerRow(int number, string element, string type)
             {
+                Number = number;
                 Element = element;
                 Type = type;
             }
+
+            public int Number { get; }
 
             public string Element { get; }
 

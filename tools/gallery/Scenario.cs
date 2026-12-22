@@ -90,6 +90,12 @@ namespace mbi.gallery
         /// <summary>The part of the control the marker points at, or null for the whole control.</summary>
         public Func<Rectangle> Area { get; }
 
+        /// <summary>
+        /// #1377's mock: the number its disc and the marker sheet show, a row of the study's reference sheet, so the same
+        /// element has the same number in every picture; null for its place in the list.
+        /// </summary>
+        public int? Number { get; set; }
+
         /// <summary>What the owner calls it on the sheet: "Button OK (default)".</summary>
         public string Element { get; }
 
