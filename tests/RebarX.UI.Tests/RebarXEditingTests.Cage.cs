@@ -328,10 +328,156 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Fact]
+        public void Cage_BlankType_IsLeftOut()
+        {
+            // #1376's gate, tests SHOULD-1: a Pile types row with no Type is no type; the first type is the first with a mark.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Types] = new[] { Sheet.Row(null, 900, 75, 12000, 4) }.Concat(rows[PileTables.Types]).ToArray();
+            With(new Store(rows), rig =>
+            {
+                Assert.Equal("P1", rig.Content.CageType);
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(views[0]));
+            });
+        }
+
+        [Fact]
+        public void Cage_TypesChangeKeepingTheChosen_KeepsIt()
+        {
+            // #1376's gate, tests SHOULD-2: P2's Type is typed again as "p2", which the reading matches to P2: the chosen type
+            // stays, and the same views show its zones.
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P2");
+
+                store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 2, RebarXTables.HeaderOf(PileTables.Types, PileTables.Type), CellValue.FromText("p2"));
+                store.Changed(PileTables.Types);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Equal("P2", rig.Content.CageType);
+                Assert.False(views[0].IsDisposed);
+                Assert.Equal(new[] { "P2|1", "P2|2" }, Shown(views[0]));
+            });
+        }
+
+        [Fact]
+        public void Cage_PileTypesGoesFromTheWorkbook_ShowsTheZoneTablesAsToday()
+        {
+            // #1376's gate, tests SHOULD-3: Pile types is not read any more while it held types: Cage's body is made again, its
+            // zone tables showing every row with Type and No. the user's to type.
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                Panel body = rig.Form.Controls.OfType<Panel>().Single();
+
+                store.Tables.Remove(PileTables.Types);
+                store.Changed(PileTables.Types);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Null(rig.Content.CageType);
+                Assert.All(views, view => Assert.True(view.IsDisposed));
+                TableView[] now = Descendants(body).OfType<TableView>().Where(v => !v.IsDisposed).ToArray();
+                Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, now.Select(v => Grid(v).Schema.TableId));
+                Assert.Equal(new[] { "P1|1", "P2|1", "P1|2", "P2|2" }, Shown(now[0]));
+                Assert.False(Grid(now[0]).Columns[TypeHeader].ReadOnly);
+                Assert.False(Grid(now[0]).Columns[NoHeader].ReadOnly);
+            });
+        }
+
+        [Fact]
+        public void Cage_Recognize_ChosenTypeFollowsTheNewReads()
+        {
+            // #1376's gate, tests SHOULD-4: P2's row goes with no signal; Recognize reads it gone, chooses the first, and Cage's
+            // body made again shows P1's zones.
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                Panel body = rig.Form.Controls.OfType<Panel>().Single();
+                rig.Content.ChooseCageType("P2");
+
+                store.Tables.DeleteRows(RebarXTables.PileTypes, new[] { new RowRef("P2", Sheet.HeaderRow + 2) });
+                Press(RecognizeAgain(rig, RebarXContent.CagePage));
+                Application.DoEvents();
+
+                Assert.Equal("P1", rig.Content.CageType);
+                TableView[] now = Descendants(body).OfType<TableView>().Where(v => !v.IsDisposed).ToArray();
+                Assert.Equal(PileTables.Longitudinal, Grid(now[0]).Schema.TableId);
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(now[0]));
+            });
+        }
+
+        [Fact]
+        public void Cage_AddZone_PlacedRowOfAnotherType_IsNotCounted()
+        {
+            // #1376's gate, tests SHOULD-5: a P2 zone waits for Excel as No. 3; a P1 zone added after it is P1's No. 3 still.
+            var store = TwoTypes();
+            Recorded(store, (rig, written) =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                EditService edits = Service(rig);
+                TableEditor longitudinal = Grid(views[0]);
+                Button add = Descendants(views[0]).OfType<Button>().Single(b => b.Name == "table.add");
+
+                store.Tables.FailNext(WriteOutcome.Busy);
+                rig.Content.ChooseCageType("P2");
+                Press(add);
+                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "2000");
+                Assert.Single(edits.Pending);
+
+                rig.Content.ChooseCageType("P1");
+                Press(add);
+                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "3000");
+                edits.RetryPending();
+                Application.DoEvents();
+
+                string[] sent = written.Inserts.Where(c => c.Table == PileTables.Longitudinal).SelectMany(c => c.Rows.Select(Zone)).ToArray();
+                Assert.Contains("P2|3|2000", sent);
+                Assert.Contains("P1|3|3000", sent);
+                Assert.DoesNotContain(sent, row => row.StartsWith("P1|4|", StringComparison.Ordinal));
+                Assert.Empty(edits.Pending);
+            });
+        }
+
+        [Fact]
+        public void Cage_ZoneType_MatchedTrimmedIgnoringCase()
+        {
+            // #1376's gate, tests SHOULD-6: a zone whose Type reads " p1 " is P1's, as the reading matches marks: shown under
+            // P1, and counted in P1's next No. and place.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Longitudinal][2] = Sheet.Row(" p1 ", 2, 8000, 10, 25);
+            var store = new Store(rows);
+            Recorded(store, (rig, written) =>
+            {
+                TableView[] views = rig.Open(RebarXContent.CagePage);
+                TableEditor longitudinal = Grid(views[0]);
+                Assert.Equal(2, Shown(views[0]).Length);
+                Assert.Equal("P1|1", Shown(views[0])[0]);
+                Assert.EndsWith("|2", Shown(views[0])[1]);
+
+                Press(Descendants(views[0]).OfType<Button>().Single(b => b.Name == "table.add"));
+                Type(longitudinal, longitudinal.RowCount - 2, LengthHeader, "2000");
+
+                var call = Assert.Single(written.Inserts);
+                Assert.Equal(new[] { "P1|3|2000" }, call.Rows.Select(Zone));
+                Assert.Equal(3, call.Position);
+            });
+        }
+
         // ---- The rows, and what the window wrote ----
 
         // Two pile types, P1 and P2, each with zones, in the order the sheet holds them. P1's row and zones are the example's.
-        private static Store TwoTypes() => new Store(new Dictionary<string, object[][]>
+        private static Store TwoTypes() => new Store(TwoTypesRows());
+
+        // TwoTypes' rows, for a test that changes one table's before the store is made.
+        private static Dictionary<string, object[][]> TwoTypesRows() => new Dictionary<string, object[][]>
         {
             [PileTables.Types] = new[] { Example.Rows()[PileTables.Types][0], Sheet.Row("P2", 900, 75, 12000, 4) },
             [PileTables.Longitudinal] = new[]
@@ -340,7 +486,7 @@ namespace RebarX.UI.Tests
             },
             [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 18000, 12, 100), Sheet.Row("P2", 1, 12000, 10, 150) },
             [PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 20, 2000) },
-        });
+        };
 
         // The content over the store, as With makes it, with what the window's service wrote kept by the recorder.
         private static void Recorded(Store store, Action<Rig, Recorder> act)
