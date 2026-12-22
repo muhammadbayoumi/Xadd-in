@@ -104,8 +104,7 @@ namespace mbi.gallery
         /// Cage's row in each state, each in looks A, B and C, in Clay light and dark: three types; twelve; forty, which pass
         /// the row's two lines and scroll, with the first chosen as the open chooses it, and with the last chosen and kept in
         /// view after Recognize again; a type the drawings leave out for an error (P3 typed twice), chosen and not chosen;
-        /// nothing drawn at all, as Pile caps could not be read; the chosen choice focused, and in A and B focused with the
-        /// ring alone, without the study's band (a departure the owner sees side by side); a mark cut at the cap with its
+        /// nothing drawn at all, as Pile caps could not be read; the chosen choice focused; a mark cut at the cap with its
         /// tooltip open; one type; and P2 still chosen after Recognize again. In look A alone, Pile types not in the workbook,
         /// and a chosen type with no zones, whose tables name it. In A and B at the usual size, a choice under the pointer and
         /// pressed. Three types in Mint light and dark, and in a contrast theme (simulated, as TableEditorScenarios does: this
@@ -134,13 +133,6 @@ namespace mbi.gallery
                     yield return RowState(name + "-error-not-chosen", pack.Item2, look, repeated, null);
                     yield return RowState(name + "-nothing-drawn", pack.Item2, look, three, null, refused: RebarXTables.PileCaps);
                     yield return RowState(name + "-focused", pack.Item2, look, three, FocusChosen);
-                    // The ring alone, as Supabase's focus-inset draws it, beside the band the study adds (a departure).
-                    if (look != ChoiceRowLook.C)
-                        yield return RowState(name + "-focused-ring-alone", pack.Item2, look, three, form =>
-                        {
-                            TypeRowOf(form).FocusBand = false;
-                            FocusChosen(form);
-                        });
                     yield return RowState(name + "-long-mark", pack.Item2, look, three.Concat(new[] { Marked(three[0], LongMark) }).ToList(), form => ShowTip(form, LongMark));
                     yield return RowState(name + "-one-type", pack.Item2, look, three.Take(1).ToList(), null);
                     yield return RowState(name + "-kept-after-recognize-again", pack.Item2, look, three, form =>

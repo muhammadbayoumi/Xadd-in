@@ -234,6 +234,12 @@ namespace mbi.platform.window
         // B's raised choice sits this far inside the track: the study's own value, since no record measures Claude's control
         // (stage 5).
         private const int Inset = 2;
+        // The keyboard's ring, and the band of the ground between it and the choice: Supabase's toggle's focus-ring, ring-2
+        // and ring-offset-2 in the background (row 11: toggle.tsx@86c813ec:10, utilities.css@86c813ec:196-198). They are the
+        // window's 2 DIP ring (WindowTheme.Focus) over the canvas's 2 DIP halo (DrawingCanvas.FocusRingDip and FocusHaloDip,
+        // the owner's answer on #149 -7800403240). The band was 1 DIP, after WinUI's focus visual (stage 5 round 3).
+        private const int FocusRing = 2;
+        private const int FocusOffset = 2;
 
         private const string Separator = " \u00b7 ";
 
@@ -949,13 +955,12 @@ namespace mbi.platform.window
                 {
                     Rectangle raised = Rectangle.Inflate(box, -Px(Inset), -Px(Inset));
                     int inner = Math.Max(1, radius - Px(Inset));
-                    // The keyboard's band, where it is drawn, lies where the edge is, the ring round it, so the face then fills
-                    // the whole shape: an edge under the band showed at its corners (stage 5 round 3).
-                    bool banded = ringed && _focusBand;
+                    // With the keyboard's focus the band lies over the edge, the ring round it, so the face then fills the
+                    // whole shape: an edge under the band showed at its corners (stage 5 round 3).
                     using (GraphicsPath shape = Rounded(raised, inner))
-                    using (var brush = new SolidBrush(banded ? c.Raised : c.RaisedEdge))
+                    using (var brush = new SolidBrush(ringed ? c.Raised : c.RaisedEdge))
                         graphics.FillPath(brush, shape);
-                    if (!banded)
+                    if (!ringed)
                         using (GraphicsPath face = Rounded(Rectangle.Inflate(raised, -edge, -edge), Math.Max(1, inner - edge)))
                         using (var brush = new SolidBrush(c.Raised))
                             graphics.FillPath(brush, face);
@@ -981,20 +986,19 @@ namespace mbi.platform.window
                     OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
             }
 
-            // The keyboard's ring: Supabase's focus-inset, for flush surfaces such as these touching choices: 2 inside the choice,
-            // in ring, an outline that takes its element's corners (utilities.css@86c813ec:199-208; stage 5 round 2 found the
-            // ring's corners all square). Inside it, the study's departure: a 1-DIP band of the ground, as WinUI's high-visibility
-            // focus visual has an outer (primary) border of 2 and an inner (secondary) one of 1
-            // (FrameworkElement.FocusVisualPrimaryThickness and FocusVisualSecondaryThickness). The focus is always on the chosen
-            // choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark (1.84)
-            // and Mint dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground. In B the band lies
-            // where the raised choice's edge is, and takes its place. The ring takes the choice's own corners, as an outline
-            // takes its element's: A's choice is its part of the group, square where it touches the next choice and rounded only
-            // at the line's ends (stage 5 round 3 found the fill's square corners showing outside a ring rounded at every
-            // corner); B's raised choice is rounded all round.
+            // The keyboard's ring: Supabase's toggle's focus-ring, a ring with a band of the ground between it and the choice
+            // (FocusRing, FocusOffset; row 11). Supabase's lies outside its toggle; this one lies inside the choice, as the
+            // window's ring does (WindowTheme.Focus): a choice is a native radio button and paints only itself, A's choices
+            // touch, and B's sit on the track. The band is the canvas's halo (#149). The focus is always on the chosen choice,
+            // and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark (1.84) and Mint
+            // dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground. In B the band lies over the
+            // raised choice's edge. The ring takes the choice's own corners, as Supabase's, a box-shadow, takes its toggle's
+            // rounded-md: A's choice is its part of the group, square where it touches the next choice and rounded only at the
+            // line's ends (stage 5 round 3 found the fill's square corners showing outside a ring rounded at every corner); B's
+            // raised choice is rounded all round.
             if (ringed)
             {
-                int ring = Math.Max(1, Px(2)), band = Math.Max(1, Px(1));
+                int ring = Math.Max(1, Px(FocusRing)), band = Math.Max(1, Px(FocusOffset));
                 var whole = new Rectangle(0, 0, box.Width, box.Height);
                 bool grouped = _look == ChoiceRowLook.A || c.IsContrast;
                 bool left = !grouped || segment.GroupLeft >= 0, right = !grouped || segment.GroupRight <= box.Width;
@@ -1006,10 +1010,9 @@ namespace mbi.platform.window
                 using (GraphicsPath outer = Frame(whole, radius, ring, left, right))
                 using (var brush = new SolidBrush(c.Focus))
                     graphics.FillPath(brush, outer);
-                if (_focusBand)
-                    using (GraphicsPath inner = Frame(Rectangle.Inflate(whole, -ring, -ring), Math.Max(1, radius - ring), band, left, right))
-                    using (var brush = new SolidBrush(c.Background))
-                        graphics.FillPath(brush, inner);
+                using (GraphicsPath inner = Frame(Rectangle.Inflate(whole, -ring, -ring), Math.Max(1, radius - ring), band, left, right))
+                using (var brush = new SolidBrush(c.Background))
+                    graphics.FillPath(brush, inner);
                 graphics.SmoothingMode = smoothing;
                 graphics.PixelOffsetMode = offset;
             }
@@ -1068,7 +1071,9 @@ namespace mbi.platform.window
 
         // The rows share ErrorGlyph, and each scales it as it is made. GDI+ lets one thread at a time use an image, so a row
         // made at the same time on another thread waits here: without this lock it threw «Object is currently in use
-        // elsewhere» (#1299 stage 5 round 3).
+        // elsewhere» (#1299 stage 5 round 3). Its bound: in Excel every row is made on Excel's own thread, as the window has no
+        // thread of its own, so the lock never waits there; where two threads make rows at once, as the tests do, one waits
+        // while the other draws the one glyph once.
         private static Bitmap ScaledGlyph(int dpi)
         {
             lock (ErrorGlyphLock)
@@ -1125,18 +1130,6 @@ namespace mbi.platform.window
         /// pointer does not stay over a choice while a picture is taken.
         /// </summary>
         internal void ShowHot(int index, bool pressed) => _segments[index].ShowHot(pressed);
-
-        /// <summary>
-        /// Whether the keyboard's ring has its band inside it: false draws Supabase's ring alone, for the gallery's picture of
-        /// the band beside it, a departure the owner sees before it is built (mock only: goes with the unchosen looks).
-        /// </summary>
-        internal bool FocusBand
-        {
-            get { return _focusBand; }
-            set { _focusBand = value; foreach (Segment segment in _segments) segment.Invalidate(); }
-        }
-
-        private bool _focusBand = true;
 
         /// <summary>The choices' scrollbar, for tests and the gallery: visible only where the choices pass MaxLines.</summary>
         internal ScrollBar ChoicesScrollBar => _bar;
