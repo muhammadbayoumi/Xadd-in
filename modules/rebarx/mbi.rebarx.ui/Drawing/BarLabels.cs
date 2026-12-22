@@ -34,7 +34,7 @@ namespace mbi.rebarx.ui.drawing
         /// empty part is left out and the others keep their order. Every number is written in the invariant culture.
         /// </summary>
         /// <param name="mark">The bar's mark, such as "P1-04".</param>
-        /// <param name="countAndBar">How many of the bar a pile takes and its size; null or empty to leave it out.</param>
+        /// <param name="countAndBar">The count the label gives and the bar's size, such as "10 H25"; null or empty to leave it out.</param>
         /// <param name="length">The bar's cut length, mm; null to leave it out.</param>
         /// <exception cref="ArgumentNullException"><paramref name="mark"/> is null.</exception>
         internal static string Of(string mark, string countAndBar, int? length)
@@ -49,7 +49,7 @@ namespace mbi.rebarx.ui.drawing
         /// the parts as <see cref="Of(string, string, int?)"/> writes them.
         /// </summary>
         /// <param name="marks">The bars' marks, one or more, such as "P1-05" and "P1-06".</param>
-        /// <param name="countAndBar">How many of the bars a pile takes and their size; null or empty to leave it out.</param>
+        /// <param name="countAndBar">The count the label gives and the bars' size, such as "H12 @100"; null or empty to leave it out.</param>
         /// <param name="length">The bars' cut length, mm; null to leave it out.</param>
         /// <exception cref="ArgumentNullException"><paramref name="marks"/> or one of its marks is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="marks"/> is empty.</exception>
@@ -63,6 +63,28 @@ namespace mbi.rebarx.ui.drawing
             if (!string.IsNullOrEmpty(countAndBar)) parts.Add(countAndBar);
             if (length.HasValue) parts.Add("L = " + length.Value.ToString("#,0", CultureInfo.InvariantCulture));
             return string.Join(Dot, parts);
+        }
+
+        /// <summary>
+        /// The label in the one form from its parts, so that every callout and column joins them alike (#1546's code quality
+        /// pass, #1560): the marks' numbers, then the count and a space where a count is given, the bar, « @» and the spacing
+        /// where one is given, and the length, as <see cref="Of(IReadOnlyList{string}, string, int?)"/> writes them: «01 ·
+        /// 20 H25», «05, 06 · H12 @100», «09 · 6 H16 @3000».
+        /// </summary>
+        /// <param name="marks">The bars' marks, one or more.</param>
+        /// <param name="count">The count the label gives: a main bar's bar lines, or the rings of a ring zone; null to leave
+        /// it out, as a spiral's label does.</param>
+        /// <param name="bar">The bars' diameter, mm.</param>
+        /// <param name="reference">The shape code whose steel letter the bar takes.</param>
+        /// <param name="spacing">The bars' spacing or pitch, mm; null to leave it out.</param>
+        /// <param name="length">The bars' cut length, mm; null to leave it out.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="marks"/> or one of its marks is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="marks"/> is empty.</exception>
+        internal static string Of(IReadOnlyList<string> marks, int? count, double bar, BarShapeReference reference, double? spacing, int? length)
+        {
+            string countAndBar = (count.HasValue ? count.Value.ToString(CultureInfo.InvariantCulture) + " " : "") + Bar(bar, reference)
+                                 + (spacing.HasValue ? " @" + spacing.Value.ToString(CultureInfo.InvariantCulture) : "");
+            return Of(marks, countAndBar, length);
         }
 
         /// <summary>

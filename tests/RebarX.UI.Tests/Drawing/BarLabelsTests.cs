@@ -1,4 +1,5 @@
 using System;
+using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 using Xunit;
 
@@ -21,6 +22,20 @@ namespace RebarX.UI.Tests.Drawing
             // One mark is written as the list of that one mark is.
             Assert.Equal(BarLabels.Of(new[] { "P1-01" }, "10 H25", 12000), BarLabels.Of("P1-01", "10 H25", 12000));
             Assert.Equal("01 \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of("P1-01", "10 H25", 12000));
+        }
+
+        [Fact]
+        public void A_label_is_written_from_its_parts_its_count_and_spacing_left_out_where_not_given()
+        {
+            // #1546's code quality pass, SHOULD-2: the callouts and the bars beside the pile give the label's parts, and
+            // BarLabels joins them, once.
+            const BarShapeReference bs = BarShapeReference.Bs8666Of2005;
+            Assert.Equal("01 \u00B7 20 H25", BarLabels.Of(new[] { "P2-01" }, 20, 25, bs, null, null));
+            Assert.Equal("05, 06 \u00B7 H12 @100", BarLabels.Of(new[] { "P1-05", "P1-06" }, null, 12, bs, 100, null));
+            Assert.Equal("09 \u00B7 6 H16 @3000", BarLabels.Of(new[] { "P1-09" }, 6, 16, bs, 3000, null));
+            Assert.Equal("09 \u00B7 1 H16 @112.5", BarLabels.Of(new[] { "P1-09" }, 1, 16, bs, 112.5, null));
+            Assert.Equal("07 \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of(new[] { "P1-07" }, 10, 25, bs, null, 12000));
+            Assert.Equal("marks", Assert.Throws<ArgumentException>(() => BarLabels.Of(new string[0], 10, 25, bs, null, null)).ParamName);
         }
 
         [Fact]

@@ -95,9 +95,9 @@ namespace mbi.rebarx.ui.drawing
                 string role = PileRoles.Bar(type, run.Key.Bar);
                 linesRole = linesRole ?? role;
 
-                // A run's count is its last piece's bar's: a full stock bar's PerPile counts every full bar of its lines, and the
-                // page reads the last bar's (s2:667, lines).
-                int count = Scheduled(bars, pieces[pieces.Count - 1]).PerPile;
+                // A run's count is its bar lines, the lines that hold its last piece (Lines): a full stock bar's PerPile counts
+                // every full bar of its lines, and the page counts lines (s2:667).
+                int count = Lines(type.Lines, pieces[pieces.Count - 1].Mark);
                 for (int j = 0; j < pieces.Count; j++)
                 {
                     CageBar piece = pieces[j];
@@ -112,7 +112,7 @@ namespace mbi.rebarx.ui.drawing
                                            new StrokeStyle(role, LineKind.Solid, BarWidthMm, SizeUnit.Paper)));
 
                     // s2:667-669: its words, reading from below, their bottom 1.2 mm left of the line at the piece's middle depth.
-                    string words = BarLabels.Of(piece.Mark, count + " " + BarLabels.Bar(piece.Bar, type.ShapeReference), bar.Length);
+                    string words = BarLabels.Of(new[] { piece.Mark }, count, piece.Bar, type.ShapeReference, null, bar.Length);
                     texts.Add(new Label(entity, new Point2(xx - WordsOffMm * across, middle), words, TextMm, SizeUnit.Paper,
                                         LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 
@@ -179,6 +179,33 @@ namespace mbi.rebarx.ui.drawing
                     "The longitudinal run {0} ({1:g} mm bars, {2} to {3} mm) has no piece among the pile type's bar lines: its main bars are not drawn.",
                     string.Join(", ", run.Select(b => b.Mark)), bar, from, to));
             return pieces;
+        }
+
+        /// <summary>
+        /// How many of a main bar the sheet writes beside it: the bar lines that hold its mark (s2:615, s2:667). A full stock
+        /// bar's PerPile counts every full bar of its lines, two to a line on a long cage, so it is not that count.
+        /// </summary>
+        /// <param name="lines">The type's bar lines.</param>
+        /// <param name="mark">The bar's mark.</param>
+        internal static int Lines(IReadOnlyList<CageLine> lines, string mark)
+        {
+            return lines.Count(line => line.Bars.Any(bar => string.Equals(bar.Mark, mark, StringComparison.Ordinal)));
+        }
+
+        /// <summary>
+        /// The type's laps as its main bars draw them (s2:672-678), each a run's piece and the piece above it, run by run
+        /// (<see cref="Runs"/>, <see cref="Pieces"/>): the lap runs from the piece's top to the end of the one above, and
+        /// <see cref="Draw"/> draws it as a bracket beside the run. A run's bars are one size, so the lap's length over that
+        /// size is its Ø. A lap where a bar line changes size lies between two runs, and is not among them (#1583).
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        internal static IEnumerable<(CageBar Above, CageBar Piece)> Laps(PileTypeSchedule type)
+        {
+            foreach (IGrouping<(double From, double To, double Bar), ScheduleBar> run in Runs(type))
+            {
+                IReadOnlyList<CageBar> pieces = Pieces(run.ToList(), type.Lines);
+                for (int j = 1; j < pieces.Count; j++) yield return (pieces[j - 1], pieces[j]);
+            }
         }
 
         // The type's longitudinal runs, each its bars of one start, end and size, in the schedule's order: as RebarXSheet2 sizes

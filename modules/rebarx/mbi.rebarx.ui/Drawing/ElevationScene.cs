@@ -292,23 +292,18 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The type's spiral stretches: its spiral bars in mark order, each stretch once. The core gives a spiral zone two
-        /// bars, the full stock bars and the last one, side by side, with the zone's start, end, bar and pitch, so a bar
-        /// that starts and ends where the last one kept does is skipped, and a stretch is drawn with its first mark. That is
-        /// the mark the section draws a cut's spiral with (<see cref="SectionScene"/>). It costs one pass over the bars.
+        /// The type's spiral stretches, in mark order: each spiral zone's first bar, as the core lists a zone's bars on it
+        /// (<see cref="CageZone.Marks"/>, #1532). The core gives a spiral zone two bars, the full stock bars and the last
+        /// one, each with the zone's start, end, bar and pitch, so a stretch is drawn with its first mark. That is the mark
+        /// the section draws a cut's spiral with (<see cref="SectionScene"/>). A zone that made no bar, or whose bar type an
+        /// Error stopped, has no stretch.
         /// </summary>
-        /// <param name="type">The pile type's bars, as the core computed them.</param>
+        /// <param name="type">The pile type's bars and zones, as the core computed them.</param>
         private static List<ScheduleBar> SpiralStretches(PileTypeSchedule type)
         {
-            var stretches = new List<ScheduleBar>();
-            foreach (ScheduleBar bar in type.Bars)
-            {
-                if (bar.Role != BarRole.Spiral) continue;
-                ScheduleBar last = stretches.Count == 0 ? null : stretches[stretches.Count - 1];
-                if (last == null || last.From != bar.From || last.To != bar.To) stretches.Add(bar);
-            }
-
-            return stretches;
+            var firsts = new HashSet<string>(type.Zones.Where(zone => zone.Table == PileTables.Spiral && zone.Marks != null && zone.Marks.Count > 0)
+                                                       .Select(zone => zone.Marks[0]), StringComparer.Ordinal);
+            return type.Bars.Where(bar => firsts.Contains(bar.Mark)).ToList();
         }
 
         /// <summary>
@@ -460,17 +455,22 @@ namespace mbi.rebarx.ui.drawing
         /// <list type="bullet">
         /// <item>a longitudinal mark's dot is on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
         /// and tracks, anywhere along that bar. It would stand at the bar's middle in the outermost pattern and 0.3 of the
-        /// way down the bar in the others, as step 2 staggers them (s2e:192).</item>
-        /// <item>a spiral stretch names its marks, the spiral bars that share its start and end (<see cref="SpiralStretches"/>),
-        /// and its dot is on the helix's right edge, where a drawn front half ends (<see cref="Halves"/>), nearest the
-        /// stretch's middle.</item>
-        /// <item>a ring zone counts its rings, each ring of its bar in the first zone that holds it, names their marks and
-        /// gives the zone's spacing. Its dot is on a ring's right end, nearest the zone's middle. Every ring zone with a ring
-        /// has one, so sheet 2 gives every zone's bar and spacing, a #1406 fallback sheet's included (the coordinator's
-        /// ruling on #1328, -7958417386).</item>
-        /// <item>a lap's dot is on the right edge of its box, anywhere along it, nearest its middle. Its length is counted in
-        /// the diameter of its lower bar, the one that starts at its top, as the bars beside the pile count it
-        /// (<see cref="BarLabels.Lap"/>), and its TOP is a level (<see cref="Level"/>).</item>
+        /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines that hold the mark,
+        /// as the bars beside the pile count it (<see cref="MainBarsScene.Lines"/>, s2:615).</item>
+        /// <item>a spiral stretch names its zone's marks (<see cref="CageZone.Marks"/>; <see cref="SpiralStretches"/>), and its
+        /// dot is on the helix's right edge, where a drawn front half ends (<see cref="Halves"/>), nearest the stretch's
+        /// middle. A stretch too short to hold a whole front half has no callout.</item>
+        /// <item>a ring zone names the marks of the rings the core placed in it (<see cref="CageZone.Marks"/>, #1532), so a
+        /// ring on the line between two zones is the zone's that placed it, counts those rings and gives the zone's spacing.
+        /// Its dot is on one of those rings' right end, nearest the zone's middle. Every ring zone that holds a ring has one,
+        /// so sheet 2 gives every such zone's bar and spacing, a #1406 fallback sheet's included (the coordinator's ruling
+        /// on #1328, -7958417386). A zone whose rings all stand in the zones beside it, as «From top» can leave one, has
+        /// none (#1581).</item>
+        /// <item>a lap is one the bars beside the pile draw: in a run, a piece and the piece above it
+        /// (<see cref="MainBarsScene.Laps"/>), each such lap once. Its dot is on the right edge of its box, anywhere along
+        /// the lap, nearest its middle. Its length is counted in the run's one bar size, as the bars beside the pile count it
+        /// (<see cref="BarLabels.Lap"/>), and its TOP is a level (<see cref="Level"/>). A lap where a bar line changes size
+        /// lies between two runs and is not called out (#1583).</item>
         /// </list>
         /// A spiral's «+1.5 TURNS AT TOP» line is not written here: the schedule does not carry the spiral's end turns, and
         /// #1374 brings them to sheet 2.
@@ -497,7 +497,7 @@ namespace mbi.rebarx.ui.drawing
                     ScheduleBar scheduled = type.Bars.FirstOrDefault(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark);
                     if (scheduled == null || !named.Add(bar.Mark)) continue;
                     callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                             new[] { BarLabels.Of(bar.Mark, Number(scheduled.PerPile) + " " + BarLabels.Bar(bar.Bar, type.ShapeReference), null) },
+                                             new[] { BarLabels.Of(new[] { bar.Mark }, MainBarsScene.Lines(type.Lines, bar.Mark), bar.Bar, type.ShapeReference, null, null) },
                                              new[] { (bar.From, bar.To, BarX(inside, bar, p, patterns.Count, tracks[j])) },
                                              p == 0 ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
                 }
@@ -513,35 +513,33 @@ namespace mbi.rebarx.ui.drawing
                     places.Add((at, at, radius));
                 }
                 if (places.Count == 0) continue;
-                string[] marks = type.Bars.Where(b => b.Role == BarRole.Spiral && b.From == stretch.From && b.To == stretch.To)
-                                     .Select(b => b.Mark).ToArray();
+                IReadOnlyList<string> marks = type.Zones.First(zone => zone.Marks != null && zone.Marks.Contains(stretch.Mark)).Marks;
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
-                                         new[] { BarLabels.Of(marks, BarLabels.Bar(stretch.Bar, type.ShapeReference) + " @" + Number(stretch.B.Value), null) },
+                                         new[] { BarLabels.Of(marks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null) },
                                          places.ToArray(), (stretch.From + stretch.To) / 2));
             }
 
-            var counted = new HashSet<CageRing>();
             foreach (RingZoneRow zone in type.RingZones)
             {
-                CageRing[] rings = type.Rings.Where(ring => ring.Bar == zone.Bar && !counted.Contains(ring)
-                                                            && ring.At >= zone.From - BarCutting.Tolerance && ring.At <= zone.To + BarCutting.Tolerance)
-                                             .ToArray();
-                if (rings.Length == 0) continue;
-                counted.UnionWith(rings);
-                string[] marks = rings.Select(ring => ring.Mark).Distinct(StringComparer.Ordinal).ToArray();
+                // The rings the core placed in the zone, by their marks (#1532): a ring on the line between two zones is the
+                // zone's that placed it. A zone that placed none has no mark to name and no ring to point at.
+                IReadOnlyList<string> marks = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row).Marks;
+                if (marks == null || marks.Count == 0) continue;
+                int count = type.Bars.Where(bar => marks.Contains(bar.Mark)).Sum(bar => bar.PerPile);
+                CageRing[] rings = type.Rings.Where(ring => marks.Contains(ring.Mark)).ToArray();
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, marks[0]),
-                                         new[] { BarLabels.Of(marks, Number(rings.Length) + " " + BarLabels.Bar(zone.Bar, type.ShapeReference) + " @" + Number(zone.Spacing), null) },
+                                         new[] { BarLabels.Of(marks, count, zone.Bar, type.ShapeReference, zone.Spacing, null) },
                                          rings.Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray(), (zone.From + zone.To) / 2));
             }
 
+            // Each lap the bars beside the pile draw, once: in a run, a piece and the piece above it, both of the run's size.
             var pile = new EntityRef(PileEntities.Type, type.Mark);
-            CageBar[] bars = type.Lines.SelectMany(line => line.Bars).ToArray();
-            foreach (CageLap lap in type.Laps)
+            var laps = new HashSet<(double From, double To, double Bar)>();
+            foreach ((CageBar above, CageBar piece) in MainBarsScene.Laps(type))
             {
-                CageBar lower = bars.FirstOrDefault(bar => Math.Abs(bar.From - lap.From) <= BarCutting.Tolerance);
-                if (lower == null) continue;
-                callouts.Add(new Callout(pile, new[] { BarLabels.Lap(lap.To - lap.From, lower.Bar), "TOP " + Level(type.Cap, lap.From) },
-                                         new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
+                if (!laps.Add((piece.From, above.To, piece.Bar))) continue;
+                callouts.Add(new Callout(pile, new[] { BarLabels.Lap(above.To - piece.From, piece.Bar), "TOP " + Level(type.Cap, piece.From) },
+                                         new[] { (piece.From, above.To, inside / 2) }, (piece.From + above.To) / 2));
             }
 
             return Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, across, down);
