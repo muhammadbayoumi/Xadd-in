@@ -166,7 +166,8 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues-q1b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Truncate = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q1b-detail", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Truncate = MockLook.Detail = true), Checked, Markers, OpenIssues);
+                () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run, () => MockLook.Truncate = MockLook.Detail = true),
+                Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q1c", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q1c-wide", sizes, ShowMode.Modeless,
@@ -328,7 +329,9 @@ namespace mbi.gallery
             string log = Environment.GetEnvironmentVariable("MBI_MOCK_LOG");
             if (!string.IsNullOrEmpty(log))
                 System.IO.File.AppendAllText(log, form.Text + ": the list's last fill drew " + MockLook.LastFillRows + " rows in "
-                                                  + MockLook.LastFillMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms\r\n");
+                                                  + MockLook.LastFillMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; stage 1 took "
+                                                  + MockLook.LastStageOneMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; the whole Finish "
+                                                  + MockLook.LastFinishMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms\r\n");
             return Markers(form);
         }
 

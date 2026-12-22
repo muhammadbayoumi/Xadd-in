@@ -136,7 +136,10 @@ namespace mbi.platform.validation
             WorkbookSnapshot snapshot = _edits.Current;
             if (snapshot.Version == 0) return;   // the tables were never read
 
+            // MOCK: stage 1's time on the UI thread (#1438 round 2, B7).
+            var mockOne = System.Diagnostics.Stopwatch.StartNew();
             IReadOnlyList<Finding> stageOne = TableFindings.Of(snapshot, _sectionOf);
+            mbi.platform.window.MockLook.LastStageOneMs = mockOne.Elapsed.TotalMilliseconds;
             var run = new CancellationTokenSource();
             _run = run;
             CancellationToken token = run.Token;
@@ -161,6 +164,14 @@ namespace mbi.platform.validation
         private void Finish(CancellationTokenSource run, WorkbookSnapshot snapshot, IReadOnlyList<Finding> stageOne, Task<FindingSet> done)
         {
             if (!ReferenceEquals(run, _run) || run.IsCancellationRequested) return;   // Dispose and newer changes cancel it
+            // MOCK: the whole posted task's time on the UI thread: the merge, the diff, and every Changed handler (#1438 round 2, B7).
+            var mockFinish = System.Diagnostics.Stopwatch.StartNew();
+            try { MockFinishBody(run, snapshot, stageOne, done); }
+            finally { mbi.platform.window.MockLook.LastFinishMs = mockFinish.Elapsed.TotalMilliseconds; }
+        }
+
+        private void MockFinishBody(CancellationTokenSource run, WorkbookSnapshot snapshot, IReadOnlyList<Finding> stageOne, Task<FindingSet> done)
+        {
             _run = null;
 
             FindingSet stageTwo = null;

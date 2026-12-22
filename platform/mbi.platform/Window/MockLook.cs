@@ -81,6 +81,12 @@ namespace mbi.platform.window
                 : new mbi.platform.validation.Finding(f.RuleId, f.Severity, words, f.Detail, f.SectionId, f.Subjects, f.Fixes, f.Blocks);
         }
 
+        /// <summary>Stage 1's time on the UI thread, at the last run (Validator.Run).</summary>
+        public static double LastStageOneMs;
+
+        /// <summary>The last run's whole posted task on the UI thread: the merge, the diff and every Changed handler (Validator.Finish).</summary>
+        public static double LastFinishMs;
+
         /// <summary>Back to the recommended options.</summary>
         public static void Reset()
         {

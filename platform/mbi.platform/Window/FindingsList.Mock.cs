@@ -113,6 +113,22 @@ namespace mbi.platform.window
             int text = _text.Height + (item.Place == null ? 0 : Px(LineGap) + _text.Height);
             int inner = bounds.Height - 1 - 2 * padY, textTop = bounds.Top + padY + (inner - text) / 2;
             BannerKind kind = KindOf(item.Finding.Severity);
+            // Supabase's Badge on a critical row, before the chevron, gap-2 (AdvisorPanelBody.tsx@86c813ec:142-148; "Critical"
+            // in the destructive variant, AdvisorPanel.utils.ts@86c813ec:165-176): here an Error row, in the product's word.
+            if (item.Finding.Severity == Severity.Error)
+            {
+                string label = WordOf(item.Finding.Severity);
+                Size size = TextRenderer.MeasureText(label, _text, Size.Empty, TextFormatFlags.NoPadding);
+                int right = bounds.Right - padX - (item.CanGoTo ? sign + Px(ChevronGap) : 0);
+                var badge = new Rectangle(right - size.Width - Px(16), bounds.Top + (bounds.Height - 1 - size.Height - Px(4)) / 2, size.Width + Px(16), size.Height + Px(4));
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var badgeFill = new SolidBrush(theme.Page.Fill(kind)))
+                using (System.Drawing.Drawing2D.GraphicsPath path = SkeletonBlock.Rounded(badge, badge.Height / 2)) g.FillPath(badgeFill, path);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                TextRenderer.DrawText(g, label, _text, badge, theme.Page.Text(kind),
+                                      TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                words = Math.Max(0, badge.Left - Px(8) - left);
+            }
             g.DrawImage(Icon(BannerBar.IconOf(kind), Ink(theme.Page.Icon(kind), hot, 3.0)), bounds.Left + padX, bounds.Top + padY + (inner - sign) / 2, sign, sign);
             TextRenderer.DrawText(g, item.Finding.Title, _text, new Rectangle(left, textTop, words, _text.Height), hot ? theme.HoverForeground : theme.Foreground, Cut);
             if (item.Place != null)
@@ -135,7 +151,9 @@ namespace mbi.platform.window
                 _mockDetail = null;
             }
             if (!MockLook.Detail || _grid.Items.Count == 0) return;
-            _mockDetail = new MockDetailView(this, _grid.Items[0]) { Name = "Issues.detail" };
+            // The first row with a Detail, so the view shows what B's cut rows hide (round 2, B10: K-04 in the long tables).
+            FindingItem open = _grid.Items.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Finding.Detail)) ?? _grid.Items[0];
+            _mockDetail = new MockDetailView(this, open) { Name = "Issues.detail" };
             Controls.Add(_mockDetail);
             _mockDetail.BringToFront();
         }
