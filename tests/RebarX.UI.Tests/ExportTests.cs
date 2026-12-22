@@ -338,6 +338,8 @@ namespace RebarX.UI.Tests
                 Assert.Equal("Bridge - P2 - Sheet 2.pdf", Assert.Single(context.Asked).FileName);
                 string text = PdfText(Path.Combine(_folder, "Bridge - P2 - Sheet 2.pdf"));
                 Assert.Contains(Squeezed("PILE TYPE P2"), text);
+                // Its key plan is P2's own (#1385, the #1408 gate's SHOULD-1): the caption counts P2's piles, not another type's.
+                Assert.Contains(Squeezed("PILE TYPE P2: THIS DRAWING (2 PILES)"), text);
                 Assert.DoesNotContain(Squeezed("PILE TYPE P1"), text);
 
                 // P3 is drawn but too wide for sheet 2: choosing it redraws the window, so the split shows it cannot act.

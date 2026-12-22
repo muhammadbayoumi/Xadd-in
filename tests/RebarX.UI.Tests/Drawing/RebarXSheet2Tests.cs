@@ -903,6 +903,21 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void Sheet2_KeyPlan_CaptionCountsThePilesOnThePlan()
+        {
+            // The caption counts the type's piles the plan shows, as #1385 says (the #1408 gate's SHOULD-2). P24 has no
+            // coordinates, so it is left off the plan: 23 dots and "(23 PILES)", while the title block still counts 24.
+            PileRow[] piles = Grid();
+            piles[23] = new PileRow(23, "P24", "P1", null, null, -2.5, -20.5);
+            Scene paper = KeyPlanPaper(Schedule(piles));
+            Layer layer = KeyPlanLayer(paper);
+
+            Assert.Equal(23, layer.Primitives.OfType<Marker>().Count());
+            Assert.Contains(layer.Primitives.OfType<Label>(), l => l.Text == "PILE TYPE P1: THIS DRAWING (23 PILES)");
+            Assert.Contains(BlockTexts(paper, "title"), t => t.StartsWith("24 PILES", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void Sheet2_KeyPlan_NullOrEmpty_DrawsNothing()
         {
             // No key plan (an Error blocks it, PileSchedule.KeyPlan) or a key plan of no pile: the block is its frame alone,
