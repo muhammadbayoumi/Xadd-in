@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using mbi.rebarx.core;
 using RebarX.Core.Tests.Support;
@@ -57,6 +58,8 @@ namespace RebarX.Core.Tests
         public void The_default_is_the_key_plan_piles()
         {
             Assert.Equal(SettingOutPiles.KeyPlanPiles, default(SettingOutPiles));
+            Assert.Equal(1, (int)SettingOutPiles.Project);
+            Assert.Equal(2, (int)SettingOutPiles.Type);
         }
 
         [Theory]
@@ -72,6 +75,17 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(expected, Marks(rows));
             Assert.Equal(schedule.KeyPlan(p1).Select(p => p.Pile), rows);
+            Assert.IsType<ReadOnlyCollection<SchedulePile>>(rows);
+        }
+
+        [Fact]
+        public void An_empty_key_plan_gives_no_rows_but_not_null()
+        {
+            // ChosenPiles with no pile chosen: the key plan is empty, not blocked.
+            PileSchedule schedule = TwoTypes(KeyPlanPiles.ChosenPiles).Build();
+
+            Assert.Equal("", Rows(schedule, "P1", SettingOutPiles.KeyPlanPiles));
+            Assert.IsType<ReadOnlyCollection<SchedulePile>>(SettingOut.Rows(schedule, Expect.Type(schedule, "P1"), SettingOutPiles.Project));
         }
 
         [Fact]

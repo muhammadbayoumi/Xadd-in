@@ -22,7 +22,7 @@ namespace mbi.rebarx.core
 
     /// <summary>
     /// The grid the setting-out table's E and N are on. The default is WGS 84 / UTM zone 38N, the project's grid in the
-    /// owner's words «احنا شغاللين بنظام WGS 84 UTM zone 38N» (#1132 -7888654155). Other grids may follow.
+    /// owner's words «احنا شغاللين بنظام WGS 84 UTM zone 38N» (#1132 -7886665769). Other grids may follow.
     /// </summary>
     public enum CoordinateGrid
     {
