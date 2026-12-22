@@ -349,7 +349,7 @@ namespace RebarX.UI.Tests
                     reader.Add(TwoTypes(p2RingSize: 0));
                     RecognizeAgain(content);
                     sheet.Capture = true;
-                    Assert.Equal(("P2", ButtonState.Active),
+                    Assert.Equal(("P2", mbi.window.core.ButtonState.Active),
                                  (picker.SelectedItem, new ButtonSlot(ButtonScope.Fixed, export.Id, null, export.Action).State));
                     sheet.Checked = true;
                     LeftButton(down: false);
