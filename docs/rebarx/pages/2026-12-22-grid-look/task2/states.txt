@@ -1,0 +1,16 @@
+clay-light-pile-types
+clay-dark-pile-types
+clay-light-cage
+clay-dark-cage
+clay-light-piles
+clay-dark-piles
+clay-light-schedule
+clay-dark-schedule
+clay-light-settings-blank-options
+clay-dark-settings-blank-options
+Longitudinal zones, From and To derived, clay-light
+Longitudinal zones, From and To derived, clay-dark
+Pile types, italic Cover and Pile count, clay-light
+Pile types, italic Cover and Pile count, clay-dark
+Piles, row menu open, clay-light
+Piles, row menu open, clay-dark
