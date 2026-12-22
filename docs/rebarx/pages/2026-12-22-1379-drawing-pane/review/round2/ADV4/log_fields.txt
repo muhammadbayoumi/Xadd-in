@@ -1,0 +1,240 @@
+#1 clay-light-o1a-types-p1 [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#2 clay-light-o1a-types-p1 [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#3 clay-light-o1a-types-p2 [1650, 960] before=P1 after=P2 heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#4 clay-light-o1a-types-p2 [900, 600] before=P1 after=P2 heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#5 clay-light-o1a-band-as-chosen [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#6 clay-light-o1a-band-as-chosen [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#7 clay-light-o1a-cells-three [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#8 clay-light-o1a-cells-three [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#9 clay-light-o1a-keyboard [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#10 clay-light-o1a-keyboard [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#11 clay-light-o1a-interim-types-p2 [1650, 960] before=P1 after=P2 heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#12 clay-light-o1a-interim-types-p2 [900, 600] before=P1 after=P2 heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#13 clay-light-o1a-refused [1650, 960] before=P1 after=P1 heading='Drawing' made=0
+    pane: followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1
+    captions: 
+#14 clay-light-o1a-refused [900, 600] before=P1 after=P1 heading='Drawing' made=0
+    pane: followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1
+    captions: 
+#15 clay-light-o1a-section-fails [1650, 960] before=P1 after=P2 heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#16 clay-light-o1a-section-fails [900, 600] before=P1 after=P2 heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#17 clay-light-o1a-page-return [1650, 960] before=P1 after=P2 heading='Pile type P2' made=8
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#18 clay-light-o1a-page-return [900, 600] before=P1 after=P2 heading='Pile type P2' made=8
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#19 clay-light-o1a-long-mark [1650, 960] before=P4-NORTH-ABUTMENT-TEMPORARY after=P4-NORTH-ABUTMENT-TEMPORARY heading='Pile type P4-NORTH-ABUTMENT-TEM…' made=0
+    pane: followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#20 clay-light-o1a-long-mark [900, 600] before=P4-NORTH-ABUTMENT-TEMPORARY after=P4-NORTH-ABUTMENT-TEMPORARY heading='Pile type P4-NORTH-ABUTMEN…' made=0
+    pane: followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#21 clay-light-o1a-rename [1650, 960] before=P1 after=P4 heading='Pile type P4' made=2
+    pane: followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4
+    captions: 
+#22 clay-light-o1a-rename [900, 600] before=P1 after=P4 heading='Pile type P4' made=2
+    pane: followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4
+    captions: 
+#23 clay-light-o1a-cleared-keep [1650, 960] before=P1 after=P1 heading='Pile type P1' made=6
+    pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#24 clay-light-o1a-cleared-keep [900, 600] before=P1 after=P1 heading='Pile type P1' made=6
+    pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#25 clay-light-o1a-cleared-blank [1650, 960] before=P1 after=P1 heading='Pile type P1' made=7
+    pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#26 clay-light-o1a-cleared-blank [900, 600] before=P1 after=P1 heading='Pile type P1' made=7
+    pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#27 clay-light-o1a-piles-notype-keep [1650, 960] before=A-01 after=C-01 heading='Pile type P3' made=1
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-
+    captions: Section A / 8H16 / H10@200
+#28 clay-light-o1a-piles-notype-keep [900, 600] before=A-01 after=C-01 heading='Pile type P3' made=1
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-
+    captions: Section A / 8H16 / H10@200
+#29 clay-light-o1a-piles-notype-blank [1650, 960] before=A-01 after=C-01 heading='Drawing' made=2
+    pane: followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-
+    captions: 
+#30 clay-light-o1a-piles-notype-blank [900, 600] before=A-01 after=C-01 heading='Drawing' made=2
+    pane: followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-
+    captions: 
+#31 clay-light-o1a-piles-type-renamed-keep [1650, 960] before=A-01 after=B-02 heading='Drawing' made=1
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3
+    captions: 
+#32 clay-light-o1a-piles-type-renamed-keep [900, 600] before=A-01 after=B-02 heading='Drawing' made=1
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3
+    captions: 
+#33 clay-light-o1a-piles-type-renamed-blank [1650, 960] before=A-01 after=B-02 heading='Drawing' made=2
+    pane: followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3
+    captions: 
+#34 clay-light-o1a-piles-type-renamed-blank [900, 600] before=A-01 after=B-02 heading='Drawing' made=2
+    pane: followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3
+    captions: 
+#35 clay-light-o1a-hidden-rebind [1650, 960] before=P1 after=P2 heading='Pile type P2' made=11
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#36 clay-light-o1a-hidden-rebind [900, 600] before=P1 after=P2 heading='Pile type P2' made=11
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#37 clay-light-o1a-cage-switch [1650, 960] before=P1 after=P11 heading='Pile type P1' made=4
+    pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#38 clay-light-o1a-cage-switch [900, 600] before=P1 after=P11 heading='Pile type P1' made=4
+    pane: followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#39 clay-light-o1a-types-star-keep [1650, 960] before=P1 after=(new row) heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#40 clay-light-o1a-types-star-keep [900, 600] before=P1 after=(new row) heading='Pile type P2' made=2
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#41 clay-light-o1a-types-star-blank [1650, 960] before=P1 after=(new row) heading='Drawing' made=0
+    pane: followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-
+    captions: 
+#42 clay-light-o1a-types-star-blank [900, 600] before=P1 after=(new row) heading='Drawing' made=0
+    pane: followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-
+    captions: 
+#43 clay-light-o1a-piles-b02 [1650, 960] before=A-01 after=B-02 heading='Pile type P3' made=1
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3
+    captions: Section A / 8H16 / H10@200
+#44 clay-light-o1a-piles-b02 [900, 600] before=A-01 after=B-02 heading='Pile type P3' made=1
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3
+    captions: Section A / 8H16 / H10@200
+#45 clay-light-o1a-left-out [1650, 960] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#46 clay-light-o1a-left-out [900, 600] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#47 clay-light-o1a-five-cuts [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 20H25 / H12@200 / Ring H20@2000 | Section D / 10H25, lapped: 40 bars / H12@200 / Ring H20@2000 | Section E / 10H25 / H12@150 / Ring H20@2000
+#48 clay-light-o1a-five-cuts [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 20H25 / H12@200 / Ring H20@2000 | Section D / 10H25, lapped: 40 bars / H12@200 / Ring H20@2000 | Section E / 10H25 / H12@150 / Ring H20@2000
+#49 clay-light-o1a-expand [1650, 960] before=P1 after=None heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#50 clay-light-o1a-expand [900, 600] before=P1 after=None heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#51 clay-light-o1a-zoom [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#52 clay-light-o1a-zoom [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#53 clay-light-today [1650, 960] before=P1 after=P1 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#54 clay-light-today [900, 600] before=P1 after=P1 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#55 clay-light-o1a-cage-look-a [1650, 960] before=(Cage: P1 at the open) after=P21 heading='Pile type P2' made=0
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#56 clay-light-o1a-cage-look-a [900, 600] before=(Cage: P1 at the open) after=P21 heading='Pile type P2' made=0
+    pane: followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2
+    captions: Section A / 14H20 / H10@150 / Ring H16@2000 | Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000
+#57 clay-dark-o1a-types-p1 [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#58 clay-dark-o1a-types-p1 [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#59 clay-dark-o1a-left-out [1650, 960] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#60 clay-dark-o1a-left-out [900, 600] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#61 clay-dark-today-left-out [1650, 960] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#62 clay-dark-today-left-out [900, 600] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#63 mint-light-o1a-types-p1 [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#64 mint-light-o1a-types-p1 [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#65 mint-light-o1a-left-out [1650, 960] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#66 mint-light-o1a-left-out [900, 600] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#67 mint-light-today-left-out [1650, 960] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#68 mint-light-today-left-out [900, 600] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#69 mint-dark-o1a-types-p1 [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#70 mint-dark-o1a-types-p1 [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#71 mint-dark-o1a-left-out [1650, 960] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#72 mint-dark-o1a-left-out [900, 600] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#73 mint-dark-today-left-out [1650, 960] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#74 mint-dark-today-left-out [900, 600] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#75 contrast-o1a-types-p1 [1650, 960] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#76 contrast-o1a-types-p1 [900, 600] before=P1 after=P1 heading='Pile type P1' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=P1
+    captions: Section A / 20H25 / H12@100 / Ring H20@2000 | Section B / 20H25 / H12@150 / Ring H20@2000 | Section C / 10H25 / H12@150 / Ring H20@2000
+#77 contrast-o1a-left-out [1650, 960] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#78 contrast-o1a-left-out [900, 600] before=P1 after=P3 heading='Pile type P3' made=0
+    pane: followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3
+    captions: 
+#79 contrast-today-left-out [1650, 960] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 
+#80 contrast-today-left-out [900, 600] before=P1 after=P3 heading='Drawing' made=0
+    pane: followed= shown=P1 blank=False posted=False pending= words= trace=
+    captions:  |  | 

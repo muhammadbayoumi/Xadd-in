@@ -1,0 +1,5 @@
+  444.0 px  P4-NORTH-ABUTMENT-TEMPORARY · rings H20 @ 2.00 m
+  182.0 px  P1 · rings H20 @ 2.00 m
+  287.0 px  drawn 4× as tall as wide · vertical 0.27
+  281.0 px  P4-NORTH-ABUTMENT-TEMPORARY
+canvases: O1 A 405 (1100x640), 345 (600x400); today 453, 393 (log elevationPx widths)
