@@ -353,7 +353,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_column_the_table_lacks_reads_as_blank_cells()
         {
-            object[] headers = { "Type", "Diameter", "Cover", "Pile count" };
+            object[] headers = { "Type", "Diameter", "Cover", "Pile count", "Bottom cover" };
             TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers, Sheet.Row("P1", 1200, 75, 24));
             PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
 
@@ -791,9 +791,10 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes),
-                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.BarSizes) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.BarSizes),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(6, settings.Problems.Count);
+            Assert.Equal(7, settings.Problems.Count);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 
@@ -804,6 +805,33 @@ namespace RebarX.UI.Tests
             PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((RebarXTables.Notes, "First note\nSecond note")))));
 
             Assert.Equal(new[] { "First note", "Second note" }, input.ProjectNotes);
+        }
+
+        /// <summary>
+        /// Bottom cover (#1304): Settings' cell, or a type's own, reads as the core's value, and a blank one in Settings as NaN,
+        /// which the core takes as 75 mm; P-05 then names the cell the bottom cover came from.
+        /// </summary>
+        [Fact]
+        public void A_bottom_cover_is_read_and_P05_names_its_cell()
+        {
+            // The example's 18 m cage fills its 18 m piles: a blank Bottom cover, 75 mm, leaves it no room.
+            PileInput blank = PileInput.Read(Example.Workbook(Example.Settings(FullSettings())));
+            Assert.True(double.IsNaN(blank.Project.Preferences.BottomCover));
+            Assert.Null(blank.Project.Types.Single().BottomCover);
+            Issue inherited = PileSchedule.Build(blank.Project).Issues.First(i => i.RuleId == PileRules.LevelsDoNotHoldCage);
+            Assert.Equal("Settings RebarX_Settings 5 '' Bottom cover", Describe(blank.Find(inherited.Cells.Last())));
+
+            // A type's own wins, and its cell is named.
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24, 50));
+            PileInput own = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((PileTables.BottomCover, 0))), types));
+            Assert.Equal(0, own.Project.Preferences.BottomCover);
+            Assert.Equal(50, own.Project.Types.Single().BottomCover);
+            Issue typed = PileSchedule.Build(own.Project).Issues.First(i => i.RuleId == PileRules.LevelsDoNotHoldCage);
+            Assert.Equal("PileTypes RebarX_PileTypes 5 'P1' Bottom cover", Describe(own.Find(typed.Cells.Last())));
+
+            // Settings' typed 0 is no bottom cover: the cage may reach the toe, so no P-05.
+            PileInput none = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((PileTables.BottomCover, 0)))));
+            Assert.DoesNotContain(PileSchedule.Build(none.Project).Issues, i => i.RuleId == PileRules.LevelsDoNotHoldCage);
         }
 
         /// <summary>The example's Settings row as long as the table, with the cells given set by the core's column names.</summary>

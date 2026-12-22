@@ -2299,8 +2299,9 @@ namespace RebarX.Core.Tests
             }
             Assert.Equal(12000.0, Number(issue, "cage"));
             Assert.Equal((-2.5 - toe) * 1000, Number(issue, "length"), 9);
-            Assert.Equal(3, issue.Cells.Count);
+            Assert.Equal(4, issue.Cells.Count);
             Expect.Cell(issue.Cells[2], PileTables.Types, 0, PileTables.CageLength);
+            Expect.Cell(issue.Cells[3], PileTables.Settings, 0, PileTables.BottomCover);     // its 0 is cited (#1304 part b)
         }
 
         [Fact]

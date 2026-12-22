@@ -46,8 +46,9 @@ namespace RebarX.UI.Tests
             Assert.Equal(Default, PileInput.BarSizes(error));
             Assert.Equal(TableRuleIds.ErrorValue, Assert.Single(error.Problems).RuleId);
 
-            // The headers end at the column before, as a Settings table made before the column holds them.
-            object[] headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header).Take(RebarXTables.Settings.Columns.Count - 1).ToArray();
+            // The headers lack the column, as a Settings table made before it holds them.
+            object[] headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header)
+                                           .Where(h => !Equals(h, RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.BarSizes))).ToArray();
             TableSnapshot before = Sheet.ReadUnder(RebarXTables.Settings, headers, Example.SettingsRow());
             Assert.Equal(Default, PileInput.BarSizes(before));
             Assert.Equal(TableRuleIds.MissingOptionalHeader, Assert.Single(before.Problems).RuleId);
