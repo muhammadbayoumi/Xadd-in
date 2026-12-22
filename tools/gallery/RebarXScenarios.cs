@@ -99,7 +99,7 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-none", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, Tables(newWorkbook: false), Checks.Run), Checked, Markers, OpenIssues);
+                () => OpenChecked(theme, CheckedTables(issues: false), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-checking", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Never), form => form.Visible, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
@@ -292,18 +292,41 @@ namespace mbi.gallery
             return form;
         }
 
-        // The samples, and a pile type P4 with no zones and no piles: its own findings beside the samples'.
-        private static InMemoryTableStore IssueTables()
+        private static InMemoryTableStore IssueTables() => CheckedTables(issues: true);
+
+        /// <summary>
+        /// The samples with every pile long enough for its type's cage and bottom cover, so RebarX's checks find nothing
+        /// (P-05 holds cage + bottom cover against cut-off − toe); with <paramref name="issues"/>, one of each kind besides:
+        /// pile A-03 cut short (P-05 and, as P2's piles then differ in length, P-07: two Warnings), and a type P4 with no
+        /// zones (Z-02, an Error) and a typed pile count of 0 (P-03, an Info).
+        /// </summary>
+        private static InMemoryTableStore CheckedTables(bool issues)
         {
-            InMemoryTableStore tables = Tables(newWorkbook: false);
-            TableSchema types = RebarXTables.PileTypes;
-            List<CellValue[]> rows = SampleRows(types).ToList();
-            rows.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty });
-            var issues = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
+            var piles = new List<CellValue[]>
+            {
+                PileRow("A-01", "P1", 512340.20, 2731118.45, -2.50, -20.60),
+                PileRow("A-02", "P1", 512343.80, 2731118.45, -2.50, -20.60),
+                PileRow("A-03", "P2", 512347.40, 2731118.45, -2.50, issues ? -14.50 : -16.60),
+                PileRow("B-01", "P2", 512340.20, 2731122.05, -2.50, -16.60),
+                PileRow("B-02", "P3", 512343.80, 2731122.05, -3.00, -25.00),
+            };
+            List<CellValue[]> types = SampleRows(RebarXTables.PileTypes).ToList();
+            if (issues)
+                types.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.FromNumber(0), CellValue.Empty });
+            var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             foreach (TableSchema schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
-                issues.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
-                           schema == types ? rows : SampleRows(schema));
-            return issues;
+                tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
+                           schema == RebarXTables.PileTypes ? types : schema == RebarXTables.Piles ? piles : SampleRows(schema));
+            return tables;
+        }
+
+        // A pile's row: mark, type, easting, northing, cut-off and toe, the rest blank (TableEditorSamples' own form).
+        private static CellValue[] PileRow(string mark, string type, double easting, double northing, double cutOff, double toe)
+        {
+            var row = new List<CellValue> { CellValue.FromText(mark), CellValue.FromText(type), CellValue.FromNumber(easting), CellValue.FromNumber(northing),
+                                            CellValue.FromNumber(cutOff), CellValue.FromNumber(toe) };
+            while (row.Count < RebarXTables.Piles.Columns.Count) row.Add(CellValue.Empty);
+            return row.ToArray();
         }
 
         // The content each checked state opened, for its settle (Checked).

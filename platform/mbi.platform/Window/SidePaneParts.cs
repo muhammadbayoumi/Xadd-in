@@ -278,6 +278,9 @@ namespace mbi.platform.window
             _font = font;
             Sign = count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
             AccessibleName = Sign == null ? title : title + ", " + Sign;
+            // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
+            // in the end padding, follows it, as B1b's words end where its sign's box starts.
+            if (Sign != null) TextAlign = ContentAlignment.MiddleLeft;
         }
 
         /// <summary>The count's words, or null where the tab has none.</summary>
