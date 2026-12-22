@@ -457,7 +457,7 @@ namespace mbi.rebarx.core
 
     /// <summary>
     /// How a test pile type's drawing sheet is titled (#1132, the owner's answer at #1132 -7888654155: a Settings option,
-    /// the first the default). The owner said three; the page drew two, and the third waits for the owner's word (#1488).
+    /// the first the default). The two wordings the page drew, by the owner's «Keep the two (Rec.)» (2026-12-22, #1488).
     /// </summary>
     public enum TestPileTitle
     {
