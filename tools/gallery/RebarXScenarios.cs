@@ -285,20 +285,41 @@ namespace mbi.gallery
         };
 
         // The first grid's first row, its first cell that takes input current and the focus in the grid, then its row menu open.
-        private static void MenuOpen(Form form)
+        private static void MenuOpen(Form form) => WhenShown(form, () =>
         {
             TableEditor editor = Descendants(form).OfType<TableEditor>().First();
             editor.Focus();
             editor.CurrentCell = editor.Rows[0].Cells[FirstInput(editor).Index];
             editor.OpenRowMenu(0);
-        }
+        });
 
         // The first grid's «*» row, its first cell that takes input current and the focus in the grid.
-        private static void StarCurrent(Form form)
+        private static void StarCurrent(Form form) => WhenShown(form, () =>
         {
             TableEditor editor = Descendants(form).OfType<TableEditor>().First();
             editor.Focus();
             editor.CurrentCell = editor.Rows[editor.Rows.Count - 1].Cells[FirstInput(editor).Index];
+        });
+
+        // Round 2: a state that needs the focus is set once the window is shown and active. Set while the window is built
+        // and hidden, as round 1 set it, the focus went nowhere and showing the window closed the row menu: round 1's menu
+        // and «*» pictures showed neither. The scenario is settled only once the state is set (Make's check).
+        private static readonly HashSet<Form> _waiting = new HashSet<Form>();
+
+        private static void WhenShown(Form form, Action set)
+        {
+            _waiting.Add(form);
+            EventHandler shown = null;
+            shown = (s, e) =>
+            {
+                form.Shown -= shown;
+                form.BeginInvoke((Action)(() =>
+                {
+                    try { set(); }
+                    finally { _waiting.Remove(form); }
+                }));
+            };
+            form.Shown += shown;
         }
 
         private static DataGridViewColumn FirstInput(TableEditor editor) =>
@@ -320,7 +341,7 @@ namespace mbi.gallery
 
         private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null,
                                      Func<Form, IEnumerable<Marker>> markers = null) =>
-            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, markers ?? Markers, page == null ? (Action<Form>)null : form =>
+            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible && !_waiting.Contains(form), markers ?? Markers, page == null ? (Action<Form>)null : form =>
             {
                 Pick(form, page);
                 after?.Invoke(form);
