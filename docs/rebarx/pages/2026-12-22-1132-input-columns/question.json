@@ -11,7 +11,7 @@
     },
     {
      "label": "Option B",
-     "description": "““TEST PILE TYPE” in the title” and ““(TEST PILE)” after the title”. The names the six-choices page gave the two titles, which you kept from it. Cost: Its curly quotes cannot be typed: a value typed with straight quotes is refused, as a choice must match exactly. Picking it from Excel's list works. Its first title, as a blank shows it, is the widest value, so Value is 28 px wider than under A and C at both sizes, and Source 28 px narrower on every row. That cuts three Sources that A and C show whole: Spiral lap's at 600 and Ring lap's at 1100 (the third picture, Design and code from its top), and Verticality tolerance's at 600, one of #1132's own (the second picture). Its other choice takes two lines in Unit. Picked, the other title fits Value on one line; a refused title shows both titles in Unit, on three lines."
+     "description": "““TEST PILE TYPE” in the title” and ““(TEST PILE)” after the title”. The names the six-choices page gave the two titles, which you kept from it. Cost: Its curly quotes cannot be typed: a value typed with straight quotes is refused, as a choice must match exactly. Picking it from Excel's list works. Its first title, as a blank shows it, is the widest value, so Value is 28 px wider than under A and C at both sizes, and Source 28 px narrower on every row. Of the Sources these pictures draw, that cuts three that A and C show whole: Spiral lap's at 600 and Ring lap's at 1100 (the third picture, Design and code from its top), and Verticality tolerance's at 600, one of #1132's own (the second picture). Its other choice takes two lines in Unit. Picked, the other title fits Value on one line; a refused title shows both titles in Unit, on three lines."
     },
     {
      "label": "Option C",
@@ -41,7 +41,7 @@
   {
    "header": "The rest",
    "multiSelect": false,
-   "question": "Do the placements, the words, the two section lines, the italic CSL count and the long-text wrap stand as drawn? (page, To confirm)",
+   "question": "Do the placements, the words, the two section lines, the derived CSL count and the long-text wrap stand as drawn? (page, To confirm)",
    "options": [
     {
      "label": "As drawn (Recommended)",

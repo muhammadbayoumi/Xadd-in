@@ -7,8 +7,8 @@ the study settled, to confirm.
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r6.md (-7968733231), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r7.md (-7969992619), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r6.md": "#1132 -7968733231",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r7.md": "#1132 -7969992619",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -269,8 +269,8 @@ def build(args) -> tuple[str, dict]:
               "docs/rebarx/pages/2026-12-20-1132-six-choices; #1132 -7953441146",
               "Its curly quotes cannot be typed: a value typed with straight quotes is refused, as a choice must match exactly. "
               "Picking it from Excel's list works. Its first title, as a blank shows it, is the widest value, so Value is %d px "
-              "wider than under A and C at both sizes, and Source %d px narrower on every row. That cuts three Sources that A "
-              "and C show whole: Spiral lap's at 600 and Ring lap's at 1100 (the third picture, Design and code from its top), "
+              "wider than under A and C at both sizes, and Source %d px narrower on every row. Of the Sources these pictures "
+              "draw, that cuts three that A and C show whole: Spiral lap's at 600 and Ring lap's at 1100 (the third picture, Design and code from its top), "
               "and Verticality tolerance's at 600, one of #1132's own (the second picture). Its other choice takes two lines in "
               "Unit. Picked, the other title fits Value on one line; a refused title shows both titles in Unit, on three lines." % (more, more)),
         "C": ("The core's names in words, as Setting-out piles' and Key plan piles' lists are.", "row 7; #310 answer 3",
@@ -475,8 +475,8 @@ def build(args) -> tuple[str, dict]:
         ("Settings: " + names(titles[0]), "Settings, Project specs: the project's own values, which a pile type may override. v26 keeps Cover there, and its drawing's notes say the steel grade comes from the project.", "%s, by who decides" % titles[0]),
         ("Settings: " + names(titles[1]), "Settings, Bars: stock, laps, and how the bars are cut and placed.", "%s, by who decides" % titles[1]),
         ("Settings: " + names(titles[2]), "None: v26's Settings has no rows for the sheet, whose title block v26 draws on its Drawing page. The rows follow v26's table, as every other row does.", "%s, after Key plan piles" % titles[2]),
-        ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then the results per pile. They would sit with the typed columns, before the results.", "After Bottom cover, the last typed column; main has no results columns"),
-        ("Piles: " + ", ".join(news["Piles"]), "Piles: Pile, Type, Easting, Northing, Cut-off, Toe, Cap top. A level, so beside Cut-off, Toe and Cap top, in metres to two decimals.", "Last, after Cap; in metres to two decimals, as Cut-off and Toe"),
+        ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then the results per pile and Checks, then the inputs v26 adds later. Inputs that nothing reads yet sit there, after Checks.", "Last, after Bottom cover. Main has no results yet, so the row is the same under either rule for #1607's results (the last item below)"),
+        ("Piles: " + ", ".join(news["Piles"]), "Piles: Pile, Type, Easting, Northing, Cut-off, Toe, Cap top. A level, so beside Cut-off, Toe and Cap top, in metres to two decimals.", "After Toe, with the levels; in metres to two decimals, as Cut-off and Toe"),
     ]
     v26_table = ('<div class="scroll"><table><thead><tr><th>New inputs</th><th>Concept v26\'s screen, and where '
                  "they would sit there</th><th>The mock</th></tr></thead><tbody>"
@@ -487,16 +487,18 @@ def build(args) -> tuple[str, dict]:
          "Filed on #1289: a badge in the record and the grid, Later among them. Until it lands, a release build shows none of the %d under Q2's recommended A, and the Developer build shows them without the mark; under B, every build does." % counts["all"]),
         ("The sections", "v26 groups Settings as From the code, Bars and Project specs; the mock keeps main's three, by who decides.",
          "Settled by your answer on #1291 -7904100550, given after v26 was drawn: no change."),
-        ("Platform's place", "v26 keeps the levels together: Cut-off, Toe, Cap top. The mock puts Platform last, after Cap, because RebarXTables appends every new column so that every column before it keeps its place, as #310 set.",
-         "Held, for you to judge: the Piles picture shows both. Beside Toe, it would move On key plan and Cap one column to the right in every new workbook."),
+        ("Platform's place", "v26 keeps the levels together: Cut-off, Toe, Cap top. The mock first put Platform last, after Cap, because RebarXTables appends every new column.",
+         "Matched: Platform now follows Toe, by the coordinator's ruling under your rule; RebarX UI quality's read recommends it too. On key plan and Cap move one column to the right in a new workbook; the code reads Piles by name, so no reader moves."),
         ("The record's third header", "v26 calls it Unit or other choices; main's record calls it Unit, and shows a list's other choices under it, as the Test pile title does (Q1).",
          "Filed on #1289: one header for every record page, main's and not step 3's."),
         ("The record's look", "v26 sets larger type on taller rows, the section's line beside its title, and Source in grey; it also has the SETTINGS chip, the reference card and the laps and cover sketch beside the table.",
          "On #1289: the chip, the card and the sketch are on its concept-gap list already; the type, the line and the grey Source are filed now."),
         ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them.",
-         "#1377 holds the grid's look and the units in the headers; the number format is filed on #1289 now."),
+         "#1377 holds the grid's look and the units in the headers, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289 now."),
+        ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, after its last column.",
+         "Waits on the coordinator's one rule for #1607 and these: A, results after Pile count and later inputs after Checks; or B, results at the row's end. Main has no results yet, so the picture is the same under both."),
     ]
-    v26_cite = {"Platform's place": "RebarXTables.cs:200-205"}
+    v26_cite = {"Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read"}
     v26_list = "".join("<li><strong>%s.</strong> %s%s <em>%s</em></li>" % (esc(a), esc(b), (" <cite>Source: %s.</cite>" % esc(v26_cite[a])) if a in v26_cite else "", esc(c)) for a, b, c in v26_diffs)
     body.append(
         '<section id="v26"><h2>Against concept v26</h2>'
@@ -505,11 +507,11 @@ def build(args) -> tuple[str, dict]:
         "mapped to the v26 screen where it would sit, and takes that screen's look. Their look against the design "
         "system is the reference sheet's, row by row, below.</p>%s"
         "<p>The differences, each settled one of three ways: matched, held for you to judge, or filed on #1289 "
-        "when it is bigger than step 3. Nothing is matched in the mock: each difference is main's own, or bigger "
-        "than step 3, or held.</p><ol>%s</ol>"
+        "when it is bigger than step 3. One is matched in the mock, Platform's place; each of the others is main's "
+        "own, bigger than step 3, settled already, or waits on the coordinator's rule.</p><ol>%s</ol>"
         "<p>v26 is drawn from its own page by headless Edge at 150 %%, opened on each page as its own review pins "
-        "open it, at the mock's two sizes, above the mock in Clay light. The RebarX UI quality session reads them "
-        "too, apart from this study.</p>"
+        "open it, at the mock's two sizes, above the mock in Clay light. RebarX UI quality read them apart from "
+        "this study (#1132 -7969736447): it agrees with the rest, and its two corrections are the last two items.</p>"
         '<div class="gallery">%s</div></section>'
         % (counts["all"], v26_table, v26_list,
            page.figure("clay-light-v26-settings.webp") + page.figure("clay-light-v26-pile-types.webp")
@@ -518,8 +520,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a sixth time, after the review's fifth round, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r6.md") for b in blocks(record["stage4-r6.md"])))
+                "a seventh time, after the review's sixth round, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r7.md") for b in blocks(record["stage4-r7.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
@@ -573,7 +575,7 @@ def build(args) -> tuple[str, dict]:
          "options": [{"label": "%s%s" % (q2[k][0], " (Recommended)" if k == "A" else ""),
                       "description": "%s Cost: %s" % (q2[k][1], q2[k][3])} for k in ("A", "B", "C")]},
         {"header": "The rest", "multiSelect": False,
-         "question": "Do the placements, the words, the two section lines, the italic CSL count and the long-text wrap "
+         "question": "Do the placements, the words, the two section lines, the derived CSL count and the long-text wrap "
                      "stand as drawn? (page, To confirm)",
          "options": [{"label": "As drawn (Recommended)",
                       "description": "Build the core PR and the UI PR as the page shows. Piling method, Over-casting and "

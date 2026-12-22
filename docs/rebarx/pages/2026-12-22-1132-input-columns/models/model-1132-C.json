@@ -501,7 +501,7 @@
     },
     {
       "id": "Piles",
-      "description": "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its Pile count. Its On key plan is Yes for each pile the key plan shows when Settings' Key plan piles is Chosen piles. Its Cap names the pile cap it stands under, one of RebarX Pile caps'; a blank one, none. Its Platform is the working platform's level; a blank one, none. Units: metres.",
+      "description": "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its Pile count. Its Platform is the working platform's level; a blank one, none. Its On key plan is Yes for each pile the key plan shows when Settings' Key plan piles is Chosen piles. Its Cap names the pile cap it stands under, one of RebarX Pile caps'; a blank one, none. Units: metres.",
       "columns": [
         {
           "header": "Pile",
@@ -558,6 +558,15 @@
           "start": null
         },
         {
+          "header": "Platform",
+          "type": "Number",
+          "unit": "m",
+          "required": false,
+          "choices": [],
+          "format": "0.00",
+          "start": null
+        },
+        {
           "header": "On key plan",
           "type": "Choice",
           "unit": null,
@@ -576,15 +585,6 @@
           "required": false,
           "choices": [],
           "format": null,
-          "start": null
-        },
-        {
-          "header": "Platform",
-          "type": "Number",
-          "unit": "m",
-          "required": false,
-          "choices": [],
-          "format": "0.00",
           "start": null
         }
       ]
