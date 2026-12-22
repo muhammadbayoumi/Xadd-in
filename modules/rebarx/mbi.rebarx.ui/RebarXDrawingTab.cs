@@ -409,6 +409,7 @@ namespace mbi.rebarx.ui
         private DrawingCanvas Made(string caption, int heightDip)
         {
             DrawingCanvas canvas = _context.CreateCanvas(caption);
+            MockMade++;
             // MOCK ONLY (#1379 stage 5, C-S1): a section that fails as a paint that throws does, for the gallery.
             if (MockO1A && MockFailCaption != null && caption.IndexOf(MockFailCaption, StringComparison.Ordinal) >= 0)
                 canvas = MockFailing(canvas, caption);

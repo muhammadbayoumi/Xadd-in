@@ -81,6 +81,12 @@ namespace mbi.gallery
                              more: new Action<Form>[] { f => ChooseRow(f, NoTypePile) });
             yield return O1A(pack, "o1a-piles-notype-blank", theme, NoTypePileRows, RebarXContent.PilesPage, f => ChooseRow(f, "B-02"), noMark: "blank",
                              more: new Action<Form>[] { f => ChooseRow(f, NoTypePile) });
+            // Stage 5 (round 2's words): B-02 (P3) on Piles, then P3 renamed P9 in the workbook's Pile types while Piles stays
+            // in front: the pile names a type the read no longer has, under each 4d option.
+            yield return O1A(pack, "o1a-piles-type-renamed-keep", theme, null, RebarXContent.PilesPage, f => ChooseRow(f, "B-02"),
+                             more: new Action<Form>[] { f => ChangeCell(f, RebarXTables.PileTypes, "P3", RebarXTables.HeaderOf(PileTables.Types, PileTables.Type), CellValue.FromText("P9")) });
+            yield return O1A(pack, "o1a-piles-type-renamed-blank", theme, null, RebarXContent.PilesPage, f => ChooseRow(f, "B-02"), noMark: "blank",
+                             more: new Action<Form>[] { f => ChangeCell(f, RebarXTables.PileTypes, "P3", RebarXTables.HeaderOf(PileTables.Types, PileTables.Type), CellValue.FromText("P9")) });
             // Stage 5 (adversary 2, should 1): P2 on Pile types, B-02 (P3) on Piles, Pile types again, then B-02's Easting
             // changed in the workbook while Piles is hidden: its grid rebinds and sends B-02 again; the pane stays on P2.
             yield return O1A(pack, "o1a-hidden-rebind", theme, null, RebarXContent.PileTypesPage, f => ChooseRow(f, "P2"),
@@ -108,6 +114,7 @@ namespace mbi.gallery
             string state = pack + "-" + name;
             int step = 0;
             string before = null;
+            int made = 0;
             return new Scenario(Surface, state, O1ASizes, ShowMode.Modeless,
                 () =>
                 {
@@ -137,6 +144,7 @@ namespace mbi.gallery
                     {
                         // 4e: the page's current row before any choice, as the page opened.
                         before = CurrentKey(form) ?? "(none)";
+                        made = RebarXDrawingTab.MockMade;
                         return false;
                     }
                     if (k == 1 || (more != null && k - 2 < more.Length))
@@ -144,22 +152,23 @@ namespace mbi.gallery
                         // The choice, then each later step at a settle of its own, as clicks come one at a time.
                         if (k == 1) choose?.Invoke(form);
                         else more[k - 2](form);
-                        // D2 shows the tab's heading again, as the window's redraw does in Excel (the gallery's context
-                        // does not redraw).
-                        OpenDrawing(form);
+                        // Today's D2 shows the tab's heading again only when the window redraws, which the gallery's context
+                        // does not; O1 A's pane fits its title alone (SideTab.HeadingChanged, D-S1), so nothing is reopened.
+                        if (!o1a) OpenDrawing(form);
                         return false;
                     }
                     if (k >= 2 + (more?.Length ?? 0) && k < 5 + (more?.Length ?? 0))
                     {
-                        // The pane follows after the message that raised the change (coalesced, D-S1), and a change read
-                        // re-sends the front page's row after its own message: three more pumps, D2 shown again after each.
-                        OpenDrawing(form);
+                        // The pane follows after the message that raised the change (coalesced, D-S1), and a grid's rebind
+                        // raises its row after its own message: three more pumps.
+                        if (!o1a) OpenDrawing(form);
                         return false;
                     }
                     return true;
                 },
                 form =>
                 {
+                    MockMadeSince = RebarXDrawingTab.MockMade - made;
                     Log(form, state, before, sweep);
                     return O1AMarkers(form);
                 },
@@ -252,6 +261,9 @@ namespace mbi.gallery
             rows.Add(pile);
             return rows;
         }
+
+        // Stage 5 (D-S1): canvases made between the page's open and the picture, for the log.
+        private static int MockMadeSince;
 
         // Stage 5 (C-S1): the pane's body scrolled to the section named, as its scroll bar does, with no focus moved.
         private static void ShowSection(Form form, string name)
@@ -421,6 +433,7 @@ namespace mbi.gallery
                 object content = typeof(WindowView).GetField("_content", inside).GetValue((WindowView)form.Tag);
                 var tab = content.GetType().GetField("_drawing", inside)?.GetValue(content) as RebarXDrawingTab;
                 json.Append(",\"pane\":").Append(Q(tab?.MockState));
+                json.Append(",\"canvasesMadeAfterOpen\":").Append(MockMadeSince);
             }
             Canvas elevation = Elevation(form);
             if (elevation != null)

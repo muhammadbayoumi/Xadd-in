@@ -132,6 +132,9 @@ namespace mbi.rebarx.ui
         private string _pendingFollow;
         private bool _followPosted;
 
+        /// <summary>MOCK (#1379 stage 5, D-S1): canvases made since the gallery started, for its log.</summary>
+        internal static int MockMade;
+
         /// <summary>MOCK (#1379 stage 5, C-S1): the section whose caption holds this text fails to paint, for the gallery.</summary>
         internal static string MockFailCaption { get; set; }
 
