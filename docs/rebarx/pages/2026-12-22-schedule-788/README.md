@@ -1,34 +1,52 @@
-# #788: where the bar schedule that conforms to BS 8666 lives (draft, paused)
+# #788: where the bar schedule that conforms to BS 8666 lives
 
-This was to be problem 4 of the verification track's series, one problem at a time (#1513). **It is paused.** On 2026-12-22 the owner stopped all new work until every running session has finished its work, its review and its merge (#328, comment 7965587087, relayed by the coordinator). Nothing here has been put to the owner.
+This is problem 4 of the verification track's series, one problem at a time (#1513).
+- On 2026-12-22 the owner's freeze on new work paused it (#328, comment 7965587087).
+- On 2026-12-23 it resumed under his exception for this session only: «كمل انت فقط كاستثناء» (#788, comment 7968156797).
 
-## What is here
+The page is https://claude.ai/artifact/YNzMg4DFgNGj7WfCbqC4Pu (rev 1). It has been put to the owner, and his answer goes below, word for word.
 
-`q788.py` is the question part of a page builder, written and not yet run. It covers:
-- the question;
-- three options;
-- an A4 drawing of BS 8666:2020 Figure 1's form, filled from CS-09 type C's bars;
-- an A1 and A4 size comparison.
+## Rebuild
 
-The draft options:
-- **A (recommended):** RebarX's Excel BBS takes Figure 1's full form and prints on A4. That means all 17 columns in order, the header, the schedule reference at the top right, and the foot with the conformity statement and the weight total. It is then both the electronic schedule (5.4) and the paper one (5.3). The A1 sheet keeps the owner's BBS with its bar sketches for reading on site, names the schedule's reference, and does not claim conformity itself.
-- **B:** the BBS sits on the A1 sheet only, as #788's plan has it, and claims conformity. That departs from 5.3, where a sheet is not significantly larger than A4.
-- **C:** the BBS sits on the A1 sheet only, with no claim, as in #1556's note A. Nothing then conforms.
+    python -P build.py --model model.py --work runs --out index.html > question.json
 
-## Facts gathered (main 36195a5f, BS 8666:2020)
+- **`build.py`** is #1555's machinery, with #1561's page as its base and #788's question.
+  - It checks every number the page shows against the model: 80 numbers.
+  - `checkLayout()` reports clean in both drawings.
+  - A rebuild from this folder gives the same bytes.
+- **`model.py`** reads the harness's output back:
+  - `runs/out-y2020/facts.json`, which holds every case;
+  - `runs/out-y2020/cs09/cs09-C.pdf`, CS-09's sheet C.
+- **The run** is #1513's case harness on an exported copy of main 36195a5f, carrying `../2026-12-22-edition-1555/patch2020.py`. That makes BS 8666:2020 the default, as the owner chose on #1555.
 
-- **Figure 1** (checked on the page image of the owner's copy) has 17 columns at fixed widths: Member 25 mm, then five columns of 9, two of 13, seven of 12 (A to R), Weight 13 and Rev 6. With the margins of 5 and 6 mm they make A4's 210 mm.
-- **The Excel BBS** (`BbsSchedule.cs`) has 12 of those 17 columns, in the figure's order. It lacks D, E, F, R and Rev, and calls Weight "Mass". It has no header, foot or schedule reference.
-- **The A1 sheets** (14 in the cases) carry no BBS yet. Note 2 on them still says the schedule complies.
-- **The fit:** the largest type has 10 bar marks, and one A4 sheet in Figure 1's grid holds 21 rows, so each type's schedule fits one A4 sheet.
+## The options, as the page puts them
+
+- **A (recommended):** RebarX's Excel BBS takes BS 8666:2020 Figure 1's full form and prints on A4. The form has:
+  - all 17 columns, in order;
+  - the header, with the Drawing No box at the top right as the schedule's reference (5.3);
+  - the foot: the conformity statement, the * and † marks (multiples of 5 mm and of 25 mm), the status legend, and the page total.
+
+  Each type takes one A4 sheet: the largest type has 10 bar marks, and a sheet holds 21 rows. The A1 sheet keeps the owner's BBS with its bar sketches, for reading on site. It names the schedule's reference and claims no conformity itself. The drawing shows CS-09 type C: 9 bar marks, with a page total of 15,789 kg.
+- **B:** the BBS sits on the A1 sheet only, as #788's plan has it, and claims conformity. That gives 14 sheets that depart from 5.3.
+- **C:** the BBS sits on the A1 sheet only and claims nothing, which is #1556's wording when its box is unticked. Then no schedule conforms anywhere.
+
+## Facts (main 36195a5f, BS 8666:2020)
+
+- **Figure 1**, read from the page image of the owner's copy:
+  - 17 columns: Member 25 mm; five columns of 9; Length and Shape code 13 each; A to R 12 each; Weight 13; Rev 6. With margins of 5 and 6 mm they make 210 mm.
+  - Heights: a 35 mm header, a 15 mm heading row, 21 rows of 10 mm, and a 27 mm foot.
+  - The headings mark A to R with * and Length with †.
+- **The Excel BBS** (`BbsSchedule.cs`) has 12 of the 17 columns, in order. It lacks D, E, F, R and Rev, calls Weight "Mass", and has no header, foot or schedule reference.
+- **The A1 sheets** (14 in the cases) carry no BBS yet, but note 2 says the schedule complies.
+- **The steel letter:** RebarX prints H under 2020 too (CS-09 C's notes).
+
+## The owner's answer
+
+Not given yet.
 
 ## Not done yet
 
-1. Assemble the builder: `2026-12-22-head-1561/build.py` with `q788.py` in place of its question part, plus a `page.html` with the styles `grid`, `head`, `cell`, `big`, `measure-box`, `svg.a4` and `svg.sizes`.
-2. Run it on `out-y2020` (facts and CS-09 C's sheet).
-3. Check the layout and look at the page.
-4. Create the artifact, then ask the owner.
+1. Record the owner's answer here and on #788.
+2. Merge, once the answer is recorded.
 
-The draft's figure is to be checked against the foot of Figure 1, which is the lower half of the page image and has not been read yet.
-
-Waits on muhammadbayoumi/Xadd-in#328: the owner's word lifting the freeze on new work (comment 7965587087).
+Waits on muhammadbayoumi/Xadd-in#788: the owner's answer to the page's question.
