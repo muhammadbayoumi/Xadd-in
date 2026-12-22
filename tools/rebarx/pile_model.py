@@ -1604,6 +1604,18 @@ def stopping_cases():
              "suggests nothing.",
         input=dict(cut_off, preferences=dict(cut_off["preferences"], projection=100.0)))
 
+    stagger = pile_1447(zones=((0.0, 10000.0, 10, 25.0), (10000.0, 16000.0, 10, 20.0), (16000.0, 31000.0, 20, 20.0)),
+                        cage=31000.0)
+    yield dict(
+        id="lap-rise-bundle-stagger",
+        note="#1595 after #1582: 10 T25 to 10,000 mm, 10 T20 to 16,000 mm, then 10 bundles of two T20 to the cage bottom "
+             "at 31,000 mm. K-04 suggests raising the T25 bars' lap with the T20 by 500 mm; the T20 bars that go on then "
+             "start 500 mm higher and their laps rise with them, so each bundle's second bar, its laps staggered from "
+             "theirs, is cut from three stock bars where two held it: K-04 names that run, 16,200 mm, its pieces counted "
+             "as they are cut, its first bar staggered (#1501).",
+        input=dict(stagger, longitudinal=[dict(z, bundle=2) if z["from"] == 16000.0 else z
+                                          for z in stagger["longitudinal"]]))
+
 
 def bundled(inp, zones):
     """`inp` with its D1000 longitudinal zones replaced by `zones`, each (from, to, count, bar, bars per bundle)."""

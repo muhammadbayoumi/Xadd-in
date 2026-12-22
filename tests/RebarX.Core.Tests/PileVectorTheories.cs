@@ -129,6 +129,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-two-runs", 176 },       // two runs made longer, in mark order
                 { "lap-rise-merged-run", 160 },     // one run made longer, its lines named by the zone they end in
                 { "lap-rise-cut-off", 144 },        // the lap would start above the cut-off: nothing suggested
+                { "lap-rise-bundle-stagger", 177 }, // a bundle's second bars, their stagger raised, take a stock bar more
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
