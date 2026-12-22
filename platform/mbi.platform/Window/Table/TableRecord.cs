@@ -574,7 +574,13 @@ namespace mbi.platform.window
             // MOCK (#1132 stage 5 round 2, N4): a wrapping text's editor is a multi-line box, which DataGridView lets take
             // Return; no value takes a typed line break in the window, as main's one-line editor took none, so Enter and
             // Shift+Enter both keep the value.
-            if (e.Control is TextBox box) box.AcceptsReturn = false;
+            if (e.Control is TextBox box)
+            {
+                box.AcceptsReturn = false;
+                // MOCK (#1132 stage 5 round 2, N4): Excel keeps a line break as a lone LF, which a Windows edit box does not
+                // break on; the editor shows each line, as the cell does, and EndTyping keeps Excel's LF.
+                box.Text = box.Text.Replace("\r\n", "\n").Replace("\n", "\r\n");
+            }
         }
 
         // A value the platform's check refuses keeps the editor open, the row in the error's colour with the words on its
@@ -601,7 +607,8 @@ namespace mbi.platform.window
             ColumnSpec spec = TypedSpec(grid, rowIndex, grid.Columns[ValueName].Index);
             if (spec == null) return;
             DataGridViewRow line = grid.Rows[rowIndex];
-            string text = line.Cells[ValueName].Value as string ?? string.Empty;
+            // MOCK (#1132 stage 5 round 2, N4): the editor's CRLF back to Excel's LF.
+            string text = (line.Cells[ValueName].Value as string ?? string.Empty).Replace("\r\n", "\n");
             int row = RowShown();
             // Escape, or the text the cell showed: nothing leaves it; nor does anything with no row to take it. Otherwise the
             // grid's commit; EndEdit closes the editor without validating (as when focus leaves), so a refused value never

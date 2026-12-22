@@ -420,7 +420,8 @@ namespace mbi.gallery
         /// </summary>
         private static IReadOnlyList<CellValue[]> SheetFilled()
         {
-            CellValue[] row = Settings1132(blank: false)[0].ToArray();
+            // A new project's row, so the state shows no problem of its own.
+            CellValue[] row = NewProjectRow()[0].ToArray();
             IReadOnlyList<ColumnSpec> columns = RebarXTables.Settings.Columns;
             var values = new Dictionary<string, CellValue>(StringComparer.Ordinal)
             {
