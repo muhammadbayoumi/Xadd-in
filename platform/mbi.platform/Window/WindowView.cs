@@ -85,7 +85,7 @@ namespace mbi.platform.window
             // G2: a press on a button that asks first shows the confirm card over this window (#887, #994).
             SlotPress.SetAsker(window, (request, emphasis) =>
             {
-                try { return AlertCard.AskOver(window, _theme, _api, request, emphasis, card => _openCard = card); }
+                try { return AlertCard.AskOver(window, window.Dpi, _theme, _api, request, emphasis, card => _openCard = card); }
                 finally { _openCard = null; }
             });
 

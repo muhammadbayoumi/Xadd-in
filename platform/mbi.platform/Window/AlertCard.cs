@@ -206,12 +206,8 @@ namespace mbi.platform.window
             return ReferenceEquals(pack, PackRegistry.SupabaseLight) || ReferenceEquals(pack, PackRegistry.SupabaseDark);
         }
 
-        internal static Pack PackOf(WindowTheme t)
-        {
-            foreach (Pack p in PackRegistry.All)
-                if (p.Id == t.Name) return p;
-            return t.IsDark ? PackRegistry.ClayDark : PackRegistry.ClayLight;
-        }
+        // The contrast theme has no pack: its colours are Windows' own, and the tokens it never reads are Clay's.
+        internal static Pack PackOf(WindowTheme t) => t.Pack ?? (t.IsDark ? PackRegistry.ClayDark : PackRegistry.ClayLight);
 
         private void Lay()
         {
@@ -274,6 +270,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = Fill;
             _body.Recolour();
+            if (Dim != null) Dim.Visible = !theme.IsContrast;
             if (IsHandleCreated) SetEdge();
             Invalidate(true);
         }
@@ -293,21 +290,27 @@ namespace mbi.platform.window
             SetEdge();
         }
 
-        private void SetEdge()
-        {
-            Color edge = _theme.IsContrast ? SystemColors.WindowText : PackColours.Over(Fill, Tokens.Border);
-            _drawnEdge = _frame == null || !_frame.SetEdgeColour(Handle, edge);
-        }
+        private void SetEdge() => _drawnEdge = _frame == null || !_frame.SetEdgeColour(Handle, LineColour);
+
+        /// <summary>The title's colour as drawn.</summary>
+        internal Color TitleColour => _theme.IsContrast ? SystemColors.WindowText : _theme.Foreground;
+
+        /// <summary>The edge's and Supabase's rules' colour as drawn.</summary>
+        internal Color LineColour => _theme.IsContrast ? SystemColors.WindowText : PackColours.Over(Fill, Tokens.Border);
+
+        /// <summary>The scrolling body's focus ring as drawn.</summary>
+        internal Color BodyRingColour => _theme.IsContrast ? SystemColors.Highlight : _theme.Focus;
+
+        /// <summary>The dim behind the card while <see cref="AskOver"/> shows it; null otherwise.</summary>
+        internal DimForm Dim { get; private set; }
 
         /// <inheritdoc/>
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             Graphics g = e.Graphics;
-            Color text = _theme.IsContrast ? SystemColors.WindowText : _theme.Foreground;
-            Color line = _theme.IsContrast ? SystemColors.WindowText : PackColours.Over(Fill, Tokens.Border);
-            TextRenderer.DrawText(g, _title, _titleFont, _titleBox, text, TitleFlags);
-            using (var pen = new Pen(line))
+            TextRenderer.DrawText(g, _title, _titleFont, _titleBox, TitleColour, TitleFlags);
+            using (var pen = new Pen(LineColour))
             {
                 if (_supabase)
                 {
@@ -318,7 +321,7 @@ namespace mbi.platform.window
                 }
                 if (_drawnEdge) g.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
                 if (_body.Focused)
-                    using (var ring = new Pen(_theme.IsContrast ? SystemColors.Highlight : _theme.Focus, Math.Max(1, Px(1))))
+                    using (var ring = new Pen(BodyRingColour, Math.Max(1, Px(1))))
                         g.DrawRectangle(ring, Rectangle.Inflate(_body.Bounds, Px(2), Px(2)));
             }
         }
@@ -354,6 +357,9 @@ namespace mbi.platform.window
         /// it does nothing. A contrast theme has no dim. Nothing is TopMost.
         /// </summary>
         /// <param name="window">The window the press was made in.</param>
+        /// <param name="dpi">The window's DPI from Windows (<see cref="ShellWindow.Dpi"/>), never <c>DeviceDpi</c>, which stays
+        /// 96 for a Per-Monitor v2 form in Excel (SP-S2). The card needs no <see cref="DpiContext"/>: it is made in a press
+        /// handler, and Windows runs a window's messages in that window's DPI context, so the card is Per-Monitor v2 too.</param>
         /// <param name="theme">The window's theme.</param>
         /// <param name="frame">Windows' frame calls.</param>
         /// <param name="request">The question.</param>
@@ -361,25 +367,27 @@ namespace mbi.platform.window
         /// <param name="opened">Told the card before it shows, so its window can retheme it while it is open; may be null.</param>
         /// <returns>Whether the user answered yes.</returns>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public static bool AskOver(Form window, WindowTheme theme, IWindowFrameApi frame, ConfirmRequest request, ButtonEmphasis emphasis,
-            Action<AlertCard> opened = null)
+        public static bool AskOver(Form window, int dpi, WindowTheme theme, IWindowFrameApi frame, ConfirmRequest request,
+            ButtonEmphasis emphasis, Action<AlertCard> opened = null)
         {
             if (window == null) throw new ArgumentNullException(nameof(window));
             if (theme == null) throw new ArgumentNullException(nameof(theme));
             if (request == null) throw new ArgumentNullException(nameof(request));
             Rectangle client = window.RectangleToScreen(window.ClientRectangle);
-            using (var dim = new DimForm { Bounds = client, BackColor = Color.Black, Opacity = 0.4 })
-            using (var card = new AlertCard(theme, window.DeviceDpi, request.Title, request.Message, request.Label, emphasis, null, frame, client.Height))
+            // The dim's 40 % is WinForms' own layered alpha (Form.Opacity): no native call, so no seam (G13).
+            using (var dim = new DimForm { Bounds = client, BackColor = Color.Black, Opacity = 0.4, Owner = window })
+            using (var card = new AlertCard(theme, dpi, request.Title, request.Message, request.Label, emphasis, null, frame, client.Height))
             {
+                card.Dim = dim;
                 opened?.Invoke(card);
-                if (!theme.IsContrast) dim.Show(window);
+                dim.Visible = !theme.IsContrast;
                 card.Location = new Point(client.Left + (client.Width - card.Width) / 2, client.Top + (client.Height - card.Height) / 2);
                 return card.ShowDialog(window) == DialogResult.OK;
             }
         }
 
         /// <summary>The dim: shown without activation and never activated by a press (WS_EX_NOACTIVATE, MA_NOACTIVATE).</summary>
-        private sealed class DimForm : Form
+        internal sealed class DimForm : Form
         {
             internal DimForm()
             {
@@ -388,8 +396,10 @@ namespace mbi.platform.window
                 ShowInTaskbar = false;
             }
 
+            /// <inheritdoc/>
             protected override bool ShowWithoutActivation => true;
 
+            /// <inheritdoc/>
             protected override CreateParams CreateParams
             {
                 get
@@ -400,6 +410,7 @@ namespace mbi.platform.window
                 }
             }
 
+            /// <inheritdoc/>
             protected override void WndProc(ref Message m)
             {
                 const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
@@ -435,7 +446,11 @@ namespace mbi.platform.window
                 BackColor = _card.Fill;
                 _content.BackColor = _card.Fill;
                 _content.Invalidate();
+                if (IsHandleCreated) TakeLook();
             }
+
+            // The scroll bar takes Windows' Explorer look, dark in a dark pack.
+            private void TakeLook() => _card.Frame?.SetExplorerLook(Handle, !_card.Theme.IsContrast, _card.Theme.IsDark);
 
             // A body that scrolls takes focus in the tab order and scrolls by the arrows, Page Up/Down, Home and End
             // (WCAG 2.1.1), as Fluent's ContentDialog body (a ScrollViewer) does.
@@ -488,11 +503,10 @@ namespace mbi.platform.window
                 Parent?.Invalidate(Rectangle.Inflate(Bounds, _card.Px(3), _card.Px(3)), false);
             }
 
-            // The scroll bar takes Windows' Explorer look, dark in a dark pack.
             protected override void OnHandleCreated(EventArgs e)
             {
                 base.OnHandleCreated(e);
-                _card.Frame?.SetExplorerLook(Handle, !_card.Theme.IsContrast, _card.Theme.IsDark);
+                TakeLook();
             }
         }
 
@@ -582,14 +596,18 @@ namespace mbi.platform.window
                 {
                     // Claude's measured ring: 1 logical, 2 outside the fill, in the button's own red on a destructive action;
                     // the pack's focus colour on the others.
-                    Color ring = t.IsContrast ? SystemColors.Highlight
-                        : !_card.Supabase && Kind == ButtonEmphasis.Destructive ? _card.Tokens.BorderDestructive : t.Focus;
+                    Color ring = RingColour(t);
                     float w = Math.Max(1, _card.Px(1));
                     using (var pen = new Pen(ring, w))
                     using (GraphicsPath path = Round(new RectangleF(w / 2, w / 2, Width - w - 1, Height - w - 1), r + _card.Px(2)))
                         g.DrawPath(pen, path);
                 }
             }
+
+            /// <summary>The focus ring as drawn: 1 logical, 2 outside the fill, in the button's own red on Clay's destructive
+            /// action (Claude's measured ring), the pack's focus colour on the others.</summary>
+            internal Color RingColour(WindowTheme t) => t.IsContrast ? SystemColors.Highlight
+                : !_card.Supabase && Kind == ButtonEmphasis.Destructive ? _card.Tokens.BorderDestructive : t.Focus;
 
             /// <summary>The fill, edge and words for this button in <paramref name="t"/>.</summary>
             internal void Colours(WindowTheme t, out Color fill, out Color edge, out Color words)
