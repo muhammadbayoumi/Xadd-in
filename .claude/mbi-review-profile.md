@@ -189,10 +189,11 @@ No tracker other than the repository, and no token beyond `gh`'s own.
 
 ## Also, because the tests dimension acts on it
 
-- **Keyboard input is tested through Excel's loop.** A window control that starts typing (Add, a new row, a cell
+- **Keyboard input is tested on a model of Excel's loop.** A window control that starts typing (Add, a new row, a cell
   editor, Tab) is tested with `NativeKeyRouteTests`' `PumpLikeExcel`: a posted click, posted keys, and an assertion on
   where the typed value lands. A test that calls the handler and reads `CurrentCell` passed a focus bug, the keys going to
-  the Add button (#1357 fault 2, #1367; mbi-skills#216).
+  the Add button (#1357 fault 2, #1367; mbi-skills#216). The model is not Excel: the verdict names the owner's check in
+  Excel, as for the ribbon below.
 - **Nothing in this repository can click a ribbon button.** Every command class holds a
   VSTO `RibbonButton`, so a tests verdict covers the pure decisions and never the wiring
   or the user-visible behaviour. Say so in the verdict, and name the manual check.
