@@ -1,0 +1,9 @@
+@@@ EDIT a test's name may break after its underscores, so a phone's width holds it
+@@@ OLD
+body = "\n".join(P)
+@@@ NEW
+body = "\n".join(P)
+# A test's name is one long word: it may break after each underscore, or a phone's width scrolls sideways (round 6, 375 px).
+body = re.sub(r"<code>([A-Za-z0-9]+(?:_[A-Za-z0-9]+){3,})</code>",
+              lambda m: "<code>" + m.group(1).replace("_", "_<wbr>") + "</code>", body)
+@@@ END

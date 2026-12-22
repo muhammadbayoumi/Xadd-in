@@ -1,0 +1,1232 @@
+[
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#3D3D3A",
+  "bg": "#FAF9F5",
+  "ratio": 10.34,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#3D3D3A",
+  "bg": "#FAF9F5",
+  "ratio": 10.34,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "a choice at rest: words on the ground",
+  "fg": "#3D3D3A",
+  "bg": "#FAF9F5",
+  "ratio": 10.34,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the chosen choice: words (background) on its fill (foreground)",
+  "fg": "#FAF9F5",
+  "bg": "#141413",
+  "ratio": 17.5,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "a choice under the pointer: words (foreground) on accent",
+  "fg": "#141413",
+  "bg": "#EFEEEA",
+  "ratio": 15.88,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the group's edge (input) against the ground",
+  "fg": "#8C8B89",
+  "bg": "#FAF9F5",
+  "ratio": 3.23,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the chosen state: its fill against the ground",
+  "fg": "#141413",
+  "bg": "#FAF9F5",
+  "ratio": 17.5,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the chosen state: its fill against a choice under the pointer",
+  "fg": "#141413",
+  "bg": "#EFEEEA",
+  "ratio": 15.88,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the focus ring (ring) against the chosen fill it sits on",
+  "fg": "#595856",
+  "bg": "#141413",
+  "ratio": 2.59,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#595856",
+  "bg": "#FAF9F5",
+  "ratio": 6.75,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the focus band (background) against the chosen fill inside it",
+  "fg": "#FAF9F5",
+  "bg": "#141413",
+  "ratio": 17.5,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#595856",
+  "bg": "#FAF9F5",
+  "ratio": 6.75,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the focus band (background) against the raised choice inside it",
+  "fg": "#FAF9F5",
+  "bg": "#FFFFFF",
+  "ratio": 1.05,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the error glyph's circle on the chosen fill",
+  "fg": "#FF0000",
+  "bg": "#141413",
+  "ratio": 4.61,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "the error glyph's circle on the ground",
+  "fg": "#FF0000",
+  "bg": "#FAF9F5",
+  "ratio": 3.8,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "a choice at rest: words on the track (muted)",
+  "fg": "#3D3D3A",
+  "bg": "#EFEEEA",
+  "ratio": 9.39,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "a choice under the pointer: words (foreground) on the track",
+  "fg": "#141413",
+  "bg": "#EFEEEA",
+  "ratio": 15.88,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the chosen choice: words (foreground) on the raised choice (card)",
+  "fg": "#141413",
+  "bg": "#FFFFFF",
+  "ratio": 18.43,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the track against the ground",
+  "fg": "#EFEEEA",
+  "bg": "#FAF9F5",
+  "ratio": 1.1,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the chosen state: the raised choice (card) against the track",
+  "fg": "#FFFFFF",
+  "bg": "#EFEEEA",
+  "ratio": 1.16,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the chosen state: its edge (border-control-hover) against the track",
+  "fg": "#73726C",
+  "bg": "#EFEEEA",
+  "ratio": 4.16,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the focus ring (ring) against the track it sits on",
+  "fg": "#595856",
+  "bg": "#EFEEEA",
+  "ratio": 6.12,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the error glyph's circle on the raised choice",
+  "fg": "#FF0000",
+  "bg": "#FFFFFF",
+  "ratio": 4.0,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "the error glyph's circle on the track",
+  "fg": "#FF0000",
+  "bg": "#EFEEEA",
+  "ratio": 3.44,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#C2C0B6",
+  "bg": "#262624",
+  "ratio": 8.31,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#C2C0B6",
+  "bg": "#262624",
+  "ratio": 8.31,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "a choice at rest: words on the ground",
+  "fg": "#C2C0B6",
+  "bg": "#262624",
+  "ratio": 8.31,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the chosen choice: words (background) on its fill (foreground)",
+  "fg": "#262624",
+  "bg": "#FAF9F5",
+  "ratio": 14.39,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "a choice under the pointer: words (foreground) on accent",
+  "fg": "#FAF9F5",
+  "bg": "#323230",
+  "ratio": 12.2,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the group's edge (input) against the ground",
+  "fg": "#706F69",
+  "bg": "#262624",
+  "ratio": 3.01,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the chosen state: its fill against the ground",
+  "fg": "#FAF9F5",
+  "bg": "#262624",
+  "ratio": 14.39,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the chosen state: its fill against a choice under the pointer",
+  "fg": "#FAF9F5",
+  "bg": "#323230",
+  "ratio": 12.2,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the focus ring (ring) against the chosen fill it sits on",
+  "fg": "#BBBAB7",
+  "bg": "#FAF9F5",
+  "ratio": 1.84,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#BBBAB7",
+  "bg": "#262624",
+  "ratio": 7.81,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the focus band (background) against the chosen fill inside it",
+  "fg": "#262624",
+  "bg": "#FAF9F5",
+  "ratio": 14.39,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#BBBAB7",
+  "bg": "#262624",
+  "ratio": 7.81,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the focus band (background) against the raised choice inside it",
+  "fg": "#262624",
+  "bg": "#30302E",
+  "ratio": 1.15,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the error glyph's circle on the chosen fill",
+  "fg": "#FF0000",
+  "bg": "#FAF9F5",
+  "ratio": 3.8,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "the error glyph's circle on the ground",
+  "fg": "#FF0000",
+  "bg": "#262624",
+  "ratio": 3.79,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "a choice at rest: words on the track (muted)",
+  "fg": "#C2C0B6",
+  "bg": "#323230",
+  "ratio": 7.04,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "a choice under the pointer: words (foreground) on the track",
+  "fg": "#FAF9F5",
+  "bg": "#323230",
+  "ratio": 12.2,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the chosen choice: words (foreground) on the raised choice (card)",
+  "fg": "#FAF9F5",
+  "bg": "#30302E",
+  "ratio": 12.55,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the track against the ground",
+  "fg": "#323230",
+  "bg": "#262624",
+  "ratio": 1.18,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the chosen state: the raised choice (card) against the track",
+  "fg": "#30302E",
+  "bg": "#323230",
+  "ratio": 1.03,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the chosen state: its edge (border-control-hover) against the track",
+  "fg": "#9C9A92",
+  "bg": "#323230",
+  "ratio": 4.56,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the focus ring (ring) against the track it sits on",
+  "fg": "#BBBAB7",
+  "bg": "#323230",
+  "ratio": 6.62,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the error glyph's circle on the raised choice",
+  "fg": "#FF0000",
+  "bg": "#30302E",
+  "ratio": 3.31,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "the error glyph's circle on the track",
+  "fg": "#FF0000",
+  "bg": "#323230",
+  "ratio": 3.21,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#464646",
+  "bg": "#FDFDFD",
+  "ratio": 9.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#464646",
+  "bg": "#FDFDFD",
+  "ratio": 9.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "a choice at rest: words on the ground",
+  "fg": "#464646",
+  "bg": "#FDFDFD",
+  "ratio": 9.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the chosen choice: words (background) on its fill (foreground)",
+  "fg": "#FDFDFD",
+  "bg": "#030303",
+  "ratio": 20.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "a choice under the pointer: words (foreground) on accent",
+  "fg": "#030303",
+  "bg": "#F3F3F3",
+  "ratio": 18.59,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the group's edge (input) against the ground",
+  "fg": "#808080",
+  "bg": "#FDFDFD",
+  "ratio": 3.88,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the chosen state: its fill against the ground",
+  "fg": "#030303",
+  "bg": "#FDFDFD",
+  "ratio": 20.28,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the chosen state: its fill against a choice under the pointer",
+  "fg": "#030303",
+  "bg": "#F3F3F3",
+  "ratio": 18.59,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the focus ring (ring) against the chosen fill it sits on",
+  "fg": "#0A844E",
+  "bg": "#030303",
+  "ratio": 4.34,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#0A844E",
+  "bg": "#FDFDFD",
+  "ratio": 4.67,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the focus band (background) against the chosen fill inside it",
+  "fg": "#FDFDFD",
+  "bg": "#030303",
+  "ratio": 20.28,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#0A844E",
+  "bg": "#FDFDFD",
+  "ratio": 4.67,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the focus band (background) against the raised choice inside it",
+  "fg": "#FDFDFD",
+  "bg": "#FFFFFF",
+  "ratio": 1.02,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the error glyph's circle on the chosen fill",
+  "fg": "#FF0000",
+  "bg": "#030303",
+  "ratio": 5.16,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "the error glyph's circle on the ground",
+  "fg": "#FF0000",
+  "bg": "#FDFDFD",
+  "ratio": 3.93,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "a choice at rest: words on the track (muted)",
+  "fg": "#464646",
+  "bg": "#F6F6F6",
+  "ratio": 8.73,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "a choice under the pointer: words (foreground) on the track",
+  "fg": "#030303",
+  "bg": "#F6F6F6",
+  "ratio": 19.08,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the chosen choice: words (foreground) on the raised choice (card)",
+  "fg": "#030303",
+  "bg": "#FFFFFF",
+  "ratio": 20.62,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the track against the ground",
+  "fg": "#F6F6F6",
+  "bg": "#FDFDFD",
+  "ratio": 1.06,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the chosen state: the raised choice (card) against the track",
+  "fg": "#FFFFFF",
+  "bg": "#F6F6F6",
+  "ratio": 1.08,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the chosen state: its edge (border-control-hover) against the track",
+  "fg": "#696969",
+  "bg": "#F6F6F6",
+  "ratio": 5.08,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the focus ring (ring) against the track it sits on",
+  "fg": "#0A844E",
+  "bg": "#F6F6F6",
+  "ratio": 4.39,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the error glyph's circle on the raised choice",
+  "fg": "#FF0000",
+  "bg": "#FFFFFF",
+  "ratio": 4.0,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "the error glyph's circle on the track",
+  "fg": "#FF0000",
+  "bg": "#F6F6F6",
+  "ratio": 3.7,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#BCBDBC",
+  "bg": "#131413",
+  "ratio": 9.8,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "label, note and line (muted-foreground) on the ground",
+  "fg": "#BCBDBC",
+  "bg": "#131413",
+  "ratio": 9.8,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "a choice at rest: words on the ground",
+  "fg": "#BCBDBC",
+  "bg": "#131413",
+  "ratio": 9.8,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the chosen choice: words (background) on its fill (foreground)",
+  "fg": "#131413",
+  "bg": "#EDEFEE",
+  "ratio": 15.99,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "a choice under the pointer: words (foreground) on accent",
+  "fg": "#EDEFEE",
+  "bg": "#1E1F1E",
+  "ratio": 14.32,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the group's edge (input) against the ground",
+  "fg": "#6B6C6B",
+  "bg": "#131413",
+  "ratio": 3.5,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the chosen state: its fill against the ground",
+  "fg": "#EDEFEE",
+  "bg": "#131413",
+  "ratio": 15.99,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the chosen state: its fill against a choice under the pointer",
+  "fg": "#EDEFEE",
+  "bg": "#1E1F1E",
+  "ratio": 14.32,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the focus ring (ring) against the chosen fill it sits on",
+  "fg": "#00C573",
+  "bg": "#EDEFEE",
+  "ratio": 1.97,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#00C573",
+  "bg": "#131413",
+  "ratio": 8.12,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the focus band (background) against the chosen fill inside it",
+  "fg": "#131413",
+  "bg": "#EDEFEE",
+  "ratio": 15.99,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the focus ring (ring) against its band (background)",
+  "fg": "#00C573",
+  "bg": "#131413",
+  "ratio": 8.12,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the focus band (background) against the raised choice inside it",
+  "fg": "#131413",
+  "bg": "#181A19",
+  "ratio": 1.06,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the error glyph's circle on the chosen fill",
+  "fg": "#FF0000",
+  "bg": "#EDEFEE",
+  "ratio": 3.46,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "the error glyph's circle on the ground",
+  "fg": "#FF0000",
+  "bg": "#131413",
+  "ratio": 4.62,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "a choice at rest: words on the track (muted)",
+  "fg": "#BCBDBC",
+  "bg": "#1A1B1A",
+  "ratio": 9.17,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "a choice under the pointer: words (foreground) on the track",
+  "fg": "#EDEFEE",
+  "bg": "#1A1B1A",
+  "ratio": 14.96,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the chosen choice: words (foreground) on the raised choice (card)",
+  "fg": "#EDEFEE",
+  "bg": "#181A19",
+  "ratio": 15.14,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the track against the ground",
+  "fg": "#1A1B1A",
+  "bg": "#131413",
+  "ratio": 1.07,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the chosen state: the raised choice (card) against the track",
+  "fg": "#181A19",
+  "bg": "#1A1B1A",
+  "ratio": 1.01,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the chosen state: its edge (border-control-hover) against the track",
+  "fg": "#989A99",
+  "bg": "#1A1B1A",
+  "ratio": 6.1,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the focus ring (ring) against the track it sits on",
+  "fg": "#00C573",
+  "bg": "#1A1B1A",
+  "ratio": 7.6,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the error glyph's circle on the raised choice",
+  "fg": "#FF0000",
+  "bg": "#181A19",
+  "ratio": 4.37,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "the error glyph's circle on the track",
+  "fg": "#FF0000",
+  "bg": "#1A1B1A",
+  "ratio": 4.32,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "words (WindowText) on Window",
+  "fg": "#000000",
+  "bg": "#FFFFFF",
+  "ratio": 21.0,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "the chosen choice: HighlightText on Highlight",
+  "fg": "#FFFFFF",
+  "bg": "#0078D7",
+  "ratio": 4.5,
+  "needs": 4.5,
+  "passes": false
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "the chosen state: Highlight against Window",
+  "fg": "#0078D7",
+  "bg": "#FFFFFF",
+  "ratio": 4.5,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "the focus ring (WindowText) against Highlight",
+  "fg": "#000000",
+  "bg": "#0078D7",
+  "ratio": 4.67,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "the focus ring (WindowText) against its band (Window)",
+  "fg": "#000000",
+  "bg": "#FFFFFF",
+  "ratio": 21.0,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "the focus band (Window) against Highlight inside it",
+  "fg": "#FFFFFF",
+  "bg": "#0078D7",
+  "ratio": 4.5,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "the error glyph's circle on Highlight",
+  "fg": "#FF0000",
+  "bg": "#0078D7",
+  "ratio": 1.13,
+  "needs": 3.0,
+  "passes": false
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "the error glyph's circle on Window",
+  "fg": "#FF0000",
+  "bg": "#FFFFFF",
+  "ratio": 4.0,
+  "needs": 3.0,
+  "passes": true
+ },
+ {
+  "theme": "every pack (Windows' tooltip)",
+  "look": "A",
+  "pair": "the tooltip's words on its face",
+  "fg": "#575757",
+  "bg": "#F9F9F9",
+  "ratio": 6.86,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#3D3D3A",
+  "bg": "#FAF9F5",
+  "ratio": 10.34,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#73726C",
+  "bg": "#FAF9F5",
+  "ratio": 4.58,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#3D3D3A",
+  "bg": "#FAF9F5",
+  "ratio": 10.34,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#73726C",
+  "bg": "#FAF9F5",
+  "ratio": 4.58,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#C2C0B6",
+  "bg": "#262624",
+  "ratio": 8.31,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#9C9A92",
+  "bg": "#262624",
+  "ratio": 5.38,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#C2C0B6",
+  "bg": "#262624",
+  "ratio": 8.31,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#9C9A92",
+  "bg": "#262624",
+  "ratio": 5.38,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#464646",
+  "bg": "#FDFDFD",
+  "ratio": 9.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#696969",
+  "bg": "#FDFDFD",
+  "ratio": 5.4,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#464646",
+  "bg": "#FDFDFD",
+  "ratio": 9.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#696969",
+  "bg": "#FDFDFD",
+  "ratio": 5.4,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#BCBDBC",
+  "bg": "#131413",
+  "ratio": 9.8,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#989A99",
+  "bg": "#131413",
+  "ratio": 6.52,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "a derived value on the line (muted-foreground, italic) on the ground",
+  "fg": "#BCBDBC",
+  "bg": "#131413",
+  "ratio": 9.8,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground",
+  "fg": "#989A99",
+  "bg": "#131413",
+  "ratio": 6.52,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "a derived value on the line (WindowText, italic) on Window",
+  "fg": "#000000",
+  "bg": "#FFFFFF",
+  "ratio": 21.0,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "an inherited value on the line (GrayText, italic, with its mark) on Window",
+  "fg": "#6D6D6D",
+  "bg": "#FFFFFF",
+  "ratio": 5.17,
+  "needs": 4.5,
+  "passes": true
+ }
+]

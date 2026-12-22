@@ -1,0 +1,19 @@
+# #1299c break run 3: ChoiceRow.cs as before the edges' fix (cfa04199, the commit that added their tests), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.In_, at b8ca0f4c but for that file, 2026-12-22T21:48Z; the file put back after; ChoiceRowLookTests.cs set aside for the run, as it tests the line's looks, which that row lacks
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_A_the_chosen_fill_stays_inside_the_groups_edge_at_the_lines_ends(pack: "supabase.dark") [959 ms]
+   P1 chosen, against P1 at rest, at {X=0,Y=5}: #3B3D3C, not #131413
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_A_the_chosen_fill_stays_inside_the_groups_edge_at_the_lines_ends(pack: "clay.light") [15 ms]
+   P1 chosen, against P1 at rest, at {X=0,Y=5}: #CFCECB, not #FAF9F5
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_A_the_chosen_fill_stays_inside_the_groups_edge_at_the_lines_ends(pack: "clay.dark") [11 ms]
+   P1 chosen, against P1 at rest, at {X=0,Y=5}: #4E4E4B, not #262624
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_A_the_chosen_fill_stays_inside_the_groups_edge_at_the_lines_ends(pack: "supabase.light") [10 ms]
+   P1 chosen, against P1 at rest, at {X=0,Y=5}: #CECECE, not #FDFDFD
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_B_the_band_hides_the_raised_choices_edge_at_its_corners(pack: "supabase.dark") [251 ms]
+   P1 focused, inside its ring, at {X=5,Y=7}: #575957, not a blend of #131413 and #181A19
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_B_the_band_hides_the_raised_choices_edge_at_its_corners(pack: "supabase.light") [27 ms]
+   P1 focused, inside its ring, at {X=5,Y=6}: #F8F8F8, not a blend of #FDFDFD and #FFFFFF
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_B_the_band_hides_the_raised_choices_edge_at_its_corners(pack: "clay.light") [2 s]
+   P1 focused, inside its ring, at {X=5,Y=6}: #F6F5F0, not a blend of #FAF9F5 and #FFFFFF
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.In_B_the_band_hides_the_raised_choices_edge_at_its_corners(pack: "clay.dark") [2 s]
+   P1 focused, inside its ring, at {X=5,Y=7}: #63625C, not a blend of #262624 and #30302E
+Failed!  - Failed:     8, Passed:     0, Skipped:     0, Total:     8, Duration: 5 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-b5961b43

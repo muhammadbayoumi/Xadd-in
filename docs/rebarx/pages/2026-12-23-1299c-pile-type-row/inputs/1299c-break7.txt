@@ -1,0 +1,75 @@
+# the line's value looks broken eleven ways at b8ca0f4c, 2026-12-22T21:53Z
+=== K1 made: an inherited value drawn as a derived one  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "contrast") [958 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [17 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [11 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [9 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [8 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [7 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line [9 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.An_inherited_value_s_mark_is_measured_with_it_and_the_next_part_starts_after_it [9 ms]
+Failed!  - Failed:     8, Passed:     1, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-3eeb4341
+=== K2 made: the mark drawn but not measured  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.An_inherited_value_s_mark_is_measured_with_it_and_the_next_part_starts_after_it [10 ms]
+Failed!  - Failed:     1, Passed:     8, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-c6beb8c0
+=== K3 made: every piece in the line's colour  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "contrast") [899 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [16 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [7 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [7 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [7 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [9 ms]
+Failed!  - Failed:     6, Passed:     3, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-6a68bbb3
+=== K4 made: the values' looks kept from the first theme  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [8 ms]
+Failed!  - Failed:     1, Passed:     8, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-e60dffd7
+=== K5 made: the mark spoken  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_screen_reader_hears_each_value_without_its_mark [20 ms]
+Failed!  - Failed:     1, Passed:     8, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-03d41db1
+=== K6 made: a derived value upright  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "contrast") [938 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [12 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [6 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [6 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [6 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [7 ms]
+Failed!  - Failed:     6, Passed:     3, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-66a270fe
+=== L1 made: a blank Cover shown as derived  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_a_blank_Cover_as_Settings_cover_inherited_and_a_typed_one_upright [86 ms]
+Failed!  - Failed:     1, Passed:     6, Skipped:     0, Total:     7, Duration: 4 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-0ba504ad
+=== L2 made: a blank Pile count shown as typed  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_a_blank_Pile_count_as_the_piles_Piles_counts_derived_and_a_typed_one_upright [460 ms]
+Failed!  - Failed:     1, Passed:     6, Skipped:     0, Total:     7, Duration: 6 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-5c96fc26
+=== L3 made: the mass per pile shown as typed  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_keeps_a_typed_count_Piles_counts_otherwise_with_the_mass_per_pile_Calculate_prints [103 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_ends_with_the_types_mass_per_pile_as_the_sheet_prints_it [78 ms]
+Failed!  - Failed:     2, Passed:     5, Skipped:     0, Total:     7, Duration: 4 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-12387c34
+=== L4 made: the dash shown as derived  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile [82 ms]
+Failed!  - Failed:     1, Passed:     6, Skipped:     0, Total:     7, Duration: 5 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-51f85604
+=== L5 made: the count Piles counts shown over a typed one  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_keeps_a_typed_count_Piles_counts_otherwise_with_the_mass_per_pile_Calculate_prints [134 ms]
+Failed!  - Failed:     1, Passed:     6, Skipped:     0, Total:     7, Duration: 4 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-1a2f11f6
+status after: 

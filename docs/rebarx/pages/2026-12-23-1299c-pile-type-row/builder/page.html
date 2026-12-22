@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RebarX: Cage's pile-type row, three looks</title>
+<meta name="claude:search" content="A decision page for RebarX, a pile reinforcement module in an Excel add-in: three looks for a row of pile-type choices above its tables, drawn by the real window in every state and theme, side by side, with measured contrast, the recommended look marked, and the keyboard's focus ring shown magnified. Like a design review sheet or an options comparison.">
+<style>
+/* Self-contained: every picture is in img/, and no font or script is fetched. */
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;--accent:#1f4fd1;--bad:#b42318;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;--accent:#8fb0ff;--bad:#ff8a80;--good:#6fdc8c}}
+:root[data-theme=light]{color-scheme:light;--bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;--accent:#1f4fd1;--bad:#b42318;--good:#1a7f37}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;--accent:#8fb0ff;--bad:#ff8a80;--good:#6fdc8c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1280px;margin-inline:auto;padding:22px max(3vw,14px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:21px;line-height:1.3;margin:0 0 10px}
+h3{font-size:17px;line-height:1.3;margin:22px 0 6px}
+p,ul,blockquote{max-width:80ch}
+.lead{font-size:17px}
+.meta{color:var(--mute);font-size:14px}
+section{border-top:1px solid var(--line);padding-top:18px;margin-top:26px}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-bottom:14px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option h3{margin-top:0}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+blockquote{margin:0 0 10px;padding-inline-start:10px;border-inline-start:3px solid var(--line);color:var(--mute)}
+.grid{display:grid;gap:10px;margin:8px 0 14px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.g1{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+figure.zoom img{width:auto;max-width:100%;image-rendering:pixelated}
+.strips{display:grid;gap:6px;margin:8px 0 10px}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel);min-width:0}
+figure img{display:block;width:100%;height:auto}
+figure.strip img{width:auto;max-width:100%}
+figcaption{font-size:13px;color:var(--mute);margin:4px 2px 0}
+.wide{overflow-x:auto;margin:6px 0 12px}
+table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{background:var(--panel)}
+td.ok{color:var(--good)}
+td.bad,span.bad{color:var(--bad);font-weight:700}
+code{font-size:.88em}
+#layout-check{margin:0;padding:10px max(3vw,14px);background:var(--bad);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+{{BODY}}
+<script>
+{{CHECK}}
+</script>
+</body>
+</html>

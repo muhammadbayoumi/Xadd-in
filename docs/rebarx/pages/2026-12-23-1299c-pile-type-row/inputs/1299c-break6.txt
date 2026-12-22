@@ -1,0 +1,35 @@
+# #1299c break run 6: ChoiceRow.cs line 277, FocusOffset (the canvas's halo, 2) made 1 (the band as it was), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo, at b8ca0f4c plus that one change, 2026-12-22T21:48Z; the file put back after
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.light", dpi: 96) [1 s]
+   P2 focused, 3 px in from its top side: #FFFFFF, not #FDFDFD
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.light", dpi: 144) [26 ms]
+   P2 focused, 5 px in from its top side: #FFFFFF, not #FDFDFD
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.dark", dpi: 96) [2 s]
+   P2 focused, 3 px in from its top side: #FAF9F5, not #262624
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.dark", dpi: 144) [2 s]
+   P2 focused, 5 px in from its top side: #30302E, not #262624
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.dark", dpi: 96) [2 s]
+   P2 focused, 3 px in from its top side: #EDEFEE, not #131413
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.light", dpi: 96) [2 s]
+   P2 focused, 3 px in from its top side: #030303, not #FDFDFD
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.dark", dpi: 144) [2 s]
+   P2 focused, 5 px in from its top side: #181A19, not #131413
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.dark", dpi: 144) [2 s]
+   P2 focused, 5 px in from its top side: #FAF9F5, not #262624
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.light", dpi: 144) [2 s]
+   P2 focused, 5 px in from its top side: #141413, not #FAF9F5
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.dark", dpi: 96) [2 s]
+   P2 focused, 3 px in from its top side: #181A19, not #131413
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.dark", dpi: 96) [2 s]
+   P2 focused, 3 px in from its top side: #30302E, not #262624
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.light", dpi: 96) [2 s]
+   P2 focused, 3 px in from its top side: #FFFFFF, not #FAF9F5
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.light", dpi: 144) [2 s]
+   P2 focused, 5 px in from its top side: #FFFFFF, not #FAF9F5
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.light", dpi: 96) [2 s]
+   P2 focused, 3 px in from its top side: #141413, not #FAF9F5
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.light", dpi: 144) [2 s]
+   P2 focused, 5 px in from its top side: #030303, not #FDFDFD
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.dark", dpi: 144) [2 s]
+   P2 focused, 5 px in from its top side: #EDEFEE, not #131413
+Failed!  - Failed:    16, Passed:     0, Skipped:     0, Total:    16, Duration: 29 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-cc34d081

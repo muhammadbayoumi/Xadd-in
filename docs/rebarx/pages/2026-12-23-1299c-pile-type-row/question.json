@@ -1,0 +1,20 @@
+[
+ {
+  "question": "How should Cage's pile-type row mark the chosen type? A and B need your exception to native-first.",
+  "header": "Type row",
+  "options": [
+   {
+    "label": "A · Concept v26's group (Recommended)",
+    "description": "One bordered group, its choices touching, as concept v26 draws it; Supabase's toggle group spaces its items (toggle-group.tsx@86c813ec:22), as C does. The chosen type is filled with the text colour, its mark in the page colour: Clay light 17.50:1, Clay dark 14.39:1, Mint light 20.28:1, Mint dark 15.99:1 against the page. The group's edge: Clay light 3.23:1, Clay dark 3.01:1, Mint light 3.88:1, Mint dark 3.50:1. The other marks: Clay light 10.34:1, Clay dark 8.31:1, Mint light 9.28:1, Mint dark 9.80:1. Every colour is the pack's own but the error mark, Windows' own grid glyph. The window draws it over Windows' own radio buttons, so the keys and focus stay Windows'. It needs your exception to native-first. Why: The choice decides which rows the three tables show, and A shows it at over 14:1 in every pack, where WCAG 1.4.11 asks 3:1. It is Supabase's own checked look, the text colour with the page colour's words (checkbox.tsx@86c813ec:24, radio-group.tsx@86c813ec:85), and concept v26 draws the row this way; the owner asked for the concept or better (#1357). Page section 1, and every state in section 3."
+   },
+   {
+    "label": "B · Claude's segmented control",
+    "description": "A grey track, the chosen type raised on it with an edge. The raised choice against the track: Clay light 1.16:1, Clay dark 1.03:1, Mint light 1.08:1, Mint dark 1.01:1, under 3:1, so its edge carries the choice: Clay light 4.16:1, Clay dark 4.56:1, Mint light 5.08:1, Mint dark 6.10:1. The track against the page: Clay light 1.10:1, Clay dark 1.18:1, Mint light 1.06:1, Mint dark 1.07:1. Supabase draws this kind of choice as separate cards (RadioGroupLargeItem): B takes its unchosen card's fill for the track (bg-surface-200, radio-group.tsx@86c813ec:61, which compat.css@86c813ec:30 maps to the pack's muted) and its chosen card's edge (border-control-hover, :66). One track with a raised choice is Claude's segmented control (oxygen#5), measured in light only: the raised choice's fill, the pack's card, and B's dark look have no source. Under the pointer only a mark's words change, as on Supabase's tabs (tabs.tsx@86c813ec:29). The window draws it over Windows' own radio buttons. It needs your exception to native-first. Page section 1, and every state in section 3."
+   },
+   {
+    "label": "C · Windows' own buttons",
+    "description": "Windows' own push-like radio buttons: no exception needed. In a light pack the chosen button is light blue with a blue edge: its fill is 1.29:1 against an unchosen button's, its edge 4.99:1 against theirs. In a dark pack the window asks Windows for its dark look, and there both edges are one grey (1.00:1), so only the fill shows the choice: 2.20:1 in Clay dark and 2.20:1 in Mint dark, under 3:1. Windows' focus cue on the chosen button is 1.80:1 in Clay dark. Windows draws no error mark on a button: only the line and the tooltip say that a type is left out. Page section 1, and every state in section 3."
+   }
+  ]
+ }
+]

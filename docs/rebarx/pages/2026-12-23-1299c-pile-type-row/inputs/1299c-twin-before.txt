@@ -1,0 +1,43 @@
+# #1299c twin run 1: DrawingCanvas.cs line 66, FocusRingDip and FocusHaloDip 2f made 3f, and ChoiceRow.cs as at cf26eb88 (the row's own typed 2s), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.The_keyboards_ring, at b8ca0f4c but for those two files, 2026-12-22T21:51Z; both put back after; ChoiceRowLookTests.cs set aside for the run, as it tests the line's looks, which that row lacks
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.light", dpi: 96) [1 s]
+   P2 focused, 2 px in from its top side: #FDFDFD, not #0A844E
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.light", dpi: 144) [142 ms]
+   P2 focused, 3 px in from its top side: #FDFDFD, not #0A844E
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.dark", dpi: 96) [2 s]
+   P2 focused, 2 px in from its top side: #262624, not #BBBAB7
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.dark", dpi: 144) [2 s]
+   P2 focused, 3 px in from its top side: #262624, not #BBBAB7
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.dark", dpi: 96) [2 s]
+   P2 focused, 2 px in from its top side: #131413, not #00C573
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.light", dpi: 96) [2 s]
+   P2 focused, 2 px in from its top side: #FDFDFD, not #0A844E
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.dark", dpi: 144) [2 s]
+   P2 focused, 3 px in from its top side: #131413, not #00C573
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.dark", dpi: 144) [2 s]
+   P2 focused, 3 px in from its top side: #262624, not #BBBAB7
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.light", dpi: 144) [2 s]
+   P2 focused, 3 px in from its top side: #FAF9F5, not #595856
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.dark", dpi: 96) [2 s]
+   P2 focused, 2 px in from its top side: #131413, not #00C573
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.dark", dpi: 96) [2 s]
+   P2 focused, 2 px in from its top side: #262624, not #BBBAB7
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.light", dpi: 96) [2 s]
+   P2 focused, 2 px in from its top side: #FAF9F5, not #595856
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "clay.light", dpi: 144) [2 s]
+   P2 focused, 3 px in from its top side: #FAF9F5, not #595856
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.light", dpi: 96) [2 s]
+   P2 focused, 2 px in from its top side: #FAF9F5, not #595856
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.light", dpi: 144) [2 s]
+   P2 focused, 3 px in from its top side: #FDFDFD, not #0A844E
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "supabase.dark", dpi: 144) [2 s]
+   P2 focused, 3 px in from its top side: #131413, not #00C573
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "supabase.light") [2 s]
+   P2's ring at its square corner {X=28,Y=0}: #FDFDFD, not #0A844E
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "supabase.dark") [2 s]
+   P2's ring at its square corner {X=28,Y=0}: #131413, not #00C573
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "clay.light") [2 s]
+   P2's ring at its square corner {X=28,Y=0}: #FAF9F5, not #595856
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "clay.dark") [2 s]
+   P2's ring at its square corner {X=28,Y=0}: #262624, not #BBBAB7
+Failed!  - Failed:    20, Passed:     0, Skipped:     0, Total:    20, Duration: 38 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-9a59e7b1
