@@ -9,10 +9,16 @@ namespace mbi.rebarx.ui.drawing
     /// each turn's front half runs from the left edge to the right while the bar drops half a pitch, and its back half
     /// returns, hidden. This is the owner's reference page's helix(), docs/rebarx/pages/2026-12-21-sheet-2-content/build.py
     /// (s2:391-407), with y turned up. It knows nothing of where it is drawn: sheet 2's spiral detail draws it
-    /// (<see cref="DetailsScene"/>, #1373), and the elevation can take it too (#1328 part b).
+    /// (<see cref="DetailsScene"/>, #1373), and so does the elevation (<see cref="ElevationScene"/>, #1328 part b2).
     /// </summary>
     internal static class Helix
     {
+        /// <summary>
+        /// How wide a back half is drawn, as a share of a front half's width: 0.7 (s2:406). Each drawing that takes the helix
+        /// draws its back halves at this share.
+        /// </summary>
+        internal const double BackShare = 0.7;
+
         /// <summary>
         /// The helix's halves, as point lists. Turn k's half h (0 the front, 1 the back) is <paramref name="steps"/> + 1
         /// points; point i is at t = h + i / steps, x = centre − r cos(π t) and y = top − pitch (k + t / 2), with centre and r

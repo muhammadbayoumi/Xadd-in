@@ -193,6 +193,33 @@ namespace mbi.rebarx.core
         public const string LapTooShort = "K-03";
 
         /// <summary>
+        /// K-04, Info: half or more of a longitudinal run's last bar is lap (data: type; mark, the last bar's; length, its
+        /// cut length; lap; excess, its length less the lap, which is all it adds to the run; bar; run, the run's length;
+        /// stock). It cites the zone the run ends in, by its To (the window's Length), and the stock length. One of the three
+        /// cutting notices the owner approved on #1447 («Build as proposed (Rec.)», issuecomment-7950120655): a run cut from
+        /// more than one stock bar gets K-04 or K-06, never both.
+        /// </summary>
+        public const string LastBarHalfLap = "K-04";
+
+        /// <summary>
+        /// K-05, Info: a longitudinal run's last bar's lap with the bar above it in its run has a third bar beside it, so the
+        /// bar laps two bars at once (data: type; mark; lapped, the bar above; beside, the third bar; from, to, where the
+        /// third bar overlaps the lap). Once a run, over every bar line: the overlap that starts highest, then the shorter,
+        /// then the third bar first in mark order. It cites as K-04 does, the zone of the run the mark is cut from. A full
+        /// bar's lap gets none, as #1447's row B is a run's last bar; where any lap crowds the bars, S-01 warns on the same
+        /// stretch (#1447).
+        /// </summary>
+        public const string LapOnLap = "K-05";
+
+        /// <summary>
+        /// K-06, Info: a longitudinal run is cut from more than one stock bar, and less than half of its last bar is lap
+        /// (data: type; first, the mark of every bar but the last, each a whole stock bar; last, the last bar's mark; bar;
+        /// run; stock; laps, how many; from1, to1, from2, to2 and on, where each lap runs, top down). It cites as K-04 does
+        /// (#1447).
+        /// </summary>
+        public const string RunOverStock = "K-06";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar; or at a lap, with every bar there (data: lap =
         /// pairs, each bar line's lapped bars counted as one bar, or bars, each bar alone; count, the bars so counted;
@@ -279,6 +306,71 @@ namespace mbi.rebarx.core
         /// the order of their rows, then those of thickness2, and so on.
         /// </summary>
         public const string CapThicknessesDiffer = "C-04";
+    }
+
+    /// <summary>
+    /// The data keys of the cutting notices, K-04 to K-06 (<see cref="PileRules.LastBarHalfLap"/>): the core writes them
+    /// and the window's words read them, so each is named once, here (#1492's gate, code quality SHOULD-2). The reference
+    /// model writes the same strings, and the vector theories compare every pair.
+    /// </summary>
+    public static class CuttingKeys
+    {
+        /// <summary>Every cutting notice: the pile type's mark.</summary>
+        public const string Type = "type";
+
+        /// <summary>K-04: the last bar's mark. K-05: the bar that laps two bars at once.</summary>
+        public const string Mark = "mark";
+
+        /// <summary>K-04: the last bar's cut length, in whole mm.</summary>
+        public const string Length = "length";
+
+        /// <summary>K-04: the lap, in mm.</summary>
+        public const string Lap = "lap";
+
+        /// <summary>K-04: the last bar's length less the lap, all it adds to the run.</summary>
+        public const string Excess = "excess";
+
+        /// <summary>K-04 and K-06: the bar's diameter, in mm.</summary>
+        public const string Bar = "bar";
+
+        /// <summary>K-04 and K-06: the run's length, in mm.</summary>
+        public const string Run = "run";
+
+        /// <summary>K-04 and K-06: the stock bar's length, in mm.</summary>
+        public const string Stock = "stock";
+
+        /// <summary>K-06: the mark of every bar but the last, each a whole stock bar.</summary>
+        public const string First = "first";
+
+        /// <summary>K-06: the last bar's mark.</summary>
+        public const string Last = "last";
+
+        /// <summary>K-06: how many laps the run has.</summary>
+        public const string Laps = "laps";
+
+        /// <summary>K-05: where the third bar starts to overlap the lap. K-06 numbers it: <see cref="LapFrom"/>.</summary>
+        public const string From = "from";
+
+        /// <summary>K-05: where that overlap ends. K-06 numbers it: <see cref="LapTo"/>.</summary>
+        public const string To = "to";
+
+        /// <summary>K-05: the bar above, the one the mark laps in its own run.</summary>
+        public const string Lapped = "lapped";
+
+        /// <summary>K-05: the third bar, beside the lap.</summary>
+        public const string Beside = "beside";
+
+        /// <summary>Where K-06's lap <paramref name="j"/> starts, counted from 1, top down: from1, from2 and on.</summary>
+        public static string LapFrom(int j)
+        {
+            return From + j.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Where K-06's lap <paramref name="j"/> ends: to1, to2 and on.</summary>
+        public static string LapTo(int j)
+        {
+            return To + j.ToString(CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>Builds issue data written in the invariant culture.</summary>

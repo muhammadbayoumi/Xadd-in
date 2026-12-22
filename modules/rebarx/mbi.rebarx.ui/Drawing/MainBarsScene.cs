@@ -28,13 +28,14 @@ namespace mbi.rebarx.ui.drawing
     internal static class MainBarsScene
     {
         // s2:644, COL_W, and s2:643, BAR_GAP = TH: from one run's line to the next's, and how far left a lapped bar stands.
-        private const double ColumnMm = 38, BarGapMm = 3.5;
+        private const double ColumnMm = 38, BarGapMm = TextMm;
 
         // s2:664 and s2:674: a bar's line, and a lap's bracket.
         private const double BarWidthMm = 0.7, BracketWidthMm = 0.3;
 
-        // s2:113, TH and TT, and s2:658, :671: a bar's words and a lap's length, the title, and the scale's note and a mark's number.
-        private const double TextMm = 3.5, TitleMm = 5, SmallMm = 2.5;
+        // s2:113, TH and TT (sheet 2's), and s2:658, :671: a bar's words and a lap's length, the title, and the scale's note and
+        // a mark's number.
+        private const double TextMm = RebarXSheet2.TextMm, TitleMm = RebarXSheet2.TitleMm, SmallMm = 2.5;
 
         // s2:669-671: the words' bottom 1.2 mm left of the bar's line; the ring of the bar's mark 2.6 mm left of it, 7.2 mm
         // across, standing 5.5 mm over the words' top end.

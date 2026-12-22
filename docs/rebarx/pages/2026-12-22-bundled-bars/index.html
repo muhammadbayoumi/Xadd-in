@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RebarX #1494 problem 2: bundled bars</title>
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set
+   of names; the project's drawing style, as its profile names it, sets their values. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1200px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:75ch}
+.lead{color:var(--mute)}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.link{fill:none;stroke:var(--mute)}
+.bar{fill:var(--steel)}
+.dim{stroke:var(--measure);stroke-width:1}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+.bar{fill:var(--steel)}.lapbar{fill:#c2410c}.pair{display:flex;gap:8px;flex-wrap:wrap}.pair svg{flex:1 1 220px;max-width:300px}b.ok{color:#15803d}b.bad{color:#b91c1c}</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>الأسياخ المزدوجة (الحزم): البرنامج يدخلها إزاي؟</h1>
+<p class="lead">المشكلة التانية في #1494: اللوحة القديمة فيها 26T32 على هيئة 13 حزمة من سيخين. البرنامج مفيهوش إدخال للحزم، فبيوزّع 26 سيخ منفرد. القياس والقطع بنفس قواعد البرنامج، والـ builder بيتأكد إنه بيطلع نفس أرقام S-01 وعلامات البرنامج. كل الأوزان بقاعدة المشكلة 1: الأسياخ اللي بتقف بتنتهي عند حد الـ zone. اللوحة القديمة: 4,382.7 kg.</p>
+<div class="warnings"></div>
+</header>
+<main>
+<p><cite>EN 1992-1-1 §8.9.1(2)–(3), §8.9.3 (الوصل، والتخالف 1.3 l0، و4 أسياخ كحد أقصى في المقطع) · ACI 318-19 §25.6.1 (حزم لحد 4 أسياخ، والحزمة بتتعامل في الغطاء والمسافة كسيخ واحد بقطر مكافئ، ووصلات أسياخ الحزمة ما تتداخلش) · المسافة الصافية الأقل لاستخدام EN 1536 §7.5.2: نصها ما اتأكدش، والـ 100 هنا رقم دخّله المستخدم · البرنامج: PileScheduleBuilder (S-01 على الوتر)</cite></p><div class="options"><section class="option recommended" id="option-A"><span class="badge">الموصى به</span><h2>A · عمود «أسياخ في الحزمة» (1 أو 2 أو 3)، ووصلات أسياخ الحزمة متخالفة</h2><p class="outcome">13 حزمة × 2T32. المسافة الصافية بين الحزم: <b class="ok">112.1 mm</b> في الـ zone، و<b class="bad">80.1 mm</b> عند الوصلة (3 أسياخ جنب بعض). T32: 39×12,000 + 13×10,180 + 13×5,400 + 13×3,220 = <b>4,503.1 kg</b></p><div class="pair"><svg viewBox="0 0 300 336" aria-label="13×2T32: zone" role="img"><circle cx="150.0" cy="150.0" r="130" class="concrete"/><circle cx="150.0" cy="150.0" r="101.9" class="link" fill="none"/><circle cx="145.84" cy="54.32" r="4.16" class="bar"/><circle cx="154.16" cy="54.32" r="4.16" class="bar"/><circle cx="190.78" cy="63.35" r="4.16" class="bar"/><circle cx="198.15" cy="67.21" r="4.16" class="bar"/><circle cx="226.38" cy="92.22" r="4.16" class="bar"/><circle cx="231.11" cy="99.07" r="4.16" class="bar"/><circle cx="244.48" cy="134.34" r="4.16" class="bar"/><circle cx="245.48" cy="142.60" r="4.16" class="bar"/><circle cx="240.94" cy="180.04" r="4.16" class="bar"/><circle cx="237.99" cy="187.82" r="4.16" class="bar"/><circle cx="216.56" cy="218.86" r="4.16" class="bar"/><circle cx="210.33" cy="224.38" r="4.16" class="bar"/><circle cx="176.94" cy="241.90" r="4.16" class="bar"/><circle cx="168.86" cy="243.90" r="4.16" class="bar"/><circle cx="131.14" cy="243.90" r="4.16" class="bar"/><circle cx="123.06" cy="241.90" r="4.16" class="bar"/><circle cx="89.67" cy="224.38" r="4.16" class="bar"/><circle cx="83.44" cy="218.86" r="4.16" class="bar"/><circle cx="62.01" cy="187.82" r="4.16" class="bar"/><circle cx="59.06" cy="180.04" r="4.16" class="bar"/><circle cx="54.52" cy="142.60" r="4.16" class="bar"/><circle cx="55.52" cy="134.34" r="4.16" class="bar"/><circle cx="68.89" cy="99.07" r="4.16" class="bar"/><circle cx="73.62" cy="92.22" r="4.16" class="bar"/><circle cx="101.85" cy="67.21" r="4.16" class="bar"/><circle cx="109.22" cy="63.35" r="4.16" class="bar"/><text x="150.0" y="322" text-anchor="middle">13×2T32: zone</text></svg><svg viewBox="0 0 300 336" aria-label="13×2T32: at a lap" role="img"><circle cx="150.0" cy="150.0" r="130" class="concrete"/><circle cx="150.0" cy="150.0" r="101.9" class="link" fill="none"/><circle cx="141.68" cy="54.32" r="4.16" class="bar"/><circle cx="150.00" cy="54.32" r="4.16" class="bar"/><circle cx="158.32" cy="54.32" r="4.16" class="lapbar"/><circle cx="187.10" cy="61.41" r="4.16" class="bar"/><circle cx="194.46" cy="65.28" r="4.16" class="bar"/><circle cx="201.83" cy="69.15" r="4.16" class="lapbar"/><circle cx="224.02" cy="88.80" r="4.16" class="bar"/><circle cx="228.74" cy="95.65" r="4.16" class="bar"/><circle cx="233.47" cy="102.49" r="4.16" class="lapbar"/><circle cx="243.98" cy="130.21" r="4.16" class="bar"/><circle cx="244.98" cy="138.47" r="4.16" class="bar"/><circle cx="245.99" cy="146.73" r="4.16" class="lapbar"/><circle cx="242.41" cy="176.15" r="4.16" class="bar"/><circle cx="239.46" cy="183.93" r="4.16" class="bar"/><circle cx="236.51" cy="191.71" r="4.16" class="lapbar"/><circle cx="219.68" cy="216.10" r="4.16" class="bar"/><circle cx="213.45" cy="221.62" r="4.16" class="bar"/><circle cx="207.22" cy="227.13" r="4.16" class="lapbar"/><circle cx="180.98" cy="240.91" r="4.16" class="bar"/><circle cx="172.90" cy="242.90" r="4.16" class="bar"/><circle cx="164.82" cy="244.89" r="4.16" class="lapbar"/><circle cx="135.18" cy="244.89" r="4.16" class="bar"/><circle cx="127.10" cy="242.90" r="4.16" class="bar"/><circle cx="119.02" cy="240.91" r="4.16" class="lapbar"/><circle cx="92.78" cy="227.13" r="4.16" class="bar"/><circle cx="86.55" cy="221.62" r="4.16" class="bar"/><circle cx="80.32" cy="216.10" r="4.16" class="lapbar"/><circle cx="63.49" cy="191.71" r="4.16" class="bar"/><circle cx="60.54" cy="183.93" r="4.16" class="bar"/><circle cx="57.59" cy="176.15" r="4.16" class="lapbar"/><circle cx="54.01" cy="146.73" r="4.16" class="bar"/><circle cx="55.02" cy="138.47" r="4.16" class="bar"/><circle cx="56.02" cy="130.21" r="4.16" class="lapbar"/><circle cx="66.53" cy="102.49" r="4.16" class="bar"/><circle cx="71.26" cy="95.65" r="4.16" class="bar"/><circle cx="75.98" cy="88.80" r="4.16" class="lapbar"/><circle cx="98.17" cy="69.15" r="4.16" class="bar"/><circle cx="105.54" cy="65.28" r="4.16" class="bar"/><circle cx="112.90" cy="61.41" r="4.16" class="lapbar"/><text x="150.0" y="322" text-anchor="middle">13×2T32: at a lap</text></svg></div><p class="why">EC2 §8.9.3: حزمة من سيخين قطرها المكافئ φn = 45.3 مم (أكبر من 32)، فوصلات أسياخها لازم تتخالف بمسافة لا تقل عن 1.3 l0 = 1,820 مم، ومن غير أكتر من 4 أسياخ في أي مقطع. ACI 318-19 §25.6.1.7 بيقول نفس الكلام: وصلات الأسياخ جوه الحزمة ما تتداخلش. علشان كده السيخ التاني في كل حزمة بيبدأ بقطعة 10,180، ووصلاته عند 7,080–8,480, 17,680–19,080، بعيد عن وصلات الأول (8,900–10,300, 19,500–20,900) بفاصل 420. التخالف ده بيزوّد وصلة على كل خط تاني: +115.0 kg.</p><p class="why">S-01 هيفضل يحذّر عند الوصلة: 80.1 أقل من الـ 100 اللي اتكتبت. الـ 100 هنا رقم المستخدم، والبرنامج بيحذّر بس. قيمة EN 1536 مش متأكد منها لسه.</p><p>اختيارات المستخدم في Settings: تخالف وصلات الحزمة = 1.3 lap (EC2، الافتراضي) / lap واحد (أقل حاجة يسمح بيها ACI: من غير تداخل). وفي جدول الـ zones: أسياخ في الحزمة = فاضي أو 1 (منفرد) / 2 / 3. الـ 4 مرفوضة لأن EC2 §8.9.3 بيمنع وصل حزمة من أكتر من 3 أسياخ.</p></section><section class="option" id="option-C"><h2>C · من غير حزم (البرنامج النهارده)</h2><p class="outcome">26T32 منفردة: المسافة الصافية <b class="bad">56.7 mm</b> في الـ zone، و<b class="bad">24.7 mm</b> عند الوصلة. T32: 52×12,000 + 13×5,400 = <b>4,388.0 kg</b></p><div class="pair"><svg viewBox="0 0 300 336" aria-label="26T32: zone" role="img"><circle cx="150.0" cy="150.0" r="130" class="concrete"/><circle cx="150.0" cy="150.0" r="101.9" class="link" fill="none"/><circle cx="150.00" cy="54.32" r="4.16" class="bar"/><circle cx="172.90" cy="57.10" r="4.16" class="bar"/><circle cx="194.46" cy="65.28" r="4.16" class="bar"/><circle cx="213.45" cy="78.38" r="4.16" class="bar"/><circle cx="228.74" cy="95.65" r="4.16" class="bar"/><circle cx="239.46" cy="116.07" r="4.16" class="bar"/><circle cx="244.98" cy="138.47" r="4.16" class="bar"/><circle cx="244.98" cy="161.53" r="4.16" class="bar"/><circle cx="239.46" cy="183.93" r="4.16" class="bar"/><circle cx="228.74" cy="204.35" r="4.16" class="bar"/><circle cx="213.45" cy="221.62" r="4.16" class="bar"/><circle cx="194.46" cy="234.72" r="4.16" class="bar"/><circle cx="172.90" cy="242.90" r="4.16" class="bar"/><circle cx="150.00" cy="245.68" r="4.16" class="bar"/><circle cx="127.10" cy="242.90" r="4.16" class="bar"/><circle cx="105.54" cy="234.72" r="4.16" class="bar"/><circle cx="86.55" cy="221.62" r="4.16" class="bar"/><circle cx="71.26" cy="204.35" r="4.16" class="bar"/><circle cx="60.54" cy="183.93" r="4.16" class="bar"/><circle cx="55.02" cy="161.53" r="4.16" class="bar"/><circle cx="55.02" cy="138.47" r="4.16" class="bar"/><circle cx="60.54" cy="116.07" r="4.16" class="bar"/><circle cx="71.26" cy="95.65" r="4.16" class="bar"/><circle cx="86.55" cy="78.38" r="4.16" class="bar"/><circle cx="105.54" cy="65.28" r="4.16" class="bar"/><circle cx="127.10" cy="57.10" r="4.16" class="bar"/><text x="150.0" y="322" text-anchor="middle">26T32: zone</text></svg><svg viewBox="0 0 300 336" aria-label="26T32: at a lap" role="img"><circle cx="150.0" cy="150.0" r="130" class="concrete"/><circle cx="150.0" cy="150.0" r="101.9" class="link" fill="none"/><circle cx="145.84" cy="54.32" r="4.16" class="bar"/><circle cx="154.16" cy="54.32" r="4.16" class="lapbar"/><circle cx="168.86" cy="56.10" r="4.16" class="bar"/><circle cx="176.94" cy="58.10" r="4.16" class="lapbar"/><circle cx="190.78" cy="63.35" r="4.16" class="bar"/><circle cx="198.15" cy="67.21" r="4.16" class="lapbar"/><circle cx="210.33" cy="75.62" r="4.16" class="bar"/><circle cx="216.56" cy="81.14" r="4.16" class="lapbar"/><circle cx="226.38" cy="92.22" r="4.16" class="bar"/><circle cx="231.11" cy="99.07" r="4.16" class="lapbar"/><circle cx="237.99" cy="112.18" r="4.16" class="bar"/><circle cx="240.94" cy="119.96" r="4.16" class="lapbar"/><circle cx="244.48" cy="134.34" r="4.16" class="bar"/><circle cx="245.48" cy="142.60" r="4.16" class="lapbar"/><circle cx="245.48" cy="157.40" r="4.16" class="bar"/><circle cx="244.48" cy="165.66" r="4.16" class="lapbar"/><circle cx="240.94" cy="180.04" r="4.16" class="bar"/><circle cx="237.99" cy="187.82" r="4.16" class="lapbar"/><circle cx="231.11" cy="200.93" r="4.16" class="bar"/><circle cx="226.38" cy="207.78" r="4.16" class="lapbar"/><circle cx="216.56" cy="218.86" r="4.16" class="bar"/><circle cx="210.33" cy="224.38" r="4.16" class="lapbar"/><circle cx="198.15" cy="232.79" r="4.16" class="bar"/><circle cx="190.78" cy="236.65" r="4.16" class="lapbar"/><circle cx="176.94" cy="241.90" r="4.16" class="bar"/><circle cx="168.86" cy="243.90" r="4.16" class="lapbar"/><circle cx="154.16" cy="245.68" r="4.16" class="bar"/><circle cx="145.84" cy="245.68" r="4.16" class="lapbar"/><circle cx="131.14" cy="243.90" r="4.16" class="bar"/><circle cx="123.06" cy="241.90" r="4.16" class="lapbar"/><circle cx="109.22" cy="236.65" r="4.16" class="bar"/><circle cx="101.85" cy="232.79" r="4.16" class="lapbar"/><circle cx="89.67" cy="224.38" r="4.16" class="bar"/><circle cx="83.44" cy="218.86" r="4.16" class="lapbar"/><circle cx="73.62" cy="207.78" r="4.16" class="bar"/><circle cx="68.89" cy="200.93" r="4.16" class="lapbar"/><circle cx="62.01" cy="187.82" r="4.16" class="bar"/><circle cx="59.06" cy="180.04" r="4.16" class="lapbar"/><circle cx="55.52" cy="165.66" r="4.16" class="bar"/><circle cx="54.52" cy="157.40" r="4.16" class="lapbar"/><circle cx="54.52" cy="142.60" r="4.16" class="bar"/><circle cx="55.52" cy="134.34" r="4.16" class="lapbar"/><circle cx="59.06" cy="119.96" r="4.16" class="bar"/><circle cx="62.01" cy="112.18" r="4.16" class="lapbar"/><circle cx="68.89" cy="99.07" r="4.16" class="bar"/><circle cx="73.62" cy="92.22" r="4.16" class="lapbar"/><circle cx="83.44" cy="81.14" r="4.16" class="bar"/><circle cx="89.67" cy="75.62" r="4.16" class="lapbar"/><circle cx="101.85" cy="67.21" r="4.16" class="bar"/><circle cx="109.22" cy="63.35" r="4.16" class="lapbar"/><circle cx="123.06" cy="58.10" r="4.16" class="bar"/><circle cx="131.14" cy="56.10" r="4.16" class="lapbar"/><text x="150.0" y="322" text-anchor="middle">26T32: at a lap</text></svg></div><p class="why">ده مش اللي في اللوحة، وتحذير S-01 بيفضل طالع. علشان يختفي، المستخدم لازم يغيّر التصميم نفسه (عدد الأسياخ أو قطرها). القرار ده بتاع المصمم، مش بتاع اللوحة التنفيذية.</p></section><section class="option" id="refused"><h2>مش معروض كاختيار: وصلة الحزمة كلها في مقطع واحد</h2><p class="outcome">4 أسياخ جنب بعض عند الوصلة: <b class="bad">48.1 mm</b>. أطوال اللوحة القديمة (كل الأسياخ 12,000 من فوق) معناها كده.</p><p class="why">EC2 §8.9.3 بيسمح بالوصل من غير تخالف بس لحزمة من سيخين قطرها المكافئ أقل من 32 مم، وهنا φn = 45.3. وACI §25.6.1.7 بيمنع تداخل وصلات أسياخ الحزمة. علشان كده البرنامج مش هيعرضه.</p></section></div>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+
+</script>
+</body>
+</html>

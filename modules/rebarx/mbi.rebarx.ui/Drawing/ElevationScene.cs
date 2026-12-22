@@ -28,13 +28,19 @@ namespace mbi.rebarx.ui.drawing
         // each of its offsets is read in its pixels: one is 1/110 of the pile's diameter across, and 1/440 of the cage down.
         private const double PageWidth = 110;
 
-        // The page's strokes (template.html): a spiral's front half turn, .sp, and its back one, .spb, 0.5 px (49-50); a
-        // section cut's marks, .cut, 1.8 px (55); a level's tick, .tick, 1 px (54). Its texts, .lb, are 11 px (56).
+        // The page's strokes (template.html): a section cut's marks, .cut, 1.8 px (55); a level's tick, .tick, 1 px (54). Its
+        // texts, .lb, are 11 px (56). Its spiral's 0.5 px (.sp and .spb, 49-50) gave way to the bar's width at the scale, the
+        // owner's decision 1 on #1313 (Turns).
         private const double TextSize = 11;
-        private static readonly StrokeStyle SpiralFront = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, 0.5, SizeUnit.Device);
-        private static readonly StrokeStyle SpiralBack = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, 0.5, SizeUnit.Device);
         private static readonly StrokeStyle CutMark = new StrokeStyle(PileRoles.SectionCut, LineKind.Solid, 1.8, SizeUnit.Device);
         private static readonly StrokeStyle Tick = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 1, SizeUnit.Device);
+
+        // On paper, the elevation's name (#1361) as step 2's elevation block writes it, and rev 7 keeps it
+        // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): «ELEVATION P1 · NTS», 5 mm (sheet 2's
+        // title size), its line 7 mm over the block's foot, at 574 - 7 = 567 mm of its 574 (:116). The cage's foot stands
+        // TOP + ROOM = 30 + 524 = 554 mm down the block (:117-118, sheet 2's RoomTop and Room), so the name's line is 13 mm
+        // under it. RebarXSheet2Tests holds the name's box inside the elevation's box and under the foot.
+        private const double NameMm = RebarXSheet2.TitleMm, NameUnderFootMm = 13;
 
         private static readonly Point2 Origin = new Point2(0, 0);
         private static readonly int[] Sides = { -1, 1 };
@@ -57,14 +63,16 @@ namespace mbi.rebarx.ui.drawing
         /// Draws a pile type's elevation, from the core's computation only (plan #310, parts R2e and R2f1). The scene is in metres, x
         /// to the right from the pile's axis and y up, with the top of the cage at the origin, so a depth is drawn negative.
         /// The concrete is a box, the pile's width by the cage's length, drawn under the exaggeration of
-        /// <see cref="Exaggeration"/>. The spiral is wound at its true pitch, each of its stretches on the circle of the
-        /// spiral's inside diameter plus its own bar, a front half turn solid and the back one behind it dashed. Each lap the
+        /// <see cref="Exaggeration"/>. The spiral is the true helix (<see cref="Turns"/>), wound at its true pitch, each of its
+        /// stretches on the circle of the spiral's inside diameter plus its own bar: a front half turn solid and the back one
+        /// behind it dashed, at the bar's width. Each lap the
         /// core gives is filled; each ring is a line at its level, as wide as the core cuts it. The longitudinal bars stand on
         /// both sides of the axis, one line for each way the type's bar lines run: the way that spans the most of the cage
         /// outermost, and within it each bar on the first track, counting in from the pile's face, that no bar it overlaps
         /// has taken, so a lap shows as two bars side by side. Each cut of <see cref="PileSections.Cuts"/> is marked outside
         /// both of the pile's faces and lettered. The page's texts stand at its offsets: the levels, the cuts' letters, each
-        /// zone's bars and pitch, the title and the note on the cage's proportion. Where the type has a cap
+        /// zone's bars and pitch, then the title and the note on the cage's proportion, or on paper the elevation's name in
+        /// their place (<see cref="Texts"/>). Where the type has a cap
         /// (<see cref="PileTypeSchedule.Cap"/>), it is drawn around the pile's head with its levels (<see cref="Cap"/>,
         /// <see cref="CapTexts"/>); a type without one is drawn as before. Each layer takes a role
         /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
@@ -82,6 +90,12 @@ namespace mbi.rebarx.ui.drawing
         /// sheet 2's elevation box), or <c>null</c> for no limit. A cap whose break line would pass it stops so that its
         /// break line's zigzag ends on it, but never inside the pile's face; its texts follow it (<see cref="CapTexts"/>).
         /// </param>
+        /// <param name="paperRatio">
+        /// The scale across that the elevation is printed at, as 1:this, when its caller prints it on paper (sheet 2, at
+        /// <see cref="RebarXSheet2.ElevationRatioOf"/>), or <c>null</c> when it is drawn on the screen (the Drawing tab). On
+        /// paper the elevation is named under its cage, «ELEVATION P1 · NTS» (#1361), in place of the screen's title and note
+        /// on the cage's proportion (<see cref="Texts"/>).
+        /// </param>
         /// <returns>The elevation's scene.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         /// <exception cref="ArgumentException">
@@ -89,12 +103,18 @@ namespace mbi.rebarx.ui.drawing
         /// vertical exaggeration, <paramref name="exaggeration"/> or <see cref="Exaggeration"/>'s, is not one a scene takes
         /// (<see cref="Scene.TakesExaggeration"/>).
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="capReach"/> is not more than 0, or is NaN.</exception>
-        public static Scene Draw(PileTypeSchedule type, string version, double? exaggeration = null, double? capReach = null)
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="capReach"/> is not more than 0, or is NaN; or <paramref name="paperRatio"/> is not a scale: more
+        /// than 0 and finite.
+        /// </exception>
+        public static Scene Draw(PileTypeSchedule type, string version, double? exaggeration = null, double? capReach = null,
+                                 double? paperRatio = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (capReach.HasValue && !(capReach.Value > 0))
                 throw new ArgumentOutOfRangeException(nameof(capReach), capReach.Value, "The cap's reach is a length: more than 0.");
+            if (paperRatio.HasValue && !(paperRatio.Value > 0 && !double.IsPositiveInfinity(paperRatio.Value)))
+                throw new ArgumentOutOfRangeException(nameof(paperRatio), paperRatio.Value, "The scale across is 1:a number more than 0 and finite.");
             PileLeftOutReason? refusal = PileScenes.Refusal(type);
             if (refusal == PileLeftOutReason.Error)
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
@@ -102,17 +122,17 @@ namespace mbi.rebarx.ui.drawing
             {
                 if (refusal == PileLeftOutReason.Proportion)
                     throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(type));
-                return Drawn(type, version, Exaggeration(type.Row), Tall, capReach);
+                return Drawn(type, version, Exaggeration(type.Row), Tall, capReach, paperRatio);
             }
             if (!Scene.TakesExaggeration(exaggeration.Value))
                 throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(exaggeration));
             // How many times as tall as wide the cage is drawn under it: Tall, in general.
-            return Drawn(type, version, exaggeration.Value, exaggeration.Value * type.Row.CageLength / type.Row.Diameter, capReach);
+            return Drawn(type, version, exaggeration.Value, exaggeration.Value * type.Row.CageLength / type.Row.Diameter, capReach, paperRatio);
         }
 
-        // The elevation under an exaggeration already checked, the cage drawn tall times as tall as the pile is wide, and its cap
-        // no further out than the reach, mm, when one is given.
-        private static Scene Drawn(PileTypeSchedule type, string version, double exaggeration, double tall, double? capReach)
+        // The elevation under an exaggeration already checked, the cage drawn tall times as tall as the pile is wide, its cap
+        // no further out than the reach, mm, when one is given, and printed on paper at 1:paperRatio across when one is given.
+        private static Scene Drawn(PileTypeSchedule type, string version, double exaggeration, double tall, double? capReach, double? paperRatio)
         {
             double inside = type.SpiralInsideDiameter.Value;      // mm
             var pile = new EntityRef(PileEntities.Type, type.Mark);
@@ -122,7 +142,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type);
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
-            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall);
+            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, paperRatio);
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, new Primitive[]
@@ -272,16 +292,21 @@ namespace mbi.rebarx.ui.drawing
         // stroke), the zone's pitch label as drawn; "v26" the concept's schematic zigzag (v26.html drawing(): a turn is
         // max(10, 14 x pitch / least pitch) px of a 400 px cage, solid, 0.9 px); "co" the band of "c" outlined only, no
         // fill (#1379 stage 5, B-M2: the fill put the bars at 2.19:1 and the rings at 1.95:1, under 1.4.11's 3:1; without
-        // it they keep main's 3.74:1 and 3.33:1 on the concrete); null keeps main's zigzag.
+        // it they keep 3.74:1 and 3.33:1 on the concrete); null keeps main's true helix (#1507).
         /// <summary>MOCK ONLY (#1379): the spiral density option, or null for main.</summary>
         public static string MockDensity;
 
         /// <summary>
-        /// The spiral's half turns, stretch by stretch then half turn by half turn. A stretch is wound on the circle of
-        /// <see cref="PileScenes.SpiralRadius"/>, at its true pitch: each turn is a front half turn, solid, from the left of
-        /// the pile to the right, and the back one behind it, dashed, back again. A half turn is drawn while it ends no
-        /// further than the stretch's end, within the core's tolerance (<see cref="BarCutting.Tolerance"/>): one that ends at
-        /// the end in floating point is drawn, and one that would end past it is not.
+        /// The spiral's half turns, stretch by stretch then half turn by half turn, each a half of the true helix
+        /// (<see cref="Helix"/>; the owner's decision 1 on #1313, -7905884133: the spiral is drawn as it really is, in the
+        /// elevation too, and a straight zigzag is not accepted). A stretch is wound on the circle of
+        /// <see cref="PileScenes.SpiralRadius"/>, at its true pitch, its first turn starting at the stretch's start: each turn's
+        /// front half runs from the left of the pile to the right while the bar drops half a pitch, solid, and its back half
+        /// returns behind it, dashed. A front half is drawn at the bar's width at the scale across (<see cref="SizeUnit.World"/>)
+        /// and a back half at <see cref="Helix.BackShare"/> of it, as the spiral's detail draws its helix (s2:406,
+        /// <see cref="DetailsScene"/>). A half turn is drawn while it ends no further than the stretch's end, within the core's
+        /// tolerance (<see cref="BarCutting.Tolerance"/>): one that ends at the end in floating point is drawn, and one that would
+        /// end past it is not.
         /// </summary>
         /// <param name="stretches">The type's spiral stretches (<see cref="SpiralStretches"/>).</param>
         /// <param name="type">The pile type's schedule, for the spiral's inside diameter.</param>
@@ -292,13 +317,22 @@ namespace mbi.rebarx.ui.drawing
             foreach (ScheduleBar stretch in stretches)
             {
                 double radius = PileScenes.SpiralRadius(type, stretch);      // mm
-                double half = stretch.B.Value / 2;                           // mm: half a turn's pitch
+                double pitch = stretch.B.Value, half = pitch / 2;           // mm
+                int halves = 0;
+                while (stretch.From + (halves + 1) * half <= stretch.To + BarCutting.Tolerance) halves++;
+                if (halves == 0) continue;
+
+                // The helix in the model's mm, y up from the top of the cage, so a depth is drawn negative: whole turns, of which
+                // the halves the stretch holds are drawn, front and back in turn.
+                (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(-radius, radius, -stretch.From, pitch, (halves + 1) / 2);
                 var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
-                for (int k = 0; stretch.From + (k + 1) * half <= stretch.To + BarCutting.Tolerance; k++)
+                var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, Metres(stretch.Bar), SizeUnit.World);
+                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Metres(stretch.Bar) * Helix.BackShare, SizeUnit.World);
+                for (int k = 0; k < halves; k++)
                 {
-                    double from = stretch.From + k * half, to = stretch.From + (k + 1) * half;      // mm
-                    turns.Add(k % 2 == 0 ? Line(spiral, -radius, from, radius, to, SpiralFront)
-                                         : Line(spiral, radius, from, -radius, to, SpiralBack));
+                    Point2[] points = k % 2 == 0 ? front[k / 2] : back[k / 2];
+                    turns.Add(new Polyline(spiral, points.Select(p => new Point2(Metres(p.X), Metres(p.Y))).ToArray(), false,
+                                           k % 2 == 0 ? solid : dashed));
                 }
             }
 
@@ -339,7 +373,7 @@ namespace mbi.rebarx.ui.drawing
                 if (whole + (lastHalf ? 1 : 0) < 1) continue;
                 (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(-radius, radius, -stretch.From, pitch, whole + (lastHalf ? 1 : 0));
                 var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, stretch.Bar / 1000, SizeUnit.World);
-                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, stretch.Bar / 1000 * DetailsScene.BackShare, SizeUnit.World);
+                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, stretch.Bar / 1000 * Helix.BackShare, SizeUnit.World);
                 for (int k = 0; k < front.Count; k++)
                 {
                     turns.Add(new Polyline(spiral, front[k].Select(q => new Point2(Metres(q.X), Metres(q.Y))).ToArray(), false, solid));
@@ -375,8 +409,14 @@ namespace mbi.rebarx.ui.drawing
         /// The page's texts, in its order: the levels, each a tick from 14 of the page's pixels outside the pile's left face
         /// to it, with its depth in metres beside the tick; each cut's letter, 15 pixels outside each face; each longitudinal
         /// zone's bars and each spiral stretch's pitch, 30 pixels outside the right face, a spiral's 14 pixels below the
-        /// middle of its stretch; the title 18 pixels under the cage; and the note on the cage's proportion 34 pixels under
-        /// it. Each is 11 px, level, and stands for the type.
+        /// middle of its stretch. Then, on the screen, the title 18 pixels under the cage and the note on the cage's proportion
+        /// 34 pixels under it. Each is 11 px, level, and stands for the type. On paper the elevation's name takes the title's
+        /// and the note's place (#1361: the note is the screen's, and rev 7 has neither): «ELEVATION P1 · NTS», 5 mm of
+        /// paper, centred on the pile's axis, its line 13 mm of paper under the cage's foot (<see cref="NameUnderFootMm"/>).
+        /// The ring zones the title lists are not written on paper. Sheet 2's RING details give the zones they draw, and rev
+        /// 7's ring callouts (#1412) are to give every zone. Until they are drawn, no ring's bar and spacing is given on
+        /// sheet 2 in two cases: a #1406 fallback sheet, which draws no details, and a second spacing of one ring bar,
+        /// which gets no detail of its own (#1507, the requirements pass's should fix 1).
         /// </summary>
         /// <param name="pile">What each text stands for: the type.</param>
         /// <param name="type">The pile type's schedule: its cage and its zones.</param>
@@ -385,8 +425,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="across">One of the page's pixels across, mm.</param>
         /// <param name="exaggeration">The scene's vertical exaggeration (<see cref="Exaggeration"/>, or the caller's).</param>
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
+        /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
         private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<ScheduleBar> stretches,
-                                             IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall)
+                                             IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall,
+                                             double? paperRatio)
         {
             double halfWidth = type.Row.Diameter / 2, length = type.Row.CageLength;      // mm
             double down = Down(type, tall);                                              // mm: a page pixel, down
@@ -411,6 +453,16 @@ namespace mbi.rebarx.ui.drawing
             foreach (ScheduleBar stretch in stretches)
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
                                steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft));
+
+            if (paperRatio.HasValue)
+            {
+                // A millimetre of paper down is paperRatio / exaggeration of the model's: the sheet draws the scene's y at
+                // 1000 × exaggeration / paperRatio mm of paper a metre (RebarXSheet2's Placed).
+                texts.Add(new Label(pile, Place(0, length + NameUnderFootMm * paperRatio.Value / exaggeration),
+                                    "ELEVATION " + type.Mark + " \u00B7 NTS", NameMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0,
+                                    PileRoles.Annotation));
+                return texts;
+            }
 
             texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre));
             texts.Add(Text(pile, 0, length + 34 * down,
