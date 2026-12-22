@@ -369,6 +369,51 @@ namespace RebarX.UI.Tests
             }
         });
 
+        // A press on Sheet 3 holds a change as a press on Sheet 2 does (#1574's hold, #1521's view). The change leaves P2 out,
+        // the type shown, whose sections sheet the view shows. Until the press is over the body shows P2 and its view of Sheet 3;
+        // then P1, which has no sections sheet, on its Sheet 2 in its place.
+        [Fact]
+        public void A_press_on_Sheet_3_holds_a_change_until_it_ends() => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes(fourCuts: true));
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sections = Views(body)[2];
+                Assert.Equal(RebarXDrawingTab.SectionsSheetView, sections.Text);
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sections.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0, fourCuts: true));
+                    RecognizeAgain(content);
+                    sections.Capture = true;
+                    Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                    Assert.False(sections.IsDisposed);
+                    sections.Checked = true;
+                    LeftButton(down: false);
+                    sections.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
+                Assert.True(sections.IsDisposed);
+                Assert.Equal((false, true), (Views(body)[0].Checked, Views(body)[1].Checked));
+                Assert.Equal(2, Views(body).Length);
+            }
+        });
+
         // A press holds a change, and the window lets the body go inside the press: the view's capture change comes inside
         // the body's Dispose, and the press's end makes no canvas in the body going (#1605's gate).
         [Fact]
@@ -606,15 +651,19 @@ namespace RebarX.UI.Tests
         // The example's tables with a second type, P2: 1000 mm across, its cage 12000 mm long unless given, one longitudinal,
         // one spiral and one ring zone, and two piles of its own.
         // With twoSpirals, P2's cage is shaped as P1's, so it has as many sections: a closer spiral pitch over its top 3000 mm,
-        // then a wider one, and fewer longitudinal bars below 6000 mm.
-        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16, bool twoSpirals = false)
+        // then a wider one, and fewer longitudinal bars below 6000 mm. With fourCuts the spiral closes up again over its last
+        // 3000 mm as well: four cuts, A to D, so P2's sections are on its sections sheet (#1521).
+        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16, bool twoSpirals = false,
+                                                           bool fourCuts = false)
         {
             Dictionary<string, object[][]> rows = Example.Rows();
-            object[][] p2Spiral = twoSpirals
+            object[][] p2Spiral = fourCuts
+                ? new[] { Sheet.Row("P2", 1, 3000, 10, 100), Sheet.Row("P2", 2, p2CageLength - 6000, 10, 150), Sheet.Row("P2", 3, 3000, 10, 100) }
+                : twoSpirals
                 ? new[] { Sheet.Row("P2", 1, 3000, 10, 100), Sheet.Row("P2", 2, p2CageLength - 3000, 10, 150) }
                 : new[] { Sheet.Row("P2", 1, p2CageLength, 10, 150) };
             yield return Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[] { Sheet.Row("P2", 1000, 75, p2CageLength, null) }).ToArray());
-            object[][] p2Longitudinal = twoSpirals
+            object[][] p2Longitudinal = twoSpirals || fourCuts
                 ? new[] { Sheet.Row("P2", 1, 6000, 16, 20), Sheet.Row("P2", 2, p2CageLength - 6000, 8, 20) }
                 : new[] { Sheet.Row("P2", 1, p2CageLength, 16, 20) };
             yield return Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(p2Longitudinal).ToArray());
@@ -639,7 +688,7 @@ namespace RebarX.UI.Tests
 
         private static ComboBox Picker(Panel body) => Assert.Single(body.Controls.OfType<ComboBox>());
 
-        // The two views, «Elevation and sections» then «Sheet 2».
+        // The views, «Elevation and sections» then «Sheet 2», and «Sheet 3» after them while the type shown has a sections sheet.
         private static RadioButton[] Views(Panel body) =>
             body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().ToArray();
 
