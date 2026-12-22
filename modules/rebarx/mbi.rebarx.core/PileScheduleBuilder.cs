@@ -806,7 +806,7 @@ namespace mbi.rebarx.core
 
             // The bars of every bar type no Error stopped, in mark order. The spiral's give each spiral zone's turns and length.
             var bars = new List<Pending>();
-            var helices = new Dictionary<PileZoneRow, CageZone>();
+            var helices = new Dictionary<PileZoneRow, (double Turns, double Length)>();
             if (!type.IsBlocked(BarRole.Longitudinal))
                 bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
             if (!type.IsBlocked(BarRole.Spiral))
@@ -815,6 +815,7 @@ namespace mbi.rebarx.core
                 bars.AddRange(RingBars(ringZones, rings, inner, sizes));
 
             var schedule = new List<ScheduleBar>();
+            var made = new Dictionary<PileZoneRow, List<string>>();     // each spiral and ring zone's marks, in mark order (#1532)
             for (int i = 0; i < bars.Count; i++)
             {
                 Pending p = bars[i];
@@ -822,6 +823,9 @@ namespace mbi.rebarx.core
                 schedule.Add(new ScheduleBar(mark, type.Mark, p.Role, p.Shape, _preferences.BarShapeReference, p.Bar, p.Length,
                                              p.PerPile, type.Piles,
                                              p.A, p.B, p.C, p.From, p.To));
+                if (p.Zone == null) continue;
+                if (!made.TryGetValue(p.Zone, out List<string> zoneMarks)) made.Add(p.Zone, zoneMarks = new List<string>());
+                zoneMarks.Add(mark);
             }
             List<CageLine> cageLines = new List<CageLine>();
             if (!type.IsBlocked(BarRole.Longitudinal))
@@ -840,12 +844,17 @@ namespace mbi.rebarx.core
                 foreach (double at in bars[i].Levels)
                     cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
             }
-            // Every zone row with its results (#1422); a bar type an Error stopped has none.
+            // Every zone row with its results (#1422) and the marks of the bars it made (#1532); a bar type an Error stopped
+            // has none: its zones' marks are null, and a zone that made no bar has an empty list.
             bool longitudinalOk = !type.IsBlocked(BarRole.Longitudinal);
+            List<string> MarksOf(PileZoneRow zone, BarRole role) =>
+                type.IsBlocked(role) ? null : made.TryGetValue(zone, out List<string> listed) ? listed : new List<string>();
             IEnumerable<CageZone> zoneResults =
-                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null))
-                         .Concat(spiralZones.Select(z => helices.ContainsKey(z) ? helices[z] : new CageZone(z, null, null, null)))
-                         .Concat(ringZones.Select(z => new CageZone(z, null, null, null)));
+                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null, null))
+                         .Concat(spiralZones.Select(z => helices.TryGetValue(z, out (double Turns, double Length) helix)
+                                                             ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral))
+                                                             : new CageZone(z, null, null, null, MarksOf(z, BarRole.Spiral))))
+                         .Concat(ringZones.Select(z => new CageZone(z, null, null, null, MarksOf(z, BarRole.Ring))));
             return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover, schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
@@ -1352,7 +1361,8 @@ namespace mbi.rebarx.core
         /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>). Each zone's turns and spiral length go into <paramref name="results"/>
         /// (#1422).
         /// </summary>
-        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner, Dictionary<PileZoneRow, CageZone> results)
+        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
+                                                Dictionary<PileZoneRow, (double Turns, double Length)> results)
         {
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralExtraTurns;
@@ -1366,16 +1376,16 @@ namespace mbi.rebarx.core
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
-                results[zone] = new CageZone(zone, null, turns, total);
+                results[zone] = (turns, total);
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
                 if (cut.FullBars > 0)
                 {
                     int full = BarCutting.RoundUp(stock, _step);
                     bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
-                                         outside, pitch, full / perTurn, zone.From, zone.To));
+                                         outside, pitch, full / perTurn, zone.From, zone.To) { Zone = zone });
                 }
                 bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1,
-                                     outside, pitch, cut.LastLength / perTurn, zone.From, zone.To));
+                                     outside, pitch, cut.LastLength / perTurn, zone.From, zone.To) { Zone = zone });
             }
             return bars;
         }
@@ -1451,6 +1461,7 @@ namespace mbi.rebarx.core
                     {
                         Levels = piece.Levels,
                         Centre = RingCentre(inner, piece.Bar, zone.Bar),
+                        Zone = zone,
                     });
                 }
             }
@@ -2199,6 +2210,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The rings' centre-line diameter, mm; set when <see cref="Levels"/> is.</summary>
             internal double Centre { get; set; }
+
+            /// <summary>The spiral or ring zone that made the bar (#1532); null for the longitudinal bars.</summary>
+            internal PileZoneRow Zone { get; set; }
         }
     }
 }

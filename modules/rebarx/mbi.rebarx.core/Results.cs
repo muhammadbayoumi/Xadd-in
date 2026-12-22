@@ -425,7 +425,7 @@ namespace mbi.rebarx.core
     /// </summary>
     public sealed class CageZone
     {
-        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength)
+        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks)
         {
             Table = zone.Table;
             Row = zone.Row;
@@ -434,6 +434,7 @@ namespace mbi.rebarx.core
             ClearSpacing = clearSpacing;
             Turns = turns;
             SpiralLength = spiralLength;
+            Marks = marks == null ? null : new ReadOnlyCollection<string>(marks.ToList());
         }
 
         /// <summary>
@@ -472,6 +473,17 @@ namespace mbi.rebarx.core
         /// stopped.
         /// </summary>
         public double? SpiralLength { get; }
+
+        /// <summary>
+        /// The marks of the bars the zone made, in mark order (#1532). A spiral zone's are its full stock bars, then its last
+        /// bar. A ring zone's are its ring bars, one for each stretch of the zone that sits inside one size of the
+        /// longitudinal bars. The core makes each of these bars in one zone and gives each bar its own mark, so a mark is in
+        /// one zone's list only, and the bars' <see cref="ScheduleBar.PerPile"/> summed over a zone's marks counts what the
+        /// zone made. A ring bar on the line between two zones is in the list of the zone that placed it, though it lies
+        /// inside both. Empty where the zone made no bar, as a ring zone whose one ring is the zone above's. Null for a
+        /// longitudinal zone, whose bars are cut from stock lengths across zones, and when the zone's bar type is stopped.
+        /// </summary>
+        public IReadOnlyList<string> Marks { get; }
     }
 
     /// <summary>One pile type's bars, or what stopped them.</summary>
