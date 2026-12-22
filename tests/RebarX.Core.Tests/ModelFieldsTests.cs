@@ -16,19 +16,31 @@ namespace RebarX.Core.Tests
     /// </summary>
     public class ModelFieldsTests
     {
+        /// <summary>
+        /// <see cref="Input"/>'s edition, BS 8666:2005 (#1555): the plain project <see cref="StopsNothing"/> compares with
+        /// names it, so the preferences here name it too.
+        /// </summary>
+        private const BarShapeReference Shapes = BarShapeReference.Bs8666Of2005;
+
         /// <summary>Preferences with one of the Settings numbers typed, the rest as <see cref="Input"/>'s.</summary>
         private static PilePreferences Typed(string column, double value)
         {
             switch (column)
             {
-                case PileTables.CslTubeDiameter: return new PilePreferences(12000, 40, 60, 40, 100, cslTubeDiameter: value);
-                case PileTables.CslAboveCutOff: return new PilePreferences(12000, 40, 60, 40, 100, cslAboveCutOff: value);
-                case PileTables.SpacerFewest: return new PilePreferences(12000, 40, 60, 40, 100, spacerFewest: value);
-                case PileTables.SpacerSpacing: return new PilePreferences(12000, 40, 60, 40, 100, spacerSpacing: value);
-                case PileTables.OverCasting: return new PilePreferences(12000, 40, 60, 40, 100, overCasting: value);
-                case PileTables.PositionTolerance: return new PilePreferences(12000, 40, 60, 40, 100, positionTolerance: value);
+                case PileTables.CslTubeDiameter:
+                    return new PilePreferences(12000, 40, 60, 40, 100, cslTubeDiameter: value, barShapeReference: Shapes);
+                case PileTables.CslAboveCutOff:
+                    return new PilePreferences(12000, 40, 60, 40, 100, cslAboveCutOff: value, barShapeReference: Shapes);
+                case PileTables.SpacerFewest:
+                    return new PilePreferences(12000, 40, 60, 40, 100, spacerFewest: value, barShapeReference: Shapes);
+                case PileTables.SpacerSpacing:
+                    return new PilePreferences(12000, 40, 60, 40, 100, spacerSpacing: value, barShapeReference: Shapes);
+                case PileTables.OverCasting:
+                    return new PilePreferences(12000, 40, 60, 40, 100, overCasting: value, barShapeReference: Shapes);
+                case PileTables.PositionTolerance:
+                    return new PilePreferences(12000, 40, 60, 40, 100, positionTolerance: value, barShapeReference: Shapes);
                 case PileTables.VerticalityTolerance:
-                    return new PilePreferences(12000, 40, 60, 40, 100, verticalityTolerance: value);
+                    return new PilePreferences(12000, 40, 60, 40, 100, verticalityTolerance: value, barShapeReference: Shapes);
                 default: throw new ArgumentOutOfRangeException(nameof(column));
             }
         }
@@ -154,11 +166,14 @@ namespace RebarX.Core.Tests
         [Fact]
         public void An_option_outside_its_choices_is_refused()
         {
-            RefusedAlone(Build(new PilePreferences(12000, 40, 60, 40, 100, testPileTitle: (TestPileTitle)2)),
+            RefusedAlone(Build(new PilePreferences(12000, 40, 60, 40, 100, testPileTitle: (TestPileTitle)2,
+                                                   barShapeReference: Shapes)),
                          PileTables.Settings, 0, PileTables.TestPileTitle, 0, 1);
-            RefusedAlone(Build(new PilePreferences(12000, 40, 60, 40, 100, settingOutPiles: (SettingOutPiles)3)),
+            RefusedAlone(Build(new PilePreferences(12000, 40, 60, 40, 100, settingOutPiles: (SettingOutPiles)3,
+                                                   barShapeReference: Shapes)),
                          PileTables.Settings, 0, PileTables.SettingOutPiles, 0, 2);
-            RefusedAlone(Build(new PilePreferences(12000, 40, 60, 40, 100, coordinateGrid: (CoordinateGrid)1)),
+            RefusedAlone(Build(new PilePreferences(12000, 40, 60, 40, 100, coordinateGrid: (CoordinateGrid)1,
+                                                   barShapeReference: Shapes)),
                          PileTables.Settings, 0, PileTables.CoordinateGrid, 0, 0);
         }
 

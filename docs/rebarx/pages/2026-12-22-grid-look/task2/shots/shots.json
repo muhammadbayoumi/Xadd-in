@@ -1,0 +1,938 @@
+{
+ "clay-light-pile-types.webp": {
+  "theme": "clay-light",
+  "state": "clay-light-pile-types",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 2509,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-light-pile-types-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-pile-types-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-pile-types-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-pile-types-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-pile-types-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-pile-types-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-pile-types.webp": {
+  "theme": "clay-dark",
+  "state": "clay-dark-pile-types",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 1672,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-pile-types-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-pile-types-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-pile-types-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-pile-types-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-pile-types-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-pile-types-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-cage.webp": {
+  "theme": "clay-light",
+  "state": "clay-light-cage",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 2509,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-light-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-cage.webp": {
+  "theme": "clay-dark",
+  "state": "clay-dark-cage",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 1672,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-data-cage.webp": {
+  "theme": "clay-light",
+  "state": "clay-light-data-cage",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 2509,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-light-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-data-cage.webp": {
+  "theme": "clay-dark",
+  "state": "clay-dark-data-cage",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 1672,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-data-cage-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-data-cage-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-piles.webp": {
+  "theme": "clay-light",
+  "state": "clay-light-piles",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 2509,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-light-piles-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-piles-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-piles-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-piles-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-piles-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-piles-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-piles.webp": {
+  "theme": "clay-dark",
+  "state": "clay-dark-piles",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 1672,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-piles-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-piles-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-piles-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-piles-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-piles-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-piles-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-schedule.webp": {
+  "theme": "clay-light",
+  "state": "clay-light-schedule",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 2509,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-light-schedule-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-schedule-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-schedule-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-schedule-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-schedule-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-schedule-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-schedule.webp": {
+  "theme": "clay-dark",
+  "state": "clay-dark-schedule",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 1672,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-schedule-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-schedule-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-schedule-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-schedule-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-schedule-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-schedule-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-settings-blank-options.webp": {
+  "theme": "clay-light",
+  "state": "clay-light-settings-blank-options",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 2509,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-light-settings-blank-options-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-settings-blank-options-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-settings-blank-options-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-settings-blank-options-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-light-settings-blank-options-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-light-settings-blank-options-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-settings-blank-options.webp": {
+  "theme": "clay-dark",
+  "state": "clay-dark-settings-blank-options",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 1672,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-settings-blank-options-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-settings-blank-options-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-settings-blank-options-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-settings-blank-options-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "RebarX-clay-dark-settings-blank-options-1100x640.png",
+      "size": "1100x640"
+     },
+     {
+      "file": "RebarX-clay-dark-settings-blank-options-600x400.png",
+      "size": "600x400"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-editor-zones.webp": {
+  "theme": "clay-light",
+  "state": "Longitudinal zones, From and To derived, clay-light",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 1359,
+  "height": 1514,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-editor-zones.webp": {
+  "theme": "clay-dark",
+  "state": "Longitudinal zones, From and To derived, clay-dark",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 906,
+  "height": 1010,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Longitudinal-zones-From-and-To-derived-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-editor-pile-types.webp": {
+  "theme": "clay-light",
+  "state": "Pile types, italic Cover and Pile count, clay-light",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 1359,
+  "height": 1514,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-editor-pile-types.webp": {
+  "theme": "clay-dark",
+  "state": "Pile types, italic Cover and Pile count, clay-dark",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 906,
+  "height": 1010,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Pile-types-italic-Cover-and-Pile-count-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-light-editor-row-menu.webp": {
+  "theme": "clay-light",
+  "state": "Piles, row menu open, clay-light",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 1359,
+  "height": 1514,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-light-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-light-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   }
+  ]
+ },
+ "clay-dark-editor-row-menu.webp": {
+  "theme": "clay-dark",
+  "state": "Piles, row menu open, clay-dark",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 906,
+  "height": 1010,
+  "from": [
+   {
+    "build": "Before: main",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6",
+    "files": [
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 1: main + #1519",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   },
+   {
+    "build": "Part 2: main + #1519 + #1562",
+    "tree": "main 94a59b694851eab0056dc80645814b0e80910fa6, merged with #1562 at 258a5605a8ca6e5acc7cf65fc209509b38c48c4e, which holds #1519 at 029f7f27c1a547bdea3f3922a047c6c3da247bca",
+    "files": [
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-dark-720x315.png",
+      "size": "720x315"
+     },
+     {
+      "file": "TableEditor-Piles-row-menu-open-clay-dark-320x315.png",
+      "size": "320x315"
+     }
+    ]
+   }
+  ]
+ }
+}

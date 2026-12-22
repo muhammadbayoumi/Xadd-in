@@ -25,7 +25,7 @@ namespace mbi.platform.window
             TableEditorRow row = TableRowAt(rowIndex);
             ColumnSpec spec = _schema.FindColumn(header);
             if (row == null || spec == null || row.Pending == RowPending.Deleted) return false;
-            return !_derived.ContainsKey(spec.Header) && !_filled.Contains(spec.Header);
+            return !WorkedOut(spec.Header);
         }
 
         /// <summary>
