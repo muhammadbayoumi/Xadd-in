@@ -115,11 +115,18 @@ namespace mbi.rebarx.core
         /// <summary>Two positions closer than this, in mm, are one; a length this close above a step is that step.</summary>
         public const double Tolerance = 1e-6;
 
-        /// <summary>The mass of a bar, kg per metre: d² / 162, the owner's workbook rule.</summary>
+        /// <summary>The density of the bars' steel, kg per cubic metre (the owner's exact formula, #1024).</summary>
+        public const double SteelDensity = 7850.0;
+
+        /// <summary>
+        /// The mass of a bar, kg per metre: rho x pi x (d / 1000)^2 / 4, rho being <see cref="SteelDensity"/> (#1024, the owner's
+        /// «المعادلة الدقيقة»). The owner's workbook took d^2 / 162 before.
+        /// </summary>
         /// <param name="bar">The bar diameter, mm.</param>
         public static double KgPerMetre(double bar)
         {
-            return bar * bar / 162.0;
+            double metres = bar / 1000.0;
+            return SteelDensity * Math.PI * metres * metres / 4.0;
         }
 
         /// <summary>The step a rounding rounds cut lengths up to, mm: 25 or 1.</summary>

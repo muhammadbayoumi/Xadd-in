@@ -44,7 +44,8 @@ The rules of v0.1, as this model and the core both apply them:
   CutLengthRounding option, #670 issuecomment-7800459860); a bar's count is cut at the whole mm, whatever the step; a
   stock length that is not a whole number of steps is refused (V-01, with the step; #697 issuecomment-7833210681): it
   stops every bar of every type, and S-01 at the laps then finds only the laps where the bar size changes;
-  weight is d^2 / 162 kg per metre (the owner's workbook);
+  weight is rho pi (d / 1000)^2 / 4 kg per metre, rho = 7850 kg/m^3 (the owner's exact formula, #1024; the workbook
+  took d^2 / 162);
 - the inputs sit on levels, the project's preferences first (#310 issuecomment-7747486697): a type whose cover is left
   out takes the preferences' cover; a type with rows in the piles table has as many piles as it has rows there, with or
   without coordinates and levels, and a number typed for it that differs is warned (P-06); a type with no rows has the
@@ -87,7 +88,8 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/11"
+SCHEMA = "rebarx-pile-vectors/12"
+RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
 # #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
 MODEL_FIELDS = (("CslTubeDiameter", 10.0, 200.0, False), ("CslAboveCutOff", 0.0, 3000.0, False),
                 ("SpacerFewest", 1.0, 12.0, True), ("SpacerSpacing", 500.0, 6000.0, False),
@@ -97,8 +99,8 @@ ROLES = ("longitudinal", "spiral", "ring")
 
 
 def kg_per_m(d):
-    """The owner's workbook rule (cell P45: d*d/162)."""
-    return d * d / 162.0
+    """The owner's exact formula (#1024): rho pi (d / 1000)^2 / 4 kg per metre. The workbook took d*d/162 (cell P45)."""
+    return RHO * math.pi * (d / 1000.0) ** 2 / 4.0
 
 
 def ceil_mm(x, step=1):
