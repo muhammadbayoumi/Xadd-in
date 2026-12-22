@@ -48,6 +48,18 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void A_dialog_on_the_card_makes_the_platform_expected_and_no_module()
+        {
+            string[] loaded = { "mbiXaddin", "mbi.platform", "mbi.window.core", "mbi.rebarx.core" };
+
+            // #995 part 2a: a message before any press loads the platform for the card.
+            Assert.Equal(new[] { "mbi.rebarx.core" }, StartupAudit.Unexpected(loaded, NoActivation, platformForDialogs: true));
+            // With no dialog on the card, the platform is still reported.
+            Assert.Equal(new[] { "mbi.platform", "mbi.window.core", "mbi.rebarx.core" },
+                StartupAudit.Unexpected(loaded, NoActivation));
+        }
+
+        [Fact]
         public void Assembly_names_compare_without_regard_to_case_as_the_runtime_binds_them()
         {
             string[] loaded = { "MBI.Platform", "Mbi.StationX.UI" };

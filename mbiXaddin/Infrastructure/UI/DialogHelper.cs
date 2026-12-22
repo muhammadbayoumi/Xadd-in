@@ -223,14 +223,15 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>
         /// Asks the user to confirm an action on a button that names it (<paramref name="confirmLabel"/>), with Cancel
         /// the default; true when the action was chosen. The label is checked first, before any dialog or fallback, so
-        /// a bad label throws <see cref="ArgumentException"/> to its caller instead of reaching a fallback; the check is the
-        /// card's own (<c>AlertCard.CheckConfirmLabel</c>, the one decider). Then three levels, each fall logged: the mbi
-        /// window's card (Modern mode), Windows' TaskDialog, MessageBox OK/Cancel. <paramref name="destructive"/> reads the
-        /// card's action in red (#778 C).
+        /// a bad label throws <see cref="ArgumentException"/> to its caller instead of reaching a fallback: first the rules
+        /// that do not depend on the DPI, on the caller's thread; then, in Modern mode, the card's whole check
+        /// (<c>AlertCard.CheckConfirmLabel</c>, the one decider) at the owner's real DPI on the UI thread, before the first
+        /// level. Then three levels, each fall logged: the mbi window's card (Modern mode), Windows' TaskDialog, MessageBox
+        /// OK/Cancel. <paramref name="destructive"/> reads the card's action in red (#778 C).
         /// </summary>
         public static bool ShowConfirmAction(string message, string title, string confirmLabel, bool destructive = false)
         {
-            ModuleSession.CheckCardLabel(confirmLabel);
+            ModuleSession.CheckCardLabelWords(confirmLabel);
 
             // UI thread first, as ShowMessage does.
             if (_uiContext != null && SynchronizationContext.Current != _uiContext)
@@ -250,8 +251,10 @@ namespace mbiXaddin.Infrastructure.UI
 
             // The order of the levels is ConfirmChain's, which a test holds; only the showing is here.
             Func<bool> modern = null;
+            Action check = null;
             if (Mode == DialogMode.Modern)
             {
+                check = () => ModuleSession.CheckCardLabelAt(confirmLabel, owner);
                 modern = () =>
                 {
                     WarnIfUnowned(owner, title);
@@ -263,7 +266,8 @@ namespace mbiXaddin.Infrastructure.UI
                 modern,
                 () => NativeConfirm.ShowTaskDialog(ownerHandle, title, message, confirmLabel),
                 () => NativeConfirm.ShowMessageBox(ownerHandle, title, message, confirmLabel),
-                warning => _logger?.LogWarning($"{warning} Title='{title}'.", TraceSource));
+                warning => _logger?.LogWarning($"{warning} Title='{title}'.", TraceSource),
+                check);
         }
 
         // ----------------------------------------------------------------

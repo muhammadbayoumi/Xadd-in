@@ -92,8 +92,9 @@ namespace Gallery.Tests
             Assert.True(start >= 0, "DialogHelper has no ShowConfirmAction.");
             int body = source.IndexOf('{', start);
             string firstStatement = source.Substring(body + 1).TrimStart().Split(';')[0];
-            // The check is the card's own (AlertCard.CheckConfirmLabel, reached through ModuleSession: #995 part 2a).
-            Assert.Equal("ModuleSession.CheckCardLabel(confirmLabel)", firstStatement);
+            // The DPI-free part of the card's check (AlertCard.CheckLabelWords, reached through ModuleSession); the width is
+            // checked at the owner's DPI before the chain's first level (#1588 gate, SHOULD-1).
+            Assert.Equal("ModuleSession.CheckCardLabelWords(confirmLabel)", firstStatement);
         }
 
         // ── The built dialog ────────────────────────────────────────────────
@@ -460,6 +461,25 @@ namespace Gallery.Tests
             var asked = new System.Collections.Generic.List<string>();
             bool answer = ConfirmChain.Run(null, () => { asked.Add("task"); return false; }, () => { asked.Add("box"); return true; }, w => asked.Add("warn"));
             Assert.Equal("False: task", $"{answer}: {string.Join(", ", asked)}");
+        }
+
+        /// <summary>
+        /// The card's label check at the owner's real DPI runs before the first level, and its refusal reaches the caller,
+        /// never a fallback (#1588 gate, SHOULD-1).
+        /// </summary>
+        [Fact]
+        public void A_label_the_check_refuses_throws_to_the_caller_before_any_level()
+        {
+            var asked = new System.Collections.Generic.List<string>();
+            Assert.Throws<ArgumentException>(() => ConfirmChain.Run(() => { asked.Add("modern"); return true; },
+                () => { asked.Add("task"); return true; }, () => { asked.Add("box"); return true; }, w => asked.Add("warn"),
+                () => throw new ArgumentException("too wide at 168 DPI")));
+            Assert.Empty(asked);
+
+            bool answer = ConfirmChain.Run(() => { asked.Add("modern"); return true; },
+                () => { asked.Add("task"); return true; }, () => { asked.Add("box"); return true; }, w => asked.Add("warn"),
+                () => asked.Add("check"));
+            Assert.Equal("True: check, modern", $"{answer}: {string.Join(", ", asked)}");
         }
 
         [Fact]

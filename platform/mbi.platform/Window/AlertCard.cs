@@ -177,7 +177,7 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The label breaks the contract.</exception>
         public static void CheckConfirmLabel(string label, int dpi, string other = null)
         {
-            new ConfirmRequest("?", null, label);
+            CheckLabelWords(label);
             using (Font f = ButtonFont(dpi))
             {
                 int row = ButtonWidth("Cancel", f, dpi) + DpiScale.ToPixels(Gap, dpi) + ButtonWidth(label, f, dpi);
@@ -186,6 +186,16 @@ namespace mbi.platform.window
                     throw new ArgumentException("The confirm label is too wide for the card beside Cancel.", nameof(label));
             }
         }
+
+        /// <summary>
+        /// The part of <see cref="CheckConfirmLabel"/> that does not depend on the DPI: <see cref="ConfirmRequest"/>'s rules
+        /// (1 to 32 characters, no white space at either end). The width is checked by <see cref="CheckConfirmLabel"/> at
+        /// the card's real DPI: GDI's widths do not scale linearly, so a label that fits at 96 can be refused at 168
+        /// (#1588 gate, SHOULD-1).
+        /// </summary>
+        /// <param name="label">The label.</param>
+        /// <exception cref="ArgumentException">The label breaks the rules.</exception>
+        public static void CheckLabelWords(string label) => new ConfirmRequest("?", null, label);
 
         // #822: Segoe UI 9.5 pt, as DialogTheme.FontBody, at this card's DPI.
         private static Font ButtonFont(int dpi) =>

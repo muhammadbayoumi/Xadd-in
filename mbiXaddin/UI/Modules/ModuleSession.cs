@@ -51,19 +51,41 @@ namespace mbiXaddin.UI.Modules
         }
 
         /// <summary>
+        /// Whether a dialog has reached the mbi window's card this session, which loads mbi.platform and the window core
+        /// with no module pressed; the start-up audit (G1a) then expects them (#1588 gate, performance SHOULD-1).
+        /// </summary>
+        public static bool PlatformLoadedForDialogs { get; private set; }
+
+        /// <summary>
         /// A message from the ribbon on the mbi window's card, owned by <paramref name="owner"/> (#995 part 2a); None when
         /// the card does not map <paramref name="buttons"/> and Windows' own box is shown instead. Loads mbi.platform.
         /// </summary>
         public static DialogResult ShowCard(IWin32Window owner, string title, string message, MessageBoxButtons buttons)
-            => ModuleBridge.ShowCard(owner, title, message, buttons);
+        {
+            PlatformLoadedForDialogs = true;
+            return ModuleBridge.ShowCard(owner, title, message, buttons);
+        }
 
         /// <summary>A confirm on the card, owned by <paramref name="owner"/>: true when the action was chosen.</summary>
         public static bool ConfirmOnCard(IWin32Window owner, string title, string message, string confirmLabel, bool destructive)
-            => ModuleBridge.ConfirmOnCard(owner, title, message, confirmLabel, destructive);
+        {
+            PlatformLoadedForDialogs = true;
+            return ModuleBridge.ConfirmOnCard(owner, title, message, confirmLabel, destructive);
+        }
 
-        /// <summary>The card's check of a confirm label (the one decider); throws ArgumentException when it refuses it.</summary>
-        public static void CheckCardLabel(string confirmLabel)
-            => ModuleBridge.CheckCardLabel(confirmLabel);
+        /// <summary>The DPI-free part of the card's label check; throws ArgumentException when it refuses the label.</summary>
+        public static void CheckCardLabelWords(string confirmLabel)
+        {
+            PlatformLoadedForDialogs = true;
+            ModuleBridge.CheckCardLabelWords(confirmLabel);
+        }
+
+        /// <summary>The card's whole label check at the real DPI of <paramref name="owner"/> (the one decider).</summary>
+        public static void CheckCardLabelAt(string confirmLabel, IWin32Window owner)
+        {
+            PlatformLoadedForDialogs = true;
+            ModuleBridge.CheckCardLabelAt(confirmLabel, owner);
+        }
 
         /// <summary>
         /// Stops every activated module during shutdown, with the reason given, or
