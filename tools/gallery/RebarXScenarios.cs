@@ -471,7 +471,8 @@ namespace mbi.gallery
 
             public void ShowPage(string pageId) => _view.OpenPage(pageId);
 
-            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place) => _view.CreateFindingsList(findings, place);
+            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
+                => _view.CreateFindingsList(findings, place, options);
 
             public TableView CreateTable(TableSchema schema) => _view.CreateTable(schema);
 

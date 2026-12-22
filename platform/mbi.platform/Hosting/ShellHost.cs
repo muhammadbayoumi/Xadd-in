@@ -494,11 +494,11 @@ namespace mbi.platform.hosting
                 return View.CreateCanvas(caption);
             }
 
-            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place)
+            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
             {
                 if (findings == null) throw new ArgumentNullException(nameof(findings));
                 if (View == null) throw new InvalidOperationException("The window has no view to draw a list in: ask from a page's or a tab's body.");
-                return View.CreateFindingsList(findings, place);
+                return View.CreateFindingsList(findings, place, options);
             }
         }
     }

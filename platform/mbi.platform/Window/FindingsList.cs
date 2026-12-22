@@ -11,37 +11,52 @@ namespace mbi.platform.window
 {
     /// <summary>
     /// The window's list of a content's findings (#1438; #870 part 5), as Supabase's Advisor panel lists a project's issues
-    /// (apps/studio/components/ui/AdvisorPanel/AdvisorPanelBody.tsx@86c813ec:113-157). One row per finding: Errors first,
-    /// then Warnings, then Info, each kind in the set's order (sortAdvisorItems, AdvisorPanel.utils.ts@86c813ec:91-101,
-    /// which orders by date next, and a finding has none). A row is the kind's sign, 16, as a status item carries a tone
-    /// (circle-x, triangle-alert, info; BannerBar.IconOf); the title in full; the finding's detail under it, muted; the
-    /// line the content gives for where it is (its rule, page, row and column), muted; a chevron at its end and a line under
-    /// it. Supabase cuts the title to one line because its row opens a detail view; here a row goes to the cell, so its words
-    /// are read in the list and wrap (#1438 stage 2, rows 5 and 6).
+    /// (apps/studio/components/ui/AdvisorPanel/AdvisorPanelBody.tsx@86c813ec:113-157). The list is a native
+    /// <see cref="DataGridView"/> of one column, one row per finding: the profile's native-first rule (D16) makes a table a
+    /// DataGridView, and a ListBox caps an item at 255 px, which a long finding passes. Windows keeps the list's keyboard,
+    /// focus, scrolling and UI Automation; the window draws each row's cell, as B1b's rows are drawn through TreeView's
+    /// OwnerDrawAll: the kind's sign, 16, as a status item carries a tone (circle-x, triangle-alert, info; BannerBar.IconOf);
+    /// the title; the finding's detail and the line of where it is, muted; a chevron at its end where the row goes
+    /// somewhere; and a line under it. A row's words wrap, since it goes to the cell rather than to a detail view (#1438
+    /// stage 2, rows 5 and 6).
     /// <para>
-    /// Before the first run the list shows the skeleton (GenericSkeletonLoader, AdvisorPanelBody.tsx@86c813ec:65-71); with
-    /// no finding, "No issues detected" (EmptyAdvisor.tsx@86c813ec:13-49); and while the module's checks gave nothing
-    /// (<see cref="FindingSet.ChecksFailed"/>), a line at its top says so in the words the validator logs. It follows the
-    /// findings at each change: a row that keeps its finding stays, so the focus stays on it. UI thread only.
+    /// Rows go Errors first, then Warnings, then Info, each kind by its title (sortAdvisorItems,
+    /// AdvisorPanel.utils.ts@86c813ec:91-101, whose step by date a finding has nothing for). Before the first run the list
+    /// shows the skeleton (GenericSkeletonLoader, AdvisorPanelBody.tsx@86c813ec:65-71); with no finding, "No issues
+    /// detected" (EmptyAdvisor.tsx@86c813ec:24); and while the module's checks gave nothing (<see cref="FindingSet.ChecksFailed"/>),
+    /// the window's banner that stops the work, destructive as Supabase's failed state is (AdvisorPanelBody.tsx@86c813ec:73-83),
+    /// with Check again, and the tables' own findings under it. A run keeps the rows until its result comes, as Supabase
+    /// keeps its list while it fetches again. At each change the focused row stays on its finding while the finding stays.
+    /// UI thread only.
     /// </para>
     /// </summary>
     public sealed class FindingsList : Panel
     {
         // Supabase's row: py-3 px-4, the sign and the words gap-3 apart, the sign and the chevron 16, the title and the line
-        // under it gap-0.5 apart (AdvisorPanelBody.tsx@86c813ec:118-151); text-sm for the title, text-xs for the lines.
+        // under it gap-0.5 apart (AdvisorPanelBody.tsx@86c813ec:118-151), all of it text-xs: the row is a Button of the
+        // default size, tiny (Button.tsx@86c813ec:192), whose text is text-xs (packages/ui/src/lib/constants.ts@86c813ec:47).
         internal const int PadY = 12;
         internal const int PadX = 16;
         internal const int Gap = 12;
         internal const int Sign = 16;
         internal const int LineGap = 2;
-        internal const int TitleSize = 14;
-        internal const int LineSize = 12;
+        internal const int TextSize = 12;
 
-        /// <summary>The words of the line at the top while the module's checks gave nothing: the validator's log line.</summary>
-        public const string ChecksFailedText = "The module's checks failed; only the tables' own findings are shown.";
+        // The empty state's words keep the size they had in the window's empty states (EmptyState), text-sm.
+        internal const int HeadingSize = 14;
 
-        /// <summary>The empty state's words (EmptyAdvisor.tsx@86c813ec:23).</summary>
+        /// <summary>The empty state's words (EmptyAdvisor.tsx@86c813ec:24).</summary>
         public const string EmptyText = "No issues detected";
+
+        /// <summary>The failed banner's action, which runs the module's checks again.</summary>
+        public const string CheckAgainText = "Check again";
+
+        /// <summary>Why Check again is not pressable: the checks it started have not answered yet.</summary>
+        public const string CheckingAgainText = "The checks are running again.";
+
+        internal const string FailedId = "issues.checksFailed";
+        internal const string CheckAgainId = "issues.checkAgain";
+        internal const string NoteId = "issues.note";
 
         // TextBoxControl breaks a word wider than the box, as BannerBar's words do.
         private const TextFormatFlags Words = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl
@@ -49,41 +64,53 @@ namespace mbi.platform.window
 
         private readonly IFindingsView _findings;
         private readonly Func<Finding, string> _place;
-        private readonly List<FindingRow> _rows = new List<FindingRow>();
+        private readonly FindingsListOptions _options;
+        private readonly IControlThemeApi _themeApi;
+        private readonly FindingsGrid _grid;
         private readonly Dictionary<string, Bitmap> _icons = new Dictionary<string, Bitmap>(StringComparer.Ordinal);
         private readonly List<Font> _fonts = new List<Font>();
         private WindowTheme _theme;
         private int _dpi;
-        private Font _title;
-        private Font _line;
-        private Control _top;
+        private Font _text;
+        private Font _heading;
+        private BannerBar _failed;
+        private string _failedText;
+        private BannerBar _note;
         private Control _state;
+        private bool _checkingAgain;
         private bool _arranging;
 
         /// <summary>Made by the window's view, in its theme and at its DPI (<c>WindowView.CreateFindingsList</c>).</summary>
-        internal FindingsList(IFindingsView findings, Func<Finding, string> place, WindowTheme theme, int dpi)
+        internal FindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options, WindowTheme theme,
+                              int dpi, IControlThemeApi themeApi = null)
         {
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
             _place = place;
+            _options = options ?? FindingsListOptions.Default;
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
-            AutoScroll = true;
-            AccessibleRole = AccessibleRole.List;
+            _themeApi = themeApi;
+            AccessibleRole = AccessibleRole.Grouping;
             AccessibleName = "Issues";
             BackColor = theme.Background;
             MakeFonts();
+            _grid = new FindingsGrid(this) { Name = "Issues.list" };
+            Controls.Add(_grid);
             _findings.Changed += OnChanged;
             Fill();
         }
 
-        /// <summary>Raised when a row is chosen: pressed, or Enter or Space on it.</summary>
+        /// <summary>Raised when a row is chosen: pressed, Enter or Space on it, or its default action.</summary>
         public event EventHandler<FindingEventArgs> Chosen;
 
         /// <summary>The findings the rows show, in the list's order.</summary>
-        public IReadOnlyList<Finding> Shown => _rows.Select(r => r.Finding).ToList();
+        public IReadOnlyList<Finding> Shown => _grid.Items.Select(i => i.Finding).ToList();
 
-        /// <summary>Whether the line at the top says the module's checks gave nothing.</summary>
-        public bool ShowsChecksFailed => _top != null;
+        /// <summary>Whether the banner at the top says the module's checks gave nothing.</summary>
+        public bool ShowsChecksFailed => _failed != null;
+
+        /// <summary>The failed banner's words, or null while it is not shown.</summary>
+        public string ChecksFailedWords => _failed == null ? null : _failedText;
 
         /// <summary>Whether the list shows its skeleton, before the first run.</summary>
         public bool ShowsSkeleton => _state is SkeletonRows;
@@ -91,13 +118,31 @@ namespace mbi.platform.window
         /// <summary>Whether the list shows its empty state.</summary>
         public bool ShowsEmpty => _state is EmptyState;
 
-        /// <summary>Chooses the row of the finding with that key, as a press does; false where no row shows it.</summary>
+        /// <summary>The note a press left (<see cref="Say"/>), or null.</summary>
+        public string Note { get; private set; }
+
+        /// <summary>Whether the row of the finding with that key goes somewhere: it has its chevron and its default action.</summary>
+        public bool GoesTo(string key) => _grid.Items.Any(i => string.Equals(i.Finding.Key, key, StringComparison.Ordinal) && i.CanGoTo);
+
+        /// <summary>Chooses the row of the finding with that key, as a press does; false where no row shows it or it goes nowhere.</summary>
         public bool Choose(string key)
         {
-            FindingRow row = _rows.FirstOrDefault(r => string.Equals(r.Finding.Key, key, StringComparison.Ordinal));
-            if (row == null) return false;
-            OnRowChosen(row);
+            FindingItem item = _grid.Items.FirstOrDefault(i => string.Equals(i.Finding.Key, key, StringComparison.Ordinal));
+            if (item == null || !item.CanGoTo) return false;
+            OnChosen(item);
             return true;
+        }
+
+        /// <summary>
+        /// Says, at the list's top, what came of a press that could not go where its row points, such as a row deleted from its
+        /// table since the last run: a warning the person closes, gone at the findings' next change. Null takes it away.
+        /// </summary>
+        public void Say(string words)
+        {
+            if (IsDisposed) return;
+            Note = string.IsNullOrWhiteSpace(words) ? null : words;
+            PutNote();
+            Arrange();
         }
 
         internal void ApplyTheme(WindowTheme theme)
@@ -105,6 +150,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             BackColor = theme.Background;
             FreeIcons();
+            _grid.ApplyTheme();
             Fill(remake: true);
         }
 
@@ -116,7 +162,7 @@ namespace mbi.platform.window
             Fill(remake: true);
         }
 
-        /// <summary>Lays the rows out again at the new width: their words wrap at it.</summary>
+        /// <summary>Lays the banners, the grid and the state out again at the new size.</summary>
         protected override void OnClientSizeChanged(EventArgs e)
         {
             base.OnClientSizeChanged(e);
@@ -146,55 +192,90 @@ namespace mbi.platform.window
         private void Fill(bool remake = false)
         {
             FindingSet set = _findings.Current;
-            List<Finding> order = Ordered(set).ToList();
+            bool checkedOnce = set.InputFingerprint != null;
+            List<FindingItem> items = checkedOnce
+                ? Ordered(set).Select(f => new FindingItem(f, PlaceOf(f), CanGoTo(f))).ToList()
+                : new List<FindingItem>();
+            bool failed = checkedOnce && set.ChecksFailed;
             bool hadFocus = ContainsFocus;
-            string focusedKey = _rows.FirstOrDefault(r => r.Focused)?.Finding.Key;
-            int focusedAt = _rows.FindIndex(r => r.Focused);
+            // A press of Check again is answered by the next set: the banner is made again, pressable, and said again.
+            bool answered = _checkingAgain;
+            _checkingAgain = false;
             SuspendLayout();
             try
             {
-                // A row whose finding stays is kept, so the focus stays on it; a remake (theme, DPI) makes each again.
-                var kept = new Dictionary<string, FindingRow>(StringComparer.Ordinal);
-                foreach (FindingRow row in _rows)
-                {
-                    if (!remake && order.Any(f => string.Equals(f.Key, row.Finding.Key, StringComparison.Ordinal))) kept[row.Finding.Key] = row;
-                    else
-                    {
-                        Controls.Remove(row);
-                        row.Dispose();
-                    }
-                }
-                _rows.Clear();
-                foreach (Finding finding in order)
-                {
-                    FindingRow row;
-                    if (kept.TryGetValue(finding.Key, out row)) row.Show(finding, PlaceOf(finding));
-                    else
-                    {
-                        row = new FindingRow(this, finding, PlaceOf(finding));
-                        Controls.Add(row);
-                    }
-                    _rows.Add(row);
-                }
-                Replace(ref _top, set.ChecksFailed ? new NoticeRow(this, ChecksFailedText) : null, remake);
-                Control state = set.InputFingerprint == null ? new SkeletonRows(this)
-                    : order.Count == 0 && !set.ChecksFailed ? (Control)Empty()
+                _grid.Show(items);
+                _grid.Visible = items.Count > 0;
+                string failedText = !failed ? null : items.Count > 0 ? _options.ChecksFailedText : _options.ChecksFailedNoneText;
+                PutFailed(failedText, remake || answered);
+                // A note is about the set its press was made on.
+                Note = null;
+                PutNote();
+                Control state = !checkedOnce ? new SkeletonRows(this)
+                    : items.Count == 0 && !failed ? (Control)Empty()
                     : null;
                 Replace(ref _state, state, remake);
-                // One tab stop for the list: its first row (WAI-ARIA APG, listbox: the list is one stop, the arrows move in it).
-                for (int i = 0; i < _rows.Count; i++) _rows[i].TabStop = i == 0;
             }
             finally
             {
                 ResumeLayout(false);
             }
             Arrange();
-            if (hadFocus && _rows.Count > 0)
+            // The focus was on a row that went: it goes to the banner's button where there is one, as the list's last part.
+            if (hadFocus && !ContainsFocus && _failed != null) _failed.SelectNextControl(_failed, true, true, true, false);
+        }
+
+        // The banner while the module's checks gave nothing: made again when its words change, at a remake, and when it
+        // answers a press of Check again.
+        private void PutFailed(string text, bool again)
+        {
+            if (text != null && _failed != null && !again && string.Equals(text, _failedText, StringComparison.Ordinal)) return;
+            if (_failed != null)
             {
-                FindingRow again = _rows.FirstOrDefault(r => string.Equals(r.Finding.Key, focusedKey, StringComparison.Ordinal))
-                    ?? _rows[Math.Max(0, Math.Min(_rows.Count - 1, focusedAt))];
-                again.Focus();
+                Controls.Remove(_failed);
+                _failed.Dispose();
+                _failed = null;
             }
+            _failedText = text;
+            if (text == null) return;
+            var actions = _options.CheckAgain == null ? null : new[]
+            {
+                new PageAction(CheckAgainId, CheckAgainText, null,
+                               new ButtonAction(CheckAgain, () => !_checkingAgain, () => CheckingAgainText)),
+            };
+            _failed = new BannerBar(_theme, _theme.Page, new PageBanner(FailedId, text, BannerKind.StopsWork, actions), (id, focused) => { }, _dpi)
+            {
+                Name = FailedId,
+            };
+            Controls.Add(_failed);
+            _failed.Announce();
+        }
+
+        private void CheckAgain()
+        {
+            _checkingAgain = true;
+            _options.CheckAgain?.Invoke();
+        }
+
+        private void PutNote()
+        {
+            if (_note != null)
+            {
+                Controls.Remove(_note);
+                _note.Dispose();
+                _note = null;
+            }
+            if (Note == null) return;
+            _note = new BannerBar(_theme, _theme.Page, new PageBanner(NoteId, Note, BannerKind.Warning), (id, focused) =>
+            {
+                Say(null);
+                if (focused && _grid.Visible) _grid.Focus();
+            }, _dpi)
+            {
+                Name = NoteId,
+            };
+            Controls.Add(_note);
+            _note.Announce();
         }
 
         // Keeps the part that is the same kind as before, unless a remake asks for a new one.
@@ -214,7 +295,7 @@ namespace mbi.platform.window
             if (next != null) Controls.Add(next);
         }
 
-        private EmptyState Empty() => new EmptyState(_theme, _theme.Page, EmptyText, null, null, null, _title, _dpi) { Name = "Issues.empty" };
+        private EmptyState Empty() => new EmptyState(_theme, _theme.Page, EmptyText, null, null, null, _heading, _dpi) { Name = "Issues.empty" };
 
         private string PlaceOf(Finding finding)
         {
@@ -222,34 +303,34 @@ namespace mbi.platform.window
             return string.IsNullOrWhiteSpace(place) ? null : place;
         }
 
-        private static IEnumerable<Finding> Ordered(FindingSet set) =>
-            set.Findings.Where(f => f.Severity == Severity.Error)
-                .Concat(set.Findings.Where(f => f.Severity == Severity.Warning))
-                .Concat(set.Findings.Where(f => f.Severity == Severity.Info));
+        private bool CanGoTo(Finding finding) => _options.CanGoTo == null || _options.CanGoTo(finding);
 
-        // The rows one under another at the list's width, the line at the top first; the empty state and the skeleton fill
-        // what is left. The width is the client's, so a scroll bar that shows narrows the rows.
+        // Errors, then Warnings, then Info; each kind by its title, as Supabase sorts (localeCompare: the current culture).
+        private static IEnumerable<Finding> Ordered(FindingSet set) =>
+            set.Findings.OrderBy(f => Rank(f.Severity)).ThenBy(f => f.Title ?? string.Empty, StringComparer.CurrentCulture);
+
+        private static int Rank(Severity severity) =>
+            severity == Severity.Error ? 0 : severity == Severity.Warning ? 1 : severity == Severity.Info ? 2 : 3;
+
+        // The banners one under another at the list's width, then the grid, or the empty state or the skeleton, in what is
+        // left.
         private void Arrange()
         {
             if (_arranging || IsDisposed) return;
             _arranging = true;
             try
             {
-                int width = ClientSize.Width;
-                int y = AutoScrollPosition.Y;
-                if (_top != null)
+                int width = ClientSize.Width, y = 0;
+                foreach (BannerBar banner in new[] { _failed, _note })
                 {
-                    int h = ((NoticeRow)_top).HeightAt(width);
-                    _top.SetBounds(0, y, width, h);
+                    if (banner == null) continue;
+                    int h = banner.HeightFor(width);
+                    banner.SetBounds(0, y, width, h);
                     y += h;
                 }
-                foreach (FindingRow row in _rows)
-                {
-                    int h = row.HeightAt(width);
-                    row.SetBounds(0, y, width, h);
-                    y += h;
-                }
-                if (_state != null) _state.SetBounds(0, y, width, Math.Max(Px(48), ClientSize.Height - y));
+                int rest = Math.Max(0, ClientSize.Height - y);
+                _grid.SetBounds(0, y, width, rest);
+                _state?.SetBounds(0, y, width, Math.Max(Px(48), rest));
             }
             finally
             {
@@ -257,26 +338,15 @@ namespace mbi.platform.window
             }
         }
 
-        private void OnRowChosen(FindingRow row) => Chosen?.Invoke(this, new FindingEventArgs(row.Finding));
-
-        // Up and Down move between the rows, Home and End to the first and the last, as a list box does.
-        private void MoveFocus(FindingRow from, Keys key)
-        {
-            int at = _rows.IndexOf(from);
-            if (at < 0) return;
-            int to = key == Keys.Up ? at - 1 : key == Keys.Down ? at + 1 : key == Keys.Home ? 0 : _rows.Count - 1;
-            if (to < 0 || to >= _rows.Count || to == at) return;
-            _rows[to].Focus();
-            ScrollControlIntoView(_rows[to]);
-        }
+        private void OnChosen(FindingItem item) => Chosen?.Invoke(this, new FindingEventArgs(item.Finding));
 
         private void MakeFonts()
         {
-            _title = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Px(TitleSize), FontStyle.Regular, GraphicsUnit.Pixel);
-            _line = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Px(LineSize), FontStyle.Regular, GraphicsUnit.Pixel);
+            _text = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Px(TextSize), FontStyle.Regular, GraphicsUnit.Pixel);
+            _heading = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Px(HeadingSize), FontStyle.Regular, GraphicsUnit.Pixel);
             // Each font is kept until the list goes: one freed at a DPI change could still be drawn by a paint already queued.
-            _fonts.Add(_title);
-            _fonts.Add(_line);
+            _fonts.Add(_text);
+            _fonts.Add(_heading);
         }
 
         private Bitmap Icon(string name, Color colour)
@@ -311,215 +381,419 @@ namespace mbi.platform.window
             string.IsNullOrEmpty(text) || width <= 0 ? 0
                 : TextRenderer.MeasureText(text, font, new Size(width, int.MaxValue), Words).Height;
 
-        /// <summary>One finding's row: the button Supabase's row is, drawn by the window.</summary>
-        private sealed class FindingRow : Control
+        // The words' column: after the sign and its gap, and before the chevron and its gap where the row has one.
+        private int WordsLeft => Px(PadX) + Px(Sign) + Px(Gap);
+
+        private int WordsWidth(int width, bool chevron) =>
+            Math.Max(0, width - WordsLeft - (chevron ? Px(Gap) + Px(Sign) : 0) - Px(PadX));
+
+        // The first line's box: the sign's height or the title's first line, whichever is taller; the sign and the line are
+        // both centred in it.
+        private int LineBox(int titleHeight) => Math.Max(Px(Sign), Math.Min(titleHeight, _text.Height));
+
+        // A row's height at a width: its padding, the title, each line under it, and the line under the row.
+        private int HeightOf(FindingItem item, int width)
         {
-            private readonly FindingsList _list;
-            private string _place;
-            private bool _hot;
-            private int _measuredWidth = -1;
-            private int _measured;
+            int words = WordsWidth(width, item.CanGoTo);
+            int titleHeight = Measure(item.Finding.Title, _text, words);
+            int box = LineBox(titleHeight);
+            int h = Math.Max(box, (box - Math.Min(titleHeight, _text.Height)) / 2 + titleHeight);
+            foreach (string line in item.Lines) h += Px(LineGap) + Measure(line, _text, words);
+            return Px(PadY) + h + Px(PadY) + 1;
+        }
 
-            internal FindingRow(FindingsList list, Finding finding, string place)
+        private void PaintRow(Graphics g, Rectangle bounds, FindingItem item, bool hot, bool focused)
+        {
+            WindowTheme theme = _theme;
+            // Supabase's text button: the hover takes accent and the foreground (hover:bg-accent, hover:text-foreground); the
+            // line under the title keeps its own text-foreground-light, and the chevron its text-foreground-lighter
+            // (AdvisorPanelBody.tsx@86c813ec:118, 133, 152; compat.css@86c813ec:16-17).
+            using (var fill = new SolidBrush(hot ? theme.Hover : theme.Background)) g.FillRectangle(fill, bounds);
+            int padY = Px(PadY), padX = Px(PadX), sign = Px(Sign);
+            int left = bounds.Left + WordsLeft, words = WordsWidth(bounds.Width, item.CanGoTo);
+            int titleHeight = Measure(item.Finding.Title, _text, words);
+            int firstLine = Math.Min(titleHeight, _text.Height);
+            int box = LineBox(titleHeight);
+            int top = bounds.Top + padY;
+            BannerKind kind = KindOf(item.Finding.Severity);
+            g.DrawImage(Icon(BannerBar.IconOf(kind), theme.Page.Icon(kind)), bounds.Left + padX, top + (box - sign) / 2, sign, sign);
+            int titleTop = top + (box - firstLine) / 2;
+            TextRenderer.DrawText(g, item.Finding.Title, _text, new Rectangle(left, titleTop, words, titleHeight),
+                                  hot ? theme.HoverForeground : theme.Foreground, Words);
+            int y = Math.Max(top + box, titleTop + titleHeight);
+            foreach (string line in item.Lines)
             {
-                _list = list;
-                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
-                         | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-                AccessibleRole = AccessibleRole.ListItem;
-                AccessibleDefaultActionDescription = "Go to";
-                Cursor = Cursors.Hand;
-                Show(finding, place);
+                int h = Measure(line, _text, words);
+                y += Px(LineGap);
+                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), theme.MutedForeground, Words);
+                y += h;
             }
+            if (item.CanGoTo)
+                g.DrawImage(Icon("chevron-right", theme.InactiveForeground), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
+            using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, bounds.Left, bounds.Bottom - 1, bounds.Width, 1);
+            // Keyboard focus: the window's 2 DIP ring in the pack's ring role (WindowRenderer.DrawFocus).
+            if (focused)
+            {
+                int ring = Math.Max(1, Px(2));
+                using (var pen = new Pen(theme.Focus, ring) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                    g.DrawRectangle(pen, bounds.Left, bounds.Top, bounds.Width, bounds.Height - 1);
+            }
+        }
 
-            internal Finding Finding { get; private set; }
-
-            internal void Show(Finding finding, string place)
+        /// <summary>A finding as its row shows it: the finding, the line of where it is, and whether the row goes there.</summary>
+        internal sealed class FindingItem
+        {
+            internal FindingItem(Finding finding, string place, bool canGoTo)
             {
                 Finding = finding;
-                _place = place;
-                _measuredWidth = -1;
-                Name = "Issue " + finding.Key;
-                AccessibleName = WordOf(finding.Severity) + ": " + finding.Title;
-                AccessibleDescription = string.Join(" ", new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)));
+                Place = place;
+                CanGoTo = canGoTo;
+                Lines = new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+            }
+
+            internal Finding Finding { get; }
+
+            internal string Place { get; }
+
+            internal bool CanGoTo { get; }
+
+            // The muted lines under the title: the finding's detail, then where it is.
+            internal IReadOnlyList<string> Lines { get; }
+        }
+
+        /// <summary>
+        /// The list itself: a DataGridView of one column that only shows, whose cells the list draws. Tab enters and leaves
+        /// it as one stop (StandardTab; WAI-ARIA APG, listbox); Up, Down, Page Up and Page Down move as the grid does, Home and
+        /// End to the first and the last row, and Enter and Space choose the row.
+        /// </summary>
+        internal sealed class FindingsGrid : DataGridView
+        {
+            private readonly FindingsList _list;
+            private IReadOnlyList<FindingItem> _items = new FindingItem[0];
+            private int _hot = -1;
+            private int _ring = -1;
+            private int _measuredWidth = -1;
+
+            internal FindingsGrid(FindingsList list)
+            {
+                _list = list;
+                DoubleBuffered = true;
+                AllowUserToAddRows = false;
+                AllowUserToDeleteRows = false;
+                AllowUserToResizeRows = false;
+                AllowUserToResizeColumns = false;
+                AllowUserToOrderColumns = false;
+                ReadOnly = true;
+                MultiSelect = false;
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+                EditMode = DataGridViewEditMode.EditProgrammatically;
+                ColumnHeadersVisible = false;
+                RowHeadersVisible = false;
+                BorderStyle = BorderStyle.None;
+                CellBorderStyle = DataGridViewCellBorderStyle.None;
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+                AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+                ScrollBars = ScrollBars.Vertical;
+                StandardTab = true;
+                ShowCellToolTips = false;
+                ShowCellErrors = false;
+                ShowRowErrors = false;
+                AccessibleName = "Issues";
+                Columns.Add(new DataGridViewColumn(new FindingCell())
+                {
+                    Name = "Issue",
+                    AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                    SortMode = DataGridViewColumnSortMode.NotSortable,
+                    ReadOnly = true,
+                });
+                ApplyTheme();
+            }
+
+            internal IReadOnlyList<FindingItem> Items => _items;
+
+            internal FindingsList List => _list;
+
+            internal int HotRow => _hot;
+
+            internal bool Cues => ShowFocusCues;
+
+            internal FindingItem ItemAt(int row) => row >= 0 && row < _items.Count ? _items[row] : null;
+
+            internal void ApplyTheme()
+            {
+                WindowTheme theme = _list._theme;
+                BackgroundColor = theme.Background;
+                GridColor = theme.Border;
+                DefaultCellStyle.BackColor = theme.Background;
+                DefaultCellStyle.ForeColor = theme.Foreground;
+                DefaultCellStyle.SelectionBackColor = theme.Background;
+                DefaultCellStyle.SelectionForeColor = theme.Foreground;
+                AskForNativeParts();
                 Invalidate();
             }
 
-            internal int HeightAt(int width)
+            /// <summary>
+            /// Shows the items: each row's height from its words at the column's width; the focused row stays on its finding
+            /// while the finding stays, else on the row in its place; the first row shown stays where it can.
+            /// </summary>
+            internal void Show(IReadOnlyList<FindingItem> items)
             {
-                if (width != _measuredWidth)
-                {
-                    int words = WordsWidth(width);
-                    int h = _list.Px(PadY) + Math.Max(_list.Px(Sign), _list.Measure(Finding.Title, _list._title, words));
-                    if (!string.IsNullOrWhiteSpace(Finding.Detail)) h += _list.Px(LineGap) + _list.Measure(Finding.Detail, _list._line, words);
-                    if (_place != null) h += _list.Px(LineGap) + _list.Measure(_place, _list._line, words);
-                    _measured = h + _list.Px(PadY) + 1;
-                    _measuredWidth = width;
-                }
-                return _measured;
+                string currentKey = ItemAt(CurrentCellAddress.Y)?.Finding.Key;
+                int currentAt = CurrentCellAddress.Y;
+                string topKey = ItemAt(FirstDisplayedScrollingRowIndex)?.Finding.Key;
+                _items = items ?? new FindingItem[0];
+                _hot = -1;
+                _ring = -1;
+                Rows.Clear();
+                if (_items.Count == 0) return;
+                Rows.Add(_items.Count);
+                Measure(force: true);
+                var at = new Dictionary<string, int>(StringComparer.Ordinal);
+                for (int i = 0; i < _items.Count; i++) at[_items[i].Finding.Key] = i;
+                int current;
+                if (currentKey == null || !at.TryGetValue(currentKey, out current)) current = currentAt < 0 ? -1 : Math.Min(currentAt, _items.Count - 1);
+                if (current >= 0) CurrentCell = Rows[current].Cells[0];
+                int top;
+                if (topKey != null && at.TryGetValue(topKey, out top) && top < Rows.Count) FirstDisplayedScrollingRowIndex = top;
             }
 
-            // The words' column: after the sign and its gap, before the chevron and its gap.
-            private int WordsLeft => _list.Px(PadX) + _list.Px(Sign) + _list.Px(Gap);
-
-            private int WordsWidth(int width) => Math.Max(0, width - WordsLeft - _list.Px(Gap) - _list.Px(Sign) - _list.Px(PadX));
-
-            protected override bool IsInputKey(Keys keyData)
+            // Each row's height at the column's width, when the width changes or the rows are new.
+            private void Measure(bool force)
             {
-                switch (keyData)
+                int width = Columns.Count == 0 ? 0 : Columns[0].Width;
+                if (width <= 0 || (!force && width == _measuredWidth)) return;
+                _measuredWidth = width;
+                for (int i = 0; i < _items.Count; i++)
                 {
-                    case Keys.Up:
-                    case Keys.Down:
-                    case Keys.Home:
-                    case Keys.End:
-                    case Keys.Enter:
-                        return true;
-                    default:
-                        return base.IsInputKey(keyData);
-                }
-            }
-
-            protected override void OnKeyDown(KeyEventArgs e)
-            {
-                base.OnKeyDown(e);
-                if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
-                {
-                    e.Handled = true;
-                    _list.OnRowChosen(this);
-                }
-                else if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down || e.KeyCode == Keys.Home || e.KeyCode == Keys.End)
-                {
-                    e.Handled = true;
-                    _list.MoveFocus(this, e.KeyCode);
+                    DataGridViewRow row = Rows[i];
+                    int h = Math.Max(row.MinimumHeight, _list.HeightOf(_items[i], width));
+                    if (row.Height != h) row.Height = h;
                 }
             }
 
-            protected override void OnMouseEnter(EventArgs e)
+            protected override void OnColumnWidthChanged(DataGridViewColumnEventArgs e)
             {
-                base.OnMouseEnter(e);
-                _hot = true;
-                Invalidate();
+                base.OnColumnWidthChanged(e);
+                Measure(force: false);
+            }
+
+            protected override void OnHandleCreated(EventArgs e)
+            {
+                base.OnHandleCreated(e);
+                AskForNativeParts();
+            }
+
+            // A dark pack asks Windows for Explorer's dark scrollbar, as the table's grid does (TableEditor.AskForNativeParts).
+            private void AskForNativeParts()
+            {
+                IControlThemeApi api = _list._themeApi;
+                if (api == null || !IsHandleCreated) return;
+                bool dark = _list._theme.IsDark;
+                api.SetDarkParts(Handle, dark);
+                foreach (Control child in Controls)
+                {
+                    if (child is ScrollBar) api.SetDarkParts(child.Handle, dark);
+                }
+            }
+
+            protected override bool ProcessDialogKey(Keys keyData)
+            {
+                if (keyData == Keys.Enter)
+                {
+                    ChooseCurrent();
+                    return true;
+                }
+                return base.ProcessDialogKey(keyData);
+            }
+
+            protected override bool ProcessDataGridViewKey(KeyEventArgs e)
+            {
+                if (e.Modifiers == Keys.None && Rows.Count > 0)
+                {
+                    switch (e.KeyCode)
+                    {
+                        case Keys.Enter:
+                        case Keys.Space:
+                            ChooseCurrent();
+                            return true;
+                        case Keys.Home:
+                            CurrentCell = Rows[0].Cells[0];
+                            return true;
+                        case Keys.End:
+                            CurrentCell = Rows[Rows.Count - 1].Cells[0];
+                            return true;
+                    }
+                }
+                return base.ProcessDataGridViewKey(e);
+            }
+
+            private void ChooseCurrent()
+            {
+                FindingItem item = ItemAt(CurrentCellAddress.Y);
+                if (item != null && item.CanGoTo) _list.OnChosen(item);
+            }
+
+            internal void ChooseAt(int row)
+            {
+                FindingItem item = ItemAt(row);
+                if (item != null && item.CanGoTo) _list.OnChosen(item);
+            }
+
+            protected override void OnCellMouseClick(DataGridViewCellMouseEventArgs e)
+            {
+                base.OnCellMouseClick(e);
+                if (e.Button == MouseButtons.Left && e.RowIndex >= 0) ChooseAt(e.RowIndex);
+            }
+
+            protected override void OnCellMouseEnter(DataGridViewCellEventArgs e)
+            {
+                base.OnCellMouseEnter(e);
+                SetHot(e.RowIndex);
+            }
+
+            protected override void OnCellMouseLeave(DataGridViewCellEventArgs e)
+            {
+                base.OnCellMouseLeave(e);
+                SetHot(-1);
             }
 
             protected override void OnMouseLeave(EventArgs e)
             {
                 base.OnMouseLeave(e);
-                _hot = false;
-                Invalidate();
+                SetHot(-1);
             }
 
-            protected override void OnMouseClick(MouseEventArgs e)
+            // Only a row that goes somewhere is a button: it alone takes the hover and the hand.
+            private void SetHot(int row)
             {
-                base.OnMouseClick(e);
-                if (e.Button != MouseButtons.Left) return;
-                Focus();
-                _list.OnRowChosen(this);
+                if (ItemAt(row)?.CanGoTo != true) row = -1;
+                if (row == _hot) return;
+                int old = _hot;
+                _hot = row;
+                if (old >= 0 && old < Rows.Count) InvalidateRow(old);
+                if (row >= 0) InvalidateRow(row);
+                Cursor = row >= 0 ? Cursors.Hand : Cursors.Default;
+            }
+
+            protected override void OnCurrentCellChanged(EventArgs e)
+            {
+                base.OnCurrentCellChanged(e);
+                Ring();
             }
 
             protected override void OnGotFocus(EventArgs e)
             {
                 base.OnGotFocus(e);
-                Invalidate();
+                Ring();
             }
 
             protected override void OnLostFocus(EventArgs e)
             {
                 base.OnLostFocus(e);
-                Invalidate();
+                Ring();
             }
 
-            protected override void OnPaint(PaintEventArgs e)
+            // Draws the ring again where it was and where it is now.
+            private void Ring()
             {
-                WindowTheme theme = _list._theme;
-                Graphics g = e.Graphics;
-                // Supabase's text button: the hover takes the hover fill and the foreground (hover:text-foreground).
-                g.Clear(_hot ? theme.Hover : theme.Background);
-                Color fore = _hot ? theme.HoverForeground : theme.Foreground;
-                Color muted = _hot ? theme.HoverForeground : theme.MutedForeground;
-                int padY = _list.Px(PadY), padX = _list.Px(PadX), sign = _list.Px(Sign), words = WordsWidth(Width);
-                int titleHeight = _list.Measure(Finding.Title, _list._title, words);
-                // The sign sits on the title's first line; the chevron in the row's middle (items-center).
-                int firstLine = Math.Min(titleHeight, _list._title.Height);
-                g.DrawImage(_list.Icon(BannerBar.IconOf(KindOf(Finding.Severity)), theme.Page.Icon(KindOf(Finding.Severity))),
-                    padX, padY + Math.Max(0, (firstLine - sign) / 2), sign, sign);
-                int y = padY;
-                TextRenderer.DrawText(g, Finding.Title, _list._title, new Rectangle(WordsLeft, y, words, titleHeight), fore, Words);
-                y += Math.Max(sign, titleHeight);
-                if (!string.IsNullOrWhiteSpace(Finding.Detail))
-                {
-                    int h = _list.Measure(Finding.Detail, _list._line, words);
-                    y += _list.Px(LineGap);
-                    TextRenderer.DrawText(g, Finding.Detail, _list._line, new Rectangle(WordsLeft, y, words, h), muted, Words);
-                    y += h;
-                }
-                if (_place != null)
-                {
-                    int h = _list.Measure(_place, _list._line, words);
-                    y += _list.Px(LineGap);
-                    TextRenderer.DrawText(g, _place, _list._line, new Rectangle(WordsLeft, y, words, h), muted, Words);
-                }
-                g.DrawImage(_list.Icon("chevron-right", theme.MutedForeground), Width - padX - sign, (Height - 1 - sign) / 2, sign, sign);
-                using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, 0, Height - 1, Width, 1);
-                // Keyboard focus: the window's 2 DIP ring in the pack's ring role (WindowRenderer.DrawFocus).
-                if (Focused && ShowFocusCues)
-                {
-                    int ring = Math.Max(1, _list.Px(2));
-                    using (var pen = new Pen(theme.Focus, ring) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
-                        g.DrawRectangle(pen, 0, 0, Width, Height - 1);
-                }
+                int now = Focused ? CurrentCellAddress.Y : -1;
+                if (_ring >= 0 && _ring < Rows.Count) InvalidateRow(_ring);
+                _ring = now;
+                if (now >= 0 && now < Rows.Count) InvalidateRow(now);
             }
         }
 
-        /// <summary>The line at the top while the module's checks gave nothing: Warning's sign, then the log's words.</summary>
-        private sealed class NoticeRow : Control
+        /// <summary>A row's cell, drawn by the list; its accessible object names the finding and goes to it.</summary>
+        private sealed class FindingCell : DataGridViewTextBoxCell
         {
-            private readonly FindingsList _list;
-            private int _measuredWidth = -1;
-            private int _measured;
-
-            internal NoticeRow(FindingsList list, string text)
+            protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                          DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                          DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                          DataGridViewPaintParts paintParts)
             {
-                _list = list;
-                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
-                         | ControlStyles.ResizeRedraw, true);
-                Name = "Issues.checksFailed";
-                Text = text;
-                AccessibleRole = AccessibleRole.StaticText;
-                AccessibleName = text;
-            }
-
-            private int WordsLeft => _list.Px(PadX) + _list.Px(Sign) + _list.Px(Gap);
-
-            private int WordsWidth(int width) => Math.Max(0, width - WordsLeft - _list.Px(PadX));
-
-            internal int HeightAt(int width)
-            {
-                if (width != _measuredWidth)
+                var grid = DataGridView as FindingsGrid;
+                FindingItem item = grid?.ItemAt(rowIndex);
+                if (item == null)
                 {
-                    _measured = _list.Px(PadY) * 2 + Math.Max(_list.Px(Sign), _list.Measure(Text, _list._title, WordsWidth(width))) + 1;
-                    _measuredWidth = width;
+                    base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                               advancedBorderStyle, paintParts);
+                    return;
                 }
-                return _measured;
+                bool focused = grid.Focused && grid.Cues && rowIndex == grid.CurrentCellAddress.Y;
+                grid.List.PaintRow(graphics, cellBounds, item, rowIndex == grid.HotRow, focused);
             }
 
-            protected override void OnPaint(PaintEventArgs e)
+            protected override AccessibleObject CreateAccessibilityInstance() => new FindingAccessible(this);
+
+            /// <summary>
+            /// A row's accessible object: its name is the kind and the title, its description the lines under them, and its
+            /// default action goes to the finding where the row goes somewhere.
+            /// </summary>
+            private sealed class FindingAccessible : DataGridViewCell.DataGridViewCellAccessibleObject
             {
-                WindowTheme theme = _list._theme;
-                Graphics g = e.Graphics;
-                g.Clear(theme.Background);
-                int padY = _list.Px(PadY), padX = _list.Px(PadX), sign = _list.Px(Sign), words = WordsWidth(Width);
-                int h = _list.Measure(Text, _list._title, words);
-                int firstLine = Math.Min(h, _list._title.Height);
-                g.DrawImage(_list.Icon(BannerBar.IconOf(BannerKind.Warning), theme.Page.Icon(BannerKind.Warning)),
-                    padX, padY + Math.Max(0, (firstLine - sign) / 2), sign, sign);
-                TextRenderer.DrawText(g, Text, _list._title, new Rectangle(WordsLeft, padY, words, h), theme.Foreground, Words);
-                using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, 0, Height - 1, Width, 1);
+                internal FindingAccessible(DataGridViewCell owner)
+                    : base(owner)
+                {
+                }
+
+                private FindingsGrid Grid => Owner?.DataGridView as FindingsGrid;
+
+                private FindingItem Item => Grid?.ItemAt(Owner.RowIndex);
+
+                public override string Name
+                {
+                    get
+                    {
+                        FindingItem item = Item;
+                        return item == null ? base.Name : WordOf(item.Finding.Severity) + ": " + item.Finding.Title;
+                    }
+                }
+
+                public override string Value
+                {
+                    get { return Item == null ? base.Value : string.Empty; }
+                    set { }
+                }
+
+                public override string Description
+                {
+                    get
+                    {
+                        FindingItem item = Item;
+                        return item == null ? base.Description : string.Join(" ", item.Lines);
+                    }
+                }
+
+                public override string DefaultAction
+                {
+                    get
+                    {
+                        FindingItem item = Item;
+                        return item == null ? base.DefaultAction : item.CanGoTo ? "Go to" : string.Empty;
+                    }
+                }
+
+                public override void DoDefaultAction()
+                {
+                    if (Item == null)
+                    {
+                        base.DoDefaultAction();
+                        return;
+                    }
+                    Grid.ChooseAt(Owner.RowIndex);
+                }
             }
         }
 
-        /// <summary>The list before the first run: three rows of the window's skeleton, a sign's block and a line's.</summary>
+
+        /// <summary>The list before the first run: Supabase's GenericSkeletonLoader, three bars of the window's skeleton.</summary>
         private sealed class SkeletonRows : Control
         {
-            private const int Rows = 3;
+            // GenericSkeletonLoader (packages/ui-patterns/src/ShimmeringLoader/index.tsx@86c813ec): p-4, space-y-2, and three
+            // ShimmeringLoader bars of py-3, the second w-3/4 and the third w-1/2.
+            private const int Pad = 16;
+            private const int Bar = 24;
+            private const int Space = 8;
             private readonly FindingsList _list;
 
             internal SkeletonRows(FindingsList list)
@@ -529,7 +803,7 @@ namespace mbi.platform.window
                          | ControlStyles.ResizeRedraw, true);
                 Name = "Issues.skeleton";
                 AccessibleRole = AccessibleRole.ProgressBar;
-                AccessibleName = "Checking";
+                AccessibleName = "Checking for issues";
             }
 
             protected override void OnPaint(PaintEventArgs e)
@@ -537,18 +811,53 @@ namespace mbi.platform.window
                 WindowTheme theme = _list._theme;
                 int dpi = _list._dpi;
                 e.Graphics.Clear(theme.Background);
-                int padY = _list.Px(PadY), padX = _list.Px(PadX), sign = _list.Px(Sign);
-                int row = padY * 2 + sign;
-                int left = padX + sign + _list.Px(Gap);
-                for (int i = 0; i < Rows; i++)
-                {
-                    int top = i * row + padY;
-                    SkeletonBlock.Fill(e.Graphics, theme.Page.Skeleton, new Rectangle(padX, top, sign, sign), dpi);
-                    int width = Math.Max(sign, (Width - left - padX) * (i == 1 ? 1 : 3) / (i == 1 ? 2 : 4));
-                    SkeletonBlock.Fill(e.Graphics, theme.Page.Skeleton, new Rectangle(left, top, width, sign), dpi);
-                }
+                int pad = _list.Px(Pad), bar = _list.Px(Bar), space = _list.Px(Space);
+                int full = Math.Max(0, Width - 2 * pad);
+                int[] widths = { full, full * 3 / 4, full / 2 };
+                for (int i = 0; i < widths.Length; i++)
+                    SkeletonBlock.Fill(e.Graphics, theme.Page.Skeleton, new Rectangle(pad, pad + i * (bar + space), widths[i], bar), dpi);
             }
         }
+    }
+
+    /// <summary>
+    /// What a module gives its list of findings beyond the findings themselves: which rows go somewhere, the failed banner's
+    /// words, and how its checks run again.
+    /// </summary>
+    public sealed class FindingsListOptions
+    {
+        /// <summary>The words that name no module, for a list made without options.</summary>
+        internal static readonly FindingsListOptions Default = new FindingsListOptions(
+            null,
+            "The module's checks didn't finish, so only the tables' own findings are listed.",
+            "The module's checks didn't finish. The tables' own checks found no issues.",
+            null);
+
+        /// <param name="canGoTo">Whether a finding's row goes somewhere when chosen; null: every row does.</param>
+        /// <param name="checksFailedText">The failed banner's words while the tables' own findings are listed under it.</param>
+        /// <param name="checksFailedNoneText">The failed banner's words while the tables' own checks found nothing.</param>
+        /// <param name="checkAgain">Runs the module's checks again, the banner's Check again; null: the banner has no button.</param>
+        public FindingsListOptions(Func<Finding, bool> canGoTo, string checksFailedText, string checksFailedNoneText, Action checkAgain)
+        {
+            if (string.IsNullOrWhiteSpace(checksFailedText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedText));
+            if (string.IsNullOrWhiteSpace(checksFailedNoneText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedNoneText));
+            CanGoTo = canGoTo;
+            ChecksFailedText = checksFailedText;
+            ChecksFailedNoneText = checksFailedNoneText;
+            CheckAgain = checkAgain;
+        }
+
+        /// <summary>Whether a finding's row goes somewhere when chosen; null: every row does.</summary>
+        public Func<Finding, bool> CanGoTo { get; }
+
+        /// <summary>The failed banner's words while the tables' own findings are listed under it.</summary>
+        public string ChecksFailedText { get; }
+
+        /// <summary>The failed banner's words while the tables' own checks found nothing.</summary>
+        public string ChecksFailedNoneText { get; }
+
+        /// <summary>Runs the module's checks again; null: the banner has no button.</summary>
+        public Action CheckAgain { get; }
     }
 
     /// <summary>The finding a list's row was chosen for (<see cref="FindingsList.Chosen"/>).</summary>

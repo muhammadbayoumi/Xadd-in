@@ -331,7 +331,8 @@ namespace Platform.Tests.Hosting
                 PagesOpened.Add(pageId);
             }
 
-            public mbi.platform.window.FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place)
+            public mbi.platform.window.FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place,
+                                                                    mbi.platform.window.FindingsListOptions options)
             {
                 ListsAsked.Add(findings);
                 return null;
