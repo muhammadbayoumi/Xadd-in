@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RebarX Drawing pane: the spiral at the pane's fit</title>
+<meta name="claude:search" content="A decision page for the RebarX Drawing pane: how the spiral of a pile cage reads at the pane's fit. Three options drawn side by side from real window captures, light and dark, with the measured spacing of each turn. The reader picks one; the recommended option comes first.">
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set
+   of names; the project's drawing style, as its profile names it, sets their values. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1200px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:75ch}
+.lead{color:var(--mute)}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.link{fill:none;stroke:var(--mute)}
+.bar{fill:var(--steel)}
+.dim{stroke:var(--measure);stroke-width:1}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+.options{grid-template-columns:1fr}.wholes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}figcaption{font-size:13px;color:var(--mute);margin:0 0 4px}table.numbers{border-collapse:collapse;margin:8px 0 0;font-size:14px}table.numbers th,table.numbers td{border:1px solid var(--line);padding:4px 8px;text-align:start;vertical-align:top}table.numbers caption{text-align:start;font-weight:700}details{margin:0 0 10px}</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>RebarX Drawing pane: how the spiral reads at the pane's fit</h1>
+<p class="lead">The elevation will draw the true helix (<cite>#1328 decision 1</cite>). In the Drawing pane at its fit, <code>P1</code>'s spiral has <span data-key="spiral.turns">130</span> turns over <span data-key="spiral.length_m">18</span> m: <span data-key="zone1.turns">30</span> at a pitch of <span data-key="zone1.pitch">100</span> mm and <span data-key="zone2.turns">100</span> at <span data-key="zone2.pitch">150</span> mm. The cage is drawn <span data-key="fit.cage_dip">389</span> DIP tall, so a turn is <span data-key="fit.turn1">2.16</span> or <span data-key="fit.turn2">3.24</span> DIP, against a least stroke of <span data-key="least.dip">1</span> DIP. <b>Which should the pane draw at fit?</b> PDF and CAD keep every turn whatever you choose.</p>
+<div class="warnings"><p class="lead"><b>How this page is made.</b> Xadd-in has no mbi-ask profile, so the page is built on the skill's own builder. Every picture is the gallery's capture of the real window, on a hidden desktop, from the mock branch <code>claude/1379-drawing-pane-mock</code> at <code>a709fef3</code>, which never merges. Each detail is shown at one device pixel to one of a <span data-key="display.percent">150</span> % screen. The numbers come from the capture's log and the code, and the builder stops if any number on the page differs from them.</p><table class="numbers"><caption>The numbers</caption><tr><th scope='row'><code>P1</code>'s spiral zones (the gallery's sample)</th><td>zone <span data-key="zone1.no">1</span>: <span data-key="zone1.turns">30</span> turns at <span data-key="zone1.pitch">100</span> mm over <span data-key="zone1.length_m">3</span> m; zone <span data-key="zone2.no">2</span>: <span data-key="zone2.turns">100</span> turns at <span data-key="zone2.pitch">150</span> mm over <span data-key="zone2.length_m">15</span> m; bar <span data-key="zone1.bar">12</span> mm</td></tr><tr><th scope='row'>The cage at fit (the canvas's fitted view, logged)</th><td><span data-key="fit.dip_per_m">21.61</span> DIP a metre: <span data-key="fit.cage_dip">389</span> DIP of cage in a <span data-key="fit.canvas_dip">480</span>-DIP canvas</td></tr><tr><th scope='row'>A turn at fit</th><td><span data-key="fit.turn1">2.16</span> DIP in zone <span data-key="zone1.no">1</span>, <span data-key="fit.turn2">3.24</span> DIP in zone <span data-key="zone2.no">2</span></td></tr><tr><th scope='row'>A turn zoomed in</th><td><span data-key="zoom.notches">8</span> notches of ×<span data-key="zoom.step">1.2</span>, ×<span data-key="zoom.factor">4.30</span> in all: <span data-key="zoom.turn1">9.29</span> and <span data-key="zoom.turn2">13.94</span> DIP</td></tr><tr><th scope='row'>The least stroke (<cite>SceneRenderer.Least</cite>)</th><td><span data-key="least.dip">1</span> DIP, <span data-key="least.px">1.5</span> device px at <span data-key="display.percent">150</span> %</td></tr><tr><th scope='row'>The bar to scale</th><td><span data-key="fit.bar1">0.97</span> DIP at fit, <span data-key="zoom.bar1">4.18</span> DIP zoomed</td></tr><tr><th scope='row'>The spiral on the paper (<cite>WCAG 1.4.11</cite> asks <span data-key="wcag.nontext">3</span>:<span data-key="one">1</span>)</th><td>Clay light <span data-key="light.spiral_contrast">5.57</span>:<span data-key="one">1</span>, Clay dark <span data-key="dark.spiral_contrast">3.10</span>:<span data-key="one">1</span></td></tr><tr><th scope='row'>(c)'s band</th><td>its outline is the spiral's colour, so it meets the paper at the ratios above; its fill is a tint, light <span data-key="light.band_contrast">1.83</span>:<span data-key="one">1</span> and dark <span data-key="dark.band_contrast">1.33</span>:<span data-key="one">1</span>, which marks the zone and carries nothing alone</td></tr><tr><th scope='row'>At the least window, <span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></th><td>the canvas keeps its <span data-key="fit.canvas_dip">480</span> DIP and the pane scrolls: <span data-key="small.cage_shown_pct">56</span> % of the cage shows without scrolling. The layout is the study's next stage.</td></tr></table></div>
+</header>
+<main>
+<div class="options"><section class="option recommended" id="option-c"><p class="badge">Recommended</p><h2>(c) A tone band at fit, the true turns once zoomed in</h2><p class="outcome">At fit, each zone is one band the width of the helix, filled with the spiral's colour at <span data-key="band.opacity_pct">35</span> % and outlined at the least stroke, <span data-key="least.dip">1</span> DIP, beside the zone's pitch label as the elevation draws it today. Zoomed in, the true turns appear: <span data-key="zoom.notches">8</span> notches of the wheel (×<span data-key="zoom.factor">4.3</span>) give <span data-key="zoom.turn1">9.29</span> and <span data-key="zoom.turn2">13.94</span> DIP a turn. PDF and CAD keep every turn whatever the pane shows.</p><p class="why"><b>Why recommended (the session's own reading, no source settles it):</b> at <span data-key="fit.turn1">2.16</span> and <span data-key="fit.turn2">3.24</span> DIP a turn, against a <span data-key="least.dip">1</span>-DIP stroke, no turn can be told apart at fit. The band still shows where each zone runs, and its pitch label stays. The true helix appears wherever it can be seen (<cite>#1328 decision 1</cite>). The level of detail is a feature of the drawing lane (<cite>#141</cite>), built once for every canvas.</p><figure><svg viewBox="0 0 633 489" width="633" height="489" role="img" aria-label="Option c at fit: the Drawing pane&#x27;s elevation, Clay light and Clay dark" style="max-width:633px"><text x="0" y="14">Clay light · at fit, <tspan data-key="size.1100x640.w">1,100</tspan> × <tspan data-key="size.1100x640.h">640</tspan></text><text x="329" y="14">Clay dark</text><image href="img/c-1100x640-light-detail.png" x="0" y="22" width="304.7" height="467.3"/><image href="img/c-1100x640-dark-detail.png" x="328.7" y="22" width="304.7" height="467.3"/></svg><svg viewBox="0 0 631 489" width="631" height="489" role="img" aria-label="Option c zoomed in: the Drawing pane&#x27;s elevation, Clay light and Clay dark" style="max-width:631px"><text x="0" y="14">Clay light · zoomed ×<tspan data-key="zoom.factor">4.3</tspan>, <tspan data-key="size.1100x640.w">1,100</tspan> × <tspan data-key="size.1100x640.h">640</tspan></text><text x="327" y="14">Clay dark</text><image href="img/c-zoom-1100x640-light-detail.png" x="0" y="22" width="303.3" height="466.7"/><image href="img/c-zoom-1100x640-dark-detail.png" x="327.3" y="22" width="303.3" height="466.7"/></svg></figure><div class="wholes"><figure><figcaption>The whole window, <span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/c-1100x640-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure><figure><figcaption>The whole window, <span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/c-600x400-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure></div><details><summary>The whole window in Clay dark</summary><div class="wholes"><figure><figcaption><span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/c-1100x640-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure><figure><figcaption><span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/c-600x400-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure></div></details></section><section class="option" id="option-a"><h2>(a) Every turn of the true helix, at every zoom</h2><p class="outcome">Every one of the <span data-key="spiral.turns">130</span> turns, front solid and back dashed, at the bar's width to scale: <span data-key="fit.bar1">0.97</span> DIP at fit, so drawn at the least stroke, <span data-key="least.dip">1</span> DIP (<span data-key="least.px">1.5</span> device px at <span data-key="display.percent">150</span> %). At fit a turn is <span data-key="fit.turn1">2.16</span> DIP in zone <span data-key="zone1.no">1</span> and <span data-key="fit.turn2">3.24</span> DIP in zone <span data-key="zone2.no">2</span>, so the strokes of neighbouring turns run into each other. Zoomed ×<span data-key="zoom.factor">4.3</span>, the turns are <span data-key="zoom.turn1">9.29</span> and <span data-key="zoom.turn2">13.94</span> DIP apart and the bar is <span data-key="zoom.bar1">4.18</span> DIP.</p><figure><svg viewBox="0 0 631 489" width="631" height="489" role="img" aria-label="Option a at fit: the Drawing pane&#x27;s elevation, Clay light and Clay dark" style="max-width:631px"><text x="0" y="14">Clay light · at fit, <tspan data-key="size.1100x640.w">1,100</tspan> × <tspan data-key="size.1100x640.h">640</tspan></text><text x="327" y="14">Clay dark</text><image href="img/a-1100x640-light-detail.png" x="0" y="22" width="303.3" height="466.7"/><image href="img/a-1100x640-dark-detail.png" x="327.3" y="22" width="303.3" height="466.7"/></svg></figure><div class="wholes"><figure><figcaption>The whole window, <span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/a-1100x640-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure><figure><figcaption>The whole window, <span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/a-600x400-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure></div><details><summary>The whole window in Clay dark</summary><div class="wholes"><figure><figcaption><span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/a-1100x640-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure><figure><figcaption><span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/a-600x400-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure></div></details></section><section class="option" id="option-b"><h2>(b) The front half of each turn only</h2><p class="outcome">The front halves only, solid: half the strokes of (a). A turn still takes <span data-key="fit.turn1">2.16</span> and <span data-key="fit.turn2">3.24</span> DIP at fit, so in zone <span data-key="zone1.no">1</span> the solid halves sit <span data-key="fit.turn1">2.16</span> DIP apart, about two strokes. The hidden halves are gone, so the drawing is no longer the true helix that <cite>#1328 decision 1</cite> asks for.</p><figure><svg viewBox="0 0 631 487" width="631" height="487" role="img" aria-label="Option b at fit: the Drawing pane&#x27;s elevation, Clay light and Clay dark" style="max-width:631px"><text x="0" y="14">Clay light · at fit, <tspan data-key="size.1100x640.w">1,100</tspan> × <tspan data-key="size.1100x640.h">640</tspan></text><text x="327" y="14">Clay dark</text><image href="img/b-1100x640-light-detail.png" x="0" y="22" width="303.3" height="464.7"/><image href="img/b-1100x640-dark-detail.png" x="327.3" y="22" width="303.3" height="464.7"/></svg></figure><div class="wholes"><figure><figcaption>The whole window, <span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/b-1100x640-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure><figure><figcaption>The whole window, <span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/b-600x400-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure></div><details><summary>The whole window in Clay dark</summary><div class="wholes"><figure><figcaption><span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/b-1100x640-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure><figure><figcaption><span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/b-600x400-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure></div></details></section><section class="option" id="option-v26"><h2>Concept <cite>v26</cite>'s schematic, for reference only</h2><p class="outcome">Not offered. <cite>v26</cite> draws a zigzag whose turn is max(<span data-key="v26.least_px">10</span>, <span data-key="v26.px_per_turn">14</span> × pitch ÷ the least pitch) px of a <span data-key="v26.cage_px">400</span>-px cage: <span data-key="v26.turn1">14</span> and <span data-key="v26.turn2">21</span> px a turn here, not to scale. The owner's rule for real drawings, «يجب الرسمم يكون حقيقى حتى لو فى section» (<cite>#1230 -7905334065</cite>), rules a schematic out.</p><figure><svg viewBox="0 0 631 481" width="631" height="481" role="img" aria-label="Concept v26 at fit: the Drawing pane&#x27;s elevation, Clay light and Clay dark" style="max-width:631px"><text x="0" y="14">Clay light · at fit, <tspan data-key="size.1100x640.w">1,100</tspan> × <tspan data-key="size.1100x640.h">640</tspan></text><text x="327" y="14">Clay dark</text><image href="img/v26-1100x640-light-detail.png" x="0" y="22" width="303.3" height="458.7"/><image href="img/v26-1100x640-dark-detail.png" x="327.3" y="22" width="303.3" height="458.7"/></svg></figure><div class="wholes"><figure><figcaption>The whole window, <span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/v26-1100x640-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure><figure><figcaption>The whole window, <span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/v26-600x400-light.png" alt="The whole window, Clay light" style="width:100%;height:auto;display:block"></figure></div><details><summary>The whole window in Clay dark</summary><div class="wholes"><figure><figcaption><span data-key="size.1100x640.w">1,100</span> × <span data-key="size.1100x640.h">640</span></figcaption><img src="img/v26-1100x640-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure><figure><figcaption><span data-key="size.600x400.w">600</span> × <span data-key="size.600x400.h">400</span></figcaption><img src="img/v26-600x400-dark.png" alt="The whole window, Clay dark" style="width:100%;height:auto;display:block"></figure></div></details></section></div>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+
+</script>
+</body>
+</html>

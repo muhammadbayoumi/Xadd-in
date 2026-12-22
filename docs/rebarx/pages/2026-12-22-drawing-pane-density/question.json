@@ -1,0 +1,17 @@
+{
+ "question": "How should the RebarX Drawing pane draw the spiral at its fit?",
+ "options": [
+  {
+   "label": "(c) Band at fit, turns zoomed (Recommended)",
+   "description": "One band a zone at fit (2.16 and 3.24 DIP a turn can't be told apart); the true turns from x4.3 (9.29 and 13.94 DIP). PDF/CAD keep every turn."
+  },
+  {
+   "label": "(a) Every turn, every zoom",
+   "description": "All 130 turns, front solid and back dashed; at fit the zone reads as a solid block."
+  },
+  {
+   "label": "(b) Front halves only",
+   "description": "Half the strokes, still about two strokes apart at fit; no longer the true helix of #1328 decision 1."
+  }
+ ]
+}
