@@ -108,12 +108,12 @@ namespace mbi.gallery
                 var make = row.Make;
                 bool problems = row.Name == "problems";
                 if (problems)
-                    yield return Make(name + "-1132-settings-problems-top", () => Open(theme, Samples(all: true, settingsRows: make())), RebarXContent.SettingsPage,
+                    yield return Make1132(name + "-1132-settings-problems-top", () => Open(theme, Samples(all: true, settingsRows: make())), RebarXContent.SettingsPage,
                                       Sizes1132, form => CoreFindings(form, make()));
                 foreach (var at in new[] { ("design", design), ("detailing", detailing), ("sheet", sheet) })
                 {
                     string header = at.Item2;
-                    yield return Make(name + "-1132-settings-" + row.Name + "-" + at.Item1, () => Open(theme, Samples(all: true, settingsRows: make())),
+                    yield return Make1132(name + "-1132-settings-" + row.Name + "-" + at.Item1, () => Open(theme, Samples(all: true, settingsRows: make())),
                                       RebarXContent.SettingsPage, Sizes1132, form =>
                                       {
                                           if (problems) CoreFindings(form, make());
@@ -121,12 +121,139 @@ namespace mbi.gallery
                                       });
                 }
             }
-            yield return Make(name + "-1132-pile-types", () => Open(theme, Samples(all: true)), RebarXContent.PileTypesPage, Sizes1132);
-            yield return Make(name + "-1132-pile-types-problems", () => Open(theme, Samples(all: true, typesRows: TypesProblems())),
-                              RebarXContent.PileTypesPage, Sizes1132, form => CoreFindings(form, null, TypesProblems()));
-            yield return Make(name + "-1132-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132);
-            yield return Make(name + "-1132-piles-platform", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132,
+            yield return Make1132(name + "-1132-pile-types", () => Open(theme, Samples(all: true, typesRows: Types1132())), RebarXContent.PileTypesPage,
+                                  Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)));
+            yield return Make1132(name + "-1132-pile-types-problems", () => Open(theme, Samples(all: true, typesRows: TypesProblems())),
+                              RebarXContent.PileTypesPage, Sizes1132, form =>
+                              {
+                                  CoreFindings(form, null, TypesProblems());
+                                  ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile));
+                              });
+            yield return Make1132(name + "-1132-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132);
+            yield return Make1132(name + "-1132-piles-platform", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132,
                               form => ScrollToColumn(form, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform)));
+
+            // The marked states, Clay light only: numbered markers in the reference sheet's order.
+            if (name != "clay-light") yield break;
+            string platform = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform);
+            yield return Make1132(name + "-1132-marked-settings-top", () => Open(theme, Samples(all: true, settingsRows: NewProjectRow())),
+                                  RebarXContent.SettingsPage, Sizes1132, null, form => new[] { LineMarker(form, RebarXSettings.DesignLine, "Design and code's line (row 15)") });
+            yield return Make1132(name + "-1132-marked-settings-design", () => Open(theme, Samples(all: true, settingsRows: NewProjectRow())),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, design), form => new[]
+            {
+                RecordMarker(form, design, "Column", "A new row of the record, in its section (rows 13, 14)"),
+                RecordMarker(form, design, "Source", "A text value's Source: who decides (row 16)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.OverCasting), "Value", "A new project's starting value, written in (row 6)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.OverCasting), "Source", "A number's Source: who decides, and what a blank takes (row 16)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.VerticalityTolerance), "Unit", "The unit 1:N (row 4)"),
+            });
+            yield return Make1132(name + "-1132-marked-settings-detailing", () => Open(theme, Samples(all: true, settingsRows: NewProjectRow())),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, detailing), form => new[]
+            {
+                RecordMarker(form, detailing, "Column", "The spacers' rows, in Detailing and fabrication (row 14)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpacerSpacing), "Source", "The detailer's Source (row 16)"),
+            });
+            yield return Make1132(name + "-1132-marked-settings-sheet", () => Open(theme, Samples(all: true, settingsRows: Settings1132(blank: true))),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, sheet), form => new[]
+            {
+                LineMarker(form, RebarXSettings.SheetLine, "Drawing sheet's line (new)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Value", "A blank option: its first choice, in italics (rows 8, 17)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle), "Unit", "The option's other choice (row 8; Q1)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles), "Value", "Setting out piles' choices (row 7)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid), "Source", "Coordinate grid's Source, its EPSG code (row 16)"),
+            });
+            yield return Make1132(name + "-1132-marked-settings-problems", () => Open(theme, Samples(all: true, settingsRows: Settings1132(blank: false))),
+                                  RebarXContent.SettingsPage, Sizes1132, form =>
+                                  {
+                                      CoreFindings(form, Settings1132(blank: false));
+                                      ScrollToRow(form, design);
+                                  }, form => new[]
+            {
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.VerticalityTolerance), "Value", "Text in a number cell: the platform's mark (row 21)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests), "Value", "The longest text, cut with an ellipsis (#1504)"),
+                RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CslTubeDiameter), "Column", "A value V-01 refuses: the core's mark (row 21)"),
+            });
+            yield return Make1132(name + "-1132-marked-pile-types", () => Open(theme, Samples(all: true, typesRows: Types1132())), RebarXContent.PileTypesPage,
+                                  Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)), form => new[]
+            {
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), -1, "The two new columns' headers (rows 1-3)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 0, "A blank CSL tubes: the rule's count for Ø1200, inherited (row 18)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 3, "The rule's count for Ø1500 (row 18)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), 1, "A typed 0: none (row 10)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile), 2, "Test pile Yes (row 9)"),
+                GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile), 0, "A blank Test pile shows nothing (row 19)"),
+            });
+            yield return Make1132(name + "-1132-marked-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132,
+                                  form => ShowColumn(form, platform), form => new[]
+            {
+                GridMarker(form, platform, -1, "Platform, after Cap (rows 1, 20)"),
+                GridMarker(form, platform, 0, "A level, m, to two decimals (row 11)"),
+                GridMarker(form, platform, 3, "A blank Platform: none (row 11)"),
+            });
+        }
+
+        private static Scenario Make1132(string state, Func<Form> open, string page, ScenarioSize[] sizes, Action<Form> after = null,
+                                         Func<Form, IEnumerable<Marker>> markers = null) =>
+            new Scenario(Surface, state, sizes, ShowMode.Modeless, open, form => form.Visible, markers ?? (form => Enumerable.Empty<Marker>()), form =>
+            {
+                Pick(form, page);
+                after?.Invoke(form);
+            });
+
+        /// <summary>The sample types and P4, Ø1500 with a blank CSL tubes, made for this state: the rule's count above its minimum.</summary>
+        private static IReadOnlyList<CellValue[]> Types1132()
+        {
+            List<CellValue[]> rows = TableEditorSamples.PileTypesRows().Select(r => r.ToArray()).ToList();
+            var p4 = new CellValue[RebarXTables.PileTypes.Columns.Count];
+            p4[0] = CellValue.FromText("P4");
+            p4[1] = CellValue.FromNumber(1500);
+            p4[3] = CellValue.FromNumber(20000);
+            rows.Add(p4);
+            return rows;
+        }
+
+        // A marker on the section line that reads so.
+        private static Marker LineMarker(Form form, string line, string element)
+        {
+            Label label = Descendants(form).OfType<Label>().First(l => l.Text == line);
+            return new Marker(element, label);
+        }
+
+        // A marker on one cell of the record's row whose Column reads so: its place summed from the grid's widths and heights.
+        private static Marker RecordMarker(Form form, string header, string column, string element)
+        {
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            foreach (DataGridView grid in Descendants(view).OfType<DataGridView>().Where(g => !(g is TableEditor)))
+                foreach (DataGridViewRow row in grid.Rows)
+                    if (string.Equals(Convert.ToString(row.Cells[0].FormattedValue), header, StringComparison.Ordinal))
+                    {
+                        DataGridView held = grid;
+                        int index = row.Index;
+                        return new Marker(element, grid, () =>
+                        {
+                            DataGridViewColumn col = held.Columns[column];
+                            int x = held.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && c.DisplayIndex < col.DisplayIndex).Sum(c => c.Width);
+                            int y = held.ColumnHeadersHeight + held.Rows.Cast<DataGridViewRow>().Take(index).Sum(r => r.Height);
+                            return new System.Drawing.Rectangle(x, y, col.Width, held.Rows[index].Height);
+                        });
+                    }
+            throw new InvalidOperationException("The record shows no row '" + header + "'.");
+        }
+
+        // A marker on a cell of the page's grid, or on its header where the row is -1.
+        private static Marker GridMarker(Form form, string header, int row, string element)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().First();
+            DataGridViewColumn col = grid.Columns.Cast<DataGridViewColumn>().First(c => c.HeaderText == header);
+            return new Marker(element, grid, () => grid.GetCellDisplayRectangle(col.Index, row, false));
+        }
+
+        // The page's grid scrolled, only where it must be, so the column is in view.
+        private static void ShowColumn(Form form, string header)
+        {
+            DataGridView grid = Descendants(form).OfType<TableEditor>().First();
+            DataGridViewColumn col = grid.Columns.Cast<DataGridViewColumn>().First(c => c.HeaderText == header);
+            if (grid.GetColumnDisplayRectangle(col.Index, false).Width < col.Width) grid.FirstDisplayedScrollingColumnIndex = col.Index;
         }
 
         /// <summary>

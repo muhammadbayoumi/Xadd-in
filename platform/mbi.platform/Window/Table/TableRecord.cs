@@ -683,14 +683,35 @@ namespace mbi.platform.window
         // pictures); Source fills what is left. Each grid's text is measured with its handle, so a grid without one waits.
         private void FitColumns()
         {
-            if (_parts.Any(p => !p.Grid.IsHandleCreated)) return;
+            if (_parts.Count == 0 || _parts.Any(p => !p.Grid.IsHandleCreated)) return;
+            var widths = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (string name in new[] { ColumnName, ValueName, UnitName })
             {
                 int width = _parts.Max(p => p.Grid.Columns[name].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
                 // A skeleton needs room for its block where the values are blank.
                 if (_loading && name != ColumnName) width = Math.Max(width, SkeletonBlock.MinimumWidth(_dpi));
-                foreach (Part part in _parts) part.Grid.Columns[name].Width = width;
+                widths[name] = width;
             }
+            // MOCK (#1504, #1132 step 3): a long value would push Source and Unit out of view. Value takes at most half of
+            // what Column and Unit leave; a longer value is cut with an ellipsis, as Source is, and its tooltip shows it whole.
+            if (Environment.GetEnvironmentVariable("MBIX_1504") != "before")
+            {
+                int left = ClientSize.Width - widths[ColumnName] - widths[UnitName];
+                widths[ValueName] = Math.Min(widths[ValueName], left / 2);
+            }
+            foreach (Part part in _parts)
+                foreach (KeyValuePair<string, int> width in widths)
+                {
+                    DataGridViewColumn column = part.Grid.Columns[width.Key];
+                    column.Width = Math.Max(column.MinimumWidth, width.Value);
+                }
+        }
+
+        // MOCK (#1504): the cap follows the record's width.
+        protected override void OnClientSizeChanged(EventArgs e)
+        {
+            base.OnClientSizeChanged(e);
+            FitColumns();
         }
 
         /// <summary>
