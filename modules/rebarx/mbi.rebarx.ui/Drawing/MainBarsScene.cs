@@ -110,7 +110,7 @@ namespace mbi.rebarx.ui.drawing
                                            new StrokeStyle(role, LineKind.Solid, BarWidthMm, SizeUnit.Paper)));
 
                     // s2:667-669: its words, reading from below, their bottom 1.2 mm left of the line at the piece's middle depth.
-                    string words = BarLabels.Of(piece.Mark, count + " " + BarLabels.Bar(piece.Bar), bar.Length);
+                    string words = BarLabels.Of(piece.Mark, count + " " + BarLabels.Bar(piece.Bar, type.ShapeReference), bar.Length);
                     texts.Add(new Label(entity, new Point2(xx - WordsOffMm * across, middle), words, TextMm, SizeUnit.Paper,
                                         LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 
@@ -177,7 +177,7 @@ namespace mbi.rebarx.ui.drawing
                                         .OrderBy(piece => piece.From).ThenBy(piece => piece.Mark, StringComparer.Ordinal).ToList();
             if (pieces.Count == 0)
                 throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
-                    "The longitudinal run {0} (T{1:g}, {2} to {3} mm) has no piece among the pile type's bar lines: its main bars are not drawn.",
+                    "The longitudinal run {0} ({1:g} mm bars, {2} to {3} mm) has no piece among the pile type's bar lines: its main bars are not drawn.",
                     string.Join(", ", run.Select(b => b.Mark)), bar, from, to));
             return pieces;
         }
