@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using mbi.cad;
@@ -576,16 +577,145 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("\"section-A\"", past.Message);
         }
 
-        [Fact]
-        public void Sheet2_Of_RefusesAnElevationPastItsBox_NamingIt()
+        // An 18 m cage under a 1500 mm cap that the pile's head enters 75 mm: step 10's ROOM_CAP draws the cage
+        // 524 / (1 + 1425 / 18000) = 485.56 mm tall (docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:93), and the
+        // cap at the same scale down: 1500 x 485.56 / 18000 = 40.46 mm thick.
+        private const double CageUnderCap = 524 / (1 + 1425.0 / 18000), CapDrawn = 1500 * CageUnderCap / 18000;
+
+        // A type with one longitudinal run, one stretch of spiral and so one cut, under a cap of the thickness given, or none:
+        // the middle column then holds piles up to 1800 mm (#1340).
+        private static PileTypeSchedule OneRun(double diameter, double cage, double? cap)
+            => Type(diameter, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 20, 25) },
+                    new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap);
+
+        [Theory]
+        // #1329's answer «1. ≤ cap thickness» (-7909608315): 1:20 across, unless the pile would be drawn wider than its cap is
+        // drawn thick; then max(20, D / 40.46). D600 is 30 mm wide at 1:20 and stays; D1200, D1500 and D1800 go to 1:29.66,
+        // 1:37.07 and 1:44.48. The owner's page printed 1:44.49 for D1800: it divided by the thickness rounded, 40.46 mm.
+        [InlineData(600.0, 20.0)]
+        [InlineData(1200.0, 29.66)]
+        [InlineData(1500.0, 37.07)]
+        [InlineData(1800.0, 44.48)]
+        public void Sheet2_ElevationRatio_DrawsThePileNoWiderThanItsCapIsDrawnThick(double diameter, double page)
         {
-            // A 1500 mm pile under a 1500 mm cap, one cut so the middle column fits: the cap is drawn 230.45 mm wide at the
-            // sheet's 1:20, past the elevation's 216.48 mm box (#1317 fix-r3 gate). Of refuses it through Holding, never clips.
-            PileTypeSchedule capped = Type(1500, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
-                                           new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, cap: 1500);
-            var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(capped, Title, Notes, 3, "v1"));
-            Assert.Contains("\"" + RebarXSheet2.ElevationId + "\"", e.Message);
-            Assert.Contains("does not hold its drawing", e.Message);
+            PileTypeSchedule type = OneRun(diameter, 18000, 1500);
+            double ratio = RebarXSheet2.ElevationRatioOf(type);
+            Assert.Equal(page, ratio, 2);
+            Near(Math.Max(20, diameter / CapDrawn), ratio);
+
+            // The cage keeps its height on the sheet at any scale across, so the exaggeration grows with the ratio: past 1:20,
+            // to the pile's diameter over the cap's thickness.
+            Near(CageUnderCap * ratio / 18000, RebarXSheet2.ElevationExaggeration(type));
+            if (ratio > 20) Near(diameter / 1500, RebarXSheet2.ElevationExaggeration(type));
+
+            // A type without a cap is at 1:20 (#1329: an uncapped type is unchanged), however wide.
+            Near(RebarXSheet2.ElevationRatio, RebarXSheet2.ElevationRatioOf(OneRun(diameter, 18000, null)));
+        }
+
+        [Theory]
+        // The pile is drawn at 1:20, as D800 is, 40 mm wide, just under the cap's 40.46 mm; or as wide as its cap is drawn thick,
+        // 40.46 mm. The cap is 1.5 D out from the axis and its break lines' zigzag 4 of the elevation's pixels, D / 110, further:
+        // 3 + 8 / 110 = 3.0727 times the pile's width, 122.91 and 124.33 mm, inside the elevation's 216.48 mm box
+        // (#1329 -7909899763). At 1:20, D1500 and D1800 drew their caps 230.45 and 276.55 mm wide and Of refused them (#1317
+        // fix-r3 gate). The owner's page drew D600: with this type's T20 rings, its sheet 2 fails today in the ring's detail,
+        // whose lap is longer than the ring is round (#1456), whatever the elevation's scale.
+        [InlineData(800.0, 40.0, 122.91)]
+        [InlineData(1500.0, 40.46, 124.33)]
+        [InlineData(1800.0, 40.46, 124.33)]
+        public void Sheet2_ACappedPile_IsDrawnAtItsRatio_AndItsCapFitsTheBox(double diameter, double pile, double cap)
+        {
+            PileTypeSchedule type = OneRun(diameter, 18000, 1500);
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            double ratio = RebarXSheet2.ElevationRatioOf(type);
+            Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
+            Near(ratio, elevation.Transform.Ratio);
+
+            Bounds concrete = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "concrete").Primitives);
+            Assert.Equal(pile, concrete.Width, 2);
+            Level(diameter / ratio, concrete.Width);
+            IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
+            Bounds drawn = OnPaper(elevation, capLayer);
+            Assert.Equal(cap, drawn.Width, 2);
+            Level((3 + 8 / 110.0) * diameter / ratio, drawn.Width);
+            Assert.True(elevation.Paper.Contains(drawn), drawn + " in " + elevation.Paper);
+
+            // The cap is drawn its 1500 mm thick at the cage's scale down, 40.46 mm, no thinner than the pile is wide; the cage
+            // keeps its 485.56 mm.
+            Level(CapDrawn, OnPaper(elevation, capLayer.Take(1)).Height);
+            Assert.True(concrete.Width <= CapDrawn + 1e-6, concrete.Width + " wide under a cap drawn " + CapDrawn + " thick");
+            Point2 cutOff = elevation.Transform.ToPaper(new Point2(0, 0));
+            Level(CageUnderCap, cutOff.Y - elevation.Transform.ToPaper(new Point2(0, -18)).Y);
+
+            // The main bars are drawn at the elevation's scale: on paper they stand where s2 puts them, the run's line at 26 mm
+            // (s2:567) and its lapped bar 3.5 mm left of it (s2:663), and each piece level with its bar in the elevation.
+            Viewport bars = sheet.Find(RebarXSheet2.MainBarsSlot);
+            Near(ratio, bars.Transform.Ratio);
+            Near(elevation.Scene.VerticalExaggeration, bars.Scene.VerticalExaggeration);
+            Polyline[] pieces = MainBars(bars);
+            Assert.Equal(new[] { "P1-01", "P1-02" }, pieces.Select(p => p.Entity.Key).OrderBy(m => m, StringComparer.Ordinal));
+            Level(26, bars.Transform.ToPaper(Line(pieces, "P1-01").Points[0]).X);
+            Level(22.5, bars.Transform.ToPaper(Line(pieces, "P1-02").Points[0]).X);
+            foreach (Polyline piece in pieces)
+            {
+                Point2 top = bars.Transform.ToPaper(piece.Points[0]), foot = bars.Transform.ToPaper(piece.Points[1]);
+                Polyline[] drawnBars = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
+                Assert.NotEmpty(drawnBars);
+                foreach (Polyline line in drawnBars)
+                {
+                    Level(top.Y, elevation.Transform.ToPaper(line.Points[0]).Y);
+                    Level(foot.Y, elevation.Transform.ToPaper(line.Points[1]).Y);
+                }
+            }
+        }
+
+        [Fact]
+        public void Sheet2_ACapWiderThanTheBox_StopsAtItsEdges_BetweenBreakLines()
+        {
+            // #1329's break-line answer (-7909260086): a 1500 mm pile on a 6 m cage under a 1500 mm cap. The cage is drawn
+            // 524 / (1 + 1425 / 6000) = 423.43 mm tall and the cap 105.86 mm thick, so the pile stays at 1:20, 75 mm wide, and
+            // its cap would be drawn 3.0727 x 75 = 230.45 mm wide, past the elevation's 216.48 mm box. The pile's axis stands
+            // 108.255 mm from the box's left side and 108.225 mm from its right, so the cap stops 108.225 mm out on each side,
+            // 216.45 mm wide, its right break's zigzag on the box's right side.
+            PileTypeSchedule type = OneRun(1500, 6000, 1500);
+            Near(RebarXSheet2.ElevationRatio, RebarXSheet2.ElevationRatioOf(type));
+            Viewport elevation = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            Near(20, elevation.Transform.Ratio);
+
+            Point2 axis = elevation.Transform.ToPaper(new Point2(0, 0));
+            Level(108.255, axis.X - elevation.Paper.MinX);
+            Level(108.225, elevation.Paper.MaxX - axis.X);
+            Level(75, OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "concrete").Primitives).Width);
+
+            IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
+            Bounds cap = OnPaper(elevation, capLayer);
+            Level(216.45, cap.Width);
+            Level(elevation.Paper.MaxX, cap.MaxX);
+            Level(axis.X - 108.225, cap.MinX);
+            // The slab stops 4 of the elevation's pixels (1500 / 110 mm at 1:20) inside each, where its break line stands.
+            double pixel = 1500 / 110.0 / 20;
+            Bounds slab = OnPaper(elevation, capLayer.Take(1));
+            Level(axis.X - 108.225 + 4 * pixel, slab.MinX);
+            Level(elevation.Paper.MaxX - 4 * pixel, slab.MaxX);
+            foreach (Primitive line in capLayer.Skip(3))
+            {
+                Bounds breakLine = OnPaper(elevation, new[] { line });
+                Level(8 * pixel, breakLine.Width);
+                Assert.True(Math.Abs(breakLine.Centre.X - slab.MinX) < 1e-6 || Math.Abs(breakLine.Centre.X - slab.MaxX) < 1e-6,
+                            "a break line about each end of the slab");
+            }
+        }
+
+        [Fact]
+        public void Sheet2_AnExaggerationNoSceneTakes_IsRefused_NamingTheTypesScaleAcross()
+        {
+            // A cap a thousandth of a millimetre thick: the pile would be drawn no wider than that, so the cage is drawn 1.2
+            // million times as tall as true, which no scene takes (Scene.TakesExaggeration). Of refuses the type before it draws
+            // anything, naming the scale across the type's own ratio gives.
+            PileTypeSchedule type = OneRun(1200, 18000, 0.001);
+            Assert.False(Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type)));
+            var e = Assert.Throws<ArgumentException>(() => RebarXSheet2.Of(type, Title, Notes, 3, "v1"));
+            Assert.Contains("at 1:" + RebarXSheet2.ElevationRatioOf(type).ToString("0.##", CultureInfo.InvariantCulture) + " across", e.Message);
+            Assert.DoesNotContain("1:20 across", e.Message);
         }
 
         [Fact]

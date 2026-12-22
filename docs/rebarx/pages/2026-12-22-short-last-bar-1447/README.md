@@ -10,6 +10,16 @@ Before the questions, the page shows two things. First, why the core cut the own
 - **Artifact:** https://claude.ai/artifact/UsJ2oHvUo89AShvVnPf2PE
 - **Record:** #1447, which holds the diagnosis and the finding. A side finding, one bar under two marks, is #1459.
 
+## Revisions
+
+Every revision stays beside the page, as the owner's rule of 2026-12-21 asks. A strip at the top of the page links them.
+
+- **Revision 2 (2026-12-22), `index.html`.** The owner asked for question 2 in detail: «طلبت شرحح مفصل». This revision adds three things:
+  - The section "Question 2 in detail". It draws the three ways to cut a run as one bar on the owner's pile, standing, before and after side by side: moving the zone end (changes a and e), a longer stock bar (b and d), and a coupler (g). Each pile shows every mark with its length, each last bar's lap, the laps shaded, the red bars the message speaks on, the kg a pile, and S-01.
+  - Question 2's options. Each now shows the exact text of K-04's two messages, as the window's Issues tab (#1438, not built yet) would list them.
+  - Question 1 is marked answered: «Build as proposed (Rec.)» (#1447).
+- **Revision 1 (2026-12-22), `rev-1.html`.** Both questions as first asked. It is kept unchanged.
+
 ## Where the numbers come from
 
 Every number is RebarX's core's, run on the owner's example of 2026-12-22: one pile type, with the inputs in `dump.json`, under `project` and under each variant's `inputs`.
@@ -31,15 +41,18 @@ Every number is RebarX's core's, run on the owner's example of 2026-12-22: one p
   dotnet test tests/RebarX.Core.Tests/RebarX.Core.Tests.csproj -f net8.0 --filter "FullyQualifiedName~DumpShortLastBar1447"
   ```
 
+  Revision 2 uses the same dump: its new section draws the same variants.
+
 ## Rebuilding the page
 
 From this folder: `python -I build.py --dump dump.json --out index.html`. It also writes `question.json`.
 
 `build.py` checks its work, and writes no page when a check fails. It checks that:
-- every number on the page matches `dump.json` (527 numbers);
-- every name, such as a mark or a rule id, reads as the core gave it (173 names);
+- every number on the page matches `dump.json` (733 numbers);
+- every name, such as a mark or a rule id, reads as the core gave it (252 names);
 - every warning the core gave is on the page (3 warnings);
 - each change's input follows from the owner's numbers;
+- what each of question 2's cases says holds in the core's numbers. For example, after change a no last bar is half lap and no S-01 stands, and after change g the T20's last bar is still half lap on the lines that stop;
 - in each question, exactly one option is recommended, it comes first, and it carries its reason and its source.
 
 `python -I -B planted.py` plants errors and confirms that each one stops the build:
@@ -48,12 +61,15 @@ From this folder: `python -I build.py --dump dump.json --out index.html`. It als
 - a dropped warning;
 - a wrong mark;
 - a key the core never gave;
+- a suggestion off by 100;
+- a typed number in a standing pile;
 - a change's zone end off by 100;
 - a change's stock length that is not the T20 run;
-- a rule the page has no words for.
+- a rule the page has no words for;
+- change a carrying a warning that the page says is gone.
 
-When the page loads, `checkLayout()` runs. It comes from `overlap.js`, inlined into the page, and reports any label that overlaps another or runs past the edge of its drawing. On 2026-12-22 it reported "layout: clean, nothing overlaps in 11 drawings".
+When the page loads, `checkLayout()` runs. It comes from `overlap.js`, inlined into the page, and reports any label that overlaps another or runs past the edge of its drawing. For revision 2 it reported "layout: clean, nothing overlaps in 19 drawings" (2026-12-22).
 
 The project has no `.claude/mbi-ask-profile.md`. The page follows the skill's own skeleton, and its model is RebarX's core (`PileSchedule.Build`).
 
-`question.json` holds the two questions in the question tool's form, with each option's numbers.
+`question.json` holds question 2 in the question tool's form, with each option's numbers. Question 1 is answered.

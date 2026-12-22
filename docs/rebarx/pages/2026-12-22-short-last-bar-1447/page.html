@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{PAGE_TITLE}}</title>
-<meta name="claude:search" content="A decision page for a pile reinforcement tool: why one pile type's main bars were cut into a full stock bar plus a short bar that is mostly lap, drawn as cage elevations from the tool's own calculation. It compares seven changes, such as zone ends, stock length, a setting and couplers, by their bars, steel weight and warnings, and asks two questions about the message the tool should show. Light and dark.">
+<meta name="claude:search" content="A decision page for a pile reinforcement tool: why one pile type's main bars were cut into a full stock bar plus a short bar that is mostly lap, drawn as cage elevations from the tool's own calculation. It compares seven changes, such as zone ends, stock length, a setting and couplers, by their bars, steel weight and warnings, and asks two questions about the message the tool should show. Its second revision draws three ways to cut each run as one bar (a zone end, a longer stock bar, a coupler) on the pile standing, before and after, and the messages as the tool's window would list them. Light and dark.">
 <style>
 /* Self-contained: no font, script or picture is fetched. Light and dark come from one set of names. */
 :root{color-scheme:light dark;
@@ -51,11 +51,34 @@ cite{font-style:normal;color:var(--mute)}
 svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
 svg .coupler{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
 #layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+/* Revision 2: the strip of revisions, the standing piles side by side, and the messages as the window lists them. */
+.revs{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 10px;font-size:14px}
+.revs a{color:var(--accent)}
+.revs a cite{color:inherit;text-decoration:underline}
+.answered{border-inline-start:3px solid var(--accent);padding-inline-start:10px;font-weight:600}
+.case{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0 0 14px}
+.piles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 8px}
+.piles figure{margin:0}
+.piles figcaption{font-size:14px;font-weight:600;margin:0 0 4px;min-height:2.6em}
+.piles .foot{font-size:14px;margin:2px 0 0;font-variant-numeric:tabular-nums}
+svg.pile{min-width:0;max-width:340px;margin-inline:auto}
+svg.pile text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+svg.pile text.overlap{stroke:var(--measure);stroke-width:.6px}
+@media (max-width:760px){.piles{grid-template-columns:minmax(0,1fr)}}
+.msg{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:8px 12px;margin:0 0 8px}
+.msg p{margin:0}
+.msg .row{display:flex;gap:8px;align-items:baseline}
+.msg .sev{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--bg);font:700 12px/1 system-ui,"Segoe UI",sans-serif}
+.msg .title{font-weight:600}
+.msg .more{margin-inline-start:26px}
+.msg .cell{margin-inline-start:26px;color:var(--mute);font-size:14px}
+.msg code.id{font-weight:inherit}
 </style>
 </head>
 <body>
 <p id="layout-check" role="status" hidden></p>
 <header>
+{{REVS}}
 <h1>{{TITLE}}</h1>
 {{LEAD}}
 </header>
