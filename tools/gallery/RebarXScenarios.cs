@@ -139,7 +139,12 @@ namespace mbi.gallery
                     yield return Make(at + look.Name + "-cage-loading", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.CagePage, Wide, LoadingAll);
                     Action marked = () => { look.Set(); _marks = true; };
                     yield return Make(at + look.Name + "-piles-marks", Then(marked, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PilesPage, Wide);
+                    // Round 2 (#1423 b and c): Bar schedule, a table the window only shows.
+                    yield return Make(at + look.Name + "-schedule", Then(set, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes);
                 }
+                // Round 2 (#1378's input): Pile types with the core's results for each type, as #1378 recommends them.
+                Action results = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
+                yield return Make(at + "rec-results-types", Then(results, () => OpenTakingData(theme, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
                 foreach (var option in options)
                 {
                     Action set = () => { option.Set(); _marks = false; };
@@ -154,7 +159,10 @@ namespace mbi.gallery
                 Action set = () => { look.Set(); _marks = false; };
                 yield return Make("contrast-1377-" + look.Name + "-types", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, Wide);
                 yield return Make("contrast-1377-" + look.Name + "-cage", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.CagePage, Wide);
+                yield return Make("contrast-1377-" + look.Name + "-schedule", Then(set, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.SchedulePage, Wide);
             }
+            Action contrastResults = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
+            yield return Make("contrast-1377-rec-results-types", Then(contrastResults, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, Wide);
         }
 
         private static Func<Form> Then(Action set, Func<Form> open) => () =>

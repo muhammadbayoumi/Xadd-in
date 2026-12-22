@@ -41,6 +41,17 @@ namespace mbi.platform.window
         /// <summary>Stage 3, if it joins: a light pack's headers flat in the pack's colours, as a dark pack's are.</summary>
         public static bool FlatLightHeader;
 
+        /// <summary>
+        /// Round 2, #1378's input (#1377 -7942108870): Pile types shows the core's results as read-only columns, a number with
+        /// its unit in the header and the type's checks in words (#1378's recommended words, pending its answers).
+        /// </summary>
+        public static bool Results;
+
+        /// <summary>
+        /// Round 2, #1423 b and c: a table the window only shows (Bar schedule) has no ×, no «*» row and takes no typing.
+        /// </summary>
+        public static bool ResultsTable = true;
+
         /// <summary>Today's grid.</summary>
         public static void Today()
         {
@@ -62,6 +73,8 @@ namespace mbi.platform.window
             Fill = true;
             RowLinesOnly = false;
             FlatLightHeader = false;
+            Results = false;
+            ResultsTable = true;
         }
 
         /// <summary>Whether the grid draws the A or B values (one From–to column, page-filled regular).</summary>

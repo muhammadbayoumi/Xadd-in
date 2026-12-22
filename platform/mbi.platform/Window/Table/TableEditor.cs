@@ -513,6 +513,19 @@ namespace mbi.platform.window
         /// <summary>#1377's mock: the words the «*» row shows across it, «* New zone», from the page's Add.</summary>
         internal string NewRowWords { get; set; }
 
+        /// <summary>
+        /// #1377's mock, round 2 (#1423 b and c): a table the window only shows, such as Bar schedule, as a results table: no ×,
+        /// no «*» row, and no typing. Today such a grid draws the × column and takes typing that is written nowhere.
+        /// </summary>
+        public void ShowAsResultsMock()
+        {
+            if (!GridLookMock.On || !GridLookMock.ResultsTable) return;
+            NewRowLineOn = false;
+            Columns[DeleteColumnName].Visible = false;
+            ReadOnly = true;
+            FitColumns();
+        }
+
         /// <inheritdoc />
         protected override void OnCellContentClick(DataGridViewCellEventArgs e)
         {
@@ -572,7 +585,9 @@ namespace mbi.platform.window
             // no ×; RowPostPaint writes the words over it.
             if (PlaceholderShown(e.RowIndex))
             {
-                e.PaintBackground(e.ClipBounds, false);
+                // Round 2: the row's fill alone, since PaintBackground also paints each cell's border, whose lines crossed the
+                // words; only the line under the row is kept.
+                using (var back = new SolidBrush(e.CellStyle.BackColor)) e.Graphics.FillRectangle(back, e.CellBounds);
                 using (var line = new SolidBrush(_colours.GridLine))
                     e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
                 e.Handled = true;
@@ -1175,6 +1190,13 @@ namespace mbi.platform.window
                 AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
             }
             foreach (DataGridViewCell cell in GlyphCells()) RefreshCell(cell);
+            // #1377's mock, round 2: with no row header, Windows draws a border left of the first column's header that its
+            // measure leaves out (it measures every header as if none were first), so a header as wide as its words was cut to
+            // «Ty…». The first column keeps that border's room.
+            DataGridViewColumn firstShown = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            if (GridLookMock.On && firstShown != null && firstShown.HeaderCell is TableColumnHeaderCell head)
+                firstShown.Width = Math.Max(firstShown.Width,
+                                            firstShown.GetPreferredWidth(DataGridViewAutoSizeColumnMode.ColumnHeader, true) + head.FirstColumnExtra());
             if (!fill) return;
             // #1377's mock, record row 13: every column that scrolls fills the width left, each kept at least as wide as its
             // header and its widest value, in proportion to it; the frozen key and × keep their widths.

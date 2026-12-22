@@ -107,6 +107,20 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableColumnHeaderCell : DataGridViewColumnHeaderCell
     {
+        /// <summary>
+        /// #1377's mock, round 2: how much wider Windows draws the borders of the first column's header, where the grid shows
+        /// no row header, than <see cref="DataGridViewColumn.GetPreferredWidth"/> counts, which measures each header as if it
+        /// were not the first.
+        /// </summary>
+        internal int FirstColumnExtra()
+        {
+            DataGridView grid = DataGridView;
+            if (grid == null || grid.RowHeadersVisible) return 0;
+            Rectangle first = BorderWidths(grid.AdjustColumnHeaderBorderStyle(grid.AdvancedColumnHeadersBorderStyle, new DataGridViewAdvancedBorderStyle(), true, false));
+            Rectangle other = BorderWidths(grid.AdjustColumnHeaderBorderStyle(grid.AdvancedColumnHeadersBorderStyle, new DataGridViewAdvancedBorderStyle(), false, false));
+            return Math.Max(0, first.X + first.Width - (other.X + other.Width));
+        }
+
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
 
         private sealed class Accessible : DataGridViewColumnHeaderCellAccessibleObject

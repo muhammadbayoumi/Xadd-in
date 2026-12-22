@@ -203,7 +203,9 @@ namespace mbi.platform.window
             {
                 Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
                 BackColor = _theme.Background, Margin = Padding.Empty,
-                Padding = new Padding(0, DpiScale.ToPixels(2, _dpi), 0, DpiScale.ToPixels(8, _dpi)),
+                // Round 2: the page's first line keeps the 8-px gap a caption has above it (LookCaption), and v26's key keeps
+                // 4 px under it (.key, margin 0 0 4px, v26.html:153); the caption under it adds its own 8.
+                Padding = new Padding(0, DpiScale.ToPixels(8, _dpi), 0, DpiScale.ToPixels(4, _dpi)),
             };
             Font font = _editor.Font;
             var italic = new Font(font, FontStyle.Italic);
@@ -223,6 +225,14 @@ namespace mbi.platform.window
                 Word("Derived", italic, colours.MutedText);
             }
             return line;
+        }
+
+        /// <summary>#1377's mock, round 2 (#1423 b and c): the table as a results table, with no ×, no «*» row and no typing.</summary>
+        public void ShowAsResultsMock()
+        {
+            _editor.ShowAsResultsMock();
+            ShowEmpty();
+            Parent?.PerformLayout();
         }
 
         /// <summary>Whether <see cref="AddRow"/> can add a row now: the table is not being read and can be changed.</summary>

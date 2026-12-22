@@ -144,6 +144,9 @@ namespace mbi.rebarx.ui
         // writes it. Not one of _reads, which Calculate and the Drawing tab take whole as their inputs (RebarXCalculate.Usable,
         // SnapshotOf): a schedule refused would stop the drawing, and each write would change the drawing's fingerprint.
         private ReadResult _bbs;
+
+        // #1377's mock, round 2: what the result columns on Pile types are computed with (AddResultsMock).
+        private readonly IContentHasher _mockHasher;
         // Calculate's item in the status line, one for the content's life: its words are set again at each read and after each
         // press, and the window reads them when it redraws, as the core gives no signal (StatusItem).
         private readonly StatusItem _calculateItem;
@@ -195,6 +198,7 @@ namespace mbi.rebarx.ui
                                IWorkbookTableStore store = null, Func<bool> claimUndoNotice = null)
         {
             _context = context;
+            _mockHasher = hasher;
             _reader = reader;
             _calculate = new RebarXCalculate(sheets, hasher, workbook, clock ?? (() => DateTimeOffset.Now));
             // At an open the item always says the inputs changed: the stamp of a sheet written before is not read back.
@@ -596,6 +600,7 @@ namespace mbi.rebarx.ui
             }
             else if (schema == RebarXTables.PileTypes)
             {
+                AddResultsMock(view);
                 SetTypeFallbacks(view);
                 // Kept while shown, so live follow sets them again (OnModelChanged).
                 _typeViews.Add(view);
@@ -621,7 +626,64 @@ namespace mbi.rebarx.ui
             }
             else view.SetEmpty(Unread(schema, read), null, null);
             if (takesData) Attach(view, schema, words);
+            // #1377's mock, round 2 (#1423 b and c): Bar schedule as a results table, with no ×, no «*» row and no typing.
+            else if (schema == BbsTable.Schema && read.Found) view.ShowAsResultsMock();
             return view;
+        }
+
+        // #1377's mock, round 2 (#1378's input, #1377 -7942108870): Pile types with the core's results for each type,
+        // read-only, in the words #1378 recommends, pending its answers: Mass per pile and Mass in kg, as the BBS sheet prints
+        // them (BbsMasses), and the type's checks counted by severity. Every number is the core's, from the tables read now,
+        // read as the Drawing tab reads them (RebarXDrawingTab.ReadOf). #1378 decides the columns and their words; #1377 their
+        // look.
+        private void AddResultsMock(TableView view)
+        {
+            if (!GridLookMock.On || !GridLookMock.Results || _mockHasher == null || _reads == null || !RebarXCalculate.Usable(_reads)) return;
+            PileSchedule schedule;
+            BbsMasses masses;
+            try
+            {
+                PileInput input = PileInput.Read(RebarXCalculate.SnapshotOf(_reads, 0, _mockHasher));
+                schedule = PileSchedule.Build(input.Project);
+                masses = BbsMasses.Of(BbsSchedule.Of(input));
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            string after = RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount);
+            string MarkOf(TableEditorRow row) => PileMarks.Normalize(row[type].Text);
+            CellValue Mass(TableEditorRow row, int column)
+            {
+                string mark = MarkOf(row);
+                IReadOnlyList<CellValue> printed = mark.Length == 0 ? null
+                    : masses.ByType.Rows.FirstOrDefault(r => PileMarks.Comparer.Equals(r[0].Text ?? string.Empty, mark));
+                return printed == null ? CellValue.Empty : printed[column];
+            }
+            CellValue Checks(TableEditorRow row)
+            {
+                string mark = MarkOf(row);
+                if (mark.Length == 0) return CellValue.Empty;
+                List<Issue> mine = schedule.Issues.Where(i =>
+                {
+                    string named;
+                    bool byType = i.Data.TryGetValue("type", out named) && PileMarks.Comparer.Equals(PileMarks.Normalize(named), mark);
+                    bool stops = i.Blocks.Any(b => b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark));
+                    return byType || stops;
+                }).ToList();
+                int errors = mine.Count(i => i.Severity == IssueSeverity.Error);
+                int warnings = mine.Count(i => i.Severity == IssueSeverity.Warning);
+                var words = new List<string>();
+                if (errors > 0) words.Add(errors + (errors == 1 ? " error" : " errors"));
+                if (warnings > 0) words.Add(warnings + (warnings == 1 ? " warning" : " warnings"));
+                return words.Count == 0 ? CellValue.Empty : CellValue.FromText(string.Join(", ", words));
+            }
+            view.AddDerived(new DerivedColumn("Mass per pile", after, rows => rows.Select(r => Mass(r, 2)).ToList(), numberFormat: "0.0",
+                                              description: TableEditorWords.Pending, unit: "kg", numeric: true));
+            view.AddDerived(new DerivedColumn("Mass", after, rows => rows.Select(r => Mass(r, 3)).ToList(), numberFormat: "0.0",
+                                              description: TableEditorWords.Pending, unit: "kg", numeric: true));
+            view.AddDerived(new DerivedColumn("Checks", after, rows => rows.Select(Checks).ToList(), description: TableEditorWords.Pending));
         }
 
         // The view takes data (rules 3, 4, 6 and 8): what is typed goes through the service, and the service's reads come back

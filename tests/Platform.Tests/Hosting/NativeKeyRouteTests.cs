@@ -507,6 +507,55 @@ namespace Platform.Tests.Hosting
             });
         }
 
+        // #1377's mock, round 2's two code checks (never merges). With no row header, does Shift+Space still select the row,
+        // so Delete still reaches the rows the keyboard chose? And does the grid keep the focus while its row menu is open, so
+        // the selection, drawn only while the grid holds the focus or its menu is open (SelectionShown), stays drawn?
+        [Fact]
+        public void Probe1377_Shift_Space_selects_the_row_with_no_row_header()
+        {
+            GridLookMock.Recommended();
+            try
+            {
+                WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+                {
+                    TableEditor grid = table.Editor;
+                    Assert.False(grid.RowHeadersVisible);
+                    ClickCell(grid, 1, "Length");
+                    Assert.Empty(PressWithShift(Keys.Space));
+                    Assert.True(grid.Rows[1].Selected);
+                    Assert.False(grid.Rows[0].Selected);
+                });
+            }
+            finally
+            {
+                GridLookMock.Today();
+            }
+        }
+
+        [Fact]
+        public void Probe1377_the_grid_keeps_the_focus_while_its_row_menu_is_open()
+        {
+            GridLookMock.Recommended();
+            try
+            {
+                WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+                {
+                    TableEditor grid = table.Editor;
+                    ClickCell(grid, 0, "Length");
+                    grid.OpenRowMenu(0);
+                    PumpLikeExcel();
+                    Assert.True(grid.RowMenu.Visible);
+                    Assert.True(grid.ContainsFocus);
+                    Assert.True(grid.SelectionShown);
+                    grid.RowMenu.Close();
+                });
+            }
+            finally
+            {
+                GridLookMock.Today();
+            }
+        }
+
         // A column the window works out from Length, read-only as every derived column is.
         private static DerivedColumn Twice() =>
             new DerivedColumn("Twice", "Length", rows => rows.Select(r => CellValue.Empty).ToList());

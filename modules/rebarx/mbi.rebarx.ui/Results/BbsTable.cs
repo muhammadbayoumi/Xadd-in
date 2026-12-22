@@ -24,7 +24,25 @@ namespace mbi.rebarx.ui.results
         // A column of the write as the read takes it: a text column has no number format, as its "@" is the write's alone.
         private static ColumnSpec Column(ResultColumn column) =>
             column.Kind == ResultColumnKind.Number
-                ? new ColumnSpec(column.Header, ColumnType.Number, required: false, numberFormat: column.NumberFormat)
+                ? new ColumnSpec(column.Header, ColumnType.Number, required: false, unit: UnitMock(column.Header), numberFormat: column.NumberFormat)
                 : new ColumnSpec(column.Header, ColumnType.Text, required: false);
+
+        // #1377's mock, round 2: the units the sheet's own line gives (RebarXBbs.Units: "Lengths and dimensions in mm; masses in
+        // kg. For shape 77, A is the outside diameter, B the pitch and C the turns."), in the header as Q2 A draws them. C takes
+        // none, as it holds turns for shape 77 and millimetres for the rest. The editor shows a unit only while the mock draws Q2 A.
+        private static string UnitMock(string header)
+        {
+            switch (header)
+            {
+                case "Length":
+                case "A":
+                case "B":
+                    return "mm";
+                case "Mass":
+                    return "kg";
+                default:
+                    return null;
+            }
+        }
     }
 }
