@@ -808,7 +808,7 @@ namespace RebarX.Core.Tests
         {
             // No minimum: from 500 to 1780 the OneLap case's 10 lapped pairs beside 8 T25 bars leave 81.6 mm clear (S-01).
             // Lengths to the whole mm, so that each bar's length is its extent.
-            var input = new Input { Preferences = Input.With(lapPosition: position, minimum: 0, rounding: CutLengthRounding.OneMm,
+            var input = new Input { Preferences = Input.With(lapPosition: position, minimum: 0, roundAsCode: false,
                                                              pastChange: past) }
                 .WithLongitudinal(zones);
 
@@ -896,15 +896,14 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(12010.0, CutLengthRounding.TwentyFiveMm, 25L)]     // the owner's example: a full bar of 12025 from 12010
-        [InlineData(11990.0, CutLengthRounding.TwentyFiveMm, 25L)]
-        [InlineData(12000.5, CutLengthRounding.OneMm, 1L)]
-        public void A_stock_length_that_is_not_a_multiple_of_the_step_stops_every_bar(double stock, CutLengthRounding rounding,
-                                                                                        long step)
+        [InlineData(12010.0, true, 25L)]     // the owner's example: a full bar of 12025 from 12010
+        [InlineData(11990.0, true, 25L)]
+        [InlineData(12000.5, false, 1L)]
+        public void A_stock_length_that_is_not_a_multiple_of_the_step_stops_every_bar(double stock, bool roundAsCode, long step)
         {
             // #697, the owner's answer -7833210681: «ادمج الآن، والرفض في #697 (موصى به)». Every cut length is rounded up to the
             // step, so a stock length off the step would schedule a full bar longer than its stock bar.
-            var input = new Input { Preferences = Input.With(stock: stock, rounding: rounding) };
+            var input = new Input { Preferences = Input.With(stock: stock, roundAsCode: roundAsCode) };
 
             PileSchedule schedule = input.Build();
 
@@ -923,13 +922,13 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(12010.0, CutLengthRounding.OneMm)]
-        [InlineData(12025.0, CutLengthRounding.TwentyFiveMm)]
-        [InlineData(1000.0, CutLengthRounding.TwentyFiveMm)]
-        [InlineData(30000.0, CutLengthRounding.TwentyFiveMm)]
-        public void A_stock_length_on_the_step_is_taken_and_no_full_bar_is_longer(double stock, CutLengthRounding rounding)
+        [InlineData(12010.0, false)]
+        [InlineData(12025.0, true)]
+        [InlineData(1000.0, true)]
+        [InlineData(30000.0, true)]
+        public void A_stock_length_on_the_step_is_taken_and_no_full_bar_is_longer(double stock, bool roundAsCode)
         {
-            var input = new Input { Preferences = Input.With(stock: stock, rounding: rounding) };
+            var input = new Input { Preferences = Input.With(stock: stock, roundAsCode: roundAsCode) };
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 40000, 2);
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 40000, 16, 20);
             input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 40000, 10, 150);
@@ -957,41 +956,22 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
-        [Fact]
-        public void A_stock_length_out_of_range_or_with_its_rounding_refused_is_not_also_held_to_the_step()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_stock_length_out_of_range_or_with_its_reference_refused_is_not_also_held_to_the_step(bool roundAsCode)
         {
-            // One finding on the cell: the range's, and a refused rounding leaves no step to hold the stock length to.
-            PileSchedule below = new Input { Preferences = Input.With(stock: 999.5) }.Build();
+            // One finding on the cell: the range's, and a refused reference leaves no step to hold the stock length to: the
+            // code's steps are its (#1556), and whatever the box, every bar it stops has no length to round.
+            PileSchedule below = new Input { Preferences = Input.With(stock: 999.5, roundAsCode: roundAsCode) }.Build();
             Assert.False(Expect.Single(below, PileRules.ValueImpossible).Data.ContainsKey("step"));
 
-            // 12010.5 is off even the whole mm the refused rounding leaves the checks at, so only a step that is known is held.
-            PileSchedule roundingRefused = new Input { Preferences = Input.With(stock: 12010.5, rounding: (CutLengthRounding)2) }.Build();
-            Assert.Equal(PileTables.CutLengthRounding, Expect.Single(roundingRefused, PileRules.ValueImpossible).Data["field"]);
-        }
-
-        [Theory]
-        [InlineData(2)]
-        [InlineData(-1)]
-        public void A_rounding_refused_stops_every_bar_of_every_type(int rounding)
-        {
-            // Every bar's cut length is rounded by it (#670); P2 has no rings, so its rings are not stopped.
-            var input = new Input { Preferences = Input.With(rounding: (CutLengthRounding)rounding) };
-            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 2));
-            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
-            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
-
-            PileSchedule schedule = input.Build();
-
-            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
-            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.CutLengthRounding);
-            Assert.Equal("1", issue.Data["max"]);
-            Assert.Equal("true", issue.Data["whole"]);
-            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
-                          (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"));
-            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked.OrderBy(r => r));
-            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral }, Expect.Type(schedule, "P2").Blocked.OrderBy(r => r));
-            Expect.Only(schedule, PileRules.ValueImpossible);
-            Assert.False(schedule.IsComplete);
+            // 12010.5 is off even the whole mm the refused reference leaves the checks at, so only a step that is known is held.
+            PileSchedule referenceRefused = new Input
+            {
+                Preferences = Input.With(stock: 12010.5, roundAsCode: roundAsCode, shapes: (BarShapeReference)(-1)),
+            }.Build();
+            Assert.Equal(PileTables.BarShapeReference, Expect.Single(referenceRefused, PileRules.ValueImpossible).Data["field"]);
         }
 
         [Theory]
@@ -1029,10 +1009,12 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_rounding_refused_still_finds_a_ring_longer_than_a_stock_bar_at_the_whole_mm()
+        public void A_reference_refused_still_finds_a_ring_longer_than_a_stock_bar_at_the_whole_mm()
         {
-            // Rounding up only lengthens a ring, so the ring too long at the whole mm is too long at any step.
-            var input = new Input { Preferences = Input.With(rounding: (CutLengthRounding)2) };
+            // The refused reference gives no step (#1556), so K-02 measures the ring at the whole mm, with its dimensions as
+            // worked out: a ring too long there is too long at any step. Ticked and known, the same ring is 13025 (the
+            // A_ring_too_long_for_its_stock_is_measured_as_the_code_rounds_it test).
+            var input = new Input { Preferences = Input.With(shapes: (BarShapeReference)(-1)) };
             input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
             input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
@@ -1040,7 +1022,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.Equal("13011", Expect.Single(schedule, PileRules.RingLongerThanStock).Data["length"]);
-            Assert.Equal(PileTables.CutLengthRounding, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Assert.Equal(PileTables.BarShapeReference, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
             Expect.Only(schedule, PileRules.RingLongerThanStock, PileRules.ValueImpossible);
         }
 
@@ -1299,7 +1281,7 @@ namespace RebarX.Core.Tests
             // 16T32 to 2 m, then 16T20 to the bottom of a 20 m cage: the T32 bars run their 1280 mm lap down to 3280; the T20
             // run, 18000 mm, takes a 12 m stock bar and the rest with a T20 lap, 6000 + 800.
             // Lengths to the whole mm, so that each bar's length is its extent.
-            var input = new Input { Preferences = Input.With(rounding: CutLengthRounding.OneMm) }
+            var input = new Input { Preferences = Input.With(roundAsCode: false) }
                 .WithLongitudinal(0, 2000, 16, 32, 2000, 20000, 16, 20);
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 20000, 2);
             input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 20000, 10, 150);

@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// The schedule rounds as its bar-shapes reference says, or it does not (#1556, the owner's answers issuecomment-7964274316
+    /// and -7964322326). Ticked, cut lengths go up to 25 mm (BS 8666:2005 7.1) and the bending dimensions to 5 mm (its
+    /// Figure 1), each the way that keeps the bar where it must be. Not ticked, cut lengths go up to the whole mm and the
+    /// dimensions stay as worked out.
+    /// </summary>
+    public class CodeRoundingTests
+    {
+        /// <summary>
+        /// #1556's pile (tools/rebarx/pile_model.py, round-as-code): Ø1750, cover 75, a 6,000 cage of 20T25, the spiral T16
+        /// at 100 then T12 at 152, T16 rings at 2,000 with laps of 48 diameters. The spiral's inside is 1568, so the T12
+        /// spiral's A is 1592, the rings' A 1518 and their lap 768: none of them on 5 mm.
+        /// </summary>
+        private static Input Pile(bool roundAsCode)
+        {
+            return new Input
+            {
+                Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: 48, roundAsCode: roundAsCode),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "R1", 1750, 75, 6000, 2) },
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "R1", 0, 6000, 20, 25) },
+                Spiral = new List<SpiralZoneRow>
+                {
+                    new SpiralZoneRow(0, "R1", 0, 2000, 16, 100),
+                    new SpiralZoneRow(1, "R1", 2000, 6000, 12, 152),
+                },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "R1", 0, 6000, 16, 2000) },
+                Piles = new List<PileRow>(),
+            };
+        }
+
+        [Fact]
+        public void Ticked_each_dimension_goes_to_5_mm_the_way_that_keeps_its_bar_in_place()
+        {
+            PileSchedule schedule = Pile(true).Build();
+            PileTypeSchedule r1 = Expect.Type(schedule, "R1");
+            ScheduleBar[] t12 = Expect.Bars(r1, BarRole.Spiral).Where(b => b.Bar == 12).ToArray();
+            ScheduleBar ring = Expect.Bars(r1, BarRole.Ring).Single();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(1568, r1.SpiralInsideDiameter);
+            Assert.NotEmpty(t12);
+            Assert.All(t12, b => Assert.Equal(1595, b.A));      // 1592 up: the spiral still goes round the bars
+            Assert.All(t12, b => Assert.Equal(150, b.B));       // 152 down: the turns no further apart than the zone says
+            Assert.Equal(1515, ring.A);                         // 1518 down: the ring stays inside the bars, as 976 is 975
+            Assert.Equal(770, ring.B);                          // 768 up: the lap is never short
+            Assert.All(r1.Rings, r => Assert.Equal(1515 - 16, r.Diameter));
+        }
+
+        [Fact]
+        public void Ticked_the_lengths_and_the_turns_follow_from_the_rounded_dimensions()
+        {
+            PileTypeSchedule r1 = Expect.Type(Pile(true).Build(), "R1");
+            ScheduleBar ring = Expect.Bars(r1, BarRole.Ring).Single();
+            ScheduleBar last = Expect.Bars(r1, BarRole.Spiral).Last();
+            CageZone zone = r1.Zones.Single(z => z.Table == PileTables.Spiral && z.From == 2000);
+            double turn = BarCutting.HelixTurn(1595 - 12, 150);
+
+            // pi (1515 - 16) + 770 = 5479.2, up to 5500; the model's round-as-code case.
+            Assert.Equal(5500, ring.Length);
+            Assert.Equal(4000.0 / 150 + 1.5, zone.Turns.Value, 9);
+            Assert.Equal(zone.Turns.Value * turn, zone.SpiralLength.Value, 6);
+            Assert.Equal(4800, last.Length);
+            Assert.Equal(last.Length / turn, last.C.Value, 9);
+            Assert.All(r1.Bars, b => Assert.True(b.Length % 25 == 0, b.Mark + " is " + b.Length));
+            Assert.All(r1.Bars, b => Assert.True(b.A % 5 == 0 && (b.B ?? 0) % 5 == 0, b.Mark + ": A " + b.A + ", B " + b.B));
+        }
+
+        [Fact]
+        public void Not_ticked_the_lengths_go_up_to_the_whole_mm_and_the_dimensions_stay_as_worked_out()
+        {
+            PileSchedule schedule = Pile(false).Build();
+            PileTypeSchedule r1 = Expect.Type(schedule, "R1");
+            ScheduleBar[] t12 = Expect.Bars(r1, BarRole.Spiral).Where(b => b.Bar == 12).ToArray();
+            ScheduleBar ring = Expect.Bars(r1, BarRole.Ring).Single();
+            CageZone zone = r1.Zones.Single(z => z.Table == PileTables.Spiral && z.From == 2000);
+
+            Assert.Empty(schedule.Issues);
+            Assert.All(t12, b => Assert.Equal(1592, b.A));
+            Assert.All(t12, b => Assert.Equal(152, b.B));
+            Assert.Equal(1518, ring.A);
+            Assert.Equal(768, ring.B);
+            Assert.All(r1.Rings, r => Assert.Equal(1518 - 16, r.Diameter));
+            Assert.Equal(5487, ring.Length);                    // pi (1518 - 16) + 768 = 5486.6, up to the whole mm
+            Assert.Equal(2775, t12.Last().Length);
+            Assert.Equal(4000.0 / 152 + 1.5, zone.Turns.Value, 9);
+        }
+
+        [Theory]
+        [InlineData(12.0, 14.0, 60.0)]      // down to 10 would be under the bar: its turns would run into each other
+        [InlineData(10.0, 12.0, 60.0)]      // down to 10 would be the bar itself: its turns touching
+        [InlineData(4.0, 4.5, 75.0)]        // down to nothing: no turn at all (a 4 mm bar laps 75 x 4 = 300 mm, K-03's least)
+        public void A_pitch_within_a_step_above_its_bar_stays_as_given(double bar, double pitch, double lap)
+        {
+            // V-01 asks only that a pitch be more than its bar, so rounding it down could put it on the bar or below.
+            var input = new Input { Preferences = Input.With(lapSpiral: lap) };
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 12000, bar, pitch);
+
+            PileSchedule schedule = input.Build();
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+
+            Assert.DoesNotContain(schedule.Issues, i => i.Severity == IssueSeverity.Error);
+            Assert.All(Expect.Bars(p1, BarRole.Spiral), b => Assert.Equal(pitch, b.B));
+            Assert.All(Expect.Bars(p1, BarRole.Spiral), b => Assert.Equal(850, b.A));
+            Assert.Equal(12000 / pitch + 3, p1.Zones.Single(z => z.Table == PileTables.Spiral).Turns.Value, 9);
+        }
+
+        [Fact]
+        public void A_ring_too_long_for_its_stock_is_measured_as_the_code_rounds_it()
+        {
+            // The ring of the reference-refused test (RuleTests): A 3766 down to 3765, so pi 3733 + 1280 = 13007.6, up to 13025,
+            // where at the whole mm and as worked out it is 13011.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal("13025", Expect.Single(schedule, PileRules.RingLongerThanStock).Data["length"]);
+            Expect.Only(schedule, PileRules.RingLongerThanStock);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_ring_that_fits_only_before_its_A_goes_down_has_no_room(bool roundAsCode)
+        {
+            // The spiral's inside is 80, inside 4T18: a ring's A is 44, down to 40 when ticked. A T40 ring's centre line is 4
+            // as worked out and 0 as it would be bent, so F-01 refuses it then: it measures the ring the schedule would give.
+            var input = new Input { Preferences = Input.With(minimum: 0, roundAsCode: roundAsCode) };
+            input.Types[0] = new PileTypeRow(0, "P1", 200, 50, 12000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 4, 18);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 40, 2500);
+
+            PileSchedule schedule = input.Build();
+
+            if (roundAsCode)
+            {
+                Assert.Equal(0, double.Parse(Expect.Single(schedule, PileRules.NoRoom).Data["room"],
+                                             System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Empty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring));
+            }
+            else
+            {
+                Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.NoRoom);
+                Assert.Equal(44, Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).Single().A);
+            }
+        }
+    }
+}

@@ -184,11 +184,15 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void No_extra_spiral_turns_and_whole_mm_rounding_say_so()
+        public void No_extra_spiral_turns_and_whole_mm_rounding_say_so_and_claim_no_compliance()
         {
+            // The box not ticked: the schedule does not round as BS 8666 says, so note 2 names it for the shape codes and the
+            // steel's notation alone (#1556, the owner's answer issuecomment-7964322326: «A · لا تدّعي المطابقة»).
             IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60,
-                                                                     endTurns: SpiralEndTurns.None, rounding: CutLengthRounding.OneMm)));
+                                                                     endTurns: SpiralEndTurns.None, roundAsCode: false)));
 
+            Assert.Equal("SHAPE CODES AND STEEL NOTATION TO BS 8666:2005.", notes[1]);
+            Assert.DoesNotContain(notes, l => l.Contains("COMPLIES"));
             Assert.Contains("THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.", notes);
             Assert.Equal("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 1 mm.", notes.Last());
             Assert.DoesNotContain(notes, l => l.Contains("1.5 EXTRA"));

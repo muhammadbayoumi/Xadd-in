@@ -126,24 +126,51 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(CutLengthRounding.TwentyFiveMm, 25)]
-        [InlineData(CutLengthRounding.OneMm, 1)]
-        public void Each_rounding_has_its_step(CutLengthRounding rounding, int step)
+        [InlineData(976.0, 975)]            // a ring's A (#1556, the owner's answer issuecomment-7964274316): down, inside the bars
+        [InlineData(975.0, 975)]            // a multiple stays
+        [InlineData(974.9999999, 975)]      // within the tolerance below a multiple
+        [InlineData(974.99999, 970)]        // just past it
+        [InlineData(152.0, 150)]            // a pitch
+        [InlineData(4.5, 0)]
+        public void A_length_is_rounded_down_to_a_multiple_of_5_mm(double length, int rounded)
         {
-            Assert.Equal(step, BarCutting.Step(rounding));
-            Assert.Equal(step, new PilePreferences(12000, 40, 60, 40, 100, cutLengthRounding: rounding).CutLengthStep);
+            Assert.Equal(rounded, BarCutting.RoundDown(length, 5));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-5)]
+        public void A_step_under_1_mm_is_refused_rounding_down_too(int step)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.RoundDown(1000, step));
+        }
+
+        [Theory]
+        [InlineData(true, 25, 5)]       // BS 8666:2005 7.1 and Figure 1's footnote (#1556)
+        [InlineData(false, 1, 0)]       // up to the whole mm alone; the dimensions as worked out
+        public void The_box_gives_the_schedule_its_steps(bool roundAsCode, int length, int dimension)
+        {
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: roundAsCode);
+
+            Assert.Equal(roundAsCode, preferences.RoundAsCode);
+            Assert.Equal(length, preferences.CutLengthStep);
+            Assert.Equal(dimension, preferences.DimensionStep);
         }
 
         [Fact]
-        public void A_new_project_rounds_to_25_mm_and_an_unknown_rounding_is_refused()
+        public void A_new_project_rounds_as_the_code_says_and_an_unknown_reference_gives_no_step()
         {
-            // The owner's answer, #670 issuecomment-7800459860: «25 مم (مُوصى به)».
+            // The owner's answer, #1556 issuecomment-7964322326: «مُعلَّمة (مُوصى به)».
             var preferences = new PilePreferences(12000, 40, 60, 40, 100);
+            var unknown = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: (BarShapeReference)99);
 
-            Assert.Equal(CutLengthRounding.TwentyFiveMm, preferences.CutLengthRounding);
-            Assert.Equal(25, preferences.CutLengthStep);
-            Assert.Equal(CutLengthRounding.TwentyFiveMm, default(CutLengthRounding));
-            Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.Step((CutLengthRounding)2));
+            Assert.True(preferences.RoundAsCode);
+            Assert.Equal(25, BarShapes.LengthStep(BarShapeReference.Bs8666Of2005));
+            Assert.Equal(5, BarShapes.DimensionStep(BarShapeReference.Bs8666Of2005));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.LengthStep((BarShapeReference)99));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.DimensionStep((BarShapeReference)99));
+            Assert.Throws<ArgumentOutOfRangeException>(() => unknown.CutLengthStep);
+            Assert.Throws<ArgumentOutOfRangeException>(() => unknown.DimensionStep);
         }
 
         [Theory]
