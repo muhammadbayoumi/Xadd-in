@@ -126,6 +126,17 @@ namespace RebarX.UI.Tests
             return row.Length > at ? row : row.Concat(Enumerable.Repeat<object>(null, at - row.Length)).Concat(new object[] { 0 }).ToArray();
         }
 
+        /// <summary>
+        /// The example's Settings with another stock length. From 18,000 mm a stock bar holds the example's longest run, so
+        /// not even its cutting notice is left (#1447).
+        /// </summary>
+        public static TableSnapshot SettingsWithStock(double stock)
+        {
+            object[] row = SettingsRow();
+            row[0] = stock;
+            return Settings(row);
+        }
+
         public static TableSnapshot Table(string table) => Sheet.Read(RebarXTables.Find(table), Rows()[table]);
 
         /// <summary>The ten tables; a table given replaces the example's of its id.</summary>
@@ -202,5 +213,19 @@ namespace RebarX.UI.Tests
             => "issue " + issue.RuleId + " " + issue.Severity + " " + string.Join(", ", issue.Cells.Select(c => c.Table + "[" + c.Row + "]." + c.Column));
 
         private static string G(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// #1447's cutting notices, K-04 to K-06: Info on how a longitudinal run is cut, which stops nothing. A test that wants
+    /// a schedule without issues takes it without these, as the example's own run of 18,000 mm over 12,000 mm stock bars
+    /// gives one.
+    /// </summary>
+    internal static class Cutting
+    {
+        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock };
+
+        public static bool Notice(Issue issue) => Rules.Contains(issue.RuleId);
+
+        public static IEnumerable<Issue> ButNotices(IEnumerable<Issue> issues) => issues.Where(i => !Notice(i));
     }
 }

@@ -64,7 +64,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(20, p1.Lines.Count);
             for (int i = 0; i < 10; i++)
@@ -153,7 +153,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             foreach (CageLine line in p1.Lines)
@@ -191,7 +191,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(4, p1.Lines.Count);
             ExpectLine(p1.Lines[0], ("P1-03", 0, 12000, 20), ("P1-04", 11200, 15800.0000015, 20));
@@ -239,7 +239,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             for (int i = 0; i < 8; i++)
