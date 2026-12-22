@@ -76,7 +76,8 @@ namespace mbi.rebarx.ui
         private const string FontName = "Segoe UI";
 
         private readonly IShellContext _context;
-        private readonly IContentHasher _hasher;
+        // What the core makes of the reads, the content's one read of them, which the result columns share (#1378 part 2).
+        private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> _core;
         // The body the window asked for last, or null before it asked.
         private PlaceKeepingPanel _body;
         private ComboBox _picker;
@@ -115,16 +116,19 @@ namespace mbi.rebarx.ui
         private Timer _savedTimer;
 
         /// <summary>
-        /// Makes the tab's maker. <paramref name="context"/> makes the canvases; <paramref name="hasher"/> builds the snapshot
-        /// the drawings are read from, as Calculate's, and where the host gives none nothing is drawn. <paramref name="reads"/>
-        /// gives the tables read now, which the export writes the sheet of; <paramref name="statusChanged"/> is called when
-        /// <see cref="Saved"/> changes. Either may be null, and the export then has no sheet, or the line no signal.
+        /// Makes the tab's maker. <paramref name="context"/> makes the canvases; <paramref name="core"/> gives what the core
+        /// makes of a reads, the one read the content shares with its result columns (<see cref="RebarXResults.ReadOf"/>:
+        /// snapshot, input and schedule, as Calculate reads them), and where it gives none nothing is drawn.
+        /// <paramref name="reads"/> gives the tables read now, which the export writes the sheet of;
+        /// <paramref name="statusChanged"/> is called when <see cref="Saved"/> changes. Either may be null, and the export
+        /// then has no sheet, or the line no signal.
         /// </summary>
-        internal RebarXDrawingTab(IShellContext context, IContentHasher hasher,
+        /// <exception cref="ArgumentNullException"><paramref name="core"/> is null.</exception>
+        internal RebarXDrawingTab(IShellContext context, Func<IReadOnlyDictionary<TableSchema, ReadResult>, RebarXRead> core,
                                   Func<IReadOnlyDictionary<TableSchema, ReadResult>> reads = null, Action statusChanged = null)
         {
             _context = context;
-            _hasher = hasher;
+            _core = core ?? throw new ArgumentNullException(nameof(core));
             _reads = reads;
             _statusChanged = statusChanged;
             // No confirm: the save dialog is the question. Each acts only while the chosen type has a sheet.
@@ -188,21 +192,19 @@ namespace mbi.rebarx.ui
         private IReadOnlyDictionary<TableSchema, ReadResult> ReadsShown() => _heldReads != null ? _readOf : _reads?.Invoke();
 
         /// <summary>
-        /// The tab's one path from the tables read to the drawings and the sheets: the found tables as one snapshot, read as
-        /// Calculate reads them (<see cref="PileInput.Read"/>), the core's schedule of its project, and
-        /// <see cref="PileDrawings.Draw"/> of it. Null when a table was refused (<see cref="RebarXCalculate.Usable"/>, the
-        /// rule Calculate runs by), or when there is no hasher to build the snapshot with. Each scene's version is the
-        /// snapshot's fingerprint, the inputs' fingerprint that <see cref="mbi.platform.drawing.Scene.Version"/> and
-        /// <see cref="PileDrawings.Draw"/> define it as (#1196's correction from #1248's gate).
+        /// The tab's one path from the tables read to the drawings and the sheets: what the core makes of the reads, the
+        /// content's one read of them (<see cref="RebarXRead"/>: the found tables as one snapshot, read as Calculate reads them,
+        /// and the core's schedule of its project), and <see cref="PileDrawings.Draw"/> of it. Null when any table was refused
+        /// (<see cref="RebarXRead.Complete"/>: the sheet's blocks print tables Calculate never reads, #1598), or when there is
+        /// no hasher to build the snapshot with. Each scene's version is the snapshot's fingerprint, the inputs' fingerprint that
+        /// <see cref="mbi.platform.drawing.Scene.Version"/> and <see cref="PileDrawings.Draw"/> define it as (#1196's
+        /// correction from #1248's gate).
         /// </summary>
-        private static TabRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads, IContentHasher hasher)
+        private TabRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
-            if (reads == null || hasher == null) return null;
-            if (!RebarXCalculate.Usable(reads)) return null;
-            WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, hasher);
-            PileInput input = PileInput.Read(snapshot);
-            PileSchedule schedule = PileSchedule.Build(input.Project);
-            return new TabRead(input, schedule, PileDrawings.Draw(schedule, snapshot.Fingerprint), snapshot.Fingerprint);
+            RebarXRead read = _core(reads);
+            if (read == null || !read.Complete) return null;
+            return new TabRead(read.Input, read.Schedule, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), read.Snapshot.Fingerprint);
         }
 
         // What the reads give the tab, read once for each reads (ReadOf): the body's drawings and the export's sheets are
@@ -220,7 +222,7 @@ namespace mbi.rebarx.ui
             _sectionsSheet = null;
             try
             {
-                _read = ReadOf(reads, _hasher);
+                _read = ReadOf(reads);
             }
             catch (Exception ex)
             {
