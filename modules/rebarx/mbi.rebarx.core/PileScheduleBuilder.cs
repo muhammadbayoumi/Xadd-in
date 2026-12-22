@@ -404,8 +404,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// P-05: a toe above the cut-off reads the two levels alone; a cage whose length and bottom cover (#1304) are more
-        /// than the pile reads them, the type's cage, and the bottom cover's cell when it is above 0: a bottom cover of 0
-        /// adds nothing to the warning, and the add-in, which has no bottom cover column yet, always passes 0. A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
+        /// than the pile reads them, the type's cage, and the cell the bottom cover came from: the type's own, or Settings'
+        /// (#1304 part b; a 0 is cited too, so the engineer sees where the cage's room was set). A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
         /// of a known type whose toe is not above its cut-off gives that type its length, for P-07.
         /// </summary>
         private void Levels(PileRow pile, string mark, string typeMark, TypeState type)
@@ -434,7 +434,7 @@ namespace mbi.rebarx.core
             if (!(type.CageOk && type.BottomCoverOk)) return;
             if (type.Row.CageLength + type.BottomCover <= length + Tol) return;
             var cells = new List<SourceRef>(levels) { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) };
-            if (type.BottomCover > 0) cells.Add(type.BottomCoverCell);
+            cells.Add(type.BottomCoverCell);
             Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning, cells, null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", mark), IssueText.Pair("problem", "cage"),
                         IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe),
