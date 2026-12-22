@@ -354,6 +354,32 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Sheet2_OfATypeWhoseDetailsDoNotFit_IsDrawnWithoutThem_AndTheTabSaysSoOnce()
+        {
+            // #1406 tests round 2, SHOULD-1: the tab's warning is the only place a user hears that sheet 2 was drawn without the
+            // spiral and ring details. P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
+            var context = new Context();
+            using (var content = Content(context, Overflowing()))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                Assert.Equal(new[] { "P1", "P4" }, picker.Items.Cast<string>());
+                body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().Last().Checked = true;
+                // P1's details fit: its sheet is drawn with them, and nothing is said.
+                Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
+                Assert.Empty(context.Warnings);
+
+                picker.SelectedIndex = 1;
+
+                // P4's sheet is drawn and can be exported; the tab says once, naming the type, what it left out and why.
+                Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P4");
+                Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
+                Assert.Equal("RebarX drew sheet 2 of pile type P4 without its spiral and ring details. The spiral and ring details do "
+                             + "not fit the middle column (611.25 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
+            }
+        }
+
+        [Fact]
         public void Export_AfterTheUndoNoticeWasClosedByItsX_DoesNotBringItBack()
         {
             // #1318's rule 9: the window's × counts as seen. The "Saved" item makes the pages again, as a Recognize does.
@@ -572,6 +598,32 @@ namespace RebarX.UI.Tests
             return reader;
         }
 
+        // The example with P4: a 1200 mm pile, an 18 m cage of 20 T25, and its spiral at 100 for 3 m at the top and the toe and
+        // at 150 between, with no cap. Its three sections each show a spiral zone, so the ring's detail would grow the last
+        // unit and the middle column would need 611.25 mm of 574 (RebarXSheet2Tests' overflow case).
+        private static Reader Overflowing()
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            Reader reader = Reader.Example();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[] { Sheet.Row("P4", 1200, 75, 18000, null) }).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones,
+                           rows[PileTables.Longitudinal].Concat(new[] { Sheet.Row("P4", 1, 18000, 20, 25) }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[]
+                {
+                    Sheet.Row("P4", 1, 3000, 12, 100), Sheet.Row("P4", 2, 12000, 12, 150), Sheet.Row("P4", 3, 3000, 12, 100),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P4", 1, 18000, 20, 2000) }).ToArray()),
+                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
+                {
+                    Sheet.Row("S1", "P4", 1300, 2300, -2.5, -20.5, null, null),
+                    Sheet.Row("S2", "P4", 1310, 2300, -2.5, -20.5, null, null),
+                }).ToArray()),
+            });
+            return reader;
+        }
+
         // The words of a PDF's one page, and the words looked for in them, with no white space: the PDF places each word, and
         // its spaces are not kept as characters.
         private static string PdfText(string path)
@@ -614,7 +666,8 @@ namespace RebarX.UI.Tests
             public DrawingCanvas CreateCanvas(string caption) => new DrawingCanvas { AccessibleName = caption };
 
             public void Info(string message) { }
-            public void Warning(string message) { }
+            public void Warning(string message) => Warnings.Add(message);
+            public List<string> Warnings { get; } = new List<string>();
             public void Error(string message, Exception exception) { }
 
             public void Inform(string title, string message) => Informed.Add(message);
