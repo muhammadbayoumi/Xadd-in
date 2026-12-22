@@ -130,8 +130,6 @@ namespace mbi.gallery
                                   ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile));
                               });
             yield return Make1132(name + "-1132-piles", () => Open1132(theme), RebarXContent.PilesPage, Sizes1132);
-            yield return Make1132(name + "-1132-piles-platform", () => Open1132(theme), RebarXContent.PilesPage, Sizes1132,
-                              form => ScrollToColumn(form, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform)));
 
             // Round 2 (#1132 stage 5, S5): a workbook made before #1132, the editor open on a long text.
             yield return Make1132(name + "-1132-old-top", () => Open1132(theme, old: true), RebarXContent.SettingsPage, Sizes1132);
@@ -154,6 +152,11 @@ namespace mbi.gallery
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, project),
                                   settled: form => form.Visible
                                                    && EditRecordValue(form, RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)));
+            // Round 4 (#1132 stage 5 round 3, F1, F3): a named project's Design section, from where #1534's rows end and
+            // #1132's begin.
+            string zone = RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChangeLength);
+            yield return Make1132(name + "-1132-settings-filled-design", () => Open1132(theme, settingsRows: SheetFilled()),
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, zone));
             yield return Make1132(name + "-1132-old-piles", () => Open1132(theme, old: true), RebarXContent.PilesPage, Sizes1132);
 
             // The marked states, Clay light only: numbered markers in the reference sheet's order.

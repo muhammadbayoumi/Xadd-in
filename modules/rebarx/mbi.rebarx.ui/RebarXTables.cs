@@ -221,7 +221,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
                 // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
                 // values are #1106's (its blocks, -7891703007).
-                Text(ProjectName),
+                Text(ProjectName, longText: true), // MOCK (#1132 stage 5 round 3, F1): a title, which wraps and moves no column
                 Text(DrawnBy),
                 Text(CheckedBy),
                 Text(ApprovedBy),

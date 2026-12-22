@@ -151,7 +151,9 @@ namespace mbi.platform.editing
             }
 
             if (value.Kind != CellKind.Text && value.Kind != CellKind.Boolean) return null;
-            string text = value.ToString().Trim();
+            // MOCK (#1132 stage 5 round 3, F2b): a no-break space reads as a space, as a choice copied from the record's
+            // Unit, or from a web page, brings one.
+            string text = value.ToString().Replace((char)0xA0, ' ').Trim();
             foreach (string choice in Choices)
             {
                 if (string.Equals(choice, text, StringComparison.OrdinalIgnoreCase)) return choice;
