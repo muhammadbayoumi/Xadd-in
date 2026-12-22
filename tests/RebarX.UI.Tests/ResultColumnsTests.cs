@@ -7,6 +7,7 @@ using mbi.platform.modules;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -21,11 +22,13 @@ namespace RebarX.UI.Tests
         private static readonly CellValue Dash = CellValue.FromText("–");
 
         [Fact]
-        public void Pile_types_shows_Checks_after_its_last_column()
+        public void Pile_types_shows_its_masses_and_Checks_after_its_last_column()
         {
             IReadOnlyList<DerivedColumn> columns = Results(Reads()).TypeColumns(RebarXTables.PileTypes);
 
-            Assert.Equal(new[] { RebarXResults.Checks }, columns.Select(c => c.Header));
+            Assert.Equal(new[] { "Mass per pile", "Mass", "Checks" }, columns.Select(c => c.Header));
+            // The sheet's own formats for its masses (BbsMasses.ByTypeColumns), found by their words.
+            Assert.Equal(new[] { "0.0", "0.0", null }, columns.Select(c => c.NumberFormat));
             Assert.All(columns, c => Assert.Equal(RebarXTables.PileTypes.Columns.Last().Header, c.After));
             Assert.All(columns, c => Assert.Equal(TableEditorWords.Pending, c.Description));
         }
@@ -82,6 +85,53 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
+        // The example's P1 against the sheet's own by-type row (BbsMasses.Of): the window shows what the sheet prints, a
+        // type's Mass per pile its Mass over its 24 piles (#1449, -7957299383).
+        [Fact]
+        public void A_types_masses_are_what_the_sheet_prints()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
+            PileSchedule schedule = Schedule(reads);
+            ResultTable byType = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
+            IReadOnlyList<CellValue> sheet = byType.Rows.Single(r => r[0] == CellValue.FromText("P1"));
+            int column(string header) => byType.Columns.ToList().FindIndex(c => c.Header == header);
+            RebarXResults results = Results(reads);
+
+            IReadOnlyList<CellValue> perPile = Values(results, PileTables.Types, RebarXResults.MassPerPile, reads);
+            IReadOnlyList<CellValue> mass = Values(results, PileTables.Types, RebarXResults.Mass, reads);
+            Assert.Equal(new[] { sheet[column("Mass per pile")] }, perPile);
+            Assert.Equal(new[] { sheet[column("Mass")] }, mass);
+            PileTypeSchedule p1 = schedule.Types.Single();
+            Assert.Equal(BbsSchedule.Kg(mass[0].Number / 24), perPile[0].Number);
+            Assert.True(mass[0].Number > 40000, "P1's 24 piles weigh some 41 t: " + mass[0].Number);
+            Assert.Equal(BbsMasses.TypeKg(p1), mass[0].Number);
+        }
+
+        // P2 has P1's zones and no pile: the sheet prints its Mass, 0, and leaves its Mass per pile empty (#1449).
+        [Fact]
+        public void A_type_of_no_pile_shows_the_dash_in_Mass_per_pile()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(WithP2(23, 0));
+
+            Assert.Equal(Dash, Values(Results(reads), PileTables.Types, RebarXResults.MassPerPile, reads)[1]);
+            Assert.Equal(CellValue.FromNumber(0), Values(Results(reads), PileTables.Types, RebarXResults.Mass, reads)[1]);
+        }
+
+        // A spiral zone with a pitch of 0 stops P1's spiral, so the sheet leaves P1 out (BbsSchedule.Of): no mass is shown
+        // for it, as no Mass is printed for it (the study's row 15), and its Checks say why.
+        [Fact]
+        public void A_type_the_sheet_leaves_out_shows_the_dash_in_its_masses()
+        {
+            TableSnapshot spiral = Sheet.Read(RebarXTables.Find(PileTables.Spiral), Sheet.Row("P1", 1, 3000, 12, 0), Sheet.Row("P1", 2, 15000, 12, 150));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(spiral);
+            Assert.Equal("P1", Assert.Single(BbsSchedule.Of(Schedule(reads)).LeftOut).Mark);
+            RebarXResults results = Results(reads);
+
+            Assert.Equal(new[] { Dash }, Values(results, PileTables.Types, RebarXResults.MassPerPile, reads));
+            Assert.Equal(new[] { Dash }, Values(results, PileTables.Types, RebarXResults.Mass, reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error") }, Values(results, PileTables.Types, RebarXResults.Checks, reads));
+        }
+
         [Theory]
         [InlineData(0, 0, "")]
         [InlineData(1, 0, "1 error")]
@@ -100,12 +150,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_types_Checks_are_the_issues_that_name_it_or_stop_it()
         {
-            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23), Sheet.Row("P2", 1200, 75, 18000, 0));
-            Dictionary<string, object[][]> rows = Example.Rows();
-            TableSnapshot[] zones = new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }
-                .Select(t => Sheet.Read(RebarXTables.Find(t), rows[t].Concat(rows[t].Select(r => new object[] { "P2" }.Concat(r.Skip(1)).ToArray())).ToArray()))
-                .ToArray();
-            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(zones.Concat(new[] { types }).ToArray());
+            TableSnapshot[] p2 = WithP2(23, 0);
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(p2);
             Assert.Contains(Schedule(reads).Issues, i => i.RuleId == PileRules.TypeWithoutPiles && i.Severity == IssueSeverity.Info);
 
             Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.Empty },
@@ -113,7 +159,7 @@ namespace RebarX.UI.Tests
 
             object[] noStock = Example.SettingsRow();
             noStock[0] = 0;
-            IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(zones.Concat(new[] { types, Example.Settings(noStock) }).ToArray());
+            IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2.Concat(new[] { Example.Settings(noStock) }).ToArray());
             Assert.Single(Schedule(stopped).Issues, i => i.Severity == IssueSeverity.Error);
             Assert.Equal(new[] { CellValue.FromText("1 error · 1 warning"), CellValue.FromText("1 error") },
                          Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
@@ -213,10 +259,12 @@ namespace RebarX.UI.Tests
             TableSnapshot shown = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24));
             TableSnapshot read = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23));
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(read);
-            DerivedColumn checks = Results(reads).TypeColumns(RebarXTables.PileTypes).Single();
+            IReadOnlyList<DerivedColumn> columns = Results(reads).TypeColumns(RebarXTables.PileTypes);
 
-            Assert.Equal(new[] { Dash }, checks.Values(Rows(RebarXTables.PileTypes, shown)));
-            Assert.Equal(new[] { CellValue.FromText("1 warning") }, checks.Values(Rows(RebarXTables.PileTypes, read)));
+            Assert.All(columns, column => Assert.Equal(new[] { Dash }, column.Values(Rows(RebarXTables.PileTypes, shown))));
+            Assert.All(columns, column => Assert.NotEqual(Dash, column.Values(Rows(RebarXTables.PileTypes, read)).Single()));
+            Assert.Equal(new[] { CellValue.FromText("1 warning") },
+                         columns.Single(c => c.Header == RebarXResults.Checks).Values(Rows(RebarXTables.PileTypes, read)));
 
             TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
             TableSnapshot pitch = Sheet.Read(spiral, Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 15000, 12, 125));
@@ -323,6 +371,18 @@ namespace RebarX.UI.Tests
         {
             WorkbookSnapshot book = Example.Workbook(instead);
             return RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId]));
+        }
+
+        // Pile types with P1 typed as P1Count piles and P2 typed as P2Count, and the three zone tables with P2's zones a copy
+        // of P1's. Piles names P1 alone, 24 times.
+        private static TableSnapshot[] WithP2(int p1Count, int p2Count)
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, p1Count), Sheet.Row("P2", 1200, 75, 18000, p2Count));
+            Dictionary<string, object[][]> rows = Example.Rows();
+            return new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }
+                .Select(t => Sheet.Read(RebarXTables.Find(t), rows[t].Concat(rows[t].Select(r => new object[] { "P2" }.Concat(r.Skip(1)).ToArray())).ToArray()))
+                .Concat(new[] { types })
+                .ToArray();
         }
 
         // P1's main bars: 20 of 32 mm in the upper zone, 10 of 25 mm in the lower.

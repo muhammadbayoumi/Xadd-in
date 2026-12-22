@@ -7,23 +7,29 @@ using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 
 namespace mbi.rebarx.ui
 {
     /// <summary>
     /// The core's results beside the inputs they come from, on RebarX's input pages (#1378 part 2; the study -7944721620,
-    /// the owner's answers -7945365417: «All six», «BBS words, kg», «Counts in words»). Pile types shows each type's
-    /// Checks; each zone table shows its zones' own results: a longitudinal zone's Clear spacing, a spiral zone's Turns,
-    /// Spiral length and Bars, and a ring zone's Rings and Cut length. Every value is the core's own, from one read of the
-    /// tables (<see cref="Current"/>); none is worked out again here. Where the core gives no value, and in every result
-    /// cell of a row whose values Excel has not read back yet, the cell shows the dash (the study's rows 15 and 18).
+    /// the owner's answers -7945365417: «All six», «BBS words, kg», «Counts in words»). Pile types shows each type's Mass
+    /// per pile, Mass and Checks; each zone table shows its zones' own results: a longitudinal zone's Clear spacing, a spiral
+    /// zone's Turns, Spiral length and Bars, and a ring zone's Rings and Cut length. Every value is the core's own, or the
+    /// sheet's where the sheet prints it, from one read of the tables (<see cref="Current"/>); none is worked out again
+    /// here. Where there is no value, and in every result cell of a row whose values Excel has not read back yet, the cell
+    /// shows the dash (the study's rows 15 and 18).
     /// </summary>
     internal sealed class RebarXResults
     {
         /// <summary>What a result cell shows where there is no value to show (the study's rows 15 and 18).</summary>
         internal const string DashText = "–";
 
-        // The headers (Q2 A, -7945365417): v26's words for a zone's results, with lengths in mm as on the sheet.
+        // The headers (Q2 A, -7945365417): the sheet's words where the sheet prints the number, a type's masses in kg; v26's
+        // words for a zone's results, with lengths in mm as on the sheet. A type's masses take the sheet's own columns, found
+        // by these words (BbsMasses.ByTypeColumns; #1377 task 5: by the column's role, never by its place).
+        internal const string MassPerPile = "Mass per pile";
+        internal const string Mass = "Mass";
         internal const string Checks = "Checks";
         internal const string ClearSpacing = "Clear spacing";
         internal const string Turns = "Turns";
@@ -82,7 +88,10 @@ namespace mbi.rebarx.ui
             }
         }
 
-        /// <summary>Pile types' results, after the table's last column: each type's Checks (Q3 A, -7945365417).</summary>
+        /// <summary>
+        /// Pile types' results, after the table's last column: each type's Mass per pile and Mass as the sheet prints them
+        /// (#1449), and its Checks (Q3 A, -7945365417).
+        /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="types"/> is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="types"/> is not Pile types.</exception>
         internal IReadOnlyList<DerivedColumn> TypeColumns(TableSchema types)
@@ -92,6 +101,8 @@ namespace mbi.rebarx.ui
             string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             return new[]
             {
+                MassColumn(types, MassPerPile, BbsMasses.KgPerPile),
+                MassColumn(types, Mass, t => BbsMasses.TypeKg(t)),
                 Column(types, Checks, null, (read, index, row) => ChecksOf(read, PileInput.MarkOf(row[type]))),
             };
         }
@@ -167,6 +178,18 @@ namespace mbi.rebarx.ui
                 values[i] = read != null && read.TryRead(schema, rows[i], out index, out row) ? value(read, index, row) : Dash;
             }
             return values;
+        }
+
+        // A type's mass in the sheet's own column, its words and its format, as the sheet prints it (#1449): the dash for a type
+        // the sheet leaves out or the core did not schedule (the study's row 15), and for a Mass per pile of no pile.
+        private DerivedColumn MassColumn(TableSchema types, string header, Func<PileTypeSchedule, double?> kg)
+        {
+            ResultColumn sheet = BbsMasses.ByTypeColumns.Single(column => column.Header == header);
+            return Column(types, sheet.Header, sheet.NumberFormat, (read, index, row) =>
+            {
+                PileTypeSchedule type = read.TypeAt(index);
+                return type != null && read.IsWritten(type) ? Number(kg(type)) : Dash;
+            });
         }
 
         private static CellValue ChecksOf(RebarXRead read, string mark)
@@ -255,6 +278,8 @@ namespace mbi.rebarx.ui
         private readonly Dictionary<int, PileTypeSchedule> _types = new Dictionary<int, PileTypeSchedule>();
         private readonly Dictionary<(string Table, int Row), (PileTypeSchedule Type, CageZone Zone)> _zones =
             new Dictionary<(string Table, int Row), (PileTypeSchedule Type, CageZone Zone)>();
+        // The marks the sheet leaves out (IsWritten), null until a type's mass is first asked for.
+        private HashSet<string> _leftOut;
         // Each type's Errors and Warnings, counted as a type's Checks cell is first asked for (Findings).
         private readonly Dictionary<string, (int Errors, int Warnings)> _findings = new Dictionary<string, (int Errors, int Warnings)>(PileMarks.Comparer);
 
@@ -337,6 +362,17 @@ namespace mbi.rebarx.ui
         {
             PileTypeSchedule type;
             return _types.TryGetValue(row, out type) ? type : null;
+        }
+
+        /// <summary>
+        /// Whether the sheet prints a mass for <paramref name="type"/>: not when its BBS leaves the type's mark out
+        /// (<see cref="BbsSchedule.LeftOut"/>), as <see cref="BbsMasses.Of"/> reads it. The split is made once, the first
+        /// time a type's mass is asked for.
+        /// </summary>
+        internal bool IsWritten(PileTypeSchedule type)
+        {
+            if (_leftOut == null) _leftOut = new HashSet<string>(BbsSchedule.Of(Schedule).LeftOut.Select(l => l.Mark), PileMarks.Comparer);
+            return !_leftOut.Contains(type.Mark);
         }
 
         /// <summary>
