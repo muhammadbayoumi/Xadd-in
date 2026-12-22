@@ -169,9 +169,6 @@ namespace mbi.gallery
                     () => OpenChecked(theme, IssueTables(), Checks.Run), Walk(form => FocusIssue(form, "P-05"), Key("Enter", Keys.Enter)), Markers, OpenIssues);
                 yield return new Scenario(Surface, pack + "-issues-keys-space", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, IssueTables(), Checks.Run), Walk(form => FocusIssue(form, "P-05"), Key("Space", Keys.Space)), Markers, OpenIssues);
-                yield return new Scenario(Surface, pack + "-issues-keys-enter-none", sizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, CheckedTables(issues: true, blankMarks: 2), Checks.Run),
-                    Walk(form => FocusWhere(form, (list, f) => !list.GoesTo(f.Key)), Key("Enter", Keys.Enter)), Markers, OpenIssues);
                 yield return new Scenario(Surface, pack + "-issues-keys-check-again", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, IssueTables(), Checks.Fail), Walk(FocusCheckAgain, Key("Space", Keys.Space)), Markers, OpenIssues);
                 // A live tick: a row focused, then the tables fixed in Excel; the count goes 3 -> 1, and 2 -> 0.
@@ -418,8 +415,10 @@ namespace mbi.gallery
             {
                 FindingSet set = content.Findings.Current;
                 // The tab's button is the platform's own (TabButton, internal): its sign is read as a test reads it.
-                ToolStripItem tab = Descendants(form).OfType<ToolStrip>().SelectMany(s => s.Items.Cast<ToolStripItem>()).FirstOrDefault(b => b.Name == RebarXIssuesTab.TabId);
-                object sign = tab?.GetType().GetProperty("Sign", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(tab);
+                const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                ToolStripItem tab = Descendants(form).OfType<ToolStrip>().SelectMany(s => s.Items.Cast<ToolStripItem>())
+                    .FirstOrDefault(b => b.Name == RebarXIssuesTab.TabId && b.GetType().GetProperty("Sign", Any) != null);
+                object sign = tab?.GetType().GetProperty("Sign", Any).GetValue(tab);
                 System.IO.File.AppendAllText(log, form.Text + ": errors " + set.Count(Severity.Error) + ", warnings " + set.Count(Severity.Warning)
                                                   + ", info " + set.Count(Severity.Info) + "; the tab's sign: " + (sign as string ?? "none")
                                                   + "; its name: " + (tab?.AccessibleName ?? "?") + "\r\n");
