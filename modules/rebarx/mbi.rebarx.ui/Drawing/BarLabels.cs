@@ -39,10 +39,45 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentNullException"><paramref name="mark"/> is null.</exception>
         internal static string Of(string mark, string countAndBar, int? length)
         {
-            var parts = new List<string> { Number(mark) };
+            if (mark == null) throw new ArgumentNullException(nameof(mark));
+            return Of(new[] { mark }, countAndBar, length);
+        }
+
+        /// <summary>
+        /// The label in the one form of bars that one callout names together: their marks' numbers in the order given,
+        /// a comma and a space between them, as rev 7 names a spiral zone's two bars («05, 06 · T12 @100», s2:597), then
+        /// the parts as <see cref="Of(string, string, int?)"/> writes them.
+        /// </summary>
+        /// <param name="marks">The bars' marks, one or more, such as "P1-05" and "P1-06".</param>
+        /// <param name="countAndBar">How many of the bars a pile takes and their size; null or empty to leave it out.</param>
+        /// <param name="length">The bars' cut length, mm; null to leave it out.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="marks"/> or one of its marks is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="marks"/> is empty.</exception>
+        internal static string Of(IReadOnlyList<string> marks, string countAndBar, int? length)
+        {
+            if (marks == null) throw new ArgumentNullException(nameof(marks));
+            if (marks.Count == 0) throw new ArgumentException("A label names one mark or more.", nameof(marks));
+            var numbers = new List<string>();
+            foreach (string mark in marks) numbers.Add(Number(mark));
+            var parts = new List<string> { string.Join(", ", numbers) };
             if (!string.IsNullOrEmpty(countAndBar)) parts.Add(countAndBar);
             if (length.HasValue) parts.Add("L = " + length.Value.ToString("#,0", CultureInfo.InvariantCulture));
             return string.Join(Dot, parts);
+        }
+
+        /// <summary>
+        /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
+        /// diameters that is, with "Ø": «LAP 1500 mm (60Ø)». The main bars beside the pile write a lap so (s2:672-678), and
+        /// the elevation's lap callout writes it «as on the bars beside the pile» (s2:603-605); this is the one place both
+        /// read it from.
+        /// </summary>
+        /// <param name="overlap">How far the two bars overlap, mm.</param>
+        /// <param name="bar">The diameter the lap is counted in, mm: the lower bar's, the one that starts at the lap's top.</param>
+        internal static string Lap(double overlap, double bar)
+        {
+            double lap = Math.Round(overlap);
+            return "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm ("
+                   + (lap / bar).ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
         }
 
         /// <summary>

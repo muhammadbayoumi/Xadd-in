@@ -129,13 +129,10 @@ namespace mbi.rebarx.ui.drawing
                     // s2:672-678: the lap, from this bar's top to the bar above's end, drawn 1.5 to 2.5 mm right of the run's line,
                     // and its length along it: the two bars' overlap in millimetres, and how many bar diameters it is.
                     CageBar above = pieces[j - 1];
-                    double lap = Math.Round(above.To - piece.From);
                     double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, low = Metres(-above.To);
                     texts.Add(new Polyline(pile, new[] { new Point2(x1, from), new Point2(x2, from), new Point2(x2, low), new Point2(x1, low) },
                                            false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
-                    texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, (from + low) / 2),
-                                        "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm ("
-                                        + (lap / piece.Bar).ToString("g", CultureInfo.InvariantCulture) + "\u00D8)",
+                    texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, (from + low) / 2), BarLabels.Lap(above.To - piece.From, piece.Bar),
                                         TextMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
                 }
                 i++;
