@@ -70,13 +70,14 @@ namespace RebarX.UI.Tests
         public void A_span_writes_its_numbers_as_the_grid_writes_a_Length()
         {
             // #1395: the grid writes a Length in its general format with the current culture's separators. A span writes its
-            // two numbers the same way, so a Length cell's «2500,5» reads «0–2500,5» beside it, unrounded and ungrouped.
+            // two numbers the same way, so a Length cell's «2500,125» reads «0–2500,125» beside it, unrounded and ungrouped.
+            // Three decimals, so a span or a grid that rounds to two places («2500,13») fails here (#1562's gate).
             CultureInfo original = Thread.CurrentThread.CurrentCulture;
             try
             {
                 Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
                 TableSchema schema = RebarXTables.Find(PileTables.Spiral);
-                TableSnapshot read = Sheet.Read(schema, Sheet.Row("P1", 1, 2500.5, 8, 20), Sheet.Row("P1", 2, 12000, 8, 20));
+                TableSnapshot read = Sheet.Read(schema, Sheet.Row("P1", 1, 2500.125, 8, 20), Sheet.Row("P1", 2, 12000, 8, 20));
                 using (var editor = new TableEditor(schema, TableEditorColours.For(WindowTheme.Contrast())))
                 {
                     editor.Bind(read);
@@ -84,9 +85,9 @@ namespace RebarX.UI.Tests
                     string Cell(double length) => editor.Shown(CellValue.FromNumber(length), format);
 
                     IReadOnlyList<CellValue> spans = Assert.Single(RebarXDerived.ZoneSpans(schema)).Values(editor.EditorRows);
-                    Assert.Equal("0\u20132500,5", spans[0].Text);
-                    Assert.Equal(Cell(0) + "\u2013" + Cell(2500.5), spans[0].Text);
-                    Assert.Equal(Cell(2500.5) + "\u2013" + Cell(14500.5), spans[1].Text);
+                    Assert.Equal("0\u20132500,125", spans[0].Text);
+                    Assert.Equal(Cell(0) + "\u2013" + Cell(2500.125), spans[0].Text);
+                    Assert.Equal(Cell(2500.125) + "\u2013" + Cell(14500.125), spans[1].Text);
                 }
             }
             finally
