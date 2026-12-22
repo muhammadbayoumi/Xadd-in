@@ -95,7 +95,8 @@ namespace mbi.gallery
                          ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)),
                          ("contrast", WindowTheme.Contrast()),
                      })
-                foreach (Scenario issues in Issues(other.Item1, other.Item2).Where(s => (!s.State.Contains("-q") || s.State.EndsWith("-q2c") || s.State.EndsWith("-q2d")) && !s.State.Contains("marked")))
+                foreach (Scenario issues in Issues(other.Item1, other.Item2).Where(s => (!s.State.Contains("-q") || s.State.EndsWith("-q2c") || s.State.EndsWith("-q2d") || s.State.EndsWith("-q6b"))
+                                                                                       && !s.State.Contains("marked")))
                     yield return issues;
         }
 
@@ -132,6 +133,9 @@ namespace mbi.gallery
             // MOCK ONLY (#1438 stage 5 round 2's asks, never merges): the tables' own problems under failed checks, in every look.
             yield return new Scenario(Surface, pack + "-issues-failed-values", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: true, blankMarks: 2), Checks.Fail), Checked, Markers, OpenIssues);
+            // MOCK ONLY (#1438 round 4, A optional 7): a row under the pointer, as the grid draws its hot row, in every pack.
+            yield return new Scenario(Surface, pack + "-issues-hover", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChecked(form => Hover(form, "P-05")), Markers, OpenIssues);
             if (pack == "clay-light")
             {
                 // What a press says when it can't go, the longest at the smallest size (RebarXIssuesTab.WordsOf).
@@ -140,13 +144,28 @@ namespace mbi.gallery
                 yield return new Scenario(Surface, pack + "-issues-note-hidden", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run, () => MockLook.GoToResult = (int)TableGoTo.Hidden),
                     AfterChecked(form => PressWhere(form, OnCage)), Markers, OpenIssues);
+                // The same words from a real edit: a type its zones use deleted from Pile types, so they get V-04 and Cage
+                // can't show them; and every type deleted, so Cage shows Pile types in place of its zones (round 4, B optional 7).
+                yield return new Scenario(Surface, pack + "-issues-note-hidden-real", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run),
+                    Then(AfterChange(form => { }, DeleteTypes("P3")), form => PressWhere(form, f => OnCage(f) && f.RuleId == "V-04")), Markers, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-cage-note", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Run),
+                    Then(AfterChange(form => { }, DeleteTypes()), form => PressWhere(form, OnCage)), Markers, OpenIssues);
                 // A row with a blank key: the press goes to the first such row (TableView.GoTo).
                 yield return new Scenario(Surface, pack + "-issues-press-keyless", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, CheckedTables(issues: true, blankMarks: 2), Checks.Run), AfterChecked(form => PressWhere(form, Keyless)), Markers, OpenIssues);
                 // The checks never answer: the list's wait ends (FindingsList.AnswerWaitMs, drawn sooner).
                 yield return new Scenario(Surface, pack + "-issues-no-answer", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, IssueTables(), Checks.Never, () => MockLook.AnswerWaitMs = 400), NoAnswer, Markers, OpenIssues);
+                // The note's ×, from the keyboard: Space on it closes the note, and the focus goes on (round 4, A M1 and B M1).
+                yield return new Scenario(Surface, pack + "-issues-keys-no-answer-x", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, IssueTables(), Checks.Never, () => MockLook.AnswerWaitMs = 400),
-                    form => form.Visible && Descendants(form).OfType<FindingsList>().Any(l => l.ShowsNoAnswer), Markers, OpenIssues);
+                    Walk(NoAnswer, FocusClose, Key("Space", Keys.Space), Key("Tab", Keys.Tab)), Markers, OpenIssues);
+                // Excel refused every read at the open: no check has started (round 4, B S1).
+                yield return new Scenario(Surface, pack + "-issues-never-read", sizes, ShowMode.Modeless,
+                    () => OpenNeverRead(theme, IssueTables()), form => form.Visible && Descendants(form).OfType<FindingsList>().Any(l => l.WaitsForTables),
+                    Markers, OpenIssues);
                 // Over a thousand: the tab's four-digit count, and the fill's time in MBI_MOCK_LOG.
                 yield return new Scenario(Surface, pack + "-issues-thousand", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Checked, Measured, OpenIssues);
@@ -155,6 +174,12 @@ namespace mbi.gallery
                     () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 300), Checks.Run), AfterChange(form => { }, FixShortPile), Measured, OpenIssues);
                 yield return new Scenario(Surface, pack + "-issues-thousand-edit", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), AfterChange(form => { }, FixShortPile), Measured, OpenIssues);
+                // The rows measured again at a new width: the pane widened by its Expand (round 4, B S2).
+                yield return new Scenario(Surface, pack + "-issues-thousand-wide", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), AfterChecked(Expand), Measured, OpenIssues);
+                // Q5 B's fill over a thousand: the grid sizes each row itself (round 4, B optional 6).
+                yield return new Scenario(Surface, pack + "-issues-thousand-native", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run, () => MockLook.Native = true), Checked, Measured, OpenIssues);
                 // The keys, as a person presses them: each posted to the focused control, the focus logged after each, the
                 // cues shown first as a key press shows them (round 3, B S10). A picture where a key moves the focus.
                 yield return new Scenario(Surface, pack + "-issues-keys", sizes, ShowMode.Modeless,
@@ -209,9 +234,14 @@ namespace mbi.gallery
                 Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-native", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true), Checked, Markers, OpenIssues);
-            // Q5 B's kept selection with the list's focus on its row, the marks in the hover foreground (round 3, A S7).
+            // Q5 B's kept selection with the list's focus on its row, the marks by Ink's test (round 3, A S7), and the focus cues
+            // shown, as a key press shows them: the grid's own focus rectangle (round 4, A S1).
             yield return new Scenario(Surface, pack + "-issues-native-focused", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true), AfterChecked(form => FocusIssue(form, "P-05")), Markers, OpenIssues);
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true),
+                AfterChecked(form => { FocusIssue(form, "P-05"); ShowCues(form); }), Markers, OpenIssues);
+            // Q6 B: Windows' progress bar while the checks run (round 4, A M2).
+            yield return new Scenario(Surface, pack + "-issues-q6b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Never, () => MockLook.Marquee = true), form => form.Visible, Markers, OpenIssues);
             // Q3 C: errors alone mark the tab; the counts are logged, so the page can say which state holds warnings only (round 3).
             yield return new Scenario(Surface, pack + "-issues-q3c", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.ErrorsOnly = true), Checked, Counted, OpenIssues);
@@ -348,15 +378,18 @@ namespace mbi.gallery
         // MOCK ONLY: a walk of keys. The cues are shown first (WM_CHANGEUISTATE to the form, as a key press shows them); then
         // each key is posted to the focused control as Windows posts a press, so the message loop routes it as it would a
         // person's, with Shift held in the thread's key state for that key alone; the focus is logged after each.
-        private static Func<Form, bool> Walk(Action<Form> start, params Tuple<string, Keys, bool>[] keys)
+        private static Func<Form, bool> Walk(Action<Form> start, params Tuple<string, Keys, bool>[] keys) => Walk(Checked, start, keys);
+
+        // The walk starts once `ready` holds; a key may change what `ready` tests, as Space on the note's × does.
+        private static Func<Form, bool> Walk(Func<Form, bool> ready, Action<Form> start, params Tuple<string, Keys, bool>[] keys)
         {
             var at = new ConditionalWeakTable<Form, StrongBox<int>>();
             return form =>
             {
-                if (!Checked(form)) return false;
                 StrongBox<int> step;
                 if (!at.TryGetValue(form, out step))
                 {
+                    if (!ready(form)) return false;
                     step = new StrongBox<int>(0);
                     at.Add(form, step);
                     start(form);
@@ -498,8 +531,95 @@ namespace mbi.gallery
                                                   + MockLook.LastFillMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; stage 1 took "
                                                   + MockLook.LastStageOneMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; the whole Finish "
                                                   + MockLook.LastFinishMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms ("
-                                                  + MockLook.LastFinishParts + ")\r\n");
+                                                  + MockLook.LastFinishParts + "); posted measures: "
+                                                  + (MockLook.Measured.Count == 0 ? "none" : string.Join("; ", MockLook.Measured)) + "\r\n");
             return Markers(form);
+        }
+
+        // MOCK ONLY: the checks never answered, and the list's wait is over.
+        private static bool NoAnswer(Form form) => form.Visible && Descendants(form).OfType<FindingsList>().Any(l => l.ShowsNoAnswer);
+
+        // MOCK ONLY: the × of the list's note, focused as Tab leaves it (BannerClose is the platform's own).
+        private static void FocusClose(Form form)
+        {
+            FindingsList list = Descendants(form).OfType<FindingsList>().First();
+            Control close = Descendants(list).FirstOrDefault(c => c.GetType().Name == "BannerClose" && c.Visible);
+            if (close == null) throw new InvalidOperationException("The list's note has no ×.");
+            close.Focus();
+        }
+
+        // MOCK ONLY: the focus cues shown, as a key press shows them (WM_CHANGEUISTATE, UIS_CLEAR, UISF_HIDEFOCUS).
+        private static void ShowCues(Form form) => SendMessage(form.Handle, 0x0127, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+
+        // MOCK ONLY: the list's row of that rule drawn as the grid draws the row under the pointer (its hot row), no pointer
+        // moved: a capture has none.
+        private static void Hover(Form form, string ruleId)
+        {
+            FindingsList list = Descendants(form).OfType<FindingsList>().First();
+            int index = list.Shown.ToList().FindIndex(f => f.RuleId == ruleId);
+            if (index < 0) throw new InvalidOperationException("The list has no " + ruleId + " row.");
+            DataGridView grid = Descendants(list).OfType<DataGridView>().First();
+            grid.GetType().GetField("_hot", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(grid, index);
+            grid.Invalidate();
+        }
+
+        // MOCK ONLY: once `first` holds, presses as `press` does; settled on the poll after the press.
+        private static Func<Form, bool> Then(Func<Form, bool> first, Action<Form> press)
+        {
+            var pressed = new ConditionalWeakTable<Form, object>();
+            return form =>
+            {
+                object mark;
+                if (pressed.TryGetValue(form, out mark)) return true;
+                if (!first(form)) return false;
+                pressed.Add(form, new object());
+                press(form);
+                return false;
+            };
+        }
+
+        // MOCK ONLY: Pile types' rows of these types deleted, or every row where none is named, as a person deletes them.
+        private static Action<InMemoryTableStore> DeleteTypes(params string[] types) => tables =>
+        {
+            TableSchema schema = RebarXTables.PileTypes;
+            RowRef[] rows = tables.Read(schema).Snapshot.Rows.Where(r => types.Length == 0 || types.Contains(r.Key))
+                                  .Select(r => new RowRef(r.Key, r.SheetRow)).ToArray();
+            if (rows.Length == 0) throw new InvalidOperationException("Pile types has no such row.");
+            WriteResult done = tables.DeleteRows(schema, rows);
+            if (done.Outcome != WriteOutcome.Written) throw new InvalidOperationException("Pile types' rows were not deleted: " + done.Detail);
+        };
+
+        // MOCK ONLY: RebarX opened while Excel refuses every read, as it does while a cell is being edited: the tables are
+        // never read, so no check starts (round 4, B S1).
+        private static Form OpenNeverRead(WindowTheme theme, InMemoryTableStore tables)
+        {
+            MockLook.Reset();
+            RebarXContent made = null;
+            Form form = Open(theme, view => made = new RebarXContent(new Context(view, Checks.Run), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
+                                                                     workbook: Workbook, store: new Store(new Refusing(tables))));
+            Contents.Add(form, made);
+            Stores.Add(form, tables);
+            return form;
+        }
+
+        // MOCK ONLY: a workbook's tables, every read of which Excel refuses.
+        private sealed class Refusing : ITableStore
+        {
+            private readonly ITableStore _tables;
+
+            public Refusing(ITableStore tables)
+            {
+                _tables = tables;
+            }
+
+            public ReadResult Read(TableSchema schema) => ReadResult.Fail(WriteOutcome.Busy, "Excel is busy.");
+
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _tables.Write(schema, writes);
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
+                _tables.InsertRows(schema, position, rows);
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _tables.DeleteRows(schema, rows);
         }
 
         private static void OpenIssues(Form form)

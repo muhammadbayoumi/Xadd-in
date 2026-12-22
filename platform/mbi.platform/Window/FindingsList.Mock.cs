@@ -174,10 +174,11 @@ namespace mbi.platform.window
                 _list = list;
                 _item = item;
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-                // The detail scrolls where it is taller than the pane, so Description and Resolve stay reachable (round 3, A S8).
-                AutoScroll = true;
                 _go = new Button { Text = "Go to cell", FlatStyle = FlatStyle.System, AutoSize = true, Font = list._heading, UseVisualStyleBackColor = true };
                 Controls.Add(_go);
+                // The detail scrolls where it is taller than the pane, so Description and Resolve stay reachable (round 3, A S8).
+                // Set once Go to cell is there: AutoScroll lays the view out, and the layout places the button (round 4, A S2).
+                AutoScroll = true;
             }
 
             private int Px(int v) => _list.Px(v);
@@ -330,8 +331,8 @@ namespace mbi.platform.window
                     return;
                 }
                 // The grid's own selection, in the pack's colours where the grid takes them (DefaultCellStyle.Selection*): the
-                // words take the hover foreground, HighlightText over Highlight in a contrast theme (round 2, A3). Its image
-                // cells keep their bitmaps' colours: a native image cell cannot recolour its marks on the selected row.
+                // words take the hover foreground, HighlightText over Highlight in a contrast theme (round 2, A3). The sign and
+                // the chevron are handed over per row (MockSelectedMarks).
                 DefaultCellStyle.SelectionBackColor = theme.Hover;
                 DefaultCellStyle.SelectionForeColor = theme.HoverForeground;
                 // Row 4's spacing, as A draws it: 12 above and below, 16 at the row's ends, 12 between the parts (round 3, A S7 b).
@@ -355,8 +356,9 @@ namespace mbi.platform.window
                 CellFormatting += MockSelectedMarks;
             }
 
-            // Q5 B: the grid asks for each cell's value as it paints it, so the selected row's sign and chevron are handed over in
-            // the hover foreground, as A's Ink draws them, with no drawing of ours (round 3, A S7 a).
+            // Q5 B: the grid asks for each cell's value as it paints it, so the selected row's sign and chevron are handed over as
+            // A's Ink draws them: their own colour where it keeps 3:1 on the selection, else the hover foreground, and the hover
+            // foreground in a contrast theme; no drawing of ours (round 3, A S7 a; round 4, A optional 2).
             private void MockSelectedMarks(object sender, DataGridViewCellFormattingEventArgs e)
             {
                 if (!MockLook.Native || e.RowIndex < 0 || e.RowIndex >= _items.Count || e.ColumnIndex < 0) return;
@@ -368,10 +370,10 @@ namespace mbi.platform.window
                 if (column == "Sign")
                 {
                     BannerKind kind = KindOf(item.Finding.Severity);
-                    e.Value = _list.Icon(BannerBar.IconOf(kind), selected ? theme.HoverForeground : theme.Page.Icon(kind));
+                    e.Value = _list.Icon(BannerBar.IconOf(kind), _list.Ink(theme.Page.Icon(kind), selected, 3.0));
                 }
                 else
-                    e.Value = item.CanGoTo ? _list.Icon("chevron-right", selected ? theme.HoverForeground : theme.InactiveForeground) : null;
+                    e.Value = item.CanGoTo ? _list.Icon("chevron-right", _list.Ink(theme.InactiveForeground, selected, 3.0)) : null;
                 e.FormattingApplied = true;
             }
 

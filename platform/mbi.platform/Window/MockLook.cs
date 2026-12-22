@@ -96,10 +96,24 @@ namespace mbi.platform.window
         /// <summary>The last run's parts on the UI thread, each with its time in ms.</summary>
         public static string LastFinishParts;
 
+        /// <summary>Q6 B: Windows' progress bar, in its marquee style, in place of the skeleton's bars (round 4).</summary>
+        public static bool Marquee;
+
+        /// <summary>Each posted measure of the list's rows since the last reset: rows, time and width.</summary>
+        public static readonly List<string> Measured = new List<string>();
+
+        /// <summary>Writes a line where MBI_MOCK_LOG names, if it names a file.</summary>
+        public static void Log(string line)
+        {
+            string log = System.Environment.GetEnvironmentVariable("MBI_MOCK_LOG");
+            if (!string.IsNullOrEmpty(log)) System.IO.File.AppendAllText(log, line + "\r\n");
+        }
+
         /// <summary>Back to the recommended options.</summary>
         public static void Reset()
         {
-            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = false;
+            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = Marquee = false;
+            Measured.Clear();
             AnswerWaitMs = null;
             TabWords = null;
             GoToResult = null;

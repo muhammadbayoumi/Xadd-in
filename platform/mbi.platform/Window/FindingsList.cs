@@ -348,6 +348,7 @@ namespace mbi.platform.window
             if (IsDisposed) return;
             _stale = true;
             _options.Log?.Error("The findings list could not measure its rows.", ex);
+            MockLook.Log((FindForm()?.Text ?? "?") + ": THE LIST'S MEASURE FAILED: " + ex.GetType().Name + ": " + ex.Message);
             Say(NotUpdatedText);
         }
 
@@ -355,6 +356,12 @@ namespace mbi.platform.window
         {
             var mockWatch = System.Diagnostics.Stopwatch.StartNew();
             try { MockFillBody(remake); }
+            catch (Exception ex)
+            {
+                // MOCK: a capture whose list caught a failed fill says so in MBI_MOCK_LOG (round 4, A S2).
+                MockLook.Log((FindForm()?.Text ?? "?") + ": THE LIST'S FILL FAILED: " + ex.GetType().Name + ": " + ex.Message);
+                throw;
+            }
             finally
             {
                 MockLook.LastFillMs = mockWatch.Elapsed.TotalMilliseconds;
@@ -1055,7 +1062,13 @@ namespace mbi.platform.window
                     if (IsDisposed) return;
                     try
                     {
+                        // MOCK: each posted measure's rows and time, for MBI_MOCK_LOG (round 4, B S2).
+                        var mockWatch = System.Diagnostics.Stopwatch.StartNew();
+                        int mockWas = Measures;
                         Measure(force: false);
+                        MockLook.Measured.Add((Measures - mockWas) + " rows measured in "
+                                              + mockWatch.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms at "
+                                              + RowsWidth() + " px");
                     }
                     catch (Exception ex)
                     {
@@ -1296,6 +1309,22 @@ namespace mbi.platform.window
                 SetStyle(ControlStyles.Selectable, false);
                 AccessibleRole = AccessibleRole.ProgressBar;
                 AccessibleName = "Checking for issues";
+                // MOCK: Q6 B, Windows' own progress bar in its marquee style, where the skeleton's bars stand (round 4, A M2):
+                // its height is the control's own, scaled.
+                if (MockLook.Marquee)
+                {
+                    var marquee = new ProgressBar { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30, Name = "Issues.marquee" };
+                    marquee.Height = _list.Px(marquee.Height);
+                    Controls.Add(marquee);
+                }
+            }
+
+            /// <inheritdoc/>
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                base.OnLayout(levent);
+                int pad = _list.Px(Pad);
+                foreach (Control marquee in Controls) marquee.Bounds = new Rectangle(pad, pad, Math.Max(0, Width - 2 * pad), marquee.Height);
             }
 
             protected override void OnPaint(PaintEventArgs e)
@@ -1303,6 +1332,7 @@ namespace mbi.platform.window
                 WindowTheme theme = _list._theme;
                 int dpi = _list._dpi;
                 e.Graphics.Clear(theme.Background);
+                if (MockLook.Marquee) return;
                 int pad = _list.Px(Pad), bar = _list.Px(Bar), space = _list.Px(Space);
                 int full = Math.Max(0, Width - 2 * pad);
                 int[] widths = { full, full * 3 / 4, full / 2 };
