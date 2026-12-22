@@ -87,7 +87,7 @@ namespace RebarX.UI.Tests
         [InlineData("   ")]
         public void A_blank_option_takes_the_recommended_choice(object blank)
         {
-            object[] row = Example.SettingsRow();
+            object[] row = FullSettings((PileTables.BottomCover, 0));     // every column, as the example types none past Bar sizes
             foreach (string option in Options.All.Keys)
                 row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(option)] = blank;
             TableSnapshot settings = Example.Settings(row);
@@ -117,7 +117,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(19, read);
+            Assert.Equal(22, read);
         }
 
         [Theory]
@@ -521,6 +521,25 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// Bars past a zone change (#1500): each choice reaches the core as its number, and the length typed beside it as
+        /// typed; blank, the option is None, the zone's end (#1494), and the length NaN.
+        /// </summary>
+        [Theory]
+        [InlineData("One lap", null, BarsPastZoneChange.OneLap, double.NaN)]
+        [InlineData("Typed length", 500.0, BarsPastZoneChange.TypedLength, 500.0)]
+        [InlineData(null, null, BarsPastZoneChange.None, double.NaN)]
+        public void Bars_past_a_zone_change_reach_the_core_with_their_length(string choice, double? length, BarsPastZoneChange read,
+                                                                             double readLength)
+        {
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(FullSettings(
+                (PileTables.BarsPastZoneChange, choice), (PileTables.BarsPastZoneChangeLength, length)))));
+
+            Assert.Equal(read, input.Project.Preferences.BarsPastZoneChange);
+            if (double.IsNaN(readLength)) Assert.True(double.IsNaN(input.Project.Preferences.BarsPastZoneChangeLength));
+            else Assert.Equal(readLength, input.Project.Preferences.BarsPastZoneChangeLength);
+        }
+
+        /// <summary>
         /// The pile caps table and the piles' Cap (#788, the owner's «جدول Pile caps (مُوصى به)»): each cap row reaches the core
         /// in its place with its name and thickness, each pile with the cap it names as Excel shows it, and a type takes the
         /// thickness most of its piles stand under.
@@ -800,9 +819,11 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes),
                                         RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.BarSizes),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChangeLength) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(7, settings.Problems.Count);
+            Assert.Equal(9, settings.Problems.Count);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 
@@ -854,10 +875,16 @@ namespace RebarX.UI.Tests
             return row;
         }
 
+        /// <summary>
+        /// The example's Settings row with one cell typed; a column past the example's row, such as Bars past zone change
+        /// (#1500), takes every column, with the example's Bottom cover of 0.
+        /// </summary>
         private static object[] SettingsWith(string column, object value)
         {
+            int at = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(column);
             object[] row = Example.SettingsRow();
-            row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(column)] = value;
+            if (at >= row.Length) row = FullSettings((PileTables.BottomCover, 0));
+            row[at] = value;
             return row;
         }
 
