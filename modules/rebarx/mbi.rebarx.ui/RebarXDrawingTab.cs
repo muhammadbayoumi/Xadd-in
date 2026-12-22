@@ -210,21 +210,32 @@ namespace mbi.rebarx.ui
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
         // canvases; or the label that says nothing can be drawn, under the types left out when there are any.
+        // Where types are drawn before and after, the list and the views stay the controls they were (#1574). A press on one
+        // of them first moves the focus, a value left open in a table is confirmed as the focus leaves it, and that model
+        // change refills the tab inside the press: a control made again in its place never saw the button go down, so the
+        // press was lost.
         private void Fill(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark)
         {
-            foreach (Control old in _body.Controls.Cast<Control>().ToArray()) old.Dispose();
+            PileDrawings drawings = Current(reads)?.Drawings;
+            bool drawn = drawings != null && drawings.Types.Count > 0;
+            ComboBox picker = drawn && InBody(_picker) ? _picker : null;
+            Control views = drawn && InBody(_sheetChoice?.Parent) ? _sheetChoice.Parent : null;
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
-            _picker = null;
-            _drawingsChoice = null;
-            _sheetChoice = null;
+            foreach (Control old in _body.Controls.Cast<Control>().ToArray())
+                if (old != picker && old != views) old.Dispose();
+            _picker = picker;
+            if (views == null)
+            {
+                _drawingsChoice = null;
+                _sheetChoice = null;
+            }
             _sheetCanvas = null;
             _elevation = null;
             _sections.Clear();
             _failed.Clear();
             _drawings = null;
 
-            PileDrawings drawings = Current(reads)?.Drawings;
-            if (drawings == null || drawings.Types.Count == 0)
+            if (!drawn)
             {
                 // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
                 // the empty state, which is in front so that it docks last and fills what the list leaves.
@@ -234,21 +245,33 @@ namespace mbi.rebarx.ui
             }
             _drawings = drawings;
 
-            // Each control is docked to the top and put in front of the others, so it lies under those added before it.
-            _picker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = PickerName };
-            foreach (PileTypeDrawing type in drawings.Types) _picker.Items.Add(type.Mark);
+            // Each control is docked to the top and put in front of the others, so it lies under those added before it. A kept
+            // list takes the reads' marks, and chooses nothing while it is filled.
+            if (_picker == null) _picker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top, AccessibleName = PickerName };
+            else _picker.SelectedIndexChanged -= PickerChanged;
+            object[] marks = drawings.Types.Select(t => (object)t.Mark).ToArray();
+            if (!_picker.Items.Cast<object>().SequenceEqual(marks))
+            {
+                _picker.Items.Clear();
+                _picker.Items.AddRange(marks);
+            }
             Stack(_picker);
             if (drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
 
-            Stack(Views(keepSheet));
+            Stack(views ?? Views(keepSheet));
 
             int index = keepMark == null ? -1 : _picker.Items.IndexOf(keepMark);
             PileTypeDrawing chosen = drawings.Types[Math.Max(0, index)];
             _elevation = Canvas(ElevationCaption(chosen.Mark), ElevationHeightDip);
             Show(chosen);
             _picker.SelectedIndex = Math.Max(0, index);
-            _picker.SelectedIndexChanged += (sender, e) => Choose();
+            _picker.SelectedIndexChanged += PickerChanged;
         }
+
+        // Whether the body the window holds now holds the control: one the window asked for again holds none of the last's.
+        private bool InBody(Control control) => control != null && !control.IsDisposed && control.Parent == _body;
+
+        private void PickerChanged(object sender, EventArgs e) => Choose();
 
         // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657).
         private static Label LeftOutList(PileDrawings drawings) => new Label

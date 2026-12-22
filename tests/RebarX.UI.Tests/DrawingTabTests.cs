@@ -242,7 +242,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal("P2", Picker(body).SelectedItem);
                 AssertDraws(expected.Types[1], Canvases(body));
                 Assert.All(before, c => Assert.True(c.IsDisposed));
-                Assert.True(pickerBefore.IsDisposed);
+                // The list is the one the tab had (#1574); the canvases are made again.
+                Assert.Same(pickerBefore, Picker(body));
+                Assert.False(pickerBefore.IsDisposed);
                 Assert.Equal(1, context.Redraws);
 
                 // A chosen type no longer drawn gives the first.
@@ -250,6 +252,72 @@ namespace RebarX.UI.Tests
                 RecognizeAgain(content);
                 Assert.Equal("P1", Picker(body).SelectedItem);
                 AssertDraws(Expected(Sheet.Workbook(TwoTypes(p2RingSize: 0).ToArray())).Types[0], Canvases(body));
+            }
+        }
+
+        // #1574: a press on the list or on a view first moves the focus, which confirms a value left open in a table, and that
+        // model change refills the tab inside the press. So a refill keeps the list and the views, with the view chosen: a
+        // control made again in their place never saw the press begin (the press itself: Gallery.Tests' RebarXFirstPressTests).
+        [Fact]
+        public void A_refill_keeps_the_list_and_the_views_with_the_view_chosen()
+        {
+            var reader = Reader.Of(TwoTypes());
+            using (var content = Content(new Context(), reader))
+            using (Panel body = Body(content))
+            {
+                ComboBox picker = Picker(body);
+                RadioButton[] views = Views(body);
+                views[1].Checked = true;
+
+                // P2's cage is cut shorter; both types are drawn still.
+                reader.Add(TwoTypes(p2CageLength: 10000));
+                RecognizeAgain(content);
+
+                Assert.Same(picker, Picker(body));
+                Assert.Equal(views, Views(body));
+                Assert.All(views, v => Assert.False(v.IsDisposed));
+                Assert.Equal((false, true), (views[0].Checked, views[1].Checked));
+                Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                // Top to bottom as before: the list, the views, then the canvases.
+                Assert.Equal(new Control[] { picker, views[0].Parent }, Shown(body).Take(2));
+
+                // The list takes the reads' marks: P2 is left out, so it holds P1 alone, and the reason shows between it and the views.
+                reader.Add(TwoTypes(p2RingSize: 0));
+                RecognizeAgain(content);
+                Assert.Same(picker, Picker(body));
+                Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
+                Assert.Equal("P1", picker.SelectedItem);
+                Assert.Equal("Not drawn: P2 (Error)", Assert.IsType<Label>(Shown(body)[1]).Text);
+                Assert.Same(views[0].Parent, Shown(body)[2]);
+                Assert.True(views[1].Checked);
+            }
+        }
+
+        // As before #1574: with nothing drawn the list and the views go, and when types are drawn again the tab shows them anew,
+        // on the elevation and sections.
+        [Fact]
+        public void Nothing_drawn_takes_the_list_and_the_views_and_types_drawn_again_start_on_the_drawings()
+        {
+            var reader = Reader.Of(TwoTypes());
+            using (var content = Content(new Context(), reader))
+            using (Panel body = Body(content))
+            {
+                ComboBox picker = Picker(body);
+                RadioButton[] views = Views(body);
+                views[1].Checked = true;
+
+                // Pile types holds no row.
+                reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes) });
+                RecognizeAgain(content);
+                AssertNothingDrawn(body);
+                Assert.True(picker.IsDisposed);
+                Assert.All(views, v => Assert.True(v.IsDisposed));
+
+                reader.Add(TwoTypes());
+                RecognizeAgain(content);
+                Assert.NotSame(picker, Picker(body));
+                Assert.Equal((true, false), (Views(body)[0].Checked, Views(body)[1].Checked));
+                Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
             }
         }
 
@@ -445,6 +513,10 @@ namespace RebarX.UI.Tests
         private static Control[] Shown(Panel body) => body.Controls.Cast<Control>().Reverse().ToArray();
 
         private static ComboBox Picker(Panel body) => Assert.Single(body.Controls.OfType<ComboBox>());
+
+        // The two views, «Elevation and sections» then «Sheet 2».
+        private static RadioButton[] Views(Panel body) =>
+            body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().ToArray();
 
         private static DrawingCanvas[] Canvases(Panel body) => Shown(body).OfType<DrawingCanvas>().ToArray();
 
