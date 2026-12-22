@@ -94,14 +94,15 @@ namespace mbi.platform.validation
         }
 
         /// <summary>
-        /// How serious a read's problem is: a missing optional column is a Warning (3.6.8, #339), every other problem an
-        /// Error. The one place that decides it; a module that shows a read's problems itself asks here.
+        /// How serious a read's problem is: a Warning where <see cref="TableProblem.IsWarning"/> says so (a missing optional
+        /// column, 3.6.8, #339), every other problem an Error. The one place that turns that rule into a severity (#1074); a
+        /// module or a view that shows a read's problems itself asks here.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="problem"/> is null.</exception>
         public static Severity SeverityOf(TableProblem problem)
         {
             if (problem == null) throw new ArgumentNullException(nameof(problem));
-            return problem.Kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
+            return problem.IsWarning ? Severity.Warning : Severity.Error;
         }
 
         /// <summary>What a problem is about (see the remarks), the one focused first.</summary>

@@ -825,6 +825,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("AS SHOWN", title);
         }
 
+        [Fact]
+        public void Sheet2_TitleBlock_IsDatedByTheNewestRevision()
+        {
+            // #755, ruling A: the DATE cell gives the newest revision's date, the table's last row's, here the seventh of seven,
+            // past the five the revisions block shows. Without a revision the cell is blank: the title block has one label
+            // fewer. A newest row with no date leaves it blank too: an older row's date is not the current revision's.
+            Revision[] revisions = Enumerable.Range(0, 7).Select(i => new Revision(i, i.ToString(CultureInfo.InvariantCulture),
+                "2026-12-" + (14 + i).ToString(CultureInfo.InvariantCulture), "ISSUE " + i, "", "", "")).ToArray();
+            string[] TitleTexts(IReadOnlyList<Revision> list) => BlockTexts(Paper(Array.Empty<Party>(), list, Array.Empty<Reference>()), "title");
+
+            string[] dated = TitleTexts(revisions), blank = TitleTexts(Array.Empty<Revision>());
+            Assert.Equal(new[] { "2026-12-20" }, dated.Except(blank));
+            Assert.Equal(blank.Length + 1, dated.Length);
+            Assert.Equal(blank, TitleTexts(revisions.Concat(new[] { new Revision(7, "7", "", "ISSUE 7", "", "", "") }).ToArray()));
+        }
+
         // ---- the parties, the revisions and the references, from their tables (#1360) ---------------------------------
 
         // The six party blocks: their id in SheetBlocks.OwnerOrder, their label and their role.
@@ -1209,7 +1225,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_KeyPlan_OnePile_IsCentredAndSingular()
         {
             // A project of one pile: its plan has no extent either way, so the pile stands in the middle of the room, and the
-            // caption counts one pile.
+            // caption counts one pile, as the title block does (#1413).
             Scene paper = KeyPlanPaper(Schedule(Grid().Take(1).ToArray()));
             Bounds room = Room(Frame(paper, KeyPlanLabel));
             Layer layer = KeyPlanLayer(paper);
@@ -1219,6 +1235,7 @@ namespace RebarX.UI.Tests.Drawing
             Level(room.Centre.X, pile.Point.X);
             Level(room.Centre.Y, pile.Point.Y);
             Assert.Contains(layer.Primitives.OfType<Label>(), l => l.Text == "PILE TYPE P1: THIS DRAWING (1 PILE)");
+            Assert.Contains(BlockTexts(paper, "title"), t => t.StartsWith("1 PILE ", StringComparison.Ordinal));
         }
 
         [Fact]

@@ -1,0 +1,8 @@
+BAR Mark=D1000-01 Type=D1000 Role=Longitudinal Shape=Straight ShapeCode=00 Bar=32 Length=12000 PerPile=26 Piles=1 Total=26 A=12000 B= C= From=-1700 To=24900 KgEach=75.8518518518518 KgTotal=1972.14814814815
+BAR Mark=D1000-02 Type=D1000 Role=Longitudinal Shape=Straight ShapeCode=00 Bar=32 Length=5400 PerPile=13 Piles=1 Total=13 A=5400 B= C= From=-1700 To=24900 KgEach=34.1333333333333 KgTotal=443.733333333333
+BAR Mark=D1000-03 Type=D1000 Role=Longitudinal Shape=Straight ShapeCode=00 Bar=32 Length=12000 PerPile=26 Piles=1 Total=26 A=12000 B= C= From=-1700 To=22300 KgEach=75.8518518518518 KgTotal=1972.14814814815
+BAR Mark=D1000-04 Type=D1000 Role=Longitudinal Shape=Straight ShapeCode=00 Bar=32 Length=2800 PerPile=13 Piles=1 Total=13 A=2800 B= C= From=-1700 To=22300 KgEach=17.6987654320988 KgTotal=230.083950617284
+BAR Mark=D1000-05 Type=D1000 Role=Spiral Shape=Helix ShapeCode=77 Bar=16 Length=12000 PerPile=30 Piles=1 Total=30 A=800 B=150 C=4.86307998803948 From=0 To=20900 KgEach=18.962962962963 KgTotal=568.888888888889
+BAR Mark=D1000-06 Type=D1000 Role=Spiral Shape=Helix ShapeCode=77 Bar=16 Length=11517 PerPile=1 Piles=1 Total=1 A=800 B=150 C=4.66734101852089 From=0 To=20900 KgEach=18.1997037037037 KgTotal=18.1997037037037
+BAR Mark=D1000-07 Type=D1000 Role=Spiral Shape=Helix ShapeCode=77 Bar=12 Length=12000 PerPile=6 Piles=1 Total=6 A=792 B=150 C=4.88792599716264 From=20900 To=24900 KgEach=10.6666666666667 KgTotal=64
+BAR Mark=D1000-08 Type=D1000 Role=Spiral Shape=Helix ShapeCode=77 Bar=12 Length=750 PerPile=1 Piles=1 Total=1 A=792 B=150 C=0.305495374822665 From=20900 To=24900 KgEach=0.666666666666667 KgTotal=0.666666666666667

@@ -553,10 +553,10 @@ namespace mbi.rebarx.ui.drawing
             {
                 case "title":
                     // blk:223-224: the title and the line under it.
-                    string subtitle = type.Piles.ToString(CultureInfo.InvariantCulture) + " PILES · DIA. " + Thousands(type.Row.Diameter)
+                    string subtitle = PileCount(type.Piles) + " · DIA. " + Thousands(type.Row.Diameter)
                                       + " · CAGE " + Thousands(type.Row.CageLength) + " · ELEVATION, SECTIONS AND BAR SCHEDULE";
                     return SheetBlockContent.TitleBlock(box, "PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS", subtitle,
-                                                        titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, null,
+                                                        titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),
                                                         titleBlock.DrawingNumber(type.Mark, 2), "AS SHOWN",       // blk:228, SCALE
                                                         "2 OF " + sheets.ToString(CultureInfo.InvariantCulture));  // blk:228, SHEET
                 case "project":
@@ -586,6 +586,11 @@ namespace mbi.rebarx.ui.drawing
         private static IReadOnlyList<Revision> Shown(IReadOnlyList<Revision> revisions)
             => revisions.Skip(Math.Max(0, revisions.Count - RevisionRows)).ToArray();
 
+        // The title block's DATE: the newest revision's date, the list's last, as the sheet prints it; blank with no revision.
+        // ISO 7200's identification zone dates the current revision (the owner's zones, #1106 -7902135497; ruling A on #755).
+        private static string IssueDate(IReadOnlyList<Revision> revisions)
+            => revisions.Count > 0 ? revisions[revisions.Count - 1].Date : null;
+
         // The key plan block (the agreed blocks page, blk:187-199; #736): each pile the schedule's key plan shows as a dot with
         // its mark, the type's own filled and any other open, scaled to fit the room and centred in it, north up; a north arrow
         // at the top right and a caption at the foot. Nothing without piles, or in a box too small for the room.
@@ -612,10 +617,14 @@ namespace mbi.rebarx.ui.drawing
             }, null, SheetRoles.Text, null));
             PlanText(primitives, ax, box.MaxY - 26.5, "N", 3.5);
             int own = keyPlan.Count(k => k.OwnType);
-            PlanText(primitives, box.Centre.X, box.MinY + 5, "PILE TYPE " + type.Mark + ": THIS DRAWING ("
-                     + own.ToString(CultureInfo.InvariantCulture) + (own == 1 ? " PILE)" : " PILES)"), 2.2);
+            PlanText(primitives, box.Centre.X, box.MinY + 5, "PILE TYPE " + type.Mark + ": THIS DRAWING (" + PileCount(own) + ")", 2.2);
             return primitives.AsReadOnly();
         }
+
+        // A count of piles in words, as the title block and the key plan's caption both give it (#1413): "1 PILE", and
+        // "n PILES" for any other n.
+        private static string PileCount(int piles)
+            => piles.ToString(CultureInfo.InvariantCulture) + (piles == 1 ? " PILE" : " PILES");
 
         private static void PlanText(List<Primitive> primitives, double x, double y, string text, double size)
         {
