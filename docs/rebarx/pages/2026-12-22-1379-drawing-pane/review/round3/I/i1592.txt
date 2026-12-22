@@ -1,0 +1,29 @@
+Track: UI
+
+These are round 2's optional items from #1379's stage-5 review: reviewers E and F, the check that round 1's fixes held (G), and adversaries 3 and 4. They were seen on the Drawing pane mock, `claude/1379-drawing-pane-mock` at 798cfaf2, which never merges. #1379's build takes each item, or records why not.
+
+- [ ] **G-O6, the interim.** The build before #1415 loses the Sheet 2 choice after the pane shows a left-out type, a sentence or a blank, and the switch is missing in those states.
+- [ ] **F-O1, two ways to write a ring.** One pane writes a ring as «Ring H20@2000» (a section's caption) and as «rings H20 @ 2.00 m» (the elevation's title). The spiral's caption line has no name.
+- [ ] **F-O2, the pane works while shut.** Every row move refills the pane, even when the pane is shut.
+- [ ] **F-O3 and E-S4's parts, what goes unsaid.**
+  - Changes that do not come from a follow are not announced.
+  - `Say` runs from a shut pane.
+  - Nothing has been checked inside Excel.
+- [ ] **E-S5, the full keyboard walk.** Walk the whole pane by keyboard. Round 1's C-O5 is the precedent, and round 2 added Page Up, Page Down, Ctrl+Home and Ctrl+End.
+- [ ] **E-S6, the profile's states.** Check each of these:
+  - Protected View;
+  - a read-only workbook;
+  - the workbook switched or closed;
+  - the module off;
+  - a theme or display-scale change;
+  - rows moved while the pane is shut.
+- [ ] **E-O1, two identical pictures.** The cleared keep and cleared blank pictures are the same. The page shows one.
+- [ ] **E-O3, typed values.** 72 and «Pile type » are typed. The build derives them. Round 2 moved 230 to `PaneSpacing.WideCellDip`.
+- [ ] **E-O4, the gallery's markers.** The gallery draws markers for parts out of view on the backdrop.
+- [ ] **G-O2, D2 repeats D1.** D2 repeats D1's «Drawing» when no type is shown. This is #1431's duplicate.
+- [ ] **F-O4 and E-O2, stale comments.**
+  - The mock's comments still describe round 1.
+  - `ElevationScene.cs@e87a8009:397-398` does not cover «14H20».
+
+=====
+

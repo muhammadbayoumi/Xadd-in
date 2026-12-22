@@ -1,0 +1,41 @@
+case: types=20 piles=600 steps=120 cuts=5 piles order=round-robin body=393x445 px @144
+
+== O1 A (mock) ==
+open: content 0.4 ms (reads in memory here), body 356.3 ms (one read: snapshot, schedule, every type's scenes), size 2.3 ms, first paint 87.2 ms over 6 canvases (longest 52.8)
+canvases: Section A, P1 99x99, Section B, P1 99x99, Section C, P1 99x99, Section D, P1 99x99, Section E, P1 99x99, Elevation, P1 345x546
+-- Pile types: the current row moves one row, each a new type, 120 steps
+   per step (handler+paint ms), first 25: 128.9 98.1 131.0 112.8 138.5 118.9 83.2 74.4 61.3 77.5 87.1 75.3 77.0 112.3 92.4 91.9 132.4 107.8 91.7 77.4 91.0 89.2 126.4 124.0 84.9
+   per step (handler+paint ms), last 25: 68.1 63.3 59.9 75.2 65.8 47.4 60.3 65.7 53.4 70.7 83.5 65.3 73.6 81.6 80.5 73.1 61.7 67.2 53.6 73.9 88.7 96.7 66.8 79.4 73.6
+   handler (synchronous, inside the grid's key): median 11.9 ms, p95 23.9, max 42.4
+   paint of every canvas after it: median 61.2 ms, p95 107.1, max 125.8; longest single canvas median 28.1, max 70.6
+   handler + paint: median 74.4 ms, p95 126.4, max 149.5
+   canvases made per step: median 6, total 720; window redraws asked: total 120 over 120 steps
+   steps that changed nothing (no canvas made, no redraw): 0
+   controls in the body: first 12, last 12; managed memory 2611 KB -> 2663 KB
+-- Piles: the current row moves one row down the table, 120 steps
+   per step (handler+paint ms), first 25: 79.4 82.2 95.1 103.7 86.3 94.2 77.7 54.4 55.8 51.4 55.5 40.0 64.1 75.4 80.7 113.2 123.6 66.1 70.9 117.8 121.6 116.3 89.2 99.6 103.5
+   per step (handler+paint ms), last 25: 143.5 115.5 106.3 104.8 133.2 105.6 73.2 96.0 76.2 70.9 77.6 83.9 75.6 102.7 95.2 75.4 59.8 60.6 67.5 84.5 65.0 81.5 59.1 64.4 62.7
+   handler (synchronous, inside the grid's key): median 17.3 ms, p95 35.1, max 62.0
+   paint of every canvas after it: median 79.0 ms, p95 148.4, max 165.5; longest single canvas median 38.1, max 92.2
+   handler + paint: median 96.7 ms, p95 173.4, max 195.0
+   canvases made per step: median 6, total 720; window redraws asked: total 120 over 120 steps
+   steps that changed nothing (no canvas made, no redraw): 0
+   controls in the body: first 12, last 12; managed memory 2659 KB -> 2711 KB
+heading now: Elevation and sections ú P1
+an edit (Refill with new reads): median 192.6 ms, max 221.4 ms (no paint)
+window handles made: 00 (0 = none)
+
+== today (#1315 picker) ==
+open: content 0.3 ms (reads in memory here), body 355.0 ms (one read: snapshot, schedule, every type's scenes), size 6.7 ms, first paint 138.2 ms over 6 canvases (longest 54.8)
+canvases: Section E, P1 393x360, Section D, P1 393x360, Section C, P1 393x360, Section B, P1 393x360, Section A, P1 393x360, Elevation, P1 393x720
+-- the picker: one press of Down, each a new type, 120 steps
+   per step (handler+paint ms), first 25: 523.9 141.3 121.9 116.2 134.6 120.3 258.1 187.9 161.2 148.2 133.7 110.7 178.5 179.5 147.4 150.7 125.5 134.1 110.0 120.2 115.7 132.1 129.5 126.1 132.0
+   per step (handler+paint ms), last 25: 106.0 102.4 126.4 111.9 86.8 86.2 73.7 99.4 90.2 101.9 99.6 132.7 124.4 113.3 88.5 93.3 87.4 98.1 94.7 90.4 101.7 89.1 107.4 119.2 96.6
+   handler (synchronous, inside the grid's key): median 1.0 ms, p95 5.2, max 390.0
+   paint of every canvas after it: median 126.1 ms, p95 178.6, max 257.2; longest single canvas median 48.1, max 126.8
+   handler + paint: median 127.2 ms, p95 187.9, max 523.9
+   canvases made per step: median 0, total 0; window redraws asked: total 0 over 120 steps
+   steps that changed nothing (no canvas made, no redraw): 120
+   controls in the body: first 10, last 10; managed memory 3589 KB -> 3619 KB
+an edit (Refill with new reads): median 263.4 ms, max 691.7 ms (no paint)
+window handles made: 00 (0 = none)
