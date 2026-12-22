@@ -342,7 +342,7 @@ namespace Platform.Tests.Window
             }
         });
 
-        private sealed class FakeDpiApi : mbi.platform.hosting.IDpiApi
+        internal sealed class FakeDpiApi : mbi.platform.hosting.IDpiApi
         {
             public static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
             public static readonly IntPtr Old = new IntPtr(-2);
@@ -564,7 +564,8 @@ namespace Platform.Tests.Window
         {
             using (var window = new TestWindow())
             {
-                var view = new WindowView(window, WindowTheme.From(PackRegistry.ClayLight), new DrawnFrameTests.FakeApi());
+                var dpiApi = new AlertCardTests.FakeDpiApi();
+                var view = new WindowView(window, WindowTheme.From(PackRegistry.ClayLight), new DrawnFrameTests.FakeApi(), null, dpiApi);
                 IntPtr unused = window.Handle;
                 var ran = new List<string>();
                 string title = null;
@@ -589,6 +590,8 @@ namespace Platform.Tests.Window
                 Assert.Equal("Delete it?", title);
                 Assert.Equal(new WinFormsColors(PackRegistry.ClayDark.Colors).Card.ToArgb(), fill);
                 Assert.Single(ran);
+                // The host's thread DPI calls reach the card: it is made inside a Per-Monitor v2 context (#545).
+                Assert.Equal(new[] { mbi.platform.hosting.DpiAwareness.PerMonitorV2 }, dpiApi.Asked);
                 view.Dispose();
             }
         });
