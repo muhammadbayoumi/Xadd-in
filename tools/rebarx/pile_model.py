@@ -46,8 +46,11 @@ The rules of v0.1, as this model and the core both apply them:
   number typed for it;
 - the piles table is also for the shop drawing: a type whose piles it gives coordinates for (x and y, both finite) in
   another number than its piles is warned (P-04), a type with no coordinates at all is not;
-- each pile's levels hold its type's cage: a toe above the cut-off, or a cage longer than cut-off - toe (levels in m),
-  is warned (P-05); a pile whose levels are not both given is not checked;
+- each pile's levels hold its type's cage: a toe above the cut-off, or a cage whose length plus its bottom cover is more
+  than cut-off - toe (levels in m), is warned (P-05); a pile whose levels are not both given is not checked;
+- the bottom cover, the clear distance from the cage's bottom to the toe (#1304): a type's own, or the preferences',
+  which takes 75 mm when blank; each must be 0 to 500 mm (V-01, the preferences' checked once when a type takes it), and
+  a refused one stops only P-05's cage check of its types;
 - a type's piles are one length, cut-off - toe: piles of more than one length are warned once for the type, each length
   with its number of piles, from the shortest (P-07, #592: «طول الخازوق (مُوصى به)»);
 - the longitudinal bars project into the pile cap (#788 item 3, the owner's «اوافق على الموصى» on #660
@@ -73,7 +76,7 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/9"
+SCHEMA = "rebarx-pile-vectors/10"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -420,6 +423,24 @@ def schedule(case):
             issues.append(issue("C-02", "Warning", cap=name, count=n))
 
     by_key = {key(t["mark"]): t for t in case["types"]}
+    bottom = s.get("bottomCover")                       # the preferences' bottom cover, mm (#1304)
+    if bottom is None:
+        bottom = 75.0                                   # blank takes 75
+    elif not 0.0 <= bottom <= 500.0:
+        if any(t.get("bottomCover") is None for t in case["types"]):
+            issues.append(issue("V-01", "Error", field="BottomCover", value=bottom, min=0.0, max=500.0))
+        bottom = None                                   # refused: its types are not checked by P-05's cage
+    bottoms = {}                                        # type key -> bottom cover, or None when refused
+    for t in case["types"]:
+        own = t.get("bottomCover")
+        if own is None:
+            bottoms[key(t["mark"])] = bottom
+        elif 0.0 <= own <= 500.0:
+            bottoms[key(t["mark"])] = own
+        else:
+            issues.append(issue("V-01", "Error", type=t["mark"].strip(), field="BottomCover", value=own, min=0.0,
+                                max=500.0))
+            bottoms[key(t["mark"])] = None
     rows, coordinates, lengths, under, cut_offs = {}, {}, {}, {}, {}
     for p in case["piles"]:
         cap = (p.get("cap") or "").strip()
@@ -444,9 +465,10 @@ def schedule(case):
         if toe > cut_off:
             issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="toe",
                                 cutOff=cut_off, toe=toe))
-        elif t and t["cageLength"] > length + TOL:
+        elif t and bottoms[key(t["mark"])] is not None and t["cageLength"] + bottoms[key(t["mark"])] > length + TOL:
             issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="cage",
-                                cutOff=cut_off, toe=toe, cage=t["cageLength"], length=length))
+                                cutOff=cut_off, toe=toe, cage=t["cageLength"], length=length,
+                                bottomCover=bottoms[key(t["mark"])]))
 
     for t in case["types"]:
         mark = t["mark"].strip()
@@ -550,11 +572,12 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
-                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None):
+                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
-                cutLengthRounding=rounding, barShapeReference=shapes, projection=projection, embedment=embedment)
+                cutLengthRounding=rounding, barShapeReference=shapes, projection=projection, embedment=embedment,
+                bottomCover=bottom_cover)
 
 
 def cases():
@@ -942,6 +965,37 @@ def cases():
              "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then "
              "3 T12 from 5 m.",
         input=rings("FromTop"))
+
+    def p1_zones(mark):
+        return dict(longitudinal=[{"type": mark, "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                  {"type": mark, "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                    spiral=[{"type": mark, "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                            {"type": mark, "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                    ring=[{"type": mark, "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}])
+
+    marks = ("B1", "B2", "B3", "B4")
+    zones = [p1_zones(m) for m in marks]
+    yield dict(
+        id="bottom-cover",
+        note="The bottom cover (#1304), P1's cage and zones under four marks, the preferences' bottom cover blank, so 75. "
+             "B1: 18000 between a cut-off of -2.5 and a toe of -20.5, so 18075 > 18000: P-05 for each pile. B2 gives its "
+             "own 0: no P-05. B3's toe is -20.575: 18075 fits. B4 gives -1: refused (V-01), and P-05 does not check it.",
+        input=dict(preferences=preferences(bottom_cover=None),
+                   types=[dict(mark="B1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2),
+                          dict(mark="B2", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, bottomCover=0.0),
+                          dict(mark="B3", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2),
+                          dict(mark="B4", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, bottomCover=-1.0)],
+                   longitudinal=sum((z["longitudinal"] for z in zones), []),
+                   spiral=sum((z["spiral"] for z in zones), []),
+                   ring=sum((z["ring"] for z in zones), []),
+                   piles=grid("A", "B1", 2) + grid("B", "B2", 2) + grid("C", "B3", 2, toe=-20.575) + grid("D", "B4", 2)))
+    yield dict(
+        id="bottom-cover-refused",
+        note="example-p1 with the preferences' bottom cover 600, over 500: refused once on Settings (V-01), and P-05 "
+             "does not check P1's cage.",
+        input=dict(preferences=preferences(bottom_cover=600.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   piles=grid("P", "P1", 24), **p1_zones("P1")))
 
 
 def vectors():

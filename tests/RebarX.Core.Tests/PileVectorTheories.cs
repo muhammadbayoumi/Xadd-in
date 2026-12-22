@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/9): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/10): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/9";
+        private const string Schema = "rebarx-pile-vectors/10";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -87,6 +87,8 @@ namespace RebarX.Core.Tests
                 { "laps-each-bar-alone", 356 },
                 { "rings-even", 199 },
                 { "rings-from-top", 199 },
+                { "bottom-cover", 558 },
+                { "bottom-cover-refused", 142 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -141,10 +143,12 @@ namespace RebarX.Core.Tests
                                             Option<BarShapeReference>(s, "barShapeReference"),
                                             cover: (double)s["cover"],
                                             projection: Blank(s["projection"]) ? double.NaN : (double)s["projection"],
-                                            embedment: Blank(s["embedment"]) ? double.NaN : (double)s["embedment"]);
+                                            embedment: Blank(s["embedment"]) ? double.NaN : (double)s["embedment"],
+                                            bottomCover: Blank(s["bottomCover"]) ? double.NaN : (double)s["bottomCover"]);
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
-                                                                                (double?)t["piles"]));
+                                                                                (double?)t["piles"],
+                                                                                bottomCover: (double?)t["bottomCover"]));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
