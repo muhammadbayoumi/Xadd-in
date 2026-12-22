@@ -59,9 +59,12 @@ namespace mbiXaddin.UI.Commands
             string rootLabel = null,
             MenuLayout layout = MenuLayout.Nested,
             IReadOnlyCollection<string> facetState = null,
-            Action<string> onToggleFacet = null)
+            Action<string> onToggleFacet = null,
+            string itemIcon = null, string itemIconCell = null,
+            string allIcon = null, string allIconCell = null)
         {
             if (menu == null || registry == null || exportFiltered == null) return;
+            var images = new ItemImages(iconService, itemIcon, itemIconCell, allIcon, allIconCell);
 
             menu.Items.Clear();
             var factory = Globals.Factory.GetRibbonFactory();
@@ -148,7 +151,8 @@ namespace mbiXaddin.UI.Commands
                 // then the entity's display name, then the key. "Export Sika" beats "Export all".
                 string scope = FirstNonBlank(rootLabel, ctx.DisplayName, entityKey);
                 AddExportItem(menu, factory, ExportTreeText.ExportItem(scope, tree.TotalRows),
-                              tree.TotalRows, entityKey, new List<ExportFilterStep>(), exportFiltered);
+                              tree.TotalRows, entityKey, new List<ExportFilterStep>(), exportFiltered,
+                              images, isAll: true, isLarge: MenuLayoutParser.UsesLargeIcons(layout));
 
                 if (tree.Nodes.Count > 0) menu.Items.Add(factory.CreateRibbonSeparator());
 
@@ -196,10 +200,11 @@ namespace mbiXaddin.UI.Commands
 
                 if (MenuLayoutParser.IsFlattened(layout))
                     RenderFlat(menu, factory, tree.Nodes, entityKey, exportFiltered,
-                               parentPath: null, showHeaders: MenuLayoutParser.ShowsGroupHeaders(layout));
+                               parentPath: null, showHeaders: MenuLayoutParser.ShowsGroupHeaders(layout),
+                               images: images, isLarge: MenuLayoutParser.UsesLargeIcons(layout));
                 else
                     Render(menu, factory, tree.Nodes, entityKey, exportFiltered, iconService,
-                           isLarge: MenuLayoutParser.UsesLargeIcons(layout));
+                           isLarge: MenuLayoutParser.UsesLargeIcons(layout), images: images);
 
                 if (tree.Truncated) AddDisabled(menu, factory, $"+{tree.HiddenNodes} more not shown");
             }
@@ -243,7 +248,7 @@ namespace mbiXaddin.UI.Commands
         private static void Render(
             RibbonMenu menu, RibbonFactory factory, IReadOnlyList<ExportTreeNode> nodes,
             string entityKey, Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered,
-            IIconService icons, bool isLarge)
+            IIconService icons, bool isLarge, ItemImages images)
         {
             foreach (var node in nodes)
             {
@@ -251,7 +256,8 @@ namespace mbiXaddin.UI.Commands
                 {
                     // A last-level value: clickable, so it carries the count.
                     AddExportItem(menu, factory, ExportTreeText.ValueItem(node.Label, node.RowCount),
-                                  node.RowCount, entityKey, node.Path, exportFiltered);
+                                  node.RowCount, entityKey, node.Path, exportFiltered,
+                                  images, isAll: false, isLarge: isLarge);
                     continue;
                 }
 
@@ -265,10 +271,11 @@ namespace mbiXaddin.UI.Commands
                 IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: SourceName, isLarge: isLarge);
 
                 AddExportItem(sub, factory, ExportTreeText.ExportItem(node.Label, node.RowCount),
-                              node.RowCount, entityKey, node.Path, exportFiltered);
+                              node.RowCount, entityKey, node.Path, exportFiltered,
+                              images, isAll: true, isLarge: isLarge);
                 sub.Items.Add(factory.CreateRibbonSeparator());
 
-                Render(sub, factory, node.Children, entityKey, exportFiltered, icons, isLarge);
+                Render(sub, factory, node.Children, entityKey, exportFiltered, icons, isLarge, images);
 
                 if (node.ChildrenTruncated)
                     AddDisabled(sub, factory, $"+{node.ChildrenHidden} more not shown");
@@ -290,14 +297,15 @@ namespace mbiXaddin.UI.Commands
         private static void RenderFlat(
             RibbonMenu menu, RibbonFactory factory, IReadOnlyList<ExportTreeNode> nodes,
             string entityKey, Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered,
-            string parentPath, bool showHeaders)
+            string parentPath, bool showHeaders, ItemImages images, bool isLarge)
         {
             foreach (var node in nodes)
             {
                 if (node.Children == null || node.Children.Count == 0)
                 {
                     AddExportItem(menu, factory, ExportTreeText.ValueItem(node.Label, node.RowCount),
-                                  node.RowCount, entityKey, node.Path, exportFiltered);
+                                  node.RowCount, entityKey, node.Path, exportFiltered,
+                                  images, isAll: false, isLarge: isLarge);
                     continue;
                 }
 
@@ -314,9 +322,11 @@ namespace mbiXaddin.UI.Commands
 
                 // The group's own export, kept — see the note above.
                 AddExportItem(menu, factory, ExportTreeText.ExportItem(node.Label, node.RowCount),
-                              node.RowCount, entityKey, node.Path, exportFiltered);
+                              node.RowCount, entityKey, node.Path, exportFiltered,
+                              images, isAll: true, isLarge: isLarge);
 
-                RenderFlat(menu, factory, node.Children, entityKey, exportFiltered, path, showHeaders);
+                RenderFlat(menu, factory, node.Children, entityKey, exportFiltered, path, showHeaders,
+                           images, isLarge);
 
                 // The cap notice follows the rows it applies to, rather than sitting inside a sub-menu
                 // the user would have to open to find it.
@@ -328,11 +338,19 @@ namespace mbiXaddin.UI.Commands
         private static void AddExportItem(
             RibbonMenu menu, RibbonFactory factory, string label, int count,
             string entityKey, IReadOnlyList<ExportFilterStep> path,
-            Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered)
+            Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered,
+            ItemImages images, bool isAll, bool isLarge)
         {
             var btn = factory.CreateRibbonButton();
             btn.Label = label;   // already composed by ExportTreeText - one place decides the wording
             btn.ScreenTip = RibbonText.Clamp("Exports " + ExportTreeText.RowCount(count) + " to a new sheet");
+
+            // The row's CONTROL_CONFIG chooses the image (#1480): AllIcon on an item that exports a whole
+            // group or the whole table, ItemIcon on a value. An empty key leaves the item without one.
+            string image = isAll ? images?.All : images?.Item;
+            if (!string.IsNullOrWhiteSpace(image))
+                IconRef.Apply(btn, image, images.Icons, logger: null,
+                              context: isAll ? images.AllCell : images.ItemCell, isLarge: isLarge);
 
             // The path is carried as an OBJECT on the Tag, never encoded into a string. That is the
             // whole point of the design: a scraped value must not make a round trip through text that
@@ -349,6 +367,22 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
         // HELPERS
         // ════════════════════════════════════════════════════════════
+
+        /// <summary>The two images a row's CONTROL_CONFIG gives its items (#1480), and the cells they came
+        /// from, for the log when one does not resolve.</summary>
+        private sealed class ItemImages
+        {
+            public ItemImages(IIconService icons, string item, string itemCell, string all, string allCell)
+            {
+                Icons = icons; Item = item; ItemCell = itemCell; All = all; AllCell = allCell;
+            }
+
+            public IIconService Icons { get; }
+            public string Item { get; }
+            public string ItemCell { get; }
+            public string All { get; }
+            public string AllCell { get; }
+        }
 
         private static string FirstNonBlank(params string[] candidates)
             => candidates?.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c))?.Trim();

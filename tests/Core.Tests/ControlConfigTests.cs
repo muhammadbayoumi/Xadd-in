@@ -54,7 +54,55 @@ namespace Core.Tests
             // Most rows fill nothing: the cell must still give a bag every reader can use.
             Assert.NotNull(row.CONTROL_CONFIG);
             Assert.Null(row.CONTROL_CONFIG.Source);
+            Assert.Null(row.CONTROL_CONFIG.ItemIcon);
+            Assert.Null(row.CONTROL_CONFIG.AllIcon);
             Assert.Empty(CellFindings(row));
+        }
+
+        // ── An export tree's item images (#1480) ──
+
+        [Fact]
+        public void ItemIcon_and_AllIcon_are_read_from_the_cell()
+        {
+            var row = Row("{\"ItemIcon\":\"TableExcelSpreadsheetInsert\",\"AllIcon\":\"MicrosoftExcel\"}");
+
+            Assert.Equal("TableExcelSpreadsheetInsert", row.CONTROL_CONFIG.ItemIcon);
+            Assert.Equal("MicrosoftExcel", row.CONTROL_CONFIG.AllIcon);
+            // No finding: the unknown-key check accepts both keys.
+            Assert.Empty(CellFindings(row));
+        }
+
+        [Fact]
+        public void ItemIcon_alone_leaves_AllIcon_null()
+        {
+            var row = Row("{\"ItemIcon\":\"Mso:TableExcelSpreadsheetInsert\"}");
+
+            Assert.Equal("Mso:TableExcelSpreadsheetInsert", row.CONTROL_CONFIG.ItemIcon);
+            Assert.Null(row.CONTROL_CONFIG.AllIcon);
+            Assert.Empty(CellFindings(row));
+        }
+
+        [Fact]
+        public void Icon_keys_beside_Source_all_read()
+        {
+            var row = Row("{\"Source\":\"CEN\",\"ItemIcon\":\"a.png\",\"AllIcon\":\"b.png\"}");
+
+            Assert.Equal("CEN", row.CONTROL_CONFIG.Source);
+            Assert.Equal("a.png", row.CONTROL_CONFIG.ItemIcon);
+            Assert.Equal("b.png", row.CONTROL_CONFIG.AllIcon);
+            Assert.Empty(CellFindings(row));
+        }
+
+        [Fact]
+        public void A_misspelt_icon_key_is_reported()
+        {
+            var row = Row("{\"ItemIcons\":\"x\"}");
+
+            Assert.Null(row.CONTROL_CONFIG.ItemIcon);
+
+            var finding = Assert.Single(CellFindings(row));
+            Assert.Equal(ConfigValidator.CodeUnknownKey, finding.ErrorCode);
+            Assert.Equal(Cell + ".ItemIcons", finding.FieldName);
         }
 
         [Fact]

@@ -178,6 +178,11 @@ something the user can switch back on, so it is absent rather than greyed.
 Neither can be written as the other. A tree cannot know a view's chosen columns; a view list cannot
 invent a category nobody wrote down.
 
+An export tree's items take their images from the row's `CONTROL_CONFIG` cell: `ItemIcon` on each
+value, `AllIcon` on each item that exports a whole group or the whole table, for example
+`{"ItemIcon":"TableExcelSpreadsheetInsert","AllIcon":"MicrosoftExcel"}`. Each takes what `ICON` takes.
+An empty key leaves its items without an image.
+
 ### Grouping a view list
 
 `GROUP_NAME` in `SYS_EXPORT_VIEWS` is the single grouping level, and `MENU_LAYOUT` decides what happens

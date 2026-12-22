@@ -118,6 +118,14 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Who publishes the documents, e.g. "European Committee for Standardization (CEN)".
         /// A library menu's footer shows "Source: &lt;Source&gt;" under the count.</summary>
         [JsonProperty("Source")] public string Source { get; set; }
+
+        /// <summary>The image on each value of an export tree (#1480), e.g. "TableExcelSpreadsheetInsert".
+        /// Takes what ICON takes. Empty: the values show no image.</summary>
+        [JsonProperty("ItemIcon")] public string ItemIcon { get; set; }
+
+        /// <summary>The image on each export-tree item that exports a whole group or the whole table (#1480),
+        /// e.g. "MicrosoftExcel". Takes what ICON takes. Empty: those items show no image.</summary>
+        [JsonProperty("AllIcon")] public string AllIcon { get; set; }
     }
 
     // ════════════════════════════════════════════════════════════
