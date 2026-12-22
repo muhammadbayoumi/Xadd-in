@@ -692,13 +692,14 @@ namespace mbi.platform.window
         /// <summary>
         /// The read's problems where they stand: on a row's cell, or on the row; on a column's header; else the table's own
         /// (<see cref="TableProblems"/>), as one on a row the window's filter hides is, on no cell. A missing optional column
-        /// is a warning (#339); every other problem an error.
+        /// is a warning (#339); every other problem an error, as every view of the read says it
+        /// (<see cref="TableFindings.SeverityOf"/>, #1074).
         /// </summary>
         private void ShowProblems(IEnumerable<TableProblem> problems)
         {
             foreach (TableProblem problem in problems)
             {
-                Severity severity = problem.Kind == TableProblemKind.MissingOptionalHeader ? Severity.Warning : Severity.Error;
+                Severity severity = TableFindings.SeverityOf(problem);
                 DataGridViewColumn column = ColumnOf(problem.Header);
                 // Only the rows the grid shows are looked through: a row the read holds but the filter hid (RowFilter) is in
                 // none, so its problem goes to the table's, as one of a row the read no longer holds. The problem keeps its
@@ -707,7 +708,7 @@ namespace mbi.platform.window
                 if (row != null) SetFinding(row, column == null ? null : column.Name, severity, problem.Message);
                 else if (problem.SheetRow <= 0 && column != null)
                 {
-                    if (!_columnFindings.ContainsKey(column.Name)) _columnFindings.Add(column.Name, new Mark(severity, Prefixed(severity, problem.Message), problem.Message));
+                    if (!_columnFindings.ContainsKey(column.Name)) _columnFindings.Add(column.Name, new Mark(severity, _words.Prefixed(problem), problem.Message));
                 }
                 else _tableProblems.Add(problem);
             }
@@ -717,8 +718,8 @@ namespace mbi.platform.window
         // ---------------------------------------------------------------------------------------------------------------
         // The inside
 
-        private string Prefixed(Severity severity, string message) =>
-            (severity == Severity.Error ? _words.ErrorPrefix : _words.WarningPrefix) + " " + message;
+        /// <summary>The message after its severity's prefix, as the grid and its record say every finding (#1074).</summary>
+        private string Prefixed(Severity severity, string message) => _words.Prefixed(severity, message);
 
         private DataGridViewRow GridRowOf(TableEditorRow row)
         {
