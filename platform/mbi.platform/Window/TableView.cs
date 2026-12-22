@@ -124,6 +124,20 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The table has a column of that header, or lacks the one it follows.</exception>
         public void AddDerived(DerivedColumn derived) => _editor.AddDerived(derived);
 
+        /// <summary>
+        /// Computes the derived columns again and fits them, for values that follow something outside the table
+        /// (<see cref="TableEditor.RecomputeDerived"/>), and tells the page as a read does (<see cref="Bind"/>).
+        /// </summary>
+        public void RecomputeDerived()
+        {
+            _editor.RecomputeDerived();
+            // A value can bring a kind the legend names, and a column fitted wider can bring the grid's scroll bar into the
+            // view's height, which a page that stacks its tables gives it only when laid out again (#1607's gate). A record
+            // shows only the schema's columns (TableRecord.Fill), so a derived value changes nothing it shows.
+            LegendChanged();
+            Parent?.PerformLayout();
+        }
+
         /// <summary>Sets the italic value a blank cell of a column shows (<see cref="TableEditor.SetFallback"/>).</summary>
         /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
         /// <exception cref="ArgumentException">The table has no such column.</exception>
