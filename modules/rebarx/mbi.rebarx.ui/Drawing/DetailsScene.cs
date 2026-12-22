@@ -73,8 +73,8 @@ namespace mbi.rebarx.ui.drawing
         // s2:855-858: the details 6 mm apart, one under the other.
         private const double GapMm = 6;
 
-        // s2:113, TT and TH: the titles and every other text.
-        private const double TitleMm = 5, TextMm = 3.5;
+        // s2:113, TT and TH: the titles and every other text, sheet 2's.
+        private const double TitleMm = RebarXSheet2.TitleMm, TextMm = RebarXSheet2.TextMm;
 
         // s2:714 and s2:746: the title's line 4.5 mm under the detail's top, its body 9 mm under it.
         private const double TitleDownMm = 4.5, BodyTopMm = 9;
@@ -84,9 +84,6 @@ namespace mbi.rebarx.ui.drawing
 
         // s2:715: the faint lines at the helix's edges, 1 mm past its top and its foot, 0.18 mm.
         private const double FaintPastMm = 1, FaintMm = 0.18;
-
-        // s2:406: the back halves 0.7 of the front's width.
-        private const double BackShare = 0.7;
 
         // s2:722-732: A's line 7 mm under the foot, B's 2.5 mm right of the helix, the first label 9.5 mm under A's line
         // and each next 5.2 mm under it; the detail ends 2 mm over the line after the last label (s2:738).
@@ -214,7 +211,7 @@ namespace mbi.rebarx.ui.drawing
                                        new StrokeStyle(PileRoles.Spiral, LineKind.Solid, width, SizeUnit.Paper)));
             foreach (Point2[] half in back)
                 lines.Add(new Polyline(entity, half.Select(q => P(q.X, q.Y)).ToArray(), false,
-                                       new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, width * BackShare, SizeUnit.Paper)));
+                                       new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, width * Helix.BackShare, SizeUnit.Paper)));
 
             // s2:722-724, decision 5: A across the foot, its line 7 mm under it. A dimension's positive offset is to the left of
             // from -> to (DimensionLayout.Ends), up for a line drawn left to right, so the line under the foot is a negative one.

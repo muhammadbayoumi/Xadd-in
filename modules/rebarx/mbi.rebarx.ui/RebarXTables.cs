@@ -126,6 +126,7 @@ namespace mbi.rebarx.ui
                 [PileTables.CutOff] = ("Cut-off", Metres),
                 [PileTables.Toe] = ("Toe", Metres),
                 [PileTables.Embedment] = ("Embedment", Millimetres),
+                [PileTables.BarsPastZoneChangeLength] = ("Length past zone change", Millimetres),
                 [PileTables.Cap] = ("Cap", null),
                 [PileTables.Thickness] = ("Thickness", Millimetres),
                 [ProjectName] = ("Project", null),
@@ -203,6 +204,12 @@ namespace mbi.rebarx.ui
                 // adds to the cage; a new project starts with 75 mm (PilePreferences.DefaultBottomCover). Appended last, so every
                 // column before it keeps its place.
                 Number(PileTables.BottomCover, CellValue.FromNumber(PilePreferences.DefaultBottomCover), required: false),
+                // How far the longitudinal bars that stop, where a zone has fewer bars than the one above, run past it (#1500,
+                // the owner's «A · عند حد الـ zone (موصى به)» on #1494, -7954944071): None to start, the design drawing's zone
+                // end; the length is read only when Typed length is chosen. Appended last, so every column before them keeps
+                // its place.
+                Option<BarsPastZoneChange>(PileTables.BarsPastZoneChange),
+                Number(PileTables.BarsPastZoneChangeLength, required: false),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

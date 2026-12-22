@@ -115,11 +115,18 @@ namespace mbi.rebarx.core
         /// <summary>Two positions closer than this, in mm, are one; a length this close above a step is that step.</summary>
         public const double Tolerance = 1e-6;
 
-        /// <summary>The mass of a bar, kg per metre: d² / 162, the owner's workbook rule.</summary>
+        /// <summary>The density of the bars' steel, kg per cubic metre (the owner's exact formula, #1024).</summary>
+        public const double SteelDensity = 7850.0;
+
+        /// <summary>
+        /// The mass of a bar, kg per metre: rho x pi x (d / 1000)^2 / 4, rho being <see cref="SteelDensity"/> (#1024, the owner's
+        /// «المعادلة الدقيقة»). The owner's workbook took d^2 / 162 before.
+        /// </summary>
         /// <param name="bar">The bar diameter, mm.</param>
         public static double KgPerMetre(double bar)
         {
-            return bar * bar / 162.0;
+            double metres = bar / 1000.0;
+            return SteelDensity * Math.PI * metres * metres / 4.0;
         }
 
         /// <summary>The step a rounding rounds cut lengths up to, mm: 25 or 1.</summary>
@@ -517,9 +524,9 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Where each longitudinal bar stands: every bar line, each with its stock bars top down, as the bars are cut. First the
-        /// bar lines that stop above the last zone, by their place among the lines, each running one lap past where it stops but
-        /// never past the cage bottom; then the last zone's bar lines, in their order. Empty when the longitudinal bars are
-        /// blocked.
+        /// bar lines that stop above the last zone, by their place among the lines, each ending where Settings' Bars past zone
+        /// change says, at its zone's end by default (#1494, #1500), but never past the cage bottom; then the last zone's bar
+        /// lines, in their order. Empty when the longitudinal bars are blocked.
         /// </summary>
         public IReadOnlyList<CageLine> Lines { get; }
 

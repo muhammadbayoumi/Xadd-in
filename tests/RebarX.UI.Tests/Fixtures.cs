@@ -87,8 +87,11 @@ namespace RebarX.UI.Tests
     /// </summary>
     internal static class Example
     {
-        /// <summary>The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]).</summary>
-        public const double ModelKgTotal = 41052.2074074074;
+        /// <summary>
+        /// The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]): the bars that
+        /// stop at 10 m end there, Bars past zone change's default (#1494, #1500).
+        /// </summary>
+        public const double ModelKgTotal = 39615.35939452119;
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
@@ -126,6 +129,17 @@ namespace RebarX.UI.Tests
             return row.Length > at ? row : row.Concat(Enumerable.Repeat<object>(null, at - row.Length)).Concat(new object[] { 0 }).ToArray();
         }
 
+        /// <summary>
+        /// The example's Settings with another stock length. From 18,000 mm a stock bar holds the example's longest run, so
+        /// not even its cutting notice is left (#1447).
+        /// </summary>
+        public static TableSnapshot SettingsWithStock(double stock)
+        {
+            object[] row = SettingsRow();
+            row[0] = stock;
+            return Settings(row);
+        }
+
         public static TableSnapshot Table(string table) => Sheet.Read(RebarXTables.Find(table), Rows()[table]);
 
         /// <summary>The ten tables; a table given replaces the example's of its id.</summary>
@@ -156,7 +170,7 @@ namespace RebarX.UI.Tests
         private static double Y(int i) => 2000 + 3.6 * (i / 6);
     }
 
-    /// <summary>The eight options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
+    /// <summary>The ten options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
     internal static class Options
     {
         public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
@@ -170,6 +184,7 @@ namespace RebarX.UI.Tests
             [PileTables.CutLengthRounding] = typeof(CutLengthRounding),
             [PileTables.BarShapeReference] = typeof(BarShapeReference),
             [PileTables.KeyPlanPiles] = typeof(KeyPlanPiles),
+            [PileTables.BarsPastZoneChange] = typeof(BarsPastZoneChange),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>
@@ -202,5 +217,19 @@ namespace RebarX.UI.Tests
             => "issue " + issue.RuleId + " " + issue.Severity + " " + string.Join(", ", issue.Cells.Select(c => c.Table + "[" + c.Row + "]." + c.Column));
 
         private static string G(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// #1447's cutting notices, K-04 to K-06: Info on how a longitudinal run is cut, which stops nothing. A test that wants
+    /// a schedule without issues takes it without these, as the example's own run of 18,000 mm over 12,000 mm stock bars
+    /// gives one.
+    /// </summary>
+    internal static class Cutting
+    {
+        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock };
+
+        public static bool Notice(Issue issue) => Rules.Contains(issue.RuleId);
+
+        public static IEnumerable<Issue> ButNotices(IEnumerable<Issue> issues) => issues.Where(i => !Notice(i));
     }
 }

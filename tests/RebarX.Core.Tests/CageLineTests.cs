@@ -64,15 +64,16 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(20, p1.Lines.Count);
+            // The ten lines that stop end at 10000, the zone's end (#1494, BarsPastZoneChange None).
             for (int i = 0; i < 10; i++)
-                ExpectLine(p1.Lines[i], ("P1-03", 0, 11500, 25));
+                ExpectLine(p1.Lines[i], ("P1-03", 0, 10000, 25));
             for (int i = 10; i < 20; i++)
                 ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 25), ("P1-02", 10500, 18000, 25));
             ExpectLaps(p1.Laps, (10500, 12000));
-            Assert.Equal(new[] { ("P1-01", 12000, 10), ("P1-02", 7500, 10), ("P1-03", 11500, 10) },
+            Assert.Equal(new[] { ("P1-01", 12000, 10), ("P1-02", 7500, 10), ("P1-03", 10000, 10) },
                          Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.Length, b.PerPile)));
             MatchesSchedule(p1);
         }
@@ -80,9 +81,10 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_lines_that_stop_come_first_even_where_their_lap_reaches_the_bottom()
         {
-            // The four lines that stop at 11500 run their lap to the cage bottom. They come first all the same, with the
-            // four that stop at 6000, before the last zone's eight lines.
-            var input = new Input().WithLongitudinal(0, 6000, 16, 20, 6000, 11500, 12, 20, 11500, 12000, 8, 20);
+            // The four lines that stop at 11500 run their lap to the cage bottom (BarsPastZoneChange OneLap). They come
+            // first all the same, with the four that stop at 6000, before the last zone's eight lines.
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.OneLap) }
+                .WithLongitudinal(0, 6000, 16, 20, 6000, 11500, 12, 20, 11500, 12000, 8, 20);
 
             PileSchedule schedule = input.Build();
 
@@ -153,7 +155,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             foreach (CageLine line in p1.Lines)
@@ -167,11 +169,12 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_run_within_the_tolerance_of_two_groups_keeps_its_own_groups_marks()
         {
-            // Zones 1 and 2 are a millionth of a millimetre long or less, so the three lines that stop run to 15800,
-            // 15800.00000075 and 15800.0000015: the middle one lies within the tolerance of two groups. It takes the marks
-            // of the one it joined, the first.
+            // Zones 1 and 2 are a millionth of a millimetre long or less, so the three lines that stop run, one lap past
+            // their zones (BarsPastZoneChange OneLap), to 15800, 15800.00000075 and 15800.0000015: the middle one lies
+            // within the tolerance of two groups. It takes the marks of the one it joined, the first.
             var input = new Input
             {
+                Preferences = Input.With(pastChange: BarsPastZoneChange.OneLap),
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 30000, 2) },
                 Longitudinal = new List<LongitudinalZoneRow>
                 {
@@ -191,7 +194,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(4, p1.Lines.Count);
             ExpectLine(p1.Lines[0], ("P1-03", 0, 12000, 20), ("P1-04", 11200, 15800.0000015, 20));
@@ -205,9 +208,11 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_run_that_joins_an_older_group_keeps_that_groups_marks()
         {
-            // Two lines stop at 11200, running their lap to the bottom to form (0, 12000), then return from 10700 and
-            // stop at 11800 to form (10700, 12000). The six full-length lines then join (0, 12000), the older group.
-            var input = new Input().WithLongitudinal(0, 11200, 8, 20, 11200, 11500, 6, 20, 11500, 11800, 8, 20, 11800, 12000, 6, 20);
+            // Two lines stop at 11200, running their lap to the bottom (BarsPastZoneChange OneLap) to form (0, 12000), then
+            // return from 10700 and stop at 11800 to form (10700, 12000). The six full-length lines then join (0, 12000),
+            // the older group.
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.OneLap) }
+                .WithLongitudinal(0, 11200, 8, 20, 11200, 11500, 6, 20, 11500, 11800, 8, 20, 11800, 12000, 6, 20);
 
             PileSchedule schedule = input.Build();
 
@@ -239,13 +244,13 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule, PileRules.RunOverStock);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             for (int i = 0; i < 8; i++)
                 ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20), ("P1-02", 11200, 18000, 20));
             for (int i = 8; i < 16; i++)
-                ExpectLine(p1.Lines[i], ("P1-03", 0, 6800, 20), ("P1-04", 11200, 18000, 20));
+                ExpectLine(p1.Lines[i], ("P1-03", 0, 6000, 20), ("P1-04", 11200, 18000, 20));
             ExpectLaps(p1.Laps, (11200, 12000));
             MatchesSchedule(p1);
         }

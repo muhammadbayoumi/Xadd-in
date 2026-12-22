@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/11): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/13): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/11";
+        private const string Schema = "rebarx-pile-vectors/13";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -59,40 +59,48 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Every_case_is_compared_field_by_field()
         {
+            // #1447 added the cutting notices, K-04 to K-06: one comparison more for each a case's runs give.
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 { "workbook-spiral", 61 },
-                { "example-p1", 141 },
-                { "example-p1-whole-mm", 141 },
-                { "example-p1-projection", 157 },
-                { "projection-reaches-the-cut-off", 349 },
-                { "caps-example-p1", 143 },      // #788: the pile caps
+                { "example-p1", 142 },
+                { "example-p1-one-lap", 142 },     // #1500: the study example as before #1494, #670's case
+                { "example-p1-whole-mm", 142 },
+                { "example-p1-projection", 159 },
+                { "projection-reaches-the-cut-off", 351 },
+                { "caps-example-p1", 144 },      // #788: the pile caps
                 { "caps-embedment-refused", 62 },
                 { "caps-checks", 187 },
                 { "caps-cut-offs", 184 },
                 { "stock-off-the-step", 14 },
                 { "stock-off-the-step-size-change", 15 },
-                { "stock-off-the-25-step-at-1-mm", 141 },
-                { "spiral-sizes-and-ring-zones", 263 },
+                { "stock-off-the-25-step-at-1-mm", 142 },
+                { "spiral-sizes-and-ring-zones", 265 },
                 { "curtailment-at-the-bottom", 93 },
-                { "long-cage", 93 },
+                { "long-cage", 94 },
                 { "zones-that-do-not-cover", 71 },
                 { "clear-spacing", 78 },
+                { "count-drop-length-not-read", 147 },     // #1500: the length typed but not read, refused, stops nothing
+                { "count-drop-one-lap", 146 },
+                { "count-drop-typed-length", 146 },
+                { "count-drop-typed-length-blank", 154 },     // #1500: V-01 stops D1000's longitudinal bars, E1000 goes on
+                { "count-drop-typed-length-refused", 154 },
+                { "count-drop-zone-end", 146 },     // #1494: the bars that stop end at their zone
                 { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 79 },      // #592: P-07 beside P-05's toe above the cut-off
-                { "rising-count", 125 },
+                { "rising-count", 126 },
                 { "size-change", 110 },
                 { "size-change-options", 168 },
-                { "laps-and-spacing", 356 },
-                { "laps-each-bar-alone", 356 },
+                { "laps-and-spacing", 358 },
+                { "laps-each-bar-alone", 358 },
                 { "rings-even", 199 },
                 { "rings-from-top", 199 },
-                { "bottom-cover", 558 },
-                { "bottom-cover-refused", 142 },
-                { "model-fields", 141 },
-                { "model-fields-high", 141 },
-                { "model-fields-low", 141 },
-                { "model-fields-refused", 150 },
+                { "bottom-cover", 562 },
+                { "bottom-cover-refused", 143 },
+                { "model-fields", 142 },
+                { "model-fields-high", 142 },
+                { "model-fields-low", 142 },
+                { "model-fields-refused", 151 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -161,7 +169,9 @@ namespace RebarX.Core.Tests
                                             concreteTests: (string)s["concreteTests"], steelGrade: (string)s["steelGrade"],
                                             testPileTitle: OptionOr(s, "testPileTitle", TestPileTitle.TestPileType),
                                             settingOutPiles: OptionOr(s, "settingOutPiles", SettingOutPiles.KeyPlanPiles),
-                                            coordinateGrid: OptionOr(s, "coordinateGrid", CoordinateGrid.Wgs84UtmZone38N));
+                                            coordinateGrid: OptionOr(s, "coordinateGrid", CoordinateGrid.Wgs84UtmZone38N),
+                                            barsPastZoneChange: OptionOr(s, "barsPastZoneChange", BarsPastZoneChange.None),
+                                            barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

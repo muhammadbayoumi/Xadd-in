@@ -315,12 +315,14 @@ namespace RebarX.UI.Tests
                 List<DataGridView> sections = Sections(settings);
                 string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
                 Assert.Equal(new[] { "Design and code", "Detailing and fabrication", "Drawing sheet" }, sections.Select(g => g.AccessibleName));
-                // Design and code, ACI 315R-18 Part A: the code's minimum lap, which no column holds, first, then the engineer's columns.
+                // Design and code, ACI 315R-18 Part A: the rows no column holds first, the steel's density and the bar mass
+                // (#1024), then the code's minimum lap, then the engineer's columns.
                 Assert.Equal(new[]
                 {
-                    "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
+                    RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
+                    H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength),
                 }, Column(sections[0]));
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
@@ -339,10 +341,10 @@ namespace RebarX.UI.Tests
                 int stockColumn = table.Columns[H(PileTables.StockLength)].Index;
                 Assert.Equal(table.Rows[0].Cells[stockColumn].FormattedValue, stock.Cells["Value"].Value);
                 Assert.Equal("mm", stock.Cells["Unit"].Value);
-                // The fixed row is the schedule's own minimum lap (K-03), and it is the first.
+                // The third fixed row is the schedule's own minimum lap (K-03), after the density and the mass.
                 string minimum = PilePreferences.MinimumLap.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                Assert.Equal(minimum, sections[0].Rows[0].Cells["Value"].Value);
-                Assert.Equal("mm", sections[0].Rows[0].Cells["Unit"].Value);
+                Assert.Equal(minimum, sections[0].Rows[2].Cells["Value"].Value);
+                Assert.Equal("mm", sections[0].Rows[2].Cells["Unit"].Value);
             });
         }
 
@@ -350,7 +352,7 @@ namespace RebarX.UI.Tests
         public void Settings_EveryColumnInExactlyOneSection()
         {
             // #1291 Q4, option A: the three sections share Settings' columns among them, so each value is in one section alone,
-            // and the code's minimum lap is the one row that is no column's.
+            // and the fixed rows (the steel's density, the bar mass and the code's minimum lap) are the rows that are no column's.
             WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
             {
                 Panel body = Body(content, RebarXContent.SettingsPage);
@@ -399,6 +401,9 @@ namespace RebarX.UI.Tests
                 // The rows that say where their value comes from; every other row says nothing.
                 var sources = new Dictionary<string, string>
                 {
+                    // The bar mass's two fixed rows (#1024).
+                    { RebarXSettings.DensityLabel, "Nominal density of steel bars" },
+                    { RebarXSettings.MassLabel, "Steel density 7850 kg/m\u00B3 times the bar's nominal area; d in mm" },
                     { "Minimum lap", "ACI 318-19 Table 25.5.2.1 and §25.7.3.6" },
                     // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
                     { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm" },
@@ -407,10 +412,41 @@ namespace RebarX.UI.Tests
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
+                    { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
                     { H(PileTables.StockLength), "The supplier" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
                              Sources(sections).Where(p => p.Value != string.Empty).OrderBy(p => p.Key, StringComparer.Ordinal));
+            });
+        }
+
+        [Fact]
+        public void Settings_shows_the_steel_density_and_the_bar_mass_first_in_Design_and_code()
+        {
+            // #1024, the owner's «المعادلة الدقيقة»: the density, then the formula, as v26's bar-mass line (review-v26.html:209-212).
+            // The value, unit and formula are written here, not taken from the code under test.
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.SettingsPage);
+                TableView settings = Child<TableView>(body);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                DataGridView design = Sections(settings)[0];
+                Assert.Equal("Design and code", design.AccessibleName);
+
+                DataGridViewRow density = design.Rows[0];
+                Assert.Equal(RebarXSettings.DensityLabel, density.Cells["Column"].Value);
+                Assert.Equal("7850", density.Cells["Value"].Value);
+                Assert.Equal("kg/m\u00B3", density.Cells["Unit"].Value);
+                Assert.Equal(RebarXSettings.DensitySource, density.Cells["Source"].Value);
+
+                DataGridViewRow mass = design.Rows[1];
+                Assert.Equal(RebarXSettings.MassLabel, mass.Cells["Column"].Value);
+                Assert.Equal("\u03C1 \u00D7 \u03C0 \u00D7 (d / 1000)\u00B2 / 4", mass.Cells["Value"].Value);
+                Assert.Equal("kg/m", mass.Cells["Unit"].Value);
+                // The formula's source names the density and unit the row above shows, the core's own, in the ruled words.
+                Assert.Equal("Steel density " + density.Cells["Value"].Value + " " + density.Cells["Unit"].Value
+                             + " times the bar's nominal area; d in mm", mass.Cells["Source"].Value);
             });
         }
 
@@ -442,6 +478,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.CutLengthRounding), "Twenty five mm" },
                     { H(PileTables.BarShapeReference), "BS 8666:2005" },
                     { H(PileTables.KeyPlanPiles), "Type" },
+                    { H(PileTables.BarsPastZoneChange), "None" },
                 };
                 Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
@@ -705,15 +742,16 @@ namespace RebarX.UI.Tests
             sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
                      .ToDictionary(r => (string)r.Cells["Column"].Value, r => (string)r.Cells["Source"].Value, StringComparer.Ordinal);
 
-        // What a Settings record owes the table it is made from: every column is a row of one section alone, the code's minimum
-        // lap is the one row that is no column's, and each row shows its own column's value from the table's one row.
+        // What a Settings record owes the table it is made from: every column is a row of one section alone, the fixed rows
+        // (the steel's density, the bar mass and the code's minimum lap) are the rows that are no column's, and each row shows its own column's value from the table's one row.
         private static void EveryColumnOnce(TableView settings)
         {
             DataGridView table = Grid(settings);
             string[] columns = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
             List<DataGridView> sections = Sections(settings);
             List<string> rows = sections.SelectMany(Column).ToList();
-            Assert.Equal(new[] { "Minimum lap" }, rows.Where(r => !columns.Contains(r, StringComparer.OrdinalIgnoreCase)));
+            Assert.Equal(new[] { RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap" },
+                         rows.Where(r => !columns.Contains(r, StringComparer.OrdinalIgnoreCase)));
             Assert.Equal(columns.OrderBy(h => h, StringComparer.Ordinal),
                          rows.Where(r => columns.Contains(r, StringComparer.OrdinalIgnoreCase)).OrderBy(h => h, StringComparer.Ordinal));
             foreach (string header in columns)
