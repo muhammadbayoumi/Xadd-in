@@ -87,6 +87,9 @@ namespace mbi.platform.window
         /// <summary>The last run's whole posted task on the UI thread: the merge, the diff and every Changed handler (Validator.Finish).</summary>
         public static double LastFinishMs;
 
+        /// <summary>The last run's parts on the UI thread, each with its time in ms.</summary>
+        public static string LastFinishParts;
+
         /// <summary>Back to the recommended options.</summary>
         public static void Reset()
         {

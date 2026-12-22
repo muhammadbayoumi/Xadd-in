@@ -184,11 +184,25 @@ namespace mbi.platform.validation
             else
                 stageTwo = done.Result;
 
+            var mockPart = System.Diagnostics.Stopwatch.StartNew();
+            var mockParts = new System.Text.StringBuilder();
             FindingSet next = Merge(stageOne, stageTwo, snapshot.Fingerprint);
+            mockParts.Append("merge ").Append(mockPart.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            mockPart.Restart();
             FindingsChanged changed = FindingsDiff.Compare(Current, next, _changes);
+            mockParts.Append(", compare ").Append(mockPart.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
             _changes.Clear();
             Current = next;
-            Changed?.Invoke(this, changed);
+            // MOCK: each Changed handler timed on its own, named by its target's type (#1438 round 2, B7).
+            if (Changed != null)
+                foreach (EventHandler<FindingsChanged> handler in Changed.GetInvocationList())
+                {
+                    mockPart.Restart();
+                    handler(this, changed);
+                    mockParts.Append(", ").Append(handler.Target?.GetType().Name ?? handler.Method.DeclaringType?.Name).Append('.').Append(handler.Method.Name)
+                             .Append(' ').Append(mockPart.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                }
+            mbi.platform.window.MockLook.LastFinishParts = mockParts.ToString();
         }
 
         /// <summary>

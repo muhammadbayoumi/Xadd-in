@@ -95,7 +95,7 @@ namespace mbi.gallery
                          ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)),
                          ("contrast", WindowTheme.Contrast()),
                      })
-                foreach (Scenario issues in Issues(other.Item1, other.Item2).Where(s => !s.State.Contains("-q") && !s.State.Contains("marked")))
+                foreach (Scenario issues in Issues(other.Item1, other.Item2).Where(s => (!s.State.Contains("-q") || s.State.EndsWith("-q2c") || s.State.EndsWith("-q2d")) && !s.State.Contains("marked")))
                     yield return issues;
         }
 
@@ -331,7 +331,8 @@ namespace mbi.gallery
                 System.IO.File.AppendAllText(log, form.Text + ": the list's last fill drew " + MockLook.LastFillRows + " rows in "
                                                   + MockLook.LastFillMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; stage 1 took "
                                                   + MockLook.LastStageOneMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; the whole Finish "
-                                                  + MockLook.LastFinishMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms\r\n");
+                                                  + MockLook.LastFinishMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms ("
+                                                  + MockLook.LastFinishParts + ")\r\n");
             return Markers(form);
         }
 
