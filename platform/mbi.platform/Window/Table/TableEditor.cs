@@ -120,6 +120,9 @@ namespace mbi.platform.window
             Columns.Add(NewDeleteColumn());
             PlaceDelete();
             SetUpInput();
+            // Record row 10 (#1377): the current cell's selection shows while the row menu is open, and goes when it closes.
+            RowMenu.Opened += (s, e) => InvalidateCurrentCell();
+            RowMenu.Closed += (s, e) => InvalidateCurrentCell();
             ApplyColours();
             // Sized at 96 until the window passes its DPI (ApplyDpi); the rows need no handle, the header row takes its height with one.
             ApplySizes();
@@ -437,13 +440,19 @@ namespace mbi.platform.window
             return row ?? _hidden.FirstOrDefault(r => r.Key.Length > 0 && TableReading.KeyComparer.Equals(r.Key, key));
         }
 
+        /// <summary>
+        /// The format of a number whose column gives none: its decimals, up to ten, and no grouping (#1395). A module that
+        /// writes such numbers into text, such as a span «0–10000», writes them in it, so the text reads as the cells do.
+        /// </summary>
+        public const string GeneralNumberFormat = "0.##########";
+
         /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
         public string Shown(CellValue value, string numberFormat)
         {
             switch (value.Kind)
             {
                 case CellKind.Number:
-                    return value.Number.ToString(string.IsNullOrEmpty(numberFormat) ? "0.##########" : numberFormat, _numbers);
+                    return value.Number.ToString(string.IsNullOrEmpty(numberFormat) ? GeneralNumberFormat : numberFormat, _numbers);
                 case CellKind.Empty:
                     return string.Empty;
                 default:
@@ -501,25 +510,133 @@ namespace mbi.platform.window
             if (row == null || column.Name == DeleteColumnName) return;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
-            // A derived column and a column the page fills show in italics.
-            bool italic = _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
-            BlankFallback fallback;
-            // The «*» row shows no fallback: it is blank until it takes a value (#1285 rule 6).
-            if (value.IsBlank && _fallbacks.TryGetValue(column.Name, out fallback) && !ReferenceEquals(row, NewRowLine))
-            {
-                CellValue shown = fallback.Value(row);
-                if (!shown.IsBlank)
-                {
-                    value = shown;
-                    italic = true;
-                }
-            }
+            ValueKind kind = KindOf(column.Name, row, ref value, out _);
 
             e.Value = Shown(value, FormatOf(column.Name));
             e.FormattingApplied = true;
             e.CellStyle.Alignment = AlignmentOf(value.Kind);
-            if (italic) e.CellStyle.Font = Italic();
-            FormatAnswers(e, row, italic);
+            // A value the table does not hold looks as its kind says (#1377 Q1 A, -7954919905): a derived one italic in
+            // muted-foreground, on the right in a numeric derived column; an inherited one italic in tertiary-foreground,
+            // with «↓» where it is drawn. The kind rides on the style to the cell, which adds the mark
+            // (TableCellWords.Shown). A row's role colour, set after (FormatAnswers), wins on the text: the italics and the
+            // mark still tell the kind.
+            e.CellStyle.Tag = kind;
+            ValueLook look = _colours.LookOf(kind);
+            if (look.Italic)
+            {
+                e.CellStyle.ForeColor = look.Text;
+                e.CellStyle.Font = Italic();
+            }
+            DerivedColumn derived;
+            if (kind == ValueKind.Derived && _derived.TryGetValue(column.Name, out derived) && derived.Numeric)
+                e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            FormatAnswers(e, row, look.Italic);
+            // Record row 10 (#1377): the current cell's own selection is not drawn while the grid has neither the focus nor
+            // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Any other selected cell, such
+            // as the rest of a Shift+arrow block, and a row selected whole keep Windows' highlight, as DataGridView draws them
+            // with or without the focus (stage 5's re-check, reviewer B; round 3).
+            if (SelectionHiddenAt(e.RowIndex, e.ColumnIndex))
+            {
+                e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
+                e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
+            }
+        }
+
+        /// <summary>The words after an inherited value, where it is drawn or measured (#1377 Q1 A).</summary>
+        internal const string InheritedMark = " \u2193";
+
+        /// <summary>
+        /// Where the value of the cell at <paramref name="columnIndex"/>, <paramref name="rowIndex"/> comes from: typed,
+        /// derived or inherited (#1377 Q1 A); <see cref="ValueKind.Typed"/> outside the table's cells.
+        /// </summary>
+        internal ValueKind ValueKindAt(int columnIndex, int rowIndex) => KindAt(columnIndex, rowIndex, out _);
+
+        /// <summary><see cref="ValueKindAt"/>, with the fallback whose value the cell shows, or <c>null</c>.</summary>
+        private ValueKind KindAt(int columnIndex, int rowIndex, out BlankFallback shown)
+        {
+            shown = null;
+            if (rowIndex < 0 || columnIndex < 0 || rowIndex >= Rows.Count || columnIndex >= Columns.Count) return ValueKind.Typed;
+            DataGridViewColumn column = Columns[columnIndex];
+            TableEditorRow row = TableRowAt(rowIndex);
+            if (row == null || column.Name == DeleteColumnName) return ValueKind.Typed;
+            object raw = Rows[rowIndex].Cells[columnIndex].Value;
+            CellValue value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
+            return KindOf(column.Name, row, ref value, out shown);
+        }
+
+        /// <summary>
+        /// The one place that decides what a cell of <paramref name="row"/> in the column <paramref name="columnName"/>
+        /// shows and where it comes from: a blank cell with a fallback shows the fallback's value, of the fallback's kind,
+        /// and <paramref name="shown"/> is that fallback; a derived column and a column the page fills hold derived values;
+        /// any other value is typed.
+        /// </summary>
+        private ValueKind KindOf(string columnName, TableEditorRow row, ref CellValue value, out BlankFallback shown)
+        {
+            shown = null;
+            BlankFallback fallback;
+            // The «*» row shows no fallback: it is blank until it takes a value (#1285 rule 6).
+            if (value.IsBlank && _fallbacks.TryGetValue(columnName, out fallback) && !ReferenceEquals(row, NewRowLine))
+            {
+                CellValue fallen = fallback.Value(row);
+                if (!fallen.IsBlank)
+                {
+                    value = fallen;
+                    shown = fallback;
+                    return fallback.Kind == FallbackKind.Derived ? ValueKind.Derived : ValueKind.Inherited;
+                }
+            }
+            return WorkedOut(columnName) ? ValueKind.Derived : ValueKind.Typed;
+        }
+
+        // A column whose values the window works out, so none is typed: a derived column, or one the page fills (#986).
+        private bool WorkedOut(string column) => _derived.ContainsKey(column) || _filled.Contains(column);
+
+        // A column whose cells can show a kind of value other than typed (KindOf): one worked out, or one whose blanks show
+        // a fallback. The legend's count reads only these (KindsShown).
+        private bool ShowsKinds(string column) => WorkedOut(column) || _fallbacks.ContainsKey(column);
+
+        /// <summary>
+        /// Which kinds of value other than typed the grid shows (#1377 Q1 A), for the page's legend
+        /// (<see cref="TableView.MakeLegend"/>): an inherited one, a derived one, or both. A blank shows none, and only the
+        /// columns that can show one are read; it stops once it has found both.
+        /// </summary>
+        internal void KindsShown(out bool inherited, out bool derived)
+        {
+            inherited = derived = false;
+            foreach (DataGridViewColumn column in Columns)
+            {
+                if (!column.Visible || column.Name == DeleteColumnName) continue;
+                if (!ShowsKinds(column.Name)) continue;
+                for (int r = 0; r < Rows.Count; r++)
+                {
+                    TableEditorRow row = TableRowAt(r);
+                    if (row == null || !Rows[r].Visible) continue;
+                    object raw = Rows[r].Cells[column.Index].Value;
+                    CellValue value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
+                    ValueKind kind = KindOf(column.Name, row, ref value, out _);
+                    if (value.IsBlank) continue;
+                    inherited |= kind == ValueKind.Inherited;
+                    derived |= kind == ValueKind.Derived;
+                    if (inherited && derived) return;
+                }
+            }
+        }
+
+        /// <summary>Whether the current cell's selection is drawn: while the grid holds the focus or its row menu is open (record row 10).</summary>
+        internal bool SelectionShown => ContainsFocus || RowMenu.Visible;
+
+        /// <summary>
+        /// Whether the cell is selected but drawn as if it were not (record row 10): the current cell, its row not selected
+        /// whole, while the selection is not shown. Its look and its answers' frame (PaintAnswers) both ask here.
+        /// </summary>
+        private bool SelectionHiddenAt(int rowIndex, int columnIndex) =>
+            rowIndex == CurrentCellAddress.Y && columnIndex == CurrentCellAddress.X
+            && (Rows.GetRowState(rowIndex) & DataGridViewElementStates.Selected) == 0 && !SelectionShown;
+
+        /// <summary>Draws the current cell again, as its selection shows or goes (record row 10).</summary>
+        private void InvalidateCurrentCell()
+        {
+            if (CurrentCell != null) InvalidateCell(CurrentCell);
         }
 
         /// <inheritdoc />
@@ -789,16 +906,17 @@ namespace mbi.platform.window
             if (box != null) box.Select(kept.SelectionStart, kept.SelectionLength);
         }
 
-        /// <summary>What an italic cell says besides its value: its derived column's words, or its fallback's.</summary>
+        /// <summary>
+        /// What an italic cell says besides its value: its derived column's words, or those of the fallback it shows, as
+        /// the one decider finds it (<see cref="KindAt"/>).
+        /// </summary>
         private string ItalicDescription(int columnIndex, int rowIndex)
         {
-            string name = Columns[columnIndex].Name;
             DerivedColumn derived;
-            if (_derived.TryGetValue(name, out derived)) return derived.Description;
-            BlankFallback fallback;
-            TableEditorRow row = TableRowAt(rowIndex);
-            if (row == null || !_fallbacks.TryGetValue(name, out fallback) || !row[name].IsBlank || ReferenceEquals(row, NewRowLine)) return null;
-            return fallback.Value(row).IsBlank ? null : fallback.Description;
+            if (_derived.TryGetValue(Columns[columnIndex].Name, out derived)) return derived.Description;
+            BlankFallback shown;
+            KindAt(columnIndex, rowIndex, out shown);
+            return shown?.Description;
         }
 
         private bool IsDelete(int columnIndex, int rowIndex) =>

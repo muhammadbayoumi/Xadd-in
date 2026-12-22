@@ -104,7 +104,7 @@ namespace mbi.platform.window
             {
                 // The ×, a derived column and one the page fills stay read-only.
                 foreach (DataGridViewColumn column in Columns)
-                    column.ReadOnly = column.Name == DeleteColumnName || _derived.ContainsKey(column.Name) || _filled.Contains(column.Name);
+                    column.ReadOnly = column.Name == DeleteColumnName || WorkedOut(column.Name);
                 foreach (DataGridViewRow gridRow in Rows) LockIfDeleting(gridRow);
             }
             // A table that cannot be changed has no «*» row; one that can again has it back (#1285 rule 6).
@@ -954,7 +954,8 @@ namespace mbi.platform.window
         {
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
             if (row == null) return false;
-            bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
+            // A selection the grid does not draw (record row 10) frames and edges the cell as an unselected one.
+            bool selected = (e.State & DataGridViewElementStates.Selected) != 0 && !SelectionHiddenAt(e.RowIndex, e.ColumnIndex);
             bool waiting = _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
             bool leading = Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
             // A contrast theme has no role colour: only an added row's edge, in WindowText (#147 N4).

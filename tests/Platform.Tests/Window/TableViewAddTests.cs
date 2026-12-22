@@ -192,6 +192,28 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void NewRowLine_ShowsNoDerivedValue_ThoughTheColumnGivesEveryRowOne()
+        {
+            // #1285 rule 6: the «*» row is not a row of the table yet, so a column the window derives shows nothing on it.
+            // RebarX's one derived column, From–to, gives a blank row nothing anyway (#1377), so it cannot show the rule:
+            // this column gives every row a 1, the star's included (#1562's gate).
+            With((store, edits, view) =>
+            {
+                view.ShowNewRowLine = true;
+                view.AddDerived(new DerivedColumn("Given", "Length", rows => rows.Select(r => N(1)).ToList()));
+                AssertOneStarAtTheEnd(view, 3);
+                Assert.Equal(N(1), view.Editor.Rows[0].Cells["Given"].Value);
+                Assert.Equal(N(1), view.Editor.Rows[1].Cells["Given"].Value);
+                Assert.Equal(CellValue.Empty, view.Editor.Rows[2].Cells["Given"].Value);
+
+                // A rebind works the column out again, and the star still shows nothing.
+                view.Bind(edits.Current.Tables[Piles.TableId]);
+                AssertOneStarAtTheEnd(view, 3);
+                Assert.Equal(CellValue.Empty, view.Editor.Rows[2].Cells["Given"].Value);
+            });
+        }
+
+        [Fact]
         public void ReadOnly_HasNoStar_AndAddDoesNothing_UntilItCanBeChangedAgain()
         {
             // #1318's gate, tests SHOULD-4: a table that cannot be changed has no «*» row, and its Add adds nothing.
