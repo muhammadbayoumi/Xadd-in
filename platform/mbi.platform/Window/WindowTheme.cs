@@ -219,6 +219,20 @@ namespace mbi.platform.window
         /// <summary>The pack's id ("clay.dark"), or "contrast".</summary>
         public string Name { get; }
 
+        /// <summary>The pinned pack this theme was made from, or null for the contrast theme: the one lookup from a theme to
+        /// its pack.</summary>
+        /// <exception cref="InvalidOperationException">A theme that is not the contrast one names no pinned pack.</exception>
+        public Pack Pack
+        {
+            get
+            {
+                if (IsContrast) return null;
+                foreach (Pack p in PackRegistry.All)
+                    if (p.Id == Name) return p;
+                throw new InvalidOperationException("No pinned pack is named '" + Name + "'.");
+            }
+        }
+
         /// <summary>Whether the pack is a dark one.</summary>
         public bool IsDark { get; }
 

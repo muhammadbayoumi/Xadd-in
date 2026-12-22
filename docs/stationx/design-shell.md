@@ -750,7 +750,7 @@ namespace mbi.platform.shell
     {
         public ActionDescriptor(string id, string label, ActionEmphasis emphasis,
                                 Func<ActionContext, Task> run, Func<ActionState> getState = null,
-                                Keys shortcut = Keys.None, string confirmText = null,
+                                Keys shortcut = Keys.None, ConfirmRequest confirm = null,
                                 string capabilityId = null) { /* ... */ }
         public string Id { get; }
         public string Label { get; }
@@ -758,7 +758,7 @@ namespace mbi.platform.shell
         public Func<ActionContext, Task> Run { get; }    // runs on the UI thread, guarded; long work goes to Background
         public Func<ActionState> GetState { get; }       // null: always visible and enabled
         public Keys Shortcut { get; }                    // registered in the shortcut map (10.1)
-        public string ConfirmText { get; }               // Destructive actions confirm through IShellDialogs
+        public ConfirmRequest Confirm { get; }           // Title, message, label: asked on the window's confirm card (#887, #994)
         public string CapabilityId { get; }              // null: always available; else gated through IModuleAccess
     }
 

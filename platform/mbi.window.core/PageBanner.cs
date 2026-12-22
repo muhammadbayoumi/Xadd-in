@@ -31,7 +31,7 @@ namespace mbi.window.core
         /// <exception cref="ArgumentException">
         /// <paramref name="id"/> or <paramref name="text"/> is empty or only white space, or <paramref name="actions"/>
         /// holds a null entry, two actions with one id, more than two actions, or an action that asks first
-        /// (<see cref="ButtonAction.ConfirmText"/>): a banner's buttons run at once (W-S6 part 3, #903).
+        /// (<see cref="ButtonAction.Confirm"/>): a banner's buttons run at once (W-S6 part 3, #903).
         /// </exception>
         public PageBanner(
             string id,

@@ -121,7 +121,7 @@ namespace mbi.platform.window
                         // As TopRow presses its main action and draws its buttons again. An item that opens something is the view's to open.
                         if (item.Place != null)
                         {
-                            item.Place.Press();
+                            SlotPress.Press((ToolStripItem)s, item.Place);
                             RefreshItems();
                         }
                         else

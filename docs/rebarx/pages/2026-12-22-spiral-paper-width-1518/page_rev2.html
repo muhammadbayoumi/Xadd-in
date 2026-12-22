@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{PAGE_TITLE}}</title>
+<meta name="claude:search" content="A decision page about how wide a pile's spiral reinforcement prints on RebarX's pile sheet. Four choices sit side by side, each with crops of the sheet's elevation and spiral detail redrawn at that choice's line widths, and tables give the printed widths in millimetres for each place, bar size and scale, beside what drawing standards say. Black-on-white engineering drawing crops in a plain text layout; also called a line-weight comparison or a drawing-standard decision memo.">
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set of names. The drawings
+   are paper: black ink on white, in both themes, as the sheet prints. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --measure:#b42318;--accent:#1f4fd1;--paper:#ffffff;--paper-ink:#000000}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --measure:#ff8a80;--accent:#8fb0ff}}
+:root[data-theme="dark"]{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --measure:#ff8a80;--accent:#8fb0ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1240px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:78ch}
+section{margin:0 0 26px}
+.lead{color:var(--mute)}
+.note{color:var(--mute);font-size:14px}
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin:0 0 26px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 12px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+figcaption{font-size:13px;color:var(--mute);margin-top:4px}
+svg{display:block;height:auto;max-width:100%}
+svg.paper{background:var(--paper)}
+svg .sheet{fill:var(--paper)}
+svg .ink{stroke:var(--paper-ink);stroke-linecap:butt}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+.cost,.build{font-size:15px}
+cite{font-style:normal;color:var(--mute)}
+x-name{display:inline}
+.scroll{overflow-x:auto;max-width:100%}
+table.widths{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px;min-width:640px}
+table.widths caption{text-align:start;color:var(--mute);font-size:14px;padding:0 0 6px;caption-side:top}
+table.widths th,table.widths td{border:1px solid var(--line);padding:6px 10px;text-align:start;vertical-align:top}
+table.widths thead th{background:var(--panel)}
+table.widths small{color:var(--mute);font-size:12px}
+table.widths .cD{border-inline-start:2px solid var(--accent)}
+.line{font-weight:600}
+.change{font-size:15px}
+.revs{font-size:14px;color:var(--mute);margin:0 0 8px}
+table.widths.cands{min-width:0;font-size:14px}
+table.widths.cands th[scope=row]{white-space:nowrap}
+.scroll{container-type:inline-size}
+.scroll caption{max-width:100cqi;text-align:start}
+ul{margin:0 0 10px;padding-inline-start:22px}
+li{margin:0 0 6px;max-width:90ch}
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+{{REVISIONS}}
+<h1>{{TITLE}}</h1>
+<p class="lead">{{LEAD}}</p>
+<div class="warnings">{{WARNINGS}}</div>
+</header>
+<main>
+{{BEFORE}}
+<h2>The four choices, drawn from the sheet</h2>
+<div class="options">{{OPTIONS}}</div>
+{{AFTER}}
+{{SOURCES}}
+</main>
+<script>
+{{LAYOUT_CHECK}}
+</script>
+</body>
+</html>

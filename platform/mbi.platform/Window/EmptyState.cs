@@ -63,7 +63,7 @@ namespace mbi.platform.window
                 foreach (PageAction item in choice.Items)
                 {
                     ButtonSlot slot = ActionButton.SlotOf(item);
-                    ToolStripItem entry = menu.Items.Add(item.Label, null, (s, e) => slot.Press());
+                    ToolStripItem entry = menu.Items.Add(item.Label, null, (s, e) => SlotPress.Press((ToolStripItem)s, slot));
                     entry.Name = item.Id;
                     _items.Add(new KeyValuePair<ToolStripItem, ButtonSlot>(entry, slot));
                 }

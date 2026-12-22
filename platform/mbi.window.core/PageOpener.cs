@@ -95,7 +95,7 @@ namespace mbi.window.core
         /// <summary>
         /// The places the menu ⋯ More opens draws and presses, one for each of <see cref="MoreActions"/> in its order:
         /// each fixed, with the action's id, glyph, label and action, so it keeps a button's rules (its state and reason,
-        /// its confirm text, its run), and inactive as not decided where the action has none, as G1's items were. Made
+        /// its confirm request, its run), and inactive as not decided where the action has none, as G1's items were. Made
         /// again at each open, and empty while ⋯ More is hidden.
         /// </summary>
         public IReadOnlyList<ButtonSlot> MorePlaces { get; private set; }
