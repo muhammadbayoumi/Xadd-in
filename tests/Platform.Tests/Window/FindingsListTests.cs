@@ -404,7 +404,7 @@ namespace Platform.Tests.Window
                     .Select(i => Found("Z-02 Warning (type P" + i + ")", key: "A-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)))
                     .ToArray();
                 findings.Raise(Set(false, many));
-                Application.DoEvents();
+                Assert.True(Until(() => list.Grid.Settled));
                 DataGridViewRow[] before = list.Grid.Rows.Cast<DataGridViewRow>().ToArray();
 
                 // One finding more: one row comes, and every row there was is the same row as before, its height kept, where
@@ -457,8 +457,10 @@ namespace Platform.Tests.Window
         [Fact]
         public void A_long_list_is_measured_a_slice_at_a_time_and_each_row_once_at_each_width()
         {
+            // 40 rows: with no time for a slice, each slice measures one row and waits for a tick of the grid's timer, 10 to 16
+            // ms on Windows' clock.
             var findings = new Findings();
-            Finding[] many = Enumerable.Range(0, 300)
+            Finding[] many = Enumerable.Range(0, 40)
                 .Select(i => Found("Z-02 Warning (type P" + i + ")", key: "A-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)))
                 .ToArray();
             findings.Raise(Set(false, many));
@@ -470,18 +472,160 @@ namespace Platform.Tests.Window
                 list.Grid.SliceBudgetMs = 0;
                 form.Controls.Add(list);
                 form.Show();
-                Assert.True(Until(() => list.Grid.Measures >= 300));
-                Application.DoEvents();
-                Assert.Equal(300, list.Grid.Measures);
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(40, list.Grid.Measures);
                 Assert.Equal(1, list.Grid.LongestSlice);
                 Assert.All(list.Grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Height > list.Grid.RowTemplate.Height));
 
                 // A new width measures each row again, a slice at a time.
                 form.Width = 800;
-                Assert.True(Until(() => list.Grid.Measures >= 600));
-                Application.DoEvents();
-                Assert.Equal(600, list.Grid.Measures);
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(80, list.Grid.Measures);
                 Assert.Equal(1, list.Grid.LongestSlice);
+            }
+        }
+
+        private static Finding[] Many(int count) => Enumerable.Range(0, count)
+            .Select(i => Found("Z-02 Warning (type P" + i + ")", key: "A-" + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)))
+            .ToArray();
+
+        [Fact]
+        public void The_window_takes_its_other_messages_between_the_slices_of_a_long_list()
+        {
+            var findings = new Findings();
+            findings.Raise(Set(false, Many(300)));
+            using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                // Each slice measures one row. A call posted to the form once the measuring has begun runs before it ends: the
+                // slices let the window's thread go between them. Slices posted with BeginInvoke from the slice before would
+                // all run in one dispatch, ahead of it (#1438 round 5, review A must 1).
+                list.Grid.SliceBudgetMs = 0;
+                form.Controls.Add(list);
+                form.Show();
+                int seen = -1;
+                form.BeginInvoke((Action)(() => seen = list.Grid.Measures));
+                Assert.True(Until(() => seen >= 0));
+                Assert.InRange(seen, 0, 299);
+
+                // The slice's own time back: the rest is measured, and the list settles.
+                list.Grid.SliceBudgetMs = 30;
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(300, list.Grid.Rows.Count);
+            }
+        }
+
+        [Fact]
+        public void A_long_list_keeps_its_rows_shared_however_its_heights_change()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                // The grid holds no row of its own for each finding: a row given its own height would no longer be shared, and
+                // the rows' heights come from the grid's question for them (virtual mode; #1438 round 5, review B should 2).
+                findings.Raise(Set(false, Many(300)));
+                Assert.True(Until(() => list.Grid.Settled));
+                int shared = Enumerable.Range(0, list.Grid.Rows.Count).Count(i => list.Grid.Rows.SharedRow(i).Index == -1);
+                Assert.True(shared >= 290, shared + " of 300 rows are shared");
+
+                // A set that adds many rows, and a new width, keep them shared.
+                findings.Raise(Set(false, Many(600)));
+                Assert.True(Until(() => list.Grid.Settled));
+                form.Width = 800;
+                Assert.True(Until(() => list.Grid.Settled));
+                shared = Enumerable.Range(0, list.Grid.Rows.Count).Count(i => list.Grid.Rows.SharedRow(i).Index == -1);
+                Assert.True(shared >= 590, shared + " of 600 rows are shared");
+            }
+        }
+
+        [Fact]
+        public void A_set_or_a_new_width_while_the_rows_are_measured_ends_with_every_row_at_its_height_at_the_width_shown()
+        {
+            var findings = new Findings();
+            findings.Raise(Set(false, Many(60)));
+            using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                list.Grid.SliceBudgetMs = 0;
+                form.Controls.Add(list);
+                form.Show();
+                Assert.True(Until(() => list.Grid.Measures >= 5));
+                Assert.False(list.Grid.Settled);
+
+                // A set comes while the open still measures: its new rows join, and no row kept is measured twice at a width.
+                findings.Raise(Set(false, Many(70)));
+                Assert.True(Until(() => list.Grid.Measures >= 20));
+                Assert.False(list.Grid.Settled);
+
+                // The width changes while it still measures: it ends at the new width. The slice's own time back, so the
+                // rest is measured at once.
+                form.Width = 800;
+                list.Grid.SliceBudgetMs = 30;
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(70, list.Grid.Rows.Count);
+                int wide = list.Grid.Columns[0].Width;
+                Assert.All(list.Grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Height > list.Grid.RowTemplate.Height));
+                Assert.InRange(list.Grid.Measures, 70, 140);
+
+                // The heights stand at the width shown: measured there again, each row is the height it stands at.
+                using (var check = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+                using (var other = new Form { ShowInTaskbar = false, Size = form.Size })
+                {
+                    other.Controls.Add(check);
+                    other.Show();
+                    Assert.True(Until(() => check.Grid.Settled));
+                    Assert.Equal(wide, check.Grid.Columns[0].Width);
+                    for (int i = 0; i < 70; i++) Assert.Equal(check.Grid.Rows[i].Height, list.Grid.Rows[i].Height);
+                }
+            }
+        }
+
+        [Fact]
+        public void A_list_closed_while_its_rows_are_measured_stops_measuring_with_nothing_thrown()
+        {
+            var findings = new Findings();
+            findings.Raise(Set(false, Many(200)));
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill };
+                list.Grid.SliceBudgetMs = 0;
+                form.Controls.Add(list);
+                form.Show();
+                Assert.True(Until(() => list.Grid.Measures >= 3));
+                int at = list.Grid.Measures;
+                form.Controls.Remove(list);
+                list.Dispose();
+
+                // The timer's ticks stop with the grid: the thread's messages run on, and nothing more is measured.
+                var clock = Stopwatch.StartNew();
+                while (clock.ElapsedMilliseconds < 200)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(5);
+                }
+                Assert.InRange(list.Grid.Measures, at, at + 1);
+                Assert.True(list.Grid.IsDisposed);
+            }
+        }
+
+        [Fact]
+        public void The_skeleton_pulses_as_the_pages_does_where_Windows_animates_and_stands_still_where_it_does_not()
+        {
+            // One loading look with the page's skeleton: the same pulse where Windows' «Animation effects» is on, still where
+            // it is off (#1438 round 5, review A should 1).
+            foreach (bool animates in new[] { true, false })
+            {
+                var findings = new Findings();
+                using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96, null, animates) { Dock = DockStyle.Fill })
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+                {
+                    form.Controls.Add(list);
+                    form.Show();
+                    Application.DoEvents();
+                    Assert.True(list.ShowsSkeleton);
+                    Assert.Equal(animates, list.SkeletonPulses);
+                }
             }
         }
 
@@ -500,8 +644,7 @@ namespace Platform.Tests.Window
                 // Placed and shown: each row is measured once, at the width the window gives it.
                 form.Controls.Add(list);
                 form.Show();
-                Assert.True(Until(() => list.Grid.Measures > 0));
-                Application.DoEvents();
+                Assert.True(Until(() => list.Grid.Settled));
                 Assert.Equal(2, list.Grid.Measures);
                 Assert.All(list.Grid.Rows.Cast<DataGridViewRow>(), r => Assert.True(r.Height > list.Grid.RowTemplate.Height));
             }

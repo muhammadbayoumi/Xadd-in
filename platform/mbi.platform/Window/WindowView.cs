@@ -307,7 +307,7 @@ namespace mbi.platform.window
         {
             if (findings == null) throw new ArgumentNullException(nameof(findings));
             if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
-            var list = new FindingsList(findings, place, options, _theme, _dpi, _controlTheme);
+            var list = new FindingsList(findings, place, options, _theme, _dpi, _controlTheme, _api?.AnimatesClientArea() ?? false);
             _lists.Add(list);
             list.Disposed += OnListDisposed;
             list.FocusLeft += (sender, e) => FocusOpenTab();

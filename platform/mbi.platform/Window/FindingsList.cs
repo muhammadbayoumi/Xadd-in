@@ -95,6 +95,13 @@ namespace mbi.platform.window
         private readonly Func<Finding, string> _place;
         private readonly FindingsListOptions _options;
         private readonly IControlThemeApi _themeApi;
+
+        // Whether Windows animates inside windows (IWindowFrameApi.AnimatesClientArea), as the page's skeleton asks: the
+        // skeleton's bars pulse as its do where it does (#1438 round 5, review A should 1).
+        private readonly bool _animates;
+
+        /// <summary>Whether the skeleton shown pulses, for a test.</summary>
+        internal bool SkeletonPulses => (_state as SkeletonRows)?.Pulses == true;
         private readonly FindingsGrid _grid;
         private readonly Dictionary<string, Bitmap> _icons = new Dictionary<string, Bitmap>(StringComparer.Ordinal);
         private readonly List<Font> _fonts = new List<Font>();
@@ -121,8 +128,9 @@ namespace mbi.platform.window
 
         /// <summary>Made by the window's view, in its theme and at its DPI (<c>WindowView.CreateFindingsList</c>).</summary>
         internal FindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options, WindowTheme theme,
-                              int dpi, IControlThemeApi themeApi = null)
+                              int dpi, IControlThemeApi themeApi = null, bool animates = false)
         {
+            _animates = animates;
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
             _place = place;
             _options = options ?? FindingsListOptions.Default;
@@ -767,6 +775,7 @@ namespace mbi.platform.window
             internal FindingsGrid(FindingsList list)
             {
                 _list = list;
+                _step.Tick += OnStepTick;
                 DoubleBuffered = true;
                 AllowUserToAddRows = false;
                 AllowUserToDeleteRows = false;
@@ -783,6 +792,11 @@ namespace mbi.platform.window
                 CellBorderStyle = DataGridViewCellBorderStyle.None;
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
                 AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+                // Virtual mode: the rows are the grid's shared rows, and each row's height comes from RowHeightInfoNeeded, so a
+                // list of any length is made by a count, and its heights are set by one pass with no row made again. A row
+                // given its own height is no longer shared (Microsoft Learn, "Best practices for scaling the Windows Forms
+                // DataGridView control"; #1438 round 5, review B should 2). The cells paint from the row's item, not a value.
+                VirtualMode = true;
                 ScrollBars = ScrollBars.Vertical;
                 StandardTab = true;
                 ShowCellToolTips = false;
@@ -832,9 +846,9 @@ namespace mbi.platform.window
             /// <summary>
             /// Shows the items. Where the rows kept stay in their order and few rows come, go or change their height, only those
             /// are touched: the others are left as they are, as a row's words are read from the items when it paints. Otherwise
-            /// every row is made again, each with its height before it joins the grid, which then lays itself out once: a height
-            /// set on a row in the grid lays the whole grid out again, row by row (#1438 round 4, cost). The focused row stays on
-            /// its finding while the finding stays, else on the row in its place; the first row shown stays where it can.
+            /// the rows are made again, as a count of shared rows whose heights the grid asks for, and it lays itself out once:
+            /// each row touched lays the whole grid out again (#1438 round 4, cost; round 5, review B should 2). The focused row
+            /// stays on its finding while the finding stays, else on the row in its place; the first row shown stays where it can.
             /// </summary>
             internal void Show(IReadOnlyList<FindingItem> items)
             {
@@ -843,7 +857,8 @@ namespace mbi.platform.window
                 _hot = -1;
                 _ring = -1;
                 // One slice of the measuring now, the rows on screen first, so a set's rows come at their heights where the
-                // slice reaches them; the rest are measured a slice at a time after (round 5, the freeze rule).
+                // slice reaches them; the rest are measured a slice at a time after, each on a tick of the grid's timer, so the
+                // window takes keys and paints between them (round 5, the freeze rule; PostStep).
                 int width = RowsWidth();
                 bool known = MeasureSlice(after, width);
                 KeepPlace(() =>
@@ -920,39 +935,65 @@ namespace mbi.platform.window
                     int was;
                     bool kept = beforeAt.TryGetValue(after[i].Finding.Key, out was);
                     heights[i] = Known(after[i], width);
-                    if (!kept || (heights[i] > 0 && Rows[was].Height != heights[i])) touched++;
+                    if (!kept || (heights[i] > 0 && _given[was] != heights[i])) touched++;
                 }
                 if (touched > FewRows) return false;
                 _items = after;
                 // The rows that went, from the last; then the rows that came, from the first: each index is then the one it ends at.
                 for (int i = before.Count - 1; i >= 0; i--)
-                    if (!afterAt.ContainsKey(before[i].Finding.Key)) Rows.RemoveAt(i);
+                {
+                    if (afterAt.ContainsKey(before[i].Finding.Key)) continue;
+                    _given.RemoveAt(i);
+                    Rows.RemoveAt(i);
+                }
+                int changed = -1;
                 for (int i = 0; i < after.Count; i++)
                 {
-                    if (!beforeAt.ContainsKey(after[i].Finding.Key)) Rows.Insert(i, NewRow(heights[i]));
-                    else if (heights[i] > 0 && Rows[i].Height != heights[i]) Rows[i].Height = heights[i];
+                    if (!beforeAt.ContainsKey(after[i].Finding.Key))
+                    {
+                        _given.Insert(i, heights[i]);
+                        Rows.Insert(i, 1);
+                    }
+                    else if (heights[i] > 0 && _given[i] != heights[i])
+                    {
+                        _given[i] = heights[i];
+                        if (changed < 0) changed = i;
+                    }
                 }
+                if (changed >= 0) UpdateRowHeightInfo(changed, true);
                 return true;
             }
 
-            // Makes every row again, each at its height at the rows' width where it is known, before it joins the grid, which then
-            // lays itself out once; a row not measured yet at the template's height, until the measuring reaches it.
+            // Makes the rows again: as many shared rows as items, each at its height at the rows' width where it is known; a row
+            // not measured yet at the template's height, until the measuring reaches it. The grid lays itself out once.
             private void Remake(IReadOnlyList<FindingItem> after, int width)
             {
-                var rows = new DataGridViewRow[after.Count];
-                for (int i = 0; i < after.Count; i++) rows[i] = NewRow(Known(after[i], width));
+                var given = new List<int>(after.Count);
+                for (int i = 0; i < after.Count; i++) given.Add(Known(after[i], width));
                 _items = after;
+                _given = given;
                 Rows.Clear();
-                if (rows.Length > 0) Rows.AddRange(rows);
+                if (after.Count > 0) Rows.Add(after.Count);
             }
 
-            // A row of the template's, at that height where one is given.
-            private DataGridViewRow NewRow(int height)
+            // The height each row stands at, by its index; 0 for the template's (virtual mode).
+            private List<int> _given = new List<int>();
+
+            // A row's height, from the heights the rows stand at, as the grid asks for it (virtual mode).
+            protected override void OnRowHeightInfoNeeded(DataGridViewRowHeightInfoNeededEventArgs e)
             {
-                var row = (DataGridViewRow)RowTemplate.Clone();
-                if (height > 0) row.Height = Math.Max(row.MinimumHeight, height);
-                return row;
+                base.OnRowHeightInfoNeeded(e);
+                int given = e.RowIndex >= 0 && e.RowIndex < _given.Count ? _given[e.RowIndex] : 0;
+                e.MinimumHeight = RowTemplate.MinimumHeight;
+                e.Height = Math.Min(MaxRowHeight, Math.Max(RowTemplate.MinimumHeight, given > 0 ? given : RowTemplate.Height));
             }
+
+            // The tallest a row may be: the grid's own limit (DataGridViewBand's maximum thickness).
+            private const int MaxRowHeight = 65536;
+
+            // The height a row stands at now.
+            private int HeightAt(int row) =>
+                Math.Max(RowTemplate.MinimumHeight, row < _given.Count && _given[row] > 0 ? _given[row] : RowTemplate.Height);
 
             // A row's height at a width where it was measured there, else 0: nothing is measured here.
             private int Known(FindingItem item, int width)
@@ -1008,10 +1049,17 @@ namespace mbi.platform.window
             // pane's width; none before, so the rows a list is made with are measured once, there (#1438 round 4, cost).
             private int RowsWidth() => IsHandleCreated && Columns.Count > 0 ? Columns[0].Width : 0;
 
-            // A slice of the measuring waits on the window's thread; and whether every row stands at its height at the width
-            // last measured.
-            private bool _stepPosted;
+            // The measuring's next slice waits for this timer's tick (PostStep). Interval 1: Windows' least, 10 ms
+            // (USER_TIMER_MINIMUM), on its clock's ticks.
+            private readonly Timer _step = new Timer { Interval = 1 };
+
+            // The first slice after the grid gets its window waits on the window's thread; and whether every row stands at its
+            // height at the width last measured.
+            private bool _firstPosted;
             private bool _settled;
+
+            /// <summary>Whether every row stands at its height at the rows' width now, for a test.</summary>
+            internal bool Settled => _settled && RowsWidth() == _measuredWidth;
 
             // The heights last measured, by a row's words and the width: a run that changes a few findings measures only
             // them. Each measure keeps only the rows it shows, so the store never outgrows the list (#1438 round 2, cost).
@@ -1024,23 +1072,19 @@ namespace mbi.platform.window
                 _settled = false;
             }
 
-            // A slice of the measuring at the rows' width, as its own message. Until every row's height there is known, the
-            // rows on screen take theirs; once it is, the rows take theirs on the next message, apart from any measuring, as
-            // a remake of the rows is the one step the slices don't split: one AddRange of the list, 30 to 90 ms at 1,007
-            // rows in #1438 round 5's captures (round 5, the freeze rule).
+            // A slice of the measuring at the rows' width, on a tick of the grid's timer. Until every row's height there is
+            // known, the rows on screen take theirs; once it is, every row takes its own, in the same tick (ApplyHeights).
             private void Step()
             {
                 int width = RowsWidth();
                 if (width <= 0 || (_settled && width == _measuredWidth)) return;
-                int was = Measures;
-                bool known = MeasureSlice(_items, width);
-                if (known && Measures == was)
+                if (MeasureSlice(_items, width))
                 {
                     ApplyHeights(width);
                     return;
                 }
                 _settled = false;
-                if (!known) ShowOnScreen(width);
+                ShowOnScreen(width);
                 PostStep();
             }
 
@@ -1048,36 +1092,33 @@ namespace mbi.platform.window
             // the grid out again.
             private void ShowOnScreen(int width)
             {
-                int top = Math.Max(0, FirstDisplayedScrollingRowIndex), shown = 0;
+                int top = Math.Max(0, FirstDisplayedScrollingRowIndex), shown = 0, changed = -1;
                 for (int i = top; i < _items.Count && i < top + FewRows && shown < ClientSize.Height; i++)
                 {
                     int h = Known(_items[i], width);
-                    if (h > 0 && Rows[i].Height != h) Rows[i].Height = h;
-                    shown += Rows[i].Height;
+                    if (h > 0 && _given[i] != h)
+                    {
+                        _given[i] = h;
+                        if (changed < 0) changed = i;
+                    }
+                    shown += HeightAt(i);
                 }
+                if (changed >= 0) UpdateRowHeightInfo(changed, true);
             }
 
-            // Every row's height at this width is known: set one by one where few change, else the rows are made again in one
-            // pass, each at its height before it joins the grid (round 4).
+            // Every row's height at this width is known: each row takes its own, and the grid asks for them again from the first
+            // row changed, in one pass with one layout (virtual mode); no row is made again.
             private void ApplyHeights(int width)
             {
-                var heights = new int[_items.Count];
-                int touched = 0;
+                int changed = -1;
                 for (int i = 0; i < _items.Count; i++)
                 {
-                    heights[i] = Known(_items[i], width);
-                    if (Rows[i].Height != heights[i]) touched++;
+                    int h = Known(_items[i], width);
+                    if (_given[i] == h) continue;
+                    _given[i] = h;
+                    if (changed < 0) changed = i;
                 }
-                if (touched > FewRows)
-                {
-                    IReadOnlyList<FindingItem> items = _items;
-                    KeepPlace(() => Remake(items, width));
-                }
-                else if (touched > 0)
-                {
-                    for (int i = 0; i < _items.Count; i++)
-                        if (Rows[i].Height != heights[i]) Rows[i].Height = heights[i];
-                }
+                if (changed >= 0) UpdateRowHeightInfo(changed, true);
                 Settle(width);
             }
 
@@ -1095,31 +1136,69 @@ namespace mbi.platform.window
                 PostStep();
             }
 
+            // The next slice waits for a tick of the grid's own timer. Windows hands a timer's message on only once no sent,
+            // posted, input or paint message waits (GetMessage's order), so the window takes keys and paints between the
+            // slices. A slice posted with BeginInvoke from the slice before it would run in the same dispatch, as WinForms
+            // runs a control's marshaled calls until none is left (Control.InvokeMarshaledCallbacks), and the slices would
+            // hold the thread as one task (#1438 round 5, review A must 1). Several asks take one tick.
             private void PostStep()
             {
-                if (_stepPosted || !IsHandleCreated) return;
-                _stepPosted = true;
-                BeginInvoke((Action)(() =>
-                {
-                    _stepPosted = false;
-                    if (IsDisposed) return;
-                    try
-                    {
-                        Step();
-                    }
-                    catch (Exception ex)
-                    {
-                        _list.MeasureFailed(ex);
-                    }
-                }));
+                if (IsHandleCreated && !IsDisposed) _step.Start();
             }
 
-            // The grid gets its window at the pane's width: its rows are measured then, once (round 4, cost).
+            private void OnStepTick(object sender, EventArgs e)
+            {
+                _step.Stop();
+                RunStep();
+            }
+
+            private void RunStep()
+            {
+                if (IsDisposed) return;
+                try
+                {
+                    Step();
+                }
+                catch (Exception ex)
+                {
+                    _list.MeasureFailed(ex);
+                }
+            }
+
+            // The grid gets its window at the pane's width: its rows are measured then, once (round 4, cost). The first slice
+            // runs on the next message, before the window first paints the rows, so the rows on screen are drawn at their
+            // heights from the first; the rest wait for the timer's ticks.
             protected override void OnHandleCreated(EventArgs e)
             {
                 base.OnHandleCreated(e);
                 AskForNativeParts();
-                PostStep();
+                if (_firstPosted) return;
+                _firstPosted = true;
+                BeginInvoke((Action)(() =>
+                {
+                    _firstPosted = false;
+                    RunStep();
+                }));
+            }
+
+            // The grid's window goes: a call posted to it goes with it (WinForms completes it unrun), and the timer stops. A
+            // window made again measures from its first slice (#1438 round 5, review B optional 5).
+            protected override void OnHandleDestroyed(EventArgs e)
+            {
+                _step.Stop();
+                _firstPosted = false;
+                base.OnHandleDestroyed(e);
+            }
+
+            /// <summary>Stops the measuring's timer.</summary>
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _step.Stop();
+                    _step.Dispose();
+                }
+                base.Dispose(disposing);
             }
 
             // A dark pack asks Windows for Explorer's dark scrollbar, as the table's grid does (TableEditor.AskForNativeParts).
@@ -1324,7 +1403,13 @@ namespace mbi.platform.window
         }
 
 
-        /// <summary>The list before the first run: Supabase's GenericSkeletonLoader, three bars of the window's skeleton.</summary>
+        /// <summary>
+        /// The list before the first run: Supabase's GenericSkeletonLoader, three bars of the window's skeleton. They pulse
+        /// as the page's skeleton does, by its own curve and frame (PageArea.Skeleton: Supabase's animate-pulse, opacity 1,
+        /// 0.5 at the half, then 1, over 2 seconds), and stand still while Windows' «Animation effects» is off: the
+        /// window's one loading look, in the Advisor panel's three bars where a page shows six (#1438 round 5, review A
+        /// should 1).
+        /// </summary>
         private sealed class SkeletonRows : Control
         {
             // GenericSkeletonLoader (packages/ui-patterns/src/ShimmeringLoader/index.tsx@86c813ec): p-4, space-y-2, and three
@@ -1332,11 +1417,22 @@ namespace mbi.platform.window
             private const int Pad = 16;
             private const int Bar = 24;
             private const int Space = 8;
+            // A frame each 50 ms, as the page's skeleton draws its pulse (PageArea.Skeleton's FrameMs).
+            private const int FrameMs = 50;
             private readonly FindingsList _list;
+            private readonly Timer _timer;
+            private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
 
             internal SkeletonRows(FindingsList list)
             {
                 _list = list;
+                if (list._animates)
+                {
+                    _timer = new Timer { Interval = FrameMs };
+                    _timer.Tick += (s, e) => Invalidate();
+                    _clock.Start();
+                    _timer.Start();
+                }
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                          | ControlStyles.ResizeRedraw, true);
                 Name = "Issues.skeleton";
@@ -1348,6 +1444,9 @@ namespace mbi.platform.window
                 AccessibleName = "Checking for issues";
             }
 
+            /// <summary>Whether the bars pulse: Windows' «Animation effects» was on when the list was made.</summary>
+            internal bool Pulses => _timer != null;
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 WindowTheme theme = _list._theme;
@@ -1356,8 +1455,24 @@ namespace mbi.platform.window
                 int pad = _list.Px(Pad), bar = _list.Px(Bar), space = _list.Px(Space);
                 int full = Math.Max(0, Width - 2 * pad);
                 int[] widths = { full, full * 3 / 4, full / 2 };
+                Color fill = theme.Page.Skeleton;
+                if (Pulses)
+                {
+                    int alpha = (int)Math.Round(255 * Skeleton.Opacity(_clock.ElapsedMilliseconds));
+                    fill = PackColours.Over(theme.Background, Color.FromArgb(alpha, fill));
+                }
                 for (int i = 0; i < widths.Length; i++)
-                    SkeletonBlock.Fill(e.Graphics, theme.Page.Skeleton, new Rectangle(pad, pad + i * (bar + space), widths[i], bar), dpi);
+                    SkeletonBlock.Fill(e.Graphics, fill, new Rectangle(pad, pad + i * (bar + space), widths[i], bar), dpi);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing && _timer != null)
+                {
+                    _timer.Stop();
+                    _timer.Dispose();
+                }
+                base.Dispose(disposing);
             }
         }
     }
