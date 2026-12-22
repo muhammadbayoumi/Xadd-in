@@ -34,6 +34,8 @@ namespace mbi.platform.window
 
         // The batches Excel has not taken yet, with what each changed in the grid.
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
+        // The batch being submitted, with its gesture: the service may end older batches' tickets before it answers this one.
+        private KeyValuePair<EditBatch, Gesture> _sending;
         // The rows the window added whose InsertRow is sent and not yet ended, with the values it sent.
         private readonly Dictionary<TableEditorRow, Dictionary<string, CellValue>> _sent = new Dictionary<TableEditorRow, Dictionary<string, CellValue>>();
         // The rows sent as InsertRow and not yet written, in the order sent: what a page's fill is given beside the read.
@@ -246,15 +248,26 @@ namespace mbi.platform.window
         {
             if (batch.IsEmpty) return;
             EditTicket ticket;
+            _sending = new KeyValuePair<EditBatch, Gesture>(batch, gesture);
             try
             {
                 ticket = _edits.Submit(batch);
             }
             catch
             {
-                // The store failed and the batch is dropped: its added rows are the window's again, to be sent once more.
+                // The store failed and the batch is dropped: its added rows are the window's again, to be sent once more, and a
+                // cell it took over from an older gesture waits no more, unless a gesture the service holds sets it (#1310).
                 foreach (TableEditorRow row in gesture.Inserts) Forget(row);
+                ILookup<TableEditorRow, string> takenOver = TakenOver();
+                foreach (CellEdit cell in gesture.Cells)
+                {
+                    if (!takenOver[cell.Row].Contains(cell.Header, TableHeaders.Comparer)) _editor.EndPending(cell.Row, cell.Header);
+                }
                 throw;
+            }
+            finally
+            {
+                _sending = default(KeyValuePair<EditBatch, Gesture>);
             }
             Answer(ticket, gesture);
         }
@@ -294,22 +307,29 @@ namespace mbi.platform.window
         /// Excel wrote the gesture: its waits end; each added row is the table's, on the row the service says it landed on and
         /// under the key Excel holds it by, and what was typed into it while its insert waited is set from the next turn of the
         /// message loop (or the row deleted, when the user deleted it meanwhile); each deleted row leaves the grid. A cell a
-        /// newer gesture set again while this one waited still waits for that gesture (#1310).
+        /// newer gesture set again while this one waited still waits for that gesture, while the service holds it (#1310).
         /// </summary>
         private void Ended(EditTicket ticket, Gesture gesture) => AnswerParts(ticket, gesture, null);
 
         /// <summary>
         /// Shows the ticket on the gesture part by part (<see cref="EditTicket.OutcomeOf(CellSet)"/>, #1310): what Excel wrote
         /// ends as <see cref="Ended"/> says; what it refused shows <paramref name="words"/>, a refusal's (<see cref="Refused"/>);
-        /// a cell a newer gesture set again while this one waited is left to that gesture's answer.
+        /// a cell a newer gesture set again while this one waited is left to that gesture's answer, while the service holds
+        /// that gesture (<see cref="TakenOver"/>), and else waits no more.
         /// </summary>
         private void AnswerParts(EditTicket ticket, Gesture gesture, string words)
         {
+            ILookup<TableEditorRow, string> takenOver = null;
             foreach (CellEdit cell in gesture.Cells)
             {
                 PartOutcome outcome = ticket.OutcomeOf(cell.Part);
                 if (outcome == PartOutcome.Written) _editor.EndPending(cell.Row, cell.Header);
                 else if (outcome != PartOutcome.Replaced) _editor.ShowConflict(cell.Row, cell.Header, ExcelValue(cell), words);
+                else
+                {
+                    takenOver = takenOver ?? TakenOver();
+                    if (!takenOver[cell.Row].Contains(cell.Header, TableHeaders.Comparer)) _editor.EndPending(cell.Row, cell.Header);
+                }
             }
             var later = new Gesture { Description = "Edit" };
             var deletes = new Gesture { Description = "Delete row" };
@@ -337,6 +357,18 @@ namespace mbi.platform.window
                 if (deletes.Deletes.Count > 1) deletes.Description = "Delete rows";
                 SendSoon(deletes);
             }
+        }
+
+        /// <summary>
+        /// The cells, by row, that a gesture the service still holds sets: a waiting one, or the one being submitted, answered
+        /// after the tickets the service ends meanwhile. A gesture the service dropped holds none: the store threw on it, or a
+        /// newer gesture took all its cells (#1443). So a cell taken over from an older gesture waits only while one holds it.
+        /// </summary>
+        private ILookup<TableEditorRow, string> TakenOver()
+        {
+            var held = new HashSet<EditBatch>(_edits.Pending.Select(pending => pending.Batch));
+            return _waiting.Append(_sending).Where(sent => sent.Key != null && held.Contains(sent.Key))
+                           .SelectMany(sent => sent.Value.Cells).ToLookup(cell => cell.Row, cell => cell.Header);
         }
 
         /// <summary>

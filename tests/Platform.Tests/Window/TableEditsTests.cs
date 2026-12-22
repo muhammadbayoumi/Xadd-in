@@ -600,6 +600,98 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Fact]
+        public void CellTypedAgainWhileAPasteWaits_ThePasteWrittenAsTheTypedEditIsSent_TheCellWaitsOn_NotSaidAgain()
+        {
+            With(rig =>
+            {
+                // Excel is busy for the paste, so it waits.
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.Editor.CurrentCell = rig.Editor.Rows[0].Cells["Length"];
+                Assert.True(rig.Editor.PasteText("20\r\n30\r\n"));
+                int announced = rig.Editor.Announcements;
+
+                // The cell is typed again: the paste, run first, is written, and Excel is busy again for the typed edit.
+                rig.Gate.WritesBeforeFail = 1;
+                rig.Type(0, "Length", "25");
+                Application.DoEvents();
+                Assert.Single(rig.Edits.Pending);
+                Assert.Equal(N(30), rig.Stored.Rows[1]["Length"]);
+                // The cell waits on for the typed edit, and its wait is not ended and said again (#1310).
+                rig.Waits(0, "Length");
+                Assert.Equal(N(25), rig.Shown(0, "Length"));
+                Assert.Equal(announced, rig.Editor.Announcements);
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                rig.Written(0, "Length", N(25));
+            });
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void CellTypedAgainWhileAnEditWaits_TheStoreThrows_TheCellWaitsNoMore(bool paste)
+        {
+            With(rig =>
+            {
+                // Excel is busy for the first edit, a paste of two cells or one typed cell, so it waits.
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.Editor.CurrentCell = rig.Editor.Rows[0].Cells["Length"];
+                if (paste) Assert.True(rig.Editor.PasteText("20\r\n30\r\n"));
+                else rig.Type(0, "Length", "20");
+                Assert.Single(rig.Edits.Pending);
+                rig.Waits(0, "Length");
+
+                // The cell is typed again, and the store throws on that run's first write: both edits are dropped, and nothing
+                // is left to set the cell, so it waits no more (#1310 gate, code quality SHOULD-1).
+                rig.Gate.ThrowNext = true;
+                Assert.ThrowsAny<Exception>(() => rig.Type(0, "Length", "25"));
+                Application.DoEvents();
+                Assert.Empty(rig.Edits.Pending);
+                Assert.Equal(N(12), rig.Stored.Rows[0]["Length"]);
+                Assert.DoesNotContain(rig.Editor.Words.Waiting, rig.Described(0, "Length") ?? string.Empty);
+
+                // A later edit reads the table again, and the cell shows what Excel holds.
+                rig.Type(1, "Length", "40");
+                Application.DoEvents();
+                Assert.Equal(N(40), rig.Stored.Rows[1]["Length"]);
+                Assert.Empty(rig.Edits.Pending);
+                Assert.DoesNotContain(rig.Editor.Words.Waiting, rig.Described(0, "Length") ?? string.Empty);
+                Assert.Equal(N(12), rig.Shown(0, "Length"));
+            });
+        }
+
+        [Fact]
+        public void CellTypedAgainWhileAPasteWaits_TheStoreThrowsOnAnEditAhead_TheCellWaitsNoMoreOnceThePasteEnds()
+        {
+            With(rig =>
+            {
+                // Excel is busy for a typed edit, and for it again when the paste behind it is sent: the paste sets a cell and
+                // adds a row.
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.Type(0, "Length", "40");
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Length"];
+                Assert.True(rig.Editor.PasteText("20\r\n30\r\n"));
+                Assert.Equal(2, rig.Edits.Pending.Count);
+
+                // The paste's cell is typed again, and the store throws on the edit ahead: it and the typed edit are dropped,
+                // and the paste, which sets the cell no more, still waits.
+                rig.Gate.ThrowNext = true;
+                Assert.ThrowsAny<Exception>(() => rig.Type(1, "Length", "25"));
+                Application.DoEvents();
+                Assert.Single(rig.Edits.Pending);
+
+                // The paste is written: nothing is left to set the cell, so it waits no more, and shows what Excel holds.
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Assert.Equal(3, rig.Stored.Rows.Count);
+                Assert.Equal(N(14), rig.Stored.Rows[1]["Length"]);
+                Assert.DoesNotContain(rig.Editor.Words.Waiting, rig.Described(1, "Length") ?? string.Empty);
+                Assert.Equal(N(14), rig.Shown(1, "Length"));
+            });
+        }
+
         /// <summary>A page's fill that places a paste's first new row at the table's end, and each one after it at the top.</summary>
         private static NewRowFill EndThenTop(NewRowRead read) =>
             new NewRowFill(new Dictionary<string, CellValue>(), read.Placed.Count == 0 ? read.Table.BodyRowCount : 0);
