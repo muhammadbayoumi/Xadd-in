@@ -25,6 +25,8 @@ the drawing standards say about the spiral's line.
 The artifact holds both: `index.html` is revision 2, and `rev-1.html` is revision 1, kept as it was. Revision 2 links
 to it from its first line.
 
+- **The owner's answer, 2026-12-22:** «D · خفيف في الواجهة (موصى به)», recorded on #1518 (-7963469031). #1585 builds
+  D.
 - **Revision 2, 2026-12-22,** adds D, first and recommended, and what the standards say. The owner chose none of
   revision 1's choices, and asked which is ideal: «اى الحل المثالى ؟» (-7961669482). The coordinating session proposed
   D. The standards check followed (-7962110135, its measurements corrected by -7962227417), and the coordinating session

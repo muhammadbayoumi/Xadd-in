@@ -84,7 +84,7 @@ namespace Gallery.Tests
         }
 
         /// <summary>
-        /// A private field of the shipped dialog, read the way DialogScenarios sets its buzz switch: a rename
+        /// A private field of the shipped dialog, read by reflection: a rename
         /// fails here by name instead of passing.
         /// </summary>
         private static T Field<T>(object instance, string name)

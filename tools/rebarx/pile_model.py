@@ -29,19 +29,33 @@ The rules of v0.1, as this model and the core both apply them:
   new size, lapped by the larger or the smaller bar's lap (SizeChangeLapBar), the upper bar running down past the
   change or the lower bar up (SizeChangeLapPosition); no run starts above the top, but for the projection below, or
   ends past the bottom. The options left blank take the first choice;
-- S-01 checks each zone's clear spacing with its own count and bar, and every lap, where a bar line's pieces overlap
-  (a stock-length lap, or the lap where the bar size changes), with every bar there: each line's lapped bars as one
-  bar as wide as they are together, or each bar alone (the LapClearSpacing option);
+- a zone may bundle its bars, 2 or 3 to a bundle side by side (#1501, the owner's «A · حزم بوصلات متخالفة (موصى به)»,
+  #1494 -7955087371): its count is still the number of bars, and its places are count / bundle. The bars are placed
+  bundle rank by rank: bar line i of a zone with P places is the (i // P)th bar of the bundle at place i % P. Where
+  two neighbouring zones meet and either bundles, every bar that goes on keeps its place, and the bar size does not
+  change: a size change laps every bar that goes on at one section, which a bundle's bars are not where more than one
+  of them goes on, and every size change at a bundle is refused, as a caution, which #1579 puts to the owner (Z-03,
+  the session's own rule from EN 1992-1-1 §8.9.1 and §8.9.3(3)). A bundle's bar after its first is staggered: its run's first stock bar ends one stagger,
+  rounded down to the step, above where the bar before it in the bundle ends its own, 1.3 laps (EN 1992-1-1
+  §8.9.3(3), the default) or one lap (ACI 318-19 §25.6.1.7) (the BundleLapStagger option); where such a bar starts
+  below the top, its first stock bar ends where the bars of its rank end, counted from the top of the run of the
+  bundle's first bar, more than a lap below its own top;
+- S-01 checks each zone's clear spacing with its own count and bar, between its places, less a bundle's width, and
+  every lap, where a bar line's pieces overlap (a stock-length lap, or the lap where the bar size changes), with
+  every bar there: each place's bars as one bar as wide as they are together, or each bar alone (the LapClearSpacing
+  option);
 - rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap, dl being the
   largest bar present where the ring sits (where two sizes lap, the larger); a ring zone's rings run from its top at
   its spacing with a ring at its bottom where the spacing leaves none, or evenly with a ring at each end, or from its
   top alone (the RingDistribution option); a ring at a zone boundary is counted once, with the zone above; a ring
-  zone has a mark for each stretch of one largest bar its rings sit in;
+  zone has a mark for each stretch of one largest bar its rings sit in; under BS 8666:2020 (the BarShapeReference
+  option, #1555) a ring's cut length takes 25 mm more, before the step rounds it;
 - a run longer than a stock bar is cut into stock bars lapped by one lap, full stock bars from the run's top and the
   last bar, taking the rest, at its bottom;
 - the cutting notices, each Info (#1447, the owner's «Build as proposed (Rec.)», issuecomment-7950120655): a run cut
   from more than one stock bar gets K-04 when its last bar, as cut, is two laps long or less, so half of it or more is
-  lap, else K-06, with where each lap runs; and where its last bar's lap with the bar above it in its run has a third
+  lap, else K-06, with where each lap runs (a staggered bundle bar's run names its first bar, its whole stock bars and
+  its last, #1501); and where its last bar's lap with the bar above it in its run has a third
   bar beside it, on some bar line, the run gets K-05 once: the overlap that starts highest, then the shorter, then the
   third bar first in mark order (#1447's row B is a run's last bar: a full bar's lap is left to S-01);
 - cut lengths are rounded up to a multiple of the project's step, 25 mm as BS 8666:2000 clause 7.1 asks, or 1 mm (the
@@ -89,10 +103,15 @@ import sys
 
 TOL = 1e-6          # mm: positions closer than this are one; a length this close above a step is that step
 STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its step, mm; the first is the default
-# The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
-# 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
-SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/13"
+# The BarShapeReference option (#669, #1555): each reference's shape codes; the first is the default, a new project's
+# (#1555 -7963703376). BS 8666:2005 Table 3: 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the
+# lap, L = pi (A - d) + B); BS 8666:2020 Table 5 keeps the three codes and adds 25 mm to 75's L (RING_EXTRA, mm).
+SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
+               "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
+RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
+SCHEMA = "rebarx-pile-vectors/14"
+# The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
+BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
 # #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
 MODEL_FIELDS = (("CslTubeDiameter", 10.0, 200.0, False), ("CslAboveCutOff", 0.0, 3000.0, False),
@@ -128,11 +147,84 @@ def pieces(total, stock, lap, step=1):
     return n, n - 1, ceil_mm(last, step)
 
 
-def stock_pieces(a, b, stock, lap):
+def floor_mm(x, step=1):
+    """A length rounded down to a multiple of `step` mm; a length within TOL below a multiple is that multiple."""
+    return int(math.floor((x + TOL) / step)) * step
+
+
+def stock_pieces(a, b, stock, lap, first=None):
     """The run from `a` to `b` cut as its bars are, as (from, to): full stock bars from its top, each lapped by the next,
-    the last at its bottom. The core's StockPieces: lap_spacing and cutting_notices both read it (#1492's gate)."""
+    the last at its bottom; with `first`, a staggered bundle bar's run, its first bar is `first` long and the rest is
+    cut so from that bar's lap (#1501). The core's StockPieces: lap_spacing and cutting_notices both read it (#1492's
+    gate)."""
+    if first is not None:
+        return [(a, a + first)] + stock_pieces(a + first - lap, b, stock, lap)
     n = pieces(b - a, stock, lap)[0]
     return [(a + j * (stock - lap), b if j == n - 1 else a + j * (stock - lap) + stock) for j in range(n)]
+
+
+def bundle_of(z):
+    """A longitudinal zone's bars per bundle: a blank is 1, single bars (#1501)."""
+    return int(z.get("bundle") or 1)
+
+
+def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
+    """The length of the first stock bar of a bundle's bar of `rank` (1 for its second bar) whose run goes from `a` to
+    `b` (#1501). Each rank's bars end their first stock bar one stagger, rounded down to `step`, above the rank before
+    it, counted from the top of the run of the bundle's first bar, at `anchor`, whose first stock bar is a full one; a
+    stock bar less its lap further on, the next rank's laps follow. The first bar ends at the first such end more than
+    a lap below `a`. None when the run is one bar, or the lap leaves no room to cut it (K-01's half a stock bar)."""
+    if b - a <= stock + TOL or not lap < stock / 2:
+        return None
+    firsts = [float(stock)]
+    for _ in range(rank):
+        firsts.append(float(floor_mm(firsts[-1] - stagger, step)))
+    p = stock - lap
+    end = anchor + firsts[rank]
+    n = math.floor((a + lap - end + TOL) / p) + 1
+    return end + n * p - a
+
+
+def own_first(first, full, stock, step):
+    """Whether a run's staggered first stock bar has a mark of its own (#1501): not where it is cut as long as a whole
+    stock bar, rounded up to `step`, and the rest of its run takes `full` whole stock bars too; it is one of them, under
+    their mark, so no two marks are one bar, and its place and its laps stay where the stagger puts them (#1582's
+    review)."""
+    return first is not None and not (full and ceil_mm(first, step) == ceil_mm(stock, step))
+
+
+def same_first(one, other):
+    return one is None and other is None or one is not None and other is not None and abs(one - other) < TOL
+
+
+def group_order(g):
+    """Runs from the top first, the longest first, the larger bar first, the longest first bar first: a projection into
+    the cap is ordered as starting at the top, so it renumbers no mark (#808), and a run whose first bar is a full
+    stock bar comes before a staggered one (#1501)."""
+    return max(0.0, g[0]), -g[1], -g[2], -(g[4] if g[4] is not None else math.inf)
+
+
+def bundle_changes(zones, mark):
+    """Z-03, Error (#1501): where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes
+    on cannot change its place, so they have the same number of places, or every bar that goes on is the first of its
+    bundle in both; and the bar size cannot change: a size change laps every bar that goes on at one section, which a
+    bundle's bars are not where more than one of them goes on, and every size change at a bundle is refused, as a
+    caution (#1579)."""
+    found = []
+    for above, below in zip(zones, zones[1:]):
+        ba, bb = bundle_of(above), bundle_of(below)
+        if ba == 1 and bb == 1:
+            continue
+        ca, cb = int(above["count"]), int(below["count"])
+        if above["bar"] != below["bar"]:
+            problem = "size"
+        elif ca // ba != cb // bb and min(ca, cb) > min(ca // ba, cb // bb):
+            problem = "places"
+        else:
+            continue
+        found.append(issue("Z-03", "Error", type=mark, problem=problem, above=ca, aboveBundle=ba, below=cb,
+                           belowBundle=bb, **{"from": below["from"]}))
+    return found
 
 
 def workbook_spiral(D, c, d, B, dist, L, lap_phi):
@@ -229,18 +321,22 @@ def count_drops(zones):
     return any(zones[i]["count"] < zones[i - 1]["count"] for i in range(1, len(zones)))
 
 
-def runs(zones, cage, s):
-    """The longitudinal runs as [start, end, bar, lines], walked bar line by bar line: line i is present in every zone
-    with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size changes.
-    Also each bar line's runs, top down, one list for each line: a bar added where one stopped stands in its place, on
-    its line (#231 issuecomment-7564656022)."""
+def runs(zones, cage, s, stock=None, step=1):
+    """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
+    every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
+    changes. Also each bar line's runs, top down, as (start, end, bar, place, first), one list for each line: a bar
+    added where one stopped stands in its place, on its line (#231 issuecomment-7564656022). A run's place is the place
+    its bar stands at in the zone it starts in, and `first` is the length of a staggered bundle bar's first stock bar,
+    else None (#1501); with no `stock`, a refused stock length, no run is staggered."""
     k = s["lapLongitudinal"]
     projection = s.get("projection") or 0.0         # bar diameters above the cut-off; blank projects nothing (#788)
+    stagger = BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
     counts = [int(z["count"]) for z in zones]
-    found, chains = [], []
+    places = [counts[j] // bundle_of(zones[j]) for j in range(len(zones))]
+    found, chains, spans = [], [], []               # spans[i]: line i's runs as (start, its first zone, its last)
     for i in range(max(counts)):
         j = 0
-        line = []
+        line, span = [], []
         while j < len(zones):
             if counts[j] <= i:
                 j += 1
@@ -254,34 +350,43 @@ def runs(zones, cage, s):
                 start = max(0.0, zones[j]["from"] - k * zones[j]["bar"])
             else:
                 start = zones[j]["from"]
-            chain = []
+            chain, top = [], j
             for q in range(j + 1, m):
                 above, below = zones[q - 1]["bar"], zones[q]["bar"]
                 if above == below:
                     continue
                 lap = k * (max(above, below) if s["sizeChangeLapBar"] == "Larger" else min(above, below))
                 if s["sizeChangeLapPosition"] == "UpperBarsRunDown":
-                    chain.append((start, min(cage, zones[q - 1]["to"] + lap), above))
+                    chain.append((start, min(cage, zones[q - 1]["to"] + lap), above, top, q - 1))
                     start = zones[q]["from"]
                 else:
-                    chain.append((start, zones[q - 1]["to"], above))
+                    chain.append((start, zones[q - 1]["to"], above, top, q - 1))
                     start = max(0.0, zones[q]["from"] - lap)
+                top = q
             last = zones[m - 1]
             end = last["to"] if m == len(zones) else min(cage, last["to"] + run_on(s, last["bar"]))
-            chain.append((start, end, last["bar"]))
-            chain = [(a if a > TOL else 0.0 - projection * d, b, d) for a, b, d in chain]
-            found += chain
-            line += chain
+            chain.append((start, end, last["bar"], top, m - 1))
+            for a, b, d, z0, z1 in chain:
+                a = a if a > TOL else 0.0 - projection * d
+                rank, place = divmod(i, places[z0])
+                first = None
+                if rank and stock is not None:
+                    anchor = next(r[0] for r in spans[place] if r[1] <= z0 <= r[2])
+                    first = first_piece(a, b, anchor, rank, stock, k * d, stagger * (k * d), step)
+                line.append((a, b, d, place, first))
+                span.append((a, z0, z1))
             j = m
+        found += line
         chains.append(line)
+        spans.append(span)
     groups = []
-    for a, b, d in found:
+    for a, b, d, _, first in found:
         for g in groups:
-            if abs(g[0] - a) < TOL and abs(g[1] - b) < TOL and g[2] == d:
+            if abs(g[0] - a) < TOL and abs(g[1] - b) < TOL and g[2] == d and same_first(g[4], first):
                 g[3] += 1
                 break
         else:
-            groups.append([a, b, d, 1])
+            groups.append([a, b, d, 1, first])
     return groups, chains
 
 
@@ -289,18 +394,19 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
     """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
     more of one line's pieces overlap (a stock-length lap, the lap where the bar size changes, or a bar added where one
     stopped), they are lapped. Over
-    every stretch with a lap, each bar there is counted: each line's pieces there as one bar as wide as they are
-    together (PairAsOneBar), or each piece alone (EachBarAlone), on the circle Di - the largest bar there. Neighbouring
+    every stretch with a lap, each bar there is counted: each place's pieces there, a bundle's and the bars lapping
+    them (#1501), as one bar as wide as they are together (PairAsOneBar), or each piece alone (EachBarAlone), on the
+    circle Di - the largest bar there. Neighbouring
     stretches with a lap are one lap, warned once, at its smallest clear spacing. A stock of None cuts no run: the stock
     length was refused (#697), so only the laps where the bar size changes or a bar is added remain."""
     lines = []
     for chain in chains:
         parts = []
-        for a, b, d in chain:
+        for a, b, d, place, first in chain:
             if stock is None:
-                parts.append((a, b, d))
+                parts.append((a, b, d, place))
                 continue
-            parts += [(top, bottom, d) for top, bottom in stock_pieces(a, b, stock, lap_phi * d)]
+            parts += [(top, bottom, d, place) for top, bottom in stock_pieces(a, b, stock, lap_phi * d, first)]
         lines.append(parts)
     cuts = []
     for x in sorted(v for parts in lines for p in parts for v in (p[0], p[1])):
@@ -310,22 +416,23 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
     laps, lap = [], None                        # [from, to, smallest clear, its count]
     for a, b in zip(cuts, cuts[1:]):
         middle = (a + b) / 2
-        n_lines, n_bars, largest, widest, lapped = 0, 0, 0.0, 0.0, False
+        at, n_bars, largest, lapped = {}, 0, 0.0, False        # at: each place's bars there (#1501)
         for parts in lines:
-            here = [p[2] for p in parts if p[0] < middle < p[1]]
+            here = [p for p in parts if p[0] < middle < p[1]]
             if not here:
                 continue
-            n_lines += 1
             n_bars += len(here)
-            largest = max(largest, max(here))
-            widest = max(widest, sum(here))
+            largest = max(largest, max(p[2] for p in here))
             lapped = lapped or len(here) > 1
+            for p in here:
+                at.setdefault(p[3], []).append(p[2])
         if not lapped:
             if lap:
                 laps.append(lap)
             lap = None
             continue
-        n = n_lines if pairs else n_bars
+        widest = max(sum(bars) for bars in at.values())
+        n = len(at) if pairs else n_bars
         clear = (Di - largest) * math.sin(math.pi / n) - (widest if pairs else largest) if n >= 2 else math.inf
         if lap is None:
             lap = [a, b, clear, n]
@@ -341,12 +448,19 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
 
 def longitudinal_bars(groups, stock, lap_phi, step):
     bars = []
-    # A run that projects into the cap is ordered as starting at the top: a projection renumbers no mark (#808).
-    for start, end, d, lines in sorted(groups, key=lambda g: (max(0.0, g[0]), -g[1], -g[2])):
-        n, full, last = pieces(end - start, stock, lap_phi * d, step)
+    for start, end, d, lines, first in sorted(groups, key=group_order):
+        # a staggered bundle bar's first stock bar, then the rest cut from its lap (#1501)
+        n, full, last = pieces(end - (start if first is None else start + first - lap_phi * d), stock, lap_phi * d, step)
+        own = own_first(first, full, stock, step)
+        if own:
+            length = ceil_mm(first, step)
+            bars.append(dict(role="longitudinal", shape="straight", bar=d, length=length, perPile=lines,
+                             A=float(length), B=None, C=None, **{"from": start, "to": end}))
         if full:
+            per_line = full + (first is not None and not own)
             bars.append(dict(role="longitudinal", shape="straight", bar=d, length=ceil_mm(stock, step),
-                             perPile=lines * full, A=float(ceil_mm(stock, step)), B=None, C=None, **{"from": start, "to": end}))
+                             perPile=lines * per_line, A=float(ceil_mm(stock, step)), B=None, C=None,
+                             **{"from": start, "to": end}))
         bars.append(dict(role="longitudinal", shape="straight", bar=d, length=last,
                          perPile=lines, A=float(last), B=None, C=None, **{"from": start, "to": end}))
     return bars
@@ -354,18 +468,22 @@ def longitudinal_bars(groups, stock, lap_phi, step):
 
 def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
     """K-04, K-05 and K-06 for one type (#1447). `bars` are its longitudinal bars, marked, in longitudinal_bars' order:
-    each run gives a full stock bar's mark, when it takes one, then its last bar's. Each bar line's runs are cut again as
-    the bars are, each stock bar taking its run's last mark when it is the last and its first mark otherwise."""
+    each run gives its staggered first bar's mark, when it has one of its own (own_first), a full stock bar's mark, when
+    it takes one, then its last bar's. Each bar line's runs are cut again as the bars are, each stock bar taking its run's
+    last mark when it is the last, its second for a whole stock bar after a first bar with a mark of its own (#1501), and
+    its first mark otherwise."""
     runs_cut, at = [], 0
-    for start, end, d, _ in sorted(groups, key=lambda g: (max(0.0, g[0]), -g[1], -g[2])):
-        n, full, _ = pieces(end - start, stock, lap_phi * d, step)
-        own = bars[at:at + (2 if full else 1)]
+    for start, end, d, _, first in sorted(groups, key=group_order):
+        staggered = first is not None
+        n, full, _ = pieces(end - (start + first - lap_phi * d if staggered else start), stock, lap_phi * d, step)
+        own = bars[at:at + own_first(first, full, stock, step) + (2 if full else 1)]
         at += len(own)
-        runs_cut.append((start, end, d, n, own))
+        runs_cut.append((start, end, d, first, n + staggered, own))
     order = {b["mark"]: k for k, b in enumerate(bars)}
 
-    def run_of(a, b, d):
-        return next(r for r in runs_cut if abs(r[0] - a) < TOL and abs(r[1] - b) < TOL and r[2] == d)
+    def run_of(a, b, d, first):
+        return next(r for r in runs_cut
+                    if abs(r[0] - a) < TOL and abs(r[1] - b) < TOL and r[2] == d and same_first(r[3], first))
 
     def before(one, other):
         if abs(one[0] - other[0]) >= TOL:
@@ -377,12 +495,13 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
     beside = {}         # mark: (from, to, the third bar's place in mark order, the bar lapped, the third bar)
     for chain in chains:
         line = []       # (from, to, mark, place in its run, whether it is the run's last bar)
-        for a, b, d in chain:
-            own = run_of(a, b, d)[4]
-            cut = stock_pieces(a, b, stock, lap_phi * d)
+        for a, b, d, _, first in chain:
+            own = run_of(a, b, d, first)[5]
+            cut = stock_pieces(a, b, stock, lap_phi * d, first)
             for j, (top, bottom) in enumerate(cut):
                 is_last = j == len(cut) - 1
-                line.append((top, bottom, own[-1]["mark"] if is_last else own[0]["mark"], j, is_last))
+                cut_as = own[-1] if is_last else own[1] if j > 0 and len(own) == 3 else own[0]
+                line.append((top, bottom, cut_as["mark"], j, is_last))
         for k, (top, _, m, j, is_last) in enumerate(line):
             if j == 0 or not is_last:
                 continue
@@ -397,7 +516,7 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
                         beside[m] = found
 
     notices = []
-    for start, end, d, n, own in runs_cut:
+    for start, end, d, first, n, own in runs_cut:
         lap = lap_phi * d
         if n > 1:
             last = own[-1]["length"]
@@ -405,11 +524,13 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
                 notices.append(issue("K-04", "Info", type=mark, mark=own[-1]["mark"], length=last, lap=lap,
                                      excess=last - lap, bar=d, run=end - start, stock=stock))
             else:
-                cut = stock_pieces(start, end, stock, lap)      # lap j joins piece j - 1 to piece j
+                cut = stock_pieces(start, end, stock, lap, first)       # lap j joins piece j - 1 to piece j
                 where = {}
                 for j in range(1, len(cut)):
                     where["from%d" % j] = cut[j][0]
                     where["to%d" % j] = cut[j - 1][1]
+                if first is not None and len(own) == 3:        # a first bar with a mark of its own: the whole bars' (#1501)
+                    where["full"] = own[1]["mark"]
                 notices.append(issue("K-06", "Info", type=mark, first=own[0]["mark"], last=own[-1]["mark"], bar=d,
                                      run=end - start, stock=stock, laps=len(cut) - 1, **where))
         for b in own:
@@ -476,8 +597,8 @@ def ring_positions(z, mode):
     return at
 
 
-def ring_bars(zones, Di, sizes, lap_phi, mode, step):
-    """sizes: the stretches [from, to, largest bar] the rings sit in."""
+def ring_bars(zones, Di, sizes, lap_phi, mode, step, extra):
+    """sizes: the stretches [from, to, largest bar] the rings sit in; extra: the edition's mm on shape 75 (RING_EXTRA)."""
     bars = []
     last_position = None
     for z in zones:
@@ -499,7 +620,7 @@ def ring_bars(zones, Di, sizes, lap_phi, mode, step):
                 marks.append([st, 1])
         for st, n in marks:
             dcr = Di - 2 * st[2] - dr               # the ring's centre line
-            L = ceil_mm(math.pi * dcr + lap_phi * dr, step)
+            L = ceil_mm(math.pi * dcr + lap_phi * dr + extra, step)
             bars.append(dict(role="ring", shape="ring", bar=dr, length=L, perPile=n,     # shape 75: A outside, B the lap
                              A=dcr + dr, B=lap_phi * dr, C=None, **{"from": max(z["from"], st[0]), "to": min(z["to"], st[1])}))
     return bars
@@ -509,7 +630,8 @@ def schedule(case):
     s = case["preferences"]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
     step = STEPS[s.get("cutLengthRounding") or "TwentyFiveMm"]
-    codes = SHAPE_CODES[s.get("barShapeReference") or "Bs8666Of2005"]
+    shapes = s.get("barShapeReference") or "Bs8666Of2020"
+    codes, ring_extra = SHAPE_CODES[shapes], RING_EXTRA[shapes]
     laps = {"longitudinal": s["lapLongitudinal"], "spiral": s["lapSpiral"], "ring": s["lapRing"]}
     issues, types_out, kg_all = [], [], 0.0
     stock_on_step = abs(stock / step - round(stock / step)) * step <= TOL
@@ -644,26 +766,33 @@ def schedule(case):
                 blocked.add(role)
                 if role == "longitudinal" and sizes_vary:
                     blocked.add("ring")
+        changes = bundle_changes(zones["longitudinal"], mark)       # Z-03 stops the arrangement (#1501)
+        if changes:
+            issues += changes
+            blocked |= {"longitudinal", "ring"} if sizes_vary else {"longitudinal"}
 
         ds_max = max(z["bar"] for z in zones["spiral"]) if zones["spiral"] else None
         Di = D - 2 * c - 2 * ds_max if ds_max is not None else None
 
         # S-01 reads the spiral, the minimum and each zone's count and bar, so an Error that stops the longitudinal bars
-        # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds).
+        # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds). A bundled zone's
+        # spacing is between its places, less the bundle's width (#1501).
         if Di is not None and zones["longitudinal"]:
             for z in zones["longitudinal"]:
-                n = int(z["count"])
-                if n < 2:
+                n, bundle = int(z["count"]), bundle_of(z)
+                if n // bundle < 2:
                     continue
-                clear = (Di - z["bar"]) * math.sin(math.pi / n) - z["bar"]
+                clear = (Di - z["bar"]) * math.sin(math.pi / (n // bundle)) - bundle * z["bar"]
                 if clear < minimum - TOL:
                     issues.append(issue("S-01", "Warning", type=mark, count=n, clear=clear, minimum=minimum,
+                                        **({"bundle": bundle} if bundle > 1 else {}),
                                         **{"from": z["from"], "to": z["to"]}))
 
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
         # A refused stock length cuts no run, so only the laps where the bar size changes are found, and no bar is made.
-        groups, chains = runs(zones["longitudinal"], cage, s) if "longitudinal" not in blocked else (None, None)
+        groups, chains = (runs(zones["longitudinal"], cage, s, stock if stock_on_step else None, step)
+                          if "longitudinal" not in blocked else (None, None))
         if Di is not None and chains is not None:
             issues += lap_spacing(chains, Di, stock if stock_on_step else None, laps["longitudinal"], minimum,
                                   s["lapClearSpacing"], mark)
@@ -678,7 +807,7 @@ def schedule(case):
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
             bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
-                              s["ringDistribution"], step)
+                              s["ringDistribution"], step, ring_extra)
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):
@@ -710,12 +839,13 @@ def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, mi
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
                 rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0,
-                stopping="None", stopping_length=None):
+                stopping="None", stopping_length=None, stagger="OnePointThreeLaps"):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
                 cutLengthRounding=rounding, barShapeReference=shapes, projection=projection, embedment=embedment,
-                bottomCover=bottom_cover, barsPastZoneChange=stopping, barsPastZoneChangeLength=stopping_length)
+                bottomCover=bottom_cover, barsPastZoneChange=stopping, barsPastZoneChangeLength=stopping_length,
+                bundleLapStagger=stagger)
 
 
 def cases():
@@ -1106,6 +1236,13 @@ def cases():
              "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then "
              "3 T12 from 5 m.",
         input=rings("FromTop"))
+    yield dict(
+        id="rings-bs8666-2020",
+        note="rings-from-top under BS 8666:2020 (BarShapeReference Bs8666Of2020, #1555), whose shape 75 adds 25 mm to "
+             "the ring's length before the step rounds it: G1's T16 rings are 3075 inside the T25 and 3100 inside the "
+             "T20, where 2005 gives 3050 and 3075; G2's T16 are 3100 and its T12 2950, where 2005 gives 3075 and 2925. "
+             "Every other bar and every code is rings-from-top's.",
+        input=dict(rings("FromTop"), preferences=preferences(40.0, 60.0, 40.0, rings="FromTop", shapes="Bs8666Of2020")))
 
     def p1_zones(mark):
         return dict(longitudinal=[{"type": mark, "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
@@ -1234,9 +1371,112 @@ def stopping_cases():
         input=d1000_count_drop(stopping_length=5001.0))
 
 
+def bundled(inp, zones):
+    """`inp` with its D1000 longitudinal zones replaced by `zones`, each (from, to, count, bar, bars per bundle)."""
+    return dict(inp, longitudinal=[dict({"type": "D1000", "from": a, "to": b, "count": n, "bar": d},
+                                        **({"bundle": k} if k > 1 else {}))
+                                   for a, b, n, d, k in zones] + inp["longitudinal"][2:])
+
+
+def bundle_cases():
+    """#1501: bundled bars, their laps staggered, on #1494's pile (the owner's «A · حزم بوصلات متخالفة (موصى به)»,
+    #1494 -7955087371)."""
+    pair = [(0.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]
+    yield dict(
+        id="bundle-count-drop",
+        note="#1494's pile as the owner chose: 13x2T32 to 20,900, then 13T32. The second bar of each bundle starts with "
+             "a 10,180 bar (12,000 less 1.3 x 1,400), so its laps run 7,080-8,480 and 17,680-19,080, against the first "
+             "bar's 8,900-10,300 and 19,500-20,900: T32 39x12,000 + 13x10,180 + 13x5,400 + 13x3,220, 712.4 m, 4,497.6 kg "
+             "(#1501's 4,503.1 took the workbook's d^2 / 162). S-01 "
+             "is 112.1 in the zone and 80.1 at each of the four laps, three bars side by side, warned against 100.",
+        input=bundled(d1000_count_drop(), pair))
+    yield dict(
+        id="bundle-count-drop-one-lap",
+        note="#1494's bundled pile with BundleLapStagger OneLap, ACI's least, the laps touching: the second bar starts "
+             "with a 10,600 bar, its laps 7,500-8,900 and 18,100-19,500, each running into the first bar's, so S-01 "
+             "finds two laps, 7,500-10,300 and 18,100-20,900; the mass is 4,497.6 kg again, and the last bar, 2,800, two "
+             "laps long, gets K-04.",
+        input=bundled(d1000_count_drop(stagger="OneLap"), pair))
+    yield dict(
+        id="bundle-count-drop-each-bar-alone",
+        note="#1494's bundled pile with LapClearSpacing EachBarAlone: at each lap the 39 bars are counted alone, as if "
+             "spread evenly around the cage, 27.2, as the option says.",
+        input=bundled(d1000_count_drop(lap_spacing="EachBarAlone"), pair))
+    yield dict(
+        id="bundle-count-drop-25-mm",
+        note="#1494's bundled pile cut to 25 mm: the staggered first bar is rounded down, to 10,175, so the stagger is "
+             "1,825, at least 1.3 laps, and the last bar is 3,225.",
+        input=bundled(dict(d1000_count_drop(), preferences=dict(d1000_count_drop()["preferences"],
+                                                                 cutLengthRounding="TwentyFiveMm")), pair))
+    yield dict(
+        id="bundle-of-three",
+        note="#1494's pile with 13x3T25 to 20,900, then 13T25: the laps are 1,093.75, the stagger 1,421.875, so the "
+             "second bar starts with a 10,578 bar and the third with a 9,156 one, each rounded down to the mm.",
+        input=bundled(d1000_count_drop(), [(0.0, 20900.0, 39, 25.0, 3), (20900.0, 24900.0, 13, 25.0, 1)]))
+    yield dict(
+        id="bundle-added-below-the-top",
+        note="#1494's pile with 13T32 to 6,000, 13x2T32 to 20,900, then 13T32: the second bars are added one lap above "
+             "6,000, at 4,600, and their first bar ends at 8,480, where the second bars from the top would end theirs, "
+             "so their laps sit as bundle-count-drop's: 3,880 + 12,000 + 3,220.",
+        input=bundled(d1000_count_drop(), [(0.0, 6000.0, 13, 32.0, 1), (6000.0, 20900.0, 26, 32.0, 2),
+                                           (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-first-bar-whole",
+        note="#1494's pile cut from 6,000 stock bars, with 13T32 to 7,080, 13x2T32 to 20,900, then 13T32: the second "
+             "bars, added one lap above 7,080, at 5,680, start with a staggered first bar a whole 6,000 long, so it is "
+             "one of the run's whole stock bars, under their mark: 3 x 6,000 + 1,420 (#1582's review).",
+        input=bundled(d1000_count_drop(stock=6000.0), [(0.0, 7080.0, 13, 32.0, 1), (7080.0, 20900.0, 26, 32.0, 2),
+                                                       (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-first-bar-whole-then-last",
+        note="#1494's pile with 13T32 to 8,480, 13x2T32 to 20,900, then 13T32: the second bars start at 7,080 with a "
+             "whole 12,000 first bar, and then only their last bar, 3,220: with no whole stock bar after it, the first "
+             "bar keeps a mark of its own (#1582's review).",
+        input=bundled(d1000_count_drop(), [(0.0, 8480.0, 13, 32.0, 1), (8480.0, 20900.0, 26, 32.0, 2),
+                                           (20900.0, 24900.0, 13, 32.0, 1)]))
+    whole_25 = d1000_count_drop(stock=6000.0)
+    yield dict(
+        id="bundle-first-bar-whole-25-mm",
+        note="bundle-first-bar-whole cut to 25 mm, the bundles from 7,085: the second bars start at 5,685 with a 5,990 "
+             "first bar, cut to 6,000, so it too is one of the run's whole stock bars, under their mark, 3 x 6,000 + "
+             "1,425; its laps stay where the stagger puts them, 10,275-11,675, 14,875-16,275 and 19,475-20,875, each "
+             "1,825 above the first bars' next lap (#1582's review).",
+        input=bundled(dict(whole_25, preferences=dict(whole_25["preferences"], cutLengthRounding="TwentyFiveMm")),
+                      [(0.0, 7085.0, 13, 32.0, 1), (7085.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-first-bar-whole-run-over-stock",
+        note="bundle-first-bar-whole with its bundles to 23,000: the second bars' run, 5,680 to 23,000, is 3 x 6,000 + "
+             "3,520, so less than half of its last bar is lap, and its K-06 reads as any run's: first, the mark of its "
+             "first bar and its whole stock bars, and no full (#1582's review).",
+        input=bundled(d1000_count_drop(stock=6000.0), [(0.0, 7080.0, 13, 32.0, 1), (7080.0, 23000.0, 26, 32.0, 2),
+                                                       (23000.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-comes-back-lower",
+        note="#1494's pile with 13x2T32 to 8,000, 13T32 to 14,000, then 13x2T32 again: the second bars stop at 8,000 "
+             "with a 9,700 bar, and come back one lap above 14,000, at 12,600, with a 6,480 bar that ends at 19,080, "
+             "where the second bars from the top would end theirs, then a 7,220 bar (#1582's review).",
+        input=bundled(d1000_count_drop(), [(0.0, 8000.0, 26, 32.0, 2), (8000.0, 14000.0, 13, 32.0, 1),
+                                           (14000.0, 24900.0, 26, 32.0, 2)]))
+    yield dict(
+        id="bundle-of-three-to-two",
+        note="#1494's pile with 13x3T32 to 10,000, then 13x2T32: the third bars stop at 10,000, with an 11,700 bar, "
+             "and the second bars go on, staggered as bundle-count-drop's, 10,180 + 12,000 + 7,220 (#1582's review).",
+        input=bundled(d1000_count_drop(), [(0.0, 10000.0, 39, 32.0, 3), (10000.0, 24900.0, 26, 32.0, 2)]))
+    two = with_steady_type(bundled(d1000_count_drop(), [(0.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 20, 32.0, 1)]))
+    yield dict(
+        id="bundle-refused",
+        note="Z-03 (#1501) on two types: D1000's 13x2T32 cannot go on as 20 single bars, whose places are not the "
+             "bundles' places, and E1000's 13x2T32 cannot change to 13T25 below, as every size change at a bundle is "
+             "refused, as a caution, though only the first bar of each bundle goes on here (#1579). Each stops its "
+             "type's longitudinal bars; the spirals are scheduled.",
+        input=dict(two, longitudinal=[z for z in two["longitudinal"] if z["type"] == "D1000"]
+                   + [{"type": "E1000", "from": 0.0, "to": 20900.0, "count": 26, "bar": 32.0, "bundle": 2},
+                      {"type": "E1000", "from": 20900.0, "to": 24900.0, "count": 13, "bar": 25.0}]))
+
+
 def vectors():
     out = []
-    for case in list(cases()) + list(stopping_cases()):
+    for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}

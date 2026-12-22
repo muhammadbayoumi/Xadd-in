@@ -1,0 +1,880 @@
+#1 clay-light-o1a-types-p1 [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#2 clay-light-o1a-types-p1 [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#3 clay-light-o1a-types-p2 [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P2', 'cellPx': [405, 360], 'dots': 14, 'dotDiameterDip': 4.62, 'leastGapDip': 31.89, 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [405, 360], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#4 clay-light-o1a-types-p2 [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P2', 'cellPx': [345, 345], 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [345, 345], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#5 clay-light-o1a-band-as-chosen [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#6 clay-light-o1a-band-as-chosen [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#7 clay-light-o1a-cells-three [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [119, 119], 'dots': 20, 'dotDiameterDip': 0.99, 'leastGapDip': 5.19, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 5}
+    section: {'name': 'Section B, P1', 'cellPx': [119, 119], 'dots': 20, 'dotDiameterDip': 0.99, 'leastGapDip': 5.19, 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 5}
+    section: {'name': 'Section C, P1', 'cellPx': [119, 119], 'dots': 10, 'dotDiameterDip': 0.99, 'leastGapDip': 11.22, 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 5}
+#8 clay-light-o1a-cells-three [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [99, 99], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 5}
+    section: {'name': 'Section B, P1', 'cellPx': [99, 99], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 5}
+    section: {'name': 'Section C, P1', 'cellPx': [99, 99], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 5}
+#9 clay-light-o1a-keyboard [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 0.63
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#10 clay-light-o1a-keyboard [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.0
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'dots': 20, 'dotDiameterDip': 4.13, 'leastGapDip': 21.71, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#11 clay-light-o1a-interim-types-p2 [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P2', 'cellPx': [405, 360], 'dots': 14, 'dotDiameterDip': 4.62, 'leastGapDip': 31.89, 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [405, 360], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#12 clay-light-o1a-interim-types-p2 [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.59
+    section: {'name': 'Section A, P2', 'cellPx': [345, 345], 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [345, 345], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#13 clay-light-o1a-refused [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Drawing'
+    pane: 'followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1'
+    canvasesMadeAfterOpen: 0
+#14 clay-light-o1a-refused [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Drawing'
+    pane: 'followed= shown= blank=False posted=False pending= words=Not drawn: the table RebarX_SpiralZones could not be read (Busy) trace=P1'
+    canvasesMadeAfterOpen: 0
+#15 clay-light-o1a-section-fails [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 0.0
+    section: {'name': 'Section A, P2', 'cellPx': [405, 360], 'dots': 14, 'dotDiameterDip': 4.62, 'leastGapDip': 31.89, 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [405, 360], 'dots': 16, 'dotDiameterDip': 4.62, 'leastGapDip': 0.0, 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#16 clay-light-o1a-section-fails [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2'
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.0
+    section: {'name': 'Section A, P2', 'cellPx': [345, 345], 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [345, 345], 'dots': 16, 'dotDiameterDip': 4.4, 'leastGapDip': 0.0, 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#17 clay-light-o1a-page-return [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2'
+    canvasesMadeAfterOpen: 8
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P2', 'cellPx': [405, 360], 'dots': 14, 'dotDiameterDip': 4.62, 'leastGapDip': 31.89, 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [405, 360], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#18 clay-light-o1a-page-return [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2'
+    canvasesMadeAfterOpen: 8
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P2', 'cellPx': [345, 345], 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [345, 345], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#19 clay-light-o1a-long-mark [1650, 960] dpi=144
+    currentBeforeChoice: 'P4-NORTH-ABUTMENT-TEMPORARY'
+    currentAfter: 'P4-NORTH-ABUTMENT-TEMPORARY'
+    heading: 'Pile type P4-NORTH-ABUTMENT-TEM…'
+    pane: 'followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P4-NORTH-ABUTMENT-TEMPORARY', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P4-NORTH-ABUTMENT-TEMPORARY', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P4-NORTH-ABUTMENT-TEMPORARY', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#20 clay-light-o1a-long-mark [900, 600] dpi=144
+    currentBeforeChoice: 'P4-NORTH-ABUTMENT-TEMPORARY'
+    currentAfter: 'P4-NORTH-ABUTMENT-TEMPORARY'
+    heading: 'Pile type P4-NORTH-ABUTMEN…'
+    pane: 'followed= shown=P4-NORTH-ABUTMENT-TEMPORARY blank=False posted=False pending= words= trace=P4-NORTH-ABUTMENT-TEMPORARY'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.83
+    section: {'name': 'Section A, P4-NORTH-ABUTMENT-TEMPORARY', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P4-NORTH-ABUTMENT-TEMPORARY', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P4-NORTH-ABUTMENT-TEMPORARY', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#21 clay-light-o1a-rename [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P4'
+    heading: 'Pile type P4'
+    pane: 'followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4'
+    canvasesMadeAfterOpen: 2
+#22 clay-light-o1a-rename [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P4'
+    heading: 'Pile type P4'
+    pane: 'followed=P4 shown=P4 blank=False posted=False pending=P4 words=Not drawn: P4 (Error) trace=P1,P2,P4,P4'
+    canvasesMadeAfterOpen: 2
+#23 clay-light-o1a-cleared-keep [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+    canvasesMadeAfterOpen: 6
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#24 clay-light-o1a-cleared-keep [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+    canvasesMadeAfterOpen: 6
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#25 clay-light-o1a-cleared-blank [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+    canvasesMadeAfterOpen: 7
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#26 clay-light-o1a-cleared-blank [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P2,-,P1'
+    canvasesMadeAfterOpen: 7
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#27 clay-light-o1a-piles-notype-keep [1650, 960] dpi=144
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'C-01'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-'
+    canvasesMadeAfterOpen: 1
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P3', 'cellPx': [405, 360], 'dots': 8, 'dotDiameterDip': 5.55, 'leastGapDip': 42.74, 'caption': 'Section A / 8H16 / H10@200', 'captionLines': 3}
+#28 clay-light-o1a-piles-notype-keep [900, 600] dpi=144
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'C-01'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3,-'
+    canvasesMadeAfterOpen: 1
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P3', 'cellPx': [345, 345], 'caption': 'Section A / 8H16 / H10@200', 'captionLines': 3}
+#29 clay-light-o1a-piles-notype-blank [1650, 960] dpi=None
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'C-01'
+    heading: 'Drawing'
+    pane: 'followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-'
+    canvasesMadeAfterOpen: 2
+#30 clay-light-o1a-piles-notype-blank [900, 600] dpi=None
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'C-01'
+    heading: 'Drawing'
+    pane: 'followed= shown=P3 blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P1,P3,-'
+    canvasesMadeAfterOpen: 2
+#31 clay-light-o1a-piles-type-renamed-keep [1650, 960] dpi=None
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'B-02'
+    heading: 'Drawing'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3'
+    canvasesMadeAfterOpen: 1
+#32 clay-light-o1a-piles-type-renamed-keep [900, 600] dpi=None
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'B-02'
+    heading: 'Drawing'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=P3 is no longer in Pile types. trace=P1,P1,P3,P3'
+    canvasesMadeAfterOpen: 1
+#33 clay-light-o1a-piles-type-renamed-blank [1650, 960] dpi=None
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'B-02'
+    heading: 'Drawing'
+    pane: 'followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3'
+    canvasesMadeAfterOpen: 2
+#34 clay-light-o1a-piles-type-renamed-blank [900, 600] dpi=None
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'B-02'
+    heading: 'Drawing'
+    pane: 'followed= shown=P3 blank=True posted=False pending=P3 words=Pile types has no type P3. Add it there to draw it. trace=P1,P1,P3,P3'
+    canvasesMadeAfterOpen: 2
+#35 clay-light-o1a-hidden-rebind [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2'
+    canvasesMadeAfterOpen: 11
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P2', 'cellPx': [405, 360], 'dots': 14, 'dotDiameterDip': 4.62, 'leastGapDip': 31.89, 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [405, 360], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#36 clay-light-o1a-hidden-rebind [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P2'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,P1,P3,P2,P2'
+    canvasesMadeAfterOpen: 11
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P2', 'cellPx': [345, 345], 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [345, 345], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#37 clay-light-o1a-cage-switch [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1\x1f1'
+    heading: 'Pile type P1'
+    pane: 'followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1'
+    canvasesMadeAfterOpen: 4
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#38 clay-light-o1a-cage-switch [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1\x1f1'
+    heading: 'Pile type P1'
+    pane: 'followed=P1 shown=P1 blank=False posted=False pending=P1 words= trace=P1,P3,P1'
+    canvasesMadeAfterOpen: 4
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#39 clay-light-o1a-types-star-keep [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: '(new row)'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-'
+    canvasesMadeAfterOpen: 2
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P2', 'cellPx': [405, 360], 'dots': 14, 'dotDiameterDip': 4.62, 'leastGapDip': 31.89, 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [405, 360], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#40 clay-light-o1a-types-star-keep [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: '(new row)'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P2,-'
+    canvasesMadeAfterOpen: 2
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P2', 'cellPx': [345, 345], 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [345, 345], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#41 clay-light-o1a-types-star-blank [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: '(new row)'
+    heading: 'Drawing'
+    pane: 'followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-'
+    canvasesMadeAfterOpen: 0
+#42 clay-light-o1a-types-star-blank [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: '(new row)'
+    heading: 'Drawing'
+    pane: 'followed= shown= blank=True posted=False pending= words=This row has no pile type yet. Enter one in Type to draw it. trace=P1,P2,-'
+    canvasesMadeAfterOpen: 0
+#43 clay-light-o1a-piles-b02 [1650, 960] dpi=144
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'B-02'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3'
+    canvasesMadeAfterOpen: 1
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P3', 'cellPx': [405, 360], 'dots': 8, 'dotDiameterDip': 5.55, 'leastGapDip': 42.74, 'caption': 'Section A / 8H16 / H10@200', 'captionLines': 3}
+#44 clay-light-o1a-piles-b02 [900, 600] dpi=144
+    currentBeforeChoice: 'A-01'
+    currentAfter: 'B-02'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words= trace=P1,P1,P3'
+    canvasesMadeAfterOpen: 1
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P3', 'cellPx': [345, 345], 'caption': 'Section A / 8H16 / H10@200', 'captionLines': 3}
+#45 clay-light-o1a-left-out [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#46 clay-light-o1a-left-out [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#47 clay-light-o1a-five-cuts [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 20H25 / H12@200 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section D, P1', 'cellPx': [405, 360], 'caption': 'Section D / 10H25, lapped: 40 bars / H12@200 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section E, P1', 'cellPx': [405, 360], 'caption': 'Section E / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=26
+#48 clay-light-o1a-five-cuts [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 20H25 / H12@200 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section D, P1', 'cellPx': [345, 345], 'caption': 'Section D / 10H25, lapped: 40 bars / H12@200 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section E, P1', 'cellPx': [345, 345], 'caption': 'Section E / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=26
+#49 clay-light-o1a-expand [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: None
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [1143, 760]
+    bodyScrolls: True
+    elevationPx: [1095, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [349, 349], 'dots': 20, 'dotDiameterDip': 4.18, 'leastGapDip': 22.0, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [349, 349], 'dots': 20, 'dotDiameterDip': 4.18, 'leastGapDip': 22.0, 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [349, 349], 'dots': 10, 'dotDiameterDip': 4.18, 'leastGapDip': 47.55, 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#50 clay-light-o1a-expand [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: None
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [873, 400]
+    bodyScrolls: True
+    elevationPx: [825, 606]
+    cageShown: 0.67
+    section: {'name': 'Section A, P1', 'cellPx': [400, 360], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [400, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [400, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#51 clay-light-o1a-zoom [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 0.37
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#52 clay-light-o1a-zoom [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.2
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+#53 clay-light-today [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    section: {'name': 'Section C, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [453, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81}
+#54 clay-light-today [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [393, 720]
+    cageShown: 0.45
+    section: {'name': 'Section C, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [393, 360]}
+#55 clay-light-o1a-cage-look-a [1650, 960] dpi=144
+    currentBeforeChoice: '(Cage: P1 at the open)'
+    currentAfter: 'P2\x1f1'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P2', 'cellPx': [405, 360], 'dots': 14, 'dotDiameterDip': 4.62, 'leastGapDip': 31.89, 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [405, 360], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#56 clay-light-o1a-cage-look-a [900, 600] dpi=144
+    currentBeforeChoice: '(Cage: P1 at the open)'
+    currentAfter: 'P2\x1f1'
+    heading: 'Pile type P2'
+    pane: 'followed=P2 shown=P2 blank=False posted=False pending=P2 words= trace=P1,P1,P2'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P2', 'cellPx': [345, 345], 'caption': 'Section A / 14H20 / H10@150 / Ring H16@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P2', 'cellPx': [345, 345], 'caption': 'Section B / 8H20, lapped: 16 bars / H10@150 / Ring H16@2000', 'captionLines': 4}
+#57 clay-dark-o1a-types-p1 [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#58 clay-dark-o1a-types-p1 [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#59 clay-dark-o1a-left-out [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#60 clay-dark-o1a-left-out [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#61 clay-dark-today-left-out [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    section: {'name': 'Section C, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [453, 360]}
+#62 clay-dark-today-left-out [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    section: {'name': 'Section C, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [393, 360]}
+#63 mint-light-o1a-types-p1 [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#64 mint-light-o1a-types-p1 [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#65 mint-light-o1a-left-out [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#66 mint-light-o1a-left-out [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#67 mint-light-today-left-out [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    section: {'name': 'Section C, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [453, 360]}
+#68 mint-light-today-left-out [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    section: {'name': 'Section C, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [393, 360]}
+#69 mint-dark-o1a-types-p1 [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#70 mint-dark-o1a-types-p1 [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#71 mint-dark-o1a-left-out [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#72 mint-dark-o1a-left-out [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#73 mint-dark-today-left-out [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    section: {'name': 'Section C, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [453, 360]}
+#74 mint-dark-today-left-out [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    section: {'name': 'Section C, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [393, 360]}
+#75 contrast-o1a-types-p1 [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [405, 606]
+    cageShown: 1.0
+    section: {'name': 'Section A, P1', 'cellPx': [405, 360], 'dots': 20, 'dotDiameterDip': 4.33, 'leastGapDip': 22.81, 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [405, 360], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [405, 360], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#76 contrast-o1a-types-p1 [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P1'
+    heading: 'Pile type P1'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace=P1'
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [345, 606]
+    cageShown: 0.68
+    section: {'name': 'Section A, P1', 'cellPx': [345, 345], 'caption': 'Section A / 20H25 / H12@100 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section B, P1', 'cellPx': [345, 345], 'caption': 'Section B / 20H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    section: {'name': 'Section C, P1', 'cellPx': [345, 345], 'caption': 'Section C / 10H25 / H12@150 / Ring H20@2000', 'captionLines': 4}
+    sweep.unmeasured: ''; pairs=11
+#77 contrast-o1a-left-out [1650, 960] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#78 contrast-o1a-left-out [900, 600] dpi=None
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Pile type P3'
+    pane: 'followed=P3 shown=P3 blank=False posted=False pending=P3 words=Not drawn: P3 (Error) trace=P1,P3'
+    canvasesMadeAfterOpen: 0
+#79 contrast-today-left-out [1650, 960] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [453, 760]
+    bodyScrolls: True
+    elevationPx: [453, 720]
+    cageShown: 1.0
+    section: {'name': 'Section C, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [453, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [453, 360]}
+#80 contrast-today-left-out [900, 600] dpi=144
+    currentBeforeChoice: 'P1'
+    currentAfter: 'P3'
+    heading: 'Drawing'
+    pane: 'followed= shown=P1 blank=False posted=False pending= words= trace='
+    canvasesMadeAfterOpen: 0
+    body: [393, 400]
+    bodyScrolls: True
+    elevationPx: [393, 720]
+    cageShown: 0.4
+    section: {'name': 'Section C, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section B, P1', 'cellPx': [393, 360]}
+    section: {'name': 'Section A, P1', 'cellPx': [393, 360]}

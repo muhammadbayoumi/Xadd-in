@@ -1,0 +1,109 @@
+P1 @144 DPI: laid out 364 DIP; last overlap at 362 DIP -> floor 364; unmeasured 0
+      up to 362: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 256: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 226: A | H12@100
+      up to 194: C | 10H25
+P2 @144 DPI: laid out 364 DIP; last overlap at 362 DIP -> floor 364; unmeasured 0
+      up to 362: P2 ú rings H16 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.26
+      up to 256: 14.00 | P2 ú rings H16 @ 2.00 m
+      up to 218: A | 14H20
+      up to 202: B | 8H20
+P3 @144 DPI: laid out 364 DIP; last overlap at 314 DIP -> floor 316; unmeasured 0
+      up to 314: 8H16 | H10@200
+      up to 288: P3 | drawn 4x as tall as wide ú vertical 0.24
+      up to 244: A | 8H16
+      up to 226: A | H10@200
+      at the floor, 364 DIP: 0.00 | A  ink boxes overlap 7.8 x 0.7 px (0.5 DIP deep)
+      at the floor, 364 DIP: 1.50 | A  ink boxes overlap 7.8 x 0.8 px (0.5 DIP deep)
+P4 @144 DPI: laid out 364 DIP; last overlap at 370 DIP -> floor 372; unmeasured 0
+      up to 370: 1.50 | A
+      up to 368: 0.00 | A
+      up to 354: P4 ú rings H16 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.08
+      up to 306: 8H16 | H10@150
+      at the floor, 364 DIP: P5 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.50  ink boxes overlap 171.7 x 1.1 px (0.8 DIP deep)
+P5 @144 DPI: laid out 364 DIP; last overlap at 376 DIP -> floor 378; unmeasured 0
+      up to 376: P5 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.50
+      up to 266: 12.00 | P5 ú rings H20 @ 2.00 m
+      up to 234: A | H12@100
+      up to 192: B | H12@150
+P6 @144 DPI: laid out 364 DIP; last overlap at 356 DIP -> floor 358; unmeasured 0
+      up to 356: P6 ú rings H16 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.13
+      up to 252: 24.00 | P6 ú rings H16 @ 2.00 m
+      up to 240: 0.00 | A
+      up to 240: 2.00 | A
+P7 @144 DPI: laid out 364 DIP; last overlap at 354 DIP -> floor 356; unmeasured 0
+      up to 354: P7 ú rings H16 @ 3.00 m | drawn 4x as tall as wide ú vertical 0.11
+      up to 306: 16H25 | H12@150
+      up to 252: 36.00 | P7 ú rings H16 @ 3.00 m
+      up to 244: 12.00 | C
+      at the floor, 364 DIP: 0.00 | 1.00  ink boxes overlap 27.7 x 1.0 px (0.6 DIP deep)
+      at the floor, 364 DIP: 0.00 | A  ink boxes overlap 7.8 x 6.2 px (4.2 DIP deep)
+      at the floor, 364 DIP: 1.00 | A  ink boxes overlap 7.8 x 6.3 px (4.2 DIP deep)
+      at the floor, 364 DIP: 1.00 | B  ink boxes overlap 5.3 x 0.7 px (0.5 DIP deep)
+      at the floor, 364 DIP: 3.00 | B  ink boxes overlap 5.3 x 0.7 px (0.5 DIP deep)
+P8 @144 DPI: laid out 364 DIP; last overlap at 900 DIP -> floor 902; unmeasured 0
+      up to 900: 0.00 | A
+      up to 900: 1.00 | A
+      up to 448: 0.00 | 1.00
+      up to 368: 1.00 | B
+P9 @144 DPI: laid out 364 DIP; last overlap at 362 DIP -> floor 364; unmeasured 0
+      up to 362: P9 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 346: 1.00 | A
+      up to 344: 0.00 | A
+      up to 256: 18.00 | P9 ú rings H20 @ 2.00 m
+      at the floor, 364 DIP: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27  ink boxes overlap 228.9 x 0.6 px (0.3 DIP deep)
+P1 @192 DPI: laid out 364 DIP; last overlap at 364 DIP -> floor 366; unmeasured 0
+      up to 364: P1 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 258: 18.00 | P1 ú rings H20 @ 2.00 m
+      up to 228: A | H12@100
+      up to 198: C | 10H25
+      at the floor, 364 DIP: P2 ú rings H16 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.26  ink boxes overlap 228.9 x 0.6 px (0.3 DIP deep)
+P2 @192 DPI: laid out 364 DIP; last overlap at 366 DIP -> floor 368; unmeasured 0
+      up to 366: P2 ú rings H16 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.26
+      up to 258: 14.00 | P2 ú rings H16 @ 2.00 m
+      up to 222: A | 14H20
+      up to 206: B | 8H20
+P3 @192 DPI: laid out 364 DIP; last overlap at 316 DIP -> floor 318; unmeasured 0
+      up to 316: 8H16 | H10@200
+      up to 290: P3 | drawn 4x as tall as wide ú vertical 0.24
+      up to 248: A | 8H16
+      up to 230: A | H10@200
+      at the floor, 364 DIP: 0.00 | A  ink boxes overlap 10.4 x 0.9 px (0.5 DIP deep)
+      at the floor, 364 DIP: 1.50 | A  ink boxes overlap 10.4 x 1.0 px (0.5 DIP deep)
+P4 @192 DPI: laid out 364 DIP; last overlap at 400 DIP -> floor 402; unmeasured 0
+      up to 400: 1.50 | A
+      up to 372: 0.00 | A
+      up to 356: P4 ú rings H16 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.08
+      up to 308: 8H16 | H10@150
+      at the floor, 364 DIP: P5 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.50  ink boxes overlap 228.9 x 1.5 px (0.8 DIP deep)
+P5 @192 DPI: laid out 364 DIP; last overlap at 380 DIP -> floor 382; unmeasured 0
+      up to 380: P5 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.50
+      up to 268: 12.00 | P5 ú rings H20 @ 2.00 m
+      up to 236: A | H12@100
+      up to 194: B | H12@150
+P6 @192 DPI: laid out 364 DIP; last overlap at 358 DIP -> floor 360; unmeasured 0
+      up to 358: P6 ú rings H16 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.13
+      up to 254: 24.00 | P6 ú rings H16 @ 2.00 m
+      up to 242: 0.00 | A
+      up to 242: 2.00 | A
+P7 @192 DPI: laid out 364 DIP; last overlap at 356 DIP -> floor 358; unmeasured 0
+      up to 356: P7 ú rings H16 @ 3.00 m | drawn 4x as tall as wide ú vertical 0.11
+      up to 308: 16H25 | H12@150
+      up to 254: 36.00 | P7 ú rings H16 @ 3.00 m
+      up to 246: 12.00 | C
+      at the floor, 364 DIP: 0.00 | 1.00  ink boxes overlap 37.0 x 1.3 px (0.6 DIP deep)
+      at the floor, 364 DIP: 0.00 | A  ink boxes overlap 10.4 x 8.3 px (4.2 DIP deep)
+      at the floor, 364 DIP: 1.00 | A  ink boxes overlap 10.4 x 8.4 px (4.2 DIP deep)
+      at the floor, 364 DIP: 1.00 | B  ink boxes overlap 7.0 x 0.9 px (0.5 DIP deep)
+      at the floor, 364 DIP: 3.00 | B  ink boxes overlap 7.0 x 0.9 px (0.5 DIP deep)
+P8 @192 DPI: laid out 364 DIP; last overlap at 900 DIP -> floor 902; unmeasured 0
+      up to 900: 0.00 | 1.00
+      up to 900: 0.00 | A
+      up to 900: 1.00 | A
+      up to 372: 1.00 | B
+      at the floor, 364 DIP: P9 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27  ink boxes overlap 228.9 x 0.6 px (0.3 DIP deep)
+P9 @192 DPI: laid out 364 DIP; last overlap at 364 DIP -> floor 366; unmeasured 0
+      up to 364: P9 ú rings H20 @ 2.00 m | drawn 4x as tall as wide ú vertical 0.27
+      up to 350: 1.00 | A
+      up to 348: 0.00 | A
+      up to 258: 18.00 | P9 ú rings H20 @ 2.00 m

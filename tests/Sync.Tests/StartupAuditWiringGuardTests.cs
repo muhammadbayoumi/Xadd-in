@@ -18,7 +18,8 @@ namespace Sync.Tests
             "varloadedNames=AppDomain.CurrentDomain.GetAssemblies().Select(a=>a.GetName().Name);";
 
         private const string AuditStatement =
-            "varunexpectedModules=StartupAudit.Unexpected(loadedNames,ModuleSession.ActivatedIds);";
+            "varunexpectedModules=StartupAudit.Unexpected(loadedNames,ModuleSession.ActivatedIds,"
+            + "ModuleSession.PlatformLoadedForDialogs);";
 
         private const string AuditCondition = "if(unexpectedModules.Count>0)";
 
@@ -87,7 +88,8 @@ namespace Sync.Tests
         public void SelfTestCatchesTheAuditsArgumentsSwapped()
         {
             Assert.ThrowsAny<XunitException>(() => AssertAuditWiring(Planted(
-                "varunexpectedModules=StartupAudit.Unexpected(ModuleSession.ActivatedIds,loadedNames);",
+                "varunexpectedModules=StartupAudit.Unexpected(ModuleSession.ActivatedIds,loadedNames,"
+                + "ModuleSession.PlatformLoadedForDialogs);",
                 AuditCondition,
                 ErrorBlock)));
         }
@@ -97,7 +99,16 @@ namespace Sync.Tests
         {
             Assert.ThrowsAny<XunitException>(() => AssertAuditWiring(Planted(
                 "varunexpectedModules=StartupAudit.Unexpected("
-                + "Enumerable.Empty<string>(),ModuleSession.ActivatedIds);",
+                + "Enumerable.Empty<string>(),ModuleSession.ActivatedIds,ModuleSession.PlatformLoadedForDialogs);",
+                AuditCondition,
+                ErrorBlock)));
+        }
+
+        [Fact]
+        public void SelfTestCatchesTheDialogFlagNotPassed()
+        {
+            Assert.ThrowsAny<XunitException>(() => AssertAuditWiring(Planted(
+                "varunexpectedModules=StartupAudit.Unexpected(loadedNames,ModuleSession.ActivatedIds);",
                 AuditCondition,
                 ErrorBlock)));
         }
