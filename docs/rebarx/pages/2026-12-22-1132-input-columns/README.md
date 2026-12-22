@@ -18,8 +18,8 @@ The page holds:
 Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, side by side, at 150 %. In each question the recommended option comes first.
 
 **State:**
-- `index.html` is round 5's draft.
-- Stage 5's fifth review round is under way.
+- `index.html` is round 6's draft.
+- Stage 5's sixth review round is under way.
 - The page goes to the owner, through the coordinator, only after a round finds no must fix and no should fix.
 
 **Artifact:** not published yet. It is published after a clean round, and its link is added here.
@@ -27,17 +27,17 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 **Record:** #1132. The page quotes these comments word for word. Each one is copied into `record/`:
 - `stage123.md` is -7955014568: stages 1 to 3, which are the intake, the reference map and the gaps.
 - `stage4.md` is -7956352109: stage 4, the first drawing.
-- `stage4-r5.md` is -7966497959: stage 4 drawn again after round 4's review. This is the drawing the pictures show.
-- `dispositions-r1.md` to `dispositions-r4.md` are -7958658008, -7961218563, -7964026691 and -7966465997: what was done with each finding of rounds 1 to 4.
-- `review-r2.md`, `review-r3.md` and `review-r4.md` are -7961105501, -7963381028 and -7965342838: rounds 2 to 4 of the review. Round 1's review is -7958190804.
+- `stage4-r6.md` is -7968733231: stage 4 drawn again after round 5's review. This is the drawing the pictures show. Stage 4's earlier drawings are -7959289881, -7961738822, -7964027656 and -7966497959.
+- `dispositions-r1.md` to `dispositions-r5.md` are -7958658008, -7961218563, -7964026691, -7966465997 and -7968717133: what was done with each finding of rounds 1 to 5.
+- `review-r2.md` to `review-r5.md` are -7961105501, -7963381028, -7965342838 and -7968035777: rounds 2 to 5 of the review. Round 1's review is -7958190804.
 - `stage5.md` is the review section. `record/make_stage5.py` writes it from those files:
-  `python -I make_stage5.py review-r2.md:-7961105501 dispositions-r2.md:-7961218563 review-r3.md:-7963381028 dispositions-r3.md:-7964026691 review-r4.md:-7965342838 dispositions-r4.md:-7966465997`
+  `python -I make_stage5.py review-r2.md:-7961105501 dispositions-r2.md:-7961218563 review-r3.md:-7963381028 dispositions-r3.md:-7964026691 review-r4.md:-7965342838 dispositions-r4.md:-7966465997 review-r5.md:-7968035777 dispositions-r5.md:-7968717133`
 - `answers.md` is -7955839136: the owner's earlier answers on these inputs.
 
 ## Where the pictures come from
 
 The model is the window itself and its code.
-- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `0a81c0a5`. That branch holds main at `258718ad`, merged in as `8cbba13e`, and it never merges.
+- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `e5b61b50`. That branch holds main at `0e05b212`, merged in as `e5b61b50`, and it never merges.
 - **The states** are the `-1132-` scenarios in `tools/gallery/RebarXScenarios.cs` on that branch. Each one opens `RebarXContent` the way the host does.
 
 **The captures.** `capture.ps1` took them on a hidden desktop at 150 %, through `docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1`. Build the gallery on that branch first:
@@ -45,17 +45,17 @@ The model is the window itself and its code.
 dotnet build tools/gallery/mbi.gallery.csproj -c Release
 pwsh -File capture.ps1 -Repo <checkout of the branch> -Out <a folder outside the repository>
 ```
-It makes five runs:
+It makes four runs:
 - **A:** every `-1132-` state, with Q1's option A.
-- **B and C:** Q1's states with options B and C (`MBIX_Q1`). These are the Drawing sheet blank, picked and refused, and a new project's Design and code.
+- **B and C:** Q1's states with options B and C (`MBIX_Q1`). These are the Drawing sheet blank, picked and refused, and a new project's Design and code, at its new rows and from its top.
 - **Abefore:** the Settings problems states with today's column fit (`MBIX_1504=before`).
-- **Btop:** the loading state under B. It is taken only to see which Sources B's wider Value cuts, and it is on no page.
 
 Runs A, B and C also wrote `model-1132.json` (`MBIX_DUMP`). It holds the words the mock-up's code gives, as the page shows them, and is kept in `models/`.
 
-**Measuring.** `measure.py` finds the record's column lines on the Clay light captures, and writes `measure.json`. `build.py` reads it and checks it.
+**Measuring.** `measure.py` finds the record's column lines on the Clay light captures, and writes `measure.json`. It also counts the lines of the Test pile title's row in each Drawing sheet state, and finds the rows whose Source DataGridView cuts with its “…”. `build.py` reads it and checks it. `contrast.py` measures the contrast of the values' looks in Pile types, from the drawn pixels.
 ```
 python -I measure.py --capture <Out>/A --capture-b <Out>/B --capture-c <Out>/C --out measure.json
+python -I contrast.py <Out>/A
 ```
 
 **Composing.** `compose.py` puts each state's two sizes side by side, and writes `shots/` with `shots.json`.
@@ -66,14 +66,14 @@ python -I compose.py --capture <Out>/A --capture-b <Out>/B --capture-c <Out>/C -
 - Clay light, the theme the owner chooses from, keeps three quarters of the capture's pixels. Clay dark keeps half.
 - A capture that is not settled stops the run.
 
-The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r5`, with the gallery's `capture.json` and `markers.md`.
+The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r6`, with the gallery's `capture.json` and `markers.md`.
 
 ## Rebuilding the page
 
 From this folder:
 
 ```
-python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 0a81c0a5 --out index.html
+python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock e5b61b50 --out index.html
 ```
 
 It also writes `question.json`: the questions in the question tool's form, with each option's words taken from the same values the page shows.
@@ -81,7 +81,9 @@ It also writes `question.json`: the questions in the question tool's form, with 
 `build.py` writes no page while any of these checks fails:
 - every quoted passage stands word for word in the record file it names;
 - every number in the page's own words is tied to a value it read: from the models, from `shots.json`, from `measure.json`, or from the counts computed from them;
-- each Q1 option's Drawing sheet, picked and refused, has the columns of its Design and code, at both sizes, and so has Detailing with a list on its second choice;
+- each Q1 option's Drawing sheet, picked and refused, and its Design and code from the top, has the columns of its Design and code, at both sizes, and so has Detailing with a list on its second choice;
+- the Test pile title's row has the lines Q1's costs state, under each option, blank, picked and refused, at both sizes;
+- B cuts the Sources its cost names, and A and C show them whole: one at the top at each size, and one at the new rows at 600;
 - every picture in `shots.json` is on the page, once;
 - each question has exactly one recommended option, and it comes first.
 

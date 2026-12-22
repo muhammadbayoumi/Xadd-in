@@ -7,8 +7,8 @@ the study settled, to confirm.
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r5.md (-7966497959), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r6.md (-7968733231), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r5.md": "#1132 -7966497959",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r6.md": "#1132 -7968733231",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -58,6 +58,7 @@ STATES = {
     "settings-picked-detailing": "Settings, a list on its second choice: Ring distribution on Even with both ends",
     "settings-picked-sheet": "Settings, the Test pile title on its other choice",
     "settings-refused-sheet": "Settings, a Test pile title the list refuses, typed as the option allows",
+    "settings-new-top": "Settings, a new project's row: Design and code from its top",
     "settings-notes-editing": "Settings: the editor open on Project notes",
     "old-piles": "A workbook made before #1132: Piles",
     "settings-loading": "Settings: the platform's loading state, which the host does not use today",
@@ -226,6 +227,28 @@ def build(args) -> tuple[str, dict]:
                     raise SystemExit("%s's %s title moves a column at %s" % (option, state, size))
         if widths("A-picked-detailing", size) != widths("A", size):
             raise SystemExit("a pick in Detailing moves a column at %s" % size)
+    # Round 6 (#1132 stage 5 round 5, R5-2): the line counts Q1's costs state, and the Sources B cuts, as measured.
+    lines_said = {"A-blank-sheet": (1, 2), "A-picked-sheet": (2, 2), "A-refused-sheet": (1, 3),
+                  "B-blank-sheet": (1, 2), "B-picked-sheet": (1, 2), "B-refused-sheet": (1, 3),
+                  "C-blank-sheet": (1, 1), "C-picked-sheet": (1, 1), "C-refused-sheet": (1, 2)}
+    for key, said in lines_said.items():
+        for size in sizes:
+            got = measured["titles"][key][size]
+            if (got["value"], got["unit"]) != said:
+                raise SystemExit("%s at %s: the title row holds %d and %d lines in Value and Unit, not %d and %d"
+                                 % (key, size, got["value"], got["unit"], said[0], said[1]))
+    # B's cost names three: Spiral lap's and Ring lap's from the top, at 600 and at 1100, and Verticality
+    # tolerance's at the new rows at 600. The names were read from the pictures; the counts are checked here.
+    b_said = {("top", "600x400"): 1, ("top", "1100x640"): 1, ("design", "600x400"): 1, ("design", "1100x640"): 0}
+    for (state, size), said in b_said.items():
+        a, b, c = (measured["cuts"]["%s-%s" % (option, state)][size] for option in "ABC")
+        if not a["rows"] == b["rows"] == c["rows"]:
+            raise SystemExit("settings-new-%s: the rows differ between the options at %s" % (state, size))
+        if a["cut"] != c["cut"] or not set(a["cut"]) <= set(b["cut"]):
+            raise SystemExit("settings-new-%s at %s: C cuts other Sources than A, or B keeps one whole" % (state, size))
+        if len(set(b["cut"]) - set(a["cut"])) != said:
+            raise SystemExit("settings-new-%s at %s: B cuts %d Sources A shows whole, not %d"
+                             % (state, size, len(set(b["cut"]) - set(a["cut"])), said))
 
     # ---- Q1 ----
     # Round 2 (#1132 -7958658008, S11): each option with its reason, its source and its cost.
@@ -242,9 +265,9 @@ def build(args) -> tuple[str, dict]:
               "Its curly quotes cannot be typed: a value typed with straight quotes is refused, as a choice must match exactly. "
               "Picking it from Excel's list works. Its first title, as a blank shows it, is the widest value, so Value is %d px "
               "wider than under A and C at both sizes, and Source %d px narrower on every row. That cuts three Sources that A "
-              "and C show whole: Spiral lap's and Verticality tolerance's at 600 (the second picture shows the latter, one of "
-              "#1132's own), and Ring lap's at 1100. Its other choice takes two lines in Unit. Picked, the other title fits "
-              "Value on one line; a refused title shows both titles in Unit, on three lines." % (more, more)),
+              "and C show whole: Spiral lap's at 600 and Ring lap's at 1100 (the third picture, Design and code from its top), "
+              "and Verticality tolerance's at 600, one of #1132's own (the second picture). Its other choice takes two lines in "
+              "Unit. Picked, the other title fits Value on one line; a refused title shows both titles in Unit, on three lines." % (more, more)),
         "C": ("The core's names in words, as Setting-out piles' and Key plan piles' lists are.", "row 7; #310 answer 3",
               "\u201cPile type test pile\u201d does not read as English, and neither choice shows the title's words. No column changes width; a "
               "refused title shows both titles in Unit, on two lines."),
@@ -252,7 +275,7 @@ def build(args) -> tuple[str, dict]:
     # Round 4 (#1132 stage 5 round 3, F1): each option's Drawing sheet rows and its Design and code.
     # Round 5 (#1132 stage 5 round 4, R4-1): and its other title picked, and a title it refuses.
     pictures = {letter: ["clay-light-settings-%s%s.webp" % (state, suffix)
-                         for state in ("blank-sheet", "new-design", "picked-sheet", "refused-sheet")]
+                         for state in ("blank-sheet", "new-design", "new-top", "picked-sheet", "refused-sheet")]
                 for letter, suffix in (("A", ""), ("B", "-q1b"), ("C", "-q1c"))}
     lengths = {k: [len(w) for w in q1[k]] for k in q1}
     options = []
@@ -269,8 +292,8 @@ def build(args) -> tuple[str, dict]:
     body.append(
         '<section id="q1"><h2>Q1 \u00b7 Which words should the Test pile title list hold?</h2>'
         "<p>Settings' Test pile title is a list of the two titles you kept, %s. A blank cell takes the first. Excel offers "
-        "the list's words in the cell's menu. The window shows the chosen title under Value, in italics while the cell is "
-        "blank, and the other under Unit. The title the sheet prints is the same with every option: only the list's "
+        "the list's words in the cell's menu. The window shows the chosen title under Value, in italics with its \u00ab\u2193\u00bb while the cell "
+        "is blank, and the other under Unit. The title the sheet prints is the same with every option: only the list's "
         "words change.</p>%s</section>"
         % (page.quote("Keep the two (Rec.)", "stage123.md"), "".join(options)))
     nav.append(("q1", "Q1"))
@@ -372,7 +395,9 @@ def build(args) -> tuple[str, dict]:
             page.quote("What every drawing sheet prints.", "stage4.md")),
          ["clay-light-marked-settings-sheet.webp"]),
         ("c-csl", "A blank %s shows the rule's count" % csl,
-         "<p>A blank %s shows, in italics, the count the rule gives for the row's Diameter: one tube per %g mm, at least %d "
+         "<p>A blank %s shows the count the rule gives for the row's Diameter, in the look of a value worked out, as "
+         "Pile count's beside it (#1562): in italics and the muted colour, with no \u00ab\u2193\u00bb. The rule is one tube "
+         "per %g mm, at least %d "
          "and at most %d. It shows nothing while the Diameter is blank, not a number, 0 or less, or above %g mm, V-01's "
          "limit (P4 and P5 in the second picture). A typed 0 means none.</p>"
          % (esc(csl), rule["perTube"], rule["fewest"], rule["most"], rule["maxDiameter"]),
@@ -386,9 +411,10 @@ def build(args) -> tuple[str, dict]:
          "it and its row grows (the second picture), so the value is never cut and a keyboard reads it whole; a sentence "
          "or a title never moves a column. A choice counts in Value as its first, typed or as a blank shows it (in "
          "italics, with its \u00ab\u2193\u00bb), and "
-         "Unit takes its width from the table's columns: every unit, every list's other choices whole, and every "
-         "word. So no pick and no refused value moves a column. A choice wider than its column wraps at its spaces "
-         "and its row grows, and a list wraps only after a \u201c\u00b7\u201d (the last picture: "
+         "Unit takes its width from the table's columns: every unit; in a list of three or more choices, its other "
+         "choices whole; and every word. So no pick and no refused value moves a column. A choice wider than its "
+         "column, such as a two-choice list's other one, wraps at its spaces and its row grows, and no line in Unit "
+         "starts with a \u201c\u00b7\u201d (the last picture: "
          "Ring distribution on Even with both ends). The editor opens in the Value cell and wraps within it (the third picture: its "
          "text is selected only so the picture shows the editor's extent; F2 puts the caret at the end). No value takes "
          "a typed line break in the window: Enter and Shift+Enter both keep the value, as today. A paste is read as the "
@@ -425,6 +451,7 @@ def build(args) -> tuple[str, dict]:
                  "<li>#1531: a missing optional column shows no mark on a grid page.</li>"
                  "<li>#1548: the missing-column warnings say what is missing, not what to do, and a long list of them "
                  "fills the first screen at the smallest size.</li>"
+                 "<li>#1610: a refused value, typed or pasted, says nothing to a screen reader.</li>"
                  "<li>#1509: the gallery's own sample trips P-05; this page's pictures use the mock-up's own toes instead."
                  "</li></ul></section>")
     body.append('<section id="confirm"><h2>To confirm</h2><p>The study settled these from the sources and your earlier '
@@ -435,8 +462,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a fifth time, after the review's fourth round, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r5.md") for b in blocks(record["stage4-r5.md"])))
+                "a sixth time, after the review's fifth round, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r6.md") for b in blocks(record["stage4-r6.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))

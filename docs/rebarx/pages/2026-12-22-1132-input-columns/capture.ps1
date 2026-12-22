@@ -8,15 +8,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $exe = Join-Path $Repo 'tools\gallery\bin\Release\net48\mbi.gallery.exe'
 $run = Join-Path $Repo 'docs\platform\pages\2026-12-18-window-audit\hidden-run.ps1'
-# Q1's states: the Drawing sheet blank, picked and refused, and a new project's Design and code.
-$q1 = '-1132-settings-blank-sheet|-1132-settings-new-design|-1132-settings-picked-sheet|-1132-settings-refused-sheet'
+# Q1's states: the Drawing sheet blank, picked and refused, and a new project's Design and code, its new rows and its top.
+$q1 = '-1132-settings-blank-sheet|-1132-settings-new-design|-1132-settings-new-top|-1132-settings-picked-sheet|-1132-settings-refused-sheet'
 $runs = @(
     @{ Name = 'A';       Q1 = 'A'; Only = '-1132-';                   Before = $null;    Dump = '1' },
     @{ Name = 'B';       Q1 = 'B'; Only = $q1;                        Before = $null;    Dump = '1' },
     @{ Name = 'C';       Q1 = 'C'; Only = $q1;                        Before = $null;    Dump = '1' },
-    @{ Name = 'Abefore'; Q1 = 'A'; Only = '-1132-settings-problems-'; Before = 'before'; Dump = $null },
-    # Measurement only: the Sources B's wider Value cuts, at the top of Settings. On no page.
-    @{ Name = 'Btop';    Q1 = 'B'; Only = '-1132-settings-loading';   Before = $null;    Dump = $null }
+    @{ Name = 'Abefore'; Q1 = 'A'; Only = '-1132-settings-problems-'; Before = 'before'; Dump = $null }
 )
 foreach ($r in $runs) {
     $folder = Join-Path $Out $r.Name

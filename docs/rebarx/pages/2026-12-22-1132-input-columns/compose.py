@@ -40,7 +40,7 @@ STATES = [
     # Round 4 (#1132 stage 5 round 3, F1, F3): a named project's Design and code, from #1534's first row.
     "settings-filled-design",
     # Round 5 (#1132 stage 5 round 4, R4-1): a pick other than a list's first, and a refused title.
-    "settings-picked-detailing", "settings-picked-sheet", "settings-refused-sheet",
+    "settings-picked-detailing", "settings-picked-sheet", "settings-refused-sheet", "settings-new-top",
 ]
 # The marked states, Clay light only: numbered markers for the reference sheet.
 MARKED = ["marked-settings-top", "marked-settings-design", "marked-settings-detailing", "marked-settings-sheet",
@@ -50,7 +50,7 @@ BEFORE = ["settings-problems-top", "settings-problems-design"]
 # Q1's options B and C: the Drawing sheet's rows, blank, as option A's settings-blank-sheet shows them.
 # Round 4 (#1132 stage 5 round 3, F1): each option's Drawing sheet rows and its Design and code.
 # Round 5 (#1132 stage 5 round 4, R4-1): each option's other title picked, and a title it refuses.
-Q1_STATES = ["settings-blank-sheet", "settings-new-design", "settings-picked-sheet", "settings-refused-sheet"]
+Q1_STATES = ["settings-blank-sheet", "settings-new-design", "settings-new-top", "settings-picked-sheet", "settings-refused-sheet"]
 
 
 def read_captures(folder):

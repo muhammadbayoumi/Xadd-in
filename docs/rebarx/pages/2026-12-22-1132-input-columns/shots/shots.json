@@ -1049,6 +1049,48 @@
    }
   ]
  },
+ "clay-light-settings-new-top.webp": {
+  "theme": "clay-light",
+  "state": "settings-new-top",
+  "q1": "A",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 836,
+  "from": [
+   {
+    "file": "RebarX-clay-light-1132-settings-new-top-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-settings-new-top-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
+ "clay-dark-settings-new-top.webp": {
+  "theme": "clay-dark",
+  "state": "settings-new-top",
+  "q1": "A",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 558,
+  "from": [
+   {
+    "file": "RebarX-clay-dark-1132-settings-new-top-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-dark-1132-settings-new-top-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
  "clay-light-marked-settings-top.webp": {
   "theme": "clay-light",
   "state": "marked-settings-top",
@@ -1280,6 +1322,48 @@
    }
   ]
  },
+ "clay-light-settings-new-top-q1b.webp": {
+  "theme": "clay-light",
+  "state": "settings-new-top",
+  "q1": "B",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 836,
+  "from": [
+   {
+    "file": "RebarX-clay-light-1132-settings-new-top-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-settings-new-top-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
+ "clay-dark-settings-new-top-q1b.webp": {
+  "theme": "clay-dark",
+  "state": "settings-new-top",
+  "q1": "B",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 558,
+  "from": [
+   {
+    "file": "RebarX-clay-dark-1132-settings-new-top-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-dark-1132-settings-new-top-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
  "clay-light-settings-picked-sheet-q1b.webp": {
   "theme": "clay-light",
   "state": "settings-picked-sheet",
@@ -1443,6 +1527,48 @@
    },
    {
     "file": "RebarX-clay-dark-1132-settings-new-design-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
+ "clay-light-settings-new-top-q1c.webp": {
+  "theme": "clay-light",
+  "state": "settings-new-top",
+  "q1": "C",
+  "scale": 150,
+  "composedAt": 0.75,
+  "width": 2102,
+  "height": 836,
+  "from": [
+   {
+    "file": "RebarX-clay-light-1132-settings-new-top-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-light-1132-settings-new-top-600x400.png",
+    "size": "600x400",
+    "markers": 0
+   }
+  ]
+ },
+ "clay-dark-settings-new-top-q1c.webp": {
+  "theme": "clay-dark",
+  "state": "settings-new-top",
+  "q1": "C",
+  "scale": 150,
+  "composedAt": 0.5,
+  "width": 1401,
+  "height": 558,
+  "from": [
+   {
+    "file": "RebarX-clay-dark-1132-settings-new-top-1100x640.png",
+    "size": "1100x640",
+    "markers": 0
+   },
+   {
+    "file": "RebarX-clay-dark-1132-settings-new-top-600x400.png",
     "size": "600x400",
     "markers": 0
    }

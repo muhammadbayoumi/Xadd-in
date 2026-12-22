@@ -4,8 +4,7 @@ using System.Threading;
 using mbi.gallery;
 using Xunit;
 
-// One window at a time: two surfaces shown at once take activation from each other, and a FluentDialog that
-// loses activation buzzes.
+// One window at a time: two surfaces shown at once take activation from each other.
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace Gallery.Tests

@@ -150,10 +150,11 @@
           "unit": null,
           "required": false,
           "choices": [
+            "BS 8666:2020",
             "BS 8666:2005"
           ],
           "format": null,
-          "start": "BS 8666:2005"
+          "start": "BS 8666:2020"
         },
         {
           "header": "Key plan piles",
