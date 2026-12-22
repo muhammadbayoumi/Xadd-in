@@ -109,6 +109,8 @@ namespace mbi.gallery
             // MOCK ONLY (#1438's option B pictures, never merges).
             yield return new Scenario(Surface, pack + "-issues-q1b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-q1t", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Truncate = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q2b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Pill = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3b", sizes, ShowMode.Modeless,

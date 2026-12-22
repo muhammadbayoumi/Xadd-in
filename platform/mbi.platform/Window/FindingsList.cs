@@ -379,6 +379,9 @@ namespace mbi.platform.window
                     int b = _list.Measure(Finding.Title, _list._title, c[1]) + (string.IsNullOrWhiteSpace(Finding.Detail) ? 0 : _list.Px(LineGap) + _list.Measure(Finding.Detail, _list._line, c[1]));
                     return _list.Px(8) * 2 + Math.Max(a, b) + 1;
                 }
+                if (MockLook.Truncate)
+                    return _list.Px(PadY) + Math.Max(_list.Px(Sign), _list._title.Height)
+                           + (_place == null ? 0 : _list.Px(LineGap) + _list._line.Height) + _list.Px(PadY) + 1;
                 if (width != _measuredWidth)
                 {
                     int words = WordsWidth(width);
@@ -536,6 +539,22 @@ namespace mbi.platform.window
                 Color fore = _hot ? theme.HoverForeground : theme.Foreground;
                 Color muted = _hot ? theme.HoverForeground : theme.MutedForeground;
                 int padY = _list.Px(PadY), padX = _list.Px(PadX), sign = _list.Px(Sign), words = WordsWidth(Width);
+                if (MockLook.Truncate)
+                {
+                    // MOCK ONLY: Supabase's row as it draws it, the title cut to one line (truncate), the entity line under it.
+                    const TextFormatFlags Cut = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
+                                                | TextFormatFlags.Left | TextFormatFlags.Top;
+                    int line1 = _list._title.Height;
+                    g.DrawImage(_list.Icon(BannerBar.IconOf(KindOf(Finding.Severity)), theme.Page.Icon(KindOf(Finding.Severity))),
+                        padX, padY + Math.Max(0, (line1 - sign) / 2), sign, sign);
+                    TextRenderer.DrawText(g, Finding.Title, _list._title, new Rectangle(WordsLeft, padY, words, line1), fore, Cut);
+                    if (_place != null)
+                        TextRenderer.DrawText(g, _place, _list._line,
+                            new Rectangle(WordsLeft, padY + Math.Max(sign, line1) + _list.Px(LineGap), words, _list._line.Height), muted, Cut);
+                    g.DrawImage(_list.Icon("chevron-right", theme.MutedForeground), Width - padX - sign, (Height - 1 - sign) / 2, sign, sign);
+                    using (var cutLine = new SolidBrush(theme.Border)) g.FillRectangle(cutLine, 0, Height - 1, Width, 1);
+                    return;
+                }
                 int titleHeight = _list.Measure(Finding.Title, _list._title, words);
                 // The sign sits on the title's first line; the chevron in the row's middle (items-center).
                 int firstLine = Math.Min(titleHeight, _list._title.Height);
