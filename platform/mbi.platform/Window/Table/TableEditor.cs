@@ -440,13 +440,19 @@ namespace mbi.platform.window
             return row ?? _hidden.FirstOrDefault(r => r.Key.Length > 0 && TableReading.KeyComparer.Equals(r.Key, key));
         }
 
+        /// <summary>
+        /// The format of a number whose column gives none: its decimals, up to ten, and no grouping (#1395). A module that
+        /// writes such numbers into text, such as a span «0–10000», writes them in it, so the text reads as the cells do.
+        /// </summary>
+        public const string GeneralNumberFormat = "0.##########";
+
         /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
         public string Shown(CellValue value, string numberFormat)
         {
             switch (value.Kind)
             {
                 case CellKind.Number:
-                    return value.Number.ToString(string.IsNullOrEmpty(numberFormat) ? "0.##########" : numberFormat, _numbers);
+                    return value.Number.ToString(string.IsNullOrEmpty(numberFormat) ? GeneralNumberFormat : numberFormat, _numbers);
                 case CellKind.Empty:
                     return string.Empty;
                 default:

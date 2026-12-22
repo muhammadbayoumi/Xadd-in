@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Threading;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -35,34 +37,66 @@ namespace RebarX.UI.Tests
 
         [Theory]
         [MemberData(nameof(ZoneTables))]
-        public void A_zones_From_and_To_are_the_readings_own(string table)
+        public void A_zones_From_to_is_the_span_the_reading_works_out(string table)
         {
             TableSchema schema = RebarXTables.Find(table);
             TableSnapshot read = Sheet.Read(schema, Mixed);
             IReadOnlyList<PileZoneRow> zones = Zones(PileInput.Read(Example.Workbook(read)).Project, table);
 
-            IReadOnlyList<DerivedColumn> derived = RebarXDerived.ZoneSpans(schema);
-            Assert.Equal(new[] { PileTables.From, PileTables.To }, derived.Select(d => d.Header));
-            Assert.All(derived, d => Assert.Equal(RebarXTables.HeaderOf(table, RebarXTables.Length), d.After));
+            // One column, the window's own, after Length and set on the right as numbers are (#1377 Q1 A).
+            DerivedColumn span = Assert.Single(RebarXDerived.ZoneSpans(schema));
+            Assert.Equal(RebarXDerived.SpanHeader, span.Header);
+            Assert.Equal(RebarXTables.HeaderOf(table, RebarXTables.Length), span.After);
+            Assert.True(span.Numeric);
 
-            IReadOnlyList<TableEditorRow> rows = Rows(schema, read);
-            IReadOnlyList<CellValue> from = derived[0].Values(rows), to = derived[1].Values(rows);
+            IReadOnlyList<CellValue> spans = span.Values(Rows(schema, read));
             for (int i = 0; i < Mixed.Length; i++)
             {
                 PileZoneRow zone = zones.Single(z => z.Row == i);
-                Assert.Equal(Shown(zone.From), from[i]);
-                Assert.Equal(Shown(zone.To), to[i]);
+                Assert.Equal(Span(zone.From, zone.To), spans[i]);
             }
-            // The chain the reading works out, so the pin is not two empty lists agreeing.
+            // The chain the reading works out, so the pin is not two empty lists agreeing. The zone with a blank Length
+            // has no To, so it shows no span, though its From is the To of the zone above it.
             if (table == PileTables.Longitudinal)
             {
-                Assert.Equal(new[] { 6000.0, 10000, 0, 0, 10000, 18000 }, from.Select(v => v.Number));
-                Assert.Equal(CellValue.Empty, to[5]);
+                Assert.Equal(new[] { "6000\u201310000", "10000\u201318000", "0\u201310000", "0\u20136000", "10000\u201313000" },
+                             spans.Take(5).Select(v => v.Text));
+                Assert.Equal(CellValue.Empty, spans[5]);
+                Assert.Equal(18000.0, zones.Single(z => z.Row == 5).From);
             }
         }
 
         [Fact]
-        public void Only_a_zone_table_has_a_From_and_a_To()
+        public void A_span_writes_its_numbers_as_the_grid_writes_a_Length()
+        {
+            // #1395: the grid writes a Length in its general format with the current culture's separators. A span writes its
+            // two numbers the same way, so a Length cell's «2500,5» reads «0–2500,5» beside it, unrounded and ungrouped.
+            CultureInfo original = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                TableSchema schema = RebarXTables.Find(PileTables.Spiral);
+                TableSnapshot read = Sheet.Read(schema, Sheet.Row("P1", 1, 2500.5, 8, 20), Sheet.Row("P1", 2, 12000, 8, 20));
+                using (var editor = new TableEditor(schema, TableEditorColours.For(WindowTheme.Contrast())))
+                {
+                    editor.Bind(read);
+                    string format = schema.FindColumn(RebarXTables.HeaderOf(PileTables.Spiral, RebarXTables.Length)).NumberFormat;
+                    string Cell(double length) => editor.Shown(CellValue.FromNumber(length), format);
+
+                    IReadOnlyList<CellValue> spans = Assert.Single(RebarXDerived.ZoneSpans(schema)).Values(editor.EditorRows);
+                    Assert.Equal("0\u20132500,5", spans[0].Text);
+                    Assert.Equal(Cell(0) + "\u2013" + Cell(2500.5), spans[0].Text);
+                    Assert.Equal(Cell(2500.5) + "\u2013" + Cell(14500.5), spans[1].Text);
+                }
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = original;
+            }
+        }
+
+        [Fact]
+        public void Only_a_zone_table_has_a_From_to()
         {
             Assert.Throws<ArgumentException>(() => RebarXDerived.ZoneSpans(RebarXTables.Piles));
         }
@@ -89,6 +123,18 @@ namespace RebarX.UI.Tests
             // The core's own count of the piles the reading gives it, the one the schedule takes for a blank Pile count.
             IReadOnlyDictionary<string, int> core = PileMarks.CountByType(project.Piles.Select(p => p.Type));
             Assert.Equal(new double[] { core["P1"], core["P2"] }, rows.Take(2).Select(r => count.Value(r).Number));
+        }
+
+        [Fact]
+        public void A_types_blank_covers_look_inherited_and_its_blank_Pile_count_derived()
+        {
+            // #1377 Q1 A: Cover and Bottom cover show Settings' values as they are; Pile count is worked out from Piles.
+            IReadOnlyList<BlankFallback> fallbacks = RebarXDerived.TypeFallbacks(Example.Settings(), null);
+            FallbackKind KindOf(string column) =>
+                fallbacks.Single(f => f.Header == RebarXTables.HeaderOf(PileTables.Types, column)).Kind;
+            Assert.Equal(FallbackKind.Inherited, KindOf(PileTables.Cover));
+            Assert.Equal(FallbackKind.Inherited, KindOf(PileTables.BottomCover));
+            Assert.Equal(FallbackKind.Derived, KindOf(PileTables.PileCount));
         }
 
         [Fact]
@@ -159,7 +205,9 @@ namespace RebarX.UI.Tests
             return project.Rings;
         }
 
-        private static CellValue Shown(double value) => double.IsNaN(value) ? CellValue.Empty : CellValue.FromNumber(value);
+        // A zone's span as the window shows it, from the reading's From and To: blank where the reading gives no To.
+        private static CellValue Span(double from, double to) =>
+            double.IsNaN(to) ? CellValue.Empty : CellValue.FromText(from + "\u2013" + to);
 
         // The rows as a window's grid holds them, bound to the read.
         private static IReadOnlyList<TableEditorRow> Rows(TableSchema schema, TableSnapshot read)
