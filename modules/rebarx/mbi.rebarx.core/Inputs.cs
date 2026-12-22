@@ -426,8 +426,8 @@ namespace mbi.rebarx.core
 
     /// <summary>
     /// How far apart the laps of a bundle's bars are staggered (#1501, the owner's «A · حزم بوصلات متخالفة (موصى به)», #1494
-    /// -7955087371): each bar of a bundle after its first has its laps this far below those of the bar before it, start to
-    /// start. A bundle is never lapped at one section.
+    /// -7955087371): each bar of a bundle after its first has its laps this far or more above those of the bar before it,
+    /// start to start, as its first stock bar is rounded down to the step. A bundle is never lapped at one section.
     /// </summary>
     public enum BundleLapStagger
     {

@@ -3267,6 +3267,8 @@ namespace RebarX.Core.Tests
         [InlineData(16.0, 2.0, 4.0, 1.0)]      // then 4 of them: those that go on keep theirs
         [InlineData(8.0, 1.0, 16.0, 2.0)]      // 8 bars, then a second bar beside each
         [InlineData(12.0, 1.0, 12.0, 1.0)]     // single bars on both sides: no bundle to check
+        [InlineData(16.0, 2.0, 16.0, 2.0)]     // 8 bundles of 2 on both sides (#1582's review)
+        [InlineData(24.0, 3.0, 16.0, 2.0)]     // 8 bundles of 3, then 8 of 2: the third bars stop, each pair keeps its place
         public void Bundles_whose_bars_keep_their_places_are_laid(double above, double aboveBundle, double below,
                                                                   double belowBundle)
         {
@@ -3336,13 +3338,13 @@ namespace RebarX.Core.Tests
         [Theory]
         // Lapped 40 x 32 = 1,280 mm, staggered 1.3 laps = 1,664, or one lap, 1,280; cut lengths to 25 mm. The last bar of
         // a bundle starts its first stock bar a stagger shorter for each bar before it, rounded down; less its lap, that
-        // bar must still be a stagger long.
-        [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, true)]     // 2,836 down to 2,825: 1,545 < 1,664
-        [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OneLap, false)]               // 3,220 down to 3,200: 1,920 >= 1,280
-        [InlineData(6000.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, false)]    // 4,336 down to 4,325: 3,045
-        [InlineData(6000.0, 18.0, 3.0, BundleLapStagger.OnePointThreeLaps, true)]     // then 2,661 down to 2,650: 1,370
+        // bar must still be a stagger long. Where it is, that first stock bar is cut, one to each of the bundles.
+        [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, true, 2825.0)]     // 2,836 down: 1,545 < 1,664
+        [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OneLap, false, 3200.0)]               // 3,220 down: 1,920 >= 1,280
+        [InlineData(6000.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, false, 4325.0)]    // 4,336 down: 3,045
+        [InlineData(6000.0, 18.0, 3.0, BundleLapStagger.OnePointThreeLaps, true, 2650.0)]     // then 2,661 down: 1,370
         public void A_stock_bar_too_short_to_stagger_a_bundles_laps_stops_the_longitudinal_bars(double stock, double count,
-            double bundle, BundleLapStagger stagger, bool tooShort)
+            double bundle, BundleLapStagger stagger, bool tooShort, double first)
         {
             var input = new Input { Preferences = Input.With(stock: stock, stagger: stagger) };
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, count, 32, bundle);
@@ -3351,7 +3353,12 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(tooShort ? 1 : 0, schedule.Issues.Count(i => i.RuleId == PileRules.LapTooLong));
             Assert.Equal(tooShort, Expect.Type(schedule, "P1").IsBlocked(BarRole.Longitudinal));
-            if (!tooShort) return;
+            if (!tooShort)
+            {
+                Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal),
+                                b => b.Length == first && b.PerPile == count / bundle);     // rounded down (#1582's review)
+                return;
+            }
             Issue issue = Expect.Single(schedule, PileRules.LapTooLong);
             Assert.Equal("P1", issue.Data["type"]);
             Assert.Equal("longitudinal", issue.Data["role"]);
@@ -3377,6 +3384,29 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(input.Build(), PileRules.LapTooLong);
 
             Assert.False(issue.Data.ContainsKey("bundle"));
+        }
+
+        [Theory]
+        // 14 bundles of 2T32 on the circle 830: 798 sin(pi/14) - 64 = 113.6 mm between them, over 100; at a stock-length
+        // lap a third bar stands beside each pair, 798 sin(pi/14) - 96 = 81.6. From 4,500 bars K-01 refuses the cutting
+        // (2,825 - 1,280 = 1,545 < 1,664), so S-01 measures no lap; from 6,000 bars (3,045) the laps are cut and measured.
+        [InlineData(4500.0, false)]
+        [InlineData(6000.0, true)]
+        public void A_bundles_stock_laps_are_measured_only_where_K01_lets_its_run_be_cut(double stock, bool cut)
+        {
+            var input = new Input { Preferences = Input.With(stock: stock) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 28, 32, 2);
+
+            PileSchedule schedule = input.Build();
+
+            if (!cut)
+            {
+                Expect.Only(schedule, PileRules.LapTooLong);
+                return;
+            }
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.LapTooLong);
+            Issue lap = schedule.Issues.First(i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
+            Assert.Equal(798 * Math.Sin(Math.PI / 14) - 96, Number(lap, "clear"), 9);
         }
 
         [Fact]

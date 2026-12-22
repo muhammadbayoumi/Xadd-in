@@ -33,8 +33,9 @@ The rules of v0.1, as this model and the core both apply them:
   #1494 -7955087371): its count is still the number of bars, and its places are count / bundle. The bars are placed
   bundle rank by rank: bar line i of a zone with P places is the (i // P)th bar of the bundle at place i % P. Where
   two neighbouring zones meet and either bundles, every bar that goes on keeps its place, and the bar size does not
-  change, which would lap every bar of a bundle at one section (Z-03, the session's own rule from EN 1992-1-1
-  §8.9.1 and §8.9.3(3)). A bundle's bar after its first is staggered: its run's first stock bar ends one stagger,
+  change: a size change laps every bar that goes on at one section, which a bundle's bars are not where more than one
+  of them goes on, and every size change at a bundle is refused, as a caution, which #1579 puts to the owner (Z-03,
+  the session's own rule from EN 1992-1-1 §8.9.1 and §8.9.3(3)). A bundle's bar after its first is staggered: its run's first stock bar ends one stagger,
   rounded down to the step, above where the bar before it in the bundle ends its own, 1.3 laps (EN 1992-1-1
   §8.9.3(3), the default) or one lap (ACI 318-19 §25.6.1.7) (the BundleLapStagger option); where such a bar starts
   below the top, its first stock bar ends where the bars of its rank end, counted from the top of the run of the
@@ -180,6 +181,14 @@ def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
     return end + n * p - a
 
 
+def own_first(first, full, stock, step):
+    """Whether a run's staggered first stock bar has a mark of its own (#1501): not where it is cut as long as a whole
+    stock bar, rounded up to `step`, and the rest of its run takes `full` whole stock bars too; it is one of them, under
+    their mark, so no two marks are one bar, and its place and its laps stay where the stagger puts them (#1582's
+    review)."""
+    return first is not None and not (full and ceil_mm(first, step) == ceil_mm(stock, step))
+
+
 def same_first(one, other):
     return one is None and other is None or one is not None and other is not None and abs(one - other) < TOL
 
@@ -194,7 +203,9 @@ def group_order(g):
 def bundle_changes(zones, mark):
     """Z-03, Error (#1501): where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes
     on cannot change its place, so they have the same number of places, or every bar that goes on is the first of its
-    bundle in both; and the bar size cannot change, which would lap every bar of a bundle at one section."""
+    bundle in both; and the bar size cannot change: a size change laps every bar that goes on at one section, which a
+    bundle's bars are not where more than one of them goes on, and every size change at a bundle is refused, as a
+    caution (#1579)."""
     found = []
     for above, below in zip(zones, zones[1:]):
         ba, bb = bundle_of(above), bundle_of(below)
@@ -434,16 +445,18 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
 def longitudinal_bars(groups, stock, lap_phi, step):
     bars = []
     for start, end, d, lines, first in sorted(groups, key=group_order):
-        rest = start
-        if first is not None:       # a staggered bundle bar's first stock bar, then the rest cut from its lap (#1501)
+        # a staggered bundle bar's first stock bar, then the rest cut from its lap (#1501)
+        n, full, last = pieces(end - (start if first is None else start + first - lap_phi * d), stock, lap_phi * d, step)
+        own = own_first(first, full, stock, step)
+        if own:
             length = ceil_mm(first, step)
             bars.append(dict(role="longitudinal", shape="straight", bar=d, length=length, perPile=lines,
                              A=float(length), B=None, C=None, **{"from": start, "to": end}))
-            rest = start + first - lap_phi * d
-        n, full, last = pieces(end - rest, stock, lap_phi * d, step)
         if full:
+            per_line = full + (first is not None and not own)
             bars.append(dict(role="longitudinal", shape="straight", bar=d, length=ceil_mm(stock, step),
-                             perPile=lines * full, A=float(ceil_mm(stock, step)), B=None, C=None, **{"from": start, "to": end}))
+                             perPile=lines * per_line, A=float(ceil_mm(stock, step)), B=None, C=None,
+                             **{"from": start, "to": end}))
         bars.append(dict(role="longitudinal", shape="straight", bar=d, length=last,
                          perPile=lines, A=float(last), B=None, C=None, **{"from": start, "to": end}))
     return bars
@@ -451,13 +464,15 @@ def longitudinal_bars(groups, stock, lap_phi, step):
 
 def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
     """K-04, K-05 and K-06 for one type (#1447). `bars` are its longitudinal bars, marked, in longitudinal_bars' order:
-    each run gives a full stock bar's mark, when it takes one, then its last bar's. Each bar line's runs are cut again as
-    the bars are, each stock bar taking its run's last mark when it is the last and its first mark otherwise."""
+    each run gives its staggered first bar's mark, when it has one of its own (own_first), a full stock bar's mark, when
+    it takes one, then its last bar's. Each bar line's runs are cut again as the bars are, each stock bar taking its run's
+    last mark when it is the last, its second for a whole stock bar after a first bar with a mark of its own (#1501), and
+    its first mark otherwise."""
     runs_cut, at = [], 0
     for start, end, d, _, first in sorted(groups, key=group_order):
-        staggered = first is not None       # its first stock bar has a mark of its own (#1501)
+        staggered = first is not None
         n, full, _ = pieces(end - (start + first - lap_phi * d if staggered else start), stock, lap_phi * d, step)
-        own = bars[at:at + staggered + (2 if full else 1)]
+        own = bars[at:at + own_first(first, full, stock, step) + (2 if full else 1)]
         at += len(own)
         runs_cut.append((start, end, d, first, n + staggered, own))
     order = {b["mark"]: k for k, b in enumerate(bars)}
@@ -481,7 +496,7 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
             cut = stock_pieces(a, b, stock, lap_phi * d, first)
             for j, (top, bottom) in enumerate(cut):
                 is_last = j == len(cut) - 1
-                cut_as = own[-1] if is_last else own[0] if j == 0 or first is None else own[1]
+                cut_as = own[-1] if is_last else own[1] if j > 0 and len(own) == 3 else own[0]
                 line.append((top, bottom, cut_as["mark"], j, is_last))
         for k, (top, _, m, j, is_last) in enumerate(line):
             if j == 0 or not is_last:
@@ -1393,12 +1408,48 @@ def bundle_cases():
              "so their laps sit as bundle-count-drop's: 3,880 + 12,000 + 3,220.",
         input=bundled(d1000_count_drop(), [(0.0, 6000.0, 13, 32.0, 1), (6000.0, 20900.0, 26, 32.0, 2),
                                            (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-first-bar-whole",
+        note="#1494's pile cut from 6,000 stock bars, with 13T32 to 7,080, 13x2T32 to 20,900, then 13T32: the second "
+             "bars, added one lap above 7,080, at 5,680, start with a staggered first bar a whole 6,000 long, so it is "
+             "one of the run's whole stock bars, under their mark: 3 x 6,000 + 1,420 (#1582's review).",
+        input=bundled(d1000_count_drop(stock=6000.0), [(0.0, 7080.0, 13, 32.0, 1), (7080.0, 20900.0, 26, 32.0, 2),
+                                                       (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-first-bar-whole-then-last",
+        note="#1494's pile with 13T32 to 8,480, 13x2T32 to 20,900, then 13T32: the second bars start at 7,080 with a "
+             "whole 12,000 first bar, and then only their last bar, 3,220: with no whole stock bar after it, the first "
+             "bar keeps a mark of its own (#1582's review).",
+        input=bundled(d1000_count_drop(), [(0.0, 8480.0, 13, 32.0, 1), (8480.0, 20900.0, 26, 32.0, 2),
+                                           (20900.0, 24900.0, 13, 32.0, 1)]))
+    whole_25 = d1000_count_drop(stock=6000.0)
+    yield dict(
+        id="bundle-first-bar-whole-25-mm",
+        note="bundle-first-bar-whole cut to 25 mm, the bundles from 7,085: the second bars start at 5,685 with a 5,990 "
+             "first bar, cut to 6,000, so it too is one of the run's whole stock bars, under their mark, 3 x 6,000 + "
+             "1,425; its laps stay where the stagger puts them, 10,275-11,675, 14,875-16,275 and 19,475-20,875, each "
+             "1,825 above the first bars' next lap (#1582's review).",
+        input=bundled(dict(whole_25, preferences=dict(whole_25["preferences"], cutLengthRounding="TwentyFiveMm")),
+                      [(0.0, 7085.0, 13, 32.0, 1), (7085.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-comes-back-lower",
+        note="#1494's pile with 13x2T32 to 8,000, 13T32 to 14,000, then 13x2T32 again: the second bars stop at 8,000 "
+             "with a 9,700 bar, and come back one lap above 14,000, at 12,600, with a 6,480 bar that ends at 19,080, "
+             "where the second bars from the top would end theirs, then a 7,220 bar (#1582's review).",
+        input=bundled(d1000_count_drop(), [(0.0, 8000.0, 26, 32.0, 2), (8000.0, 14000.0, 13, 32.0, 1),
+                                           (14000.0, 24900.0, 26, 32.0, 2)]))
+    yield dict(
+        id="bundle-of-three-to-two",
+        note="#1494's pile with 13x3T32 to 10,000, then 13x2T32: the third bars stop at 10,000, with an 11,700 bar, "
+             "and the second bars go on, staggered as bundle-count-drop's, 10,180 + 12,000 + 7,220 (#1582's review).",
+        input=bundled(d1000_count_drop(), [(0.0, 10000.0, 39, 32.0, 3), (10000.0, 24900.0, 26, 32.0, 2)]))
     two = with_steady_type(bundled(d1000_count_drop(), [(0.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 20, 32.0, 1)]))
     yield dict(
         id="bundle-refused",
         note="Z-03 (#1501) on two types: D1000's 13x2T32 cannot go on as 20 single bars, whose places are not the "
-             "bundles' places, and E1000's 13x2T32 cannot change to 13T25 below, which would lap each bundle at one "
-             "section. Each stops its type's longitudinal bars; the spirals are scheduled.",
+             "bundles' places, and E1000's 13x2T32 cannot change to 13T25 below, as every size change at a bundle is "
+             "refused, as a caution, though only the first bar of each bundle goes on here (#1579). Each stops its "
+             "type's longitudinal bars; the spirals are scheduled.",
         input=dict(two, longitudinal=[z for z in two["longitudinal"] if z["type"] == "D1000"]
                    + [{"type": "E1000", "from": 0.0, "to": 20900.0, "count": 26, "bar": 32.0, "bundle": 2},
                       {"type": "E1000", "from": 20900.0, "to": 24900.0, "count": 13, "bar": 25.0}]))

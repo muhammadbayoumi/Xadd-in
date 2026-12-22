@@ -179,7 +179,8 @@ namespace mbi.rebarx.core
         /// above and below, the two counts; aboveBundle and belowBundle, their bars per bundle). A bundle stands for one bar
         /// (EN 1992-1-1 §8.9.1), so a bar that goes on stays in its bundle: the two zones have as many places, or only the
         /// first bar of each bundle goes on. A size change laps every bar that goes on at one section, which a bundle's bars
-        /// are not (§8.9.3(3)). It stops the longitudinal bars' arrangement. The session's own rule (#1501).
+        /// are not (§8.9.3(3)) where more than one of them goes on; every size change at a bundle is refused, as a caution,
+        /// which #1579 puts to the owner. It stops the longitudinal bars' arrangement. The session's own rule (#1501).
         /// </summary>
         public const string BundleChange = "Z-03";
 
@@ -191,8 +192,9 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// K-01, Error: a lap takes half a stock bar or more, so the run cannot be cut (data: type, role, lap, stock); or, in
-        /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to stagger its laps
-        /// from those of the bundle's first bar further on (data: bundle; stagger, the laps' stagger, mm; #1501).
+        /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to keep each of its
+        /// next laps a stagger or more below the lap of the bundle's first bar above it (data: bundle; stagger, the laps'
+        /// stagger, mm; #1501).
         /// </summary>
         public const string LapTooLong = "K-01";
 

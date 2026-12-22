@@ -93,6 +93,11 @@ namespace RebarX.Core.Tests
                 { "bundle-of-three", 214 },
                 { "bundle-added-below-the-top", 163 },
                 { "bundle-refused", 122 },     // #1501: Z-03, places for D1000 and size for E1000
+                { "bundle-first-bar-whole", 149 },     // #1582's review: a staggered first bar a whole stock bar long takes their mark
+                { "bundle-first-bar-whole-25-mm", 149 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
+                { "bundle-first-bar-whole-then-last", 146 },     // with no whole bar after it, it keeps its own mark
+                { "bundle-comes-back-lower", 161 },
+                { "bundle-of-three-to-two", 180 },
                 { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 79 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 126 },

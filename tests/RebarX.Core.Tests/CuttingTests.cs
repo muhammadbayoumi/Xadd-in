@@ -89,11 +89,25 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
+        [InlineData(10180.0, 25, 10175)]        // bundle-count-drop-25-mm: the second bar's first bar, 12,000 less 1,820
+        [InlineData(11090.0, 25, 11075)]
+        [InlineData(1250.0, 25, 1250)]          // a multiple stays
+        [InlineData(1249.9999999, 25, 1250)]    // within the tolerance of a multiple
+        [InlineData(1249.99, 25, 1225)]         // just under it
+        [InlineData(7500.9, 1, 7500)]
+        [InlineData(7499.9999999, 1, 7500)]
+        public void A_length_is_rounded_down_to_the_step(double length, int step, int rounded)
+        {
+            Assert.Equal(rounded, BarCutting.RoundDown(length, step));     // a bundle's staggered first bar (#1501)
+        }
+
+        [Theory]
         [InlineData(0)]
         [InlineData(-25)]
         public void A_step_under_1_mm_is_refused(int step)
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.RoundUp(1000, step));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.RoundDown(1000, step));
             Assert.Throws<ArgumentOutOfRangeException>(() => BarCutting.Cut(1000, 12000, 1500, step));
         }
 

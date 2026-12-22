@@ -167,6 +167,43 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_bundles_staggered_run_of_three_stock_bars_gives_each_its_mark()
+        {
+            // A_run_of_three_stock_bars_gives_each_its_mark's bars, 2 to a bundle (#1582's review): each second bar starts
+            // with a 10,950 bar, 12,000 less 1.3 x 800 rounded down to 25, so its laps run 1,050 above the first bar's, and
+            // its run is 10,950 + 12,000 + 8,650, three marks of its own.
+            var input = new Input
+            {
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 30000, 2) },
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 30000, 16, 20, 2) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 30000, 10, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 30000, 16, 2500) },
+                Piles = new List<PileRow>
+                {
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.5),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.5),
+                },
+            };
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Only(schedule, PileRules.RunOverStock);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            for (int i = 0; i < 8; i++)
+                ExpectLine(p1.Lines[i], ("P1-01", 0, 12000, 20), ("P1-01", 11200, 23200, 20), ("P1-02", 22400, 30000, 20));
+            for (int i = 8; i < 16; i++)
+                ExpectLine(p1.Lines[i], ("P1-03", 0, 10950, 20), ("P1-04", 10150, 22150, 20), ("P1-05", 21350, 30000, 20));
+            ExpectLaps(p1.Laps, (10150, 10950), (11200, 12000), (21350, 22150), (22400, 23200));
+            Assert.Equal(new[] { ("P1-01", 16, 1), ("P1-02", 8, 1), ("P1-03", 8, 2), ("P1-04", 8, 2), ("P1-05", 8, 2) },
+                         Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.PerPile, b.Run)));
+            // both runs start, end and are sized alike, so only the run number tells their bars apart (#1582's review)
+            Assert.Single(Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.From, b.To, b.Bar)).Distinct());
+            Assert.All(p1.Bars.Where(b => b.Role != BarRole.Longitudinal), b => Assert.Equal(0, b.Run));
+            MatchesSchedule(p1);
+        }
+
+        [Fact]
         public void A_run_within_the_tolerance_of_two_groups_keeps_its_own_groups_marks()
         {
             // Zones 1 and 2 are a millionth of a millimetre long or less, so the three lines that stop run, one lap past

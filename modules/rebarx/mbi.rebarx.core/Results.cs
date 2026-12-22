@@ -242,7 +242,8 @@ namespace mbi.rebarx.core
     public sealed class ScheduleBar
     {
         internal ScheduleBar(string mark, string type, BarRole role, BarShape shape, BarShapeReference reference, double bar,
-                             int length, int perPile, int piles, double? a, double? b, double? c, double from, double to)
+                             int length, int perPile, int piles, double? a, double? b, double? c, double from, double to,
+                             int run)
         {
             Mark = mark;
             Type = type;
@@ -260,6 +261,7 @@ namespace mbi.rebarx.core
             C = c;
             From = from;
             To = to;
+            Run = run;
             KgPerMetre = BarCutting.KgPerMetre(bar);
             KgEach = length / 1000.0 * KgPerMetre;
             KgTotal = KgEach * Total;
@@ -312,6 +314,14 @@ namespace mbi.rebarx.core
 
         /// <summary>Where the stretch the bar serves ends, mm down from the top of the cage.</summary>
         public double To { get; }
+
+        /// <summary>
+        /// The longitudinal run the bar is cut for, numbered from 1 in the pile type's mark order; 0 for a spiral or a ring.
+        /// A run is the bar lines that start and end together at one size and are cut alike. The bars of a bundle start, end
+        /// and are sized together but are cut apart, each its own run (#1501), so a reader that chains a run's bars keys on
+        /// this, not on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
+        /// </summary>
+        public int Run { get; }
 
         /// <summary>The mass per metre, kg.</summary>
         public double KgPerMetre { get; }
