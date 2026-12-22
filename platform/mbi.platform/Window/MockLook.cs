@@ -103,7 +103,7 @@ namespace mbi.platform.window
         public static readonly List<string> Measured = new List<string>();
 
         private static int _slices, _sliceRows;
-        private static double _sliceLongest, _sliceAll;
+        private static double _sliceLongest, _sliceAll, _applyMs;
 
         /// <summary>
         /// A posted slice of the list's measuring: its rows and time. Once the rows are settled, one line for the whole
@@ -112,16 +112,21 @@ namespace mbi.platform.window
         public static void Slice(int rows, double ms, int width, bool settled)
         {
             if (rows == 0 && _slices == 0) return;
-            _slices++;
-            _sliceRows += rows;
-            _sliceAll += ms;
-            if (ms > _sliceLongest) _sliceLongest = ms;
+            if (rows > 0)
+            {
+                _slices++;
+                _sliceRows += rows;
+                _sliceAll += ms;
+                if (ms > _sliceLongest) _sliceLongest = ms;
+            }
+            else _applyMs = ms;
             if (!settled) return;
             System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
             Measured.Add(_sliceRows + " rows measured at " + width + " px in " + _slices + " posted slices, the longest "
-                         + _sliceLongest.ToString("0.0", c) + " ms (the last makes the rows again), " + _sliceAll.ToString("0.0", c) + " ms in all");
+                         + _sliceLongest.ToString("0.0", c) + " ms, " + _sliceAll.ToString("0.0", c) + " ms in all; then the rows took their heights in "
+                         + _applyMs.ToString("0.0", c) + " ms");
             _slices = _sliceRows = 0;
-            _sliceLongest = _sliceAll = 0;
+            _sliceLongest = _sliceAll = _applyMs = 0;
         }
 
         /// <summary>Writes a line where MBI_MOCK_LOG names, if it names a file.</summary>
@@ -137,7 +142,7 @@ namespace mbi.platform.window
             TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = Marquee = false;
             Measured.Clear();
             _slices = _sliceRows = 0;
-            _sliceLongest = _sliceAll = 0;
+            _sliceLongest = _sliceAll = _applyMs = 0;
             AnswerWaitMs = null;
             TabWords = null;
             GoToResult = null;
