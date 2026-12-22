@@ -11,8 +11,9 @@ namespace mbi.rebarx.core
     /// inputs, as the owner settled them on #610 step 6 (Q1 «أ: النموذج + أسطر المستخدم», Q2 «أ: بالأقطار وبالمليمتر») and as
     /// the agreed blocks page lists them (docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py:95-107), with H for the steel
     /// (#1386). Then come the user's PROJECT NOTES (#681). A line that starts with a space continues the note above it and
-    /// takes no number on the sheet (the platform's SheetBlockContent.Notes): the laps' second line, the PROJECT NOTES heading
-    /// and the user's lines, as the page draws them. The page's coordinates line waits for #1206.
+    /// takes no number on the sheet (the platform's SheetBlockContent.Notes): the steel's second line under BS 8666:2020
+    /// (#1555), the laps' second line, the PROJECT NOTES heading and the user's lines, as the page draws them. The page's
+    /// coordinates line waits for #1206.
     /// </summary>
     public static class SheetNotes
     {
@@ -20,9 +21,10 @@ namespace mbi.rebarx.core
         /// The notes block's lines for one pile type, in the page's order:
         /// <list type="number">
         /// <item>the units;</item>
-        /// <item>the bar-shapes reference: the schedule complies with it where it rounds as the code says, and takes its
-        /// shape codes and steel notation alone where it does not (#1556, the owner's answer issuecomment-7964322326);</item>
-        /// <item>the steel's letter and grades;</item>
+        /// <item>the bar-shapes reference, the project's edition of BS 8666 (#1555): the schedule complies with it where it
+        /// rounds as the code says, and takes its shape codes and steel notation alone where it does not (#1556, the
+        /// owner's answer issuecomment-7964322326);</item>
+        /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
         /// <item>the cover to the spiral, the type's own or the project's;</item>
         /// <item>the laps of each bar type the schedule has bars of, each of its sizes once in mark order, written as
         /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum keeps the rule and names the minimum,
@@ -61,8 +63,8 @@ namespace mbi.rebarx.core
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
                 (preferences.RoundAsCode ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
                     + BarShapes.Name(type.ShapeReference) + ".",
-                letter + ": STEEL GRADE " + Grades(type.ShapeReference) + ".",
             };
+            lines.AddRange(Steel(letter, type.ShapeReference));
 
             // A type no Error stopped has a known cover: an unknown one is refused by V-01 (PileTypeSchedule.Cover).
             lines.Add("COVER TO THE SPIRAL: " + Number(type.Cover, "#,0.##") + " mm.");
@@ -129,15 +131,19 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The grades the reference's steel letter stands for: BS 8666:2005 Table 1 writes H for B500A, B500B or B500C to
-        /// BS 4449 (#669 issuecomment-7799899845; <see cref="BarShapes.SteelLetter"/>).
+        /// The steel's note: the grades the reference's letter stands for (<see cref="BarShapes.SteelLetter"/>). BS 8666:2005
+        /// Table 1 writes H for B500A, B500B or B500C to BS 4449 at every size (#669 issuecomment-7799899845). BS 8666:2020
+        /// Table 1 keeps that up to 12 mm and narrows H to B500B or B500C above it, so its note takes a second line, which
+        /// continues the first: the owner's answers on #1555 (-7963549076, -7963703376), worded as the page the owner answered.
         /// </summary>
-        private static string Grades(BarShapeReference reference)
+        private static IEnumerable<string> Steel(string letter, BarShapeReference reference)
         {
             switch (reference)
             {
+                case BarShapeReference.Bs8666Of2020:
+                    return new[] { letter + ": STEEL GRADE B500A, B500B OR B500C TO BS 4449 UP TO 12 mm,", " B500B OR B500C ABOVE 12 mm." };
                 case BarShapeReference.Bs8666Of2005:
-                    return "B500A, B500B OR B500C TO BS 4449";
+                    return new[] { letter + ": STEEL GRADE B500A, B500B OR B500C TO BS 4449." };
                 default:
                     throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
             }

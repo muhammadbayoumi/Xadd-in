@@ -60,6 +60,7 @@ namespace mbi.rebarx.core
         private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
         private double _projection;     // bar diameters the runs that reach the cut-off start above it; 0 blank or refused
         private double? _embedment;     // mm the piles' heads enter their caps; 0 blank, null refused: no type has a cap
+        private bool _shapesOk;         // the BarShapeReference option passed V-01: its edition gives a ring's length (#1555)
 
         // Each pile cap by its name, trimmed and ignoring case: its thickness, mm, or null when V-01 refused it (#788).
         private readonly Dictionary<string, double?> _caps = new Dictionary<string, double?>(PileMarks.Comparer);
@@ -774,7 +775,7 @@ namespace mbi.rebarx.core
             {
                 LapCheck(type, BarRole.Longitudinal, longZones);
                 LapCheck(type, BarRole.Spiral, spiralZones);
-                if (_laps[BarRole.Ring].Ok)
+                if (_laps[BarRole.Ring].Ok && _shapesOk)
                 {
                     foreach (KeyValuePair<PileZoneRow, List<double>> fit in ringsThatFit)
                     {
@@ -1459,7 +1460,7 @@ namespace mbi.rebarx.core
             {
                 foreach (Stretch piece in sizes.Pieces(zone, positions[zone]))
                 {
-                    // BS 8666:2005 Table 3, shape 75: A the outside diameter, the centre line and one bar; B the lap (#669).
+                    // BS 8666 shape 75, in either edition: A the outside diameter, the centre line and one bar; B the lap (#669).
                     bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
                                          RingOutside(inner, piece.Bar), RingLap(zone.Bar), null,
                                          piece.From, piece.To)
@@ -1473,10 +1474,14 @@ namespace mbi.rebarx.core
             return bars;
         }
 
-        /// <summary>A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap, as its dimensions give them.</summary>
+        /// <summary>
+        /// A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap, as its dimensions give them,
+        /// with the 25 mm BS 8666:2020 adds (<see cref="BarShapes.RingLength"/>, #1555), rounded up to the step. K-02 holds it
+        /// to the stock length.
+        /// </summary>
         private int RingLength(double inner, double dl, double dr)
         {
-            return BarCutting.RoundUp(Math.PI * RingCentre(inner, dl, dr) + RingLap(dr), _step);
+            return BarCutting.RoundUp(BarShapes.RingLength(_preferences.BarShapeReference, RingCentre(inner, dl, dr), RingLap(dr)), _step);
         }
 
         /// <summary>
@@ -1653,13 +1658,15 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The bar-shapes reference every bar's shape code is read from (#669), which also gives the steps the schedule rounds
-        /// to while the project rounds as the code says (#1556): refused, it stops every bar type in every type with zones of
-        /// it, and the checks left measure at the whole mm, the least a length can be, with every dimension as worked out.
+        /// The bar-shapes reference every bar's shape code is read from (#669): refused, it stops every bar type in every type
+        /// with zones of it. Its edition gives a ring's length (#1555), so K-02 reads no ring of a refused one, as no rule reads
+        /// a refused stock length; and the steps the schedule rounds to while the project rounds as the code says (#1556), so
+        /// with a refused one the checks left measure at the whole mm, the least a length can be.
         /// </summary>
         private bool CheckShapeReference(List<TypeState> types)
         {
-            if (!CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types)) return false;
+            _shapesOk = CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types);
+            if (!_shapesOk) return false;
             _step = _preferences.CutLengthStep;
             _dimension = _preferences.DimensionStep;
             return true;

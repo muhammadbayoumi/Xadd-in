@@ -36,7 +36,8 @@ The rules of v0.1, as this model and the core both apply them:
   largest bar present where the ring sits (where two sizes lap, the larger); a ring zone's rings run from its top at
   its spacing with a ring at its bottom where the spacing leaves none, or evenly with a ring at each end, or from its
   top alone (the RingDistribution option); a ring at a zone boundary is counted once, with the zone above; a ring
-  zone has a mark for each stretch of one largest bar its rings sit in;
+  zone has a mark for each stretch of one largest bar its rings sit in; under BS 8666:2020 (the BarShapeReference
+  option, #1555) a ring's cut length takes 25 mm more, before the step rounds it;
 - a run longer than a stock bar is cut into stock bars lapped by one lap, full stock bars from the run's top and the
   last bar, taking the rest, at its bottom;
 - the cutting notices, each Info (#1447, the owner's «Build as proposed (Rec.)», issuecomment-7950120655): a run cut
@@ -96,11 +97,15 @@ import sys
 
 TOL = 1e-6          # mm: positions closer than this are one; a length this close above a step is that step
 # Each bar-shapes reference's steps while the schedule rounds as it says (#1556): cut lengths up to the first, mm,
-# dimensions to the second. BS 8666:2005 7.1, 25 mm; its Figure 1, 5 mm. Not ticked, (1, 0): the whole mm, no dimension.
-STEPS = {"Bs8666Of2005": (25, 5)}
-# The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
-# 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
-SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
+# dimensions to the second. 25 mm: BS 8666:2020 7.2 and 2005 7.1; 5 mm: 2020 7.2 and 2005 Figure 1. Not ticked,
+# (1, 0): the whole mm, no dimension.
+STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
+# The BarShapeReference option (#669, #1555): each reference's shape codes; the first is the default, a new project's
+# (#1555 -7963703376). BS 8666:2005 Table 3: 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the
+# lap, L = pi (A - d) + B); BS 8666:2020 Table 5 keeps the three codes and adds 25 mm to 75's L (RING_EXTRA, mm).
+SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
+               "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
+RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
 SCHEMA = "rebarx-pile-vectors/14"
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
 # #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
@@ -495,9 +500,9 @@ def ring_positions(z, mode):
     return at
 
 
-def ring_bars(zones, Di, sizes, lap_phi, mode, step, dim):
-    """sizes: the stretches [from, to, largest bar] the rings sit in. With a dimension step `dim`, a ring's A goes down
-    to it and its lap B up (#1556)."""
+def ring_bars(zones, Di, sizes, lap_phi, mode, step, dim, extra):
+    """sizes: the stretches [from, to, largest bar] the rings sit in; extra: the edition's mm on shape 75 (RING_EXTRA).
+    With a dimension step `dim`, a ring's A goes down to it and its lap B up (#1556)."""
     bars = []
     last_position = None
     for z in zones:
@@ -522,7 +527,7 @@ def ring_bars(zones, Di, sizes, lap_phi, mode, step, dim):
             if dim:
                 A, B = float(floor_mm(A, dim)), float(ceil_mm(B, dim))
             dcr = A - dr                            # the ring's centre line
-            L = ceil_mm(math.pi * dcr + B, step)
+            L = ceil_mm(math.pi * dcr + B + extra, step)
             bars.append(dict(role="ring", shape="ring", bar=dr, length=L, perPile=n,
                              A=A, B=B, C=None, **{"from": max(z["from"], st[0]), "to": min(z["to"], st[1])}))
     return bars
@@ -531,9 +536,9 @@ def ring_bars(zones, Di, sizes, lap_phi, mode, step, dim):
 def schedule(case):
     s = case["preferences"]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
-    reference = s.get("barShapeReference") or "Bs8666Of2005"
+    reference = s.get("barShapeReference") or "Bs8666Of2020"
     step, dim = STEPS[reference] if s.get("roundAsCode", True) else (1, 0)
-    codes = SHAPE_CODES[reference]
+    codes, ring_extra = SHAPE_CODES[reference], RING_EXTRA[reference]
     laps = {"longitudinal": s["lapLongitudinal"], "spiral": s["lapSpiral"], "ring": s["lapRing"]}
     issues, types_out, kg_all = [], [], 0.0
     stock_on_step = abs(stock / step - round(stock / step)) * step <= TOL
@@ -702,7 +707,7 @@ def schedule(case):
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
             bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
-                              s["ringDistribution"], step, dim)
+                              s["ringDistribution"], step, dim, ring_extra)
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):
@@ -1130,6 +1135,13 @@ def cases():
              "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then "
              "3 T12 from 5 m.",
         input=rings("FromTop"))
+    yield dict(
+        id="rings-bs8666-2020",
+        note="rings-from-top under BS 8666:2020 (BarShapeReference Bs8666Of2020, #1555), whose shape 75 adds 25 mm to "
+             "the ring's length before the step rounds it: G1's T16 rings are 3075 inside the T25 and 3100 inside the "
+             "T20, where 2005 gives 3050 and 3075; G2's T16 are 3100 and its T12 2950, where 2005 gives 3075 and 2925. "
+             "Every other bar and every code is rings-from-top's.",
+        input=dict(rings("FromTop"), preferences=preferences(40.0, 60.0, 40.0, rings="FromTop", shapes="Bs8666Of2020")))
 
     def p1_zones(mark):
         return dict(longitudinal=[{"type": mark, "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},

@@ -174,28 +174,48 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(BarShape.Straight, "00")]     // BS 8666:2005 Table 3, shape 00: straight, L = A
-        [InlineData(BarShape.Helix, "77")]        // Table 3, shape 77: a helix, A outside diameter, B pitch, C turns
-        [InlineData(BarShape.Ring, "75")]         // Table 3, shape 75: a lapped circle, L = pi (A - d) + B
-        public void BS_8666_2005_gives_each_shape_its_code(BarShape shape, string code)
+        [InlineData(BarShapeReference.Bs8666Of2020, BarShape.Straight, "00")]     // BS 8666:2020 Table 5, shape 00: straight, L = A
+        [InlineData(BarShapeReference.Bs8666Of2020, BarShape.Helix, "77")]        // Table 5, shape 77: a helix, A outside diameter, B pitch, C turns
+        [InlineData(BarShapeReference.Bs8666Of2020, BarShape.Ring, "75")]         // Table 5, shape 75: a lapped circle, L = pi (A - d) + B + 25
+        [InlineData(BarShapeReference.Bs8666Of2005, BarShape.Straight, "00")]     // BS 8666:2005 Table 3, shape 00: straight, L = A
+        [InlineData(BarShapeReference.Bs8666Of2005, BarShape.Helix, "77")]        // Table 3, shape 77: a helix, A outside diameter, B pitch, C turns
+        [InlineData(BarShapeReference.Bs8666Of2005, BarShape.Ring, "75")]         // Table 3, shape 75: a lapped circle, L = pi (A - d) + B
+        public void Each_edition_gives_each_shape_its_code(BarShapeReference reference, BarShape shape, string code)
         {
-            Assert.Equal(code, BarShapes.Code(BarShapeReference.Bs8666Of2005, shape));
+            Assert.Equal(code, BarShapes.Code(reference, shape));
         }
 
         [Fact]
-        public void A_new_project_takes_BS_8666_2005_and_its_steel_letter_H()
+        public void A_new_project_takes_BS_8666_2020_and_a_project_may_name_2005_each_with_the_steel_letter_H()
         {
-            // The owner's answer, #669 issuecomment-7799899845: «أ: BS 8666:2005 (مُوصى به)».
+            // The owner's answers on #1555: «2020 هي الافتراضية للمشروع الجديد» (-7963703376), and both editions stay in the
+            // settings (-7963549076). BS 8666:2005 was RebarX's first reference (#669 issuecomment-7799899845).
             var preferences = new PilePreferences(12000, 40, 60, 40, 100);
 
-            Assert.Equal(BarShapeReference.Bs8666Of2005, preferences.BarShapeReference);
-            Assert.Equal(BarShapeReference.Bs8666Of2005, default(BarShapeReference));
-            Assert.Equal("H", BarShapes.SteelLetter(BarShapeReference.Bs8666Of2005));     // BS 8666:2005 Table 1: H, B500A, B500B or B500C
+            Assert.Equal(BarShapeReference.Bs8666Of2020, preferences.BarShapeReference);
+            Assert.Equal(BarShapeReference.Bs8666Of2020, default(BarShapeReference));     // which a blank cell takes
+            Assert.Equal(BarShapeReference.Bs8666Of2005,
+                         new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005).BarShapeReference);
+            Assert.Equal("BS 8666:2020", BarShapes.Name(BarShapeReference.Bs8666Of2020));
             Assert.Equal("BS 8666:2005", BarShapes.Name(BarShapeReference.Bs8666Of2005));
-            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Code((BarShapeReference)1, BarShape.Straight));
+            Assert.Equal("H", BarShapes.SteelLetter(BarShapeReference.Bs8666Of2020));     // 2020 Table 1: H, B500A to 12 mm, then B500B or B500C
+            Assert.Equal("H", BarShapes.SteelLetter(BarShapeReference.Bs8666Of2005));     // 2005 Table 1: H, B500A, B500B or B500C
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Code((BarShapeReference)2, BarShape.Straight));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Code(BarShapeReference.Bs8666Of2020, (BarShape)3));
             Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Code(BarShapeReference.Bs8666Of2005, (BarShape)3));
-            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.SteelLetter((BarShapeReference)1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Name((BarShapeReference)1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.SteelLetter((BarShapeReference)2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.Name((BarShapeReference)2));
+        }
+
+        [Fact]
+        public void Shape_75_is_its_circle_and_its_lap_in_2005_and_25_mm_more_in_2020()
+        {
+            // Shape 75, A the outside diameter and B the lap: BS 8666:2005 Table 3 gives L = pi (A - d) + B, and BS 8666:2020
+            // Table 5 gives L = pi (A - d) + B + 25 (#1555 -7962372655). CS-02's ring (#1513): A 976 and an H20 bar, so its
+            // centre line A - d is 956; its lap is 60 x 20 = 1,200.
+            Assert.Equal(Math.PI * 956 + 1200, BarShapes.RingLength(BarShapeReference.Bs8666Of2005, 956, 1200));
+            Assert.Equal(Math.PI * 956 + 1200 + 25, BarShapes.RingLength(BarShapeReference.Bs8666Of2020, 956, 1200));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BarShapes.RingLength((BarShapeReference)2, 956, 1200));
         }
 
         [Theory]

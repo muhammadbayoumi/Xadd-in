@@ -158,7 +158,7 @@ namespace RebarX.Core.Tests
                 { "LapClearSpacing", "PairAsOneBar=0, EachBarAlone=1" },
                 { "RingDistribution", "FromTopWithBottomRing=0, EvenWithBothEnds=1, FromTop=2" },
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
-                { "BarShapeReference", "Bs8666Of2005=0" },
+                { "BarShapeReference", "Bs8666Of2020=0, Bs8666Of2005=1" },     // 2020 a new project's (#1555 -7963703376)
                 { "KeyPlanPiles", "Type=0, Project=1, ChosenPiles=2" },
                 { "TestPileTitle", "TestPileType=0, PileTypeTestPile=1" },
                 { "SettingOutPiles", "KeyPlanPiles=0, Project=1, Type=2" },

@@ -72,7 +72,7 @@ namespace RebarX.UI.Tests
                     "Ring distribution | Choice | optional |  | From top with bottom ring; Even with both ends; From top",
                     "Spiral end turns | Choice | optional |  | One and a half; None",
                     "Round as the code says | Boolean | optional | ",
-                    "Bar shape reference | Choice | optional |  | BS 8666:2005",
+                    "Bar shape reference | Choice | optional |  | BS 8666:2020; BS 8666:2005",
                     "Key plan piles | Choice | optional |  | Type; Project; Chosen piles",
                     "Bar projection | Number | optional | Ø",
                     "Embedment | Number | optional | mm",
@@ -297,7 +297,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("One lap above"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
                 CellValue.FromText("One and a half"),
                 CellValue.FromBoolean(true),              // a new project rounds as the code says (#1556, «مُعلَّمة (مُوصى به)»)
-                CellValue.FromText("BS 8666:2005"),       // the bar-shapes reference, BS 8666:2005 first (#669)
+                CellValue.FromText("BS 8666:2020"),       // a new project's bar-shapes reference (#669; #1555 -7963703376)
                 CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
                 CellValue.FromNumber(PilePreferences.DefaultProjection),     // 40 bar diameters into the cap (#788, #660)
                 CellValue.FromNumber(PilePreferences.DefaultEmbedment),      // 75 mm into the cap (#788, #344, #660)

@@ -580,7 +580,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapClearSpacing), "Pair as one bar" },
                     { H(PileTables.RingDistribution), "From top with bottom ring" },
                     { H(PileTables.SpiralEndTurns), "One and a half" },
-                    { H(PileTables.BarShapeReference), "BS 8666:2005" },
+                    { H(PileTables.BarShapeReference), "BS 8666:2020" },     // a new project's (#1555 -7963703376)
                     { H(PileTables.KeyPlanPiles), "Type" },
                     { H(PileTables.BarsPastZoneChange), "None" },
                 };

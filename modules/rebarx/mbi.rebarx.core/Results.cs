@@ -21,30 +21,33 @@ namespace mbi.rebarx.core
     /// <summary>The shape a bar is bent to; its code and letters are the project's reference's (<see cref="BarShapes"/>).</summary>
     public enum BarShape
     {
-        /// <summary>Straight: BS 8666:2005 shape code 00, its length A.</summary>
+        /// <summary>Straight: shape code 00 in either edition of BS 8666, its length A.</summary>
         Straight = 0,
 
-        /// <summary>A helix: BS 8666:2005 shape code 77, with A the outside diameter, B the pitch and C the turns.</summary>
+        /// <summary>A helix: shape code 77 in either edition of BS 8666, with A the outside diameter, B the pitch and C the turns.</summary>
         Helix = 1,
 
-        /// <summary>A lapped ring: BS 8666:2005 shape code 75, with A the outside diameter and B the lap (#669).</summary>
+        /// <summary>A lapped ring: shape code 75 in either edition of BS 8666, with A the outside diameter and B the lap (#669).</summary>
         Ring = 2,
     }
 
     /// <summary>
-    /// What each bar-shapes reference gives (#669): its name, each shape's code, and the steel's letter. The values of
-    /// BS 8666:2005 are read from the owner's copy of its tables (CADS's guide, which reproduces BSI's Tables 1 and 3;
-    /// #669 issuecomment-7799884573, #231 issuecomment-7799884021); the copy is BSI's copyright, so it is kept outside the
-    /// repository.
+    /// What each bar-shapes reference gives (#669, #1555): its name, each shape's code, the steel's letter and the ring's
+    /// length. The values of BS 8666:2005 are read from the owner's copy of its tables (CADS's guide, which reproduces BSI's
+    /// Tables 1 and 3; #669 issuecomment-7799884573, #231 issuecomment-7799884021), checked against BSI's text since
+    /// (#1555 -7962372655); those of BS 8666:2020 from the owner's copy of it, its Tables 1 and 5 (#1555). The copies are
+    /// BSI's copyright, so they are kept outside the repository.
     /// </summary>
     public static class BarShapes
     {
-        /// <summary>The reference's name as a person writes it, such as "BS 8666:2005".</summary>
+        /// <summary>The reference's name as a person writes it, such as "BS 8666:2020".</summary>
         /// <param name="reference">The project's reference.</param>
         public static string Name(BarShapeReference reference)
         {
             switch (reference)
             {
+                case BarShapeReference.Bs8666Of2020:
+                    return "BS 8666:2020";
                 case BarShapeReference.Bs8666Of2005:
                     return "BS 8666:2005";
                 default:
@@ -53,9 +56,9 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// A shape's code in the reference. BS 8666:2005 Table 3: 00 straight (L = A); 77 a helix (A the outside diameter,
-        /// B the pitch, C the turns; for B &gt; A/5, L = C·√((π(A − d))² + B²), the model's exact helix); 75 a circle
-        /// lapped (A the outside diameter, B the lap; L = π(A − d) + B).
+        /// A shape's code in the reference, the same in both editions (2005's Table 3, 2020's Table 5): 00 straight (L = A);
+        /// 77 a helix (A the outside diameter, B the pitch, C the turns; for B &gt; A/5, L = C·√((π(A − d))² + B²), the
+        /// model's exact helix); 75 a circle lapped (A the outside diameter, B the lap; its length is <see cref="RingLength"/>).
         /// </summary>
         /// <param name="reference">The project's reference.</param>
         /// <param name="shape">The bar's shape.</param>
@@ -63,6 +66,7 @@ namespace mbi.rebarx.core
         {
             switch (reference)
             {
+                case BarShapeReference.Bs8666Of2020:
                 case BarShapeReference.Bs8666Of2005:
                     switch (shape)
                     {
@@ -81,14 +85,17 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The letter a bar size is written with, before its diameter: BS 8666:2005 Table 1 writes H for grade B500A, B500B
-        /// or B500C, the steel RebarX schedules (#669 issuecomment-7799899845), so a 25 mm bar reads H25.
+        /// The letter a bar size is written with, before its diameter: H in both editions' Table 1, the steel RebarX
+        /// schedules (#669 issuecomment-7799899845), so a 25 mm bar reads H25. In 2005 H is grade B500A, B500B or B500C at
+        /// every size; 2020 keeps that up to 12 mm and narrows H to B500B or B500C above it, which the sheet's notes say
+        /// (<see cref="SheetNotes"/>, #1555).
         /// </summary>
         /// <param name="reference">The project's reference.</param>
         public static string SteelLetter(BarShapeReference reference)
         {
             switch (reference)
             {
+                case BarShapeReference.Bs8666Of2020:
                 case BarShapeReference.Bs8666Of2005:
                     return "H";
                 default:
@@ -97,7 +104,28 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// A bar's type and size, BS 8666:2005's "type and size": the steel's letter (<see cref="SteelLetter"/>) and the
+        /// A lapped ring's length, mm, before the length step rounds it up: shape 75, A the outside diameter and B the lap.
+        /// BS 8666:2005 Table 3 gives π(A − d) + B; BS 8666:2020 Table 5 gives π(A − d) + B + 25, one of the updated length
+        /// formulae its foreword lists (#1555 -7962372655; the owner's answers -7963549076 and -7963703376).
+        /// </summary>
+        /// <param name="reference">The project's reference.</param>
+        /// <param name="centre">The ring's centre-line diameter, A − d, mm.</param>
+        /// <param name="lap">The ring's lap, B, mm.</param>
+        public static double RingLength(BarShapeReference reference, double centre, double lap)
+        {
+            switch (reference)
+            {
+                case BarShapeReference.Bs8666Of2020:
+                    return Math.PI * centre + lap + 25;
+                case BarShapeReference.Bs8666Of2005:
+                    return Math.PI * centre + lap;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
+            }
+        }
+
+        /// <summary>
+        /// A bar's type and size, BS 8666's "type and size": the steel's letter (<see cref="SteelLetter"/>) and the
         /// diameter in full, in the invariant culture, so a 25 mm bar reads H25 and a 15.875 mm one H15.875. The one writer
         /// of it for sheet 2's labels and its notes (#1457 gate).
         /// </summary>
@@ -109,14 +137,16 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The step the reference rounds a bar's total length up to, mm: BS 8666:2005 clause 7.1, a multiple of 25 mm. The
-        /// schedule takes it while the project rounds as the code says (<see cref="PilePreferences.RoundAsCode"/>, #1556).
+        /// The step the reference rounds a bar's total length up to, mm: a multiple of 25 mm, BS 8666:2020 clause 7.2 and 2005
+        /// clause 7.1. The schedule takes it while the project rounds as the code says (<see cref="PilePreferences.RoundAsCode"/>,
+        /// #1556).
         /// </summary>
         /// <param name="reference">The project's reference.</param>
         public static int LengthStep(BarShapeReference reference)
         {
             switch (reference)
             {
+                case BarShapeReference.Bs8666Of2020:
                 case BarShapeReference.Bs8666Of2005:
                     return 25;
                 default:
@@ -125,14 +155,16 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The step the reference gives a bar's dimensions in, mm: BS 8666:2005 Figure 1's footnote, multiples of 5 mm. The
-        /// schedule takes it while the project rounds as the code says (<see cref="PilePreferences.RoundAsCode"/>, #1556).
+        /// The step the reference gives a bar's dimensions in, mm: multiples of 5 mm, BS 8666:2020 clause 7.2 and 2005 Figure 1's
+        /// footnote. The schedule takes it while the project rounds as the code says (<see cref="PilePreferences.RoundAsCode"/>,
+        /// #1556).
         /// </summary>
         /// <param name="reference">The project's reference.</param>
         public static int DimensionStep(BarShapeReference reference)
         {
             switch (reference)
             {
+                case BarShapeReference.Bs8666Of2020:
                 case BarShapeReference.Bs8666Of2005:
                     return 5;
                 default:
@@ -294,7 +326,7 @@ namespace mbi.rebarx.core
         /// <summary>The standard the bar's shape code and steel letter are read from: the project's.</summary>
         public BarShapeReference ShapeReference { get; }
 
-        /// <summary>The shape code in the project's reference (<see cref="BarShapes.Code"/>): in BS 8666:2005, "00", "77" or "75".</summary>
+        /// <summary>The shape code in the project's reference (<see cref="BarShapes.Code"/>): in either edition of BS 8666, "00", "77" or "75".</summary>
         public string ShapeCode { get; }
 
         /// <summary>The bar diameter, mm.</summary>

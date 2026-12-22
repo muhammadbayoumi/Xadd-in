@@ -74,6 +74,31 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Under_BS_8666_2020_note_2_names_it_and_the_H_note_narrows_H_above_12_mm_on_a_line_of_its_own()
+        {
+            // The owner's answers on #1555 (-7963549076, -7963703376): note 2 names the project's edition, and the H note
+            // follows 2020's Table 1, where H is B500A, B500B or B500C up to 12 mm and only B500B or B500C above it. Its second
+            // line continues the first, so it takes no number, as the page the owner answered printed it (#1555's runs).
+            IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60,
+                                                                     shapes: BarShapeReference.Bs8666Of2020)));
+
+            Assert.Equal(new[]
+            {
+                "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
+                "THIS SCHEDULE COMPLIES WITH BS 8666:2020.",
+                "H: STEEL GRADE B500A, B500B OR B500C TO BS 4449 UP TO 12 mm,",
+                " B500B OR B500C ABOVE 12 mm.",
+                "COVER TO THE SPIRAL: 75 mm.",
+                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12),",
+                " RINGS 60d = 1,200 mm (H20).",
+                "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
+                "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
+                "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
+                "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
+            }, notes);
+        }
+
+        [Fact]
         public void Without_the_user_s_lines_there_is_no_PROJECT_NOTES_heading()
         {
             IReadOnlyList<string> notes = Notes(ExampleP1());

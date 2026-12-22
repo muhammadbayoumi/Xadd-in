@@ -975,7 +975,7 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(1)]
+        [InlineData(2)]     // past BS 8666:2005, the last of the two editions (#1555)
         [InlineData(-1)]
         public void A_shape_reference_refused_stops_every_bar_of_every_type(int reference)
         {
@@ -989,7 +989,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.BarShapeReference);
-            Assert.Equal("0", issue.Data["max"]);
+            Assert.Equal("1", issue.Data["max"]);
             Assert.Equal("true", issue.Data["whole"]);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
                           (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"));
@@ -1006,24 +1006,6 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(BarShapeReference.Bs8666Of2005, p1.ShapeReference);
             Assert.All(p1.Bars, b => Assert.Equal(BarShapeReference.Bs8666Of2005, b.ShapeReference));
-        }
-
-        [Fact]
-        public void A_reference_refused_still_finds_a_ring_longer_than_a_stock_bar_at_the_whole_mm()
-        {
-            // The refused reference gives no step (#1556), so K-02 measures the ring at the whole mm, with its dimensions as
-            // worked out: a ring too long there is too long at any step. Ticked and known, the same ring is 13025 (the
-            // A_ring_too_long_for_its_stock_is_measured_as_the_code_rounds_it test).
-            var input = new Input { Preferences = Input.With(shapes: (BarShapeReference)(-1)) };
-            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
-            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
-            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
-
-            PileSchedule schedule = input.Build();
-
-            Assert.Equal("13011", Expect.Single(schedule, PileRules.RingLongerThanStock).Data["length"]);
-            Assert.Equal(PileTables.BarShapeReference, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
-            Expect.Only(schedule, PileRules.RingLongerThanStock, PileRules.ValueImpossible);
         }
 
         [Theory]
