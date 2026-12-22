@@ -18,7 +18,10 @@ namespace RebarX.Core.Tests
         // ---- Clear spacing ------------------------------------------------------------------------------------------
 
         [Theory]
-        // 4T20 on the circle 830 − 20 = 810 mm: 810 × sin(π/4) − 20 = 810 × 0.70710678… − 20 = 552.75649… mm.
+        // 2T20, the fewest bars that have a clear spacing, on the circle 830 − 20 = 810 mm: 810 × sin(π/2) − 20 =
+        // 810 × 1 − 20 = 790 mm (#1430 gate, tests SHOULD-1).
+        [InlineData(2, 790.0)]
+        // 4T20: 810 × sin(π/4) − 20 = 810 × 0.70710678… − 20 = 552.75649… mm.
         [InlineData(4, 552.75649276110)]
         // 16T20: 810 × sin(π/16) − 20 = 810 × 0.19509032… − 20 = 138.02316… mm.
         [InlineData(16, 138.02316083306)]
