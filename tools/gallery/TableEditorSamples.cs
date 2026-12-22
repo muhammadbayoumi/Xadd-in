@@ -40,14 +40,14 @@ namespace mbi.gallery
         }
 
         /// <summary>
-        /// Type, Diameter, Cover, Cage length, Pile count: P3 types its cover, 100, made for this state so that it differs from
-        /// Settings' 75; the rest leave it to Settings.
+        /// Type, Diameter, Cover, Cage length, Pile count, Bottom cover: P3 types its cover, 100, made for this state so that it
+        /// differs from Settings' 75; the rest leave it, and every bottom cover, to Settings (#1304).
         /// </summary>
         public static IReadOnlyList<CellValue[]> PileTypesRows() => new[]
         {
-            new[] { T("P1"), N(1200), CellValue.Empty, N(18000), CellValue.Empty },
-            new[] { T("P2"), N(900), CellValue.Empty, N(14000), CellValue.Empty },
-            new[] { T("P3"), N(600), N(100), N(10000), CellValue.Empty },
+            new[] { T("P1"), N(1200), CellValue.Empty, N(18000), CellValue.Empty, CellValue.Empty },
+            new[] { T("P2"), N(900), CellValue.Empty, N(14000), CellValue.Empty, CellValue.Empty },
+            new[] { T("P3"), N(600), N(100), N(10000), CellValue.Empty, CellValue.Empty },
         };
 
         /// <summary>Type, No., Length, Count, Bar.</summary>

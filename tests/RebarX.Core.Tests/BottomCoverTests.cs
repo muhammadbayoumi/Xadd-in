@@ -95,16 +95,19 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_bottom_cover_of_0_is_not_cited()
+        public void A_bottom_cover_of_0_is_cited_too()
         {
-            // 11.9 m from cut-off to toe: the 12 m cage is too long with no bottom cover, and the 0 adds nothing to it.
+            // 11.9 m from cut-off to toe: the 12 m cage is too long with no bottom cover; the 0's cell still names where
+            // the cage's room was set (#1304 part b).
             Issue own = WithToes(-14.4, Bottom(75), typeBottomCover: 0).Build().Issues.First();
             Issue taken = WithToes(-14.4, Bottom(0)).Build().Issues.First();
 
-            Assert.Equal(3, own.Cells.Count);
+            Assert.Equal(4, own.Cells.Count);
             Expect.Cell(own.Cells[2], PileTables.Types, 0, PileTables.CageLength);
+            Expect.Cell(own.Cells[3], PileTables.Types, 0, PileTables.BottomCover);
             Assert.Equal(0.0, Number(own, "bottomCover"));
-            Assert.Equal(3, taken.Cells.Count);
+            Assert.Equal(4, taken.Cells.Count);
+            Expect.Cell(taken.Cells[3], PileTables.Settings, 0, PileTables.BottomCover);
         }
 
         [Fact]

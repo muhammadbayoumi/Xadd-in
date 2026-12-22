@@ -111,6 +111,7 @@ namespace mbi.rebarx.ui
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),
                 [PileTables.Cover] = ("Cover", Millimetres),
+                [PileTables.BottomCover] = ("Bottom cover", Millimetres),
                 [PileTables.CageLength] = ("Cage length", Millimetres),
                 [PileTables.PileCount] = ("Pile count", null),
                 [Zone] = ("No.", null),
@@ -158,7 +159,8 @@ namespace mbi.rebarx.ui
         static RebarXTables()
         {
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
-                                                      + " unless it gives its own. The longitudinal bars that reach the cut-off run "
+                                                      + " and " + Header(PileTables.BottomCover) + " unless it gives its own; a blank "
+                                                      + Header(PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
                                                       + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
@@ -197,10 +199,14 @@ namespace mbi.rebarx.ui
                 // The project's bar sizes (#1301, part a): a list separated by commas, which starts with BS 4449's preferred
                 // sizes, each entry checked by V-01 (CheckBarSizes). Appended last, so every column before it keeps its place.
                 Text(BarSizes, CellValue.FromText(DefaultBarSizes), CheckBarSizes),
+                // The clear cover from the cage's bottom to the toe (#1304, the owner's «تفصيلة + مدخل خاص للغطاء»), which P-05
+                // adds to the cage; a new project starts with 75 mm (PilePreferences.DefaultBottomCover). Appended last, so every
+                // column before it keeps its place.
+                Number(PileTables.BottomCover, CellValue.FromNumber(PilePreferences.DefaultBottomCover), required: false),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
-                                              + Header(PileTables.Cover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
+                                              + Header(PileTables.Cover) + " or " + Header(PileTables.BottomCover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
                                               + " is counted from Piles.", new[]
             {
                 Mark(PileTables.Type),
@@ -208,6 +214,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Cover, required: false),
                 Number(PileTables.CageLength),
                 Number(PileTables.PileCount, required: false),
+                Number(PileTables.BottomCover, required: false),     // #1304, appended last
             }, PileTables.Type);
 
             LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),

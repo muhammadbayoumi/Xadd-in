@@ -32,10 +32,6 @@ namespace mbi.rebarx.core
         // K-03: the shortest lap, mm (PilePreferences.MinimumLap).
         private const double MinLap = PilePreferences.MinimumLap;
 
-        // The extra turns at each end of a spiral: 1.5, ACI 318-19 §25.7.3.4 (from secondary sources), the owner's default
-        // (#231 issuecomment-7550283817).
-        private const double EndTurns = 1.5;
-
         // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
         // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
         private static readonly ValueRange BarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
@@ -404,8 +400,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// P-05: a toe above the cut-off reads the two levels alone; a cage whose length and bottom cover (#1304) are more
-        /// than the pile reads them, the type's cage, and the bottom cover's cell when it is above 0: a bottom cover of 0
-        /// adds nothing to the warning, and the add-in, which has no bottom cover column yet, always passes 0. A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
+        /// than the pile reads them, the type's cage, and the cell the bottom cover came from: the type's own, or Settings'
+        /// (#1304 part b; a 0 is cited too, so the engineer sees where the cage's room was set). A level left out leaves the check unmade; one given and refused (V-01) stops nothing but the check. A pile
         /// of a known type whose toe is not above its cut-off gives that type its length, for P-07.
         /// </summary>
         private void Levels(PileRow pile, string mark, string typeMark, TypeState type)
@@ -434,7 +430,7 @@ namespace mbi.rebarx.core
             if (!(type.CageOk && type.BottomCoverOk)) return;
             if (type.Row.CageLength + type.BottomCover <= length + Tol) return;
             var cells = new List<SourceRef>(levels) { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) };
-            if (type.BottomCover > 0) cells.Add(type.BottomCoverCell);
+            cells.Add(type.BottomCoverCell);
             Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning, cells, null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", mark), IssueText.Pair("problem", "cage"),
                         IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe),
@@ -802,7 +798,7 @@ namespace mbi.rebarx.core
                 longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null))
                          .Concat(spiralZones.Select(z => helices.ContainsKey(z) ? helices[z] : new CageZone(z, null, null, null)))
                          .Concat(ringZones.Select(z => new CageZone(z, null, null, null)));
-            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, schedule, type.Blocked,
+            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover, schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap);
@@ -1293,7 +1289,7 @@ namespace mbi.rebarx.core
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner, Dictionary<PileZoneRow, CageZone> results)
         {
             double stock = _preferences.StockLength;
-            double extra = _preferences.SpiralEndTurns == SpiralEndTurns.OneAndAHalf ? EndTurns : 0;
+            double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
             for (int i = 0; i < zones.Count; i++)
             {
@@ -1409,35 +1405,12 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// A bar type's lap, mm: its preference, in bar diameters, times the bar. A blank preference takes the code's lap for
-        /// the bar (#1368): a longitudinal or spiral one is raised to <see cref="MinLap"/>, which K-03 holds a typed one to;
-        /// a ring's has no minimum. K-01, K-03 and the cutters read it here.
+        /// A bar type's lap, mm, by the project's one rule (<see cref="PilePreferences.LapLength"/>, #1368): sheet 2's notes
+        /// print the same (#1450). K-01, K-03 and the cutters read it here.
         /// </summary>
         private double LapLength(BarRole role, double bar)
         {
-            Lap lap = _laps[role];
-            if (lap.Typed) return lap.InBars * bar;
-            double length = DefaultLap(role, bar) * bar;
-            return role == BarRole.Ring ? length : Math.Max(MinLap, length);
-        }
-
-        /// <summary>
-        /// The lap a blank preference takes, in bar diameters (#1368): ACI 318-19's for f'c 30 MPa and fy 420 MPa, 48Ø or
-        /// 60Ø for a longitudinal bar by its size and 48Ø for a spiral; a ring takes the spiral's, not from the code.
-        /// </summary>
-        private static double DefaultLap(BarRole role, double bar)
-        {
-            switch (role)
-            {
-                case BarRole.Longitudinal:
-                    return bar < PilePreferences.LargeBarFrom
-                        ? PilePreferences.DefaultLapLongitudinalSmall
-                        : PilePreferences.DefaultLapLongitudinalLarge;
-                case BarRole.Spiral:
-                    return PilePreferences.DefaultLapSpiral;
-                default:
-                    return PilePreferences.DefaultLapRing;
-            }
+            return _preferences.LapLength(role, bar);
         }
 
         // ---- Helpers -------------------------------------------------------------------------------------------

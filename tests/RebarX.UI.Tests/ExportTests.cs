@@ -178,6 +178,25 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void ExportPdf_PrintsTheModelsNotesAboveTheProjectNotes()
+        {
+            // The notes block (#1450): the notes RebarX writes from the model, numbered, then PROJECT NOTES and the lines typed
+            // in Settings, neither numbered, in the order the block draws them.
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Named()))
+            {
+                Assert.True(Slot(Export(content)).Press());
+
+                string text = PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf"));
+                Assert.Contains(Squeezed("1. ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE. 2. THIS SCHEDULE COMPLIES WITH BS 8666:2005."
+                                         + " 3. H: STEEL GRADE B500A, B500B OR B500C TO BS 4449."), text);
+                Assert.Contains(Squeezed("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS. 9. CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm."
+                                         + " PROJECT NOTES: " + Typed[4] + " " + Typed[5]), text);
+                Assert.Empty(context.Errors);
+            }
+        }
+
+        [Fact]
         public void ExportPdf_PrintsTheKeyPlan()
         {
             // The sheet's key plan block draws the type's piles from the schedule (#1385): the example's workbook, unchanged,
@@ -530,7 +549,8 @@ namespace RebarX.UI.Tests
         }
 
         // The sheet the example's P1 gives: its schedule, the project's title block (blank where Settings has no column for a
-        // value, #1323), no notes, SHEET 2 OF 3, and the inputs' fingerprint as each scene's version.
+        // value, #1323), the model's notes with no project notes (#1450), SHEET 2 OF 3, and the inputs' fingerprint as each
+        // scene's version.
         private static PlatformSheet ExpectedSheet()
         {
             WorkbookSnapshot workbook = Example.Workbook();
@@ -538,7 +558,7 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = PileSchedule.Build(input.Project);
             PileTypeSchedule type = schedule.Types.Single();
             var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
-            return RebarXSheet2.Of(type, title, input.ProjectNotes, input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 3,
+            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, input.Project.Preferences, input.ProjectNotes), input.Parties, input.Revisions, input.References, schedule.KeyPlan(type), 3,
                                    workbook.Fingerprint);
         }
 

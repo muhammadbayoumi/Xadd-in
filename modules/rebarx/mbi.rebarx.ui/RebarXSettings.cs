@@ -67,6 +67,7 @@ namespace mbi.rebarx.ui
                 Row(PileTables.LapRing, LapRingSource),
                 // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
                 Row(PileTables.Cover, "The engineer; a pile type may give its own"),
+                Row(PileTables.BottomCover, "The engineer; a pile type may give its own; blank = 75 mm"),
                 Row(PileTables.MinClearSpacing, "Default: MNL-66 drilled pier detail"),
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),
