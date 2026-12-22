@@ -303,7 +303,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Clears every finding of the rows, the cells and the column headers; Excel's refusals go with them. A list column's
-        /// off-list warnings, which no finding set, are worked out again (<see cref="SetList"/>).
+        /// off-list warnings, which no finding set, are worked out again (<see cref="SetList"/>). A module's findings
+        /// (<see cref="ShowFindings"/>) stay: only its next set replaces them.
         /// </summary>
         public void ClearFindings()
         {
@@ -400,6 +401,21 @@ namespace mbi.platform.window
         }
 
         private static Mark Get<T>(Dictionary<T, Mark> marks, T at) => marks.TryGetValue(at, out Mark mark) ? mark : null;
+
+        /// <summary>
+        /// The module's mark on the value of <paramref name="header"/> in grid row <paramref name="row"/> (-1: no row), its
+        /// cell's and its column's joined (ShowFindings): for a view that draws the value elsewhere, as the record does (#870
+        /// part 4). False with no mark.
+        /// </summary>
+        internal bool TryModuleMark(int row, string header, out Severity severity, out string text)
+        {
+            DataGridViewColumn column = ColumnOf(header);
+            Mark cell = row >= 0 && column != null && row < Rows.Count ? Get(_moduleCells, Rows[row].Cells[column.Index]) : null;
+            Mark mark = Joined(cell, column == null ? null : Get(_moduleColumns, column.Name));
+            severity = mark?.Severity ?? Severity.Info;
+            text = mark?.Text;
+            return mark != null;
+        }
 
         /// <summary>
         /// Two marks on one place as one: the graver severity, and each message once, in the order given, a line each

@@ -48,6 +48,15 @@ namespace Platform.Tests.Window
         private static Finding F(string rule, Severity severity, string title, params EntityRef[] subjects) =>
             new Finding(rule, severity, title, null, null, subjects, null, null);
 
+        // A read whose sheet lacks the optional column Type: a warning on its header.
+        private static TableSnapshot WithoutType()
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, new[] { "Pile", "Bar" },
+                new[] { new[] { T("A-01"), N(16) }, new[] { T("A-02"), N(20) } });
+            return store.Read(Piles).Snapshot;
+        }
+
         private static EntityRef Cell(string key, string header) => TableEntities.Cell(Id, key, header);
 
         private static void With(Action<Editor> act, TableSnapshot read = null, Action<Editor> beforeBind = null)
@@ -72,6 +81,8 @@ namespace Platform.Tests.Window
             {
                 Dock = DockStyle.Fill;
             }
+
+            public TableEditorRow At(string key) => FindRow(key);
 
             public DataGridViewRow Row(string key) => Rows[EditorRows.ToList().IndexOf(FindRow(key))];
 
@@ -228,6 +239,80 @@ namespace Platform.Tests.Window
                 Assert.Equal("Warning: P9 is not a pile type.", editor.Mark("A-01", "Type"));
             }, read: Read(new[] { T("A-01"), T("P9"), N(16) }),
                beforeBind: editor => editor.SetList("Type", new[] { "P1", "P2" }, v => v + " is not a pile type."));
+        }
+
+        [Fact]
+        public void ExcelsAnswer_ShowsFirst_OnACellAndOnARow()
+        {
+            // #1484's gate, tests SHOULD-1: an answer from Excel is the cell's or the row's newest word, before any finding.
+            With(editor =>
+            {
+                editor.ShowFindings(new[]
+                {
+                    F("Z-01", Severity.Warning, "Bar unusual.", Cell("A-01", "Bar")),
+                    F("Z-02", Severity.Warning, "No zones.", TableEntities.Row(Id, "A-02")),
+                });
+                TableEditorRow a01 = editor.At("A-01");
+                editor.SetPending(a01, "Bar", true);
+                Assert.True(editor.ShowConflict(a01, "Bar", N(8), "Changed in Excel."));
+                TableEditorRow a02 = editor.At("A-02");
+                editor.SetRowPending(a02, RowPending.Deleted);
+                Assert.True(editor.ShowRefusedDelete(a02, "The row is locked."));
+
+                Assert.Equal("Error: Changed in Excel.", editor.Mark("A-01", "Bar"));
+                Assert.Equal("Error: The row is locked.", editor.Row("A-02").ErrorText);
+            });
+        }
+
+        [Fact]
+        public void ARowsReadProblem_AndAModuleFinding_AreJoined()
+        {
+            // #1484's gate, tests SHOULD-2: the row's join, as the cell's.
+            With(editor =>
+            {
+                editor.SetFinding(editor.At("A-03"), null, Severity.Warning, "Read oddly.");
+                editor.ShowFindings(new[] { F("Z-01", Severity.Error, "No zones.", TableEntities.Row(Id, "A-03")) });
+
+                Assert.Equal("Error: Read oddly.\nNo zones.", editor.Row("A-03").ErrorText);
+            });
+        }
+
+        [Fact]
+        public void AHeadersReadProblem_AndAModuleFinding_AreJoined_AndTheReadsStaysWhenTheSetGoes()
+        {
+            // #1484's gate, tests SHOULD-2: the header's join; the read's own column problem stays under a module's.
+            With(editor =>
+            {
+                string read = editor.Header("Type");
+                Assert.StartsWith("Warning: ", read);
+
+                editor.ShowFindings(new[] { F("Z-01", Severity.Error, "Types unknown.", TableEntities.Column(Id, "Type")) });
+                Assert.Equal("Error: " + read.Substring("Warning: ".Length) + "\nTypes unknown.", editor.Header("Type"));
+
+                editor.ShowFindings(new Finding[0]);
+                Assert.Equal(read, editor.Header("Type"));
+            }, read: WithoutType());
+        }
+
+        [Fact]
+        public void ClearFindings_KeepsTheModulesSet()
+        {
+            // #1484's gate, tests SHOULD-3: ClearFindings is the read's; only the module's next set replaces its marks.
+            With(editor =>
+            {
+                editor.ShowFindings(new[]
+                {
+                    F("Z-01", Severity.Error, "Bar too small.", Cell("A-01", "Bar")),
+                    F("Z-02", Severity.Warning, "No zones.", TableEntities.Row(Id, "A-02")),
+                    F("Z-03", Severity.Warning, "Mixed bars.", TableEntities.Column(Id, "Bar")),
+                });
+
+                editor.ClearFindings();
+
+                Assert.Equal("Error: Bar too small.", editor.Mark("A-01", "Bar"));
+                Assert.Equal("Warning: No zones.", editor.Row("A-02").ErrorText);
+                Assert.Equal("Warning: Mixed bars.", editor.Header("Bar"));
+            });
         }
 
         [Fact]

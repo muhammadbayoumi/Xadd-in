@@ -152,12 +152,16 @@ namespace mbi.platform.window
             _findings = findings;
             if (findings != null) findings.Changed += OnFindingsChanged;
             _editor.ShowFindings(findings?.Current.Findings ?? new Finding[0]);
+            _record?.Fill(_problems, _sheetRow);
         }
 
         // Raised on the window's dispatcher (IFindingsView.Changed), where the grid may be touched.
         private void OnFindingsChanged(object sender, FindingsChanged change)
         {
-            if (!IsDisposed && ReferenceEquals(sender, _findings)) _editor.ShowFindings(_findings.Current.Findings);
+            if (IsDisposed || !ReferenceEquals(sender, _findings)) return;
+            _editor.ShowFindings(_findings.Current.Findings);
+            // A record draws the values itself: it shows the marks only when filled again.
+            _record?.Fill(_problems, _sheetRow);
         }
 
         /// <summary>

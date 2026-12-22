@@ -641,6 +641,44 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Fact]
+        public void A_record_shows_the_module_s_findings_on_its_values_and_drops_them_with_the_set()
+        {
+            // #1484's gate, requirements SHOULD-1: a record hides the grid the marks are on, so it draws them itself.
+            var findings = new Findings();
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(Sections);
+                table.Bind(OneRow());
+                Color error = TableEditorColours.For(Light).Error.Value;
+                Color warning = TableEditorColours.For(Light).Warning.Value;
+                DataGridViewCell ring = table.Record.Grids[0].Rows[1].Cells[TableRecord.ValueName];
+                DataGridViewCell stock = table.Record.Grids[1].Rows[0].Cells[TableRecord.ValueName];
+                DataGridViewCell cover = table.Record.Grids[1].Rows[1].Cells[TableRecord.ValueName];
+                DataGridViewCell coverLabel = table.Record.Grids[1].Rows[1].Cells[TableRecord.ColumnName];
+                findings.Current = Set(
+                    new mbi.platform.validation.Finding("Z-01", mbi.platform.validation.Severity.Error, "Stock too short.", null, null,
+                        new[] { mbi.platform.TableEntities.Cell(Settings.TableId, "", "Stock length") }, null, null),
+                    new mbi.platform.validation.Finding("Z-02", mbi.platform.validation.Severity.Warning, "Cover unusual.", null, null,
+                        new[] { mbi.platform.TableEntities.Column(Settings.TableId, "Cover") }, null, null));
+
+                table.Follow(findings);
+                Assert.Equal(error, stock.Style.ForeColor);
+                Assert.Contains("Error: Stock too short.", stock.ToolTipText);
+                Assert.Equal(warning, cover.Style.ForeColor);
+                Assert.Contains("Warning: Cover unusual.", cover.ToolTipText);
+                Assert.Equal(cover.ToolTipText, coverLabel.ToolTipText);
+                Assert.True(ring.Style.ForeColor.IsEmpty);
+
+                // The next set lacks them: the record drops them at the change.
+                findings.Raise(Set());
+                Assert.True(stock.Style.ForeColor.IsEmpty);
+                Assert.DoesNotContain("Stock too short.", stock.ToolTipText);
+                Assert.True(cover.Style.ForeColor.IsEmpty);
+                Assert.Equal(string.Empty, coverLabel.ToolTipText);
+            });
+        }
+
         private static mbi.platform.validation.FindingSet Set(params mbi.platform.validation.Finding[] findings) =>
             new mbi.platform.validation.FindingSet(findings, 0, null);
 
