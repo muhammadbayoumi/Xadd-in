@@ -516,14 +516,14 @@ namespace mbi.platform.window
             // mark still tell the kind.
             e.CellStyle.Tag = kind;
             bool italic = kind != ValueKind.Typed;
-            if (kind == ValueKind.Inherited) e.CellStyle.ForeColor = _colours.InheritedText;
-            else if (kind == ValueKind.Derived)
+            if (italic)
             {
-                e.CellStyle.ForeColor = _colours.DerivedText;
-                DerivedColumn derived;
-                if (_derived.TryGetValue(column.Name, out derived) && derived.Numeric) e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+                e.CellStyle.ForeColor = _colours.TextOf(kind);
+                e.CellStyle.Font = Italic();
             }
-            if (italic) e.CellStyle.Font = Italic();
+            DerivedColumn derived;
+            if (kind == ValueKind.Derived && _derived.TryGetValue(column.Name, out derived) && derived.Numeric)
+                e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             FormatAnswers(e, row, italic);
             // Record row 10 (#1377): the current cell's own selection is not drawn while the grid has neither the focus nor
             // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Any other selected cell, such
@@ -580,6 +580,33 @@ namespace mbi.platform.window
                 }
             }
             return _derived.ContainsKey(columnName) || _filled.Contains(columnName) ? ValueKind.Derived : ValueKind.Typed;
+        }
+
+        /// <summary>
+        /// Which kinds of value other than typed the grid shows (#1377 Q1 A), for the page's legend
+        /// (<see cref="TableView.MakeLegend"/>): an inherited one, a derived one, or both. A blank shows none, and only the
+        /// columns that can show one are read; it stops once it has found both.
+        /// </summary>
+        internal void KindsShown(out bool inherited, out bool derived)
+        {
+            inherited = derived = false;
+            foreach (DataGridViewColumn column in Columns)
+            {
+                if (!column.Visible || column.Name == DeleteColumnName) continue;
+                if (!_fallbacks.ContainsKey(column.Name) && !_derived.ContainsKey(column.Name) && !_filled.Contains(column.Name)) continue;
+                for (int r = 0; r < Rows.Count; r++)
+                {
+                    TableEditorRow row = TableRowAt(r);
+                    if (row == null || !Rows[r].Visible) continue;
+                    object raw = Rows[r].Cells[column.Index].Value;
+                    CellValue value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
+                    ValueKind kind = KindOf(column.Name, row, ref value, out _);
+                    if (value.IsBlank) continue;
+                    inherited |= kind == ValueKind.Inherited;
+                    derived |= kind == ValueKind.Derived;
+                    if (inherited && derived) return;
+                }
+            }
         }
 
         /// <summary>Whether the current cell's selection is drawn: while the grid holds the focus or its row menu is open (record row 10).</summary>

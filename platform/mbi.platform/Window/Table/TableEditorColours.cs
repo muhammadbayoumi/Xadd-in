@@ -192,6 +192,13 @@ namespace mbi.platform.window
         /// <summary><c>tertiary-foreground</c>: an inherited value's text (#1377 Q1 A).</summary>
         public Color InheritedText { get; }
 
+        /// <summary>
+        /// A kind of value's text: <see cref="DerivedText"/>, <see cref="InheritedText"/>, or none (<see cref="Color.Empty"/>)
+        /// for a typed one, which keeps the grid's. The table's cells and the record's values both ask here.
+        /// </summary>
+        internal Color TextOf(ValueKind kind) =>
+            kind == ValueKind.Derived ? DerivedText : kind == ValueKind.Inherited ? InheritedText : Color.Empty;
+
         /// <summary><c>popover</c>: the row menu's fill.</summary>
         public Color MenuBack { get; }
 
