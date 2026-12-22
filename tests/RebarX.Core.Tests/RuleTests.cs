@@ -1468,11 +1468,15 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
-        /// <summary>A second type, P2, with 16T20 over its whole cage: its count never drops.</summary>
+        /// <summary>
+        /// A second type, P2, with 16T25 to 6 m and then 16T20: its count stays 16 across the zone change and never drops, so
+        /// a refusal of Bars past zone change must leave it alone, as it must a count that rises (#1534's gate, round 2).
+        /// </summary>
         private static void AddSteadyType(Input input)
         {
             input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 2));
-            input.Longitudinal.Add(new LongitudinalZoneRow(input.Longitudinal.Count, "P2", 0, 12000, 16, 20));
+            input.Longitudinal.Add(new LongitudinalZoneRow(input.Longitudinal.Count, "P2", 0, 6000, 16, 25));
+            input.Longitudinal.Add(new LongitudinalZoneRow(input.Longitudinal.Count, "P2", 6000, 12000, 16, 20));
             input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
             input.Rings.Add(new RingZoneRow(1, "P2", 0, 12000, 16, 2500));
         }
