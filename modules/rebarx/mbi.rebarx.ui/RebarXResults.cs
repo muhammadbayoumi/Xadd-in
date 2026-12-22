@@ -90,7 +90,8 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
-        /// Pile types' results, after the table's last column: each type's Mass per pile and Mass as the sheet prints them
+        /// Pile types' results, right after Pile count (the study's row 11, -7943814720, as concept v26 draws them): each
+        /// type's Mass per pile and Mass as the sheet prints them
         /// (#1449), and its Checks (Q3 A, -7945365417).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="types"/> is null.</exception>
@@ -158,12 +159,16 @@ namespace mbi.rebarx.ui
             return string.Join(" · ", parts);
         }
 
-        // A result column after the table's last column, its value for each row the window holds: the dash for a row the read
+        // A result column in its table's place, its value for each row the window holds: the dash for a row the read
         // does not hold with the values the window holds (RebarXRead.TryRead), and for every row with no read.
         private DerivedColumn Column(TableSchema schema, string header, string numberFormat,
                                      Func<RebarXRead, int, RowSnapshot, CellValue> value)
         {
-            string after = schema.Columns[schema.Columns.Count - 1].Header;
+            // Pile types' results sit right after Pile count, as the study's map placed them (row 11, -7943814720) and concept
+            // v26 draws them, ahead of the typed columns after it; a zone table's sit after its last column.
+            string after = schema.TableId == PileTables.Types
+                ? RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
+                : schema.Columns[schema.Columns.Count - 1].Header;
             // Every result is a number or numbers, set on the right as #1377 decided for them (Q1 A), but Checks, which is words.
             return new DerivedColumn(header, after, rows => Values(schema, rows, value), numberFormat, description: TableEditorWords.Pending,
                                      numeric: header != Checks);

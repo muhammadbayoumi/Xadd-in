@@ -24,14 +24,15 @@ namespace RebarX.UI.Tests
         private static readonly CellValue Dash = CellValue.FromText("–");
 
         [Fact]
-        public void Pile_types_shows_its_masses_and_Checks_after_its_last_column()
+        public void Pile_types_shows_its_masses_and_Checks_after_Pile_count()
         {
             IReadOnlyList<DerivedColumn> columns = Results(Reads()).TypeColumns(RebarXTables.PileTypes);
 
             Assert.Equal(new[] { "Mass per pile", "Mass", "Checks" }, columns.Select(c => c.Header));
             // The sheet's own formats for its masses (BbsMasses.ByTypeColumns), found by their words.
             Assert.Equal(new[] { "0.0", "0.0", null }, columns.Select(c => c.NumberFormat));
-            Assert.All(columns, c => Assert.Equal(RebarXTables.PileTypes.Columns.Last().Header, c.After));
+            // Right after Pile count, as the study's map placed them (row 11, -7943814720) and concept v26 draws them.
+            Assert.All(columns, c => Assert.Equal(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), c.After));
             Assert.All(columns, c => Assert.Equal(TableEditorWords.Pending, c.Description));
         }
 

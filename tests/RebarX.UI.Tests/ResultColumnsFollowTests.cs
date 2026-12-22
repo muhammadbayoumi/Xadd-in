@@ -23,6 +23,23 @@ namespace RebarX.UI.Tests
         private static readonly WorkbookRef Workbook = new WorkbookRef("wb-1", "Piles.xlsx");
 
         [Fact]
+        public void Pile_types_shows_its_results_right_after_Pile_count_and_ahead_of_Bottom_cover()
+        {
+            string[] shown = null;
+            With(new RebarXEditingTests.Store(), (context, open) =>
+                shown = Grid(open(RebarXContent.PileTypesPage)).Columns.Cast<DataGridViewColumn>()
+                                                              .Where(c => c.Visible).OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToArray());
+
+            // The study's map, row 11 (-7943814720), and concept v26: the results right after Pile count, in the sheet's order,
+            // and a typed column after Pile count, such as Bottom cover, after them.
+            string count = RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount);
+            int at = Array.IndexOf(shown, count);
+            Assert.True(at >= 0, "Pile types shows " + count + ": " + string.Join(", ", shown));
+            Assert.Equal(new[] { count, RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks }, shown.Skip(at).Take(4));
+            Assert.True(Array.IndexOf(shown, RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover)) > at + 3, string.Join(", ", shown));
+        }
+
+        [Fact]
         public void A_types_Mass_follows_a_change_in_Piles()
         {
             var store = new RebarXEditingTests.Store();
