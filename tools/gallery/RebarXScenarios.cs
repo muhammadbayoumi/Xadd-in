@@ -135,7 +135,10 @@ namespace mbi.gallery
             yield return Make1132(name + "-1132-old-top", () => Open1132(theme, old: true), RebarXContent.SettingsPage, Sizes1132);
             yield return Make1132(name + "-1132-old-design", () => Open1132(theme, old: true), RebarXContent.SettingsPage, Sizes1132,
                                   form => ScrollToRow(form, design));
-            yield return Make1132(name + "-1132-old-pile-types", () => Open1132(theme, old: true), RebarXContent.PileTypesPage, Sizes1132);
+            // MOCK (#1132 step 3, round 8): scrolled to Test pile, as the other Pile types states are, so that 600 x 400
+            // shows the two missing columns now that #1607's results sit before them.
+            yield return Make1132(name + "-1132-old-pile-types", () => Open1132(theme, old: true), RebarXContent.PileTypesPage,
+                                  Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)));
             yield return Make1132(name + "-1132-settings-editing", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, design),
                                   settled: form => form.Visible
