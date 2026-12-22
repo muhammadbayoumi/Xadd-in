@@ -392,6 +392,96 @@ namespace Platform.Tests.Hosting
             });
         }
 
+        [Fact]
+        public void Each_value_typed_after_Tab_lands_in_its_own_cell()
+        {
+            // #1389 (#1357 fault c): Windows' Tab stopped on the × after the key and on derived columns, so the value typed
+            // next was lost there. Tab now moves only between cells that take input.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                table.SetAdd("Add pile");
+                table.ShowNewRowLine = true;
+                PumpLikeExcel();
+                Click(table.AddButton);
+                TableEditor grid = table.Editor;
+
+                List<int> taken = Type("7");
+                taken.AddRange(Press(Keys.Tab));
+                Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+                taken.AddRange(Type("1500"));
+                taken.AddRange(Press(Keys.Tab));
+                // Past the derived column, onto the next row's first cell that takes input: the «*» row's Pile.
+                Assert.Equal("Pile", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+                Assert.Equal(3, grid.CurrentCell.RowIndex);
+
+                Assert.Empty(taken);
+                IReadOnlyList<RowSnapshot> rows = store.Read(Piles).Snapshot.Rows;
+                Assert.Equal(3, rows.Count);
+                Assert.Equal(CellValue.FromText("7"), rows[2]["Pile"]);
+                Assert.Equal(CellValue.FromNumber(1500), rows[2]["Length"]);
+            }, table => table.AddDerived(Twice()));
+        }
+
+        [Fact]
+        public void Shift_Tab_goes_back_the_same_way()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 1, "Pile");
+                Assert.Empty(PressWithShift(Keys.Tab));
+                // Back past the derived column and the row's end, onto the row above's Length.
+                Assert.Equal(0, grid.CurrentCell.RowIndex);
+                Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+                Assert.Empty(PressWithShift(Keys.Tab));
+                // Back past the × after the key.
+                Assert.Equal("Pile", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+            }, table => table.AddDerived(Twice()));
+        }
+
+        // A column the window works out from Length, read-only as every derived column is.
+        private static DerivedColumn Twice() =>
+            new DerivedColumn("Twice", "Length", rows => rows.Select(r => CellValue.Empty).ToList());
+
+        // A left click in the middle of a cell, posted as Windows posts it.
+        private static void ClickCell(TableEditor grid, int row, string column)
+        {
+            Rectangle cell = grid.GetCellDisplayRectangle(grid.Columns[column].Index, row, false);
+            Assert.False(cell.IsEmpty);
+            IntPtr at = (IntPtr)(((cell.Y + cell.Height / 2) << 16) | (cell.X + cell.Width / 2));
+            Assert.True(PostMessage(grid.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+            Assert.True(PostMessage(grid.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
+            PumpLikeExcel();
+            Assert.Equal(row, grid.CurrentCell.RowIndex);
+        }
+
+        // A key pressed while Shift is held: the thread's key state says Shift is down, as Windows' own would.
+        private static List<int> PressWithShift(Keys key)
+        {
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            byte shift = state[(int)Keys.ShiftKey];
+            state[(int)Keys.ShiftKey] = 0x80;
+            Assert.True(SetKeyboardState(state));
+            try
+            {
+                return Press(key);
+            }
+            finally
+            {
+                state[(int)Keys.ShiftKey] = shift;
+                SetKeyboardState(state);
+            }
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetKeyboardState(byte[] state);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetKeyboardState(byte[] state);
+
         private static CellValue[][] TwoPiles() => new[]
         {
             new[] { CellValue.FromText("A-01"), CellValue.FromNumber(12) },
@@ -402,7 +492,7 @@ namespace Platform.Tests.Hosting
         /// A table of <paramref name="rows"/> piles, attached to an in-memory store, in a shell window on the real route,
         /// owned by a form standing in for Excel, both shown: the window is active and holds the focus.
         /// </summary>
-        private static void WithTableInShell(CellValue[][] rows, Action<Form, ShellWindow, TableView, InMemoryTableStore> act)
+        private static void WithTableInShell(CellValue[][] rows, Action<Form, ShellWindow, TableView, InMemoryTableStore> act, Action<TableView> before = null)
         {
             Sta.Run(() =>
             {
@@ -422,6 +512,7 @@ namespace Platform.Tests.Hosting
                     var page = new Panel();
                     page.Controls.Add(table);
                     window.SetContent(page);
+                    before?.Invoke(table);
                     table.Bind(edits.Current.Tables[Piles.TableId]);
                     using (TableEdits.Attach(table, edits, Piles.TableId))
                     {

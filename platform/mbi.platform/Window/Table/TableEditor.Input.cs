@@ -498,8 +498,62 @@ namespace mbi.platform.window
                 case Keys.Shift | Keys.F10:
                     if (CurrentCell != null && Keyed) OpenRowMenu(CurrentCell.RowIndex);
                     return true;
+                case Keys.Tab:
+                case Keys.Shift | Keys.Tab:
+                    return TabToInputCell(e.KeyData == (Keys.Shift | Keys.Tab)) || base.ProcessDataGridViewKey(e);
                 default:
                     return base.ProcessDataGridViewKey(e);
+            }
+        }
+
+        /// <summary>Tab and Shift+Tab while a cell is edited: they come from the cell's editor, which hands them to the grid.</summary>
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if (!_loading && (keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab)) && TabToInputCell(keyData == (Keys.Shift | Keys.Tab)))
+                return true;
+            return base.ProcessDialogKey(keyData);
+        }
+
+        /// <summary>
+        /// Tab and Shift+Tab move between the cells that take input (#1389; #1377 b): past the ×, the derived columns and the
+        /// page-filled ones, which Windows' Tab stops on, so a value typed after Tab always lands in a cell that takes it.
+        /// W-S7 chose Tab because it matches Excel (#147 -7747853481, row 30), and Excel's Tab on a protected sheet moves
+        /// between unlocked cells only. A cell being edited is committed first, as Windows' Tab commits it; a commit refused
+        /// keeps the cell. False when no cell that takes input lies that way: Windows' Tab then does what it does today, and
+        /// leaves the grid at its last cell.
+        /// </summary>
+        private bool TabToInputCell(bool back)
+        {
+            if (CurrentCell == null) return false;
+            if (NextInputCell(CurrentCell, back) == null) return false;
+            if (IsCurrentCellInEditMode && !EndEdit()) return true;
+            // The commit may have written the row (a new row's first value): the way on is read from the grid as it is now.
+            DataGridViewCell next = CurrentCell == null ? null : NextInputCell(CurrentCell, back);
+            if (next == null) return false;
+            CurrentCell = next;
+            return true;
+        }
+
+        // The next cell that takes input, in reading order: along the row in display order, then the next visible row.
+        private DataGridViewCell NextInputCell(DataGridViewCell from, bool back)
+        {
+            List<DataGridViewColumn> columns = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible).OrderBy(c => c.DisplayIndex).ToList();
+            List<DataGridViewRow> rows = Rows.Cast<DataGridViewRow>().Where(r => r.Visible).ToList();
+            int row = rows.IndexOf(from.OwningRow);
+            int column = columns.IndexOf(from.OwningColumn);
+            if (row < 0 || column < 0) return null;
+            int step = back ? -1 : 1;
+            while (true)
+            {
+                column += step;
+                if (column < 0 || column >= columns.Count)
+                {
+                    row += step;
+                    if (row < 0 || row >= rows.Count) return null;
+                    column = back ? columns.Count - 1 : 0;
+                }
+                DataGridViewCell cell = rows[row].Cells[columns[column].Index];
+                if (!cell.ReadOnly) return cell;
             }
         }
 
