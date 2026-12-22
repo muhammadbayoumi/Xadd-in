@@ -156,7 +156,7 @@ namespace mbi.gallery
                 yield return new Scenario(Surface, pack + "-issues-tick-fixed", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, IssueTables(), Checks.Run), AfterChange(form => FocusIssue(form, "P-05"), FixShortPile), Markers, OpenIssues);
                 yield return new Scenario(Surface, pack + "-issues-tick-none", sizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, CheckedTables(issues: true, zonelessType: false), Checks.Run), AfterChange(form => FocusIssue(form, "P-05"), FixShortPile),
+                    () => OpenChecked(theme, CheckedTables(issues: true, zonelessType: false, stock: 20000), Checks.Run), AfterChange(form => FocusIssue(form, "P-05"), FixShortPile),
                     Markers, OpenIssues);
                 // The status line with Drawing's "Saved <file>." beside the Issues item (round 2, B11).
                 yield return new Scenario(Surface, pack + "-issues-saved", sizes, ShowMode.Modeless,
@@ -275,6 +275,22 @@ namespace mbi.gallery
             DataGridViewColumn column = grid.Columns.Cast<DataGridViewColumn>().First(c => c.Visible);
             grid.CurrentCell = grid.Rows[index].Cells[column.Index];
             grid.Focus();
+            LogFocus(form, "before the change");
+        }
+
+        // MOCK ONLY: where the keyboard's focus is, as text: Windows hides focus cues until a key is pressed, which a
+        // capture never does, so the ring is not drawn (#1438 round 3).
+        private static void LogFocus(Form form, string when)
+        {
+            string log = Environment.GetEnvironmentVariable("MBI_MOCK_LOG");
+            if (string.IsNullOrEmpty(log)) return;
+            FindingsList list = Descendants(form).OfType<FindingsList>().FirstOrDefault();
+            DataGridView grid = list == null ? null : Descendants(list).OfType<DataGridView>().FirstOrDefault();
+            Control focused = Descendants(form).FirstOrDefault(c => c.Focused);
+            string row = grid?.CurrentCell == null || list == null ? "none" : grid.CurrentCell.RowIndex + " (" + list.Shown[grid.CurrentCell.RowIndex].RuleId + ")";
+            System.IO.File.AppendAllText(log, form.Text + ", " + when + ": focus on " + (focused == null ? "nothing" : focused.GetType().Name + " '" + focused.Name + "'")
+                                              + "; the list holds it: " + (list?.ContainsFocus ?? false) + "; the grid's current row: " + row
+                                              + "; rows: " + (list?.Shown.Count ?? 0) + "\r\n");
         }
 
         // MOCK ONLY: once checked, does `before`, then changes the tables as an edit in Excel would and reads them again (the
@@ -299,7 +315,9 @@ namespace mbi.gallery
                     edits.Reload();
                     return false;
                 }
-                return !string.Equals(content.Findings.Current.InputFingerprint, was, StringComparison.Ordinal);
+                if (string.Equals(content.Findings.Current.InputFingerprint, was, StringComparison.Ordinal)) return false;
+                LogFocus(form, "after the change");
+                return true;
             };
         }
 

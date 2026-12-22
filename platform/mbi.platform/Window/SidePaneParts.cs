@@ -311,6 +311,8 @@ namespace mbi.platform.window
         /// </summary>
         internal void Recount(string title, int? count, string countWords)
         {
+            // MOCK: Q2 C draws its two lines itself, on a button kept across counts too.
+            if (MockLook.CountWords) DisplayStyle = count != null ? ToolStripItemDisplayStyle.None : ToolStripItemDisplayStyle.Text;
             Text = title;
             Sign = count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
             AccessibleName = Sign == null ? title : title + ", " + (string.IsNullOrEmpty(countWords) ? Sign : countWords);

@@ -220,11 +220,16 @@ namespace mbi.platform.window
                     if (g != null) TextRenderer.DrawText(g, words, _list._heading, new Point(x, y), theme.Foreground, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
                     return _list._heading.Height + Px(8);
                 };
-                if (_item.Place != null)
+                // LintDetail's Entity is the entity alone: the place without the rule's code before it.
+                string entity = _item.Place;
+                string rule = _item.Finding.RuleId;
+                if (entity != null && !string.IsNullOrEmpty(rule) && entity.StartsWith(rule + " · ", StringComparison.Ordinal))
+                    entity = entity.Substring(rule.Length + 3);
+                if (entity != null)
                 {
                     y += heading("Entity");
-                    int chipWords = _list.Measure(_item.Place, _list._text, Math.Max(1, width - Px(16) - 2));
-                    Size one = TextRenderer.MeasureText(_item.Place, _list._text, Size.Empty, TextFormatFlags.NoPadding);
+                    int chipWords = _list.Measure(entity, _list._text, Math.Max(1, width - Px(16) - 2));
+                    Size one = TextRenderer.MeasureText(entity, _list._text, Size.Empty, TextFormatFlags.NoPadding);
                     int chipWidth = Math.Min(width, one.Width + Px(16) + 2);
                     var chip = new Rectangle(x, y, chipWidth, chipWords + Px(4) + 2);
                     if (g != null)
@@ -236,7 +241,7 @@ namespace mbi.platform.window
                             g.FillPath(fill, path);
                             g.DrawPath(edge, path);
                         }
-                        TextRenderer.DrawText(g, _item.Place, _list._text, new Rectangle(x + Px(8) + 1, y + Px(2) + 1, chipWidth - Px(16) - 2, chipWords), theme.Foreground, Words);
+                        TextRenderer.DrawText(g, entity, _list._text, new Rectangle(x + Px(8) + 1, y + Px(2) + 1, chipWidth - Px(16) - 2, chipWords), theme.Foreground, Words);
                     }
                     y += chip.Height + Px(24);
                 }

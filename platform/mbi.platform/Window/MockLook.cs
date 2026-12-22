@@ -58,7 +58,7 @@ namespace mbi.platform.window
         /// </summary>
         public static mbi.platform.validation.Finding Plain(mbi.platform.validation.Finding f)
         {
-            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(f.Title ?? string.Empty, @"^[A-Z]-\d\d \w+ \((?<p>.*)\)$");
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(f.Title ?? string.Empty, @"^[A-Z]-\d\d \w+ \((?<p>[^)]*)\)");
             if (!m.Success) return f;
             var values = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.Ordinal);
             foreach (string part in m.Groups["p"].Value.Split(new[] { ", " }, System.StringSplitOptions.RemoveEmptyEntries))
