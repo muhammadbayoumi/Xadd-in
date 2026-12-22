@@ -1,0 +1,3 @@
+ISSUE S-01 type=D1000; from=0; to=20900; count=26; clear=56.71499666791776; minimum=100
+ISSUE S-01 type=D1000; from=8900; to=10300; count=26; clear=24.71499666791776; minimum=100; lap=pairs
+ISSUE S-01 type=D1000; from=19500; to=20900; count=26; clear=24.71499666791776; minimum=100; lap=pairs
