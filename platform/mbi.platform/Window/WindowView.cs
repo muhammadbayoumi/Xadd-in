@@ -58,6 +58,8 @@ namespace mbi.platform.window
         private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
+        // The confirm card open over the window, if any: an Office theme change rethemes it at once (#994).
+        private AlertCard _openCard;
         private int _dpi = DpiScale.Default;
         private IShellContent _content;
         // The content the window shows: Show's, then the product's own at each Redraw.
@@ -81,7 +83,11 @@ namespace mbi.platform.window
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _controlTheme = controlTheme;
             // G2: a press on a button that asks first shows the confirm card over this window (#887, #994).
-            SlotPress.SetAsker(window, (request, emphasis) => AlertCard.AskOver(window, _theme, _api, request, emphasis));
+            SlotPress.SetAsker(window, (request, emphasis) =>
+            {
+                try { return AlertCard.AskOver(window, _theme, _api, request, emphasis, card => _openCard = card); }
+                finally { _openCard = null; }
+            });
 
             var a1 = new ButtonPart("A1", id => id == WindowButtons.SidebarToggleId ? new ButtonAction(ToggleSidebar) : null);
             _top = new TopRow(theme, a1, api) { Dock = DockStyle.Top };
@@ -318,6 +324,7 @@ namespace mbi.platform.window
             _activity.ApplyTheme(theme);
             if (_sidebar.Pages.IsHandleCreated) TakeExplorerLook();
             _status.ApplyTheme(theme);
+            _openCard?.Retheme(theme);
             // The modules' tables, shown or waiting in a body not open now (R4, #310).
             foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
             // And the modules' drawing canvases, wherever they wait (T6a, #1167).

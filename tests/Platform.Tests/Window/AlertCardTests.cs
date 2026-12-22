@@ -126,6 +126,18 @@ namespace Platform.Tests.Window
         });
 
         [Fact]
+        public void An_open_card_takes_the_new_theme_when_Office_s_theme_changes() => Sta.Run(() =>
+        {
+            using (AlertCard card = Card(PackRegistry.ClayLight))
+            {
+                card.Retheme(WindowTheme.From(PackRegistry.ClayDark));
+                Assert.Equal(new WinFormsColors(PackRegistry.ClayDark.Colors).Card.ToArgb(), card.Fill.ToArgb());
+                Assert.Equal(card.Fill.ToArgb(), card.BackColor.ToArgb());
+                Assert.Throws<ArgumentNullException>(() => card.Retheme(null));
+            }
+        });
+
+        [Fact]
         public void Every_pack_s_words_and_focus_ring_pass_AA_on_the_card() => Sta.Run(() =>
         {
             foreach (Pack pack in Packs)

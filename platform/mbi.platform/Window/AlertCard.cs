@@ -358,9 +358,11 @@ namespace mbi.platform.window
         /// <param name="frame">Windows' frame calls.</param>
         /// <param name="request">The question.</param>
         /// <param name="emphasis">The action's emphasis: destructive reads red.</param>
+        /// <param name="opened">Told the card before it shows, so its window can retheme it while it is open; may be null.</param>
         /// <returns>Whether the user answered yes.</returns>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public static bool AskOver(Form window, WindowTheme theme, IWindowFrameApi frame, ConfirmRequest request, ButtonEmphasis emphasis)
+        public static bool AskOver(Form window, WindowTheme theme, IWindowFrameApi frame, ConfirmRequest request, ButtonEmphasis emphasis,
+            Action<AlertCard> opened = null)
         {
             if (window == null) throw new ArgumentNullException(nameof(window));
             if (theme == null) throw new ArgumentNullException(nameof(theme));
@@ -369,6 +371,7 @@ namespace mbi.platform.window
             using (var dim = new DimForm { Bounds = client, BackColor = Color.Black, Opacity = 0.4 })
             using (var card = new AlertCard(theme, window.DeviceDpi, request.Title, request.Message, request.Label, emphasis, null, frame, client.Height))
             {
+                opened?.Invoke(card);
                 if (!theme.IsContrast) dim.Show(window);
                 card.Location = new Point(client.Left + (client.Width - card.Width) / 2, client.Top + (client.Height - card.Height) / 2);
                 return card.ShowDialog(window) == DialogResult.OK;
