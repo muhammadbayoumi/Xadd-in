@@ -971,10 +971,10 @@ namespace RebarX.UI.Tests
             return PileSchedule.Build(project);
         }
 
-        /// <summary>The schedule's one type; the schedule holds no issue.</summary>
+        /// <summary>The schedule's one type; the schedule holds no issue but its cutting notices, which stop nothing.</summary>
         private static PileTypeSchedule One(PileSchedule schedule)
         {
-            Assert.Empty(schedule.Issues);
+            Assert.Empty(Cutting.ButNotices(schedule.Issues).Select(Show.Issue));
             return Assert.Single(schedule.Types);
         }
 
