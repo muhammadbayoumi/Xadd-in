@@ -63,8 +63,18 @@ namespace mbi.rebarx.core
         // Each pile cap by its name, trimmed and ignoring case: its thickness, mm, or null when V-01 refused it (#788).
         private readonly Dictionary<string, double?> _caps = new Dictionary<string, double?>(PileMarks.Comparer);
 
-        internal PileScheduleBuilder(PileProject project)
+        // K-04's suggestion (#1447): the schedule suggests zone ends; the build that prices one suggests none, and keeps the
+        // runs of its one type for the suggestion to compare.
+        private readonly bool _suggest;
+        private Arrangement _priced;
+
+        internal PileScheduleBuilder(PileProject project) : this(project, true)
         {
+        }
+
+        private PileScheduleBuilder(PileProject project, bool suggest)
+        {
+            _suggest = suggest;
             _project = project;
             _preferences = project.Preferences;
             _laps = new Dictionary<BarRole, Lap>
@@ -732,6 +742,7 @@ namespace mbi.rebarx.core
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
             Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
+            if (!_suggest) _priced = arrangement;
             List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, stockOk);
 
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
@@ -827,7 +838,7 @@ namespace mbi.rebarx.core
             {
                 Dictionary<Group, List<ScheduleBar>> barsOf = BarsOf(bars, schedule);
                 cageLines = CageLines(arrangement, barsOf);
-                CuttingNotices(type, arrangement, bars, barsOf);
+                CuttingNotices(type, arrangement, bars, barsOf, longZones, schedule.Sum(b => b.KgEach * b.PerPile));
             }
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLap>()
@@ -1135,7 +1146,7 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(groups, last, Math.Min(cage, end + StoppingRunOn(last.Bar)), _projection, above);
+                        EndRun(groups, last, end + StoppingRunOn(last.Bar), cage, zones, above, RunEnd.Stop);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -1143,7 +1154,7 @@ namespace mbi.rebarx.core
                         double lap = LapLength(BarRole.Longitudinal, larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
                         foreach (Line line in lines)
                         {
-                            EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end, _projection, above);
+                            EndRun(groups, line, upperRunDown ? end + lap : end, cage, zones, above, RunEnd.SizeChange);
                             line.Start = upperRunDown ? start : Math.Max(0, start - lap);
                             line.Bar = zone.Bar;
                         }
@@ -1167,22 +1178,32 @@ namespace mbi.rebarx.core
             }
             double bottom = zones[zones.Count - 1].To;
             foreach (Line line in lines)
-                EndRun(groups, line, bottom, _projection, zones[zones.Count - 1]);
+                EndRun(groups, line, bottom, cage, zones, zones[zones.Count - 1], RunEnd.Bottom);
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
             return new Arrangement(groups, every);
         }
 
         /// <summary>
-        /// A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it. A run that starts at
-        /// the top of the cage, the cut-off, starts <paramref name="projection"/> of its own bar's diameters above it, into
-        /// the pile cap (#788).
+        /// A bar line's run ends at <paramref name="end"/>, past the end of <paramref name="zone"/>, as
+        /// <paramref name="how"/> says: it joins the group of bar lines that run alike, and the line keeps it. A run that would
+        /// end at or past the cage bottom ends there, in the last zone, whose To then gives its end (#1547): the zone above
+        /// would move no end, and K-04's suggestion moves only a zone that does. A run that starts at the top of the cage, the
+        /// cut-off, starts the projection of its own bar's diameters above it, into the pile cap (#788).
         /// </summary>
-        private static void EndRun(List<Group> groups, Line line, double end, double projection, PileZoneRow zone)
+        private void EndRun(List<Group> groups, Line line, double end, double cage, List<PileZoneRow> zones, PileZoneRow zone,
+                            RunEnd how)
         {
-            double start = line.Start > Tol ? line.Start : 0.0 - projection * line.Bar;
+            if (end >= cage - Tol)
+            {
+                end = Math.Min(cage, end);
+                zone = zones[zones.Count - 1];
+                how = RunEnd.Bottom;
+            }
+            double start = line.Start > Tol ? line.Start : 0.0 - _projection * line.Bar;
             line.Groups.Add(AddRun(groups, start, end, line.Bar, zone));
             line.Runs.Add(new Piece(start, end, line.Bar));
+            line.Ends.Add(how);
         }
 
         private static Group AddRun(List<Group> groups, double start, double end, double bar, PileZoneRow zone)
@@ -1264,10 +1285,12 @@ namespace mbi.rebarx.core
         /// issuecomment-7950120655): Info on how each longitudinal run is cut, which stops nothing. A run cut from more than
         /// one stock bar gets one notice, K-04 where half or more of its last bar is lap, else K-06 with where each of its laps
         /// runs; then K-05 where its last bar's lap with the bar above has a third bar beside it on some bar line. The runs go
-        /// in mark order, and each notice cites the zone its run ends in, by its To, and the stock length.
+        /// in mark order, and each notice cites the zone its run ends in, by its To, and the stock length. K-04 suggests the
+        /// zone Lengths that cut its run as one bar, where they can (<see cref="ZoneEnd"/>); <paramref name="kgPerPile"/> is
+        /// the type's, which the suggestion's kg are counted from.
         /// </summary>
         private void CuttingNotices(TypeState type, Arrangement arrangement, List<Pending> bars,
-                                    Dictionary<Group, List<ScheduleBar>> barsOf)
+                                    Dictionary<Group, List<ScheduleBar>> barsOf, List<PileZoneRow> zones, double kgPerPile)
         {
             // K-05 once a run, of its last bar's lap with a third bar beside it, as #1447's row B has it: the overlap that
             // starts highest, then the shorter, then the third bar first in mark order, so the bar lines' order changes
@@ -1308,11 +1331,15 @@ namespace mbi.rebarx.core
                     ScheduleBar last = marks[marks.Count - 1];
                     if (2 * lap >= last.Length - Tol)
                     {
-                        Add(PileRules.LastBarHalfLap, IssueSeverity.Info, cells, null,
-                            new[] { IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.Mark, last.Mark),
-                                    IssueText.Pair(CuttingKeys.Length, (long)last.Length), IssueText.Pair(CuttingKeys.Lap, lap),
-                                    IssueText.Pair(CuttingKeys.Excess, last.Length - lap), IssueText.Pair(CuttingKeys.Bar, group.Bar),
-                                    IssueText.Pair(CuttingKeys.Run, run), IssueText.Pair(CuttingKeys.Stock, stock) });
+                        var data = new List<KeyValuePair<string, string>>
+                        {
+                            IssueText.Pair(CuttingKeys.Type, type.Mark), IssueText.Pair(CuttingKeys.Mark, last.Mark),
+                            IssueText.Pair(CuttingKeys.Length, (long)last.Length), IssueText.Pair(CuttingKeys.Lap, lap),
+                            IssueText.Pair(CuttingKeys.Excess, last.Length - lap), IssueText.Pair(CuttingKeys.Bar, group.Bar),
+                            IssueText.Pair(CuttingKeys.Run, run), IssueText.Pair(CuttingKeys.Stock, stock),
+                        };
+                        if (_suggest) data.AddRange(ZoneEnd(type, arrangement, group, zones, kgPerPile));
+                        Add(PileRules.LastBarHalfLap, IssueSeverity.Info, cells, null, data);
                     }
                     else
                     {
@@ -1343,6 +1370,89 @@ namespace mbi.rebarx.core
                                 IssueText.Pair(CuttingKeys.From, found.From), IssueText.Pair(CuttingKeys.To, found.To) });
                 }
             }
+        }
+
+        /// <summary>
+        /// K-04's suggestion, «Zone end only» (#1447 -7953917413): for a run of two stock bars that ends by the To of a zone
+        /// with another below it, the two zones' Lengths that cut the run as one bar. The zone's end moves up by the run's
+        /// length past one stock bar, rounded up to the step the bars are cut to, and the next zone takes that length, so no
+        /// other zone moves. The core builds the type again with those Lengths: the change in its kg a pile is the
+        /// suggestion's, and every other run that one stock bar held and the move makes longer is named, by its bar lines and
+        /// where they end (question 3, -7958877657). There is none where that build stops a bar type the schedule does not,
+        /// as V-01 does a zone left with no length, or where it leaves the run more than one bar. A run of three stock bars
+        /// or more gets none: the approved words cut a run "as one bar", for a run a stock bar nearly holds.
+        /// </summary>
+        private List<KeyValuePair<string, string>> ZoneEnd(TypeState type, Arrangement arrangement, Group group,
+                                                           List<PileZoneRow> zones, double kgPerPile)
+        {
+            var none = new List<KeyValuePair<string, string>>();
+            int k = zones.IndexOf(group.EndZone);
+            if (k < 0 || k == zones.Count - 1) return none;     // the cage bottom ends the run: no zone end moves it
+            if (StockPieces(new Piece(group.Start, group.End, group.Bar)).Count() != 2) return none;
+            var end = (LongitudinalZoneRow)zones[k];
+            var next = (LongitudinalZoneRow)zones[k + 1];
+            double move = BarCutting.RoundUp(group.End - group.Start - _preferences.StockLength, _step);
+            var moved = new LongitudinalZoneRow(end.Row, end.Type, end.From, end.To - move, end.Count, end.Bar);
+            var movedNext = new LongitudinalZoneRow(next.Row, next.Type, next.From - move, next.To, next.Count, next.Bar);
+
+            // The type alone, with the two zones moved: its bars and kg do not depend on the other types.
+            Func<string, bool> mine = mark => PileMarks.Comparer.Equals(Trim(mark), type.Mark);
+            var project = new PileProject(_preferences, new[] { type.Row },
+                _project.Longitudinal.Where(z => mine(z.Type))
+                                     .Select(z => ReferenceEquals(z, end) ? moved : ReferenceEquals(z, next) ? movedNext : z),
+                _project.Spiral.Where(z => mine(z.Type)), _project.Rings.Where(z => mine(z.Type)),
+                _project.Piles.Where(p => mine(p.Type)), _project.Caps);
+            var pricing = new PileScheduleBuilder(project, false);
+            PileSchedule priced = pricing.Build();
+            Arrangement now = pricing._priced;
+            if (priced.Types.Count != 1 || now == null || now.Lines.Count != arrangement.Lines.Count) return none;
+            PileTypeSchedule after = priced.Types[0];
+            if (!new HashSet<BarRole>(after.Blocked).SetEquals(type.Blocked)) return none;
+
+            // The move changes the zones' lengths alone, so each bar line keeps its runs, in the same order: the run's own
+            // lines must now take one bar, and each other run that took one and now takes more is named.
+            var longer = new List<Longer>();
+            for (int i = 0; i < arrangement.Lines.Count; i++)
+            {
+                Line was = arrangement.Lines[i], line = now.Lines[i];
+                if (line.Runs.Count != was.Runs.Count) return none;
+                for (int r = 0; r < was.Runs.Count; r++)
+                {
+                    int bars = StockPieces(line.Runs[r]).Count();
+                    if (was.Groups[r] == group)
+                    {
+                        if (bars != 1) return none;
+                        continue;
+                    }
+                    if (bars < 2 || StockPieces(was.Runs[r]).Count() != 1) continue;
+                    Longer same = longer.FirstOrDefault(l => l.Group == line.Groups[r] && l.End == line.Ends[r]);
+                    if (same == null) longer.Add(same = new Longer(line.Groups[r], line.Ends[r]));
+                    same.Lines++;
+                }
+            }
+            // In mark order, as LongitudinalBars orders the runs; one run's lines by how they end.
+            longer = longer.OrderBy(l => Math.Max(0, l.Group.Start)).ThenByDescending(l => l.Group.End)
+                           .ThenByDescending(l => l.Group.Bar).ThenBy(l => l.End).ToList();
+
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair(CuttingKeys.Zone, (long)(k + 1)), IssueText.Pair(CuttingKeys.ZoneLength, moved.To - moved.From),
+                IssueText.Pair(CuttingKeys.NextLength, movedNext.To - movedNext.From),
+                IssueText.Pair(CuttingKeys.Kg, after.KgPerPile - kgPerPile), IssueText.Pair(CuttingKeys.Longer, (long)longer.Count),
+            };
+            for (int j = 1; j <= longer.Count; j++)
+            {
+                Longer l = longer[j - 1];
+                PileZoneRow zone = l.Group.EndZone;
+                int place = ReferenceEquals(zone, moved) ? k + 1 : ReferenceEquals(zone, movedNext) ? k + 2 : zones.IndexOf(zone) + 1;
+                data.Add(IssueText.Pair(CuttingKeys.LongerBar(j), l.Group.Bar));
+                data.Add(IssueText.Pair(CuttingKeys.LongerLines(j), (long)l.Lines));
+                data.Add(IssueText.Pair(CuttingKeys.LongerRun(j), l.Group.End - l.Group.Start));
+                data.Add(IssueText.Pair(CuttingKeys.LongerZone(j), (long)place));
+                data.Add(IssueText.Pair(CuttingKeys.LongerEnd(j),
+                    l.End == RunEnd.Stop ? CuttingKeys.Stops : l.End == RunEnd.SizeChange ? CuttingKeys.ChangesSize : CuttingKeys.ReachesBottom));
+            }
+            return data;
         }
 
         /// <summary>
@@ -1928,8 +2038,9 @@ namespace mbi.rebarx.core
             internal double Bar { get; }
 
             /// <summary>
-            /// The zone its first bar line's run ended in: the zone above where a line stops or the size changes, else the
-            /// last. Its To moves the run's end, so the cutting notices cite it (#1447).
+            /// The zone its first bar line's run ended in: the zone above where a line stops short of the cage bottom or the
+            /// size changes, else the last (#1547). Its To moves the run's end, so the cutting notices cite it, and K-04's
+            /// suggestion moves it (#1447).
             /// </summary>
             internal PileZoneRow EndZone { get; }
 
@@ -1954,6 +2065,36 @@ namespace mbi.rebarx.core
 
             /// <summary>The group each of <see cref="Runs"/> joined, beside it.</summary>
             internal List<Group> Groups { get; } = new List<Group>();
+
+            /// <summary>How each of <see cref="Runs"/> ended, beside it.</summary>
+            internal List<RunEnd> Ends { get; } = new List<RunEnd>();
+        }
+
+        /// <summary>The bar lines of one run that end alike, which K-04's suggestion makes longer than one stock bar.</summary>
+        private sealed class Longer
+        {
+            internal Longer(Group group, RunEnd end)
+            {
+                Group = group;
+                End = end;
+            }
+
+            internal Group Group { get; }
+
+            internal RunEnd End { get; }
+
+            internal int Lines { get; set; }
+        }
+
+        /// <summary>
+        /// How a bar line's run ends: where its line stops, where its bar size changes, or at the cage bottom, which a run
+        /// past a zone end can reach too (#1547).
+        /// </summary>
+        private enum RunEnd
+        {
+            Stop,
+            SizeChange,
+            Bottom,
         }
 
         /// <summary>One bar's stretch of the cage: a run, or a stock bar cut from it.</summary>

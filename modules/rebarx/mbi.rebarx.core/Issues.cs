@@ -360,6 +360,76 @@ namespace mbi.rebarx.core
         /// <summary>K-05: the third bar, beside the lap.</summary>
         public const string Beside = "beside";
 
+        /// <summary>
+        /// K-04's suggestion (#1447, «Zone end only»): the longitudinal zone whose end it moves, counted from 1, top down,
+        /// among its type's zones. The suggestion's keys, this one to <see cref="Longer"/>, are there only where K-04 has a
+        /// suggestion.
+        /// </summary>
+        public const string Zone = "zone";
+
+        /// <summary>K-04's suggestion: that zone's Length, mm, as the suggestion sets it.</summary>
+        public const string ZoneLength = "zoneLength";
+
+        /// <summary>K-04's suggestion: the Length of the zone below it, mm, which takes what the zone gives up.</summary>
+        public const string NextLength = "nextLength";
+
+        /// <summary>K-04's suggestion: the change it makes in the type's kg a pile, negative where it saves steel.</summary>
+        public const string Kg = "kg";
+
+        /// <summary>
+        /// K-04's suggestion: how many runs, other than its own, it makes longer than one stock bar. Each is numbered from 1, in
+        /// mark order: <see cref="LongerBar"/>, <see cref="LongerLines"/>, <see cref="LongerRun"/>, <see cref="LongerZone"/>
+        /// and <see cref="LongerEnd"/>.
+        /// </summary>
+        public const string Longer = "longer";
+
+        /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: they stop at the end of its zone.</summary>
+        public const string Stops = "stop";
+
+        /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: their bar size changes at the end of its zone.</summary>
+        public const string ChangesSize = "size";
+
+        /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: they reach the cage bottom.</summary>
+        public const string ReachesBottom = "bottom";
+
+        /// <summary>The bar of the run <paramref name="j"/> that K-04's suggestion makes longer: longerBar1 and on.</summary>
+        public static string LongerBar(int j)
+        {
+            return Numbered("longerBar", j);
+        }
+
+        /// <summary>How many bar lines of that run end alike: longerLines1 and on.</summary>
+        public static string LongerLines(int j)
+        {
+            return Numbered("longerLines", j);
+        }
+
+        /// <summary>That run's length, mm, after the suggestion: longerRun1 and on.</summary>
+        public static string LongerRun(int j)
+        {
+            return Numbered("longerRun", j);
+        }
+
+        /// <summary>The zone that run ends in, counted as <see cref="Zone"/> is: longerZone1 and on.</summary>
+        public static string LongerZone(int j)
+        {
+            return Numbered("longerZone", j);
+        }
+
+        /// <summary>
+        /// How that run's lines end: <see cref="Stops"/>, <see cref="ChangesSize"/> or <see cref="ReachesBottom"/>: longerEnd1
+        /// and on.
+        /// </summary>
+        public static string LongerEnd(int j)
+        {
+            return Numbered("longerEnd", j);
+        }
+
+        private static string Numbered(string key, int j)
+        {
+            return key + j.ToString(CultureInfo.InvariantCulture);
+        }
+
         /// <summary>Where K-06's lap <paramref name="j"/> starts, counted from 1, top down: from1, from2 and on.</summary>
         public static string LapFrom(int j)
         {

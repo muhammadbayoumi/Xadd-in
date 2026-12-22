@@ -43,7 +43,13 @@ The rules of v0.1, as this model and the core both apply them:
   from more than one stock bar gets K-04 when its last bar, as cut, is two laps long or less, so half of it or more is
   lap, else K-06, with where each lap runs; and where its last bar's lap with the bar above it in its run has a third
   bar beside it, on some bar line, the run gets K-05 once: the overlap that starts highest, then the shorter, then the
-  third bar first in mark order (#1447's row B is a run's last bar: a full bar's lap is left to S-01);
+  third bar first in mark order (#1447's row B is a run's last bar: a full bar's lap is left to S-01). K-04 suggests,
+  for a run of two stock bars that ends by the To of a zone with another below it, the two zones' Lengths that cut it
+  as one bar («Zone end only», #1447 -7953917413): the zone's end moves up by the run's length past one stock bar,
+  rounded up to the step, and the next zone takes that length; the type built again so gives the change in its kg a
+  pile, and each other run that one stock bar held and the move makes longer is named (question 3, -7958877657). A run
+  that ends at the cage bottom, past its zone end too (#1547), and a run of three stock bars or more get none, as does
+  a move that leaves the zone no length (the core's V-01) or the run more than one bar;
 - cut lengths are rounded up to a multiple of the project's step, 25 mm as BS 8666:2000 clause 7.1 asks, or 1 mm (the
   CutLengthRounding option, #670 issuecomment-7800459860); a bar's count is cut at the whole mm, whatever the step; a
   stock length that is not a whole number of steps is refused (V-01, with the step; #697 issuecomment-7833210681): it
@@ -92,7 +98,7 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/13"
+SCHEMA = "rebarx-pile-vectors/14"
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
 # #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
 MODEL_FIELDS = (("CslTubeDiameter", 10.0, 200.0, False), ("CslAboveCutOff", 0.0, 3000.0, False),
@@ -229,18 +235,24 @@ def count_drops(zones):
     return any(zones[i]["count"] < zones[i - 1]["count"] for i in range(1, len(zones)))
 
 
-def runs(zones, cage, s):
+def runs(zones, cage, s, with_ends=False):
     """The longitudinal runs as [start, end, bar, lines], walked bar line by bar line: line i is present in every zone
     with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size changes.
     Also each bar line's runs, top down, one list for each line: a bar added where one stopped stands in its place, on
-    its line (#231 issuecomment-7564656022)."""
+    its line (#231 issuecomment-7564656022). With `with_ends`, also how each of those runs ends, in the same lists, as
+    (zone, how): the index of the zone whose To gives its end, and "stop", "size" or "bottom". A run that would end past
+    the cage bottom ends there, by the last zone's To, as a run that reaches it does (#1547)."""
     k = s["lapLongitudinal"]
     projection = s.get("projection") or 0.0         # bar diameters above the cut-off; blank projects nothing (#788)
     counts = [int(z["count"]) for z in zones]
-    found, chains = [], []
+    found, chains, ends = [], [], []
+
+    def ending(reach, zone, how):
+        return (len(zones) - 1, "bottom") if reach >= cage - TOL else (zone, how)
+
     for i in range(max(counts)):
         j = 0
-        line = []
+        line, line_ends = [], []
         while j < len(zones):
             if counts[j] <= i:
                 j += 1
@@ -254,7 +266,7 @@ def runs(zones, cage, s):
                 start = max(0.0, zones[j]["from"] - k * zones[j]["bar"])
             else:
                 start = zones[j]["from"]
-            chain = []
+            chain, chain_ends = [], []
             for q in range(j + 1, m):
                 above, below = zones[q - 1]["bar"], zones[q]["bar"]
                 if above == below:
@@ -262,18 +274,27 @@ def runs(zones, cage, s):
                 lap = k * (max(above, below) if s["sizeChangeLapBar"] == "Larger" else min(above, below))
                 if s["sizeChangeLapPosition"] == "UpperBarsRunDown":
                     chain.append((start, min(cage, zones[q - 1]["to"] + lap), above))
+                    chain_ends.append(ending(zones[q - 1]["to"] + lap, q - 1, "size"))
                     start = zones[q]["from"]
                 else:
                     chain.append((start, zones[q - 1]["to"], above))
+                    chain_ends.append(ending(zones[q - 1]["to"], q - 1, "size"))
                     start = max(0.0, zones[q]["from"] - lap)
             last = zones[m - 1]
-            end = last["to"] if m == len(zones) else min(cage, last["to"] + run_on(s, last["bar"]))
+            if m == len(zones):
+                end, how = last["to"], (m - 1, "bottom")
+            else:
+                reach = last["to"] + run_on(s, last["bar"])
+                end, how = min(cage, reach), ending(reach, m - 1, "stop")
             chain.append((start, end, last["bar"]))
+            chain_ends.append(how)
             chain = [(a if a > TOL else 0.0 - projection * d, b, d) for a, b, d in chain]
             found += chain
             line += chain
+            line_ends += chain_ends
             j = m
         chains.append(line)
+        ends.append(line_ends)
     groups = []
     for a, b, d in found:
         for g in groups:
@@ -282,7 +303,7 @@ def runs(zones, cage, s):
                 break
         else:
             groups.append([a, b, d, 1])
-    return groups, chains
+    return (groups, chains, ends) if with_ends else (groups, chains)
 
 
 def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
@@ -352,10 +373,11 @@ def longitudinal_bars(groups, stock, lap_phi, step):
     return bars
 
 
-def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
+def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark, suggest=None):
     """K-04, K-05 and K-06 for one type (#1447). `bars` are its longitudinal bars, marked, in longitudinal_bars' order:
     each run gives a full stock bar's mark, when it takes one, then its last bar's. Each bar line's runs are cut again as
-    the bars are, each stock bar taking its run's last mark when it is the last and its first mark otherwise."""
+    the bars are, each stock bar taking its run's last mark when it is the last and its first mark otherwise. `suggest`,
+    given a K-04 run as (start, end, bar), gives the data K-04's suggestion adds (zone_end); none is asked without it."""
     runs_cut, at = [], 0
     for start, end, d, _ in sorted(groups, key=lambda g: (max(0.0, g[0]), -g[1], -g[2])):
         n, full, _ = pieces(end - start, stock, lap_phi * d, step)
@@ -403,7 +425,8 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
             last = own[-1]["length"]
             if 2 * lap >= last - TOL:
                 notices.append(issue("K-04", "Info", type=mark, mark=own[-1]["mark"], length=last, lap=lap,
-                                     excess=last - lap, bar=d, run=end - start, stock=stock))
+                                     excess=last - lap, bar=d, run=end - start, stock=stock,
+                                     **(suggest((start, end, d)) if suggest else {})))
             else:
                 cut = stock_pieces(start, end, stock, lap)      # lap j joins piece j - 1 to piece j
                 where = {}
@@ -418,6 +441,77 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
                 notices.append(issue("K-05", "Info", type=mark, mark=b["mark"], lapped=lapped, beside=third,
                                      **{"from": lo, "to": hi}))
     return notices
+
+
+def zone_end(case, t, zones, chains, ends, blocked, kg_pile, run):
+    """K-04's suggestion (#1447, «Zone end only», -7953917413), the core's ZoneEnd, for `run`, (start, end, bar), of type
+    `t` with its sorted longitudinal `zones`, its bar lines' `chains` and `ends` (runs' with_ends), the bar types an Error
+    `blocked` and its kg a pile. A run of two stock bars that ends by the To of a zone with another below it is cut as one
+    bar when that zone ends higher by the run's length past one stock bar, rounded up to the step, and the next zone takes
+    that length. The type alone, built again so with no suggestion, gives the change in its kg a pile; each other run that
+    one stock bar held and the move makes longer is named, by its bar lines and how they end (question 3, -7958877657).
+    None where that build stops a bar type this one does not, or leaves the run more than one bar."""
+    s = case["preferences"]
+    stock, lap_phi = s["stockLength"], s["lapLongitudinal"]
+    step = STEPS[s.get("cutLengthRounding") or "TwentyFiveMm"]
+    start, end, d = run
+
+    def same(one, other):
+        return abs(one[0] - other[0]) < TOL and abs(one[1] - other[1]) < TOL and one[2] == other[2]
+
+    def bars_of(one):
+        return len(stock_pieces(one[0], one[1], stock, lap_phi * one[2]))
+
+    # The zone the run's first bar line ends by: the core keeps the first line's (AddRun).
+    k = next(e[0] for chain, line_ends in zip(chains, ends) for r, e in zip(chain, line_ends) if same(r, run))
+    if k == len(zones) - 1 or bars_of(run) != 2:
+        return {}
+    move = ceil_mm(end - start - stock, step)
+    if zones[k]["to"] - move <= zones[k]["from"]:
+        return {}       # the core's V-01 refuses a zone whose To is not above its From, and stops the type's bars
+    moved = dict(zones[k], to=zones[k]["to"] - move)
+    moved_next = dict(zones[k + 1], **{"from": zones[k + 1]["from"] - move})
+    shifted = [moved if i == k else moved_next if i == k + 1 else z for i, z in enumerate(zones)]
+
+    def mine(rows):
+        return [r for r in rows if key(r["type"]) == key(t["mark"])]
+
+    one = dict(case, types=[t], spiral=mine(case["spiral"]), ring=mine(case["ring"]), piles=mine(case["piles"]),
+               longitudinal=[moved if z is zones[k] else moved_next if z is zones[k + 1] else z
+                             for z in mine(case["longitudinal"])])
+    priced = schedule(one, suggest=False)["types"][0]
+    if priced["computed"] != {role: role not in blocked for role in ROLES}:
+        return {}
+
+    # The move changes the zones' lengths alone, so each bar line keeps its runs, in the same order.
+    _, now, now_ends = runs(shifted, t["cageLength"], s, with_ends=True)
+    if len(now) != len(chains):
+        return {}
+    longer = []         # [start, end, bar, how, zone, lines]
+    for was, line, line_ends in zip(chains, now, now_ends):
+        if len(line) != len(was):
+            return {}
+        for before, after, (zone, how) in zip(was, line, line_ends):
+            if same(before, run):
+                if bars_of(after) != 1:
+                    return {}
+                continue
+            if bars_of(after) < 2 or bars_of(before) != 1:
+                continue
+            for g in longer:
+                if same(g, after) and g[3] == how:
+                    g[5] += 1
+                    break
+            else:
+                longer.append([after[0], after[1], after[2], how, zone, 1])
+    # In mark order, as longitudinal_bars orders the runs; one run's lines by how they end.
+    longer.sort(key=lambda g: (max(0.0, g[0]), -g[1], -g[2], ("stop", "size", "bottom").index(g[3])))
+    data = dict(zone=k + 1, zoneLength=moved["to"] - moved["from"], nextLength=moved_next["to"] - moved_next["from"],
+                kg=priced["kgPerPile"] - kg_pile, longer=len(longer))
+    for j, (a, b, bar, how, zone, lines) in enumerate(longer, 1):
+        data.update({"longerBar%d" % j: bar, "longerLines%d" % j: lines, "longerRun%d" % j: b - a,
+                     "longerZone%d" % j: zone + 1, "longerEnd%d" % j: how})
+    return data
 
 
 def stretches(groups):
@@ -505,7 +599,8 @@ def ring_bars(zones, Di, sizes, lap_phi, mode, step):
     return bars
 
 
-def schedule(case):
+def schedule(case, suggest=True):
+    """The schedule of `case`; `suggest` False leaves out K-04's suggestions, as the build that prices one does."""
     s = case["preferences"]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
     step = STEPS[s.get("cutLengthRounding") or "TwentyFiveMm"]
@@ -663,7 +758,8 @@ def schedule(case):
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
         # A refused stock length cuts no run, so only the laps where the bar size changes are found, and no bar is made.
-        groups, chains = runs(zones["longitudinal"], cage, s) if "longitudinal" not in blocked else (None, None)
+        groups, chains, ends = (runs(zones["longitudinal"], cage, s, with_ends=True) if "longitudinal" not in blocked
+                                else (None, None, None))
         if Di is not None and chains is not None:
             issues += lap_spacing(chains, Di, stock if stock_on_step else None, laps["longitudinal"], minimum,
                                   s["lapClearSpacing"], mark)
@@ -692,7 +788,10 @@ def schedule(case):
             kg_pile += b["kgEach"] * b["perPile"]
             kg_type += b["kgTotal"]
         if groups is not None:
-            issues += cutting_notices(groups, chains, bars[:n_long], stock, laps["longitudinal"], step, mark)
+            hint = None
+            if suggest:         # called inside cutting_notices, before this loop moves on
+                hint = lambda run: zone_end(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run)  # noqa: E731
+            issues += cutting_notices(groups, chains, bars[:n_long], stock, laps["longitudinal"], step, mark, hint)
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
@@ -1193,8 +1292,22 @@ def with_steady_type(inp):
                 piles=inp["piles"] + [dict(mark="E1000-1", type="E1000", x=None, y=None, cutOff=0.0, toe=-25.0)])
 
 
+def pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 22000.0, 20, 20.0), (22000.0, 30000.0, 10, 18.0)), cage=30000.0,
+              **options):
+    """#1447's pile, its inputs alone, as CuttingNoticeTests builds it: Ø1200, cover 75, a 30 m cage, 0 to 10,000 20T25,
+    to 22,000 20T20, to 30,000 10T18 (from, to, count, bar), the T16 spiral at 125, T25 rings at 1,600, the bars 40
+    diameters above the cut-off, laps 60Ø, 12 m stock bars, one pile."""
+    return dict(preferences=preferences(projection=40.0, embedment=75.0, **options),
+                types=[dict(mark="p", diameter=1200.0, cover=None, cageLength=cage, piles=None)],
+                longitudinal=[{"type": "p", "from": a, "to": b, "count": n, "bar": d} for a, b, n, d in zones],
+                spiral=[{"type": "p", "from": 0.0, "to": cage, "bar": 16.0, "pitch": 125.0}],
+                ring=[{"type": "p", "from": 0.0, "to": cage, "bar": 25.0, "spacing": 1600.0}],
+                piles=[dict(mark="A1", type="p", x=None, y=None, cutOff=None, toe=None)])
+
+
 def stopping_cases():
-    """#1500: where the bars that stop at a count drop end, on #1494's pile."""
+    """#1500: where the bars that stop at a count drop end, on #1494's pile; and K-04's suggestion on #1447's pile, at
+    the zone end, #1500's default."""
     yield dict(
         id="count-drop-zone-end",
         note="#1494's pile (#1500): the 13 bars that stop at 20,900 end there, as the design drawing gives it (the "
@@ -1232,6 +1345,40 @@ def stopping_cases():
         note="#1494's pile with a typed run of 5,001 mm and BarsPastZoneChange None: refused (V-01), but not read, so "
              "it stops nothing and the schedule is count-drop-zone-end's.",
         input=d1000_count_drop(stopping_length=5001.0))
+    yield dict(
+        id="zone-end-suggestion",
+        note="#1447's pile at the zone end, #1500's default («Zone end only», -7953917413): p-02's K-04 suggests zone 1 "
+             "at 9,500 and zone 2 at 12,500, which cuts the T25 run as one bar, 99.8 kg a pile less, and makes the T20 "
+             "bars of the 10 lines that stop at zone 2's end run 12,500 mm, two stock bars where one held them (question "
+             "3, -7958877657); p-04's suggests zone 2 at 10,800 and zone 3 at 9,200, 64.7 kg less, and makes no run longer.",
+        input=pile_1447())
+    yield dict(
+        id="zone-end-suggestion-taken",
+        note="#1447's pile with p-02's suggestion taken, zone 1 ending at 9,500: the 10 T20 lines that go on run 13,700 "
+             "mm (K-06); the 10 that stop run 12,500 (K-04), whose suggestion ends zone 2 at 21,500 (zone 2 12,000, "
+             "zone 3 8,500), 44.3 kg less.",
+        input=pile_1447(zones=((0.0, 9500.0, 20, 25.0), (9500.0, 22000.0, 20, 20.0), (22000.0, 30000.0, 10, 18.0))))
+    yield dict(
+        id="zone-end-suggestion-size",
+        note="#1447's pile with lower bars run up, zone 1 to 11,500 and all 20 lines on to 30,000: the T25 bars end at "
+             "11,500 and run 12,500 (K-04), whose suggestion ends zone 1 at 11,000 (zone 2 11,000), 70.2 kg a pile "
+             "less; the T20 bars, which change size at zone 2's end, then run 12,500 where one stock bar held them.",
+        input=pile_1447(zones=((0.0, 11500.0, 20, 25.0), (11500.0, 22000.0, 20, 20.0), (22000.0, 30000.0, 20, 18.0)),
+                        lap_position="LowerBarsRunUp"))
+    yield dict(
+        id="zone-end-suggestion-bottom",
+        note="#1447's pile cut at 22,000, the cage's bottom: p-02's suggestion ends zone 1 at 9,500 (zone 2 12,500), "
+             "70.2 kg a pile less, and the T20 bars, which reach the bottom, then run 12,500 where one stock bar held "
+             "them.",
+        input=pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 22000.0, 20, 20.0)), cage=22000.0))
+    yield dict(
+        id="zone-end-past-the-bottom",
+        note="#1547: 20T20 to 10,000, then 10T20 to the cage bottom at 12,400, with a typed run of 5,000: the 10 bars "
+             "that stop at 10,000 would end at 15,000, past the bottom, so they end there, by the last zone's To, with "
+             "the 10 that go on: one run of 13,200 whose last bar, 2,400, is two laps (K-04). No zone end moves the "
+             "run, so K-04 suggests nothing.",
+        input=pile_1447(zones=((0.0, 10000.0, 20, 20.0), (10000.0, 12400.0, 10, 20.0)), cage=12400.0,
+                        stopping="TypedLength", stopping_length=5000.0))
 
 
 def vectors():

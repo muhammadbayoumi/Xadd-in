@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/13): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/14): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/13";
+        private const string Schema = "rebarx-pile-vectors/14";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -101,6 +101,11 @@ namespace RebarX.Core.Tests
                 { "model-fields-high", 142 },
                 { "model-fields-low", 142 },
                 { "model-fields-refused", 151 },
+                { "zone-end-suggestion", 193 },     // #1447: K-04's suggestion at the zone end, one run made longer
+                { "zone-end-suggestion-taken", 191 },
+                { "zone-end-suggestion-size", 160 },    // the run made longer changes size at its zone's end
+                { "zone-end-suggestion-bottom", 128 },  // the run made longer reaches the cage's bottom
+                { "zone-end-past-the-bottom", 94 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);

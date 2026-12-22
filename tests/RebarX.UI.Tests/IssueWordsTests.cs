@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using mbi.platform;
 using mbi.platform.editing;
@@ -93,9 +94,12 @@ namespace RebarX.UI.Tests
             Assert.Equal("Bar P1-02 laps P1-01 and P1-03 at once, from 11,000 to 12,000 mm.", onLap.Title);
             Assert.Equal("Its lap with P1-01 overlaps its lap with P1-03.", onLap.Detail);
 
+            // At zone 1's end, the default since #1500, zone 1 ending 500 mm higher cuts the H25 bars as one stock bar, and the
+            // H20 bars, which then run 7,500 mm to the bottom, still take one (#1447 -7953917413; the model's numbers).
             Finding halfLap = Single(workbook, PileRules.LastBarHalfLap);
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", halfLap.Title);
-            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars.", halfLap.Detail);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
+                         + " Length to 10,500 and zone 2's to 7,500 (−129.5 kg a pile).", halfLap.Detail);
         }
 
         [Fact]
@@ -104,17 +108,8 @@ namespace RebarX.UI.Tests
             // Lower bars run up: of the 20 H20 lines, the 10 that stop run one lap past zone 2 (Bars past zone change, One lap)
             // and the 10 that go on end where the H16 starts. Each run takes two stock bars, so the core gives each its K-06 on
             // zone 2's Length (#1447's change f). A set holds one finding per rule and cells, so the second run's words follow
-            // the first's line. At their zone's end, the default since #1500, the 10 that stop would end where the others do,
-            // and the 20 lines would be one run.
-            List<string> columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
-            var settings = new object[columns.Count];
-            Array.Copy(Example.SettingsRow(), settings, Example.SettingsRow().Length);
-            settings[7] = "Lower bars run up";
-            settings[columns.IndexOf(PileTables.BottomCover)] = 0;     // the example's, as Example.Settings gives a short row
-            settings[columns.IndexOf(PileTables.BarsPastZoneChange)] = "One lap";
-            WorkbookSnapshot workbook = Example.Workbook(Example.Settings(settings),
-                                                         Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 3000, 20, 25),
-                                                                    Sheet.Row("P1", 2, 12500, 20, 20), Sheet.Row("P1", 3, 2500, 10, 16)));
+            // the first's line.
+            WorkbookSnapshot workbook = LowerBarsRunUpTo16("One lap");
             List<Issue> runs = PileSchedule.Build(PileInput.Read(workbook).Project).Issues
                                            .Where(i => i.RuleId == PileRules.RunOverStock).ToList();
             Assert.Equal(2, runs.Count);
@@ -125,6 +120,224 @@ namespace RebarX.UI.Tests
             Assert.Equal("The H20 bars run 15,200 mm with 12,000 mm stock bars."
                          + " Bars P1-04 and P1-05 lap from 12,300 to 13,500 mm. The H20 bars run 14,000 mm with 12,000 mm stock bars.",
                          finding.Detail);
+        }
+
+        [Fact]
+        public void At_the_zone_end_the_lines_that_stop_and_those_that_go_on_are_one_run()
+        {
+            // The same pile at zone 2's end, the default since #1500: the 10 H20 lines that stop end there, where the 10 that go
+            // on meet the H16 that run up, so the 20 lines run 14,000 mm as one run, with one K-06 (the model's numbers).
+            WorkbookSnapshot workbook = LowerBarsRunUpTo16(null);
+            Assert.Single(PileSchedule.Build(PileInput.Read(workbook).Project).Issues, i => i.RuleId == PileRules.RunOverStock);
+
+            Finding finding = Single(workbook, PileRules.RunOverStock);
+            Assert.Equal("Bars P1-02 and P1-03 lap from 12,300 to 13,500 mm.", finding.Title);
+            Assert.Equal("The H20 bars run 14,000 mm with 12,000 mm stock bars.", finding.Detail);
+        }
+
+        [Fact]
+        public void At_the_zone_end_a_last_bar_mostly_lap_suggests_the_zone_lengths_that_cut_its_run_as_one_bar()
+        {
+            // #1447's pile: the H25 bars run 1,000 mm above the cut-off and a lap past zone 1's end, 12,500 mm, so their last
+            // bar adds 500 mm. Zone 1 ending 500 mm higher cuts them as one stock bar, and the 10 H20 lines that stop at zone
+            // 2's end then run 12,500 mm («Zone end only», #1447 -7953917413; question 3, -7958877657). The words are revision
+            // 3 of #1447's page; the numbers the model's, case zone-end-suggestion.
+            WorkbookSnapshot workbook = Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
+                                                 Sheet.Row(3, 8000, 10, 18));
+
+            Finding h25 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-02 ");
+            Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", h25.Title);
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
+                         + " Length to 9,500 and zone 2's to 12,500 (−99.8 kg a pile). Then the H20 bars on the 10 lines that stop at"
+                         + " zone 2's end run 12,500 mm, longer than one stock bar.", h25.Detail);
+
+            // The H20 bars that go on change size at 22,000 and run down a lap, to 13,200 mm; zone 2 ending 800 mm higher cuts
+            // them as one bar, and no run grows past a stock bar.
+            Finding h20 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-04 ");
+            Assert.Equal("Bar P1-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap.", h20.Title);
+            Assert.Equal("The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 2's"
+                         + " Length to 10,800 and zone 3's to 9,200 (−64.7 kg a pile).", h20.Detail);
+        }
+
+        [Fact]
+        public void A_run_the_suggestion_makes_longer_on_one_line_is_one_bar()
+        {
+            // #1447's pile with 19 H18 lines: one H20 line stops at zone 2's end (the model's numbers).
+            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
+                                              Sheet.Row(3, 8000, 19, 18)),
+                                     PileRules.LastBarHalfLap, "Bar P1-02 ");
+
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
+                         + " Length to 9,500 and zone 2's to 12,500 (−126.4 kg a pile). Then the H20 bar on the one line that stops at"
+                         + " zone 2's end runs 12,500 mm, longer than one stock bar.", finding.Detail);
+        }
+
+        [Fact]
+        public void A_run_the_suggestion_makes_longer_that_changes_size_says_so()
+        {
+            // Lower bars run up, zone 1 to 11,500 and all 20 lines on to the bottom: the H20 bars run from a lap above 11,500
+            // to the H18 at 22,000, one stock bar, until zone 1 ends 500 mm higher (the model's case zone-end-suggestion-size).
+            Finding finding = Single(Pile1447(30000, "Lower bars run up", Sheet.Row(1, 11500, 20, 25), Sheet.Row(2, 10500, 20, 20),
+                                              Sheet.Row(3, 8000, 20, 18)),
+                                     PileRules.LastBarHalfLap, "Bar P1-02 ");
+
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
+                         + " Length to 11,000 and zone 2's to 11,000 (−70.2 kg a pile). Then the H20 bars on the 20 lines that change"
+                         + " size at zone 2's end run 12,500 mm, longer than one stock bar.", finding.Detail);
+        }
+
+        [Fact]
+        public void A_run_the_suggestion_makes_longer_that_reaches_the_bottom_says_so()
+        {
+            // #1447's pile cut at 22,000: the H20 bars reach the cage's bottom (the model's case zone-end-suggestion-bottom).
+            Finding finding = Single(Pile1447(22000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20)),
+                                     PileRules.LastBarHalfLap, "Bar P1-02 ");
+
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
+                         + " Length to 9,500 and zone 2's to 12,500 (−70.2 kg a pile). Then the H20 bars on the 20 lines that reach the"
+                         + " bottom of the cage run 12,500 mm, longer than one stock bar.", finding.Detail);
+        }
+
+        [Fact]
+        public void A_suggestion_that_adds_steel_shows_its_kg_with_a_plus()
+        {
+            // H16 to 10,000 over H32: the H16 run down an H32 lap, 1,920, to 12,560 mm. Zone 1 ending 575 mm higher saves their
+            // 1,525 mm last bars and makes each H32 bar 575 mm longer, which weighs more (the model's numbers).
+            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 16), Sheet.Row(2, 20000, 20, 32)),
+                                     PileRules.LastBarHalfLap, "Bar P1-02 ");
+
+            Assert.Equal("The H16 bars run 12,560 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
+                         + " Length to 9,425 and zone 2's to 20,575 (+24.1 kg a pile).", finding.Detail);
+        }
+
+        [Theory]
+        [InlineData("-99.78275044577413", "−99.8")]
+        [InlineData("24.078874338117203", "+24.1")]
+        [InlineData("-1234.56", "−1,234.6")]
+        [InlineData("-0.04", "0.0")]
+        [InlineData("0.04", "0.0")]
+        public void A_suggestions_kg_reads_to_a_tenth_with_its_sign(string kg, string words)
+        {
+            Assert.EndsWith(" (" + words + " kg a pile).", Detail(HalfLap(CuttingKeys.Kg, kg)));
+        }
+
+        [Theory]
+        [InlineData("stop", "10", "Then the H20 bars on the 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar.")]
+        [InlineData("stop", "1", "Then the H20 bar on the one line that stops at zone 2's end runs 12,500 mm, longer than one stock bar.")]
+        [InlineData("size", "10", "Then the H20 bars on the 10 lines that change size at zone 2's end run 12,500 mm, longer than one stock bar.")]
+        [InlineData("size", "1", "Then the H20 bar on the one line that changes size at zone 2's end runs 12,500 mm, longer than one stock bar.")]
+        [InlineData("bottom", "10", "Then the H20 bars on the 10 lines that reach the bottom of the cage run 12,500 mm, longer than one stock bar.")]
+        [InlineData("bottom", "1", "Then the H20 bar on the one line that reaches the bottom of the cage runs 12,500 mm, longer than one stock bar.")]
+        public void Each_run_the_suggestion_makes_longer_says_how_its_lines_end(string end, string lines, string words)
+        {
+            Assert.EndsWith("(−99.8 kg a pile). " + words,
+                            Detail(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), lines,
+                                           CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), end)));
+        }
+
+        [Fact]
+        public void Two_runs_the_suggestion_makes_longer_follow_each_other()
+        {
+            string detail = Detail(HalfLap(CuttingKeys.Longer, "2",
+                                           CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10", CuttingKeys.LongerRun(1), "12500",
+                                           CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "stop",
+                                           CuttingKeys.LongerBar(2), "18", CuttingKeys.LongerLines(2), "1", CuttingKeys.LongerRun(2), "12600",
+                                           CuttingKeys.LongerZone(2), "3", CuttingKeys.LongerEnd(2), "size"));
+
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, set longitudinal zone 1's"
+                         + " Length to 9,500 and zone 2's to 12,500 (−99.8 kg a pile). Then the H20 bars on the 10 lines that stop at"
+                         + " zone 2's end run 12,500 mm, longer than one stock bar. Then the H18 bar on the one line that changes size"
+                         + " at zone 3's end runs 12,600 mm, longer than one stock bar.", detail);
+        }
+
+        [Theory]
+        [InlineData(CuttingKeys.Longer, "1")]          // the run made longer, with none of its values
+        [InlineData(CuttingKeys.Kg, "about 100")]
+        public void A_suggestion_whose_data_do_not_read_leaves_K04_its_rule_id_and_data(string key, string value)
+        {
+            Assert.False(IssueWords.TryWord(HalfLap(key, value), BarShapeReference.Bs8666Of2005, out string title, out string detail));
+            Assert.Null(title);
+            Assert.Null(detail);
+        }
+
+        [Fact]
+        public void A_run_made_longer_that_ends_in_a_way_the_words_do_not_know_leaves_K04_its_rule_id_and_data()
+        {
+            Assert.False(IssueWords.TryWord(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
+                                                    CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2",
+                                                    CuttingKeys.LongerEnd(1), "sideways"),
+                                            BarShapeReference.Bs8666Of2005, out string title, out string detail));
+            Assert.Null(title);
+            Assert.Null(detail);
+        }
+
+        private static string Detail(Issue issue)
+        {
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out _, out string detail));
+            return detail;
+        }
+
+        /// <summary>
+        /// The example with lower bars running up, H25 to 3,000, 20 H20 lines to 15,500 and 10 H16 on to the bottom, and the
+        /// Bars past zone change given; null leaves it blank, the zone end.
+        /// </summary>
+        private static WorkbookSnapshot LowerBarsRunUpTo16(string barsPastZoneChange)
+        {
+            object[] settings = SettingsWith(PileTables.SizeChangeLapPosition, "Lower bars run up",
+                                             PileTables.BarsPastZoneChange, barsPastZoneChange);
+            return Example.Workbook(Example.Settings(settings),
+                                    Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 3000, 20, 25),
+                                               Sheet.Row("P1", 2, 12500, 20, 20), Sheet.Row("P1", 3, 2500, 10, 16)));
+        }
+
+        /// <summary>
+        /// #1447's pile as the model types it (tools/rebarx/pile_model.py, pile_1447): one pile, A1, of a type P1 of Ø1200
+        /// with the cage given, the T16 spiral at 125 and T25 rings at 1,600 down all of it, the bars 40 diameters above the
+        /// cut-off and embedded 75, under the example's settings with the lap position given. Each zone is its number,
+        /// length, count and bar.
+        /// </summary>
+        private static WorkbookSnapshot Pile1447(double cage, string lapPosition, params object[][] zones)
+        {
+            object[] settings = SettingsWith(PileTables.SizeChangeLapPosition, lapPosition, PileTables.Projection, 40,
+                                             PileTables.Embedment, 75);
+            return Example.Workbook(Example.Settings(settings),
+                                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null)),
+                                    Sheet.Read(RebarXTables.LongitudinalZones, zones.Select(z => new object[] { "P1" }.Concat(z).ToArray()).ToArray()),
+                                    Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, cage, 16, 125)),
+                                    Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, cage, 25, 1600)),
+                                    Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1")));
+        }
+
+        /// <summary>The example's Settings row in full, with the example's bottom cover, and each column given its value.</summary>
+        private static object[] SettingsWith(params object[] columnsAndValues)
+        {
+            List<string> columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            var settings = new object[columns.Count];
+            Array.Copy(Example.SettingsRow(), settings, Example.SettingsRow().Length);
+            settings[columns.IndexOf(PileTables.BottomCover)] = 0;     // the example's, as Example.Settings gives a short row
+            for (int i = 0; i < columnsAndValues.Length; i += 2)
+                settings[columns.IndexOf((string)columnsAndValues[i])] = columnsAndValues[i + 1];
+            return settings;
+        }
+
+        /// <summary>
+        /// #1447's p-02 K-04 with its suggestion and no run made longer, each key and value given set over it. The core gives
+        /// an issue only from a schedule, so a test of data it never gives builds one through its constructor, which is
+        /// internal.
+        /// </summary>
+        private static Issue HalfLap(params string[] keysAndValues)
+        {
+            var data = new Dictionary<string, string>
+            {
+                [CuttingKeys.Mark] = "P1-02", [CuttingKeys.Length] = "2000", [CuttingKeys.Lap] = "1500", [CuttingKeys.Excess] = "500",
+                [CuttingKeys.Bar] = "25", [CuttingKeys.Run] = "12500", [CuttingKeys.Stock] = "12000", [CuttingKeys.Zone] = "1",
+                [CuttingKeys.ZoneLength] = "9500", [CuttingKeys.NextLength] = "12500", [CuttingKeys.Kg] = "-99.78275044577413",
+                [CuttingKeys.Longer] = "0",
+            };
+            for (int i = 0; i < keysAndValues.Length; i += 2)
+                data[keysAndValues[i]] = keysAndValues[i + 1];
+            ConstructorInfo make = typeof(Issue).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+            return (Issue)make.Invoke(new object[] { PileRules.LastBarHalfLap, IssueSeverity.Info, null, null, data });
         }
 
         [Fact]
