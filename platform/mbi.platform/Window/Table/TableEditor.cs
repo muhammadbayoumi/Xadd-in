@@ -1201,6 +1201,22 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// Computes every derived column again from the rows as the window holds them, and fits the columns to the new values:
+        /// for a column whose values follow something outside its table, which changed while the table did not (#1378 part 2,
+        /// the study's row 18). A change to the table itself binds it again, which computes them already. Does nothing before
+        /// the first <see cref="Bind"/>, while the skeleton covers the grid (<see cref="BeginLoading"/>), or with no derived
+        /// column.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A derived column gave no value for each row.</exception>
+        public void RecomputeDerived()
+        {
+            if (!_bound || _loading || _derived.Count == 0) return;
+            Recompute();
+            // A column fitted to narrower values would cut the new ones, such as «1 error · 1 warning» where the cell was empty.
+            if (IsHandleCreated) FitColumns();
+        }
+
+        /// <summary>
         /// Each column as wide as its header and its widest value; the delete column stays narrow. A column's glyph room is
         /// laid out again first, a room kept for a glyph gone taken back (#147 round 7); then a cell with a glyph gets its
         /// room again (#147 S2): Windows' own sizing does not count the glyph's padding.

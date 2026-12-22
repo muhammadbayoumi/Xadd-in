@@ -22,7 +22,7 @@ namespace RebarX.UI.Tests
     {
         private static readonly WorkbookRef Workbook = new WorkbookRef("wb-1", "Piles.xlsx");
 
-        [Fact(Skip = "Waits for the public recompute that follows #1519 into TableView (#1378 part 2); kept here so the work is on GitHub.")]
+        [Fact]
         public void A_types_Mass_follows_a_change_in_Piles()
         {
             var store = new RebarXEditingTests.Store();
@@ -50,7 +50,7 @@ namespace RebarX.UI.Tests
             With(store, (context, open) => Assert.Equal(followed, Grid(open(RebarXContent.PileTypesPage)).Rows[0].Cells[RebarXResults.Mass].Value));
         }
 
-        [Fact(Skip = "Waits for the public recompute that follows #1519 into TableView (#1378 part 2); kept here so the work is on GitHub.")]
+        [Fact]
         public void A_zones_Clear_spacing_follows_a_change_in_Pile_types()
         {
             var store = new RebarXEditingTests.Store();

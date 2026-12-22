@@ -164,7 +164,9 @@ namespace mbi.rebarx.ui
                                      Func<RebarXRead, int, RowSnapshot, CellValue> value)
         {
             string after = schema.Columns[schema.Columns.Count - 1].Header;
-            return new DerivedColumn(header, after, rows => Values(schema, rows, value), numberFormat, description: TableEditorWords.Pending);
+            // Every result is a number or numbers, set on the right as #1377 decided for them (Q1 A), but Checks, which is words.
+            return new DerivedColumn(header, after, rows => Values(schema, rows, value), numberFormat, description: TableEditorWords.Pending,
+                                     numeric: header != Checks);
         }
 
         private IReadOnlyList<CellValue> Values(TableSchema schema, IReadOnlyList<TableEditorRow> rows,

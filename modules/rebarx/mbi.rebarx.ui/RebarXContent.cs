@@ -733,7 +733,23 @@ namespace mbi.rebarx.ui
             CountRows();
             SetCalculateText();
             _drawing.Refill(_reads);
+            RecomputeResults(change.Tables);
             _context?.Redraw();
+        }
+
+        // The result columns follow every change (the study's row 18; #1285 rule 10), from the reads now: a view whose own
+        // table changed is bound again by its TableEdits, which computes them; every other view computes them again here.
+        private void RecomputeResults(IEnumerable<string> changed)
+        {
+            var tables = new HashSet<string>(changed, StringComparer.Ordinal);
+            foreach (TableView view in _typeViews.ToList())
+            {
+                if (!tables.Contains(RebarXTables.PileTypes.TableId)) view.RecomputeDerived();
+            }
+            foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
+            {
+                if (!tables.Contains(zones.TableId)) view.RecomputeDerived();
+            }
         }
 
         // The tree's counts of rows, from the reads now: a page of one table counts its rows, as Page sets them.

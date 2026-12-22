@@ -125,6 +125,12 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The table has a column of that header, or lacks the one it follows.</exception>
         public void AddDerived(DerivedColumn derived) => _editor.AddDerived(derived);
 
+        /// <summary>
+        /// Computes the derived columns again and fits them, for values that follow something outside the table
+        /// (<see cref="TableEditor.RecomputeDerived"/>).
+        /// </summary>
+        public void RecomputeDerived() => _editor.RecomputeDerived();
+
         /// <summary>Sets the italic value a blank cell of a column shows (<see cref="TableEditor.SetFallback"/>).</summary>
         /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
         /// <exception cref="ArgumentException">The table has no such column.</exception>

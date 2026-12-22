@@ -344,6 +344,18 @@ namespace RebarX.UI.Tests
             Assert.NotEqual(Dash, Values(read, PileTables.Types, RebarXResults.Mass, reads)[0]);
         }
 
+        // #1377 Q1 A: a number, or numbers, is set on the right; Checks is words.
+        [Fact]
+        public void Every_result_but_Checks_is_set_on_the_right()
+        {
+            RebarXResults results = Results(Reads());
+            List<DerivedColumn> all = results.TypeColumns(RebarXTables.PileTypes)
+                .Concat(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }.SelectMany(t => results.ZoneColumns(RebarXTables.Find(t))))
+                .ToList();
+            Assert.Equal(9, all.Count);
+            Assert.All(all, column => Assert.Equal(column.Header != RebarXResults.Checks, column.Numeric));
+        }
+
         [Fact]
         public void With_no_read_every_result_shows_the_dash()
         {
