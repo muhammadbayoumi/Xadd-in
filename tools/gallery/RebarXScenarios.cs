@@ -154,7 +154,7 @@ namespace mbi.gallery
                                                    && EditRecordValue(form, RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)));
             // Round 4 (#1132 stage 5 round 3, F1, F3): a named project's Design section, from where #1534's rows end and
             // #1132's begin.
-            string zone = RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChangeLength);
+            string zone = RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange);
             yield return Make1132(name + "-1132-settings-filled-design", () => Open1132(theme, settingsRows: SheetFilled()),
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, zone));
             yield return Make1132(name + "-1132-old-piles", () => Open1132(theme, old: true), RebarXContent.PilesPage, Sizes1132);
