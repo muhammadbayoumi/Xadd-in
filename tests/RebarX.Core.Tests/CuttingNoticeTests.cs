@@ -89,22 +89,25 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
-        /// K-04's suggestion, after its eight pairs: the bar below the size change, how far the lap with it rises and where
-        /// the lap then runs, the kg a pile within the tenth the words give, then each run it makes longer than one stock
-        /// bar, as five values: its bar, its lines, its run, its zone and how its lines end.
+        /// K-04's suggestion, after its eight pairs: the bar below the size change, how far the lap with it rises, where the
+        /// lap then runs and the stock bars the run is then cut from, the kg a pile within the tenth the words give, then each
+        /// run it cuts from more stock bars, as six values: its bar, its lines, its run, its zone, how its lines end and the
+        /// stock bars that held them.
         /// </summary>
-        private static void Suggests(Issue issue, int nextBar, int rise, int from, int to, double kg, params string[] longer)
+        private static void Suggests(Issue issue, int nextBar, int rise, int from, int to, int bars, double kg,
+                                     params string[] longer)
         {
+            Assert.Equal(0, longer.Length % 6);
             List<KeyValuePair<string, string>> data = issue.Data.ToList();
-            Assert.Equal(new[] { "nextBar=" + nextBar, "rise=" + rise, "raisedFrom=" + from, "raisedTo=" + to },
-                         data.Skip(8).Take(4).Select(d => d.Key + "=" + d.Value));
-            Assert.Equal(CuttingKeys.Kg, data[12].Key);
-            Assert.InRange(double.Parse(data[12].Value, CultureInfo.InvariantCulture), kg - 0.05, kg + 0.05);
-            var expected = new List<string> { "longer=" + longer.Length / 5 };
-            string[] keys = { "longerBar", "longerLines", "longerRun", "longerZone", "longerEnd" };
+            Assert.Equal(new[] { "nextBar=" + nextBar, "rise=" + rise, "raisedFrom=" + from, "raisedTo=" + to, "raisedBars=" + bars },
+                         data.Skip(8).Take(5).Select(d => d.Key + "=" + d.Value));
+            Assert.Equal(CuttingKeys.Kg, data[13].Key);
+            Assert.InRange(double.Parse(data[13].Value, CultureInfo.InvariantCulture), kg - 0.05, kg + 0.05);
+            var expected = new List<string> { "longer=" + longer.Length / 6 };
+            string[] keys = { "longerBar", "longerLines", "longerRun", "longerZone", "longerEnd", "longerHeld" };
             for (int i = 0; i < longer.Length; i++)
-                expected.Add(keys[i % 5] + (i / 5 + 1) + "=" + longer[i]);
-            Assert.Equal(expected, data.Skip(13).Select(d => d.Key + "=" + d.Value));
+                expected.Add(keys[i % 6] + (i / 6 + 1) + "=" + longer[i]);
+            Assert.Equal(expected, data.Skip(14).Select(d => d.Key + "=" + d.Value));
         }
 
         [Fact]
@@ -119,7 +122,7 @@ namespace RebarX.Core.Tests
                    "run", "12500", "stock", "12000");
             // The T25 lap with the T20 rises 500 mm. One lap past zone 2, the 10 T20 lines that stop already run 13,200: no
             // run gets longer (the model's numbers).
-            Suggests(half[0], 20, 500, 9500, 11000, -129.4);
+            Suggests(half[0], 20, 500, 9500, 11000, 1, -129.4);
             IsNotice(half[1], 1);
             // The 10 T20 lines that stop run one lap past zone 2's end, as far as the lap of the 10 that change size there,
             // and share their run: no lap ends the lines that stop, so no rise cuts the run as one bar.
@@ -145,11 +148,11 @@ namespace RebarX.Core.Tests
             IsNotice(half[0], 0);
             Starts(half[0], "type", "p", "mark", "p-02", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
                    "run", "12500", "stock", "12000");
-            Suggests(half[0], 20, 500, 9500, 11000, -99.8, "20", "10", "12500", "2", CuttingKeys.Stops);
+            Suggests(half[0], 20, 500, 9500, 11000, 1, -99.8, "20", "10", "12500", "2", CuttingKeys.Stops, "1");
             IsNotice(half[1], 1);
             Starts(half[1], "type", "p", "mark", "p-04", "length", "2400", "lap", "1200", "excess", "1200", "bar", "20",
                    "run", "13200", "stock", "12000");
-            Suggests(half[1], 18, 1200, 20800, 22000, -35.1);
+            Suggests(half[1], 18, 1200, 20800, 22000, 1, -35.1);
             Expect.Single(schedule, OnLap);
             Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing);
         }
@@ -185,7 +188,7 @@ namespace RebarX.Core.Tests
             IsNotice(half, 0);
             Starts(half, "type", "p", "mark", "p-02", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
                    "run", "12500", "stock", "12000");
-            Suggests(half, 20, 500, 9500, 11000, -70.2, "20", "20", "12500", "2", CuttingKeys.ChangesSize);
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "20", "12500", "2", CuttingKeys.ChangesSize, "1");
         }
 
         [Fact]
@@ -197,7 +200,7 @@ namespace RebarX.Core.Tests
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
-            Suggests(half, 20, 500, 9500, 11000, -70.2, "20", "20", "12500", "2", CuttingKeys.ReachesBottom);
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "20", "12500", "2", CuttingKeys.ReachesBottom, "1");
         }
 
         [Theory]
@@ -212,7 +215,7 @@ namespace RebarX.Core.Tests
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
-            if (suggests) Suggests(half, 20, 1200, 9800, 11000, -148.8);
+            if (suggests) Suggests(half, 20, 1200, 9800, 11000, 1, -148.8);
             else Assert.Equal(8, half.Data.Count);
         }
 
@@ -257,15 +260,98 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_run_of_three_stock_bars_gets_no_suggestion()
+        public void A_run_of_three_stock_bars_is_cut_as_two_when_its_lap_rises()
         {
-            // The H25 bars run 23,500 mm, three stock bars, the last half lap: the approved words cut a run as one bar.
+            // #1595's review: the T25 bars run 23,500 mm, two stock bars and a 2,500 bar, half of it lap. Their lap with the
+            // T20 rises 1,000 mm, to run from 20,000 to 21,500, so the run ends where its second bar does: two bars, and no
+            // run gets longer (the model's case lap-rise-three-bars).
             PileSchedule schedule = Example(zones: new double[] { 0, 21000, 20, 25, 21000, 30000, 20, 20 });
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
-            Has(half, "type", "p", "mark", "p-02", "length", "2500", "lap", "1500", "excess", "1000", "bar", "25",
-                "run", "23500", "stock", "12000");
+            Starts(half, "type", "p", "mark", "p-02", "length", "2500", "lap", "1500", "excess", "1000", "bar", "25",
+                   "run", "23500", "stock", "12000");
+            Suggests(half, 20, 1000, 20000, 21500, 2, -143.2);
+        }
+
+        [Fact]
+        public void A_run_two_stock_bars_held_that_the_lap_rise_cuts_from_three_is_named()
+        {
+            // #1595's review: zone 2 to 31,400 in a 36,000 cage, the bars that stop ending at their zone. The 10 T20 lines that
+            // change size at 31,400 run 22,600 mm, two stock bars; the T25 lap rising 500 mm makes them 23,100, three, which
+            // the suggestion names with the two that held them (the model's case lap-rise-two-to-three).
+            PileSchedule schedule = Example(zones: new double[] { 0, 10000, 20, 25, 10000, 31400, 20, 20, 31400, 36000, 10, 18 },
+                                            cage: 36000, past: BarsPastZoneChange.None);
+
+            Issue half = Notices(schedule, HalfLap)[0];
+            IsNotice(half, 0);
+            Starts(half, "type", "p", "mark", "p-02", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
+                   "run", "12500", "stock", "12000");
+            Suggests(half, 20, 500, 9500, 11000, 1, -99.8, "20", "10", "23100", "2", CuttingKeys.ChangesSize, "2");
+        }
+
+        [Fact]
+        public void The_lines_of_one_run_the_lap_rise_makes_longer_are_named_by_how_they_end()
+        {
+            // #1595's review: zone 2 to 20,800, then 10 T16. The 10 T20 lines that stop run one lap on, to 22,000, as far as
+            // the 10 that change size run down, so all 20 are one run of 12,000 mm; the T25 lap rising 500 mm makes it 12,500,
+            // named for the lines that stop, then for those that change size (the model's case lap-rise-two-ends).
+            PileSchedule schedule = Example(zones: new double[] { 0, 10000, 20, 25, 10000, 20800, 20, 20, 20800, 30000, 10, 16 });
+
+            Issue half = Expect.Single(schedule, HalfLap);
+            IsNotice(half, 0);
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "10", "12500", "2", CuttingKeys.Stops, "1",
+                     "20", "10", "12500", "2", CuttingKeys.ChangesSize, "1");
+        }
+
+        [Fact]
+        public void Two_runs_the_lap_rise_makes_longer_are_named_in_mark_order()
+        {
+            // #1595's review: zone 1 to 10,725, zone 2 to 21,525, then 10 T16. The T25 lap rises 1,225 mm, to 9,500 to
+            // 11,000: the 10 T20 lines that change size at 21,525 then run 13,225 mm and the 10 that stop there 12,025, the
+            // longer first, as their marks go (the model's case lap-rise-two-runs).
+            PileSchedule schedule = Example(zones: new double[] { 0, 10725, 20, 25, 10725, 21525, 20, 20, 21525, 30000, 10, 16 },
+                                            past: BarsPastZoneChange.None);
+
+            Issue half = Expect.Single(schedule, HalfLap);
+            IsNotice(half, 0);
+            Starts(half, "type", "p", "mark", "p-02", "length", "2725", "lap", "1500", "excess", "1225", "bar", "25",
+                   "run", "13225", "stock", "12000");
+            Suggests(half, 20, 1225, 9500, 11000, 1, -90.3, "20", "10", "13225", "2", CuttingKeys.ChangesSize, "1",
+                     "20", "10", "12025", "2", CuttingKeys.Stops, "1");
+        }
+
+        [Fact]
+        public void The_lines_of_one_run_the_lap_rise_makes_longer_are_named_by_the_zone_they_end_in()
+        {
+            // #1595's review: zone 2 ends at 20,000, where 10 T20 lines stop and run a typed 1,900 mm, to 21,900; the 10 that
+            // go on to 20,700 run down 1,200 into the T18, to the same 21,900. One run of 11,900 mm, its lines ending in two
+            // zones; the T25 lap rising 500 mm makes it 12,400, named by each line's own zone (the model's case
+            // lap-rise-merged-run).
+            PileSchedule schedule = Example(zones: new double[] { 0, 10000, 20, 25, 10000, 20000, 20, 20, 20000, 20700, 10, 20,
+                                                                  20700, 30000, 10, 18 },
+                                            past: BarsPastZoneChange.TypedLength, pastLength: 1900);
+
+            Issue half = Expect.Single(schedule, HalfLap);
+            IsNotice(half, 0);
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "10", "12400", "2", CuttingKeys.Stops, "1",
+                     "20", "10", "12400", "3", CuttingKeys.ChangesSize, "1");
+        }
+
+        [Fact]
+        public void A_lap_rise_that_would_start_the_lap_above_the_cut_off_gives_no_suggestion()
+        {
+            // #1595's review: 4 T32 to 500 mm, then 4 T25, with 5,000 mm stock bars and the bars 100 diameters above the
+            // cut-off. The T32 run, 5,620 mm, is two bars; one would hold it were its lap with the T25 raised 625 mm, but the
+            // lap would then start 125 mm above the cut-off, in the pile cap, so nothing is suggested (the model's case
+            // lap-rise-cut-off). Without that check the priced build starts the T25 at their own projection instead.
+            PileSchedule schedule = Example(stock: 5000, projection: 100, zones: new double[] { 0, 500, 4, 32, 500, 30000, 4, 25 },
+                                            past: BarsPastZoneChange.None);
+
+            Issue half = Expect.Single(schedule, HalfLap);
+            IsNotice(half, 0);
+            Has(half, "type", "p", "mark", "p-02", "length", "2550", "lap", "1920", "excess", "630", "bar", "32",
+                "run", "5620", "stock", "5000");
         }
 
         [Theory]

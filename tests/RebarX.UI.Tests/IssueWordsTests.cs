@@ -245,7 +245,8 @@ namespace RebarX.UI.Tests
         {
             Assert.EndsWith("(−99.8 kg a pile). " + words,
                             Detail(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), lines,
-                                           CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), end)));
+                                           CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), end,
+                                           CuttingKeys.LongerHeld(1), "1")));
         }
 
         [Fact]
@@ -253,9 +254,9 @@ namespace RebarX.UI.Tests
         {
             string detail = Detail(HalfLap(CuttingKeys.Longer, "2",
                                            CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10", CuttingKeys.LongerRun(1), "12500",
-                                           CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "stop",
+                                           CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "stop", CuttingKeys.LongerHeld(1), "1",
                                            CuttingKeys.LongerBar(2), "18", CuttingKeys.LongerLines(2), "1", CuttingKeys.LongerRun(2), "12600",
-                                           CuttingKeys.LongerZone(2), "3", CuttingKeys.LongerEnd(2), "size"));
+                                           CuttingKeys.LongerZone(2), "3", CuttingKeys.LongerEnd(2), "size", CuttingKeys.LongerHeld(2), "1"));
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
                          + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
@@ -264,14 +265,56 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
+        [InlineData("1", "one bar")]
+        [InlineData("2", "two bars")]
+        [InlineData("9", "nine bars")]
+        [InlineData("10", "10 bars")]
+        public void A_suggestion_says_how_many_bars_the_raised_run_is_cut_from(string bars, string words)
+        {
+            // #1595's review: a run of three stock bars or more rises to one bar fewer. The words for one bar are the ones the
+            // owner confirmed (#1447 -7965998991); the rest are the session's own.
+            Assert.StartsWith("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as " + words + ", raise their lap",
+                              Detail(HalfLap(CuttingKeys.RaisedBars, bars)));
+        }
+
+        [Theory]
+        [InlineData("1", "one stock bar")]
+        [InlineData("2", "two lapped stock bars")]
+        [InlineData("3", "three lapped stock bars")]
+        [InlineData("12", "12 lapped stock bars")]
+        public void Each_run_the_suggestion_makes_longer_says_how_many_stock_bars_held_it(string held, string words)
+        {
+            Assert.EndsWith(" on the 10 lines that change size at zone 2's end run 23,100 mm, longer than " + words + ".",
+                            Detail(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
+                                           CuttingKeys.LongerRun(1), "23100", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "size",
+                                           CuttingKeys.LongerHeld(1), held)));
+        }
+
+        [Theory]
         [InlineData(CuttingKeys.Longer, "1")]          // the run made longer, with none of its values
         [InlineData(CuttingKeys.Kg, "about 100")]
         [InlineData(CuttingKeys.Rise, "half a metre")]
         [InlineData(CuttingKeys.RaisedFrom, "")]
         [InlineData(CuttingKeys.NextBar, "H20")]       // a bar is its size, the words add the letter
+        [InlineData(CuttingKeys.RaisedBars, "0")]      // the raised run is cut from one bar or more
+        [InlineData(CuttingKeys.RaisedBars, "")]
         public void A_suggestion_whose_data_do_not_read_leaves_K04_its_rule_id_and_data(string key, string value)
         {
             Assert.False(IssueWords.TryWord(HalfLap(key, value), BarShapeReference.Bs8666Of2005, out string title, out string detail));
+            Assert.Null(title);
+            Assert.Null(detail);
+        }
+
+        [Theory]
+        [InlineData(null)]          // no longerHeld1
+        [InlineData("0")]
+        [InlineData("1.5")]
+        public void A_run_made_longer_without_the_stock_bars_that_held_it_leaves_K04_its_rule_id_and_data(string held)
+        {
+            var pairs = new List<string> { CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
+                                           CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "stop" };
+            if (held != null) pairs.AddRange(new[] { CuttingKeys.LongerHeld(1), held });
+            Assert.False(IssueWords.TryWord(HalfLap(pairs.ToArray()), BarShapeReference.Bs8666Of2005, out string title, out string detail));
             Assert.Null(title);
             Assert.Null(detail);
         }
@@ -281,7 +324,7 @@ namespace RebarX.UI.Tests
         {
             Assert.False(IssueWords.TryWord(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
                                                     CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2",
-                                                    CuttingKeys.LongerEnd(1), "sideways"),
+                                                    CuttingKeys.LongerEnd(1), "sideways", CuttingKeys.LongerHeld(1), "1"),
                                             BarShapeReference.Bs8666Of2005, out string title, out string detail));
             Assert.Null(title);
             Assert.Null(detail);
@@ -348,7 +391,7 @@ namespace RebarX.UI.Tests
                 [CuttingKeys.Mark] = "P1-02", [CuttingKeys.Length] = "2000", [CuttingKeys.Lap] = "1500", [CuttingKeys.Excess] = "500",
                 [CuttingKeys.Bar] = "25", [CuttingKeys.Run] = "12500", [CuttingKeys.Stock] = "12000", [CuttingKeys.NextBar] = "20",
                 [CuttingKeys.Rise] = "500", [CuttingKeys.RaisedFrom] = "9500", [CuttingKeys.RaisedTo] = "11000",
-                [CuttingKeys.Kg] = "-99.78275044577413", [CuttingKeys.Longer] = "0",
+                [CuttingKeys.RaisedBars] = "1", [CuttingKeys.Kg] = "-99.78275044577413", [CuttingKeys.Longer] = "0",
             };
             for (int i = 0; i < keysAndValues.Length; i += 2)
                 data[keysAndValues[i]] = keysAndValues[i + 1];

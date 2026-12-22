@@ -407,13 +407,20 @@ namespace mbi.rebarx.core
         /// <summary>K-04's suggestion: where the raised lap ends, mm down the cage.</summary>
         public const string RaisedTo = "raisedTo";
 
+        /// <summary>
+        /// K-04's suggestion: how many stock bars the run is cut from once the lap rises, one fewer than before (#1595's
+        /// review).
+        /// </summary>
+        public const string RaisedBars = "raisedBars";
+
         /// <summary>K-04's suggestion: the change it makes in the type's kg a pile, negative where it saves steel.</summary>
         public const string Kg = "kg";
 
         /// <summary>
-        /// K-04's suggestion: how many runs, other than its own, it makes longer than one stock bar. Each is numbered from 1, in
-        /// mark order: <see cref="LongerBar"/>, <see cref="LongerLines"/>, <see cref="LongerRun"/>, <see cref="LongerZone"/>
-        /// and <see cref="LongerEnd"/>.
+        /// K-04's suggestion: how many runs, other than its own, it cuts from more stock bars, counted by their bar lines that
+        /// end alike, in one zone, from as many stock bars. Each is numbered from 1, in mark order: <see cref="LongerBar"/>,
+        /// <see cref="LongerLines"/>, <see cref="LongerRun"/>, <see cref="LongerZone"/>, <see cref="LongerEnd"/> and
+        /// <see cref="LongerHeld"/>.
         /// </summary>
         public const string Longer = "longer";
 
@@ -459,6 +466,15 @@ namespace mbi.rebarx.core
         public static string LongerEnd(int j)
         {
             return Numbered("longerEnd", j);
+        }
+
+        /// <summary>
+        /// How many stock bars held that run before the suggestion, which then cuts it from more: longerHeld1 and on (#1595's
+        /// review).
+        /// </summary>
+        public static string LongerHeld(int j)
+        {
+            return Numbered("longerHeld", j);
         }
 
         private static string Numbered(string key, int j)

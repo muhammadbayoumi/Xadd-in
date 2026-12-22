@@ -81,21 +81,25 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// K-04's suggestion, where the core gives one (#1447): how far to raise the run's lap with the bars below the size
         /// change, and where it then runs, the zones' Lengths left as typed (the owner, -7965792946, as a suggestion,
-        /// -7965930660), with the change in the type's kg a pile, and each run the rise makes longer than one stock bar
-        /// (question 3, -7958877657). The owner confirmed the words for #1447's two runs (-7965998991); the words for one
-        /// line, and for lines that change size or reach the bottom, are the session's own. None without the core's.
+        /// -7965930660), with the change in the type's kg a pile, and each run the rise cuts from more stock bars (question 3,
+        /// -7958877657). The owner confirmed the words for #1447's two runs (-7965998991); the words for one line, for lines
+        /// that change size or reach the bottom, for a run then cut as more than one bar, and for a run more than one stock
+        /// bar held (#1595's review), are the session's own. None without the core's.
         /// </summary>
         private static string Suggestion(Reader data, BarShapeReference reference)
         {
             if (!data.Has(CuttingKeys.Rise)) return "";
-            var words = new StringBuilder(" To cut them as one bar, raise their lap with the " + data.Bar(CuttingKeys.NextBar, reference)
+            int bars = data.Count(CuttingKeys.RaisedBars);
+            if (bars < 1) data.Fail();
+            var words = new StringBuilder(" To cut them as " + (bars == 1 ? "one bar" : Spelled(bars) + " bars")
+                                          + ", raise their lap with the " + data.Bar(CuttingKeys.NextBar, reference)
                                           + " bars by " + data.Mm(CuttingKeys.Rise) + " mm, so that it runs from "
                                           + data.Mm(CuttingKeys.RaisedFrom) + " to " + data.Mm(CuttingKeys.RaisedTo) + " mm ("
                                           + data.Kg(CuttingKeys.Kg) + " kg a pile).");
             int longer = data.Count(CuttingKeys.Longer);
             for (int j = 1; j <= longer && !data.Failed; j++)
             {
-                int lines = data.Count(CuttingKeys.LongerLines(j));
+                int lines = data.Count(CuttingKeys.LongerLines(j)), held = data.Count(CuttingKeys.LongerHeld(j));
                 string end = data.Text(CuttingKeys.LongerEnd(j));
                 string at = " at zone " + Whole(data.Count(CuttingKeys.LongerZone(j))) + "'s end";
                 bool one = lines == 1;
@@ -108,10 +112,16 @@ namespace mbi.rebarx.ui.results
                     data.Fail();
                     break;
                 }
+                if (held < 1)
+                {
+                    data.Fail();
+                    break;
+                }
                 words.Append(" Then the " + data.Bar(CuttingKeys.LongerBar(j), reference)
                              + (one ? " bar on the one line that " + how + " runs "
                                     : " bars on the " + Whole(lines) + " lines that " + how + " run ")
-                             + data.Mm(CuttingKeys.LongerRun(j)) + " mm, longer than one stock bar.");
+                             + data.Mm(CuttingKeys.LongerRun(j)) + " mm, longer than "
+                             + (held == 1 ? "one stock bar" : Spelled(held) + " lapped stock bars") + ".");
             }
             return words.ToString();
         }
@@ -119,6 +129,13 @@ namespace mbi.rebarx.ui.results
         private static string Whole(int value)
         {
             return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A count of bars, one to nine in words, as the sentence reads them, and more in figures.</summary>
+        private static string Spelled(int value)
+        {
+            string[] words = { "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" };
+            return value >= 1 && value <= 9 ? words[value - 1] : Whole(value);
         }
 
         /// <summary>Parts joined as a sentence lists them: "a", "a and b", "a, b and c".</summary>

@@ -123,6 +123,12 @@ namespace RebarX.Core.Tests
                 { "lap-rise-whole-lap", 143 },        // the lap rises all its length, the owner's limit
                 { "lap-rise-lower-bars-run-up", 160 },    // the lap already lies in the upper zone: nothing suggested
                 { "zone-end-past-the-bottom", 94 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
+                { "lap-rise-three-bars", 128 },     // #1595's review: a run of three stock bars, cut as two
+                { "lap-rise-two-to-three", 210 },       // a run two stock bars held, then three
+                { "lap-rise-two-ends", 160 },       // one run made longer, its lines named by how they end
+                { "lap-rise-two-runs", 176 },       // two runs made longer, in mark order
+                { "lap-rise-merged-run", 160 },     // one run made longer, its lines named by the zone they end in
+                { "lap-rise-cut-off", 144 },        // the lap would start above the cut-off: nothing suggested
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
