@@ -304,7 +304,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Y, required: false, format: Coordinate),
                 Number(PileTables.CutOff, required: false, format: Level),
                 Number(PileTables.Toe, required: false, format: Level),
-                // MOCK (#1132 step 3): with the levels, as concept v26 keeps them (the coordinator's ruling on #1644).
+                // MOCK (#1132 step 3): with the levels, as concept v26 keeps them (the coordinator's ruling, #1132 -7969869990).
                 Number(PileTables.Platform, required: false, format: Level),
                 Option<OnKeyPlan>(PileTables.OnKeyPlan),
                 Mark(PileTables.Cap, required: false),
