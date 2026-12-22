@@ -99,7 +99,7 @@ namespace RebarX.UI.Tests
         {
             return new Dictionary<string, object[][]>
             {
-                [PileTables.Settings] = new[] { SettingsRow() },
+                [PileTables.Settings] = new[] { WithBottomCover(SettingsRow()) },
                 [PileTables.Types] = new[] { Sheet.Row("P1", 1200, 75, 18000, 24) },
                 [PileTables.Longitudinal] = new[] { Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 8000, 10, 25) },
                 [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 15000, 12, 150) },
@@ -114,7 +114,17 @@ namespace RebarX.UI.Tests
         }
 
         public static TableSnapshot Settings(params object[][] rows)
-            => Sheet.Read(RebarXTables.Settings, rows.Length == 0 ? new[] { SettingsRow() } : rows);
+            => Sheet.Read(RebarXTables.Settings, (rows.Length == 0 ? new[] { SettingsRow() } : rows).Select(WithBottomCover).ToArray());
+
+        /// <summary>
+        /// A Settings row that stops before Bottom cover, given 0 there: example-p1's cage reaches its toe, so the model types
+        /// no bottom cover for it (#1304), where a blank one is 75 mm. A row that reaches the column keeps its own.
+        /// </summary>
+        private static object[] WithBottomCover(object[] row)
+        {
+            int at = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.BottomCover);
+            return row.Length > at ? row : row.Concat(Enumerable.Repeat<object>(null, at - row.Length)).Concat(new object[] { 0 }).ToArray();
+        }
 
         public static TableSnapshot Table(string table) => Sheet.Read(RebarXTables.Find(table), Rows()[table]);
 

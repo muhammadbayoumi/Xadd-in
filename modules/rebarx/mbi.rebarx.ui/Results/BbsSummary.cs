@@ -78,7 +78,11 @@ namespace mbi.rebarx.ui.results
             return cell.Header == null ? row : row + ", " + cell.Header;
         }
 
-        private static string Item(Issue issue)
+        /// <summary>
+        /// A core issue in words: its rule id and severity, its data, and how many more cells it cites. The BBS sheet's lines
+        /// and the window's findings (<see cref="RebarXFindings"/>) both word an issue here.
+        /// </summary>
+        internal static string Item(Issue issue)
         {
             string item = issue.RuleId + " " + issue.Severity;
             if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Quoted(Value(d.Value)))) + ")";

@@ -50,7 +50,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The blocks column's width, mm (blk:28, RW = 150; #1106 -7902054322).</summary>
         public const double ColumnWidthMm = 150;
 
-        /// <summary>The elevation's scale across, 1:20 (s11:354, ELEV_PILE_W = s10.D / s10.SC).</summary>
+        /// <summary>
+        /// The elevation's finest scale across, 1:20 (s11:354, ELEV_PILE_W = s10.D / s10.SC): a type's own is this or smaller
+        /// (<see cref="ElevationRatioOf"/>).
+        /// </summary>
         public const double ElevationRatio = 20;
 
         /// <summary>The sections' scale, 1:10 (s11:129, SEC_SCALE).</summary>
@@ -101,8 +104,26 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// The elevation's scale across on sheet 2, as 1:this: 1:<see cref="ElevationRatio"/>, unless that would draw the pile
+        /// wider than its cap is drawn thick; then just small enough that the two are equal, max(20, D / t), t being the
+        /// cap's thickness at the cage's scale down (<see cref="CageHeight"/> over the cage's length). The owner's answer on
+        /// #1329, «1. ≤ cap thickness» (-7909608315): «يجب وضع نسبة اكثر منطقية بحيث شكل الخازوق كعرض لا يتعدى سمك الpilecap».
+        /// A type without a cap is at 1:20. A cap still wider than the elevation's box stops at its edges (#1329's break-line
+        /// answer, drawn by <see cref="ElevationScene"/>).
+        /// </summary>
+        /// <param name="type">The pile type's schedule: its diameter, its cage's length and its cap.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+        public static double ElevationRatioOf(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            if (type.Cap == null) return ElevationRatio;
+            double thick = type.Cap.Thickness * CageHeight(type) / type.Row.CageLength;      // mm of paper
+            return Math.Max(ElevationRatio, type.Row.Diameter / thick);
+        }
+
+        /// <summary>
         /// The elevation's vertical exaggeration on sheet 2: the cage drawn step 10's ROOM_CAP tall, its share of the 524 mm
-        /// room beside the type's cap, while the pile is at 1:<see cref="ElevationRatio"/> across (s11:354-358,
+        /// room beside the type's cap, while the pile is at its scale across (<see cref="ElevationRatioOf"/>; s11:354-358,
         /// ELEV_PILE_W = s10.D / s10.SC, s2.ROOM = s10.ROOM_CAP).
         /// </summary>
         /// <param name="type">The pile type's schedule: its cage's length and its cap.</param>
@@ -110,7 +131,7 @@ namespace mbi.rebarx.ui.drawing
         public static double ElevationExaggeration(PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            return CageHeight(type) * ElevationRatio / type.Row.CageLength;
+            return CageHeight(type) * ElevationRatioOf(type) / type.Row.CageLength;
         }
 
         // The middle column: x_mid = ex + ELEV_W + 4 (s2:573, ELEV_W = 220 at s11:55), 292.68 for P1. This session parts the
@@ -224,7 +245,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
         /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
@@ -249,7 +270,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
         /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
         /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
         /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
@@ -279,7 +300,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule, as the core computed it.</param>
         /// <param name="titleBlock">The title block's values, from Settings (#1184).</param>
-        /// <param name="notes">The project's notes, one a line (<see cref="ProjectNotes.Lines"/>, #1186).</param>
+        /// <param name="notes">The notes block's lines, one a line; one that starts with a space takes no number (<see cref="SheetNotes.Lines"/>, #1450).</param>
         /// <param name="parties">The parties, one block each by role (#1264), as PileInput.Parties reads them.</param>
         /// <param name="revisions">The revisions, oldest first, as PileInput.Revisions reads them (#1264).</param>
         /// <param name="references">The references, in the sheet's order, as PileInput.References reads them (#1264).</param>
@@ -319,11 +340,11 @@ namespace mbi.rebarx.ui.drawing
             // The sheet draws the elevation under its own exaggeration, not the Drawing tab's. A cage so long or so short that
             // this exaggeration is not one a scene takes (Scene.TakesExaggeration) gets no sheet 2: Of refuses the type, as
             // ElevationScene.Draw would, before anything is composed; the type's other drawings are not touched.
-            double exaggeration = ElevationExaggeration(type);
+            double ratio = ElevationRatioOf(type), exaggeration = ElevationExaggeration(type);
             if (!Scene.TakesExaggeration(exaggeration))
                 throw new ArgumentException(string.Format(CultureInfo.InvariantCulture,
-                    "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
-                    type.Row.CageLength, CageHeight(type), ElevationRatio, exaggeration), nameof(type));
+                    "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0.##} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
+                    type.Row.CageLength, CageHeight(type), ratio, exaggeration), nameof(type));
 
             SheetSize size = SheetSize.A1;
             Layout layout = Layout.Of(type);
@@ -331,14 +352,17 @@ namespace mbi.rebarx.ui.drawing
 
             var viewports = new List<Viewport> { Viewport.PaperSpace(PaperId, Paper(type, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size), size) };
 
-            Scene elevation = ElevationScene.Draw(type, version, exaggeration);
-            viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ElevationRatio, elevation.VerticalExaggeration, layout.CutOff))));
+            // The cap reaches no further from the pile's axis than the elevation's box lets it on its nearer side (#1329's
+            // break-line answer): that room on paper, in the model's millimetres at the type's scale across.
+            double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
+            Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach);
+            viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
             // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
             // the same level as the elevation's, so each bar stands level with the part of the pile it fills (s2:652-653).
             Bounds slot = layout.MainBars;
             viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(type, version, exaggeration),
-                                              Placed(slot, ElevationRatio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
+                                              Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
 
             for (int i = 0; i < layout.Cuts.Count; i++)
             {
@@ -512,7 +536,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // What each block holds: the title and the project from Settings, the parties, the revisions and the references from
-        // their tables (#1264), the notes from Settings; the key plan from the schedule's key plan piles (#736).
+        // their tables (#1264), the notes as given (SheetNotes, #1450); the key plan from the schedule's key plan piles (#736).
         private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, TitleBlock titleBlock,
                                                         IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                                         IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,

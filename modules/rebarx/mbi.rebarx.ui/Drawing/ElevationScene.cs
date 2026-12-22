@@ -77,6 +77,11 @@ namespace mbi.rebarx.ui.drawing
         /// height), or <c>null</c> for <see cref="Exaggeration"/>'s, the Drawing tab's. The page's offsets down, the cap's
         /// marks and the note on the cage's proportion all follow it.
         /// </param>
+        /// <param name="capReach">
+        /// How far from the pile's axis the cap may be drawn, mm, when its caller's box limits it (#1329's break-line answer:
+        /// sheet 2's elevation box), or <c>null</c> for no limit. A cap whose break line would pass it stops so that its
+        /// break line's zigzag ends on it, but never inside the pile's face; its texts follow it (<see cref="CapTexts"/>).
+        /// </param>
         /// <returns>The elevation's scene.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         /// <exception cref="ArgumentException">
@@ -84,9 +89,12 @@ namespace mbi.rebarx.ui.drawing
         /// vertical exaggeration, <paramref name="exaggeration"/> or <see cref="Exaggeration"/>'s, is not one a scene takes
         /// (<see cref="Scene.TakesExaggeration"/>).
         /// </exception>
-        public static Scene Draw(PileTypeSchedule type, string version, double? exaggeration = null)
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="capReach"/> is not more than 0, or is NaN.</exception>
+        public static Scene Draw(PileTypeSchedule type, string version, double? exaggeration = null, double? capReach = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
+            if (capReach.HasValue && !(capReach.Value > 0))
+                throw new ArgumentOutOfRangeException(nameof(capReach), capReach.Value, "The cap's reach is a length: more than 0.");
             PileLeftOutReason? refusal = PileScenes.Refusal(type);
             if (refusal == PileLeftOutReason.Error)
                 throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
@@ -94,16 +102,17 @@ namespace mbi.rebarx.ui.drawing
             {
                 if (refusal == PileLeftOutReason.Proportion)
                     throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(type));
-                return Drawn(type, version, Exaggeration(type.Row), Tall);
+                return Drawn(type, version, Exaggeration(type.Row), Tall, capReach);
             }
             if (!Scene.TakesExaggeration(exaggeration.Value))
                 throw new ArgumentException("The elevation's vertical exaggeration is not one a scene takes.", nameof(exaggeration));
             // How many times as tall as wide the cage is drawn under it: Tall, in general.
-            return Drawn(type, version, exaggeration.Value, exaggeration.Value * type.Row.CageLength / type.Row.Diameter);
+            return Drawn(type, version, exaggeration.Value, exaggeration.Value * type.Row.CageLength / type.Row.Diameter, capReach);
         }
 
-        // The elevation under an exaggeration already checked, the cage drawn tall times as tall as the pile is wide.
-        private static Scene Drawn(PileTypeSchedule type, string version, double exaggeration, double tall)
+        // The elevation under an exaggeration already checked, the cage drawn tall times as tall as the pile is wide, and its cap
+        // no further out than the reach, mm, when one is given.
+        private static Scene Drawn(PileTypeSchedule type, string version, double exaggeration, double tall, double? capReach)
         {
             double inside = type.SpiralInsideDiameter.Value;      // mm
             var pile = new EntityRef(PileEntities.Type, type.Mark);
@@ -123,8 +132,9 @@ namespace mbi.rebarx.ui.drawing
             };
             if (type.Cap != null)
             {
-                layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, across, tall), 0));
-                texts.AddRange(CapTexts(pile, type, across, tall));
+                double half = CapHalfWidth(type, across, capReach);      // mm
+                layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, half, across, tall), 0));
+                texts.AddRange(CapTexts(pile, type, half, across, tall));
             }
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));
             if (type.Laps.Count > 0)
@@ -411,18 +421,19 @@ namespace mbi.rebarx.ui.drawing
         /// The pile cap around the pile's head (#788 part 3b2, the design of
         /// docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py <c>_cap_in_elevation</c>): its concrete from the cap's
         /// top to its soffit (<see cref="CapTop"/>, <see cref="Soffit"/>), drawn at the cage's vertical scale and not to its
-        /// width. It stops <see cref="CapRoom"/> of the page's pixels outside each of the pile's faces, where a break line
+        /// width. It stops <paramref name="half"/> out from the pile's axis (<see cref="CapHalfWidth"/>), where a break line
         /// cuts it, as step 10's cap section cuts it; its top and its soffit are lines, and it has no sides («شيل المربع
         /// المحاوط», the owner, 2026-12-18). The bars that reach the cut-off already run up into it (part 3a).
         /// </summary>
         /// <param name="pile">What the cap stands for: the type.</param>
         /// <param name="type">The pile type's schedule, with its cap.</param>
+        /// <param name="half">Half the width the cap is drawn, mm (<see cref="CapHalfWidth"/>).</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
-        private static List<Primitive> Cap(EntityRef pile, PileTypeSchedule type, double across, double tall)
+        private static List<Primitive> Cap(EntityRef pile, PileTypeSchedule type, double half, double across, double tall)
         {
-            double half = CapHalfWidth(type, across), top = CapTop(type.Cap), soffit = Soffit(type.Cap);      // mm
-            double down = Down(type, tall), middle = (top + soffit) / 2;                                               // mm
+            double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                  // mm
+            double down = Down(type, tall), middle = (top + soffit) / 2;                               // mm
             var cap = new List<Primitive>
             {
                 new Polygon(pile, new[]
@@ -435,13 +446,14 @@ namespace mbi.rebarx.ui.drawing
             };
             foreach (int side in Sides)
             {
-                // The break line: from 6 of the page's pixels above the top to 6 below the soffit, with its zigzag of 4 pixels
-                // each way at the middle (step 10's cap section draws 3 and 2 of its sheet's mm; the page's pixels are half as big).
+                // The break line: from 6 of the page's pixels above the top to 6 below the soffit, with its zigzag of Zigzag
+                // pixels each way at the middle (step 10's cap section draws 3 and 2 of its sheet's mm; the page's pixels are half
+                // as big).
                 double x = side * half;
                 cap.Add(new Polyline(pile, new[]
                 {
-                    Place(x, top - 6 * down), Place(x, middle - 6 * down), Place(x - side * 4 * across, middle - 2 * down),
-                    Place(x + side * 4 * across, middle + 2 * down), Place(x, middle + 6 * down), Place(x, soffit + 6 * down),
+                    Place(x, top - 6 * down), Place(x, middle - 6 * down), Place(x - side * Zigzag * across, middle - 2 * down),
+                    Place(x + side * Zigzag * across, middle + 2 * down), Place(x, middle + 6 * down), Place(x, soffit + 6 * down),
                 }, false, PileStrokes.Concrete));
             }
 
@@ -457,12 +469,13 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="pile">What each text stands for: the type.</param>
         /// <param name="type">The pile type's schedule, with its cap.</param>
+        /// <param name="half">Half the width the cap is drawn, mm: its breaks, which the texts stand in from.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
-        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double across, double tall)
+        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double half, double across, double tall)
         {
-            double half = CapHalfWidth(type, across), top = CapTop(type.Cap), soffit = Soffit(type.Cap);      // mm
-            double down = Down(type, tall), face = type.Row.Diameter / 2;                                              // mm
+            double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
+            double down = Down(type, tall), face = type.Row.Diameter / 2;                               // mm
             double left = -half + 8 * across, right = half - 8 * across;                                         // mm: the marks' points
             return new List<Primitive>
             {
@@ -496,8 +509,19 @@ namespace mbi.rebarx.ui.drawing
         // session's own, from the design's rule: as far out as the levels need (build.py _cap_in_elevation, the owner 2026-12-18).
         private const double CapRoom = 110;
 
-        /// <summary>Half the width the cap is drawn, mm: half the pile's diameter and <see cref="CapRoom"/> of the page's pixels.</summary>
-        private static double CapHalfWidth(PileTypeSchedule type, double across) => type.Row.Diameter / 2 + CapRoom * across;
+        // How far a break line's zigzag stands out from the line, either way, in the page's pixels.
+        private const double Zigzag = 4;
+
+        /// <summary>
+        /// Half the width the cap is drawn, mm: half the pile's diameter and <see cref="CapRoom"/> of the page's pixels; or,
+        /// where its break line's zigzag would then pass <paramref name="reach"/>, the reach less the zigzag, so the zigzag
+        /// ends on it (#1329's break-line answer); never less than half the pile's diameter.
+        /// </summary>
+        private static double CapHalfWidth(PileTypeSchedule type, double across, double? reach)
+        {
+            double face = type.Row.Diameter / 2, half = face + CapRoom * across;
+            return reach.HasValue ? Math.Max(face, Math.Min(half, reach.Value - Zigzag * across)) : half;
+        }
 
         /// <summary>The cap's top as a depth below the cut-off, mm (#788 issuecomment-7836615841): the soffit less the thickness.</summary>
         private static double CapTop(PileTypeCap cap) => cap.Embedment - cap.Thickness;

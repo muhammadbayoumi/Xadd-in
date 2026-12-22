@@ -1,0 +1,66 @@
+[
+ {
+  "question": "Q1: How should the grid tell typed, inherited and derived values apart?",
+  "header": "Q1 Values",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · Each kind in its own look, with a legend. (Recommended)",
+    "description": "A typed value is upright, in the foreground colour (17.50:1 on Clay light). A derived value (From–to, a result) and a value the page fills (Cage's Type and No.) are italic, in the muted colour (10.34:1). An inherited value (Cover's blank, showing Settings' cover) is italic, in the tertiary colour (4.58:1), with a «↓» after it, and can still be typed over. No two kinds differ by colour alone: the italics or the «↓» set each pair apart. Pile count's blank shows the number of piles that name the type, in the derived look, because the core uses that count; a count you type feeds only check P-06, and the cell shows it upright, as today. If it differs from the counted one, the row keeps it while its masses use the counted one, and only P-06's warning on the cell says so. A legend line names the kinds the grids show. From and To become one column, «From–to (mm)», so each of Cage's three tables has one column fewer. Every look passes 4.5:1 in Clay and Mint, light and dark. Sources: your italics for values only the window holds (#508, #147 -7748984215) and for inherited ones (#147 -7750990055); today's italics for page-filled values (#1299 rule 3). The legend and the «↓» are the proposal's own. The «↓» is part of the cell's text, which Windows draws; the build makes copying the cell give the value alone. Section Q1 · A of the page."
+   },
+   {
+    "label": "B · Concept v26's looks.",
+    "description": "As A, but an inherited value is upright, in the tertiary colour, with the «↓» (v26.html:151), which alone then sets it apart from a typed value. It still differs from v26 in four details: From–to is right-aligned as a number column, where v26 starts it at the left; numbers have no thousands separator (#1395); the «↓» is at the text's size, not 10 px; and the legend's words are capitalised. v26's «typed N» badge, for a typed count that differs from the counted one, is not drawn. Source: concept v26. Section Q1 · B of the page."
+   },
+   {
+    "label": "C · Today's look.",
+    "description": "Derived, page-filled and inherited values are all italic, and every value is in the foreground colour (17.50:1 on Clay light). There is no legend and no «↓», and From and To stay two columns. Source: today's code (TableEditor.cs@92da7637:494-521). Section Q1 · C of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q2: Should the window's headers carry the units?",
+  "header": "Q2 Units",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · Yes, in the window only. (Recommended)",
+    "description": "«Length (mm)», «From–to (mm)», «Mass (kg)», «Bar (mm)». Today the window shows no unit anywhere: the units sentence is written only to the sheet's description line (RebarXTables.cs@92da7637:397-399), while the window's tables hold metres (Piles' Easting) and millimetres (Cage's Length). Excel's headers stay words and the unit keeps its one source, ColumnSpec.Unit, as your answer 2 on #310 says (-7584260191), so no workbook column is renamed. A reverses your W-S7 answer, «no unit» in the window (#147 -7748702806). Sources: ColumnSpec.Unit, which RebarX fills for every column; concept v26's headers and mock A. Section Q2 · A of the page."
+   },
+   {
+    "label": "B · No units, as today.",
+    "description": "A header is the table's column name, as you chose at W-S7 (#147 -7748702806). Section Q2 · B of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q3: Should the grid keep its row header?",
+  "header": "Q3 Row head",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "B · Today's row header. (Recommended)",
+    "description": "It is 40 logical px wide, and holds the current row's ▸, the row's mark, and the new row's «*». A row's mark is its first finding from any of its cells, so a warning in a column scrolled out of view still shows at the row's start. The pointer selects rows on it. Sources: your W-S7 answers, which put the mark in the row header (#147 -7748702806, -7768873517); D16, native first. Section Q3 · B of the page."
+   },
+   {
+    "label": "A · No row header.",
+    "description": "The columns gain 40 logical px (60 px at 150 %), and the grid looks like Supabase's and the concept's. Each cost is drawn: the row's mark moves into its key cell, where a mark of the cell's own hides it; a mark in another cell no longer shows at the row's start; the pointer can no longer select a row, so selecting rows takes Shift+Space; and the new row is drawn by our code, whichever Q4 option. A reverses your W-S7 answer. Sources: Supabase's grid has no row numbers, but selects rows by a 65-px check-box column (SelectColumn.tsx@86c813ec:25-29); the Windows Community Toolkit's DataGrid hides its row headers by default. Section Q3 · A of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q4: How should the new row look?",
+  "header": "Q4 New row",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "B · Windows' own «*» in the row header. (Recommended)",
+    "description": "The row stays blank, and has no × under either option: today's live × there is a fault (#1482). The «*» is Windows' own only with Q3 B's row header; with Q3 A, our code would draw a lone «*» in the row's first cell. Sources: your W-S7 row header (#147 -7768873517); D16, native first. Section Q4 · B of the page."
+   },
+   {
+    "label": "A · «* New zone» across the blank row.",
+    "description": "The words come from the page's Add button: «Add zone» gives «New zone», «Add pile type» gives «New pile type». They are in the tertiary colour (4.58:1 on Clay light), and go while a cell of the row is current. Our code draws them, so they need your approval as a new owner-drawn exception (profile §3). Sources: mock A; Supabase's placeholder colour (input.tsx@86c813ec:14). Section Q4 · A of the page."
+   }
+  ]
+ }
+]

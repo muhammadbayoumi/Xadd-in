@@ -1,0 +1,127 @@
+"""Compose #1377's pictures for its owner page: one image per option and theme, its two sizes side by side.
+
+    python -I compose.py --capture <folder> [--capture <folder> ...] --out shots
+
+Every picture comes from a gallery capture (mbi.gallery --capture), read through its capture.json: a picture that
+is not "captured" and "settled" stops the run. Each image is the 1100x640 picture with the 600x400 one beside it,
+scaled by its theme's SCALE and saved as WebP; the full-size captures stay where they were taken. It writes shots.json, which
+names, for each image, the capture files it was made of, their sizes and the scale the capture ran at, for build.py.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+# The owner chooses from Clay light's pictures, so they keep three quarters of the capture's pixels: a word in them is
+# drawn about as large as in the window itself. The other themes are there to be checked, at half.
+SCALE = {"clay-light": 0.75}
+SCALE_ELSE = 0.5
+GAP = 24
+PAD = 12
+BACKDROP = (222, 222, 222)
+SIZES = ("1100x640", "600x400")
+
+# (image id, theme, state): one image per option and theme. The theme is the capture's pack: clay-light, clay-dark,
+# mint-light, mint-dark or contrast. The states are the gallery's "-1377-" scenarios (tools/gallery/RebarXScenarios.cs, Mock1377).
+LOOKS = [
+    "today-types", "today-cage", "today-piles", "today-cage-menu", "today-cage-star", "today-new-types", "today-cage-loading",
+    "today-piles-marks", "today-schedule",
+    "rec-types", "rec-cage", "rec-piles", "rec-cage-menu", "rec-cage-star", "rec-new-types", "rec-cage-loading",
+    "rec-piles-marks", "rec-schedule", "rec-results-types",
+    "q1b-types", "q1b-cage", "q1c-types", "q1c-cage", "q2b-cage", "q3a-piles-marks", "q3a-cage-menu", "q4a-cage",
+    "q4a-cage-star", "lines-rows-cage", "header-flat-cage",
+]
+# Round 3: the states stage 5 asked for, in Clay light only.
+LIGHT = ["today-cage-list", "rec-cage-list", "rec-refused", "q3a-refused", "rec-selected", "q3a-selected", "rec-deleting",
+         "q3a-deleting"]
+CONTRAST = ["today-types", "rec-types", "today-cage", "rec-cage", "today-schedule", "rec-schedule", "rec-results-types",
+            "rec-piles-marks"]
+MARKED = ["marked-cage", "marked-results-types", "marked-cage-menu", "marked-piles-marks", "marked-cage-list", "marked-schedule"]
+MINT = ["today-types", "today-cage", "today-cage-menu", "today-schedule", "rec-types", "rec-cage", "rec-cage-menu", "rec-schedule",
+        "rec-results-types", "lines-rows-cage", "header-flat-cage"]
+
+
+def wanted():
+    for state in LOOKS:
+        for theme in ("clay-light", "clay-dark"):
+            yield theme, state
+    for state in LIGHT:
+        yield "clay-light", state
+    for state in CONTRAST:
+        yield "contrast", state
+    for state in MINT:
+        for theme in ("mint-light", "mint-dark"):
+            yield theme, state
+    for state in MARKED:
+        yield "clay-light", state
+
+
+def read_captures(folders):
+    pictures, scales = {}, set()
+    for folder in folders:
+        folder = pathlib.Path(folder)
+        log = json.loads((folder / "capture.json").read_text(encoding="utf-8"))
+        for monitor in log["monitors"]:
+            if monitor.get("primary"):
+                scales.add(monitor["scalePercent"])
+        for record in log["scenarios"]:
+            if record["result"] != "captured" or not record["settled"]:
+                raise SystemExit("not settled: " + record["file"])
+            pictures[(record["state"], record["size"])] = (folder / record["file"], record)
+    if len(scales) != 1:
+        raise SystemExit("the captures ran at more than one scale: %r" % sorted(scales))
+    return pictures, scales.pop()
+
+
+def compose(left: Image.Image, right: Image.Image, labels, scale: float) -> Image.Image:
+    font = ImageFont.truetype("C:/Windows/Fonts/segoeui.ttf", 26)
+    label_h = 40
+    w = PAD + left.width + GAP + right.width + PAD
+    h = PAD + label_h + max(left.height, right.height) + PAD
+    sheet = Image.new("RGB", (w, h), BACKDROP)
+    draw = ImageDraw.Draw(sheet)
+    draw.text((PAD + 6, PAD), labels[0], fill=(60, 60, 60), font=font)
+    draw.text((PAD + left.width + GAP + 6, PAD), labels[1], fill=(60, 60, 60), font=font)
+    sheet.paste(left.convert("RGB"), (PAD, PAD + label_h))
+    sheet.paste(right.convert("RGB"), (PAD + left.width + GAP, PAD + label_h))
+    return sheet.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--capture", action="append", required=True)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    pictures, scale = read_captures(args.capture)
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    made = {}
+    for theme, state in wanted():
+        full = theme + "-1377-" + state
+        parts = []
+        for size in SIZES:
+            key = (full, size)
+            if key not in pictures:
+                raise SystemExit("no capture of %s at %s" % (full, size))
+            parts.append(pictures[key])
+        images = [Image.open(path) for path, _ in parts]
+        labels = ["%s logical px at %d %%" % (size.replace("x", " \u00d7 "), scale) for size in SIZES]
+        name = theme + "-" + state + ".webp"
+        factor = SCALE.get(theme, SCALE_ELSE)
+        composed = compose(images[0], images[1], labels, factor)
+        composed.save(out / name, "WEBP", quality=78, method=6)
+        made[name] = {
+            "theme": theme, "state": state, "scale": scale, "composedAt": factor, "width": composed.width, "height": composed.height,
+            "from": [{"file": path.name, "size": record["size"], "markers": record.get("markers", 0)} for path, record in parts],
+        }
+    (out / "shots.json").write_text(json.dumps(made, indent=1, ensure_ascii=False), encoding="utf-8")
+    total = sum((out / n).stat().st_size for n in made)
+    print("%d images, %.1f MB, at %d %%" % (len(made), total / 1e6, scale))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

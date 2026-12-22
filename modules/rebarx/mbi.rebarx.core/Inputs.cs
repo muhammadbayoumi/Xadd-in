@@ -117,8 +117,70 @@ namespace mbi.rebarx.core
         /// <summary>Column: the clear cover to the spiral, mm, in the preferences and in the types table.</summary>
         public const string Cover = "Cover";
 
+        /// <summary>
+        /// Column: the clear cover from the bottom of the cage to the pile's toe, mm, in the preferences and in the types
+        /// table (#1304).
+        /// </summary>
+        public const string BottomCover = "BottomCover";
+
         /// <summary>Column: the cage's length, mm.</summary>
         public const string CageLength = "CageLength";
+
+        // ---- #1132's inputs (#1488): held by the model, read by nothing yet ----
+
+        /// <summary>Column: the CSL tubes' outside diameter, mm, in the preferences (#1132).</summary>
+        public const string CslTubeDiameter = "CslTubeDiameter";
+
+        /// <summary>Column: how far the CSL tubes run above the cut-off, mm, in the preferences (#1132).</summary>
+        public const string CslAboveCutOff = "CslAboveCutOff";
+
+        /// <summary>Column: the fewest spacers a level of the cage takes, in the preferences (#1132).</summary>
+        public const string SpacerFewest = "SpacerFewest";
+
+        /// <summary>Column: the most that two levels of spacers stand apart, mm, in the preferences (#1132).</summary>
+        public const string SpacerSpacing = "SpacerSpacing";
+
+        /// <summary>Column: the concrete cast above the cut-off, mm, in the preferences (#1132).</summary>
+        public const string OverCasting = "OverCasting";
+
+        /// <summary>Column: the pile's position tolerance, mm, in the preferences (#1132).</summary>
+        public const string PositionTolerance = "PositionTolerance";
+
+        /// <summary>Column: the pile's verticality tolerance, as the N of 1:N, in the preferences (#1132).</summary>
+        public const string VerticalityTolerance = "VerticalityTolerance";
+
+        /// <summary>Column: the concrete's grade, text, in the preferences (#1132).</summary>
+        public const string ConcreteGrade = "ConcreteGrade";
+
+        /// <summary>Column: the concrete's slump, text, in the preferences (#1132).</summary>
+        public const string Slump = "Slump";
+
+        /// <summary>Column: the piling method, text, in the preferences (#1132).</summary>
+        public const string ConcreteMethod = "ConcreteMethod";
+
+        /// <summary>Column: the pile tests, text, in the preferences (#1132).</summary>
+        public const string ConcreteTests = "ConcreteTests";
+
+        /// <summary>Column: the reinforcement's steel grade, text, in the preferences (#1132).</summary>
+        public const string SteelGrade = "SteelGrade";
+
+        /// <summary>Column: how a test pile type's sheet is titled (<see cref="mbi.rebarx.core.TestPileTitle"/>), in the preferences (#1132).</summary>
+        public const string TestPileTitle = "TestPileTitle";
+
+        /// <summary>Column: which piles the setting-out table lists (<see cref="mbi.rebarx.core.SettingOutPiles"/>), in the preferences (#1132).</summary>
+        public const string SettingOutPiles = "SettingOutPiles";
+
+        /// <summary>Column: the grid the setting-out table's E and N are on (<see cref="mbi.rebarx.core.CoordinateGrid"/>), in the preferences (#1132).</summary>
+        public const string CoordinateGrid = "CoordinateGrid";
+
+        /// <summary>Column: a pile type's CSL tube count, as typed, in the types table (#1132).</summary>
+        public const string CslTubes = "CslTubes";
+
+        /// <summary>Column: whether a pile type is a test pile, in the types table (#1132).</summary>
+        public const string TestPile = "TestPile";
+
+        /// <summary>Column: a pile's working platform level, m, in the piles table (#1132).</summary>
+        public const string Platform = "Platform";
 
         /// <summary>Column: a pile type's number of piles, as typed.</summary>
         public const string PileCount = "PileCount";
@@ -393,6 +455,19 @@ namespace mbi.rebarx.core
         ChosenPiles = 2,
     }
 
+    /// <summary>
+    /// How a test pile type's drawing sheet is titled (#1132, the owner's answer at #1132 -7888654155: a Settings option,
+    /// the first the default). The two wordings the page drew, by the owner's «Keep the two (Rec.)» (2026-12-22, #1488).
+    /// </summary>
+    public enum TestPileTitle
+    {
+        /// <summary>"SHOP DRAWING: TEST PILE TYPE &lt;type&gt; REINFORCEMENT": the default.</summary>
+        TestPileType = 0,
+
+        /// <summary>"SHOP DRAWING: PILE TYPE &lt;type&gt; REINFORCEMENT (TEST PILE)".</summary>
+        PileTypeTestPile = 1,
+    }
+
     /// <summary>Whether a pile is one of the chosen piles a key plan of <see cref="KeyPlanPiles.ChosenPiles"/> shows.</summary>
     public enum OnKeyPlan
     {
@@ -434,6 +509,22 @@ namespace mbi.rebarx.core
         /// sources).
         /// </summary>
         public const double DefaultCover = 75;
+
+        /// <summary>
+        /// The bottom cover a blank cell takes, mm (#1304): the session's own value, which takes <see cref="DefaultCover"/>
+        /// and its source, ACI 318-19 Table 20.5.1.3.1: 75 mm for concrete cast against and permanently in contact with the
+        /// ground.
+        /// </summary>
+        public const double DefaultBottomCover = 75;
+
+        /// <summary>The position tolerance a blank one takes, mm: 75, the owner's answer (#1132 -7888654155).</summary>
+        public const double DefaultPositionTolerance = 75;
+
+        /// <summary>The verticality tolerance a blank one takes, the N of 1:N: 75, the owner's answer (#1132 -7888654155).</summary>
+        public const double DefaultVerticalityTolerance = 75;
+
+        /// <summary>The steel grade a new project starts with: B500B, the owner's answer (#1132 -7888654155).</summary>
+        public const string DefaultSteelGrade = "B500B";
 
         /// <summary>
         /// K-03: the shortest lap, mm, the owner's minimum (#231 issuecomment-7550283817): 300 mm (12 in) is ACI 318-19's
@@ -520,6 +611,25 @@ namespace mbi.rebarx.core
         /// <param name="embedment">
         /// How far every pile's head enters its cap, mm; NaN when blank, which is none: the soffit is then at the cut-off.
         /// </param>
+        /// <param name="bottomCover">
+        /// The clear cover from the cage's bottom to the toe, mm, that a type which gives none takes; NaN when blank, which
+        /// takes <see cref="DefaultBottomCover"/>. Left out, it is 0: the cage may reach the toe (#1372).
+        /// </param>
+        /// <param name="cslTubeDiameter">The CSL tubes' outside diameter, mm; NaN when blank (#1132).</param>
+        /// <param name="cslAboveCutOff">How far the CSL tubes run above the cut-off, mm; NaN when blank (#1132).</param>
+        /// <param name="spacerFewest">The fewest spacers a level takes, a whole number; NaN when blank (#1132).</param>
+        /// <param name="spacerSpacing">The most that two levels of spacers stand apart, mm; NaN when blank (#1132).</param>
+        /// <param name="overCasting">The concrete cast above the cut-off, mm; NaN when blank (#1132).</param>
+        /// <param name="positionTolerance">The position tolerance, mm; NaN when blank (#1132).</param>
+        /// <param name="verticalityTolerance">The verticality tolerance, the N of 1:N; NaN when blank (#1132).</param>
+        /// <param name="concreteGrade">The concrete's grade; null or blank when not given (#1132).</param>
+        /// <param name="slump">The concrete's slump; null or blank when not given (#1132).</param>
+        /// <param name="concreteMethod">The piling method; null or blank when not given (#1132).</param>
+        /// <param name="concreteTests">The pile tests; null or blank when not given (#1132).</param>
+        /// <param name="steelGrade">The steel grade; null or blank when not given (#1132).</param>
+        /// <param name="testPileTitle">How a test pile type's sheet is titled; a value outside the enum is refused.</param>
+        /// <param name="settingOutPiles">Which piles the setting-out table lists; a value outside the enum is refused.</param>
+        /// <param name="coordinateGrid">The setting-out table's grid; a value outside the enum is refused.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                                SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
@@ -530,7 +640,16 @@ namespace mbi.rebarx.core
                                CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2005,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
-                               double projection = double.NaN, double embedment = double.NaN)
+                               double projection = double.NaN, double embedment = double.NaN,
+                               double bottomCover = 0, double cslTubeDiameter = double.NaN,
+                               double cslAboveCutOff = double.NaN, double spacerFewest = double.NaN,
+                               double spacerSpacing = double.NaN, double overCasting = double.NaN,
+                               double positionTolerance = double.NaN, double verticalityTolerance = double.NaN,
+                               string concreteGrade = null, string slump = null, string concreteMethod = null,
+                               string concreteTests = null, string steelGrade = null,
+                               TestPileTitle testPileTitle = TestPileTitle.TestPileType,
+                               SettingOutPiles settingOutPiles = SettingOutPiles.KeyPlanPiles,
+                               CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -549,7 +668,27 @@ namespace mbi.rebarx.core
             Cover = cover;
             Projection = projection;
             Embedment = embedment;
+            BottomCover = bottomCover;
+            CslTubeDiameter = cslTubeDiameter;
+            CslAboveCutOff = cslAboveCutOff;
+            SpacerFewest = spacerFewest;
+            SpacerSpacing = spacerSpacing;
+            OverCasting = overCasting;
+            PositionTolerance = positionTolerance;
+            VerticalityTolerance = verticalityTolerance;
+            ConcreteGrade = Text(concreteGrade);
+            Slump = Text(slump);
+            ConcreteMethod = Text(concreteMethod);
+            ConcreteTests = Text(concreteTests);
+            SteelGrade = Text(steelGrade);
+            TestPileTitle = testPileTitle;
+            SettingOutPiles = settingOutPiles;
+            CoordinateGrid = coordinateGrid;
         }
+
+        private static string Text(string value) => (value ?? string.Empty).Trim();
+
+        private static double OrDefault(double value, double blank) => double.IsNaN(value) ? blank : value;
 
         /// <summary>The length of a stock bar, mm.</summary>
         public double StockLength { get; }
@@ -603,6 +742,72 @@ namespace mbi.rebarx.core
         public KeyPlanPiles KeyPlanPiles { get; }
 
         /// <summary>
+        /// A bar type's lap for a bar, in bar diameters: its typed preference, or where that is blank the code's for the bar
+        /// (#1368): <see cref="DefaultLapLongitudinalSmall"/> under <see cref="LargeBarFrom"/> and
+        /// <see cref="DefaultLapLongitudinalLarge"/> from it for a longitudinal bar, <see cref="DefaultLapSpiral"/> for a
+        /// spiral, and <see cref="DefaultLapRing"/> for a ring.
+        /// </summary>
+        /// <param name="role">The bar type.</param>
+        /// <param name="bar">The bar diameter, mm.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> is not one of the enum's values.</exception>
+        public double LapInBars(BarRole role, double bar)
+        {
+            double typed = TypedLap(role);
+            if (!double.IsNaN(typed)) return typed;
+            switch (role)
+            {
+                case BarRole.Longitudinal:
+                    return bar < LargeBarFrom ? DefaultLapLongitudinalSmall : DefaultLapLongitudinalLarge;
+                case BarRole.Spiral:
+                    return DefaultLapSpiral;
+                default:
+                    return DefaultLapRing;
+            }
+        }
+
+        /// <summary>
+        /// A bar's lap, mm: <see cref="LapInBars"/> times the bar. A typed lap is that alone, and K-03 refuses one shorter
+        /// than <see cref="MinimumLap"/>; a blank one is raised to <see cref="MinimumLap"/> for a longitudinal or spiral bar,
+        /// and a ring's has no minimum (#1368). The schedule cuts every bar with it, and sheet 2's notes print it (#1450).
+        /// </summary>
+        /// <param name="role">The bar type.</param>
+        /// <param name="bar">The bar diameter, mm.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> is not one of the enum's values.</exception>
+        public double LapLength(BarRole role, double bar)
+        {
+            double length = LapInBars(role, bar) * bar;
+            if (!double.IsNaN(TypedLap(role)) || role == BarRole.Ring) return length;
+            return Math.Max(MinimumLap, length);
+        }
+
+        /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>
+        private double TypedLap(BarRole role)
+        {
+            switch (role)
+            {
+                case BarRole.Longitudinal:
+                    return LapLongitudinal;
+                case BarRole.Spiral:
+                    return LapSpiral;
+                case BarRole.Ring:
+                    return LapRing;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(role), role, "RebarX has no such bar type.");
+            }
+        }
+
+        /// <summary>
+        /// The extra turns the spiral takes at each of its two ends: 1.5 with
+        /// <see cref="mbi.rebarx.core.SpiralEndTurns.OneAndAHalf"/> (ACI 318-19 §25.7.3.4, from secondary sources; the owner's
+        /// default, #231 issuecomment-7550283817), and none otherwise. The schedule winds them onto its top and bottom spiral
+        /// zones, and sheet 2's notes print them (#1450).
+        /// </summary>
+        public double SpiralExtraTurns
+        {
+            get { return SpiralEndTurns == SpiralEndTurns.OneAndAHalf ? 1.5 : 0; }
+        }
+
+        /// <summary>
         /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters (#788 item
         /// 3, the owner's «اوافق على الموصى» on #660 issuecomment-7834487602); NaN when blank, which projects nothing. Each
         /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock
@@ -615,6 +820,83 @@ namespace mbi.rebarx.core
         /// it, and its top the soffit and the cap's thickness. NaN when blank, which is none.
         /// </summary>
         public double Embedment { get; }
+
+        /// <summary>
+        /// The bottom cover a type that gives none takes, mm (#1304), as given; NaN when blank, which takes
+        /// <see cref="DefaultBottomCover"/>.
+        /// </summary>
+        public double BottomCover { get; }
+
+        // #1132's inputs (#1488). Each number is held as given, NaN when blank; its ...OrDefault is the value as typed, or
+        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it:
+        // nothing reads them yet, and step 3 of #1132, which hands them to the calculators, keeps each check's result
+        // first, as the type's BottomCoverOk does.
+
+        /// <summary>The CSL tubes' outside diameter, mm, as given; NaN when blank.</summary>
+        public double CslTubeDiameter { get; }
+
+        /// <summary>The CSL tubes' outside diameter, mm: <see cref="mbi.rebarx.core.CslTubes.DefaultTubeDiameter"/> when blank.</summary>
+        public double CslTubeDiameterOrDefault => OrDefault(CslTubeDiameter, mbi.rebarx.core.CslTubes.DefaultTubeDiameter);
+
+        /// <summary>How far the CSL tubes run above the cut-off, mm, as given; NaN when blank.</summary>
+        public double CslAboveCutOff { get; }
+
+        /// <summary>How far the CSL tubes run above the cut-off, mm: <see cref="mbi.rebarx.core.CslTubes.DefaultAboveCutOff"/> when blank.</summary>
+        public double CslAboveCutOffOrDefault => OrDefault(CslAboveCutOff, mbi.rebarx.core.CslTubes.DefaultAboveCutOff);
+
+        /// <summary>The fewest spacers a level takes, as given; NaN when blank.</summary>
+        public double SpacerFewest { get; }
+
+        /// <summary>The fewest spacers a level takes: <see cref="Spacers.DefaultFewestPerLevel"/> when blank.</summary>
+        public double SpacerFewestOrDefault => OrDefault(SpacerFewest, Spacers.DefaultFewestPerLevel);
+
+        /// <summary>The most that two levels of spacers stand apart, mm, as given; NaN when blank.</summary>
+        public double SpacerSpacing { get; }
+
+        /// <summary>The most that two levels of spacers stand apart, mm: <see cref="Spacers.DefaultLevelSpacing"/> when blank.</summary>
+        public double SpacerSpacingOrDefault => OrDefault(SpacerSpacing, Spacers.DefaultLevelSpacing);
+
+        /// <summary>The concrete cast above the cut-off, mm, as given; NaN when blank.</summary>
+        public double OverCasting { get; }
+
+        /// <summary>The concrete cast above the cut-off, mm: <see cref="PileLevels.DefaultOverCasting"/> when blank.</summary>
+        public double OverCastingOrDefault => OrDefault(OverCasting, PileLevels.DefaultOverCasting);
+
+        /// <summary>The position tolerance, mm, as given; NaN when blank.</summary>
+        public double PositionTolerance { get; }
+
+        /// <summary>The position tolerance, mm: <see cref="DefaultPositionTolerance"/> when blank.</summary>
+        public double PositionToleranceOrDefault => OrDefault(PositionTolerance, DefaultPositionTolerance);
+
+        /// <summary>The verticality tolerance, the N of 1:N, as given; NaN when blank.</summary>
+        public double VerticalityTolerance { get; }
+
+        /// <summary>The verticality tolerance, the N of 1:N: <see cref="DefaultVerticalityTolerance"/> when blank.</summary>
+        public double VerticalityToleranceOrDefault => OrDefault(VerticalityTolerance, DefaultVerticalityTolerance);
+
+        /// <summary>The concrete's grade, trimmed; empty when not given.</summary>
+        public string ConcreteGrade { get; }
+
+        /// <summary>The concrete's slump, trimmed; empty when not given.</summary>
+        public string Slump { get; }
+
+        /// <summary>The piling method, trimmed; empty when not given.</summary>
+        public string ConcreteMethod { get; }
+
+        /// <summary>The pile tests, trimmed; empty when not given.</summary>
+        public string ConcreteTests { get; }
+
+        /// <summary>The steel grade, trimmed; empty when not given (a new project starts with <see cref="DefaultSteelGrade"/>).</summary>
+        public string SteelGrade { get; }
+
+        /// <summary>How a test pile type's sheet is titled; a value outside the enum is refused.</summary>
+        public TestPileTitle TestPileTitle { get; }
+
+        /// <summary>Which piles the setting-out table lists; a value outside the enum is refused.</summary>
+        public SettingOutPiles SettingOutPiles { get; }
+
+        /// <summary>The grid the setting-out table's E and N are on; a value outside the enum is refused.</summary>
+        public CoordinateGrid CoordinateGrid { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -632,7 +914,16 @@ namespace mbi.rebarx.core
         /// The number of piles of the type, a whole number, as typed; null when left blank. A type with rows in the piles
         /// table is counted from them, and this number is only compared with them (P-06).
         /// </param>
-        public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles)
+        /// <param name="bottomCover">
+        /// The clear cover from the cage's bottom to the toe, mm; null when left blank, so the type takes the preferences'
+        /// bottom cover (#1304).
+        /// </param>
+        /// <param name="cslTubes">
+        /// The CSL tube count, a whole number, as typed; null when blank, so the type takes <see cref="mbi.rebarx.core.CslTubes.Count"/>'s rule (#1132).
+        /// </param>
+        /// <param name="testPile">Whether the type is a test pile (#1132); false when blank.</param>
+        public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles,
+                           double? bottomCover = null, double? cslTubes = null, bool testPile = false)
         {
             Row = row;
             Mark = mark;
@@ -640,6 +931,9 @@ namespace mbi.rebarx.core
             Cover = cover;
             CageLength = cageLength;
             Piles = piles;
+            BottomCover = bottomCover;
+            CslTubes = cslTubes;
+            TestPile = testPile;
         }
 
         /// <summary>The 0-based row in the types table; -1 when built in code.</summary>
@@ -663,6 +957,15 @@ namespace mbi.rebarx.core
         /// «من Piles إن وُجدت صفوف»).
         /// </summary>
         public double? Piles { get; }
+
+        /// <summary>The bottom cover, mm, as typed; null when blank: the type takes the preferences' bottom cover.</summary>
+        public double? BottomCover { get; }
+
+        /// <summary>The CSL tube count, as typed; null when blank: the type takes the rule's count (#1132).</summary>
+        public double? CslTubes { get; }
+
+        /// <summary>Whether the type is a test pile (#1132).</summary>
+        public bool TestPile { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>
@@ -803,10 +1106,12 @@ namespace mbi.rebarx.core
         /// <param name="toe">The toe level, m; null when not given.</param>
         /// <param name="onKeyPlan">Whether the pile is one of the chosen piles of a key plan; a value outside the enum is refused.</param>
         /// <param name="cap">The name of the pile cap the pile stands under; null or blank when it stands under none.</param>
+        /// <param name="platform">The working platform's level, m; null when not given, so none is drawn (#1132).</param>
         public PileRow(int row, string mark, string type, double? x, double? y, double? cutOff, double? toe,
-                       OnKeyPlan onKeyPlan = OnKeyPlan.No, string cap = null)
+                       OnKeyPlan onKeyPlan = OnKeyPlan.No, string cap = null, double? platform = null)
         {
             Cap = cap;
+            Platform = platform;
             OnKeyPlan = onKeyPlan;
             Row = row;
             Mark = mark;
@@ -846,6 +1151,9 @@ namespace mbi.rebarx.core
         /// it stands under none.
         /// </summary>
         public string Cap { get; }
+
+        /// <summary>The working platform's level, m; null when not given (#1132).</summary>
+        public double? Platform { get; }
 
         /// <summary>
         /// The pile has a place on a plan, for P-04 and the key plan alike, when its X and Y are both given and finite: one

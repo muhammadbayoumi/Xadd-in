@@ -46,8 +46,11 @@ The rules of v0.1, as this model and the core both apply them:
   number typed for it;
 - the piles table is also for the shop drawing: a type whose piles it gives coordinates for (x and y, both finite) in
   another number than its piles is warned (P-04), a type with no coordinates at all is not;
-- each pile's levels hold its type's cage: a toe above the cut-off, or a cage longer than cut-off - toe (levels in m),
-  is warned (P-05); a pile whose levels are not both given is not checked;
+- each pile's levels hold its type's cage: a toe above the cut-off, or a cage whose length plus its bottom cover is more
+  than cut-off - toe (levels in m), is warned (P-05); a pile whose levels are not both given is not checked;
+- the bottom cover, the clear distance from the cage's bottom to the toe (#1304): a type's own, or the preferences',
+  which takes 75 mm when blank; each must be 0 to 500 mm (V-01, the preferences' checked once when a type takes it), and
+  a refused one stops only P-05's cage check of its types;
 - a type's piles are one length, cut-off - toe: piles of more than one length are warned once for the type, each length
   with its number of piles, from the shortest (P-07, #592: «طول الخازوق (مُوصى به)»);
 - the longitudinal bars project into the pile cap (#788 item 3, the owner's «اوافق على الموصى» on #660
@@ -62,7 +65,13 @@ The rules of v0.1, as this model and the core both apply them:
   naming a cap the table lacks is warned and stands under none (C-03). A type's piles under caps of more than one
   thickness are warned, each thickness with its piles, from the thinnest (C-04, P-07's shape); the type's cap is the
   thickness most of its piles stand under, of two as common the one whose first pile comes first, with the embedment;
-  none when no pile has a thickness, or the embedment is refused.
+  none when no pile has a thickness, or the embedment is refused;
+- #1132's inputs (#1488), held and read by nothing yet: Settings gives the CSL tubes' diameter (10 to 200 mm) and
+  height above the cut-off (0 to 3000 mm), the spacers' fewest per level (1 to 12, whole) and level spacing (500 to
+  6000 mm), the over-casting (0 to 3000 mm), the position tolerance (0 to 500 mm) and the verticality tolerance's N
+  (10 to 1000); a type its CSL tube count (0 to 16, whole); a pile its working platform level (a level's range, m). A
+  typed value out of its range is refused (V-01, the session's own ranges around the owner's values) and stops nothing;
+  a blank one takes its default.
 """
 import json
 import math
@@ -73,7 +82,12 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/9"
+SCHEMA = "rebarx-pile-vectors/11"
+# #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
+MODEL_FIELDS = (("CslTubeDiameter", 10.0, 200.0, False), ("CslAboveCutOff", 0.0, 3000.0, False),
+                ("SpacerFewest", 1.0, 12.0, True), ("SpacerSpacing", 500.0, 6000.0, False),
+                ("OverCasting", 0.0, 3000.0, False), ("PositionTolerance", 0.0, 500.0, False),
+                ("VerticalityTolerance", 10.0, 1000.0, False))
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -152,6 +166,14 @@ def kinds_data(mark, count_key, value_key, found):
 
 def issue(rule, severity, **data):
     return {"rule": rule, "severity": severity, "data": data}
+
+
+def refuse(issues, value, lo, hi, whole, **data):
+    """V-01 on a typed value that stops nothing (#1488): a blank one, None, is not checked."""
+    if value is None or (lo <= value <= hi and (not whole or value == math.floor(value))):
+        return
+    extra = {"whole": "true"} if whole else {}
+    issues.append(issue("V-01", "Error", value=value, min=lo, max=hi, **data, **extra))
 
 
 def coverage(zones, cage, mark, role, issues):
@@ -402,6 +424,9 @@ def schedule(case):
         issues.append(issue("V-01", "Error", field="Embedment", value=embedment, min=0.0, max=1000.0))
         embedment = None                                # refused: no type has a cap
 
+    for field, lo, hi, whole in MODEL_FIELDS:           # #1132's inputs (#1488): checked, read by nothing yet
+        refuse(issues, s.get(field[0].lower() + field[1:]), lo, hi, whole, field=field)
+
     caps, named = {}, {}                                # cap -> thickness or None (refused); cap -> [name, rows]
     for c in case.get("caps", []):
         name = c["cap"].strip()
@@ -420,6 +445,25 @@ def schedule(case):
             issues.append(issue("C-02", "Warning", cap=name, count=n))
 
     by_key = {key(t["mark"]): t for t in case["types"]}
+    bottom = s.get("bottomCover")                       # the preferences' bottom cover, mm (#1304)
+    if bottom is None:
+        bottom = 75.0                                   # blank takes 75
+    elif not 0.0 <= bottom <= 500.0:
+        if any(t.get("bottomCover") is None for t in case["types"]):
+            issues.append(issue("V-01", "Error", field="BottomCover", value=bottom, min=0.0, max=500.0))
+        bottom = None                                   # refused: its types are not checked by P-05's cage
+    bottoms = {}                                        # type key -> bottom cover, or None when refused
+    for t in case["types"]:
+        own = t.get("bottomCover")
+        if own is None:
+            bottoms[key(t["mark"])] = bottom
+        elif 0.0 <= own <= 500.0:
+            bottoms[key(t["mark"])] = own
+        else:
+            issues.append(issue("V-01", "Error", type=t["mark"].strip(), field="BottomCover", value=own, min=0.0,
+                                max=500.0))
+            bottoms[key(t["mark"])] = None
+        refuse(issues, t.get("cslTubes"), 0.0, 16.0, True, type=t["mark"].strip(), field="CslTubes")
     rows, coordinates, lengths, under, cut_offs = {}, {}, {}, {}, {}
     for p in case["piles"]:
         cap = (p.get("cap") or "").strip()
@@ -433,6 +477,7 @@ def schedule(case):
         t = by_key.get(key(p["type"]))
         type_mark = t["mark"].strip() if t else p["type"].strip()
         cut_off, toe = p.get("cutOff"), p.get("toe")
+        refuse(issues, p.get("platform"), -1000.0, 10000.0, False, type=p["type"].strip(), field="Platform")
         if t:                                           # the cap's levels: the cut-off all the type's piles share
             ok = cut_off is not None and -1000 <= cut_off <= 10000          # m: V-01's range of a level
             cut_offs.setdefault(key(p["type"]), []).append(cut_off if ok else None)
@@ -444,9 +489,10 @@ def schedule(case):
         if toe > cut_off:
             issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="toe",
                                 cutOff=cut_off, toe=toe))
-        elif t and t["cageLength"] > length + TOL:
+        elif t and bottoms[key(t["mark"])] is not None and t["cageLength"] + bottoms[key(t["mark"])] > length + TOL:
             issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="cage",
-                                cutOff=cut_off, toe=toe, cage=t["cageLength"], length=length))
+                                cutOff=cut_off, toe=toe, cage=t["cageLength"], length=length,
+                                bottomCover=bottoms[key(t["mark"])]))
 
     for t in case["types"]:
         mark = t["mark"].strip()
@@ -550,11 +596,12 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
-                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None):
+                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
-                cutLengthRounding=rounding, barShapeReference=shapes, projection=projection, embedment=embedment)
+                cutLengthRounding=rounding, barShapeReference=shapes, projection=projection, embedment=embedment,
+                bottomCover=bottom_cover)
 
 
 def cases():
@@ -942,6 +989,67 @@ def cases():
              "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then "
              "3 T12 from 5 m.",
         input=rings("FromTop"))
+
+    def p1_zones(mark):
+        return dict(longitudinal=[{"type": mark, "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                  {"type": mark, "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                    spiral=[{"type": mark, "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                            {"type": mark, "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                    ring=[{"type": mark, "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}])
+
+    marks = ("B1", "B2", "B3", "B4")
+    zones = [p1_zones(m) for m in marks]
+    yield dict(
+        id="bottom-cover",
+        note="The bottom cover (#1304), P1's cage and zones under four marks, the preferences' bottom cover blank, so 75. "
+             "B1: 18000 between a cut-off of -2.5 and a toe of -20.5, so 18075 > 18000: P-05 for each pile. B2 gives its "
+             "own 0: no P-05. B3's toe is -20.575: 18075 fits. B4 gives -1: refused (V-01), and P-05 does not check it, though its toe of -20.45 leaves only 17950.",
+        input=dict(preferences=preferences(bottom_cover=None),
+                   types=[dict(mark="B1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2),
+                          dict(mark="B2", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, bottomCover=0.0),
+                          dict(mark="B3", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2),
+                          dict(mark="B4", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, bottomCover=-1.0)],
+                   longitudinal=sum((z["longitudinal"] for z in zones), []),
+                   spiral=sum((z["spiral"] for z in zones), []),
+                   ring=sum((z["ring"] for z in zones), []),
+                   piles=grid("A", "B1", 2) + grid("B", "B2", 2) + grid("C", "B3", 2, toe=-20.575) + grid("D", "B4", 2, toe=-20.45)))
+    yield dict(
+        id="bottom-cover-refused",
+        note="example-p1 with the preferences' bottom cover 600, over 500: refused once on Settings (V-01), and P-05 "
+             "does not check P1's cage.",
+        input=dict(preferences=preferences(bottom_cover=600.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   piles=grid("P", "P1", 24), **p1_zones("P1")))
+    fields = dict(cslTubeDiameter=50.0, cslAboveCutOff=1000.0, spacerFewest=4.0, spacerSpacing=2400.0,
+                  overCasting=1000.0, positionTolerance=75.0, verticalityTolerance=75.0)
+    piles = grid("P", "P1", 2)
+    held = dict(concreteGrade="C40", slump="180 +/- 20", concreteMethod="Tremie", concreteTests="CSL", steelGrade="B500B",
+                testPileTitle="PileTypeTestPile", settingOutPiles="Project", coordinateGrid="Wgs84UtmZone38N")
+    yield dict(
+        id="model-fields",
+        note="#1132's inputs (#1488) at the owner's values, with every text and option given, P1 a test pile with 6 CSL "
+             "tubes and its two piles a platform: example-p1's schedule, and no issue, since nothing reads them yet.",
+        input=dict(preferences=dict(preferences(), **fields, **held),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, cslTubes=6.0,
+                               testPile=True)],
+                   piles=[dict(p, platform=0.5) for p in piles], **p1_zones("P1")))
+    for end, at in (("low", 1), ("high", 2)):
+        yield dict(
+            id="model-fields-" + end,
+            note="#1132's inputs (#1488) each at the %s end of its range, ends included: no issue." % end,
+            input=dict(preferences=dict(preferences(), **{f[0][0].lower() + f[0][1:]: f[at] for f in MODEL_FIELDS}),
+                       types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2,
+                                   cslTubes=0.0 if at == 1 else 16.0)],
+                       piles=[dict(p, platform=-1000.0 if at == 1 else 10000.0) for p in piles], **p1_zones("P1")))
+    yield dict(
+        id="model-fields-refused",
+        note="#1132's inputs (#1488) each one step outside its range, the spacers' fewest 2.5 not whole, a CSL tube count "
+             "of 17 and a platform of 10001 m: a V-01 for each, and the schedule as example-p1's, since none stops a bar.",
+        input=dict(preferences=dict(preferences(), cslTubeDiameter=201.0, cslAboveCutOff=-1.0, spacerFewest=2.5,
+                                    spacerSpacing=499.0, overCasting=3001.0, positionTolerance=-1.0,
+                                    verticalityTolerance=9.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, cslTubes=17.0)],
+                   piles=[dict(piles[0], platform=10001.0), piles[1]], **p1_zones("P1")))
 
 
 def vectors():
