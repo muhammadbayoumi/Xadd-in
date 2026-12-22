@@ -1,4 +1,4 @@
-"""#1438's owner page (mbi-design stage 6): RebarX's Issues tab, five questions and the rows to review.
+"""#1438's owner page (mbi-design stage 6): RebarX's Issues tab, six questions and the rows to review.
 
     python -I build.py --shots shots --record record --out index.html
 
@@ -12,7 +12,7 @@ It writes no page while a check fails:
     sizes, all captured at one scale;
   - every quoted passage stands word for word in the record file it names;
   - every number in the page's own words is tied to a value the builder read (data-v) and shows that value;
-  - there are five questions, each with the recommended option first and only one recommended;
+  - there are six questions, each with the recommended option first and only one recommended;
   - every row the page shows for review exists in the reference sheet.
 """
 from __future__ import annotations
@@ -35,44 +35,59 @@ RECORD = {
     "stage4": "stage 4, the mock-up and the reference sheet, -7957193458",
     "stage5": "stage 5, the review and the questions, STAGE5_ID",
 }
+# The reference sheet's rows as they stand after round 5: round 3 added 4a to 4c, and round 4 split 5, 19 and 20.
+SHEET_ROWS = ["1", "2", "3", "4", "4a", "4b", "4c", "5a", "5b", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
+              "16", "17", "18", "19a", "19b", "20a", "20b", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30"]
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark"), ("mint-light", "Mint light"), ("mint-dark", "Mint dark"),
           ("contrast", "the contrast theme")]
 # Each composed state, as its caption names it. The option states name the question and the option's letter as the
 # record gives them (OPTION_PICTURES below), so a caption and its section agree.
 STATES = {
     "list": "the list, as recommended", "empty": "no issues", "long": "the longest text",
-    "checking": "before the first run", "failed-values": "the checks failed, over a finding of the tables' own checks",
+    "checking": "while the checks run (Q6 A)", "failed": "the checks failed",
+    "failed-values": "the checks failed, over a finding of the tables' own checks",
     "failed-none": "the checks failed, nothing listed", "today-failed": "today, when the checks fail (to compare)",
-    "no-answer": "the checks haven't answered in 10 seconds",
+    "no-answer": "the checks taking long", "keys-no-answer-x": "that note closed from the keys",
+    "never-read": "the tables never read",
     "press-keyless": "a row with a blank key pressed", "note-edit": "a press while a typed value is refused",
-    "note-hidden": "a press on a Cage row whose type is blank", "saved": "the status line with Saved",
-    "thousand": "1,008 findings", "tick": "focus on a row, before a fix in the table",
+    "note-hidden": "a press on a Cage row whose type is blank",
+    "note-hidden-real": "the same, after a type is deleted from Pile types",
+    "cage-note": "a press on a zone while Pile types holds no type", "saved": "the status line with Saved",
+    "thousand": "a thousand findings", "many": "three hundred findings", "many-edit": "three hundred findings, after an edit",
+    "tick": "focus on a row, before a fix in the table",
     "tick-fixed": "the same, after the fix: focus stays in the list",
-    "tick-none": "the last listed issue fixed: focus goes to the pane's header",
+    "tick-none": "the last listed issue fixed: focus goes to the Issues tab",
     "press": "a row pressed: its cell selected", "press-expanded": "a row pressed in the widened pane",
-    "gone": "a press whose row is gone", "many": "308 findings", "counts": "two-digit counts",
+    "gone": "a press whose row is gone", "counts": "the counts' words", "hover": "a hovered row",
+    "keys": "the keys on the list: Down, Up, End, Home", "keys-enter": "Enter on a row: its cell",
+    "keys-space": "Space on a row: its cell", "keys-shift-tab": "Shift+Tab from the list",
+    "keys-check-again": "Check again from the keys",
     "q1b": "Q1 B, Supabase's rows", "q1b-detail": "Q1 B, a row's detail open",
     "q1c": "Q1 C, the concept's table", "q1c-wide": "Q1 C, in the widened pane",
     "q2b": "Q2 B, the concept's red pill", "q2c": "Q2 C, the count in Supabase's words",
     "q2d": "Q2 D, the count in the button's own text",
     "q3b": "Q3 B, the counts with Info", "q3b-counts": "Q3 B, its longest status",
+    "q3c": "Q3 C, errors only", "q3c-stock": "Q3 C, warnings alone give no count",
     "q4b": "Q4 B, words written for the window", "native": "Q5 B, the grid's own drawing",
-    "marked": "the list, marked", "empty-marked": "no issues, marked", "checking-marked": "before the first run, marked",
+    "native-focused": "Q5 B, focused, with the focus cues shown", "q6b": "Q6 B, Windows' own progress bar",
+    "marked": "the list, marked", "empty-marked": "no issues, marked", "checking-marked": "while the checks run, marked",
     "failed-marked": "the checks failed, marked",
 }
 TITLES = {"1": "The rows", "2": "The tab's count", "3": "What the counts count", "4": "The titles' words",
-          "5": "How the rows are drawn"}
-HEADERS = {"1": "Q1 Rows", "2": "Q2 Count", "3": "Q3 Info", "4": "Q4 Words", "5": "Q5 Drawing"}  # the question tool's chips, 12 at most
+          "5": "How the rows are drawn", "6": "While the checks run"}
+HEADERS = {"1": "Q1 Rows", "2": "Q2 Count", "3": "Q3 Counts", "4": "Q4 Words", "5": "Q5 Drawing", "6": "Q6 Loading"}  # the question tool's chips, 12 at most
 # The Clay light pictures each option is drawn on (the option's letter as the record gives it).
 OPTION_PICTURES = {
     ("1", "A"): ["list", "long"], ("1", "B"): ["q1b", "q1b-detail"], ("1", "C"): ["q1c", "q1c-wide"],
     ("2", "A"): ["list"], ("2", "B"): ["q2b"], ("2", "C"): ["q2c"], ("2", "D"): ["q2d"],
-    ("3", "A"): ["list", "counts"], ("3", "B"): ["q3b", "q3b-counts"],
+    ("3", "A"): ["list", "counts"], ("3", "B"): ["q3b", "q3b-counts"], ("3", "C"): ["q3c", "q3c-stock"],
     ("4", "A"): ["list"], ("4", "B"): ["q4b"],
-    ("5", "A"): ["list"], ("5", "B"): ["native"],
+    ("5", "A"): ["list", "hover"], ("5", "B"): ["native", "native-focused"],
+    ("6", "A"): ["checking"], ("6", "B"): ["q6b"],
 }
 # Rows shown for review, each with the states it is seen in.
-REVIEW = [("11", ["empty"]), ("12", ["checking"]), ("17", ["long"]), ("18", ["list"])]
+REVIEW = [("11", ["empty"]), ("13", ["failed-none"]), ("17", ["long"]), ("18", ["list"]), ("24", ["no-answer"]),
+          ("26", ["tick-none"]), ("29", ["never-read"]), ("30", ["counts"])]
 MARKED = ["marked", "empty-marked", "checking-marked", "failed-marked"]
 
 
@@ -158,7 +173,7 @@ def section_blocks(md: str, heading: str) -> list[str]:
 def sheet_rows(md: str) -> dict[str, list[str]]:
     rows = {}
     for line in md.splitlines():
-        m = re.match(r"^\| (\d+) \| (.+) \|$", line)
+        m = re.match(r"^\| (\d+[a-z]?) \| (.+) \|$", line)
         if m:
             rows[m[1]] = [m[1]] + [c.strip() for c in m[2].split(" | ")]
     return rows
@@ -174,8 +189,8 @@ def questions(md: str) -> list[dict]:
         m = re.match(r"^  - \*\*([A-Z])(, recommended)?\. (.+?)\*\* (.+)$", line)
         if m and found:
             found[-1]["options"].append({"key": m[1], "recommended": bool(m[2]), "label": m[3], "text": m[4]})
-    if [q["n"] for q in found] != ["1", "2", "3", "4", "5"]:
-        raise SystemExit("the record holds %r, not Q1 to Q5" % [q["n"] for q in found])
+    if [q["n"] for q in found] != ["1", "2", "3", "4", "5", "6"]:
+        raise SystemExit("the record holds %r, not Q1 to Q6" % [q["n"] for q in found])
     for q in found:
         flags = [o["recommended"] for o in q["options"]]
         if len(flags) < 2 or not flags[0] or sum(flags) != 1:
@@ -296,8 +311,8 @@ def build(args) -> str:
     shots = Shots(args.shots, v)
     sheet_src = "stage5" if "stage5" in record and sheet_rows(record["stage5"]) else "stage4"
     rows = sheet_rows(record[sheet_src])
-    if sorted(rows, key=int) != [str(n) for n in range(1, len(rows) + 1)]:
-        raise SystemExit("the sheet's rows are not numbered 1 to n")
+    if list(rows) != SHEET_ROWS:
+        raise SystemExit("the sheet's rows are not the %d rows as they stand: %r" % (len(SHEET_ROWS), list(rows)))
     qs = questions(record["stage5"])
     for q in qs:
         for o in q["options"]:
@@ -305,7 +320,7 @@ def build(args) -> str:
                 raise SystemExit("no pictures for Q%s %s" % (q["n"], o["key"]))
     clay = lambda state: shots.figure("clay-light", state)
     nav = [("q%s" % q["n"], "Q%s · %s" % (q["n"], TITLES[q["n"]])) for q in qs]
-    nav += [("review", "For review"), ("sheet", "The reference sheet"), ("contrast", "Contrast"),
+    nav += [("review", "For review"), ("sheet", "The reference sheet"), ("contrast", "Contrast"), ("cost", "The cost"),
             ("findings", "The review"), ("every", "Every picture")]
     body = []
     for q in qs:
@@ -316,9 +331,6 @@ def build(args) -> str:
                 " recommended" if o["recommended"] else "", q["n"], o["key"].lower(),
                 '<span class="badge">Recommended</span>' if o["recommended"] else "", o["key"], quote(o["label"], "stage5"),
                 pictures, quote(o["text"], "stage5")))
-        if q["n"] == "2":
-            part.append('<div class="why">%s</div>' % "".join(
-                render(b, "stage4") for b in passage(record["stage4"], "- The line under a row", 1)))
         body.append("".join(part) + "</section>")
     for n in rows:
         v.put("row-" + n, rows[n][0])
@@ -338,8 +350,11 @@ def build(args) -> str:
         "".join(render(b, sheet_src) for b in passage(record[sheet_src], "**Classes:**", 2))
         + render(passage(record[sheet_src], "**The reference sheet.**", 1)[0], sheet_src),
         render(sheet_block, sheet_src), "".join(clay(s) for s in MARKED)))
-    contrast = passage(record["stage4"], "**Contrast**", 3)
-    body.append('<section id="contrast"><h2>Contrast</h2>%s</section>' % "".join(render(b, "stage4") for b in contrast))
+    # The contrast and the cost as round 5 measured them, from the stage 5 record (the sheet's "Measured").
+    contrast = passage(record["stage5"], "**Contrast as drawn.**", 3)
+    body.append('<section id="contrast"><h2>Contrast</h2>%s</section>' % "".join(render(b, "stage5") for b in contrast))
+    cost = passage(record["stage5"], "**The cost**", 3)
+    body.append('<section id="cost"><h2>The cost</h2>%s</section>' % "".join(render(b, "stage5") for b in cost))
     body.append('<section id="findings"><h2>The review</h2>%s</section>' % "".join(
         render(b, "stage5") for b in section_blocks(record["stage5"], "## The review's result")))
     every = []
@@ -350,7 +365,7 @@ def build(args) -> str:
     body.append('<section id="every"><h2>Every picture</h2><p>Every state at both sizes, in every theme drawn: '
                 "%s images, %s pictures.</p>%s</section>" % (v.show("images"), v.show("pictures"), "".join(every)))
     lead = ('<p class="lead">#1438 adds an Issues tab to RebarX\'s window: the side pane lists what the checks found, '
-            "the tab and the status line count it, and choosing an issue goes to its cell. Five questions are yours, each "
+            "the tab and the status line count it, and choosing an issue goes to its cell. Six questions are yours, each "
             "with the recommended option first and its source. The points the sources settle follow them, for review.</p>"
             '<p class="lead">Every picture is the real window, drawn by the add-in\'s own code on a mock-up branch that '
             "never merges, at %s and at the minimum %s, at %s %%. Click a picture to see it at full size. Nothing is "
@@ -362,8 +377,8 @@ def build(args) -> str:
               "fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so the page follows the skill's own defaults.</p>"
               % (args.mock, "; ".join("<cite>%s: %s</cite>" % (k, RECORD[k]) for k in record)))
     page = TEMPLATE.read_text(encoding="utf-8")
-    title = "RebarX's Issues tab: five questions on how it lists what the checks find"
-    search = ("A decision page for the RebarX window's Issues tab: five design questions with the recommended option "
+    title = "RebarX's Issues tab: six questions on how it lists what the checks find"
+    search = ("A decision page for the RebarX window's Issues tab: six design questions with the recommended option "
               "first, each drawn as screenshots of the real window at two sizes. It also shows the points settled by "
               "the design system for review, the reference sheet, contrast, the review's result and every picture in "
               "every theme.")
