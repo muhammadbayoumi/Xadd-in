@@ -537,9 +537,12 @@ namespace mbi.platform.window
             int top = Px(Above);
             int choiceHeight = Px(ChoiceHeight);
             int labelWidth = TextRenderer.MeasureText(Label, _words, Size.Empty, OneLine).Width;
-            int x0 = labelWidth + Px(LabelGap);
+            // The label's words start where a table's caption's do under it: a Label draws its words with Windows' padding
+            // on each side (TextRenderer without NoPadding), which the row's words are drawn without.
+            int inset = (TextRenderer.MeasureText(Label, _words, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width - labelWidth) / 2;
+            int x0 = inset + labelWidth + Px(LabelGap);
             int bottom = top + choiceHeight;
-            if (place) _labelBox = new Rectangle(0, top, labelWidth, choiceHeight);
+            if (place) _labelBox = new Rectangle(inset, top, labelWidth, choiceHeight);
 
             if (_segments.Count > 0)
             {
@@ -734,11 +737,18 @@ namespace mbi.platform.window
                     OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
             }
 
-            // The keyboard's ring: the window's, 2 DIP inset in ring (PageTree.DrawRow; WindowTheme.Focus, #149).
+            // The keyboard's ring: the window's, 2 DIP inset in ring (PageTree.DrawRow; WindowTheme.Focus, #149), with a 1-DIP band
+            // of the ground inside it, as WinUI's high-visibility focus visual has an outer (primary) border of 2 and an inner
+            // (secondary) one of 1 (FrameworkElement.FocusVisualPrimaryThickness and FocusVisualSecondaryThickness). The focus is
+            // always on the chosen choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59),
+            // Clay dark (1.84) and Mint dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground.
             if (segment.Focused && segment.Cues)
             {
-                using (var pen = new Pen(c.Focus, Math.Max(1, Px(2))) { Alignment = PenAlignment.Inset })
+                int ring = Math.Max(1, Px(2));
+                using (var pen = new Pen(c.Focus, ring) { Alignment = PenAlignment.Inset })
                     graphics.DrawRectangle(pen, new Rectangle(0, 0, box.Width, box.Height));
+                using (var band = new Pen(c.Background, Math.Max(1, Px(1))) { Alignment = PenAlignment.Inset })
+                    graphics.DrawRectangle(band, new Rectangle(ring, ring, Math.Max(1, box.Width - 2 * ring), Math.Max(1, box.Height - 2 * ring)));
             }
         }
 
@@ -787,6 +797,22 @@ namespace mbi.platform.window
 
         /// <summary>The choices, for tests and the gallery: each a native radio button.</summary>
         internal IReadOnlyList<RadioButton> Buttons => _segments.Cast<RadioButton>().ToList();
+
+        /// <summary>Where the label's words are drawn, in the row's coordinates, for tests and the gallery's markers.</summary>
+        internal Rectangle LabelBounds => _labelBox;
+
+        /// <summary>Where the line's words are drawn, in the row's coordinates; empty with no line.</summary>
+        internal Rectangle LineBounds => _placed.Count == 0 ? Rectangle.Empty : _placed.Select(p => p.Box).Aggregate(Rectangle.Union);
+
+        /// <summary>A choice's tooltip as it shows it: its whole words where they are cut, and its error; empty with none.</summary>
+        internal string TipOf(int index) => _tips.GetToolTip(_segments[index]);
+
+        /// <summary>Opens a choice's tooltip under it, as the pointer resting on it opens it, for the gallery's picture.</summary>
+        internal void ShowTip(int index)
+        {
+            Segment segment = _segments[index];
+            _tips.Show(TipOf(index), segment, 0, segment.Height + Px(Gap));
+        }
 
         /// <summary>Whether a choice's words are cut at the row's width, for tests and the gallery.</summary>
         internal bool IsCut(int index) => _segments[index].Cut;
