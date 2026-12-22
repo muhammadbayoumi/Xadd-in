@@ -48,6 +48,8 @@ namespace mbi.rebarx.ui
         internal const string ViewPickerName = "View";
         internal const string DrawingsView = "Elevation and sections";
         internal const string SheetView = "Sheet 2";
+        // The sections sheet's view, there while the type shown has one (#1521, the coordinator's ruling on its Q5).
+        internal const string SectionsSheetView = "Sheet 3";
 
         // The export split (#1191's core API): Export PDF, with Export CAD (DWG + DXF) in its menu.
         internal const string ExportPdfAction = "rebarx.export-pdf";
@@ -63,11 +65,6 @@ namespace mbi.rebarx.ui
         /// <summary>The status item that says a file was saved, shown for <see cref="SavedShownMs"/>.</summary>
         internal const string SavedItemId = "rebarx.saved";
         private const int SavedShownMs = 4000;
-
-        // SHEET 2 OF n: the builder's rule (docs/rebarx/pages/2026-12-20-t6-sheet-placement/build.py:309-310) gives 2 sheets
-        // when the bar schedule fits sheet 2's right column, else 3. Sheet 2 holds no bar schedule in this build, so 3; when
-        // the schedule joins sheet 2, n follows the rule's fits (#1315, the task owner's answer 4).
-        private const int SheetsOfAType = 3;
 
         // The font the PDF is written in: Segoe UI from the Windows fonts folder (#1106's own writer and a Segoe subset).
         private const string FontFile = "segoeui.ttf";
@@ -90,6 +87,9 @@ namespace mbi.rebarx.ui
         private RadioButton _drawingsChoice;
         private RadioButton _sheetChoice;
         private DrawingCanvas _sheetCanvas;
+        // The views' group, and in it the sections sheet's view while the type shown has a sections sheet (#1521).
+        private FlowLayoutPanel _views;
+        private RadioButton _sectionsChoice;
 
         // The tables read now, the content's; and what the content does when the status line changes.
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>> _reads;
@@ -100,6 +100,9 @@ namespace mbi.rebarx.ui
         private TabRead _read;
         private string _sheetMark;
         private Sheet _sheet;
+        // The sections sheet of the mark last asked of (#1521), kept as the sheet 2 is.
+        private string _sectionsMark;
+        private Sheet _sectionsSheet;
         // The timer that takes "Saved …" from the status line again.
         private Timer _savedTimer;
 
@@ -196,6 +199,8 @@ namespace mbi.rebarx.ui
             _read = null;
             _sheetMark = null;
             _sheet = null;
+            _sectionsMark = null;
+            _sectionsSheet = null;
             try
             {
                 _read = ReadOf(reads, _hasher);
@@ -214,9 +219,12 @@ namespace mbi.rebarx.ui
         {
             foreach (Control old in _body.Controls.Cast<Control>().ToArray()) old.Dispose();
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
+            bool keepSections = _sectionsChoice != null && _sectionsChoice.Checked;
             _picker = null;
             _drawingsChoice = null;
             _sheetChoice = null;
+            _sectionsChoice = null;
+            _views = null;
             _sheetCanvas = null;
             _elevation = null;
             _sections.Clear();
@@ -240,12 +248,14 @@ namespace mbi.rebarx.ui
             Stack(_picker);
             if (drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
 
-            Stack(Views(keepSheet));
+            Stack(Views(keepSheet || keepSections));
 
             int index = keepMark == null ? -1 : _picker.Items.IndexOf(keepMark);
             PileTypeDrawing chosen = drawings.Types[Math.Max(0, index)];
             _elevation = Canvas(ElevationCaption(chosen.Mark), ElevationHeightDip);
             Show(chosen);
+            // The sections sheet stays shown when the type kept has one; else its sheet 2 is shown.
+            if (keepSections && _sectionsChoice != null) _sectionsChoice.Checked = true;
             _picker.SelectedIndex = Math.Max(0, index);
             _picker.SelectedIndexChanged += (sender, e) => Choose();
         }
@@ -257,7 +267,8 @@ namespace mbi.rebarx.ui
             Dock = DockStyle.Top, AutoSize = true,
         };
 
-        // The choice of the two views, the sheet's chosen when it was before a Recognize.
+        // The choice of the views, the sheet's chosen when it was before a Recognize. The sections sheet's view joins them for a
+        // type that has one (SectionsView).
         private Control Views(bool sheet)
         {
             var views = new FlowLayoutPanel
@@ -269,16 +280,42 @@ namespace mbi.rebarx.ui
             _sheetChoice = new RadioButton { Text = SheetView, AutoSize = true, Checked = sheet };
             views.Controls.Add(_drawingsChoice);
             views.Controls.Add(_sheetChoice);
-            _drawingsChoice.CheckedChanged += (sender, e) => Picked(_drawingsChoice, _sheetChoice);
-            _sheetChoice.CheckedChanged += (sender, e) => Picked(_sheetChoice, _drawingsChoice);
+            RadioButton drawings = _drawingsChoice, sheet2 = _sheetChoice;
+            drawings.CheckedChanged += (sender, e) => Picked(drawings);
+            sheet2.CheckedChanged += (sender, e) => Picked(sheet2);
+            _views = views;
             return views;
         }
 
-        // One view checked: the other is unchecked, as a group of two does, and the view shown.
-        private void Picked(RadioButton picked, RadioButton other)
+        // The sections sheet's view, there while the type shown has a sections sheet (#1521): added after Sheet 2 when one
+        // comes, and taken away when it goes, Sheet 2 shown in its place if it was shown.
+        private void SectionsView(bool needed)
+        {
+            if (_views == null) return;
+            if (needed && _sectionsChoice == null)
+            {
+                var choice = new RadioButton { Text = SectionsSheetView, AutoSize = true };
+                _views.Controls.Add(choice);
+                choice.CheckedChanged += (sender, e) => Picked(choice);
+                _sectionsChoice = choice;
+            }
+            else if (!needed && _sectionsChoice != null)
+            {
+                RadioButton gone = _sectionsChoice;
+                bool shown = gone.Checked;
+                _sectionsChoice = null;
+                _views.Controls.Remove(gone);
+                gone.Dispose();
+                if (shown) _sheetChoice.Checked = true;
+            }
+        }
+
+        // One view checked: the others are unchecked, as a group does, and the view shown.
+        private void Picked(RadioButton picked)
         {
             if (!picked.Checked) return;
-            other.Checked = false;
+            foreach (RadioButton other in new[] { _drawingsChoice, _sheetChoice, _sectionsChoice })
+                if (other != null && other != picked) other.Checked = false;
             ShowView();
         }
 
@@ -287,18 +324,19 @@ namespace mbi.rebarx.ui
         private void Choose()
         {
             if (_drawings == null || _picker == null || _picker.SelectedIndex < 0) return;
-            bool hadSheet = SheetOf(_shownMark) != null;
+            bool hadSheet = Exportable(_shownMark);
             Show(_drawings.Types[_picker.SelectedIndex]);
             if (HasSheet() != hadSheet) _context?.Redraw();
         }
 
-        // The view chosen: the elevation and the sections, or in their place the chosen type's sheet 2 on its own canvas,
-        // capped for paper (a sheet's world unit is the millimetre, #1167 -7902199164; #1306 item 2). A type with no sheet
-        // shows the canvas's empty words.
+        // The view chosen: the elevation and the sections, or in their place the chosen type's sheet 2, or its sections sheet,
+        // on the sheet's canvas, capped for paper (a sheet's world unit is the millimetre, #1167 -7902199164; #1306 item 2). A
+        // type with no such sheet shows the canvas's empty words.
         private void ShowView()
         {
             if (_sheetChoice == null || _elevation == null) return;
-            bool sheet = _sheetChoice.Checked;
+            bool sections = _sectionsChoice != null && _sectionsChoice.Checked;
+            bool sheet = _sheetChoice.Checked || sections;
             _elevation.Visible = !sheet;
             foreach (DrawingCanvas section in _sections) section.Visible = !sheet;
             if (!sheet)
@@ -306,12 +344,13 @@ namespace mbi.rebarx.ui
                 if (_sheetCanvas != null) _sheetCanvas.Visible = false;
                 return;
             }
-            if (_sheetCanvas == null) _sheetCanvas = Canvas(SheetCaption(_shownMark), SheetHeightDip);
+            string caption = sections ? SectionsSheetCaption(_shownMark) : SheetCaption(_shownMark);
+            if (_sheetCanvas == null) _sheetCanvas = Canvas(caption, SheetHeightDip);
             else if (_failed.Contains(_sheetCanvas)) _sheetCanvas = Remade(_sheetCanvas, SheetHeightDip);
             _sheetCanvas.MostScaleDipPerUnit = DrawingCanvas.MostScaleDipPerMillimetre;
-            _sheetCanvas.AccessibleName = SheetCaption(_shownMark);
+            _sheetCanvas.AccessibleName = caption;
             _sheetCanvas.Visible = true;
-            Sheet shown = SheetOf(_shownMark);
+            Sheet shown = sections ? SectionsSheetOf(_shownMark) : SheetOf(_shownMark);
             Scene scene = null;
             try
             {
@@ -319,7 +358,8 @@ namespace mbi.rebarx.ui
             }
             catch (InvalidOperationException ex)
             {
-                _context?.Log?.Warning("RebarX could not show sheet 2 of pile type " + _shownMark + " (" + ex.GetType().Name + ").");
+                _context?.Log?.Warning("RebarX could not show sheet " + (sections ? "3" : "2") + " of pile type " + _shownMark
+                                       + " (" + ex.GetType().Name + ").");
             }
             _sheetCanvas.Scene = scene;
         }
@@ -347,6 +387,7 @@ namespace mbi.rebarx.ui
                 _sections[i].AccessibleName = SectionCaption(type.Sections[i], type.Mark);
                 _sections[i].Scene = type.Sections[i].Scene;
             }
+            SectionsView(NeedsSectionsSheet(type.Mark));
             ShowView();
         }
 
@@ -405,10 +446,24 @@ namespace mbi.rebarx.ui
 
         internal static string SheetCaption(string mark) => "Sheet 2, " + mark;
 
+        internal static string SectionsSheetCaption(string mark) => "Sheet 3, " + mark;
+
         // ---- Sheet 2 and its export (#1315) ----
 
-        // Whether the chosen type has a sheet: the split's condition.
-        private bool HasSheet() => SheetOf(ChosenMark()) != null;
+        // Whether the chosen type's sheets compose: the split's condition.
+        private bool HasSheet() => Exportable(ChosenMark());
+
+        // Whether a type's sheets all compose: its sheet 2, and its sections sheet where it has one (#1521). The export writes
+        // them together or not at all.
+        private bool Exportable(string mark) => SheetOf(mark) != null && (!NeedsSectionsSheet(mark) || SectionsSheetOf(mark) != null);
+
+        // Whether the type of the mark has a sections sheet (RebarXSheet3.Needed): false where the reads are not usable.
+        private bool NeedsSectionsSheet(string mark)
+        {
+            if (mark == null) return false;
+            PileTypeSchedule type = Current(_reads?.Invoke())?.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
+            return type != null && RebarXSheet3.Needed(type);
+        }
 
         // The type the export writes: the one the tab shows, or before the tab was made, the first the tab would show.
         private string ChosenMark()
@@ -435,7 +490,7 @@ namespace mbi.rebarx.ui
                 // The notes block: the model's notes for the type, then the project's (#1450).
                 IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Preferences, project.Notes);
                 _sheet = RebarXSheet2.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
-                                         project.Schedule.KeyPlan(type), SheetsOfAType, project.Version);
+                                         project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
                 if (leftOut != null) _context?.Log?.Warning("RebarX drew sheet 2 of pile type " + mark + " without its spiral and ring details. " + leftOut);
             }
@@ -447,6 +502,42 @@ namespace mbi.rebarx.ui
             return _sheet;
         }
 
+        // The chosen type's sections sheet (#1521), or null where it has none, the reads are not usable, or the sheet does not
+        // compose (RebarXSheet3.Of refuses the type). Kept for the reads and the mark it was made of, as the sheet 2 is.
+        private Sheet SectionsSheetOf(string mark)
+        {
+            if (mark == null) return null;
+            TabRead project = Current(_reads?.Invoke());
+            if (project == null) return null;
+            if (_sectionsMark == mark) return _sectionsSheet;
+            _sectionsMark = mark;
+            _sectionsSheet = null;
+            PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
+            if (type == null || !RebarXSheet3.Needed(type)) return null;
+            try
+            {
+                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Preferences, project.Notes);
+                _sectionsSheet = RebarXSheet3.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
+                                                 project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+            {
+                // The type alone: a message may hold a cell's text.
+                _context?.Log?.Warning("RebarX has no sheet 3 of pile type " + mark + " (" + ex.GetType().Name + ").");
+            }
+            return _sectionsSheet;
+        }
+
+        // The sections sheet's file beside the chosen one: its name with the "Sheet 2" FileBaseName ends it with made
+        // "Sheet 3", or else " - Sheet 3" after it, in the same folder with the same extension.
+        internal static string SectionsSheetPath(string path)
+        {
+            const string Two = " - Sheet 2", Three = " - Sheet 3";
+            string name = Path.GetFileNameWithoutExtension(path);
+            name = name.EndsWith(Two, StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - Two.Length) + Three : name + Three;
+            return Path.Combine(Path.GetDirectoryName(path) ?? "", name + Path.GetExtension(path));
+        }
+
         // An export's press: asks where to save, then writes the chosen type's sheet there. Cancel writes nothing. A write
         // that fails shows the error and leaves no file; one that ends says so in the status line, never in a dialog.
         private void Run(bool cad)
@@ -455,18 +546,29 @@ namespace mbi.rebarx.ui
             string mark = ChosenMark();
             Sheet sheet = SheetOf(mark);
             if (sheet == null) return;
+            // A type with a sections sheet writes it too, its own file beside the chosen one (#1521, the coordinator's ruling on
+            // its Q5), as the DXF beside the DWG.
+            bool needs = NeedsSectionsSheet(mark);
+            Sheet sections = needs ? SectionsSheetOf(mark) : null;
+            if (needs && sections == null) return;
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;
             string path = dialogs.SaveFile(title, FileBaseName(mark) + (cad ? ".dwg" : ".pdf"), cad ? CadFilter : PdfFilter);
             if (string.IsNullOrEmpty(path)) return;
 
+            var sheets = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
+            if (sections != null) sheets.Add(new KeyValuePair<string, Sheet>(SectionsSheetPath(path), sections));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
             if (cad)
             {
-                targets.Add(new KeyValuePair<string, Action<Stream>>(path, stream => SheetCad.WriteDwg(stream, sheet)));
-                // The DXF beside the DWG, with the same name.
-                targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(path, ".dxf"), stream => SheetCad.WriteDxf(stream, sheet)));
+                foreach (KeyValuePair<string, Sheet> one in sheets)
+                {
+                    Sheet drawn = one.Value;
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream => SheetCad.WriteDwg(stream, drawn)));
+                    // The DXF beside the DWG, with the same name.
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(Path.ChangeExtension(one.Key, ".dxf"), stream => SheetCad.WriteDxf(stream, drawn)));
+                }
             }
             else
             {
@@ -482,11 +584,15 @@ namespace mbi.rebarx.ui
                     dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + fontPath + "). Nothing was written.");
                     return;
                 }
-                targets.Add(new KeyValuePair<string, Action<Stream>>(path, stream =>
+                foreach (KeyValuePair<string, Sheet> one in sheets)
                 {
-                    byte[] bytes = SheetPdf.Write(sheet, font);
-                    stream.Write(bytes, 0, bytes.Length);
-                }));
+                    Sheet drawn = one.Value;
+                    targets.Add(new KeyValuePair<string, Action<Stream>>(one.Key, stream =>
+                    {
+                        byte[] bytes = SheetPdf.Write(drawn, font);
+                        stream.Write(bytes, 0, bytes.Length);
+                    }));
+                }
             }
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
@@ -499,7 +605,8 @@ namespace mbi.rebarx.ui
             }
             catch (Exception ex)
             {
-                _context?.Log?.Warning("RebarX could not write sheet 2 of pile type " + mark + " (" + ex.GetType().Name + ").");
+                _context?.Log?.Warning("RebarX could not write " + (sections == null ? "sheet 2" : "sheets 2 and 3") + " of pile type " + mark
+                                       + " (" + ex.GetType().Name + ").");
                 dialogs.Error(title, ex.Message);
                 return;
             }
