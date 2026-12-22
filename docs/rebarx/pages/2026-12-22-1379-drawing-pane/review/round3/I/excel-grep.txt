@@ -1,0 +1,26 @@
+$ git grep -n "SelectionSource.Excel" 72fee667 -- "*.cs"
+72fee667:modules/rebarx/mbi.rebarx.ui/RebarXContent.cs:1199:                    if (e.Source == SelectionSource.Excel && e.Selection == null) return;
+72fee667:platform/mbi.window.core/PageSelection.cs:152:            if (from != SelectionSource.Page && from != SelectionSource.Pane && from != SelectionSource.Excel)
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:46:            channel.Select(excel, SelectionSource.Excel);
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:49:            Assert.Equal(new[] { SelectionSource.Page, SelectionSource.Excel, SelectionSource.Pane }, seen.Select(e => e.Source));
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:61:            channel.Changed += (s, e) => { if (e.Source != SelectionSource.Excel) channel.Select(cell, SelectionSource.Excel); };
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:68:            Assert.Equal(SelectionSource.Excel, seen[1].Source);
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:82:                if (e.Source != SelectionSource.Excel) { excelShows = cell; channel.Select(cell, SelectionSource.Excel); }
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:100:            Assert.False(channel.Select(new PageSelection("rebarx.zones", "PC|3"), SelectionSource.Excel));
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:118:            channel.Select(new PageSelection("rebarx.piles", "PC|4", column: "Length"), SelectionSource.Excel);
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:121:            Assert.Equal(SelectionSource.Excel, channel.Source);
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:151:            Assert.True(channel.Select(after, SelectionSource.Excel));
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:170:            Assert.True(channel.Select(blank, SelectionSource.Excel));
+72fee667:tests/Window.Core.Tests/SelectionChannelTests.cs:195:            Assert.True(channel.Select(null, SelectionSource.Excel));
+
+$ git grep -n "Selection.Select(" 72fee667 -- "*.cs" (production)
+72fee667:modules/rebarx/mbi.rebarx.ui/RebarXContent.cs:874:            Content?.Page(CagePage)?.Selection.Select(selection, SelectionSource.Page);
+72fee667:modules/rebarx/mbi.rebarx.ui/RebarXContent.cs:1264:            Content?.Page(pageId)?.Selection.Select(selection, SelectionSource.Page);
+
+$ git grep -n "OpenLog" 72fee667 -- "*.cs" (production)
+72fee667:mbiXaddin/UI/TaskPane/Views/LogViewerPanel.cs:646:            _btnOpenFolder.Click += (s, e) => OpenLogsFolder();
+72fee667:mbiXaddin/UI/TaskPane/Views/LogViewerPanel.cs:1329:        private void OpenLogsFolder()
+72fee667:platform/mbi.platform/Drawing/DrawingCanvas.Accessibility.cs:213:            public override void DoDefaultAction() => canvas.OpenLog?.Invoke(canvas, System.EventArgs.Empty);
+72fee667:platform/mbi.platform/Drawing/DrawingCanvas.cs:132:        public event EventHandler OpenLog;
+72fee667:platform/mbi.platform/Drawing/DrawingCanvas.cs:421:                OpenLog?.Invoke(this, EventArgs.Empty);
+72fee667:platform/mbi.platform/Drawing/DrawingCanvas.cs:560:                if (linkBounds.Contains(e.Location)) OpenLog?.Invoke(this, EventArgs.Empty);
