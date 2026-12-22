@@ -12,6 +12,13 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableTextCell : DataGridViewTextBoxCell
     {
+        /// <inheritdoc cref="TableCellWords.Shown"/>
+        protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
+                                                    TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
+                                                    DataGridViewDataErrorContexts context) =>
+            TableCellWords.Shown(base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter, formattedValueTypeConverter, context),
+                                 cellStyle, context);
+
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
         {
             var editor = DataGridView as TableEditor;
@@ -60,6 +67,19 @@ namespace mbi.platform.window
         /// </summary>
         internal static string Value(DataGridViewCell cell) =>
             cell?.RowIndex >= 0 ? cell.FormattedValue as string ?? string.Empty : null;
+
+        /// <summary>
+        /// The value a cell shows, <paramref name="formatted"/>, with «↓» after an inherited one where it is drawn
+        /// or measured (#1377 Q1 A). The mark is part of the words Windows draws, so the cell needs no drawing of its own
+        /// (stage 5's re-check, reviewer A N2); copying, the start of an edit and UI Automation's value read the value
+        /// with other contexts, so they take the value alone. <see cref="TableEditor"/>'s formatting leaves the value's
+        /// kind on the style.
+        /// </summary>
+        internal static object Shown(object formatted, DataGridViewCellStyle style, DataGridViewDataErrorContexts context) =>
+            formatted is string text && style?.Tag is ValueKind kind && kind == ValueKind.Inherited
+            && (context & (DataGridViewDataErrorContexts.Display | DataGridViewDataErrorContexts.PreferredSize)) != 0
+                ? text + TableEditor.InheritedMark
+                : formatted;
     }
 
     /// <summary>
@@ -283,7 +303,8 @@ namespace mbi.platform.window
             if (editor == null || rowIndex < 0) return base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter, formattedValueTypeConverter, context);
             DataGridViewCellFormattingEventArgs e = editor.FormatCell(ColumnIndex, rowIndex, value, cellStyle);
             cellStyle = e.CellStyle;
-            return e.Value as string ?? string.Empty;
+            // With «↓» after an inherited value where it is drawn or measured (#1377 Q1 A).
+            return TableCellWords.Shown(e.Value as string ?? string.Empty, cellStyle, context);
         }
 
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);

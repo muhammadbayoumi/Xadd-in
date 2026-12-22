@@ -218,6 +218,24 @@ namespace mbi.platform.window
         Derived,
     }
 
+    /// <summary>
+    /// Where the value a cell shows comes from, which decides its look (#1377 Q1 A, -7954919905): typed into the table,
+    /// upright in foreground; derived (a derived column, a column the page fills, a derived fallback), italic in
+    /// muted-foreground; or inherited (another table's value a blank cell shows), italic in tertiary-foreground, with
+    /// «↓». <see cref="TableEditor.ValueKindAt"/> decides it.
+    /// </summary>
+    internal enum ValueKind
+    {
+        /// <summary>A value the table holds, or a blank one.</summary>
+        Typed,
+
+        /// <summary>A value worked out from the table or from another one.</summary>
+        Derived,
+
+        /// <summary>Another table's value, which a blank cell shows until a value is typed over it.</summary>
+        Inherited,
+    }
+
     /// <summary>One row the editor shows: where the table holds it, and its values as the window holds them now.</summary>
     public sealed class TableEditorRow
     {
