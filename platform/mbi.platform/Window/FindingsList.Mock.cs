@@ -113,12 +113,12 @@ namespace mbi.platform.window
             int text = _text.Height + (item.Place == null ? 0 : Px(LineGap) + _text.Height);
             int inner = bounds.Height - 1 - 2 * padY, textTop = bounds.Top + padY + (inner - text) / 2;
             BannerKind kind = KindOf(item.Finding.Severity);
-            g.DrawImage(Icon(BannerBar.IconOf(kind), theme.Page.Icon(kind)), bounds.Left + padX, bounds.Top + padY + (inner - sign) / 2, sign, sign);
+            g.DrawImage(Icon(BannerBar.IconOf(kind), Ink(theme.Page.Icon(kind), hot, 3.0)), bounds.Left + padX, bounds.Top + padY + (inner - sign) / 2, sign, sign);
             TextRenderer.DrawText(g, item.Finding.Title, _text, new Rectangle(left, textTop, words, _text.Height), hot ? theme.HoverForeground : theme.Foreground, Cut);
             if (item.Place != null)
-                TextRenderer.DrawText(g, item.Place, _text, new Rectangle(left, textTop + _text.Height + Px(LineGap), words, _text.Height), theme.MutedForeground, Cut);
+                TextRenderer.DrawText(g, item.Place, _text, new Rectangle(left, textTop + _text.Height + Px(LineGap), words, _text.Height), Ink(theme.MutedForeground, hot, 4.5), Cut);
             if (item.CanGoTo)
-                g.DrawImage(Icon("chevron-right", theme.InactiveForeground), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
+                g.DrawImage(Icon("chevron-right", Ink(theme.InactiveForeground, hot, 3.0)), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
             using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, bounds.Left, bounds.Bottom - 1, bounds.Width, 1);
             if (focused)
                 using (var pen = new Pen(theme.Focus, Math.Max(1, Px(2))) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
