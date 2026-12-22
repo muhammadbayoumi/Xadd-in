@@ -59,6 +59,12 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The sections' scale, 1:10 (s11:129, SEC_SCALE).</summary>
         public const double SectionRatio = 10;
 
+        /// <summary>
+        /// The drawings' text on paper, mm: a view's title, and every other text (s2:113, TT and TH, «the drawings' text:
+        /// 3.5 and 5 mm», step 2's Q1). The one source the views sheet 2 draws read their text sizes from.
+        /// </summary>
+        internal const double TitleMm = 5, TextMm = 3.5;
+
         // ---- the builders' places ---------------------------------------------------------------------------------------
 
         private const double Margin = SheetFrame.DefaultMarginMm;                          // blk:27, M = 10.0
@@ -150,7 +156,7 @@ namespace mbi.rebarx.ui.drawing
         // down (s3:131, left = 9 with dimensions); the unit w + 2 EDGE wide (s2:530), w = left + 2R + LEAD + the widest
         // call-out (s3:166, LEAD = 6 at s3:47), and ty + 1.5 H + EDGE tall (s3:181, s2:530), ty = cy + R + 9 (s3:167, H = 3.5
         // at s3:45; the call-outs, beside the circle, end above it). P1 (R = 60): 167.04 by 150.25, the axis at (72, 73).
-        private const double UnitEdge = 3, UnitLeft = 9, UnitTop = 10, UnitLead = 6, UnitUnder = 9, UnitTextHeight = 3.5;
+        private const double UnitEdge = 3, UnitLeft = 9, UnitTop = 10, UnitLead = 6, UnitUnder = 9, UnitTextHeight = TextMm;
 
         // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
         // room kept is P1's, 167.04 - 141 = 26.04 mm.
@@ -355,7 +361,8 @@ namespace mbi.rebarx.ui.drawing
             // The cap reaches no further from the pile's axis than the elevation's box lets it on its nearer side (#1329's
             // break-line answer): that room on paper, in the model's millimetres at the type's scale across.
             double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
-            Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach);
+            // Printed at the type's scale across, so the elevation names itself as sheet 2 writes it (#1361).
+            Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach, ratio);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
             // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
