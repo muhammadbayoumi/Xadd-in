@@ -639,8 +639,8 @@ namespace mbi.rebarx.ui
             else if (schema == RebarXTables.PileTypes)
             {
                 SetTypeFallbacks(view);
-                // Each type's Mass per pile, Mass and Checks, after the table's last column (#1378 part 2; #1377 task 5's rows
-                // 16-17, #1377 -7961871097).
+                // Each type's Mass per pile, Mass and Checks, right after Pile count (#1378 part 2, the study's row 11; #1377
+                // task 5's rows 16-17, #1377 -7961871097).
                 foreach (DerivedColumn result in _results.TypeColumns(schema)) view.AddDerived(result);
                 // Kept while shown, so live follow sets them again (OnModelChanged).
                 _typeViews.Add(view);
