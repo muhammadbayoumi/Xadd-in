@@ -200,6 +200,15 @@ namespace RebarX.UI.Tests.Drawing
                 Bounds box = PdfBox(name, elevation.Transform, font);
                 Assert.True(elevation.Paper.Contains(box), "The name's box " + box + " passes the elevation's " + elevation.Paper + ".");
                 Assert.True(box.MaxY < 30, "The name's box " + box + " reaches the cage's foot, 30 mm up.");
+
+                // #1328 b3a: each callout's lines stand in the elevation's box too, as SheetPdf lays them out.
+                Label[] callouts = labels.Where(l => l.Size == RebarXSheet2.TextMm && l.Unit == SizeUnit.Paper && l.Alignment == LabelAlignment.MiddleLeft).ToArray();
+                Assert.NotEmpty(callouts);
+                foreach (Label line in callouts)
+                {
+                    Bounds lineBox = PdfBox(line, elevation.Transform, font);
+                    Assert.True(elevation.Paper.Contains(lineBox), "«" + line.Text + "»'s box " + lineBox + " passes the elevation's " + elevation.Paper + ".");
+                }
             }
         }
 
@@ -240,7 +249,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (Polyline piece in pieces)
             {
                 // P1's longitudinal marks, 01 to 04: the elevation draws each of them on both sides of the pile's axis.
-                Polyline[] drawn = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
+                Polyline[] drawn = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
                 Assert.NotEmpty(drawn);
                 Point2 top = bars.Transform.ToPaper(piece.Points[0]), foot = bars.Transform.ToPaper(piece.Points[1]);
                 foreach (Polyline line in drawn)
@@ -343,6 +352,10 @@ namespace RebarX.UI.Tests.Drawing
                          RebarXSheet2.DetailsLeftOut(type));
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
+            // No RING detail gives the rings' bar and spacing here, so the elevation's callout does: b3 lists every ring zone on
+            // every sheet, this one included (the coordinator's ruling on #1328, -7958417386).
+            Assert.Single(sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
+                          l => l.Text.EndsWith(" \u00B7 10 H20 @2000", StringComparison.Ordinal));
             // Each section's details slot is reserved and empty, as main draws the type, and each unit keeps its height.
             Assert.Equal(new[] { "details-A", "details-B", "details-C" },
                          RebarXSheet2.Slots(type).Select(s => s.Id).Where(id => id.StartsWith("details-", StringComparison.Ordinal)));
@@ -712,7 +725,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (Polyline piece in pieces)
             {
                 Point2 top = bars.Transform.ToPaper(piece.Points[0]), foot = bars.Transform.ToPaper(piece.Points[1]);
-                Polyline[] drawnBars = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
+                Polyline[] drawnBars = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity == piece.Entity).ToArray();
                 Assert.NotEmpty(drawnBars);
                 foreach (Polyline line in drawnBars)
                 {

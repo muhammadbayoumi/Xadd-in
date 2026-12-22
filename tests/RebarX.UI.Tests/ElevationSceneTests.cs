@@ -651,13 +651,19 @@ namespace RebarX.UI.Tests
             Scene screen = ElevationScene.Draw(type, "v1", exaggeration);
             IReadOnlyList<Primitive> named = Layer(paper, "annotation").Primitives, shown = Layer(screen, "annotation").Primitives;
 
-            // The screen's texts before its title (levels, letters, zones: 18) come first, alike; then the name, in place of the
-            // title and the note on the cage's proportion; then the cap's texts, alike.
+            // The screen's levels and the cuts' letters (14) come first on both, alike. On the screen the zones' four texts
+            // follow. On paper the callouts take their place (#1328 b3a, tested above): eight, each a dot, a leader and its
+            // lines, 25 primitives in all. Then the name stands in place of the title and the note on the cage's proportion,
+            // and the cap's texts follow, alike.
             Assert.Equal(25, shown.Count);
-            Assert.Equal(24, named.Count);
-            AssertSamePrimitives(shown.Take(18).ToList(), named.Take(18).ToList());
-            AssertSamePrimitives(shown.Skip(20).ToList(), named.Skip(19).ToList());
-            Label name = Assert.IsType<Label>(named[18]);
+            Assert.Equal(45, named.Count);
+            AssertSamePrimitives(shown.Take(14).ToList(), named.Take(14).ToList());
+            string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
+            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
+            Assert.Equal(8, named.Skip(14).Take(25).OfType<Marker>().Count());
+            Assert.DoesNotContain(named.OfType<Label>(), l => zones.Contains(l.Text));
+            AssertSamePrimitives(shown.Skip(20).ToList(), named.Skip(40).ToList());
+            Label name = Assert.IsType<Label>(named[39]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
             Assert.Equal(-(18000 + 13 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
@@ -672,6 +678,110 @@ namespace RebarX.UI.Tests
             Assert.Equal(screen.VerticalExaggeration, paper.VerticalExaggeration);
             foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation"))
                 AssertSameLayer(layer, Layer(paper, layer.Id));
+        }
+
+        [Fact]
+        public void On_paper_each_mark_stretch_ring_zone_and_lap_is_called_out_level_in_the_one_label_form()
+        {
+            // #1328 b3a (#1412; decision 4, #1313 -7905884133): on paper the zones' texts give way to rev 7's callouts
+            // (docs/rebarx/pages/2026-12-21-sheet-2-content/build.py:564-621). Each callout is a dot on what it names, a leader
+            // out to one column right of the pile, and its words in the one label form. TwoPatterns' P1 prints at 1:20 across
+            // under a vertical exaggeration of 0.5395 (RebarXSheet2's own), so a millimetre of paper is 20 mm of the model
+            // across and 37.07 mm down. 4 mm of paper down is then 148.3 mm, and a line's pitch, 1.45 × 3.5 mm, is 188.1 mm.
+            PileTypeSchedule type = TwoPatterns();
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            Assert.Equal(20, ratio, 9);
+            double down = ratio / exaggeration / 1000;                              // m of the model a mm of paper down
+            Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
+            List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(paper);
+
+            // Each longitudinal mark, spiral stretch, ring zone and lap is called out once, in the order of the depths they
+            // stand at, each with its dot on the layer of what it names:
+            // - 04, 05 would stand at its stretch's middle, 1.5 m, which is cut A's level. It stands at the front half ending
+            //   nearest it that is 4 mm of paper away or more, 1.35 m, on the helix's right edge, 519 mm out.
+            // - 03, the second pattern, stands 0.3 of the way down its bar (s2e:192), at 3.6 m, 250.25 mm out (AddBars).
+            // - 01 stands at its bar's middle, 6 m. 08 stands at the ring nearest its zone's middle, the first of the two
+            //   rings 1 m from it, at 8 m.
+            // - 06, 07 stands nearest its stretch's middle, 10.5 m: at the first of two front halves ending 75 mm from it,
+            //   10.425 m.
+            // - The lap stands at its middle, 11.5 m, on its box's right edge, 513 mm out. Its length is counted in its lower
+            //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is its top's depth, 11 m: the type has no cap, and so no shared
+            //   cut-off.
+            // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands 4 mm of paper above it.
+            Assert.Equal(1500, Cuts(type)[0].At, 9);
+            Assert.Equal(14500, Cuts(type)[2].At, 9);
+            var expected = new[]
+            {
+                ("bar:P1-04", "spiral", "04, 05 \u00B7 H12 @100", 0.519, -1.35),
+                ("bar:P1-03", "bar.", "03 \u00B7 10 H25", 0.25025, -3.6),
+                ("bar:P1-01", "bar.", "01 \u00B7 10 H25", 0.5005, -6.0),
+                ("bar:P1-08", "ring", "08 \u00B7 10 H16 @2000", 0.48, -8.0),
+                ("bar:P1-06", "spiral", "06, 07 \u00B7 H12 @150", 0.519, -10.425),
+                ("type:P1", "lap", "LAP 1000 mm (40\u00D8) / TOP 11.000", 0.513, -11.5),
+                ("bar:P1-02", "bar.", "02 \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
+            };
+            Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
+                         callouts.Select(c => (c.Dot.Entity.ToString(), string.Join(" / ", c.Lines.Select(l => l.Text)))));
+            for (int i = 0; i < expected.Length; i++)
+            {
+                (Marker dot, Polyline leader, Label[] lines) = callouts[i];
+                Assert.Equal(expected[i].Item4, dot.Point.X, 9);
+                Assert.Equal(expected[i].Item5, dot.Point.Y, 9);
+                Assert.Contains(paper.Layers.Where(layer => layer.Id.StartsWith(expected[i].Item2, StringComparison.Ordinal)).SelectMany(layer => layer.Primitives),
+                                p => p.Entity == dot.Entity && OnOutline(p, dot.Point));
+                AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
+
+                // Every leader runs level here: the text's first line stands at the dot's depth.
+                Assert.Equal(2, leader.Points.Count);
+                Assert.Equal(dot.Point.Y, lines[0].Anchor.Y, 9);
+            }
+            AssertCalloutsClear(callouts, type, 0, down);
+
+            // On the screen the zones' short texts stay, and no callout is drawn.
+            IReadOnlyList<Primitive> shown = Layer(ElevationScene.Draw(type, "v1", exaggeration), "annotation").Primitives;
+            Assert.Empty(shown.OfType<Marker>());
+            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" },
+                         shown.OfType<Label>().Select(l => l.Text).Where(t => t.Contains("H") && !t.Contains(" ")));
+        }
+
+        [Fact]
+        public void On_paper_every_ring_zone_is_called_out_two_of_one_bar_too_and_a_leader_slopes_where_none_can_run_level()
+        {
+            // The coordinator's ruling on #1328 (-7958417386): b3 lists every ring zone on every sheet. Here the H16 rings stand
+            // 2 m apart in the top 100 mm and 3 m apart below. The core gives each zone its own mark: the first zone's two rings
+            // stand at 0 and 0.1 m, and the second zone's six from 3.1 m down. Each zone is called out with its own count and
+            // spacing.
+            PileTypeSchedule type = TwoRingZones();
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double down = ratio / exaggeration / 1000;
+            List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
+            Assert.Equal(new[]
+            {
+                "08 \u00B7 2 H16 @2000", "04, 05 \u00B7 H12 @100", "03 \u00B7 10 H25", "01 \u00B7 10 H25", "09 \u00B7 6 H16 @3000",
+                "06, 07 \u00B7 H12 @150", "LAP 1000 mm (40\u00D8) / TOP 11.000", "02 \u00B7 10 H25",
+            }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
+            foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
+            AssertCalloutsClear(callouts, type, 0, down);
+
+            // The first zone's rings stand above the column's top, 4 mm of paper under the cage's top, so no leader to them can
+            // run level. Its text stands at the nearest depth that keeps the rest: 4 mm of paper under cut A, which stands
+            // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 3 mm into the callouts' band, and then
+            // runs level (s2e:421).
+            Assert.Equal(50, Cuts(type)[0].At, 9);
+            AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 4 * down), 0.6, ratio / 1000);
+
+            // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands 4 mm of paper under the soffit,
+            // lower than cut A alone would put it. The bars project into the cap, so one more longitudinal mark laps and the
+            // first ring zone's mark is 09. The lap's TOP is a level, since the type's piles share the cut-off −2.5:
+            // −2.5 − 10 = −12.500.
+            PileTypeSchedule capped = TwoRingZones(projection: 40, embedment: 75, capThickness: 1500);
+            ratio = RebarXSheet2.ElevationRatioOf(capped);
+            exaggeration = RebarXSheet2.ElevationExaggeration(capped);
+            down = ratio / exaggeration / 1000;
+            callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
+            AssertSloped(callouts[0], "P1-09", 0.1, -(0.075 + 4 * down), 0.6, ratio / 1000);
+            Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40\u00D8)", "TOP \u221212.500" }));
+            AssertCalloutsClear(callouts, capped, 0.075, down);
         }
 
         [Fact]
@@ -1023,6 +1133,118 @@ namespace RebarX.UI.Tests
         private static PileTypeSchedule Capped()
         {
             return TwoPatterns(projection: 40, embedment: 75, capThickness: 1500);
+        }
+
+        /// <summary>
+        /// <see cref="TwoPatterns"/> with its H16 rings in two zones: 2 m apart in the top 100 mm, which holds two rings, at 0
+        /// and 0.1 m, and 3 m apart below.
+        /// </summary>
+        private static PileTypeSchedule TwoRingZones(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null)
+        {
+            return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
+                               new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
+                               new[] { new RingZoneRow(0, "P1", 0, 100, 16, 2000), new RingZoneRow(1, "P1", 100, 18000, 16, 3000) }, toe: -20.5,
+                               projection: projection, embedment: embedment, capThickness: capThickness));
+        }
+
+        /// <summary>The paper's callouts in drawing order, each a dot, its leader and its lines (ElevationScene.Placed).</summary>
+        private static List<(Marker Dot, Polyline Leader, Label[] Lines)> Callouts(Scene paper)
+        {
+            var callouts = new List<(Marker, Polyline, Label[])>();
+            IReadOnlyList<Primitive> texts = Layer(paper, "annotation").Primitives;
+            for (int i = 0; i < texts.Count; i++)
+            {
+                if (!(texts[i] is Marker dot)) continue;
+                Label[] lines = texts.Skip(i + 2).TakeWhile(p => p is Label l && l.Size == 3.5 && l.Alignment == LabelAlignment.MiddleLeft).Cast<Label>().ToArray();
+                callouts.Add((dot, Assert.IsType<Polyline>(texts[i + 1]), lines));
+            }
+            return callouts;
+        }
+
+        /// <summary>
+        /// A callout's own form (ElevationScene.Placed). Its dot is 1.2 mm across (s2:580). Its leader is solid and 0.25 mm
+        /// wide, runs from the dot, and stops 0.8 mm of paper short of the text. Its lines are 3.5 mm, level, set middle left
+        /// 11.17 mm of paper right of the pile's face: a cut band of 3 + 0.62 × 3.5 mm (s2e:288), then 6 mm into the
+        /// callouts' band (s2e:399). Each line stands 1.45 text heights under the one before (s2e:400). Every part stands for
+        /// what the dot stands for, in the annotation role.
+        /// </summary>
+        /// <param name="face">The pile's right face, m from the axis.</param>
+        /// <param name="across">How many m of the model a mm of paper is, across.</param>
+        /// <param name="down">How many m of the model a mm of paper is, down.</param>
+        private static void AssertCalloutForm(Marker dot, Polyline leader, Label[] lines, double face, double across, double down)
+        {
+            Assert.Equal((MarkerKind.Dot, 1.2, SizeUnit.Paper, "drawing.annotation"), (dot.Kind, dot.Size, dot.Unit, dot.Role));
+            Assert.Equal(("drawing.annotation", LineKind.Solid, 0.25, SizeUnit.Paper),
+                         (leader.Stroke.Role, leader.Stroke.Kind, leader.Stroke.Width, leader.Stroke.Unit));
+            Assert.False(leader.Closed);
+            Assert.Equal(dot.Entity, leader.Entity);
+            Assert.Equal(dot.Point, leader.Points[0]);
+            Assert.NotEmpty(lines);
+            double text = face + (3 + 0.62 * 3.5 + 6) * across;
+            Point2 end = leader.Points[leader.Points.Count - 1];
+            Assert.Equal(text - 0.8 * across, end.X, 9);
+            Assert.Equal(lines[0].Anchor.Y, end.Y, 9);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                Assert.Equal((3.5, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0.0, "drawing.annotation"),
+                             (lines[i].Size, lines[i].Unit, lines[i].Alignment, lines[i].Angle, lines[i].Role));
+                Assert.Equal(dot.Entity, lines[i].Entity);
+                Assert.Equal(text, lines[i].Anchor.X, 9);
+                Assert.Equal(lines[0].Anchor.Y - i * 1.45 * 3.5 * down, lines[i].Anchor.Y, 9);
+            }
+        }
+
+        /// <summary>
+        /// Every callout line stands 4 mm of paper or more under the column's top and from each cut's level, and a line's
+        /// pitch, 1.45 text heights, or more from every other line (decision 3, #1313 -7905884133; rev 7's assert, s2:577).
+        /// </summary>
+        /// <param name="top">The column's top, m down: the cap's soffit, or the cage's top.</param>
+        /// <param name="down">How many m of the model a mm of paper is, down.</param>
+        private static void AssertCalloutsClear(IEnumerable<(Marker Dot, Polyline Leader, Label[] Lines)> callouts, PileTypeSchedule type, double top, double down)
+        {
+            double[] depths = callouts.SelectMany(c => c.Lines).Select(line => -line.Anchor.Y).OrderBy(depth => depth).ToArray();
+            foreach (double depth in depths)
+            {
+                Assert.True(depth >= top + 4 * down - 1e-9, depth + " m stands less than 4 mm of paper under the column's top, " + top + " m.");
+                foreach (SectionCut cut in Cuts(type))
+                    Assert.True(Math.Abs(depth - cut.At / 1000) >= 4 * down - 1e-9, depth + " m stands less than 4 mm of paper from cut " + cut.Letter + ".");
+            }
+            for (int i = 1; i < depths.Length; i++)
+                Assert.True(depths[i] - depths[i - 1] >= 1.45 * 3.5 * down - 1e-9, depths[i - 1] + " and " + depths[i] + " m stand closer than a line's pitch.");
+        }
+
+        /// <summary>
+        /// A ring callout whose leader slopes: its dot is on the ring's right end, at <paramref name="ring"/> m down, and its
+        /// text stands at <paramref name="text"/> (a y, m). Its leader bends 3 mm of paper into the callouts' band, at the
+        /// text's level (s2e:421).
+        /// </summary>
+        private static void AssertSloped((Marker Dot, Polyline Leader, Label[] Lines) callout, string mark, double ring, double text, double face, double across)
+        {
+            Assert.Equal(new EntityRef("bar", mark), callout.Dot.Entity);
+            Assert.Equal(0.48, callout.Dot.Point.X, 9);
+            Assert.Equal(-ring, callout.Dot.Point.Y, 9);
+            Assert.Equal(3, callout.Leader.Points.Count);
+            Assert.Equal(face + (3 + 0.62 * 3.5 + 3) * across, callout.Leader.Points[1].X, 9);
+            Assert.Equal(text, callout.Leader.Points[1].Y, 9);
+            Assert.Equal(text, callout.Lines[0].Anchor.Y, 9);
+        }
+
+        /// <summary>Whether a point lies on a polyline's or a polygon's outline, to within a nanometre of the model.</summary>
+        private static bool OnOutline(Primitive primitive, Point2 point)
+        {
+            IReadOnlyList<Point2> points = primitive is Polyline line ? line.Points
+                                         : primitive is Polygon polygon ? polygon.Outer.Concat(new[] { polygon.Outer[0] }).ToList()
+                                         : (IReadOnlyList<Point2>)new Point2[0];
+            for (int i = 1; i < points.Count; i++)
+            {
+                Point2 a = points[i - 1], b = points[i];
+                double length = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+                double cross = (b.X - a.X) * (point.Y - a.Y) - (b.Y - a.Y) * (point.X - a.X);
+                double along = ((point.X - a.X) * (b.X - a.X) + (point.Y - a.Y) * (b.Y - a.Y)) / length;
+                if (Math.Abs(cross) <= 1e-9 * length && along >= -1e-9 && along <= length + 1e-9) return true;
+            }
+            return false;
         }
 
         /// <summary>

@@ -58,7 +58,7 @@ namespace mbi.rebarx.ui.drawing
             if (marks == null) throw new ArgumentNullException(nameof(marks));
             if (marks.Count == 0) throw new ArgumentException("A label names one mark or more.", nameof(marks));
             var numbers = new List<string>();
-            foreach (string mark in marks) numbers.Add(Number(mark));
+            foreach (string mark in marks) numbers.Add(Number(mark ?? throw new ArgumentNullException(nameof(marks), "A label's mark is null.")));
             var parts = new List<string> { string.Join(", ", numbers) };
             if (!string.IsNullOrEmpty(countAndBar)) parts.Add(countAndBar);
             if (length.HasValue) parts.Add("L = " + length.Value.ToString("#,0", CultureInfo.InvariantCulture));
