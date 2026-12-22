@@ -433,10 +433,23 @@ namespace mbi.platform.window
 
         // Check again starts no wait: its button stays unpressable, saying the checks are running again, until the set that
         // answers it, however long the run takes; the failed set's words stay above its rows meanwhile (#1438 round 3).
+        // A button that can't be pressed can't keep the focus either, and Windows would give it to whatever follows the
+        // list in the window (round 4's keys walk): so before the press turns it unpressable (ActionButton.Read), the focus
+        // goes to the rows the failed set still lists, else to the list's tab, as when the last row goes; and the words are
+        // said, as the button can no longer say them.
         internal void CheckAgain()
         {
+            if (_failed != null && _failed.ContainsFocus) LeaveTheButton();
             _checkingAgain = true;
             _options.CheckAgain?.Invoke();
+            if (Visible) Announce(CheckingAgainText);
+        }
+
+        private void LeaveTheButton()
+        {
+            if (_grid.Visible && _grid.Items.Count > 0 && _grid.Focus()) return;
+            if (FocusLeft != null) FocusLeft(this, EventArgs.Empty);
+            else FindForm()?.SelectNextControl(this, true, true, true, true);
         }
 
         private void PutNote()
