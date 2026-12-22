@@ -2667,7 +2667,7 @@ namespace RebarX.Core.Tests
             Assert.Null(straight.B);
             Assert.Equal(16, straight.PerPile);
             Assert.Equal(32L, straight.Total);
-            Assert.Equal(12.0 * 400.0 / 162.0, straight.KgEach, 12);
+            Assert.Equal(12.0 * 7850.0 * Math.PI * 0.020 * 0.020 / 4.0, straight.KgEach, 12);
             Assert.Equal(straight.KgEach * 32, straight.KgTotal, 9);
 
             ScheduleBar helix = p1.Bars[1];

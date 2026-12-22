@@ -88,7 +88,7 @@ namespace RebarX.UI.Tests
     internal static class Example
     {
         /// <summary>The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]).</summary>
-        public const double ModelKgTotal = 41052.2074074074;
+        public const double ModelKgTotal = 41002.5689006219;
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
