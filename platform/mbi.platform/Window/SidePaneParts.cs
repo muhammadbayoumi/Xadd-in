@@ -134,7 +134,7 @@ namespace mbi.platform.window
             {
                 if (!tab.IsActive) continue;
                 string id = tab.Id;
-                var button = new TabButton(tab.Title, tab.Count, () => _theme, () => _dpi, () => _sign)
+                var button = new TabButton(tab.Title, tab.Count, tab.CountWords, () => _theme, () => _dpi, () => _sign)
                 {
                     Name = id,
                     DisplayStyle = ToolStripItemDisplayStyle.Text,
@@ -263,7 +263,8 @@ namespace mbi.platform.window
     /// <summary>
     /// A tab in D1 (#1438): its title as a native strip button draws it, then its count where it has one, as B1b draws a
     /// page's (PageTree's sign): semibold 12, centred in a box <see cref="PageTree.SignWidth"/> wide that the tab's end
-    /// padding holds, in the title's colour. The count is in the tab's accessible name too, after its title.
+    /// padding holds, in the title's colour. The tab's accessible name says the count after its title: in its words where
+    /// the tab gives them (<see cref="SideTab.CountWords"/>), else its number.
     /// </summary>
     internal sealed class TabButton : ToolStripButton
     {
@@ -271,13 +272,13 @@ namespace mbi.platform.window
         private readonly Func<int> _dpi;
         private readonly Func<Font> _font;
 
-        internal TabButton(string title, int? count, Func<WindowTheme> theme, Func<int> dpi, Func<Font> font) : base(title)
+        internal TabButton(string title, int? count, string countWords, Func<WindowTheme> theme, Func<int> dpi, Func<Font> font) : base(title)
         {
             _theme = theme;
             _dpi = dpi;
             _font = font;
             Sign = count?.ToString(System.Globalization.CultureInfo.CurrentCulture);
-            AccessibleName = Sign == null ? title : title + ", " + Sign;
+            AccessibleName = Sign == null ? title : title + ", " + (string.IsNullOrEmpty(countWords) ? Sign : countWords);
             // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
             // in the end padding, follows it, as B1b's words end where its sign's box starts.
             if (Sign != null) TextAlign = ContentAlignment.MiddleLeft;

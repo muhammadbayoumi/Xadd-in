@@ -174,6 +174,7 @@ namespace mbi.rebarx.ui
             int? count;
             string text;
             StatusTone tone;
+            string countWords = null;
             FindingSet set = _findings.Current;
             if (set.InputFingerprint == null)
             {
@@ -185,6 +186,8 @@ namespace mbi.rebarx.ui
             {
                 int errors = set.Count(Severity.Error), warnings = set.Count(Severity.Warning);
                 count = errors + warnings == 0 ? (int?)null : errors + warnings;
+                // The tab's screen-reader name says what its number counts (#1438 round 1).
+                countWords = count == null ? null : Words(errors, warnings);
                 if (set.ChecksFailed)
                 {
                     text = ChecksFailedText;
@@ -196,8 +199,10 @@ namespace mbi.rebarx.ui
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Neutral;
                 }
             }
-            bool changed = Tab.Count != count || !string.Equals(Item.Text, text, StringComparison.Ordinal) || Item.Tone != tone;
+            bool changed = Tab.Count != count || !string.Equals(Tab.CountWords, countWords, StringComparison.Ordinal)
+                           || !string.Equals(Item.Text, text, StringComparison.Ordinal) || Item.Tone != tone;
             Tab.Count = count;
+            Tab.CountWords = countWords;
             Item.Text = text;
             Item.Tone = tone;
             return changed;

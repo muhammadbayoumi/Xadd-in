@@ -377,6 +377,17 @@ namespace mbi.platform.window
         internal static string WordOf(Severity severity) =>
             severity == Severity.Error ? "Error" : severity == Severity.Warning ? "Warning" : "Info";
 
+        /// <summary>
+        /// A row's accessible name: its kind, then its title, as the sign is seen before the words; the title alone where it
+        /// already says its kind as a word, as the checks' own titles do ("Z-02 Error (type P4, role longitudinal)"), so a
+        /// screen reader does not say it twice (#1438 round 1).
+        /// </summary>
+        internal static string NameOf(Finding finding)
+        {
+            string kind = WordOf(finding.Severity), title = finding.Title ?? string.Empty;
+            return title.Split(' ', '(', ')', ',', ':', ';', '.').Contains(kind, StringComparer.Ordinal) ? title : kind + ": " + title;
+        }
+
         // The height of words at a width, with the list's flags.
         private int Measure(string text, Font font, int width) =>
             string.IsNullOrEmpty(text) || width <= 0 ? 0
@@ -770,7 +781,7 @@ namespace mbi.platform.window
                     get
                     {
                         FindingItem item = Item;
-                        return item == null ? base.Name : WordOf(item.Finding.Severity) + ": " + item.Finding.Title;
+                        return item == null ? base.Name : NameOf(item.Finding);
                     }
                 }
 
