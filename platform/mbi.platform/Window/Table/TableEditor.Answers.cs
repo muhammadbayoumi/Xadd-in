@@ -53,6 +53,14 @@ namespace mbi.platform.window
         // The cells of _findings whose mark is a list column's off-list warning (MarkOffList), not a finding someone set.
         private readonly HashSet<DataGridViewCell> _offList = new HashSet<DataGridViewCell>();
         private readonly Dictionary<TableEditorRow, Mark> _rowFindings = new Dictionary<TableEditorRow, Mark>();
+        // The read's problems on a column's header, by column name: the first problem of each column (ShowProblems).
+        private readonly Dictionary<string, Mark> _columnFindings = new Dictionary<string, Mark>(TableHeaders.Comparer);
+        // The module's findings (#870 part 4): the set ShowFindings was given last, and the marks it gives on the rows the grid
+        // shows, kept apart from the read's own so that each new set replaces only its own marks.
+        private IReadOnlyList<Finding> _shown = new Finding[0];
+        private readonly Dictionary<DataGridViewCell, Mark> _moduleCells = new Dictionary<DataGridViewCell, Mark>();
+        private readonly Dictionary<TableEditorRow, Mark> _moduleRows = new Dictionary<TableEditorRow, Mark>();
+        private readonly Dictionary<string, Mark> _moduleColumns = new Dictionary<string, Mark>(TableHeaders.Comparer);
         private readonly Dictionary<TableEditorRow, Dictionary<string, Mark>> _answers = new Dictionary<TableEditorRow, Dictionary<string, Mark>>();
         private readonly Dictionary<TableEditorRow, Severity> _rowKind = new Dictionary<TableEditorRow, Severity>();
         private readonly List<TableProblem> _tableProblems = new List<TableProblem>();
@@ -305,9 +313,114 @@ namespace mbi.platform.window
             _rowFindings.Clear();
             _answers.Clear();
             RefreshCells(cells);
+            _columnFindings.Clear();
             MarkOffList();
             foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);
-            foreach (DataGridViewColumn column in Columns) column.HeaderCell.ErrorText = string.Empty;
+            RefreshHeaders();
+        }
+
+        /// <summary>
+        /// Shows a module's findings on the cells, rows and column headers of this table they name (#870 part 4), in place of
+        /// the set shown before, whose marks go. A finding names its places by <see cref="TableEntities"/>' references: a
+        /// cell or a row by its row's key (every row of the key, so every row with none for ""), a column by its header; a
+        /// reference of another table, of the whole table, or of a row or column the grid does not show, marks nothing. An
+        /// <see cref="Severity.Info"/> marks nothing either: the grid shows errors and warnings. Where findings meet on a place,
+        /// with each other or with the read's own problem there, the gravest severity is shown and every message is listed;
+        /// a list column's off-list warning gives way, as to <see cref="SetFinding"/>. Excel's refusal of a cell is shown
+        /// before any. The set is shown again after each <see cref="Bind"/>, on the rows the read keeps.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="findings"/> is null.</exception>
+        /// <exception cref="ArgumentException">A finding is null.</exception>
+        public void ShowFindings(IReadOnlyList<Finding> findings)
+        {
+            if (findings == null) throw new ArgumentNullException(nameof(findings));
+            if (findings.Any(f => f == null)) throw new ArgumentException("A findings set holds no null.", nameof(findings));
+            _shown = findings.ToList();
+            ShowModuleMarks();
+        }
+
+        // Works the module's marks out again from the set last shown, on the rows the grid shows now, and draws again every
+        // place that had a mark or has one.
+        private void ShowModuleMarks()
+        {
+            var cells = new HashSet<DataGridViewCell>(_moduleCells.Keys);
+            var rows = new HashSet<TableEditorRow>(_moduleRows.Keys);
+            _moduleCells.Clear();
+            _moduleRows.Clear();
+            _moduleColumns.Clear();
+
+            Dictionary<string, List<TableEditorRow>> byKey = null;
+            foreach (Finding finding in _shown)
+            {
+                if (finding.Severity == Severity.Info) continue;
+                var mark = new Mark(finding.Severity, Prefixed(finding.Severity, finding.Title), finding.Title);
+                foreach (EntityRef subject in finding.Subjects)
+                {
+                    if (!TableEntities.TryRead(subject, out string tableId, out string key, out string header)
+                        || !string.Equals(tableId, _schema.TableId, StringComparison.Ordinal)) continue;
+                    DataGridViewColumn column = ColumnOf(header);
+                    if (header != null && column == null) continue;
+                    if (key == null)
+                    {
+                        if (column != null) _moduleColumns[column.Name] = Joined(Get(_moduleColumns, column.Name), mark);
+                        continue;
+                    }
+                    if (byKey == null) byKey = ShownRowsByKey();
+                    if (!byKey.TryGetValue(key, out List<TableEditorRow> keyed)) continue;
+                    foreach (TableEditorRow row in keyed)
+                    {
+                        if (column == null) _moduleRows[row] = Joined(Get(_moduleRows, row), mark);
+                        else
+                        {
+                            DataGridViewCell cell = _gridRowOf[row].Cells[column.Index];
+                            _moduleCells[cell] = Joined(Get(_moduleCells, cell), mark);
+                        }
+                    }
+                }
+            }
+
+            cells.UnionWith(_moduleCells.Keys);
+            rows.UnionWith(_moduleRows.Keys);
+            rows.UnionWith(cells.Select(c => c.OwningRow?.Tag as TableEditorRow).Where(r => r != null));
+            RefreshCells(cells);
+            foreach (TableEditorRow row in rows) RowChanged(GridRowOf(row));
+            RefreshHeaders();
+        }
+
+        // The rows the grid shows, by key, in their order on the grid; the «*» row has none.
+        private Dictionary<string, List<TableEditorRow>> ShownRowsByKey()
+        {
+            var byKey = new Dictionary<string, List<TableEditorRow>>(TableReading.KeyComparer);
+            foreach (TableEditorRow row in _rows.Where(r => !r.IsNew && _gridRowOf.ContainsKey(r)))
+            {
+                if (!byKey.TryGetValue(row.Key ?? string.Empty, out List<TableEditorRow> keyed)) byKey.Add(row.Key ?? string.Empty, keyed = new List<TableEditorRow>());
+                keyed.Add(row);
+            }
+            return byKey;
+        }
+
+        private static Mark Get<T>(Dictionary<T, Mark> marks, T at) => marks.TryGetValue(at, out Mark mark) ? mark : null;
+
+        /// <summary>
+        /// Two marks on one place as one: the graver severity, and each message once, in the order given, a line each
+        /// (#870 part 4). Either may be null.
+        /// </summary>
+        private Mark Joined(Mark first, Mark second)
+        {
+            if (first == null) return second;
+            if (second == null) return first;
+            List<string> lines = first.Message.Split('\n').ToList();
+            foreach (string line in second.Message.Split('\n')) if (!lines.Contains(line, StringComparer.Ordinal)) lines.Add(line);
+            Severity worst = first.Severity >= second.Severity ? first.Severity : second.Severity;
+            string message = string.Join("\n", lines);
+            return new Mark(worst, Prefixed(worst, message), message);
+        }
+
+        // Each column header's glyph: the read's problem there with the module's findings on the column (ShowFindings).
+        private void RefreshHeaders()
+        {
+            foreach (DataGridViewColumn column in Columns)
+                column.HeaderCell.ErrorText = Joined(Get(_columnFindings, column.Name), Get(_moduleColumns, column.Name))?.Text ?? string.Empty;
         }
 
         /// <summary>Works every list column's off-list warnings out again, on each row the grid shows (<see cref="SetList"/>).</summary>
@@ -578,10 +691,11 @@ namespace mbi.platform.window
                 if (row != null) SetFinding(row, column == null ? null : column.Name, severity, problem.Message);
                 else if (problem.SheetRow <= 0 && column != null)
                 {
-                    if (string.IsNullOrEmpty(column.HeaderCell.ErrorText)) column.HeaderCell.ErrorText = Prefixed(severity, problem.Message);
+                    if (!_columnFindings.ContainsKey(column.Name)) _columnFindings.Add(column.Name, new Mark(severity, Prefixed(severity, problem.Message), problem.Message));
                 }
                 else _tableProblems.Add(problem);
             }
+            RefreshHeaders();
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -662,9 +776,12 @@ namespace mbi.platform.window
         /// <summary>A cell's glyph: Excel's refusal of it, else the read's finding.</summary>
         private Mark MarkOf(DataGridViewCell cell)
         {
-            Mark finding;
             Mark answer = cell.ColumnIndex < 0 ? null : AnswerOf(cell.OwningRow?.Tag as TableEditorRow, Columns[cell.ColumnIndex].Name);
-            return answer ?? (_findings.TryGetValue(cell, out finding) ? finding : null);
+            if (answer != null) return answer;
+            Mark module = Get(_moduleCells, cell);
+            // A list column's off-list warning gives way to a module's finding on its cell, as to one set (SetFinding).
+            Mark read = module != null && _offList.Contains(cell) ? null : Get(_findings, cell);
+            return Joined(read, module);
         }
 
         /// <summary>
@@ -714,7 +831,7 @@ namespace mbi.platform.window
             var row = gridRow?.Tag as TableEditorRow;
             if (row == null || gridRow.DataGridView != this) return;
             Mark own = AnswerOf(row, RowAnswer);
-            if (own == null) _rowFindings.TryGetValue(row, out own);
+            if (own == null) own = Joined(Get(_rowFindings, row), Get(_moduleRows, row));
             List<Mark> cells = gridRow.Cells.Cast<DataGridViewCell>().OrderBy(c => Columns[c.ColumnIndex].DisplayIndex)
                                       .Select(MarkOf).Where(m => m != null).ToList();
             bool refused = _refusal != null && _refusal.OwningRow == gridRow;
@@ -758,9 +875,11 @@ namespace mbi.platform.window
                 }
                 _findings.Remove(cell);
                 _offList.Remove(cell);
+                _moduleCells.Remove(cell);
                 if (_refusal == cell) ClearRefusal();
             }
             _rowFindings.Remove(row);
+            _moduleRows.Remove(row);
             _answers.Remove(row);
             _rowKind.Remove(row);
             _gridRowOf.Remove(row);
@@ -776,7 +895,7 @@ namespace mbi.platform.window
             IEnumerable<DataGridViewCell> answered = _answers.Where(a => _gridRowOf.ContainsKey(a.Key))
                                                              .SelectMany(a => a.Value.Keys.Where(h => h != RowAnswer).Select(h => CellOf(a.Key, h)));
             IEnumerable<DataGridViewCell> refused = _refusal != null && _refusal.DataGridView == this ? new[] { _refusal } : Enumerable.Empty<DataGridViewCell>();
-            return _findings.Keys.Concat(answered).Concat(refused).Where(c => c.DataGridView == this).Distinct();
+            return _findings.Keys.Concat(_moduleCells.Keys).Concat(answered).Concat(refused).Where(c => c.DataGridView == this).Distinct();
         }
 
         /// <summary>

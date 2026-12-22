@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.window.core;
 
 namespace mbi.platform.window
@@ -46,6 +47,8 @@ namespace mbi.platform.window
         private TableRecord _record;
         // The last read the view was given, bound again when its row filter changes (ShowOnly); null before a read.
         private TableSnapshot _snapshot;
+        // The findings the table marks (Follow); null while it follows none.
+        private IFindingsView _findings;
         // The last read's problems, which the record shows; null before a read.
         private IReadOnlyList<TableProblem> _problems;
         // The sheet row of the first row the grid shows from the read, the one a record shows, or 0 for none.
@@ -137,6 +140,25 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentNullException"><paramref name="header"/> is null.</exception>
         /// <exception cref="ArgumentException">The table has no such column.</exception>
         public void SetFilled(string header) => _editor.SetFilled(header);
+
+        /// <summary>
+        /// Marks the cells, rows and column headers of this table that the findings name, now and at each change of them
+        /// (#870 part 4; <see cref="TableEditor.ShowFindings"/>), until the view is disposed or follows others. Null follows
+        /// none, and the marks go.
+        /// </summary>
+        public void Follow(IFindingsView findings)
+        {
+            if (_findings != null) _findings.Changed -= OnFindingsChanged;
+            _findings = findings;
+            if (findings != null) findings.Changed += OnFindingsChanged;
+            _editor.ShowFindings(findings?.Current.Findings ?? new Finding[0]);
+        }
+
+        // Raised on the window's dispatcher (IFindingsView.Changed), where the grid may be touched.
+        private void OnFindingsChanged(object sender, FindingsChanged change)
+        {
+            if (!IsDisposed && ReferenceEquals(sender, _findings)) _editor.ShowFindings(_findings.Current.Findings);
+        }
 
         /// <summary>
         /// Raised when the user asks to delete a row the table allows to be deleted: the grid's × (<see cref="TableEditor.DeleteRequested"/>).
@@ -519,6 +541,8 @@ namespace mbi.platform.window
         {
             if (disposing)
             {
+                if (_findings != null) _findings.Changed -= OnFindingsChanged;
+                _findings = null;
                 _font?.Dispose();
                 _captionFont?.Dispose();
             }
