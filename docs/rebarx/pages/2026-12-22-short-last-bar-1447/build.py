@@ -225,6 +225,7 @@ def put_variant(V: Values, N: Names, key: str, v: dict, base_kg: float) -> None:
     for i, z in enumerate(v["inputs"]["zones"], 1):
         for f in ("from", "to", "count", "bar"):
             V.put(f"{key}.z{i}.{f}", z[f])
+        V.put(f"{key}.z{i}.len", z["to"] - z["from"])     # the Length the window's zone table takes
     V.put(f"{key}.stock", v["inputs"]["stock"])
     V.put(f"{key}.kg", v["kgPerPile"])
     V.put(f"{key}.dkg", v["kgPerPile"] - base_kg)
@@ -343,6 +344,85 @@ def strip(V: Values, N: Names, key: str, v: dict, flagged: set[str], label: str,
         clear = V.show(f"{key}.issue{i}.clear", 1, tag="tspan")
         out.append(f'<text class="measure" x="{(X(f) + X(t)) / 2:.1f}" y="{s01_y + 18}" text-anchor="middle">'
                    f'{rule}: {clear} mm clear</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+# Revision 2: the pile standing, so that piles side by side compare at one scale.
+PW = 300                 # a standing pile's width, in its own units
+PX = 0.018               # units a mm, the same for every standing pile
+TOP = 30                 # where D0 sits
+COLS = (86, 192)         # the x of each kind of bar line
+STEP = 6                 # how far a bar beside another moves over
+
+
+def Yd(mm: float) -> float:
+    return TOP + (mm - D0) * PX
+
+
+def sub_rows(bars: list[dict]) -> list[int]:
+    """Each bar's place on its line: a bar that overlaps one already placed moves over, as in strip()."""
+    placed: list[tuple[int, float, float]] = []
+    subs = []
+    for b in bars:
+        k = 0
+        while any(s == k and b["from"] < t - TOL and f < b["to"] - TOL for s, f, t in placed):
+            k += 1
+        placed.append((k, b["from"], b["to"]))
+        subs.append(k)
+    return subs
+
+
+def standing(V: Values, N: Names, key: str, v: dict, flagged: set[str], label: str) -> str:
+    """One pile's main bars standing, the cut-off at 0, each kind of bar line a column: the zones on the left with
+    their bounds, each bar with its mark and length, a run's last bar with its lap under, laps shaded, the flagged
+    bars in red, couplers as circles, and where S-01 warns."""
+    zones, lines = v["inputs"]["zones"], v["lines"]
+    if len(lines) > len(COLS):
+        raise BuildError(f"{key}: {len(lines)} kinds of bar line, and a standing pile has room for {len(COLS)}")
+    laps = last_bars(v)
+    out = [f'<svg class="pile" viewBox="0 0 {PW} {Yd(D1) + 6:.0f}" role="img" aria-label="{html.escape(label)}">']
+    for i, z in enumerate(zones, 1):
+        y1, y2 = Yd(z["from"]), Yd(z["to"])
+        out.append(f'<rect class="zone" x="60" y="{y1:.1f}" width="12" height="{y2 - y1:.1f}"/>')
+        bar, count = V.show(f"{key}.z{i}.bar", tag="tspan"), V.show(f"{key}.z{i}.count", tag="tspan")
+        out.append(f'<text x="54" y="{(y1 + y2) / 2 + 4:.1f}" text-anchor="end">T{bar} ×{count}</text>')
+    bounds = [(zones[0]["from"], f"{key}.z1.from")] + [(z["to"], f"{key}.z{i}.to") for i, z in enumerate(zones, 1)]
+    for mm, k in bounds:
+        y = Yd(mm)
+        out.append(f'<line class="cut" x1="76" y1="{y:.1f}" x2="{PW - 4}" y2="{y:.1f}"/>')
+        out.append(f'<text class="small" x="54" y="{y + 4:.1f}" text-anchor="end">{V.show(k, tag="tspan")}</text>')
+    for issue in v["issues"]:
+        f, t = float(issue["data"]["from"]), float(issue["data"]["to"])
+        out.append(f'<rect class="s01" x="80" y="{Yd(f):.1f}" width="{PW - 84}" height="{Yd(t) - Yd(f):.1f}"/>')
+    for li, line in enumerate(lines):
+        x0, bars = COLS[li], line["bars"]
+        subs = sub_rows(bars)
+        wide = STEP * max(subs) + 4
+        out.append(f'<text x="{x0 - 3}" y="20">×{V.show(f"{key}.line{li}.count", tag="tspan")}</text>')
+        for i in range(len(bars)):
+            for j in range(i + 1, len(bars)):
+                f, t = max(bars[i]["from"], bars[j]["from"]), min(bars[i]["to"], bars[j]["to"])
+                if t - f > TOL:
+                    out.append(f'<rect class="lapzone" x="{x0 - 3}" y="{Yd(f):.1f}" width="{wide + 6}" '
+                               f'height="{Yd(t) - Yd(f):.1f}"/>')
+        for b, k in zip(bars, subs):
+            m = b["mark"]
+            red = m in flagged
+            out.append(f'<rect class="bar{" flag" if red else ""}" x="{x0 + STEP * k}" y="{Yd(b["from"]):.1f}" '
+                       f'width="4" height="{Yd(b["to"]) - Yd(b["from"]):.1f}"/>')
+            mid, x = (Yd(b["from"]) + Yd(b["to"])) / 2, x0 + wide + 4
+            cls = ' class="measure"' if red else ""
+            words = f'{N.show(f"mark:{key}", m, tag="tspan")} {V.show(f"{key}.{m}.length", tag="tspan")}'
+            if m in laps:
+                lap = V.show(f"{key}.{m}.lap", tag="tspan")
+                out.append(f'<text{cls} x="{x}" y="{mid - 5:.1f}">{words}</text>')
+                out.append(f'<text{cls} x="{x}" y="{mid + 12:.1f}">{lap} lap</text>')
+            else:
+                out.append(f'<text{cls} x="{x}" y="{mid + 4:.1f}">{words}</text>')
+        for (a, ka), (c, kc) in zip(zip(bars, subs), list(zip(bars, subs))[1:]):
+            if a["bar"] != c["bar"] and abs(c["from"] - a["to"]) < TOL:
+                out.append(f'<circle class="coupler" cx="{x0 + STEP * ka + 2}" cy="{Yd(a["to"]):.1f}" r="4"/>')
     out.append("</svg>")
     return "".join(out)
 
@@ -470,6 +550,9 @@ def for_the_question(questions: list[tuple[str, str]], options: list[Option]) ->
 # ---- the page -----------------------------------------------------------------------------------------------------
 
 CHANGES = ("zone1", "stock12500", "zone2", "stock13200", "zones", "lowerUp", "coupler")
+# Every revision stays beside the page (the owner's rule of 2026-12-21): revision 1 as it was published, rev-1.html.
+REVISIONS = ('<nav class="revs" aria-label="Revisions"><cite>Revision 2 · 2026-12-22 · question 2 in detail</cite>'
+             '<a href="rev-1.html"><cite>Revision 1 · the page as first asked</cite></a></nav>')
 
 
 def build(dump: dict) -> tuple:
@@ -566,7 +649,9 @@ def build(dump: dict) -> tuple:
         f'<cite>(ACI 318-19, #1368)</cite>; the projection {s("in.projection")}Ø. All lengths are in mm. You asked: '
         f'<q lang="ar" dir="rtl">{OWNER_ASKED}</q></p>'
         f'<p class="lead">This page shows why the core cut those two bars, what seven changes give, what the sources '
-        f'already settle, and two questions for the message RebarX will show. Every number is RebarX\'s core\'s '
+        f'already settle, and two questions for the message RebarX will show. <code class="id">Question 1</code> is '
+        f'answered. <code class="id">Question 2</code> is drawn <a href="#q2-detail">in detail</a> before it is asked '
+        f'again. Every number is RebarX\'s core\'s '
         f'(<code>main 4977fb49</code>), run on your inputs; change g runs on the core with a one-line probe, as the '
         f'core has no coupler. The record is <cite>#1447</cite>.</p>')
 
@@ -701,88 +786,205 @@ def build(dump: dict) -> tuple:
         "it speaks at every joint, even where the last bar is mostly new length.",
         strip(V, N, "base", base, every, "question 1 C", warn=False)))
 
-    # Question 2: what the message suggests.
+    # Question 2 in detail (revision 2, the owner's «طلبت شرحح مفصل»): the three ways, each drawn before and after on
+    # the owner's pile, with what each case's words claim checked first.
+    N.add("rule:proposed", "K-05")
+    N.add("rule:proposed", "K-06")
+    K04, K05, K06 = (N.show("rule:proposed", r) for r in ("K-04", "K-05", "K-06"))
+    Z3 = '<code class="id">zone 3</code>'
+    t25, t20 = z[0]["bar"], z[1]["bar"]
+
+    def last_of(key: str, bar: float) -> tuple[str, dict]:
+        found = [(m, d) for m, d in last_bars(variants[key]).items() if d["bar"]["bar"] == bar]
+        if len(found) != 1:
+            raise BuildError(f"{key}: the T{bar:g} runs have {len(found)} last bars, and the page words one")
+        return found[0]
+
+    def run_length(d: dict) -> float:
+        return d["run"][-1]["to"] - d["run"][0]["from"]
+
+    def one_bar(key: str, bar: float) -> float:
+        """The length of a size's bar, where every run of that size is one bar."""
+        if any(d["bar"]["bar"] == bar for d in last_bars(variants[key]).values()):
+            raise BuildError(f"{key}: a T{bar:g} run takes two bars, and the page says one")
+        lengths = {b["to"] - b["from"] for line in variants[key]["lines"] for b in line["bars"] if b["bar"] == bar}
+        if len(lengths) != 1:
+            raise BuildError(f"{key}: the T{bar:g} bars are {sorted(lengths)} long, and the page words one length")
+        return lengths.pop()
+
+    if zone1[1]["to"] != z[1]["to"] or zone2[2]["to"] != z[2]["to"] or zone2[0] != z[0]:
+        raise BuildError("a zone end moved, and the zone under it does not take up the length")
+    if flags_half_lap(variants["zone1"]) or variants["zone1"]["issues"]:
+        raise BuildError("change a leaves a last bar half lap, or a warning")
+    am, ad = last_of("zone1", t20)
+    if flags_every_joint(variants["zone1"]) != {b["mark"] for b in ad["run"]}:
+        raise BuildError("after change a, C's notice does not speak on the T20 run alone")
+    for key in ("zones", "stock13200"):
+        if flags_every_joint(variants[key]) or variants[key]["issues"]:
+            raise BuildError(f"{key}: a run still takes two bars, or a warning stands")
+    bm, bd = last_of("stock12500", t20)
+    if flags_half_lap(variants["stock12500"]) != {bm} or len(variants["stock12500"]["issues"]) != 1:
+        raise BuildError("change b does not leave the T20's last bar half lap, with one S-01")
+    gm, gd = last_of("coupler", t20)
+    if flags_half_lap(variants["coupler"]) != {gm} or variants["coupler"]["issues"]:
+        raise BuildError("change g does not leave the T20's last bar half lap alone")
+    gl = next(i for i, line in enumerate(variants["coupler"]["lines"]) if line is gd["line"])
+    V.put("d.a.t25", one_bar("zone1", t25))
+    V.put("d.a.t20run", run_length(ad))
+    V.put("d.b.t25", one_bar("stock12500", t25))
+    V.put("d.b.t20run", run_length(bd))
+    V.put("d.g.t25", one_bar("coupler", t25))
+    V.put("d.g.t20run", run_length(gd))
+    if V.get("d.b.t25") != why["t25"]["run"] or V.get("d.b.t20run") != why["t20"]["run"]:
+        raise BuildError("change b's runs are not your pile's runs")
+
+    def figure(case: str, key: str, head: str) -> str:
+        v = variants[key]
+        kg = f'{s(key + ".kg", 1)} kg a pile'
+        if key != "base":
+            kg += f', {s(key + ".dkg", 1, sign=True)}'
+        warns = "".join(f'<p class="foot">{RULE}: {s(f"{key}.issue{i}.clear", 1)} mm clear, from '
+                        f'{s(f"{key}.issue{i}.from")} to {s(f"{key}.issue{i}.to")}</p>'
+                        for i in range(len(v["issues"]))) or f'<p class="foot">No {RULE}</p>'
+        drawing = standing(V, N, key, v, flags_half_lap(v), f"{case}, {plain(head)}")
+        return f'<figure><figcaption>{head}</figcaption>{drawing}<p class="foot">{kg}</p>{warns}</figure>'
+
+    T25, T20 = f'T{s("base.z1.bar")}', f'T{s("base.z2.bar")}'
+    before = "Before · yours"
+    cases = [
+        ("zone", "Move the zone end", "the designer's call", [
+            ("base", before),
+            ("zone1", f'After <b>a</b> · {Z1} Length {s("zone1.z1.len")}, {Z2} {s("zone1.z2.len")}'),
+            ("zones", f'After <b>e</b> · Lengths {s("zones.z1.len")}, {s("zones.z2.len")}, {s("zones.z3.len")}'),
+        ], [
+            f'<b>a</b>: the {T25} run becomes {s("d.a.t25")}, one stock bar. {mk("base", "p-02")} goes, and so does '
+            f"{RULE}.",
+            f'The {T20} run grows to {s("d.a.t20run")}, so its last bar, {mk("zone1", am)}, is '
+            f'{s(f"zone1.{am}.length")}, only {s(f"zone1.{am}.lap")} of it lap: no message, only the notice {K06}.',
+            f'<b>e</b>: as a, and {Z2} ends {s("zones.shift2")} higher too. Both runs are one bar each: '
+            f'{s("zones.dkg", 1)} kg a pile.',
+            "Each move changes where the bar size changes, so it is the designer's call.",
+        ]),
+        ("stock", "A longer stock bar", "the supplier's call", [
+            ("base", before),
+            ("stock12500", f'After <b>b</b> · Stock length {s("stock12500.stock")}'),
+            ("stock13200", f'After <b>d</b> · Stock length {s("stock13200.stock")}'),
+        ], [
+            f'<b>b</b>: the {T25} run, {s("d.b.t25")}, fits one bar. {mk("base", "p-02")} goes.',
+            f'The {T20} run stays {s("d.b.t20run")}, so its last bar, {mk("stock12500", bm)}, is '
+            f'{s(f"stock12500.{bm}.length")}, {s(f"stock12500.{bm}.lap")} of it lap: the message stays. {RULE} now warns '
+            f'at {s("stock12500.issue0.clear", 1)} mm clear.',
+            f'<b>d</b>: both runs fit one bar each. No message and no {RULE}: {s("stock13200.dkg", 1)} kg a pile.',
+            "The design stays as it is. Only the bars bought change, so it is the supplier's call.",
+        ]),
+        ("coupler", "A coupler where the size changes", "not in RebarX yet", [
+            ("base", before),
+            ("coupler", "After <b>g</b> · couplers"),
+        ], [
+            f'<b>g</b>: a coupler joins a bar to the next size end to end, with no lap: {s("coupler.couplers")} '
+            "a pile.",
+            f'The {T25} run becomes {s("d.g.t25")}, one bar. {mk("base", "p-02")} goes, and so does {RULE}.',
+            f'On the {s(f"coupler.line{gl}.count")} lines that stop, the {T20} still runs {s("d.g.t20run")}, so its '
+            f'last bar, {mk("coupler", gm)}, stays {s(f"coupler.{gm}.length")}, {s(f"coupler.{gm}.lap")} of it lap. '
+            "The message stays there.",
+            f'{s("coupler.dkg", 1)} kg of bars a pile; the couplers are not counted. RebarX has no coupler yet: '
+            "this is drawn with a one-line probe of its core.",
+        ]),
+    ]
+    legend2 = ('<p><span class="swatch" style="background:var(--steel)"></span>a bar '
+               '<span class="swatch" style="background:var(--measure)"></span>a last bar half or more lap, the '
+               'message '
+               '<span class="swatch" style="background:var(--steel);opacity:.25"></span>a lap '
+               f'<span class="swatch" style="background:var(--measure);opacity:.35"></span>where {RULE} warns. '
+               "Each pile stands with the cut-off at the top of the first zone, depths in mm. Each column is one kind "
+               "of bar line, with how many there are. The circles are couplers.</p>")
+    detail = [f'<section id="q2-detail"><h2><code class="id">Question 2</code> in detail: three ways to make it one '
+              "bar</h2>"
+              f'<p>The message on {mk("base", "p-02")} and {mk("base", "p-04")} will suggest how to cut each run as one '
+              "bar. There are three ways. Each is drawn on your pile, before on the left and after on the right.</p>"
+              + legend2]
+    for cid, ctitle, who, piles, bullets in cases:
+        detail.append(f'<div class="case" id="case-{cid}"><h3>{ctitle} <cite>({who})</cite></h3>'
+                      f'<div class="piles">{"".join(figure(ctitle, k, h) for k, h in piles)}</div>'
+                      "<ul>" + "".join(f"<li>{b}</li>" for b in bullets) + "</ul></div>")
+    detail.append("</section>")
+
+    # Question 2: what the message suggests, as the window would list it.
     for q in ("2A", "2B", "2C"):
-        V.put(f"{q}.p02.zone", zone1[0]["to"])
-        V.put(f"{q}.p02.zonekg", V.get("zone1.dkg"))
-        V.put(f"{q}.p04.zone", zone2[1]["to"])
-        V.put(f"{q}.p04.zonekg", V.get("zone2.dkg"))
+        V.put(f"{q}.p02.z1", V.get("zone1.z1.len"))
+        V.put(f"{q}.p02.z2", V.get("zone1.z2.len"))
+        V.put(f"{q}.p02.kg", V.get("zone1.dkg"))
+        V.put(f"{q}.p04.z2", V.get("zone2.z2.len"))
+        V.put(f"{q}.p04.z3", V.get("zone2.z3.len"))
+        V.put(f"{q}.p04.kg", V.get("zone2.dkg"))
     for q in ("2A", "2C"):
         V.put(f"{q}.p02.stock", V.get("stock12500.stock"))
         V.put(f"{q}.p02.stockkg", V.get("stock12500.dkg"))
         V.put(f"{q}.p04.stock", V.get("stock13200.stock"))
         V.put(f"{q}.p04.stockkg", V.get("stock13200.dkg"))
-    V.put("2A.after.zone", V.get("1A.after.length"))
-    V.put("2C.after.zone", V.get("1A.after.length"))
-    stock_t20 = next(d for d in last_bars(variants["stock12500"]).values() if d["bar"]["bar"] == z[1]["bar"])
-    V.put("2A.after.stock", stock_t20["bar"]["to"] - stock_t20["bar"]["from"])
-    V.put("2C.after.stock", stock_t20["bar"]["to"] - stock_t20["bar"]["from"])
-    if len(variants["stock12500"]["issues"]) != 1:
-        raise BuildError("change b's draft words one S-01, and the core gave another count")
-    for q in ("2A", "2C"):
-        V.put(f"{q}.after.stocklap", stock_t20["lap"])
-        V.put(f"{q}.after.stockclear", float(variants["stock12500"]["issues"][0]["data"]["clear"]))
+    V.put("2B.stock", V.get("base.stock"))
     V.put("2C.couplers", V.get("coupler.couplers"))
-    V.put("2C.kg", V.get("coupler.dkg"))
-    coupled = last_bars(variants["coupler"])
-    if len(coupled) != 1:
-        raise BuildError(f"with couplers, the last bars are {sorted(coupled)}, not one")
-    (cm, cd), = coupled.items()
-    V.put("2C.left.length", cd["bar"]["to"] - cd["bar"]["from"])
-    V.put("2C.left.lap", cd["lap"])
-    V.put("2C.left.lines", cd["line"]["count"])
+    V.put("2C.couplerkg", V.get("coupler.dkg"))
 
-    def why_p02() -> str:
-        return (f'{mk("base", "p-02")}: {s("base.p-02.length")} mm, {s("base.p-02.lap")} of it lap. The '
-                f'T{s("base.z1.bar")} run is {s("why.t25.run")} ({s("why.t25.cap")} cap, {s("why.t25.zone")} {Z1}, '
-                f'{s("why.t25.past")} lap), {s("why.t25.excess")} over the {s("base.stock")} stock.')
+    def message(title: str, line: str, fix: str, cell: str) -> str:
+        return (f'<div class="msg"><p class="row"><span class="sev" role="img" aria-label="Info">i</span>'
+                f'<span class="title">{title}</span></p><p class="more">{line}</p><p class="more">{fix}</p>'
+                f'<p class="cell">Goes to longitudinal {cell}, Length</p></div>')
 
-    def why_p04() -> str:
-        return (f'{mk("base", "p-04")}: {s("base.p-04.length")} mm, {s("base.p-04.lap")} of it lap. The '
-                f'T{s("base.z2.bar")} run is {s("why.t20.run")} ({s("why.t20.zone")} {Z2}, {s("why.t20.past")} '
-                f'lap), {s("why.t20.excess")} over the stock.')
-
-    def draft(q: str, stock_too: bool) -> str:
-        p02 = f'end {Z1} at {s(q + ".p02.zone")} ({s(q + ".p02.zonekg", 1)} kg; the T{s("base.z2.bar")}\'s last bar grows to ' \
-              f'{s(q + ".after.zone")})' if stock_too else \
-              f'end {Z1} at {s(q + ".p02.zone")} ({s(q + ".p02.zonekg", 1)} kg)'
-        p04 = f'end {Z2} at {s(q + ".p04.zone")} ({s(q + ".p04.zonekg", 1)} kg)'
-        if stock_too:
-            p02 += (f', or stock of {s(q + ".p02.stock")} or more ({s(q + ".p02.stockkg", 1)} kg; the T{s("base.z2.bar")}\'s last bar '
-                    f'becomes {s(q + ".after.stock")}, {s(q + ".after.stocklap")} of it lap, and {RULE} warns at '
-                    f'{s(q + ".after.stockclear", 1)} mm clear)')
-            p04 += f', or stock of {s(q + ".p04.stock")} or more ({s(q + ".p04.stockkg", 1)} kg, and {mk("base", "p-02")} goes too)'
-        return (f'<p class="draft">{why_p02()} One bar instead: {p02}.</p>'
-                f'<p class="draft">{why_p04()} One bar instead: {p04}.</p>')
+    def messages(q: str, stock: bool, coupler: bool) -> str:
+        fix02 = (f"To cut them as one bar, set longitudinal {Z1}'s Length to {s(q + '.p02.z1')} and {Z2}'s to "
+                 f"{s(q + '.p02.z2')} ({s(q + '.p02.kg', 1)} kg a pile)")
+        fix04 = (f"To cut them as one bar, set longitudinal {Z2}'s Length to {s(q + '.p04.z2')} and {Z3}'s to "
+                 f"{s(q + '.p04.z3')} ({s(q + '.p04.kg', 1)} kg a pile)")
+        if stock:
+            fix02 += f", or set Stock length to {s(q + '.p02.stock')} or more ({s(q + '.p02.stockkg', 1)} kg a pile)"
+            fix04 += f", or set Stock length to {s(q + '.p04.stock')} or more ({s(q + '.p04.stockkg', 1)} kg a pile)"
+        fix02, fix04 = fix02 + ".", fix04 + "."
+        if coupler:
+            fix02 += (f" Or use couplers where the bar size changes ({s(q + '.couplers')} a pile, "
+                      f"{s(q + '.couplerkg', 1)} kg of bars, couplers not counted).")
+        return (message(f'Bar {mk("base", "p-02")} adds only {s("why.t25.excess")} mm: {s("base.p-02.lap")} of its '
+                        f'{s("base.p-02.length")} mm is lap.',
+                        f'The {T25} bars run {s("why.t25.run")} mm with {s("base.stock")} mm stock bars.', fix02, Z1)
+                + message(f'Bar {mk("base", "p-04")} adds only {s("why.t20.excess")} mm: {s("base.p-04.lap")} of its '
+                          f'{s("base.p-04.length")} mm is lap.',
+                          f'The {T20} bars run {s("why.t20.run")} mm with {s("base.stock")} mm stock bars.', fix04, Z2))
 
     options.append(Option(
-        "2", "A", "The zone end and the stock length that make it one bar, each checked by the core",
-        draft("2A", True) + "<p>Behind each number: changes a, b, c and d above. The kg are a pile's, all bars.</p>",
+        "2", "A", "The zone end and the stock length",
+        messages("2A", True, False) + "<p>Behind each number: changes a, b, c and d above. The kg are a pile's, all "
+                                      "bars.</p>",
         recommended=True,
         reason="Each suggestion moves one input the user owns, and the core re-runs the schedule with it, so the "
-               "message gives the steel it saves and what it does to the other bars before anyone changes a cell. "
-               "The zone end is the designer's call; the stock is the supplier's, and a longer stock still cuts "
-               "whole bars, as your ruling asks.",
+               "message gives the steel it saves before anyone changes a cell. The zone end is the designer's call; "
+               "the stock is the supplier's, and a longer stock still cuts whole bars, as your ruling asks.",
         source="Your request of 2026-12-22 and your ruling on #1222 (2026-12-21); the pair is the session's own."))
     options.append(Option(
         "2", "B", "The zone end only",
-        draft("2B", False) + "<p>The stock length is never suggested: 12,000 stays the constraint.</p>"
-        .replace("12,000", s("base.stock"))))
+        messages("2B", False, False) + f'<p>The stock length is never suggested: {s("2B.stock")} stays fixed.</p>'))
     options.append(Option(
-        "2", "C", "As A, and a coupler where the size changes",
-        draft("2C", True) + f'<p>Adds a coupler at each size change: {s("2C.couplers")} a pile, '
-        f'{s("2C.kg", 1)} kg of bars against yours, couplers not counted. {mk("base", "p-02")} goes; on the {s("2C.left.lines")} lines that stop, '
-        f'the T{s("base.z2.bar")}\'s last bar stays {s("2C.left.length")}, {s("2C.left.lap")} of it lap (change g). '
-        "The core has no coupler: this needs a coupler input and coupler lines in the schedule first.</p>"))
+        "2", "C", "All three: the zone end, the stock length and couplers",
+        messages("2C", True, True) + f'<p>RebarX needs a coupler input first: its core has none. {mk("base", "p-04")} '
+        f'gets no coupler line, since a coupler leaves it on the {s(f"coupler.line{gl}.count")} lines that stop.</p>'))
     check_options(options)
     questions = [("1", "When does RebarX speak?"), ("2", "What does the message suggest?")]
-    intro = {"1": "<p>In each drawing, red marks the bars the message speaks on.</p>",
-             "2": "<p>Each option is the message as RebarX would show it on your pile.</p>"}
+    intro = {
+        "1": f'<p class="answered">Answered on <time>2026-12-22</time>: A, with B and C as notices, «Build as proposed '
+             f"(Rec.)». They are being built as {K04}, {K05} and {K06} <cite>(#1447)</cite>.</p>"
+             "<p>In each drawing, red marks the bars the message speaks on.</p>",
+        "2": f"<p>Each card holds {K04}'s two messages on your pile, word for word, as the window's Issues tab would "
+             "list them: the icon, the title, the line under it, the suggestion, and the cell it goes to.</p>"
+             "<p>The Issues tab is <cite>#1438</cite>, not built yet. Its plan shows the icon, the title and the cell, "
+             "so the line and the suggestion need a place there too. Info marks no cell in the tables.</p>",
+    }
     for q, qtitle in questions:
+        if q == "2":
+            body.append("".join(detail))
         cards = "".join(card(o) for o in options if o.question == q)
         body.append(f'<section id="question-{q}"><h2><code class="id">Question {q}</code> · {qtitle}</h2>'
                     f'{intro[q]}<div class="options">{cards}</div></section>')
-    return title, lead, "".join(body), for_the_question(questions, options), V, N, issues
+    asked = for_the_question([qq for qq in questions if qq[0] == "2"], options)
+    return title, lead, "".join(body), asked, V, N, issues
 
 
 def write(dump_path: pathlib.Path, out: pathlib.Path, asked_out: pathlib.Path) -> tuple[int, int]:
@@ -793,7 +995,7 @@ def write(dump_path: pathlib.Path, out: pathlib.Path, asked_out: pathlib.Path) -
     title, lead, body, asked, V, N, issues = build(dump)
     page = TEMPLATE.read_text(encoding="utf-8")
     for name, text in {"LANG": "en", "DIR": "ltr", "PAGE_TITLE": html.escape(plain(title)), "TITLE": title,
-                       "LEAD": lead, "BODY": body,
+                       "REVS": REVISIONS, "LEAD": lead, "BODY": body,
                        "LAYOUT_CHECK": LAYOUT_CHECK.read_text(encoding="utf-8").strip()}.items():
         if "{{" + name + "}}" not in page:
             raise BuildError(f"the template has no {{{{{name}}}}}")
