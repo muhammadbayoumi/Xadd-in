@@ -557,14 +557,16 @@ namespace mbi.platform.window
             }
             if (italic) e.CellStyle.Font = Italic();
             FormatAnswers(e, row, italic);
-            // #1377's mock, record row 10: no selection drawn while the grid has neither the focus nor its menu open. Round 3,
-            // as Studio's grid draws it (grid.css@86c813ec:190-192): only the current cell's selection goes; a row selected
-            // whole keeps bg-200, Windows' highlight under a contrast theme.
-            if (GridLookMock.On && GridLookMock.SelectionWithFocus && !SelectionShown)
+            // #1377's mock, record row 10: the current cell's selection is not drawn while the grid has neither the focus nor
+            // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Round 3: a row selected whole
+            // keeps Windows' highlight, as DataGridView draws it with or without the focus. Studio keeps bg-200 there
+            // (grid.css@86c813ec:190-192), Supabase's card (compat.css@86c813ec:23), which measures 1.02 to 1.15:1 on the
+            // background in the four packs, under WCAG 1.4.11's 3:1, so it does not ship (Oxygen decisions/0008).
+            if (GridLookMock.On && GridLookMock.SelectionWithFocus && !SelectionShown
+                && (Rows.GetRowState(e.RowIndex) & DataGridViewElementStates.Selected) == 0)
             {
-                bool wholeRow = (Rows.GetRowState(e.RowIndex) & DataGridViewElementStates.Selected) != 0;
-                e.CellStyle.SelectionBackColor = wholeRow ? _colours.SelectedRow : e.CellStyle.BackColor;
-                e.CellStyle.SelectionForeColor = wholeRow && _colours.IsContrast ? SystemColors.HighlightText : e.CellStyle.ForeColor;
+                e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
+                e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
             }
         }
 

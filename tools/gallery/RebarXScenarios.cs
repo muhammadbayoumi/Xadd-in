@@ -229,6 +229,8 @@ namespace mbi.gallery
             yield return Make("clay-light-1377-marked-results-types", Then(results1377, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes, markers: TypesMarkers);
             yield return Make("clay-light-1377-marked-cage-menu", Then(rec, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.CagePage, BothSizes, MenuOpen, MenuMarkers);
             yield return Make("clay-light-1377-marked-piles-marks", Then(recMarks, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.PilesPage, BothSizes, markers: PilesMarkers);
+            // Round 3: the list column (#1448), rows 21 and 22, with Bar current and another zone on a size the list lacks.
+            yield return Make("clay-light-1377-marked-cage-list", Then(rec, () => OpenTakingData(light, newWorkbook: false, offListBar: true)), RebarXContent.CagePage, BothSizes, BarCurrent, ListMarkers);
             yield return Make("clay-light-1377-marked-schedule", Then(rec, () => OpenTakingData(light, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes, markers: ScheduleMarkers);
         }
 
@@ -294,6 +296,17 @@ namespace mbi.gallery
             TableEditor grid = Descendants(form).OfType<TableEditor>().First();
             var marks = new List<Marker>();
             AddCell(marks, 3, "An inherited value: P1's blank Cover", grid, "Cover", 0);
+            // Round 3: a blank Pile count the page counts on Piles is derived (row 2), not inherited: the first such row.
+            DataGridViewColumn count = ColumnNamed(grid, "Pile count");
+            for (int r = 0; count != null && r < grid.Rows.Count; r++)
+            {
+                DataGridViewCell cell = grid.Rows[r].Cells[count.Index];
+                if (cell.Value is CellValue held && held.IsBlank && !string.IsNullOrEmpty(cell.FormattedValue as string))
+                {
+                    AddCell(marks, 2, "A derived value: a blank Pile count, counted on Piles", grid, "Pile count", r);
+                    break;
+                }
+            }
             Control legend = Legend(form);
             if (legend != null) marks.Add(Numbered(4, "The legend line", legend));
             AddCell(marks, 16, "A result column: Mass per pile (kg)", grid, "Mass per pile", -1);
@@ -308,7 +321,19 @@ namespace mbi.gallery
             var marks = new List<Marker>();
             marks.Add(Numbered(10, "The selection, drawn while the row menu is open", grid,
                                () => grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, grid.CurrentCell.RowIndex, false)));
-            marks.Add(Numbered(11, "The row menu, opened at the row's cell", grid.RowMenu));
+            marks.Add(Numbered(11, grid.RowHeadersVisible ? "The row menu, opened at the row header" : "The row menu, opened under the current cell", grid.RowMenu));
+            return marks;
+        }
+
+        // Round 3: rows 21 and 22 on Longitudinal zones' Bar, a list of Settings' sizes (#1448): the current cell, where
+        // Windows draws the drop-down arrow, and the zone after it, on 17, a size the list does not hold.
+        private static IEnumerable<Marker> ListMarkers(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().First();
+            string bar = RebarXTables.HeaderOf(RebarXTables.LongitudinalZones.TableId, PileTables.Bar);
+            var marks = new List<Marker>();
+            AddCell(marks, 21, "A list column: Bar's current cell, with Windows' drop-down arrow", grid, bar, 0);
+            AddCell(marks, 22, "A size the list does not hold: Bar 17, with the list's warning", grid, bar, 1);
             return marks;
         }
 
