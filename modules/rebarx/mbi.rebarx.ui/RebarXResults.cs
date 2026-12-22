@@ -131,15 +131,15 @@ namespace mbi.rebarx.ui
                 {
                     Column(zones, Turns, "0.0", (read, index, row) => Number(ZoneOf(read, table, index)?.Turns)),
                     Column(zones, SpiralLength, "0", (read, index, row) => Number(ZoneOf(read, table, index)?.SpiralLength)),
-                    Column(zones, Bars, null, (read, index, row) => SpiralBarsOf(read, index)),
+                    Column(zones, Bars, null, (read, index, row) => SpiralBars(BarsOf(read, PileTables.Spiral, index))),
                 };
             }
             if (table == PileTables.Rings)
             {
                 return new[]
                 {
-                    Column(zones, Rings, "0", (read, index, row) => RingCount(RingBarsOf(read, index))),
-                    Column(zones, CutLength, "0", (read, index, row) => CutLengths(RingBarsOf(read, index))),
+                    Column(zones, Rings, "0", (read, index, row) => RingCount(BarsOf(read, PileTables.Rings, index))),
+                    Column(zones, CutLength, "0", (read, index, row) => CutLengths(BarsOf(read, PileTables.Rings, index))),
                 };
             }
             throw new ArgumentException("Only a zone table shows a zone's results.", nameof(zones));
@@ -210,42 +210,32 @@ namespace mbi.rebarx.ui
             return read.TryZone(table, index, out type, out zone) ? zone : null;
         }
 
-        // A spiral zone's bars, "10 (last 1250)": how many one pile takes, and the last one's cut length, mm (the study's Bars
-        // cell). Its bars carry the zone's own From and To, its full bars first and its last after them
-        // (PileScheduleBuilder.SpiralBars), so they are told from another zone's exactly.
-        private static CellValue SpiralBarsOf(RebarXRead read, int index)
+        // The bars a spiral or ring zone made, as the core lists them (CageZone.Marks, #1532), each found among its type's bars
+        // by its mark: the count lives in the core alone (#328 -7962977044). Null where the core lists none, for a zone whose
+        // bar type is stopped, and for a row the core made no zone of.
+        private static List<ScheduleBar> BarsOf(RebarXRead read, string table, int index)
         {
             PileTypeSchedule type;
             CageZone zone;
-            if (!read.TryZone(PileTables.Spiral, index, out type, out zone) || type.IsBlocked(BarRole.Spiral)) return Dash;
-            List<ScheduleBar> bars = type.Bars.Where(b => b.Role == BarRole.Spiral && b.From == zone.From && b.To == zone.To).ToList();
-            if (bars.Count == 0) return Dash;
-            return CellValue.FromText(Whole(bars.Sum(b => b.PerPile)) + " (last " + Whole(bars[bars.Count - 1].Length) + ")");
-        }
-
-        // A ring zone's bars, one for each longitudinal bar size its rings sit inside, each lying inside the zone
-        // (PileScheduleBuilder.RingBars). Null where the rings are stopped, and where one of them lies inside another ring zone
-        // of the type as well. Where two ring zones meet just where the main bars change size, the lower zone's top ring can
-        // make a bar of no length at that level, which lies inside both zones; the core does not say which zone made a bar
-        // (#1532), so neither zone shows a number it cannot vouch for.
-        private static List<ScheduleBar> RingBarsOf(RebarXRead read, int index)
-        {
-            PileTypeSchedule type;
-            CageZone zone;
-            if (!read.TryZone(PileTables.Rings, index, out type, out zone) || type.IsBlocked(BarRole.Ring)) return null;
-            List<CageZone> others = type.Zones.Where(z => z.Table == PileTables.Rings && !ReferenceEquals(z, zone)).ToList();
-            var bars = new List<ScheduleBar>();
-            foreach (ScheduleBar bar in type.Bars)
+            if (!read.TryZone(table, index, out type, out zone) || zone.Marks == null) return null;
+            var bars = new List<ScheduleBar>(zone.Marks.Count);
+            foreach (string mark in zone.Marks)
             {
-                if (bar.Role != BarRole.Ring || !Inside(bar, zone)) continue;
-                if (others.Any(other => Inside(bar, other))) return null;
+                ScheduleBar bar = type.Bars.FirstOrDefault(b => string.Equals(b.Mark, mark, StringComparison.Ordinal));
+                if (bar == null) return null;
                 bars.Add(bar);
             }
             return bars;
         }
 
-        private static bool Inside(ScheduleBar bar, CageZone zone) =>
-            bar.From >= zone.From - BarCutting.Tolerance && bar.To <= zone.To + BarCutting.Tolerance;
+        // A spiral zone's bars, "10 (last 1250)": how many one pile takes, and the last one's cut length, mm (the study's Bars
+        // cell). The core lists the zone's full bars first and its last after them; "0" where the zone made none.
+        private static CellValue SpiralBars(List<ScheduleBar> bars)
+        {
+            if (bars == null) return Dash;
+            string count = Whole(bars.Sum(b => b.PerPile));
+            return CellValue.FromText(bars.Count == 0 ? count : count + " (last " + Whole(bars[bars.Count - 1].Length) + ")");
+        }
 
         private static CellValue RingCount(List<ScheduleBar> bars) => bars == null ? Dash : CellValue.FromNumber(bars.Sum(b => b.PerPile));
 

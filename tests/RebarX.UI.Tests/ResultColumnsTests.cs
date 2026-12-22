@@ -103,7 +103,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { sheet[column("Mass")] }, mass);
             PileTypeSchedule p1 = schedule.Types.Single();
             Assert.Equal(BbsSchedule.Kg(mass[0].Number / 24), perPile[0].Number);
-            Assert.True(mass[0].Number > 40000, "P1's 24 piles weigh some 41 t: " + mass[0].Number);
+            // A mass, not two empty cells that agree (some 40 t for P1's 24 piles; #1500 shortened its main bars).
+            Assert.True(mass[0].Number > 0, "P1's 24 piles: " + mass[0].Number);
             Assert.Equal(BbsMasses.TypeKg(p1), mass[0].Number);
         }
 
@@ -232,11 +233,11 @@ namespace RebarX.UI.Tests
 
         // With Settings' «From top», the upper zone's rings stop at 10,000 mm, so the lower zone's first ring is at its top,
         // 11,920 mm, where the main bars change size. It sits inside the 32 mm bars: a piece of the lower zone, one ring at
-        // 11,920 mm, that lies inside the upper zone as well. The core does not say which zone made a bar (#1532), so
-        // neither zone shows a count it cannot vouch for; counted by where the bars lie, the upper zone would show 7 rings
-        // where the core made 6.
+        // 11,920 mm, that lies inside the upper zone as well. The core lists it in the zone that placed it (CageZone.Marks,
+        // #1532), so each zone shows its own rings; counted by where the bars lie, the upper zone would show 7 where the core
+        // made 6.
         [Fact]
-        public void Ring_zones_whose_bars_the_core_does_not_tell_apart_show_the_dash()
+        public void A_ring_on_the_line_between_two_zones_counts_in_the_zone_that_placed_it()
         {
             TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings), Sheet.Row("P1", 1, 11920, 16, 2000), Sheet.Row("P1", 2, 6080, 16, 2000));
             object[] fromTop = Example.SettingsRow();
@@ -247,8 +248,27 @@ namespace RebarX.UI.Tests
                          p1.Bars.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.From, b.To)));
             RebarXResults results = Results(reads);
 
-            Assert.Equal(new[] { Dash, Dash }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
-            Assert.Equal(new[] { Dash, Dash }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+            Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
+            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3950, 4000") },
+                         Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
+        }
+
+        // A 1,000 mm zone at 2,000 mm has one ring, at its top, where the zone above has its bottom ring: the zone places none
+        // (#1532's core test of the same case). It shows the core's 0 rings, and no cut length.
+        [Fact]
+        public void A_ring_zone_that_placed_no_ring_shows_0_rings_and_the_dash()
+        {
+            TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings),
+                Sheet.Row("P1", 1, 10000, 16, 2000), Sheet.Row("P1", 2, 1000, 16, 2000), Sheet.Row("P1", 3, 7000, 16, 2000));
+            object[] fromTop = Example.SettingsRow();
+            fromTop[10] = "From top";
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(SizeChange(), rings, Example.Settings(fromTop));
+            Assert.Empty(Schedule(reads).Types.Single().Zones.Single(z => z.Table == PileTables.Rings && z.Row == 1).Marks);
+            RebarXResults results = Results(reads);
+
+            Assert.Equal(CellValue.FromNumber(0), Values(results, PileTables.Rings, RebarXResults.Rings, reads)[1]);
+            Assert.Equal(Dash, Values(results, PileTables.Rings, RebarXResults.CutLength, reads)[1]);
+            Assert.All(new[] { 0, 2 }, row => Assert.NotEqual(Dash, Values(results, PileTables.Rings, RebarXResults.CutLength, reads)[row]));
         }
 
         // The window holds P1 with 24 piles; Excel's read holds 23: an edit not read back yet. Every result of the row shows
