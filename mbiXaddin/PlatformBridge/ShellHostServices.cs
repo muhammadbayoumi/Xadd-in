@@ -5,6 +5,7 @@ using System;
 using mbi.platform;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.UI;
@@ -15,9 +16,9 @@ namespace mbiXaddin.PlatformBridge
     /// <summary>
     /// What the shell needs from the host: logs through <see cref="ILoggerService"/>, SHA-256 through
     /// <see cref="HashUtility"/>, the workbook anchors over Excel, window placements in <c>window.json</c>, and who is signed in
-    /// from the licence.
+    /// from the licence, and the contents' validation scheduler (#870).
     /// </summary>
-    internal sealed class ShellHostServices : IHostServices
+    internal sealed class ShellHostServices : IHostServices, IHostValidation
     {
         private readonly ILoggerService _logger;
         private readonly IDialogs _dialogs = new ModuleHostAdapter.ModuleDialogsAdapter();
@@ -33,7 +34,16 @@ namespace mbiXaddin.PlatformBridge
             _logger = logger;
             ExcelAnchors = new ExcelAnchorSource(application, new WorkbookKeyTable<Excel.Workbook>());
             Settings = new ShellSettingsFile(Paths.ModulesDir, CreateLog(ShellHost.LogSource));
+            // The message names the exception's type alone; the logger takes the exception itself, as the bridge's others do.
+            Scheduler = new ValidationScheduler(e => _logger?.LogError(
+                $"A validation step failed on the UI thread ({e.GetType().Name}); the window goes on.", e, LogSource));
         }
+
+        // The source the scheduler's faults are logged under.
+        private const string LogSource = "Validation";
+
+        /// <summary>The contents' validation scheduler (#870): a WinForms timer on Excel's thread and the thread pool.</summary>
+        public IValidationScheduler Scheduler { get; }
 
         /// <summary>The anchor source itself, for the press's <c>ForActiveWorkbook</c> (task 8).</summary>
         public ExcelAnchorSource ExcelAnchors { get; }
