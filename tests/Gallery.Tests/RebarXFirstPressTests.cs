@@ -107,6 +107,47 @@ namespace Gallery.Tests
             });
         }
 
+        // A press the view never captures: the button came up while the focus moved, as when a message loop inside the
+        // confirm reads the release, and WinForms' WmMouseDown returns before it captures. No capture change comes, so the
+        // check the hold posted ends the press and draws the reads it held (#1605's gate). The view itself is not chosen: no
+        // press reached it.
+        [Theory]
+        [InlineData("clay-light-data-drawing", SheetView)]
+        [InlineData("clay-light-data-sheet-2", DrawingsView)]
+        public void A_press_the_view_never_captures_still_draws_the_value_it_confirmed(string state, string other)
+        {
+            With(state, form =>
+            {
+                Open(form, "cage");
+                TableEditor zones = Grid(form, PileTables.Longitudinal);
+                string count = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count);
+                TypeWithoutConfirming(zones, ZoneRow, count, LeavesP1Out);
+                RadioButton view = View(form, other);
+                int entered = 0;
+                EventHandler release = (sender, e) =>
+                {
+                    entered++;
+                    LeftButton(down: false);
+                };
+                view.Enter += release;
+                List<Exception> thrown;
+                try
+                {
+                    thrown = Press(view);
+                }
+                finally
+                {
+                    view.Enter -= release;
+                }
+
+                Assert.Equal(1, entered);
+                Assert.False(zones.IsCurrentCellInEditMode);
+                Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (Error)");
+                Assert.Equal(new object[] { "P2", "P3" }, TypeList(form).Items.Cast<object>());
+                Assert.Empty(thrown);
+            });
+        }
+
         private static ComboBox TypeList(Form form) =>
             Descendants(form).OfType<ComboBox>().Single(c => !c.IsDisposed && c.AccessibleName == "Pile type");
 
