@@ -1,0 +1,967 @@
+{
+  "q1": "A",
+  "tables": [
+    {
+      "id": "Settings",
+      "description": "The project's values, one row. A pile type takes its Cover and Bottom cover unless it gives its own; a blank Bottom cover is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run Bar projection above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the Embedment; a blank one by none. The drawing sheets' title block prints Project, Drawn by, Checked by and Approved by. Each line of Project notes prints as one note under the sheet's own notes. The CSL tubes run CSL tube projection above the cut-off, and the concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project starts with. Units: millimetres; laps and the projection in bar diameters (Ø); 1:N for the verticality tolerance, typed as N: 75 for 1:75.",
+      "columns": [
+        {
+          "header": "Stock length",
+          "type": "Number",
+          "unit": "mm",
+          "required": true,
+          "choices": [],
+          "format": null,
+          "start": "12000"
+        },
+        {
+          "header": "Longitudinal lap",
+          "type": "Number",
+          "unit": "Ø",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Spiral lap",
+          "type": "Number",
+          "unit": "Ø",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Ring lap",
+          "type": "Number",
+          "unit": "Ø",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Minimum clear spacing",
+          "type": "Number",
+          "unit": "mm",
+          "required": true,
+          "choices": [],
+          "format": null,
+          "start": "100"
+        },
+        {
+          "header": "Cover",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "75"
+        },
+        {
+          "header": "Size change lap bar",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "Larger",
+            "Smaller"
+          ],
+          "format": null,
+          "start": "Larger"
+        },
+        {
+          "header": "Size change lap position",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "Upper bars run down",
+            "Lower bars run up"
+          ],
+          "format": null,
+          "start": "Upper bars run down"
+        },
+        {
+          "header": "Added bars start",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "One lap above",
+            "At zone top"
+          ],
+          "format": null,
+          "start": "One lap above"
+        },
+        {
+          "header": "Lap clear spacing",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "Pair as one bar",
+            "Each bar alone"
+          ],
+          "format": null,
+          "start": "Pair as one bar"
+        },
+        {
+          "header": "Ring distribution",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "From top with bottom ring",
+            "Even with both ends",
+            "From top"
+          ],
+          "format": null,
+          "start": "From top with bottom ring"
+        },
+        {
+          "header": "Spiral end turns",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "One and a half",
+            "None"
+          ],
+          "format": null,
+          "start": "One and a half"
+        },
+        {
+          "header": "Cut length rounding",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "Twenty five mm",
+            "One mm"
+          ],
+          "format": null,
+          "start": "Twenty five mm"
+        },
+        {
+          "header": "Bar shape reference",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "BS 8666:2005"
+          ],
+          "format": null,
+          "start": "BS 8666:2005"
+        },
+        {
+          "header": "Key plan piles",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "Type",
+            "Project",
+            "Chosen piles"
+          ],
+          "format": null,
+          "start": "Type"
+        },
+        {
+          "header": "Bar projection",
+          "type": "Number",
+          "unit": "Ø",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "40"
+        },
+        {
+          "header": "Embedment",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "75"
+        },
+        {
+          "header": "Project",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Drawn by",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Checked by",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Approved by",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Project notes",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Bar sizes",
+          "type": "Text",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "8, 10, 12, 16, 20, 25, 32, 40"
+        },
+        {
+          "header": "Bottom cover",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "75"
+        },
+        {
+          "header": "Bars past zone change",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "None",
+            "One lap",
+            "Typed length"
+          ],
+          "format": null,
+          "start": "None"
+        },
+        {
+          "header": "Length past zone change",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "CSL tube diameter",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "50"
+        },
+        {
+          "header": "CSL tube projection",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "1000"
+        },
+        {
+          "header": "Minimum spacers per level",
+          "type": "Number",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "4"
+        },
+        {
+          "header": "Maximum spacer level spacing",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "2400"
+        },
+        {
+          "header": "Over-casting",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "1000"
+        },
+        {
+          "header": "Position tolerance",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "75"
+        },
+        {
+          "header": "Verticality tolerance",
+          "type": "Number",
+          "unit": "1:N",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "75"
+        },
+        {
+          "header": "Concrete grade",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Slump",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Piling method",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Pile tests",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Steel grade",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": "B500B"
+        },
+        {
+          "header": "Test pile title",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "TEST PILE TYPE <type>",
+            "PILE TYPE <type> (TEST PILE)"
+          ],
+          "format": null,
+          "start": "TEST PILE TYPE <type>"
+        },
+        {
+          "header": "Setting-out piles",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "Key plan piles",
+            "Project",
+            "Type"
+          ],
+          "format": null,
+          "start": "Key plan piles"
+        },
+        {
+          "header": "Coordinate grid",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "WGS 84 / UTM zone 38N"
+          ],
+          "format": null,
+          "start": "WGS 84 / UTM zone 38N"
+        }
+      ]
+    },
+    {
+      "id": "PileTypes",
+      "description": "One row for each pile type. Its Type starts every bar mark, such as P1-04. A blank Cover or Bottom cover takes the one in Settings; a blank Pile count is counted from Piles. A blank CSL tube count takes one tube per 300 mm of the Diameter, at least 4 and at most 8; a typed count is 0 (none) to 16. Test pile Yes marks a type whose piles are test piles. Units: millimetres.",
+      "columns": [
+        {
+          "header": "Type",
+          "type": "Text",
+          "unit": null,
+          "required": true,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Diameter",
+          "type": "Number",
+          "unit": "mm",
+          "required": true,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Cover",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Cage length",
+          "type": "Number",
+          "unit": "mm",
+          "required": true,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Pile count",
+          "type": "Number",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Bottom cover",
+          "type": "Number",
+          "unit": "mm",
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "CSL tube count",
+          "type": "Number",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Test pile",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "No",
+            "Yes"
+          ],
+          "format": null,
+          "start": null
+        }
+      ]
+    },
+    {
+      "id": "Piles",
+      "description": "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its Pile count. Its On key plan is Yes for each pile the key plan shows when Settings' Key plan piles is Chosen piles. Its Cap names the pile cap it stands under, one of RebarX Pile caps'; a blank one, none. Its Platform is the working platform's level; a blank one, none. Units: metres.",
+      "columns": [
+        {
+          "header": "Pile",
+          "type": "Text",
+          "unit": null,
+          "required": true,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Type",
+          "type": "Text",
+          "unit": null,
+          "required": true,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Easting",
+          "type": "Number",
+          "unit": "m",
+          "required": false,
+          "choices": [],
+          "format": "0.000",
+          "start": null
+        },
+        {
+          "header": "Northing",
+          "type": "Number",
+          "unit": "m",
+          "required": false,
+          "choices": [],
+          "format": "0.000",
+          "start": null
+        },
+        {
+          "header": "Cut-off",
+          "type": "Number",
+          "unit": "m",
+          "required": false,
+          "choices": [],
+          "format": "0.00",
+          "start": null
+        },
+        {
+          "header": "Toe",
+          "type": "Number",
+          "unit": "m",
+          "required": false,
+          "choices": [],
+          "format": "0.00",
+          "start": null
+        },
+        {
+          "header": "On key plan",
+          "type": "Choice",
+          "unit": null,
+          "required": false,
+          "choices": [
+            "No",
+            "Yes"
+          ],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Cap",
+          "type": "Text",
+          "unit": null,
+          "required": false,
+          "choices": [],
+          "format": null,
+          "start": null
+        },
+        {
+          "header": "Platform",
+          "type": "Number",
+          "unit": "m",
+          "required": false,
+          "choices": [],
+          "format": "0.00",
+          "start": null
+        }
+      ]
+    }
+  ],
+  "newColumns": {
+    "Settings": [
+      "CSL tube diameter",
+      "CSL tube projection",
+      "Minimum spacers per level",
+      "Maximum spacer level spacing",
+      "Over-casting",
+      "Position tolerance",
+      "Verticality tolerance",
+      "Concrete grade",
+      "Slump",
+      "Piling method",
+      "Pile tests",
+      "Steel grade",
+      "Test pile title",
+      "Setting-out piles",
+      "Coordinate grid"
+    ],
+    "PileTypes": [
+      "CSL tube count",
+      "Test pile"
+    ],
+    "Piles": [
+      "Platform"
+    ]
+  },
+  "settingsPage": [
+    {
+      "title": "Design and code",
+      "line": "What the engineer sets from the code, the specification and the design drawings. ACI 315R-18, Part A.",
+      "rows": [
+        {
+          "label": "Steel density, ρ",
+          "header": null,
+          "value": "7850",
+          "unit": "kg/m³",
+          "source": "Nominal density of steel bars"
+        },
+        {
+          "label": "Bar mass, μ",
+          "header": null,
+          "value": "ρ × π × (d / 1000)² / 4",
+          "unit": "kg/m",
+          "source": "Steel density 7850 kg/m³ times the bar's nominal area; d in mm"
+        },
+        {
+          "label": "Minimum lap",
+          "header": null,
+          "value": "300",
+          "unit": "mm",
+          "source": "ACI 318-19 Table 25.5.2.1 and §25.7.3.6"
+        },
+        {
+          "label": null,
+          "header": "Bar shape reference",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Bar sizes",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Longitudinal lap",
+          "value": null,
+          "unit": null,
+          "source": "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm"
+        },
+        {
+          "label": null,
+          "header": "Spiral lap",
+          "value": null,
+          "unit": null,
+          "source": "ACI 318-19 §25.7.3.6: blank = 48Ø"
+        },
+        {
+          "label": null,
+          "header": "Ring lap",
+          "value": null,
+          "unit": null,
+          "source": "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld"
+        },
+        {
+          "label": null,
+          "header": "Cover",
+          "value": null,
+          "unit": null,
+          "source": "The engineer; a pile type may give its own"
+        },
+        {
+          "label": null,
+          "header": "Bottom cover",
+          "value": null,
+          "unit": null,
+          "source": "The engineer; a pile type may give its own; blank = 75 mm"
+        },
+        {
+          "label": null,
+          "header": "Minimum clear spacing",
+          "value": null,
+          "unit": null,
+          "source": "Default: MNL-66 drilled pier detail"
+        },
+        {
+          "label": null,
+          "header": "Lap clear spacing",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Spiral end turns",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Bar projection",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Embedment",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Bars past zone change",
+          "value": null,
+          "unit": null,
+          "source": "Default: the design drawing's zone end"
+        },
+        {
+          "label": null,
+          "header": "Length past zone change",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Concrete grade",
+          "value": null,
+          "unit": null,
+          "source": "The engineer"
+        },
+        {
+          "label": null,
+          "header": "Slump",
+          "value": null,
+          "unit": null,
+          "source": "The engineer"
+        },
+        {
+          "label": null,
+          "header": "Steel grade",
+          "value": null,
+          "unit": null,
+          "source": "The engineer"
+        },
+        {
+          "label": null,
+          "header": "Piling method",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Over-casting",
+          "value": null,
+          "unit": null,
+          "source": "Blank = 1000 mm"
+        },
+        {
+          "label": null,
+          "header": "Position tolerance",
+          "value": null,
+          "unit": null,
+          "source": "The engineer; blank = 75 mm"
+        },
+        {
+          "label": null,
+          "header": "Verticality tolerance",
+          "value": null,
+          "unit": null,
+          "source": "The engineer; blank = 75, for 1:75"
+        },
+        {
+          "label": null,
+          "header": "Pile tests",
+          "value": null,
+          "unit": null,
+          "source": "The engineer"
+        },
+        {
+          "label": null,
+          "header": "CSL tube diameter",
+          "value": null,
+          "unit": null,
+          "source": "The engineer; blank = 50 mm"
+        },
+        {
+          "label": null,
+          "header": "CSL tube projection",
+          "value": null,
+          "unit": null,
+          "source": "Blank = 1000 mm"
+        }
+      ]
+    },
+    {
+      "title": "Detailing and fabrication",
+      "line": "What the detailer and the supplier decide. ACI 315R-18, Part B.",
+      "rows": [
+        {
+          "label": null,
+          "header": "Stock length",
+          "value": null,
+          "unit": null,
+          "source": "The supplier"
+        },
+        {
+          "label": null,
+          "header": "Cut length rounding",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Size change lap bar",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Size change lap position",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Added bars start",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Ring distribution",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Minimum spacers per level",
+          "value": null,
+          "unit": null,
+          "source": "The detailer; blank = 4"
+        },
+        {
+          "label": null,
+          "header": "Maximum spacer level spacing",
+          "value": null,
+          "unit": null,
+          "source": "The detailer; blank = 2400 mm"
+        }
+      ]
+    },
+    {
+      "title": "Drawing sheet",
+      "line": "What every drawing sheet prints in its title block and notes.",
+      "rows": [
+        {
+          "label": null,
+          "header": "Key plan piles",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Test pile title",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Setting-out piles",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Coordinate grid",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Project",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Drawn by",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Checked by",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Approved by",
+          "value": null,
+          "unit": null,
+          "source": null
+        },
+        {
+          "label": null,
+          "header": "Project notes",
+          "value": null,
+          "unit": null,
+          "source": null
+        }
+      ]
+    }
+  ],
+  "csl": [
+    {
+      "diameter": 600.0,
+      "count": 4
+    },
+    {
+      "diameter": 900.0,
+      "count": 4
+    },
+    {
+      "diameter": 1200.0,
+      "count": 4
+    }
+  ],
+  "cslRule": {
+    "perTube": 300.0,
+    "fewest": 4,
+    "most": 8,
+    "maxDiameter": 10000.0
+  },
+  "longTests": "Cross-hole sonic logging on every pile; low-strain integrity test on 10 % of the piles; static load test on each test pile"
+}

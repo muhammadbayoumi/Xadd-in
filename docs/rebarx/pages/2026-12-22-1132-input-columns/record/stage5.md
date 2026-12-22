@@ -1,0 +1,979 @@
+## #1132 step 3, stage 5: the review
+
+**Round 1** (-7958190804): two must fix and thirteen should fix. Its findings and what the session did with each are below, word for word as -7958658008 records them; the review itself is on #1132.
+
+**#1132 step 3, stage 5 round 1: what the session does with each finding (2026-12-22).**
+
+The review is -7958190804. Each must fix and should fix goes back to the stage it came from; a second independent review follows. Owner of step 3: session local_c18fc26b (worktree hungry-kalam-719081, mock branch `mock/1132-step3-columns`, which never merges).
+
+**Must fix**
+- **M1, accepted.** The profile's rule (`.claude/mbi-design-profile.md:87`, #1375) is checked: a state for the owner builds `RebarXContent` as the host does. Every #1132 state is now built on the host path (`Open1132`, as `RebarXScenarios.OpenTakingData`), with the study's rows in an `InMemoryTableStore`. Every picture is captured again.
+- **M2, accepted as a question for the owner.** The repository has no way to hide one table column: a search of `modules/rebarx/mbi.rebarx.ui`, `platform/mbi.platform/Editing` and `platform/mbi.platform/Window/Table` finds none. A Developer build is `LogMode.Current == RuntimeMode.Developer` (`mbiXaddin/Infrastructure/Logging/LogSinks.cs:57`), as the ribbon's Developer-only buttons use it. The page asks Q2, "When do the 18 inputs show?":
+  - A (recommended; CLAUDE.md, "an unfinished feature merges hidden (Developer-only or unwired)"): they show in a Developer build only, and reach a release when the first output that reads them lands.
+  - B: they show to everyone now, as an exception to that rule. An engineer can type values that change nothing on a sheet yet.
+  - C: the UI PR waits until the first output lands. The core PR still merges.
+
+  The Drawing sheet line keeps today's words until its three new rows are printed.
+
+**Should fix**
+- **S1 to S3, #1504's design changes.** Value's width comes from the values of a bounded length (numbers, choices, fixed rows), capped at half of what Column and Unit leave. A text value wraps within that width, and its row grows. Unit's width comes from the units and the widest single choice; an option's other choices wrap between them.
+  - Sources: Supabase `table.mdx@86c813ec:57-61`, class S, which allows wrapping. Windows typography (learn.microsoft.com, "Clipping and ellipses"): "Clip text, and wrap if multiple lines are enabled". Fluent 2's table page could not be read (it returned a 404 page).
+  - With nothing cut, a keyboard user reads every value. Source's cut is on main today: filed as #1528, not fixed here.
+  - The page draws the cut, today's fit (`MBIX_1504=before`), against the wrap.
+- **S4.** 100 % and 200 % go under "Not drawn". The hidden desktop takes the monitor's 150 %, and the gallery has no switch to set its DPI. Arabic stays out by the owner's deferral of 2026-12-21 (#1265, #1325).
+- **S5, the missing states:**
+  - (a) A workbook made before #1132, drawn: `old-top`, `old-design`, `old-pile-types`. Each missing column gives the warning "The table has no column '…', so its cells are read as empty." (`TableReading.cs:99-100`). The owner's rule of 2026-12-20 (the only user; no old-version compatibility) means nothing adds the columns. The page shows the count.
+  - (b) The editor open on Pile tests, drawn: `settings-editing`.
+  - (c) A type with a blank Diameter (P4) and one over V-01's 10000 mm (P5), drawn in `pile-types-problems`. The CSL tube count shows nothing for either.
+  - (d) Excel goes under "Not drawn": only the coordinator loads a build into the owner's Excel.
+  - (e) The keyboard walk is written in the stage-4 record.
+- **S6.** Filed as #1527, with the numbers and the review's three options. Both values are on main already, so it is outside step 3 (the coordinator's rule 3, #328 -7955856100). The page names it.
+- **S7.** Verticality tolerance's Source becomes "The engineer; blank = 75, for 1:75". The units sentence reads "1:N for the verticality tolerance, typed as N: 75 for 1:75".
+- **S8.** "The engineer" leaves the Sources of Piling method, Over-casting and CSL tube projection. Over-casting and CSL tube projection keep "Blank = … mm"; Piling method has no Source. The page asks who decides them.
+- **S9.** Coordinate grid's Source is blank, as Key plan piles' is, and the EPSG code leaves the window.
+- **S10.** "Maximum spacer level spacing" and "Setting-out piles".
+- **S11.** Q1's A becomes "TEST PILE TYPE <type>" and "PILE TYPE <type> (TEST PILE)", #755's notation. Each option gets its reason, its source and its cost (glyph, typing, length, wording).
+- **S12.** #755 (open), #1270 (open) and #1323 (closed) join the collisions. The mock now holds main e0b1119a.
+- **S13.** The rows are classed again: a session's proposal is N with its gap source, a code precedent is named as one, and row 24 becomes S.
+
+**Optional:** O1's first three wordings are taken: "Yes marks a type whose piles are test piles.", "CSL tube count". O2 is taken: the mock's own sample has no P-05 (#1509 stays open for the gallery). O6 is taken: the loading state is drawn on the host path (`settings-loading`). O3 is left: a badge sits on its element's top-left corner, as every gallery capture draws it (`tools/gallery/Capture.cs:190`), and the dashed outline shows the element. O4, O5 and O7 to O9 are left as they are.
+
+**Next:** recapture is running. Then compose the pictures and look at each composed image once. Then the stage-4 record, round 2's review, and the page.
+
+**Round 2** (-7961105501), word for word:
+
+**#1132 step 3, stage 5 round 2: the independent review of the mock-up at `f88795ac` (2026-12-22)**
+
+This review was read only. I read:
+- the diff (`git diff origin/main...HEAD -- . ':!tests'`) and the code it touches;
+- the record: stage123, stage4, review-r1, dispositions-r1, stage4-r2 and answers;
+- the round-2 page builder `build.py`, where the dispositions put Q1's costs, Q2 and S8's question;
+- the 114 captures and the composed images.
+
+I built nothing, ran nothing, changed nothing and posted nothing. The only files I wrote are this one and some pixel crops in `scratchpad/review1132-r2/`.
+
+**Where things are:**
+- Repository paths are relative to `C:/Users/sapac/Desktop/Claude/Xadd-in/.claude/worktrees/hungry-kalam-719081`.
+- `build.py` is `C:/Users/sapac/AppData/Local/Temp/claude/s/136300653526/scratchpad/page-1132/build.py`.
+- A picture called `<state>-1100` or `<state>-600` is the light-theme capture `RebarX-clay-light-1132-<state>-1100x640.png` or `-600x400.png` in `C:/Users/sapac/AppData/Local/Temp/claude/s/136300653526/scratchpad/cap4-1132-A/`, unless I name another folder (`cap4-1132-B/` or `cap4-1132-Abefore/`).
+- Pixel figures are in the captures' own pixels, at 150 %.
+
+**In short:**
+- M1 is fixed.
+- M2 is now Q2, a fair question, but option A's costs are incomplete (N5).
+- S2's fix brings one must fix (N1) and one regression (N2).
+- New findings: 1 must fix, 5 should fix and 7 optional. Each must fix and should fix sends the proposal back to stage 4.
+
+## 1. Round 1, finding by finding
+
+| Finding | Verdict | Evidence |
+|---|---|---|
+| M1, the host path | Fixed | `Open1132` (`tools/gallery/RebarXScenarios.cs:210-232`) builds `RebarXContent` the way `OpenTakingData` (`:638-643`) does: a store, result sheets, a hasher and a workbook. `pile-types-1100` shows Add pile type, the «*» row, × on each row and Export PDF. Calculate's ink is (61,61,58) on (250,249,245), 10.34:1. Round 1's capture had the inactive (115,114,108). |
+| M2, now Q2 | Fair in shape; option A's costs are incomplete | `build.py:226-257` gives three options, each with a cost, and shows the three old-workbook pictures. See N5. |
+| S1 | Fixed for Supabase; Fluent is still missing | Row 24 cites `table.mdx@86c813ec:57-61`. Those lines hold both of its points: `:57`, fixed widths control layout shift; `:59`, a cell may wrap or truncate. The Fluent comparison failed (its table page returned a 404), so the study still has no Fluent side on its one technical question. It is optional to try another Fluent page. |
+| S2 | Fixed, but with a new defect and a regression | A long text no longer moves the columns. At 1100, Value is 754-944 (190 px), Unit 944-1139 (195 px) and Source 1139-1674 (535 px). With today's fit (`cap4-1132-Abefore/…problems-top-1100`), Value runs to x 1566 and Source is gone. See N1 and N2. |
+| S3 | Fixed for Value | Every text value wraps, and nothing in Value is cut at either size. A cut Source is on main and filed as #1528. |
+| S4 | Fixed as stated | 100 % and 200 % are under Not drawn, and the reason holds: the gallery reads the DPI and cannot set it (`Capture.cs:83`). The profile lists `--check` at 150 % and 200 % as not built yet (profile `:87`). |
+| S5 | (a), (b) and (c) fixed; (d) half fixed; (e) incomplete | (a) `old-top`, `old-design` and `old-pile-types` are drawn. (b) `settings-editing`: the editor opens in the Value cell, wraps the same way, and the row scrolls into view at both sizes. (c) `pile-types` shows P4 at Ø1500 with a count of 5. `pile-types-problems` shows no count for P4 (blank Diameter) or P5 (12000). (d) The sheet names Excel under Not drawn (`stage4-r2.md:41`), but the page still gives round 1's rejected reason (N6). (e) The walk is written but misses the multi-line editor (N4). |
+| S6 | Fixed | #1527 is filed, and the page names it (`build.py:341`). |
+| S7 | The words are fixed; the Excel trap is half fixed | The Source is "The engineer; blank = 75, for 1:75". The units sentence ends "typed as N: 75 for 1:75" (`RebarXTables.cs:175`). For the trap of typing "1:75" in Excel, see N12. |
+| S8 | Fixed | Piling method has no Source. Over-casting and CSL tube projection say "Blank = 1000 mm" (`old-design-1100`). The page asks who decides them ("Where each value goes" in `build.py`). |
+| S9 | Fixed | Coordinate grid's Source is blank (`marked-settings-sheet`, marker 5). |
+| S10 | Fixed | "Maximum spacer level spacing" fits Column at 1100: its ink ends at x 748, and the column ends at 754. The other label now reads "Setting-out piles". |
+| S11 | The reasons, sources and costs are on the page, but A's cost is wrong | `build.py:191-201`. A's cost, "the other choice wraps onto two lines under Unit", is N1's defect, not a cost of A's words. A's typing cost is missing: "<type>" reads as a field to fill in, and a typed "TEST PILE TYPE P1" is refused, just as B's straight quotes are. |
+| S12 | Fixed | #755, #1270 and #1323 are among the collisions. Main has moved again since, to b3b3c55f. #1497's gate fix 621d2590 changes `RebarXSettings.cs` with no visible text change: MassSource is now built from DensityValue. #1535 (`BbsMasses.cs`), #1539, #1507, #1530 and #1529 touch no file the mock draws. |
+| S13 | Fixed as the disposition says | Every row has a class, row 24 is S, and each precedent names its line. Row 23's "at the two sizes none is cut" is untrue for Unit (N1). One more note: the skill's stage 3 still needs a gap source or the owner's choice for every N row, the precedent rows included. The page's "To confirm" section could carry the precedent rows too. |
+| O1 | Taken | "CSL tube count", and "Test pile Yes marks a type whose piles are test piles." (`RebarXTables.cs:256-261`). |
+| O2 | Taken | The mock has its own toes, −21.00 and −17.00 m on P1's and P2's piles (`marked-piles-600`). No picture of a problem state shows a P-05 mark. |
+| O6 | Drawn, but it is not a state the product reaches | `settings-loading`. See N8. |
+
+## 2. New findings
+
+### Must fix
+
+**N1. In Q1's recommended option, a single choice in Unit wraps mid-phrase, and its row does not grow.** Axes 1, 4, 5 and 8.
+
+- **Where:**
+  - `platform/mbi.platform/Window/Table/TableRecord.cs:711-718`, `:733-741` and `:622`.
+  - Option A: `settings-new-sheet`, `settings-blank-sheet` and `settings-problems-sheet`, at both sizes and in both themes.
+  - Option B: `cap4-1132-B/RebarX-clay-light-1132-settings-blank-sheet-600x400.png`.
+  - Crop: `C:/Users/sapac/AppData/Local/Temp/claude/s/136300653526/scratchpad/review1132-r2/zoom-testpile-unit-1100.png`.
+  - The page's Q1 cost line, `build.py:194`.
+- **What is wrong:**
+  - Test pile title's other choice shows under Unit as "PILE TYPE <type> (TEST" on one line and "PILE)" on the next, at 1100 and at 600.
+  - Option B at 600 shows "“(TEST PILE)” after the" and "title". Option C fits on one line.
+  - The row keeps its one-line height, and the two lines are squeezed into it, top-aligned.
+  - The page tells the owner this is a cost of option A's words. It is a defect of the fit: at 1100, Source has 535 px to give. So Q1 is weighted against the recommended option, and against B.
+  - It contradicts the dispositions ("Unit's width comes from the units and the widest single choice") and stage4-r2's row 23 ("at the two sizes none is cut").
+- **Evidence:**
+  - **Option A at 1100:**
+    - Unit is 944-1139 (195 px).
+    - Line 1's ink runs 950-1130; line 2's runs 950-988. On one line the text needs about 225 px of ink, plus the cell's padding.
+    - The row's gridlines are at y 648 and 690: 42 px, the template's height. The second line's ink ends at 688, 2 px above the bottom gridline.
+  - **Option B at 600:** Value is 274-492, Unit 492-671 (179 px), Source 671-924.
+  - **The cause, from the code:**
+    - `:737` sets the Unit cell's WrapMode to True whenever the cell holds " · ". Nothing sets it back. `ShowValue` (`:622`) replaces only the Value cell's style.
+    - The Unit held the whole list at an earlier fit. A fill with no row shows every choice (`:626-631`). `TableView.ShowAsRecord` fills before the first read (`TableView.cs:330`), and the grid fits when its handle is made (`:498-501`).
+    - After the read, the Unit holds one choice, and `:717` measures it with `cell.PreferredSize.Width`. For a wrapping cell, DataGridView returns a wrapped size, narrower than one line.
+    - A row grows only when its Value wraps or its Unit holds " · " (`:738`). This row does neither, so it stays 42 px.
+    - The text wraps and ends in no "…", so the cell's WrapMode must be True. The record's grids default to False (`TableEditorColours.cs:228`, applied at `TableRecord.cs:202`), and a cell that does not wrap ends a cut text in "…".
+  - 100 % and 200 % are not drawn. With only 2 px to spare at 150 %, nobody knows whether the second line is clipped at the other scales.
+- **Fix:**
+  - In FitColumns, set the Unit cell's WrapMode from what it holds now: True with " · ", the default otherwise.
+  - Measure a single choice on one line, the way `Widest` does (`TextRenderer.MeasureText`).
+  - Grow the row whenever its Unit wraps.
+  - When a list wraps, keep each choice whole: put U+00A0 between a choice's own words, or break only at " · ".
+  - Capture all three wordings again at both sizes, since a wider Unit narrows Value's cap.
+  - Correct the page: drop the wrap from A's cost (`build.py:194`) and add A's typing cost (see S11).
+  - Correct row 23.
+
+### Should fix
+
+**N2. The default Bar sizes list now wraps, leaving "40" alone on its second line.** Axes 4 and 8.
+
+- **Where:** `TableRecord.cs:704-707` and `:748-752`. Every Settings state that shows the top: `settings-problems-top`, `settings-editing`, `settings-new-design` and `old-top`, at both sizes and in both themes.
+- **What is wrong:**
+  - Bar sizes is a Text column, so its value is left out of Value's width (`Wraps`).
+  - Main's starting value, "8, 10, 12, 16, 20, 25, 32, 40", now takes two lines: "8, 10, 12, 16, 20, 25, 32," and then "40".
+  - Any short text a little over 190 px will do the same, for example Project, the three names, Concrete grade or Slump.
+  - The record does not mention this.
+- **Evidence:**
+  - `problems-top-1100`: the row grows from 42 to 43 px (y 464-507), and the ink takes two lines (x 759-926, y 470-501).
+  - `cap4-1132-Abefore/…problems-top-1100`: the same value is one line (x 759-949, y 479-493).
+  - Value is 190 px, set by "From top with bottom ring". The half cap at 1100 is about 360 px ((1143 − 223 − 195) / 2), so the list would fit.
+- **Fix:** choose one, state it, and draw it.
+  - (a) Count Bar sizes, and short texts such as the names, among the bounded rows.
+  - (b) Count every value toward Value's width, but no more than the cap. A long text then still moves Value, up to the cap, which S2 asked to avoid.
+
+**N3. No state shows the Drawing sheet's own texts filled in, and these are the rows the wrap changes most.** Axis 4.
+
+- **Where:** `tools/gallery/TableEditorSamples.cs:35-40`. Every Settings state starts from the starting row, so Project, Drawn by, Checked by, Approved by and Project notes are blank in every picture (for example `cap4-1132-B/…settings-blank-sheet-600x400.png`).
+- **What is wrong:**
+  - The wrap (`TableRecord.cs:624`) applies to these existing rows too.
+  - Project notes holds one note per line. Settings' description says each line "prints as one note under the sheet's own notes", and `ProjectNotes.cs:21-41` splits on line breaks.
+  - With the wrap, every line shows and the row grows by a line per note. On main the cell shows one line.
+  - No picture shows a real project name, the names, or a notes cell of several lines. The longest real text of this record is not drawn.
+- **Evidence:** `RebarXTables.cs:70-73` and `:188-189`.
+- **Fix:** add a state with the sheet's texts filled in at real lengths (a long project name, three names, and five to ten notes), at both sizes.
+
+**N4. The keyboard walk misses what the wrapping editor does.** Axes 3 and 4.
+
+- **Where:**
+  - `stage4-r2.md`, "The keyboard walk".
+  - `TableRecord.cs:624` (a Text value wraps) and `:593-611` (EndTyping).
+  - `TableEditor.Input.cs:234`.
+  - `settings-editing`.
+- **What is wrong:**
+  - A wrapping cell's editor is a multi-line TextBox that accepts Return: DataGridView's `DataGridViewTextBoxCell.InitializeEditingControl` sets Multiline and AcceptsReturn from the cell's WrapMode. Main's record never wraps (`origin/main`'s `TableRecord.cs` has no WrapMode), so this is new with #1504.
+  - Shift+Enter types a line break into any Text value: Concrete grade, Slump, Steel grade, Piling method, Bar sizes, Project and the names. The value is kept as typed (`TableEditor.Input.cs:234`). Only Project notes wants a line break.
+  - Up and Down leave the editor and commit, even inside a five-line value, unless the text already holds a line break (`DataGridViewTextBoxEditingControl.EditingControlWantsInputKey`).
+  - After Enter, the row keeps its old height until the value is read back. EndTyping (`:593-611`) shows the new value but does not refit; FitColumns runs in Fill (`:169`). While Excel is busy or in cell-edit mode, the write waits, and so does the read-back. Meanwhile a long value typed into a short row is clipped at the row's bottom, with no "…".
+  - F2 in this edit mode (EditOnKeystrokeOrF2) opens the editor with the caret at the end, not with the text selected. The picture's selected text is the gallery's way to show the editor's extent: `BeginEdit(true)` and `HideSelection` (`RebarXScenarios.cs:248-251`). The state's line and the page say "its text selected" without explaining that.
+- **Evidence:** the walk says only "Enter keeps the value; Escape drops it" and "Up and Down move between rows".
+- **Fix:**
+  - Add these keys to the walk.
+  - Decide for each Text column whether it takes a line break, then draw or state it. For Project notes, yes: it gives the window a new way to type notes. For the others, refuse it or turn it into a space.
+  - Fit the edited row at the end of EndTyping.
+  - Say in the state's line that the selection is a device of the picture.
+
+**N5. Q2's option A leaves out most of its cost.** Axes 6 and 9 (M2's disposition).
+
+- **Where:** `build.py:226-240` (the options) and `:252-257` (the introduction); `dispositions-r1.md:7-12`.
+- **What is wrong:**
+  - A's cost reads "A switch the host sets at start, tested both ways."
+  - The dispositions found no way to hide a single table column. A needs one on every surface where the inputs show:
+    - the columns a new workbook's tables are created with. Unless creation hides them too, Excel's Settings table gets the 15 columns in every build, and its description line names them;
+    - the record's 15 rows and the grids' three columns;
+    - the 15 missing-column warnings an old workbook raises.
+  - None of this is stated.
+  - A Developer build is any Debug build (`mbiXaddin/Infrastructure/Logging/LogSinks.cs:45`, `:57`). If the owner's Excel runs the Visual Studio build (`tools/use-addin.ps1 -Dev`, which tries Debug first, `:37`), A shows him exactly what B shows. The page says A and B "look the same in a Developer build", but not that this is the owner's own build.
+  - Under A, a workbook made by a release build before the inputs reach a release lacks the columns. It becomes an old workbook with 15 warnings on the day they reach one.
+- **Fix:** state these costs under A, and say which build the owner's Excel runs, so he can see that A and B differ only in a release.
+
+**N6. The page still says Excel's tables need no picture.** Axes 4 and 5 (S5 (d)).
+
+- **Where:** `build.py:337` ("Excel draws the tables, so they need no picture"); `stage4-r2.md:41`.
+- **What is wrong:**
+  - Round 1 rejected that reason against the profile, which names Excel running the development build as the place to check the tables a module creates (`.claude/mbi-design-profile.md:88`).
+  - The sheet now gives the real reason: only the coordinator loads a build into the owner's Excel. The page still gives the old one.
+- **Evidence:** the two lines above.
+- **Fix:**
+  - Use the sheet's reason on the page.
+  - Say who will capture the tables and when, for example the coordinator's Excel pass on the UI PR.
+  - Keep the length of each description line in view: Settings' is 943 characters.
+
+### Optional
+
+**N7. Wrapped rows are cramped and top-aligned.**
+- **Where:** `TableRecord.cs:738-739`; `settings-problems-design-1100`, `settings-editing-1100`, `problems-top-1100`.
+- **What is wrong:** a grown row's text starts 6 px below the row's top and ends 2 px above its bottom, aligned to the top. Its label sits in the middle of the row.
+- **Evidence:**
+  - Pile tests: row 413-516, ink 419-514 (`problems-design-1100`).
+  - Bar sizes: row 464-507, ink 470-501 (`problems-top-1100`).
+  - A one-line row: 464-506, ink 479-493 (`cap4-1132-Abefore/…problems-top-1100`), so about 14 px above and 12 px below.
+  - The row's height comes from `GetPreferredHeight`, which keeps none of the template's spacing.
+- **Fix:**
+  - Add the template's spare height to a grown row: the template's height less one line's preferred height.
+  - In a grown row, align the label and the value to the same edge: both to the top, or both to the middle.
+
+**N8. No product path reaches the loading state.**
+- **Where:** `TableView.cs:404-412`; `RebarXScenarios.cs:491`; `build.py:328-330`; `settings-loading-1100`.
+- **What is wrong:**
+  - Outside the gallery, nothing calls `TableView.BeginLoading`, so the record never shows this state today.
+  - The page captions it "While the workbook is read".
+  - If a caller is ever added, Source jumps 110 px to the right when the read lands.
+- **Evidence:**
+  - `git grep BeginLoading` outside the tests finds only the methods themselves (`TableView.cs:404-406` and `TableEditor.cs:338-341`) and the gallery (`RebarXScenarios.cs:491` and `TableEditorScenarios.cs:122`).
+  - `settings-loading-1100`: Value 754-909, Unit 909-1029, Source from 1029. Once loaded, Source starts at 1139.
+  - `table.mdx@86c813ec:57` names layout shift as what fixed widths control.
+- **Fix:**
+  - Say on the sheet and on the page that this is the platform's state and the host does not use it today.
+  - If a caller is ever added, size Unit while loading from the lists' choices and the units, which the schema knows before the read.
+
+**N9. A workbook made before #1132.**
+- **Where:** `old-top-600`, `old-top-1100`, `old-design-1100`; `TableReading.cs:99-100`; `build.py:252-257`.
+- **What is wrong:**
+  - Every workbook the owner has opens Settings on 15 warnings. At 600 × 400 they fill the first screen.
+  - The warnings say what is missing but not what to do.
+  - The warning list is taller than its lines.
+  - An old Piles table, with no Platform column, is not drawn.
+- **Evidence:**
+  - `old-top-600`: the warnings run from y 111 to 379, and Design and code's title starts at y 461. Above the status bar only its column headers and its first row show.
+  - Supabase's guide says to state what went wrong, then how to fix it (`copywriting.mdx@86c813ec:66`).
+  - The gap under the list is 82 px under 15 lines (379 to 461) and 57 px under 2 lines (`problems-top-1100`, 144 to 201): about 1.9 px too much per line.
+  - The words and the list are both on main already.
+- **Fix:**
+  - On the page, put this to the owner as a decision with the cost of each way, under his rule of 2026-12-20 that the dispositions cite:
+    - keep 15 lines;
+    - show one line that names the 15 columns;
+    - say what to do: add the column to set the value, or leave it out and the blank default applies.
+  - File the list's height as a platform finding.
+  - Draw an old Piles table, or name it under Not drawn.
+
+**N10. The Drawing sheet section's line is drawn in its later words.**
+- **Where:**
+  - `RebarXSettings.cs:35` and every `settings-*-sheet` picture.
+  - `marked-settings-sheet`, marker 1 ("Drawing sheet's line (new)").
+  - `build.py:306-309`; `dispositions-r1.md:12`.
+- **What is wrong:** the pictures show "What every drawing sheet prints.". The dispositions and the page both say today's line, "What every drawing sheet prints in its title block and notes.", stays until the sheet prints the section's new rows.
+- **Evidence:** `origin/main`'s `RebarXSettings.cs:33` holds today's line; the mock's `:35` holds the later one.
+- **Fix:** draw the line the UI PR will ship, or caption the sheet pictures as the line it will become.
+
+**N11. Pile types' description gives the rule's limits but not the typed ones.**
+- **Where:** `RebarXTables.cs:256-261`; `pile-types-problems`.
+- **What is wrong:** the description says "at least 4 and at most 8; 0 is none", the rule's limits. A typed count may be 0 to 16. P2's 20 is refused, and the description does not tell the user the limit.
+- **Evidence:**
+  - `CslTubes.Most = 8` (`CslTubes.cs:23`); `MaxCslTubes = 16` (`PileScheduleBuilder.cs:33`).
+  - Supabase's guide says descriptions explain constraints (`copywriting.mdx@86c813ec:49-55`).
+- **Fix:** add "a typed count is 0 (none) to 16."
+
+**N12. Verticality typed in Excel.**
+- **Where:** `RebarXTables.cs:175`; `PileScheduleBuilder.cs:35`.
+- **What is wrong:** typed into an Excel cell, "1:75" becomes a time: 2:15, stored as 0.09375. V-01 refuses it as under 10, but its words do not say why.
+- **Evidence:** `MinVerticality = 10` and `MaxVerticality = 1000` (`PileScheduleBuilder.cs:35`).
+- **Fix:** when V-01 refuses a verticality under 1, add "type N, not 1:N". Leaving it is also acceptable, since no wrong value gets through.
+
+**N13. The profile's platform states are neither drawn nor named.**
+- **Where:** `stage4-r2.md`, "Not drawn"; `.claude/mbi-design-profile.md:287-301`.
+- **What is wrong:** the profile's platform states are not on the Not drawn list: Excel busy, a read-only workbook, a display at another scale, and the rest.
+- **Evidence:** the list names tooltips, Excel's tables, 100 % and 200 %, right-to-left text, editing Test pile in the grid, and a failed read with the backend down. #1132 changes none of the platform states, apart from the wait N4 describes.
+- **Fix:** name them under Not drawn, with "unchanged by #1132".
+
+## 3. Checked and found fine
+
+- **The host path:** every #1132 state opens through `Open1132`.
+- **A new project's row:** built the way creation writes it (`NewProjectRow`, which calls `RebarXTables.StartingSettingsRow`).
+- **Value:**
+  - The 122-character Pile tests text wraps onto five lines at 1100, and its row grows.
+  - No value is cut in Value at either size.
+  - At 600 the cap (about 227 px) is wider than Value's 190 px, so Value is not capped.
+- **Lists in Unit:** they wrap at the separator, and their row grows. In `old-design-1100`, Ring distribution shows "Even with both ends ·" then "From top".
+- **The editor:** it opens in the Value cell, wraps the same way the cell does, and its row scrolls into view at both sizes.
+- **The italic CSL counts:**
+  - P1 at Ø1200 shows 4; P4 at Ø1500 shows 5.
+  - No count shows for a blank Diameter, the text "1200 mm", or 12000.
+- **`pile-types-problems`:** it marks "1200 mm", 20 (over 16) and "Yse".
+- **Piles:**
+  - Platform comes after Cap.
+  - It shows 0.50, to two decimals, and is blank on B-01 and B-02.
+  - The table fits at 600.
+- **The new Sources:** they fit at 600. "The engineer; blank = 75, for 1:75" ends at x 900 of 925.
+- **Labels:** Column takes the widest label, so no label is cut at either size.
+- **Resize:** checked from the code; not drawn, since each size is a new window.
+  - `OnClientSizeChanged` refits (`:764-768`).
+  - FitColumns sets every row's height again from the template, so rows shrink as well as grow.
+  - The vertical scrollbar cannot make the fit oscillate, because Value stays under its cap at both sizes.
+  - The only part that depends on history is N1's leftover WrapMode.
+- **Contrast:** measured from drawn pixels. No colour is new in round 2. These are the colours the new states show for the first time in this study:
+
+| Element | Light | Dark |
+|---|---|---|
+| Calculate, active (host path) | (61,61,58) on (250,249,245): 10.34:1 | (194,192,182) on (38,38,36): 8.31:1 |
+| Old workbook: the warning lines and the 15 labels | (90,72,21): 8.40:1 | (209,160,65): 6.36:1 |
+| A refused value and its label ("1:75") | (127,44,40): 8.69:1 | (238,136,132): 6.13:1 |
+| The editor's selected text | white on (0,120,215): 4.4989:1 | the same |
+| The skeleton block (no text) | (217,216,213) on (239,238,234): 1.23:1 | (65,65,62) on (50,50,48): 1.25:1 |
+
+  - The selection is Windows' own Highlight: the native TextBox's colours, and the grid's `SelectionBackColor` (`TableEditorColours.cs:226-227`). It is the same on main, so it is not #1132's to fix. Its ratio rounds to 4.50 but is just under the 4.5:1 line unrounded.
+  - The skeleton is main's. It carries no text and has not changed.
+- **Words:**
+  - The new labels, units and Sources use sentence case and the present tense (`copywriting.mdx@86c813ec:40-62`).
+  - The warnings read right at 1 and at 15: one line per column.
+- **The keyboard walk's cited lines:** they are right. `:469` is StandardTab, `:471` is EditOnKeystrokeOrF2, and `:506` puts focus on the first Value.
+- **Classes:**
+  - No row is R, as the profile's `:71-73` requires when no rules document decides a row.
+  - Row 24's S matches `table.mdx:57` and `:59`.
+  - Row 13's `page-section.mdx:16-31` holds the section title and description parts.
+
+## 4. Not checked
+
+- These are not drawn (`stage4-r2.md:39-44`), so I could not check them: 100 % and 200 %, Excel's tables, right-to-left text and tooltips.
+- I had no web access, so I could not check the quotation from Windows typography or Fluent's page.
+- A live resize is not drawn; I checked the resize from the code only.
+
+**What was done with round 2's findings** (-7961218563), word for word:
+
+## #1132 step 3, stage 5 round 2: what is done with each finding
+
+Round 2 (-7961105501) found 1 must fix, 5 should fix and 7 optional. Each must fix and each should fix sends the proposal back to stage 4. The mock-up is drawn again and a new reviewer reads it.
+
+**Must fix**
+
+- **N1. A single choice wraps in Unit, and its row does not grow.** Fixed as the review says:
+  - FitColumns sets each Unit cell's wrap from what the cell holds now: it wraps a list (" · ") and leaves a single choice on one line.
+  - A single choice is measured on one line, as `Widest` measures a list's choices.
+  - A row grows whenever one of its cells wraps.
+  - In a list, a choice's own spaces are no-break spaces, so a list breaks only after a " ·".
+  - All three wordings are captured again at both sizes.
+  - On the page, Q1's option A no longer counts the wrap as a cost. Its typing cost takes the wrap's place: in Excel a choice is typed exactly as written, "<type>" included, so a typed "TEST PILE TYPE P1" is refused, as any value that is none of the choices is.
+  - Row 23 is corrected.
+
+**Should fix**
+
+- **N2. Bar sizes' starting list wraps.** Fixed with the review's (a), made exact:
+  - Every value counts toward Value's width, up to the cap, except the values of two columns that hold sentences or lines: Pile tests and Project notes. The column spec marks those two as long text.
+  - Any text wider than Value wraps, so nothing in Value is cut (S3).
+  - A long sentence still never moves the columns (S2).
+  - A short text can move Value, but never past the cap.
+- **N3. The Drawing sheet's own texts.** A new state, `settings-sheet-filled`, fills in Project, the three names and six notes, at both sizes. Its texts are samples made for the state. A second new state, `settings-notes-editing`, opens the editor on those notes.
+- **N4. The wrapping editor.** Decided and fixed:
+  - **No value takes a typed line break in the window.** Main's record editor is one line, so this keeps main's behaviour.
+    - The record's editor does not accept Return, so Enter and Shift+Enter both keep the value.
+    - Notes are still typed in Excel, one per line, as today.
+    - A value that already holds line breaks keeps them.
+  - EndTyping fits the record again, so the row takes the typed value's height at once.
+  - The keyboard walk adds:
+    - Shift+Enter;
+    - Up and Down, which leave the editor unless the value holds a line break;
+    - F2, which opens the editor with the caret at the end.
+  - The selected text in `settings-editing` is the picture's device for showing the editor's extent, and its caption says so.
+- **N5. Q2's option A.** Its whole cost goes on the page:
+  - one switch, set at start from the build, where RebarXTables defines the tables. A release build defines the three tables without the 18 columns, so a new workbook, the window and the warnings all leave them out;
+  - tested both ways, and taken out when the first output reads the inputs;
+  - your Excel runs the Developer build (`use-addin -Dev`), where A looks exactly like B: the two differ only in a release build;
+  - a workbook made by a release build before then lacks the columns, and lists the missing-column warnings once the columns reach a release.
+- **N6. Excel's tables.** The page now gives the sheet's reason: only the coordinator loads a build into your Excel. The tables are checked in the coordinator's Excel pass on the UI PR. The page also gives each table's description line length, read from the code.
+
+**Optional**
+
+- **N7. Taken.** A grown row gets the template's spare height, so its label and its value both sit in the middle.
+- **N8. Taken.** The loading state is captioned as the platform's state, which the host does not use today.
+- **N9.** An old Piles table is drawn (`old-piles`).
+  - The warning words and the list's height are on main, so they are filed as a platform finding, not decided here.
+  - You are the only user, and you ruled on 2026-12-20 that no old-version compatibility is built. So the page shows the old workbook as a fact, not as a question.
+- **N10. Taken.** The mock draws the line the UI PR ships: today's "What every drawing sheet prints in its title block and notes." The later words are on the page as the line it becomes once the sheet prints the three new rows.
+- **N11. Taken.** Pile types' description adds that a typed count is 0 (none) to 16.
+- **N12. Left.** V-01 refuses the value, so no wrong verticality gets through. The units sentence says "typed as N: 75 for 1:75".
+- **N13. Taken.** The sheet names the profile's platform states under Not drawn, as unchanged by #1132.
+
+**From round 1's table:**
+- **S11.** Fixed with N1.
+- **S13's note.** The page's "To confirm" section lists the rows that follow code already shipped (16 to 19 and 21), so "As drawn" covers them.
+
+**Round 3** (-7963381028), word for word:
+
+**#1132 step 3, stage 5 round 3: the independent review of the mock-up at `e0c5d236` (2026-12-22)**
+
+This review was read only. I read:
+- the skill (`mbi-design`, stage 5 above all) and the project's design profile;
+- the diff (`git diff origin/main...HEAD -- . ':!tests'`), round 3's own commits (`git diff f88795ac e0c5d236`) and the code they touch;
+- the record: stage123, stage4, stage4-r2, stage4-r3, review-r1, dispositions-r1, review-r2, dispositions-r2, answers and the session's state note;
+- the page builder `build.py`;
+- the 126 captures, their marker sheets and the 59 composed images;
+- Supabase's docs at the pin, and one public page, Microsoft's "Typography in Windows", to check row 24's quotation.
+
+I built nothing, ran nothing, changed nothing and posted nothing. The only files I wrote are this one and some pixel helpers and crops in `scratchpad/review1132-r3/`.
+
+**Where things are:**
+- Repository paths are relative to `C:/Users/sapac/Desktop/Claude/Xadd-in/.claude/worktrees/hungry-kalam-719081`. Line numbers are the mock's, at `e0c5d236`, unless I name another commit.
+- `build.py` is `C:/Users/sapac/AppData/Local/Temp/claude/s/136300653526/scratchpad/page-1132/build.py`.
+- A picture called `<state>-1100` or `<state>-600` is the light-theme capture `RebarX-clay-light-1132-<state>-1100x640.png` or `-600x400.png` in `C:/Users/sapac/AppData/Local/Temp/claude/s/136300653526/scratchpad/cap4-1132-A/`, unless I name `cap4-1132-B/` or `cap4-1132-C/`.
+- Pixel figures are in the captures' own pixels, at 150 %. A column's figures are the x of its gridlines.
+
+**In short:**
+- Round 2's thirteen findings, S11 and S13's note are fixed, or left as the dispositions say. Round 1's fixes hold.
+- N1's fix has a price that the page does not count. Source gives Unit its width under Q1's A and B, and gives Value its width once a project has a name (F1).
+- The editor takes no Return, but it takes the line break that a paste brings (F2).
+- #1534 merged after the mock was drawn, into the place where #1132's Design rows go (F3).
+- New findings: no must fix, 3 should fix and 2 optional. Each should fix sends the proposal back to stage 4.
+
+## 1. Round 2, finding by finding
+
+| Finding | Verdict | Evidence |
+|---|---|---|
+| N1 | Fixed | Each fit sets every Value and Unit cell's wrap from what the cell holds now, both ways (`TableRecord.cs:757-759`), so nothing is left from an earlier fill. A single choice is measured on one line (`:737`, `OneLine` at `:793-798`), and a list by its widest choice (`Widest`, `:801-807`). A choice's own spaces are no-break spaces (`:184`). A row grows when any of its cells wraps (`:761-772`). Test pile title's other choice is on one line under A, B and C, at both sizes and in both themes. Under A at 1100 its ink runs 968-1191 in a Unit of 962-1204. Under B at 600 the italic first choice ends 4 px before Value's gridline, and the other choice is whole in Unit. In every light capture of the record, under A, B and C at both sizes, no Value or Unit text is cut: the tightest ends 4 px before its gridline. `build.py:203-206` drops the wrap from A's cost and gives its typing cost. Row 23 is corrected (`stage4-r3.md:134`). What the fix costs Source is F1. |
+| N2 | Fixed | "8, 10, 12, 16, 20, 25, 32, 40" is one line at both sizes: its ink runs 759-949 in a Value of 754-962 (`settings-problems-top-1100`), and 279-469 in 274-478 (`-600`). Pile tests and Project notes carry `longText: true` (`RebarXTables.cs:227`, `:246`). In every light `settings-*-600` capture, read row by row, the only values that wrap are those two and Project. |
+| N3 | Fixed | `settings-sheet-filled` and `settings-notes-editing` are drawn at both sizes in both themes (`RebarXScenarios.cs:151-156`). At 1100 the six notes take eleven lines, and their row is 241 px. |
+| N4 | Fixed for typing; a paste is F2 | `ShowEditor` sets `AcceptsReturn = false` (`TableRecord.cs:579`). DataGridView sets AcceptsReturn and Multiline from the cell's wrap in `InitializeEditingControl`, before `EditingControlShowing`, and nothing sets it back. So Enter and Shift+Enter reach the grid, which keeps the value. EndTyping fits the record again (`:625`). F2 opens the editor with the caret at the end. The editor's lines now end in CRLF, so Up and Down move between a note's lines, as the walk says. The walk adds Shift+Enter, Up and Down, F2 and the fit after Enter (`stage4-r3.md:63-71`). The selection is called the picture's device (`stage4-r3.md:35`; `build.py:56`, `:345-346`). |
+| N5 | Fixed | `build.py:246-251` names the switch on every surface (a new workbook, the window and the warnings), the tests both ways, and your Developer build (`use-addin -Dev`), where A looks like B. It also names the workbooks a release build makes before then. |
+| N6 | Fixed | `build.py:365-368` gives the coordinator's Excel pass on the UI PR, and each description line with its length: Settings 943 characters, Pile types 373, Piles 412. |
+| N7 | Fixed | `TableRecord.cs:768`. In `settings-sheet-filled-1100` the Project row is 61 px, against 42. Its two lines start 15 px below the top gridline and end 11 px above the bottom one, as the text of a one-line row does (16 and 11). Its label sits 25 and 21 px from the edges. Pile tests in `settings-problems-design-1100`: the row is 121 px, its value 15 and 11 px from the edges, its label 55 and 55. |
+| N8 | Fixed | `stage4-r3.md:36`; `build.py:60` and `:354-357`. |
+| N9 | Done as the dispositions say | `old-piles` is drawn: Platform blank, with no mark (#1531). #1548 is named (`build.py:373-374`). Q2's text states the old workbook as a fact (`build.py:271-276`). |
+| N10 | Fixed | `RebarXSettings.cs:36` holds main's line (`:33` at `0009a1c4`), and marker 1 of `marked-settings-sheet` says so. The page itself calls that line untrue of Key plan piles and of the new Setting-out piles (`build.py:326-327`). The later words wait until the sheet prints the rows, so that gap belongs on #755 or in an issue of its own, where it cannot be lost. |
+| N11 | Fixed | `RebarXTables.cs:263`. Its 16 is typed, where the rule's other numbers are read from the core. The comment and the session's state note say the core PR moves `MaxCslTubes` (`PileScheduleBuilder.cs:33`) to PileTables; the UI PR should then read it from there. |
+| N12 | Left, as the dispositions say | V-01 refuses a time, and the units sentence says "typed as N" (`RebarXTables.cs:175-176`). |
+| N13 | Fixed | `stage4-r3.md:58`. |
+| S11 | Fixed with N1 | A's cost is its typing cost, and B's its quotes (`build.py:203-211`). What both say about Source is F1. |
+| S13's note | Fixed | `build.py:377-380`. |
+| Round 1's fixes | Hold | M1: every #1132 state opens through `Open1132` (`RebarXScenarios.cs:111-157`), and `old-piles` shows Add pile and Export PDF. S3: nothing in Value is cut (N1's row). S7: "The engineer; blank = 75, for 1:75" is whole at 1100 (`settings-editing-1100`). S8: Piling method has no Source, and Over-casting and CSL tube projection say "Blank = 1000 mm" (`old-design-600`). S9: marker 5 of `marked-settings-sheet`. S10: "Maximum spacer level spacing" is whole in Column at both sizes. O2: the toes −21.00 and −17.00 (`old-piles`). S6: #1527 is on the page (`build.py:370`). S12: see F3. |
+
+## 2. New findings
+
+### Should fix
+
+**F1. Source pays for Q1's long words and for a project's name, and neither the page nor a picture shows how much.** Axes 3, 4, 5 and 7.
+
+- **Where:**
+  - `platform/mbi.platform/Window/Table/TableRecord.cs:720-741`:
+    - Unit takes each single choice on one line, however long it is.
+    - Value takes every value except the two long texts, up to half of what Column and Unit leave.
+    - Source takes the rest.
+  - Q1's costs (`build.py:203-211`), and the sheet's account of them (`stage4-r3.md:11`).
+  - The long-text section of the page (`build.py:338-349`).
+  - Pictures:
+    - `settings-editing-1100` and `-600`;
+    - `settings-new-detailing-600`;
+    - `settings-sheet-filled-1100`;
+    - Q1's three pictures: `clay-light-settings-blank-sheet.webp`, `-q1b` and `-q1c`.
+- **What is wrong:**
+  - **Q1's words.** Unit is 242 px under A, for "PILE TYPE <type> (TEST PILE)", 211 under B and 168 under C.
+    - At 600, Source is 204 px under A, 221 under B and 274 under C. Round 2 had 253.
+    - Of the record's 21 Sources, 13 are cut under A, about 9 under B, and 6 under C.
+    - Four of A's 13 are #1132's own: Position tolerance, Verticality tolerance, CSL tube diameter and Maximum spacer level spacing. Each loses the end of what a blank takes: "The engineer; blank = 75 …" and "The engineer; blank = 75, …" (`settings-editing-600`), and "The detailer; blank = 2400…" (`settings-new-detailing-600`).
+    - At 1100, Source is 470 px under A, 491 under B and 544 under C. Round 2 had 535. So Ring lap's Source is cut under A and B, and whole under C (it is cut in `settings-editing-1100`). The page and the sheet say the cut happens "at the smallest size".
+    - The keyboard cannot reach a cut Source (#1528). Under the recommended option, it loses 7 more Sources at 600 than under C.
+  - **A project's name.** Project is not long text, so its name counts toward Value, up to the cap. The state's 65-character name puts Value at its cap in every section.
+    - Under A at 1100, Value and Source are then 339 px each (`settings-sheet-filled-1100`: 754, 1093, 1335, 1674), against 208 and 470 with a blank name.
+    - So four Sources are cut at 1100 under every Q1 option: Bar mass, Longitudinal lap, Ring lap and Bottom cover. With a blank name, 2 are cut under A and B, and 1 under C.
+    - A workbook in use has a name, but every Design and Detailing picture has a blank one. So no picture shows the Source that a real workbook gets.
+    - The page says "a sentence never moves a column" (`build.py:343-344`). A title does, and the page does not say so.
+  - **What the owner sees.** Q1's three pictures show the Drawing sheet section, whose rows have no Source, and the short Sources at the end of Detailing. Not one Source differs between the three pictures. The page gives no count.
+  - How wide Unit and Value may grow is a question of how the interface behaves. By the skill's stage 6, the study answers it and the owner reviews the answer. Here the answer is left inside Q1's costs, as N1 found in round 2.
+- **Evidence:**
+  - Gridlines in the light captures:
+    - A at 1100: 754, 962, 1204, 1674; A at 600: 274, 478, 720, 924.
+    - B at 1100: 972, 1183; B at 600: 492, 703.
+    - C at 1100: 962, 1130; C at 600: 482, 650.
+  - A's dark captures give the same gridlines, in every state I measured.
+  - I measured each Source's width from its ink where it is drawn whole, and set the rest in the same font (Microsoft Sans Serif at 16.5 px). The two agree within 1 %: Bar mass is 435 px set and 439 drawn, and Cover is 294 and 291.
+  - A Source has its column less 6.5 px for its text, calibrated on the drawn cuts.
+  - Cut at 600 under A, with 197.5 px of room:
+    - Steel density's "Nominal density of steel bars", 202 px;
+    - Bar mass, 435; Minimum lap, 285;
+    - Longitudinal lap, 666; Spiral lap, 242; Ring lap, 509;
+    - Cover, 294; Bottom cover, 404; Minimum clear spacing, 234;
+    - Position tolerance, 204; Verticality tolerance, 234; CSL tube diameter, 204; Maximum spacer level spacing, 212.
+  - Cut at 600 under C, with 267.5 px of room: Bar mass, Minimum lap, Longitudinal lap, Ring lap, Cover and Bottom cover.
+- **Fix:**
+  - The study settles Source's share and draws it, before Q1 is asked. There are two ways:
+    - (a) Bound Unit as Value is bounded: no wider than its units and its lists' widest choice. A single choice wider than that wraps at its own spaces, and its row grows. Rows now grow, so round 2's N1 does not come back; but check where each wording breaks. Q1's A then costs one row of two lines, and no Source.
+    - (b) Keep a single choice on one line, and put the counts on the page.
+  - Decide whether Project counts toward Value: mark it as long text, or keep it and say so.
+  - On Q1, give each option's Source in numbers: the Sources cut at 600 and at 1100, with a blank name and with a named project. Draw Design or Detailing at 600 for each option.
+  - Draw Design and Detailing at 1100 with the Drawing sheet's texts filled in.
+  - Correct "at the smallest size" (`build.py:205-206`, `:210-211`; `stage4-r3.md:11`) and "a sentence never moves a column" (`build.py:343-344`).
+
+**F2. Through the clipboard, the record's editor now takes characters that nobody sees.** Axes 3, 5 and 6.
+
+- **(a) A paste brings its line break.**
+  - **Where:**
+    - `TableRecord.cs:577-583` (ShowEditor); `:611` and `:616` (EndTyping).
+    - `:639` and `:757`: every text value wraps, so its editor is DataGridView's multi-line box.
+    - `TableEditor.Input.cs:234`: a text column keeps its text as typed.
+  - **What is wrong:**
+    - `AcceptsReturn = false` stops the Return key only. A multi-line Windows edit box takes every line break that a paste brings.
+    - Excel puts a copied cell on the clipboard with a line break at its end, and it quotes a cell that holds a line break. The platform's own reading of Excel's clipboard deals with both (`ClipboardBlock`, `TableEditor.Input.cs:245-250`). The record's editor takes the clipboard as it is: `TableRecord.cs` has no paste of its own.
+    - So F2, Ctrl+V of a copied "C40", then Enter writes "C40" and a line feed to Excel. EndTyping turns the CRLF into LF (`:611`), and `Typed` keeps it.
+    - This reaches every text value: Concrete grade, Slump, Steel grade, Piling method, Pile tests, Bar sizes, Project, the three names and the notes.
+      - A two-line text pasted into Project keeps its break. The core trims only the ends (`PileInput.cs:271`), so the title block gets it.
+      - A copied Project notes cell comes in whole, inside Excel's quotes. On main it comes in as its first line, with Excel's opening quote. That is wrong too, so the fix belongs to the record's paste.
+    - A trailing line feed shows nowhere, in the record or in Excel, so nothing tells the user.
+    - Main's editor is one line, because the record's cells do not wrap there (`TableEditorColours.cs:228`, applied at `TableRecord.cs:204`). A one-line Windows edit box pastes up to the first line break, so a copied "C40" arrives as "C40".
+    - So two claims hold for typing, and not for paste: the dispositions' "this keeps main's behaviour", and the page's "No value takes a typed line break in the window … as today" (`build.py:346-347`).
+  - **Fix:**
+    - Read a paste into the record's editor as the grid reads one (`ClipboardBlock`): one cell, unquoted, without its final line break.
+    - In a column that is not long text, keep no line break: stop at the first, as main's box did.
+    - Add the paste to the keyboard walk, and a test that pastes "C40" with Excel's line break.
+- **(b) A choice copied from Unit is refused.**
+  - **Where:**
+    - `TableRecord.cs:184`: UnitOf puts U+00A0 into the cell's value.
+    - `ColumnSpec.cs:154-157`: FindChoice.
+    - The record's grid copies a cell with Ctrl+C: CellSelect at `TableRecord.cs:467`, and no ClipboardCopyMode is set.
+  - **What is wrong:**
+    - Unit shows the other choices so that the user knows them, and Ctrl+C copies one with its no-break spaces.
+    - Pasted into Value's editor or into Excel, it is none of the choices. FindChoice trims the ends and compares by ordinal, so a U+00A0 inside a choice does not match its space.
+    - The refusal then quotes a text that looks exactly like the choice.
+    - In round 2, the Unit cell held plain spaces, so this is new.
+  - **Fix:** either of these:
+    - keep U+00A0 out of the copied text, by overriding `RecordGrid`'s clipboard content;
+    - or let FindChoice read U+00A0 as a space. FindChoice is the one rule for choices, and a text pasted from a web page brings the same character.
+- **Evidence:**
+  - From the code and DataGridView's reference source. Nothing was run, as the brief asks.
+  - That a one-line edit box cuts a paste at its first line break is the Windows edit control's known behaviour. I have not tried it here.
+
+**F3. #1534 merged after the mock was drawn, into the place where #1132's Design rows go.** Axes 10 and 5.
+
+- **Where:**
+  - `modules/rebarx/mbi.rebarx.ui/RebarXSettings.cs:93-105`: the mock's ten Design rows, after Embedment.
+  - On main at `0009a1c4`, `RebarXSettings.cs:92-96`:
+    - Embedment;
+    - then "Bars past zone change", whose Source is "Default: the design drawing's zone end";
+    - then "Length past zone change".
+  - `stage4-r3.md:143`, which says #1534 is "open; the coordinator holds its merge".
+  - Every Design picture.
+- **What is wrong:**
+  - #1534 merged as `0009a1c4` at 21:09 (+03:00). That is 17 minutes after the mock's head `e0c5d236` (20:52), and after its captures.
+  - Its two rows take the place where the mock puts #1132's Design rows. Both changes also add Settings columns at the end of the table (main's `RebarXTables.cs:207-212`).
+  - So every Design picture shows a section that main no longer has. Nothing decides the order of the twelve rows after Embedment.
+  - The merge changes five of the mock's files: `Inputs.cs`, `PileScheduleBuilder.cs`, `PileInput.cs`, `RebarXSettings.cs` and `RebarXTables.cs`. The core PR and the UI PR will meet them.
+  - Its Source is about 271 px wide. At 600 it is cut under A and B, and under C by about 3 px. F1's counts must include it.
+- **Evidence:**
+  - `git log --first-parent origin/main`: `0009a1c4`, "Merge pull request #1534".
+  - `git diff --stat 0009a1c4^1 0009a1c4` on the mock's files.
+  - `git show origin/main:modules/rebarx/mbi.rebarx.ui/RebarXSettings.cs`.
+- **Fix:**
+  - Rebase the mock on today's main.
+  - Place #1132's ten Design rows against #1534's two, and say why under "Where each value goes".
+  - Capture the Design states again.
+  - Update the collisions:
+    - #1534 has merged.
+    - #1519 and #1515 are still open.
+    - Main has changed nothing in `platform/mbi.platform/Window/Table/` or `platform/mbi.platform/Editing/` since the mock's base.
+
+### Optional
+
+**F4. A section whose rows all wrap does not grow.**
+- **Where:** `TableRecord.cs:762-768`.
+- **What is wrong:**
+  - The height of one line is taken as the section's shortest row (`preferred.Min()`), and a row grows only when it is taller than that.
+  - In a section of one row that holds a wrapped text, or in one whose every row wraps, no row is taller than the shortest.
+  - So each row keeps the template's 42 px, and its text is clipped with no "…".
+- **Evidence:**
+  - This is from the code. Each of RebarX's three sections holds a row of one line, so no picture can show it.
+  - The record is the platform's, so the next module that calls ShowAsRecord with a short section can show it.
+- **Fix:** take the height of one line from the font and the cell's padding, not from the section's rows.
+
+**F5. Small inaccuracies on the sheet and the page.**
+- **The editor does not wrap exactly as its cell does.**
+  - At 1100, the cell breaks the first note after "levels", and the editor breaks it after "levels in" (`settings-sheet-filled-1100` against `settings-notes-editing-1100`). At 600 they agree.
+  - "wraps as its cell does" (`stage4-r3.md:65`) and "wrapped as the cell is" (`:39`) could say "wraps within the Value cell".
+- **Cited lines.**
+  - The walk cites `TableRecord.cs:506`, `:471`, `:535`, `:469`, `:432` and `:468`. Those are main's lines at `56112f8b`. In the mock they are `:508`, `:473`, `:537`, `:471`, `:434` and `:470`.
+  - The classes' precedent lines, such as row 16's `RebarXSettings.cs:69-71`, are right at `56112f8b`, but not on today's main, where Bottom cover's row is at `:87`.
+  - Name the commit the lines are read at.
+- **One picture twice.**
+  - `piles-platform` is `piles` byte for byte, at both sizes and in both themes: the table fits, so the scroll moves nothing.
+  - Drop it, or say so in its caption (`build.py:52`).
+
+## 3. Checked and found fine
+
+- **The fit after a resize.** I checked this from the code. It is not drawn, since each size is a new window.
+  - `OnClientSizeChanged` refits (`TableRecord.cs:810-814`).
+  - Each fit sets every cell's wrap and every row's height again, from what the cells hold and from the template. So a window resized to a size looks like one opened at that size.
+  - Nothing depends on an earlier fill: round 2's leftover WrapMode is gone.
+  - Value is now at its cap at 600 under A, and at 1100 once a project has a name, so a change in the client's width moves Value. But Settings is taller than its viewport at both sizes. So the page's scrollbar never comes and goes, and the fit cannot oscillate.
+- **Lists in Unit.**
+  - Under C at 1100, Ring distribution's Unit wraps to "Even with both ends ·" and "From top". It breaks only after the "·". Its row grows to 61 px, and its value sits in the middle (`cap4-1132-C/RebarX-clay-light-1132-settings-blank-sheet-1100x640.png`, rows 324-385).
+  - Under A and B, Unit is wide enough to keep every list on one line.
+- **Both themes.** In A's dark captures, the gridlines are those of the light ones at both sizes. I checked new-design, sheet-filled, problems-design, notes-editing, editing, old-top and loading.
+- **The long-text mark.**
+  - `ColumnSpec`'s new `longText` is false unless a module sets it, so no other table changes. Only Pile tests and Project notes set it.
+  - Nothing else decides a record cell's wrap. `WrapMode` is set only in the grids' default (`TableEditorColours.cs:228-229`) and in `TableRecord.cs`.
+- **The editor.**
+  - An unchanged value commits nothing. ShowEditor turns Excel's LF into the box's CRLF, EndTyping turns it back, and `:616` compares the result with the text the cell showed.
+  - `ProjectNotes.Lines` splits on LF, CR and CRLF (`ProjectNotes.cs:21-41`), so the sheet prints the same notes whichever the cell holds.
+  - The editor opens inside the Value cell at both sizes, and no column moves (`settings-editing`, `settings-notes-editing`).
+- **The new states.**
+  - `settings-sheet-filled`, `settings-notes-editing` and `old-piles` are drawn at both sizes in both themes, and each capture was settled.
+  - `old-piles` shows Platform blank with no mark, as #1531 says.
+  - The sample texts are called samples.
+- **Q1's B and C runs** were captured at `e6175f94`. Round 3's last commit changes only the editor's line breaks and the filled state's row, and neither is in `settings-blank-sheet`. So the runs stand for `e0c5d236`.
+- **Contrast.**
+  - Round 3 changes no colour, brush or theme (`git diff f88795ac e0c5d236`).
+  - The one colour pair the new states show is the notes editor's selection: Windows' Highlight, white on (0,120,215), 4.4989:1 in both themes. It is main's, as round 2 measured on `settings-editing`.
+  - A grown row draws the same colours as a row of one line.
+- **Classes.**
+  - Each marker sheet matches the table (`markers.md` against `stage4-r3.md:80-106`). No row is R.
+  - The S rows' Supabase lines hold what they are cited for: `copywriting.mdx` `:40-47`, `:49-62`, `:140-145` and `:231`; `page-section.mdx:16-31`; `table.mdx:57-61`.
+  - Row 23's `.claude/mbi-design-profile.md:175-180` is D16.
+  - Round 2 could not check row 24's Windows quotation. It is on Microsoft's "Typography in Windows" (updated 2026-07-14), under "Clipping and ellipses": "Clip text, and wrap if multiple lines are enabled." The same page prefers ellipses where a container is not well defined. A record cell, with its gridlines, is well defined.
+- **Native-first.** The fit uses DataGridView's own wrap, row heights and editing box, and draws nothing of its own.
+- **Collisions other than #1534.**
+  - #1519 and #1515 are still open.
+  - #1497's `621d2590` builds Bar mass's Source from the density, in the same words, as the sheet says.
+- **Not #1132's.** The italic first choice of a blank option and the rule's italic count are main's (rows 17 and 18). The Windows page above leaves italic out of the type ramp. That is a question for the platform, not for this change.
+
+## 4. Not checked
+
+- These are not drawn (`stage4-r3.md:51-58`), so I could not check them: 100 % and 200 %, Excel's tables, tooltips and right-to-left text.
+- I checked the keys, the paste and the resize from the code and DataGridView's reference source only. Nothing was run, as the brief asks.
+- The Design and Detailing sections have no pictures under B and C, or with a named project. F1's Source widths for them are computed from the measured columns.
+- Fluent's table page (round 1's S1) is still not compared.
+
+**What was done with round 3's findings** (-7964026691), word for word:
+
+**#1132 step 3: what was done with stage 5's round 3 (-7963381028), 2026-12-22**
+
+Each should fix returned the proposal to stage 4. The mock is now at `df995a2b`; stage 4's sheet, drawn again, follows this comment.
+
+**F1, should fix: fixed, by the review's way (a). The study settles Source's share, and the page shows the result.**
+- **Unit.** Unit is as wide as its widest piece that may not break:
+  - a unit, on one line;
+  - a list's widest choice;
+  - a single choice's widest word.
+- **A single choice** keeps its own spaces, wraps at them, and its row grows. A list's choices keep their no-break spaces, so a list still wraps only after a " ·".
+- **Project** is a long text, as Pile tests and Project notes are, so a project's name moves no column.
+- **Measured** by `measure.py` on the Clay light captures, at 150 %:
+
+  | | Value at 1100 | Unit at 1100 | Source at 1100 | Value at 600 | Unit at 600 | Source at 600 |
+  |---|---|---|---|---|---|---|
+  | A, C and a named project | 208 | 168 | 544 | 208 | 168 | 274 |
+  | B | 218 | 168 | 534 | 218 | 168 | 264 |
+
+  - Round 3 had Unit at 242 under A and 211 under B.
+  - B's first choice is the widest value, so Value is 10 px wider under B, and Source 10 px narrower.
+- **Q1's other choice:**
+  - under A, two lines in Unit: "PILE TYPE <type>" over "(TEST PILE)";
+  - under B, two lines;
+  - under C, one line.
+- **Cut Sources**, by round 3's text widths:
+  - **At 600, under every option:**
+    - the six round 3 found under C: Bar mass, Minimum lap, Longitudinal lap, Ring lap, Cover and Bottom cover;
+    - #1534's Bars past zone change, which is whole at 1100.
+  - **At 1100:** Longitudinal lap.
+  - **#1132's own Sources** are whole at both sizes, Position tolerance, Verticality tolerance, CSL tube diameter and Maximum spacer level spacing included.
+- **The page:**
+  - Q1's costs say this. B's 10 px is computed by the builder from the measurement, which it checks: A, C and a named project must agree, and B may move only Value against Source.
+  - Each option shows its Drawing sheet and its Design and code.
+  - "At the smallest size" and "a sentence never moves a column" are corrected.
+- **A named project:** `settings-filled-design` draws Design and code with the Drawing sheet's texts filled in, at both sizes. Its columns are those of a blank name. Detailing shares the record's columns, so it needs no state of its own.
+
+**F2, should fix: fixed.**
+- **(a) A paste.** The record's editor reads a paste as the grid reads Excel's clipboard (`Pasted`, through `TableEditor.ClipboardBlock`): one cell, unquoted, without the line break Excel ends it with.
+  - A new `ColumnSpec.Lines` marks a text of lines. Only Project notes set it, and only they keep a pasted text's lines.
+  - Any other value stops at the first line break, as main's one-line box did. So Project, now a long text, still takes no line break.
+  - `PasteReader` takes WM_PASTE (Ctrl+V and the box's menu) and Shift+Insert.
+  - The keyboard walk adds the paste.
+  - The UI PR's tests will paste:
+    - "C40" with Excel's line break;
+    - a quoted cell;
+    - a plain text of several lines, into Project notes and into Project.
+- **(b) A copied choice.**
+  - A single choice in Unit keeps plain spaces now (F1), so a copied one is the choice.
+  - `FindChoice` reads a no-break space as a space. So a choice copied from a list in Unit, or from a web page, is read as the choice. `FindChoice` is the one rule for choices, so this covers the record, the grid and the core's reading alike.
+
+**F3, should fix: fixed.**
+- **The merge.** Today's main is merged into the mock (`2f4f4258`; main at `09ad5958`).
+- **Design and code.** #1534's Bars past zone change and Length past zone change keep their places after Embedment, and #1132's ten rows follow them. So no row that is there already moves, and the specification's values, from the materials to the testing, follow the code's bar rules as one block. The Settings table's columns go the same way: #1534's two, then #1132's.
+- **The vectors** are main's: the mock never changed them.
+- **Every state is captured again.**
+- **Collisions:**
+  - #1534 has merged as `0009a1c4`, and #1515 as `09ad5958`.
+  - #1519 is still open, as a draft, on `TableRecord.cs`.
+  - #1377's part 2 (commit `0932fddc` on `claude/1377-rebarx-looks`, not pushed when it told me) changes `RebarXDerived.cs`. The UI PR adds Pile types' CSL tube count fallback there, and builds on that change once it merges.
+
+**F4, optional: fixed.** Each row is measured on one line against itself, every cell unwrapped, and then with its wraps. It grows only when a wrap makes it taller.
+
+**F5, optional: fixed.**
+- The sheet says "wraps within the Value cell".
+- The sheet's line numbers are the mock's, at its head.
+- `piles-platform` is dropped: it was `piles` byte for byte.
+
+**Filed:** nothing new.
+
+**Round 4** (-7965342838), word for word:
+
+## #1132 step 3, stage 5 round 4: independent review of the mock-up at `df995a2b`
+
+I did not draw this mock-up. I read the brief, the skill `mbi-design` (stage 5, eleven axes), the profile `.claude/mbi-design-profile.md`, and the record in `page-1132/record/`: stage123.md, answers.md, review-r1.md to review-r3.md, dispositions-r1.md to dispositions-r3.md (-7964026691) and stage4-r4.md (-7964027656). I read the mock's diff against main (`git diff origin/main...HEAD -- . ':!tests'`) and the files it changes, `build.py`, `measure.py`, `measure.json` and `shots.json`. I looked at the composed pictures and measured the raw captures in `cap4-1132-A`, `-B`, `-C` and `-Abefore` with small read-only scripts. I ran no build, gallery or test, opened no window and posted nothing.
+
+Pixel numbers are raw capture pixels at 150 %. At 1100 the four columns run from x 530 to 1674 (1144 px). At 600 they run from 51 to 924 (873 px).
+
+**In short**
+
+- Round 3: F1 to F5 are fixed as dispositions-r3.md says, for every state the mock draws. F5's line numbers are half fixed: the class table still cites main's lines (R4-7).
+- Rounds 1 and 2 still hold.
+- New: no must fix, 3 should fix and 4 optional.
+  - **R4-1.** Round 4's fit holds only while every list shows its first choice. A pick from Excel's list, Q1 A's other title, or a refused title moves Unit or Value. Sources that the record says stay whole are then cut, #1132's own among them, and Q1's costs leave this out. None of these states is drawn.
+  - **R4-2.** A list in Unit can break before its "·", so the next line opens with the dot. This is drawn at both sizes and in both themes, and the code and the page say the opposite.
+  - **R4-3.** The editor's paste reads the clipboard twice, with no guard. A busy clipboard makes a paste do nothing and say nothing. The grid refuses the same case with words.
+- Each should fix sends the proposal back to stage 4, as round 3's did.
+
+### 1. Round 3, finding by finding
+
+| Round 3 | What the disposition says | Verdict | Evidence |
+|---|---|---|---|
+| F1 (should fix) | Unit is as wide as its widest piece that may not break. A single choice wraps at its spaces. Project is a long text. The widths are measured. | Fixed for every drawn state. It does not hold for states the mock does not draw (R4-1). | `measure.json`, and my own gridline search on the raw captures, give Column 224 (223 at 600), Value 208, Unit 168 and Source 544 / 274 under A, under C and with a project named. Under B they give Value 218, Unit 168 and Source 534 / 264. The gridlines are the same in Clay light and Clay dark (filled-design, sheet-filled, problems-sheet). Q1's other choice takes two lines under A ("PILE TYPE <type>", ink 130 px; "(TEST PILE)", 87 px; row 61 px), two under B (137 px and 52 px) and one under C (117 px). Project wraps within Value, three lines at 1100 (`settings-sheet-filled`), and no column moves. The cut Sources are the ones disclosed: at 600, Bar mass, Minimum lap, Longitudinal lap, Ring lap, Cover, Bottom cover, and Bars past zone change (ink 272 px in a 274 px column, drawn with "…"); at 1100, Longitudinal lap. #1132's own Sources are whole at both sizes; the widest is Verticality tolerance's, ink 236 px. |
+| F2 (should fix) | A paste is read through `ClipboardBlock`. Only Project notes keep lines. `PasteReader` takes WM_PASTE and Shift+Insert. A single choice keeps plain spaces. `FindChoice` reads U+00A0 as a space. | Fixed as described. The new code has gaps: R4-3 (should fix), and R4-4, R4-5 and R4-6 (optional). | `TableRecord.cs:857-869` (`Pasted`), `:874-900` (`PasteReader`), `:189` (a single choice keeps its spaces), `ColumnSpec.cs:135` (`Lines`), `:164` (`FindChoice`), and RebarXTables' Notes column, which sets `lines: true`. |
+| F3 (should fix) | Today's main is merged in, and #1534's rows and columns come first. | Fixed | `2f4f4258` (parents `e0c5d236` and `09ad5958`). `RebarXSettings.cs:98-99` (#1534's rows), then `:102-112` (#1132's). `RebarXTables.cs:240-241`, then #1132's from `:242`. `PileInput.cs` passes named arguments, so no value lands in the wrong place, and `PileScheduleBuilder.cs` keeps main's `MaxBarsPastZoneChange` beside the new `MaxDiameter`. Since the merge, main has moved to `6c42ab85` through #1566 and #1577, both docs only. `git diff 09ad5958 origin/main` on the mock's paths is empty. #1515 changed nothing under `Window/Table` or `Editing`. |
+| F4 (optional) | Each row is measured against itself. | Fixed | `TableRecord.cs:772-792`. In `settings-problems-sheet`, the rows whose Unit takes two lines are 61 px tall (42 + 19) at both sizes. Pile tests' row grows, and the labels sit in the middle of their rows. |
+| F5 (optional) | The page's words, the mock's line numbers, and `piles-platform` dropped | Mostly fixed. The class table still cites main's lines (R4-7). | `build.py:374` says the editor "wraps within it". The round 4 list's lines are right: `:745`, `:818`, `:180`, `:857`, `:874`, `ColumnSpec.cs:135` and `:164`. The keyboard walk's lines are right. `shots.json` holds 63 pictures and no `piles-platform`. |
+
+**Rounds 1 and 2 still hold:**
+- S7: Verticality tolerance's Source reads "The engineer; blank = 75, for 1:75".
+- S8: Piling method has no Source; Over-casting and CSL tube projection read "Blank = 1000 mm".
+- S9: Coordinate grid has no Source.
+- S10: the headers read "Maximum spacer level spacing" and "Setting-out piles".
+- N4: CRLF goes back to LF in `EndTyping`.
+- N7: labels sit in the middle of grown rows.
+- N8: the loading state is disclosed on the page (`build.py:385-388`).
+- N10: the Drawing sheet line keeps today's words.
+- N11: the Pile types line ends "0 (none) to 16".
+
+### 2. New findings
+
+#### Should fix
+
+**R4-1. The widths hold only while every list shows its first choice. A pick from Excel's list, Q1 A's other title, or a refused title moves Unit or Value, and cuts Sources that the record says stay whole.** Axes 4, 5, 8 and 9.
+- **Where:**
+  - `TableRecord.cs:742`: Value counts a choice on one line (`cell.PreferredSize.Width`), and a choice in Value never wraps (`:778-780`).
+  - `TableRecord.cs:188` and `:755-756`: a list in Unit joins its choices with no-break spaces, and Unit takes the widest whole choice (`Widest`, `:842-848`). The cap is at `:760`.
+  - `TableRecord.cs:747-748` promises: "So a long choice costs its own row a line and no row its Source".
+  - The sheet says, at `stage4-r4.md:12`: "No option moves Unit or Source".
+  - The page states Q1's costs:
+    - A's (`build.py:226`): "no column changes width".
+    - B's (`:230-232`): 10 px "on every row".
+    - The long-text section (`:370-371`): "a sentence or a title never moves a column".
+  - dispositions-r3.md's F1 table says #1132's own Sources are whole at both sizes.
+  - Every picture that shows Ring distribution shows it on "From top with bottom ring", and every picture shows Test pile title blank or on its first choice. No state draws another choice, A's other title, or a refused title.
+- **What is wrong:**
+  - Unit's 168 px comes from the lists' other choices as drawn: "Even with both ends ·" (ink 149 px) sets it.
+  - When a pick moves a list's longer first choice into Unit, Unit takes that whole choice. A refused value makes Unit list every choice, with the same effect.
+  - Under A, the other title shown in Value widens Value.
+  - Either way Source pays on every row, as in round 3's F1, and neither the page nor a picture shows it.
+  - Ring distribution is main's list. Picking from it moved nothing in round 3 only because round 3's Unit was 242 px.
+- **Evidence:** worked out from drawn ink; the states themselves are not drawn.
+  - *Calibration.* A cell needs its ink plus about 18 px. That is the fit's own measure: Bar sizes, ink 190 px, sets Value at 208, and "Even with both ends ·", ink 149 px, sets Unit at 168. A text is drawn whole while its ink is at most about the column's width less 12: in Value, ink runs from x 760 to 956 in a column from 754 to 962.
+  - *Source inks,* from the A captures at 1100 (`settings-problems-top`, `-new-design`, `-filled-design`, `-new-detailing`):
+
+    | Row | Ink, px |
+    |---|---|
+    | Bar mass | 437 |
+    | Minimum lap | 286 |
+    | Spiral lap | 244 |
+    | Ring lap | 511 |
+    | Cover | 289 |
+    | Bottom cover | 400 |
+    | Minimum clear spacing | 231 |
+    | Bars past zone change | 272 |
+    | Position tolerance | 203 |
+    | Verticality tolerance | 236 |
+    | CSL tube diameter | 203 |
+    | Maximum spacer level spacing | 211 |
+
+    At 600 the cap is (873 − 223 − Unit) / 2.
+  - *What each state does:*
+
+    | State (none of them drawn) | Value | Unit | Source at 1100 / 600 | Sources newly cut |
+    |---|---|---|---|---|
+    | As drawn: every list on its first choice | 208 | 168 | 544 / 274 | None. Longitudinal lap is cut at 1100 and seven are cut at 600, all disclosed |
+    | Any option: Ring distribution set to Even with both ends or From top. Unit then shows "From top with bottom ring ·" (ink 178 + 7) | 208 | about 204 | about 508 / 238 | At 1100: Ring lap. At 600: Spiral lap, Minimum clear spacing and Verticality tolerance |
+    | A: Test pile title set to its other title, one line in Value (ink 130 + 5 + 87) | about 240 at 1100; 241, the cap, at 600 | 168 | about 512 / 241 | At 1100: Ring lap. At 600: Spiral lap and Verticality tolerance; Minimum clear spacing within 2 px |
+    | A: a refused title, such as one typed with the type's own name, the typing A's cost names. Unit shows both titles; "PILE TYPE <type> (TEST PILE) ·" is about 229 px of ink | 208; at 600, 201 (the cap), and Bar sizes wraps to two lines | about 248 | about 464 / 201 | At 1100: Ring lap. At 600: Spiral lap, Minimum clear spacing, Verticality tolerance, Position tolerance, CSL tube diameter and Maximum spacer level spacing: 13 cut, against 7 |
+    | B: a refused title, such as one typed with straight quotes, the typing B's cost names | 208 | about 226 | about 486 / 216 | At 1100: Ring lap. At 600: Spiral lap, Minimum clear spacing, Verticality tolerance and Maximum spacer level spacing; Position tolerance and CSL tube diameter at the edge |
+    | C: any title, picked or refused | unchanged | unchanged | unchanged | none |
+
+  - Of the Sources newly cut, these are #1132's own: Verticality tolerance (in every state above), Position tolerance, CSL tube diameter and Maximum spacer level spacing.
+  - B's other title picked is about 212 px on one line: Value goes from 218 to 212 and nothing is cut. Under C nothing moves.
+  - So on Q1's page, only C's cost holds for every title the user can set.
+- **Fix:**
+  - Make the record keep the promise at `:747-748`: no pick moves a column.
+    - In Unit, hold a choice together only when "choice ·" fits the width that the units, the words and the shorter choices set. A longer choice keeps its spaces and wraps at them, its row growing, as a single choice does now (`UnitOf`, `:189`).
+    - In Value, let a choice wrap at its spaces as a text does, counted by its widest word.
+  - Or, if the owner wants lists unbroken, size Unit from every choice of every list: about 248 under A, 226 under B and 168 under C. Then put that cost on the page; at 600 under A, it is round 3's F1.
+  - Either way, draw these at both sizes: Ring distribution on Even with both ends, A's other title, and a refused title under A and under B. Then state Q1's costs from those pictures.
+
+**R4-2. A list in Unit can break before its "·", so the next line opens with the dot. This is drawn at both sizes and in both themes.** Axes 2, 5 and 7.
+- **Where:**
+  - `TableRecord.cs:47` (`ChoiceSeparator = " · "`).
+  - `:185-188` (`UnitOf`: "a list wraps only after a ' ·'") and `:746` (the same rule in `FitColumns`).
+  - `:847` (`Widest` measures each choice with " ·" as one piece).
+  - `stage4-r4.md:11`, and `build.py:372-374` ("a list's choices wrap after a '·'").
+  - Pictures: `clay-light-settings-problems-sheet.webp` and its Clay dark twin, Setting-out piles' row.
+- **What is wrong:**
+  - The space before the dot is a plain space, so Windows may break the line there. `Widest` measures "choice ·" as one piece, but the drawn text does not keep it whole.
+  - With the refused "All piles", Unit reads "Key plan piles · Project", and on the next line "· Type".
+  - Ring distribution's "Even with both ends ·" / "From top" breaks after its dot only because that line happens to fill there.
+- **Evidence:**
+  - At 1100, in `cap4-1132-A/RebarX-clay-light-1132-settings-problems-sheet-1100x640.png`, the row runs from y 626 to 687. The first line's ink runs from x 968 to 1123. The second line opens with the dot at x 968-969, y 667, and "T" starts at x 975.
+  - At 600, in `…-600x400.png`, the dot is at x 488-489, y 307.
+  - Both Clay dark captures show the same dot in the same places.
+- **Fix:** join a list's choices with a no-break space before the dot: U+00A0, then "·", then a space. A list then breaks only after a dot. `Widest` needs no change. Draw `settings-problems-sheet` again.
+
+**R4-3. The editor's paste reads the clipboard twice, with no guard. A busy clipboard makes a paste do nothing and say nothing, and a clipboard emptied between the two reads deletes the selection.** Axes 6 and 11.
+- **Where:**
+  - The record: `TableRecord.cs:895`, inside `PasteReader.WndProc` (`:890-899`).
+  - The grid's own paste:
+    - `TableEditor.Input.cs:316-337`: `PasteFromClipboard` catches `ExternalException` and refuses on the cell with `_words.ClipboardBusy`. Its comment reads "never thrown on Excel's UI thread (Rule 6, #932 gate)".
+    - `:339-347`: `ReadClipboard` reads once, because "a check first and a read after could find the text gone between them" (#979).
+- **What is wrong:**
+  - *A busy clipboard.* `Clipboard.ContainsText` and `Clipboard.GetText` throw `ExternalException` when another program holds the clipboard; that is the documented exception of the clipboard's reads.
+    - `PasteReader` is a `NativeWindow`. WinForms' window callback catches an exception from its `WndProc` and hands it to `NativeWindow.OnThreadException`, which does nothing unless overridden ("When overridden in a derived class, manages an unhandled thread exception").
+    - So the paste does nothing and says nothing, where the grid says why. Under a debugger, the callback lets the exception through on Excel's thread.
+  - *The race.* The code checks, then reads. If the text goes between the two, `GetText` returns an empty string, and `SelectedText = ""` deletes what the user had selected.
+  - Neither case has a state, words, or a line in the keyboard walk.
+- **Evidence:** read from the code, from WinForms' documented clipboard exceptions, and from its reference source for `NativeWindow`. Not run.
+- **Fix:**
+  - Read once, through the grid's `ReadClipboard` (made internal), inside `try`/`catch (ExternalException)`.
+  - On a refusal, leave the box as it is, and show the grid's `ClipboardBusy` words on the row, as `CheckTyping` shows a refusal (`TableRecord.cs:604-618`).
+  - Add a busy clipboard to the UI PR's paste tests and to the walk.
+
+#### Optional
+
+**R4-4. Undo cannot take a paste back.** Axes 3 and 11.
+- **Where:** `TableRecord.cs:895` (`_box.SelectedText = …`).
+- **What is wrong:** WinForms' `TextBoxBase.SelectedText` setter replaces the selection and clears the box's undo buffer (`SetSelectedTextInternal(text, clearUndo: true)`: EM_REPLACESEL, EM_SETMODIFY 0, `ClearUndo`). Neither Ctrl+Z nor Undo on the box's menu can then take the paste back, as they can after a paste in main's box. Escape still drops the whole edit.
+- **Evidence:** read from the code and the WinForms source; not run.
+- **Fix:** `_box.Paste(text)`. `TextBox.Paste(String)` "sets the selected text to the specified text without clearing the undo buffer".
+
+**R4-5. A tab cuts a one-value paste, and nothing says so.** Axis 6.
+- **Where:** `TableRecord.cs:861` (`: block[0][0]`).
+- **What is wrong:**
+  - A paste into any value but Project notes keeps the block's first cell only. Two cells copied from Excel (C40, a tab, B500B) paste "C40", and the rest goes with no word. A text with a tab, from another program, loses everything after the tab.
+  - The grid's editor pastes natively and keeps the tab. Outside its editor, the grid refuses a block that does not fit, with words (`PastePastLastColumn`).
+- **Evidence:** read from the code; not run.
+- **Fix:** refuse a block of more than one cell in a one-value editor, with words as the grid does past its last column, or keep the text with its tab. Add a test.
+
+**R4-6. F2b's no-break space stops at `FindChoice`.** Axes 5 and 6.
+- **Where:**
+  - `TableRecord.cs:184`: `UnitOf` compares the shown text with each choice by plain equality.
+  - `TableEditor.Record.cs:55-73`: `CommitTyped` writes `Typed(text)` as typed.
+  - `TableRecord.cs:665-672`: the record shows the cell through `FormatCell`, as typed.
+- **What is wrong:**
+  - A choice pasted with no-break spaces passes the check (`ColumnSpec.cs:164`) and is written to Excel with its no-break spaces. This is F2b's own case: a choice copied from a list in Unit, or from a web page.
+  - The record then shows the choice, and `UnitOf` finds no choice equal to it, so Unit lists every choice, the shown one too.
+  - On Test pile title under A, that puts both titles in Unit: R4-1's refused-title widths.
+- **Evidence:** read from the code; not run.
+- **Fix:** let `UnitOf` find the shown choice through `spec.FindChoice`, or let the commit write a found choice in the list's own words.
+
+**R4-7. Lines in the record that are out of date.** Axis 5.
+- `stage4-r4.md:3` still names stage 5's second round (-7961105501) and its dispositions (-7961218563) as what this drawing answers. Line 1 says "after round 3's review". Round 3's review, its dispositions (-7964026691) and stage 4's third drawing are not named.
+- `stage4-r4.md:5` says the line numbers are the mock's at `df995a2b`, but six class-table cites are main's from before the merge:
+
+  | Row | The sheet cites | At `df995a2b` |
+  |---|---|---|
+  | 1 | `RebarXTables.cs:217` | Now the "40 bar diameters" comment. The "appended last" precedents are at `:230`, `:233` and `:238` |
+  | 5 | `Inputs.cs:830-899` | The `…OrDefault` precedent is at `:746`; #1132's are at `:885-930` |
+  | 9 | `RebarXTables.cs:241` | Now Length past zone change. On key plan is at `:306` |
+  | 11 | `:239-240` | Now #1534's comment and Bars past zone change. Cut-off and Toe are at `:304-305` |
+  | 16 | `RebarXSettings.cs:69-71` | Now the Sections doc comment. Bottom cover's Source is at `:90` |
+  | 17 | `RebarXDerived.cs:88-91` | Now #1132's own CSL fallback. #1022's `SettingsFallbacks` is at `:95-98` |
+
+- `stage4-r4.md:47` says the before run is at `df995a2b`. Its capture time, 21:59:38, falls before `df995a2b`'s commit at 22:00:25. That commit changes only the filled state's scroll target, which the before run does not draw, so no picture differs.
+- `stage4-r4.md:151` and dispositions-r3.md:59 say #1377's part 2 is an unpushed commit.
+  - It is now PR #1562: ready, not a draft, and stacked on #1519's branch.
+  - It adds `FallbackKind.Derived` on main's `RebarXDerived.cs:80`, the line just before the CSL tube count fallback that the mock adds (`:82-90`). So the two conflict as text, and the CSL fallback will need a kind of its own.
+  - The page's "in italics" (`build.py:359`) may change with #1377's looks.
+- #1582 (opened 22:09, ready) is not in the collision list. It changes `Inputs.cs` and `PileScheduleBuilder.cs`.
+  - Its hunks sit at least 6 lines from the mock's.
+  - It adds a `PilePreferences` parameter that main's `PileInput.cs` does not pass, so the parameter is optional and the mock's named arguments are untouched.
+
+### 3. Checked and found fine
+
+- **The fit as drawn:**
+  - `measure.json` agrees with my own gridline search on the raw captures.
+  - `build.py:208-217` asserts that A, C and a named project match, and that B moves only Value and Source, by 10 px at both sizes.
+  - The sizes are the same in Clay light and Clay dark for `settings-filled-design`, `settings-sheet-filled` and `settings-problems-sheet`.
+- **The new state `settings-filled-design`:** #1534's first row is at the top. Its columns are the blank state's at both sizes. "One lap · Typed length" fits on one line in a 168 px Unit (ink to x 1123).
+- **Q1's runs B and C:** they hold `settings-new-design` and `settings-blank-sheet`, light and dark. They were captured after `6060f12c`. The later commits, `1e702b8b` (Notes' lines flag and a rename) and `df995a2b`, change nothing those runs draw.
+- **After a resize:** `OnClientSizeChanged` runs `FitColumns` (`:903-907`). A narrower record only wraps more and grows rows, so it cannot loop.
+- **The editor's keys:**
+  - Ctrl+V and the box's menu reach WM_PASTE, and Shift+Insert reaches WM_KEYDOWN; Insert is not a key the grid takes.
+  - Enter, Shift+Enter and Ctrl+Enter add no line break. The box does not accept returns, and `DataGridViewTextBoxEditingControl` takes Shift+Enter only when the box is multiline and accepts returns.
+- **The paste's reading:**
+  - `ClipboardBlock` unquotes only an Excel-style quoted cell, and drops the line break that ends a copy.
+  - Only Project notes set `Lines`. Project and Pile tests are long texts without lines, as the page says.
+- **The no-break-space read:** `FindChoice` serves `TableReading.cs:226` and `:298` and the options' reading in `RebarXTables.cs`, as the disposition says.
+- **The merge:**
+  - Main merged in cleanly, as F3 above shows.
+  - Open PRs on the mock's files are #1519 (draft, `TableRecord.cs`), #1562 and #1582; see R4-7.
+- **Markers:** the seven marked states' markers match the sheet's marker table, element for element.
+- **Contrast:** no colour is new in round 4. The wraps, the narrower Unit and the filled states use colours that round 2 measured, so there is nothing to measure again.
+- **The loading state:** its columns differ from the loaded ones. Round 2 raised this as N8, and the page discloses it (`build.py:385-388`).
+
+### 4. Not checked
+
+- No window, gallery, build or test was run, by the brief.
+- Paste, undo and key behaviour come from the code and from documented WinForms and Windows behaviour. None of it was tried.
+- R4-1's numbers are worked out from drawn ink (about ±3 px). The states themselves are not drawn.
+- Excel's own tables: they are checked in the coordinator's Excel pass.
+- The built page's HTML: I read `build.py`, not its output.
+- A screen reader.
+
+**What was done with round 4's findings** (-7966465997), word for word:
+
+**#1132 step 3: what was done with stage 5's round 4 (-7965342838), 2026-12-22**
+
+Each should fix sent the proposal back to stage 4. The mock is now at `0a81c0a5`. Stage 4's sheet, drawn again, follows this comment.
+
+**Main merged again.** While this round was drawn, #1519 merged as `258718ad`.
+- The record's values now take their kinds' looks: a blank option shows its first choice in italics with «↓».
+- The mock holds it (`8cbba13e`), and Value counts the mark.
+- Main also brings #1584 (the core's zone marks) and documentation pages.
+- Every state was captured again at `0a81c0a5`.
+
+**R4-1, should fix: fixed, the review's first way. No pick moves a column.**
+- **Unit's width** comes from the table's columns, never from the values shown:
+  - every unit, on one line;
+  - every list's other choices whole, as a new project shows them (the choices after the first);
+  - every word of every choice.
+- **A choice that does not fit Unit** keeps its spaces and wraps at them, and its row grows. Such a choice is, for example, a list's first, which Unit shows only after a pick or a refused value. A choice that fits stays whole.
+- **Value** counts a choice as its first, the value a new project shows: upright as typed, or in italics with its «↓» as a blank shows it since #1519. A pick wider than Value wraps at its spaces, and its row grows.
+- **Measured**, by `measure.py` on the Clay light captures:
+  - Unit is 168 px under every option.
+  - Under A and C, Value is 209 px, and Source is 543 px at 1100 and 273 px at 600.
+  - Under B, Value is 237 px and Source 515 and 245 px. B's first title, in italics with its «↓» as a blank shows it, is the widest value. So B now costs 28 px at both sizes, where round 4 measured 10.
+  - Those 28 px cut three Sources under B that A and C show whole. At 600 they are Spiral lap's and Verticality tolerance's, which is one of #1132's own. At 1100 it is Ring lap's. B's own captures show each cut beside A's.
+  - The column no longer changes between a blank title and a typed one.
+- **Drawn** at both sizes, in both themes:
+  - `settings-picked-detailing`: Ring distribution on Even with both ends. Unit lists the two other choices on two lines, the first wrapping at its spaces.
+  - `settings-picked-sheet`, under each option, with the other title picked:
+    - under A it takes two lines in Value, broken inside (TEST PILE);
+    - under B and C it fits on one line.
+  - `settings-refused-sheet`, under each option, with a title typed as the option lets a user mistype it: under A with P3 in place of <type>, under B with straight quotes, under C as "Test pile". Unit lists both titles: on three lines under A and B, on two under C.
+- **Checked:** each of these states has the columns of its option's Design and code at both sizes. `build.py` asserts it and writes no page otherwise.
+- **The page:** Q1's costs now say what each option costs when its other title is picked and when a title is refused.
+- **The loading state:** its columns are now as wide as once the values are read (209, 168 and 543 px at 1100). Unit counts the table's columns, and here Value's widest value is a choice, which loading counts too. In round 4, Value was 155 px while loading.
+
+**R4-2, should fix: fixed.** A no-break space holds each list's dot to the choice before it (`ListEnd`), so a list breaks only after a dot. In `settings-problems-sheet`, Setting-out piles now reads "Key plan piles ·" on its first line and "Project · Type" on its second, at both sizes.
+
+**R4-3, should fix: fixed.**
+- The paste reads the clipboard once, through the grid's own read (`TableEditor.ReadClipboard`, made internal), inside a catch of `ExternalException`.
+- When another program holds the clipboard, the box stays as it was. The row shows the grid's words for it in the error's colour (`ClipboardBusy`, pending #296), as CheckTyping shows a refusal, until the editor closes. The keyboard walk says so.
+- The UI PR's tests will paste with a busy clipboard.
+- The record announces neither a typed refusal nor this one. Main's CheckTyping is included in that, so it is filed as #1610.
+
+**R4-4, optional: fixed.** The paste goes in through `TextBox.Paste`, which keeps the box's undo, so Ctrl+Z takes it back.
+
+**R4-5, optional: fixed, the review's second way.** A one-value paste keeps the block's first row whole, its cells apart by a tab. That is what main's one-line box did with them: a single-line edit keeps the tabs and stops at the first line break. Within that row nothing is dropped unseen: the tabs stay in the value, and the check then says what is wrong with it. Rows after the first are left out, as a one-line box leaves them.
+
+**R4-6, optional: fixed.** `UnitOf` finds the shown choice through `FindChoice`. The commit still writes what was typed, as the grid's does.
+
+**R4-7, optional: fixed in stage 4's sheet:**
+- its third line names the rounds this drawing answers;
+- the class table's citations are the mock's at its head (rows 1, 5, 9, 11, 16 and 17);
+- the runs' head is right;
+- the collisions are current: #1519 and #1584 merged, #1562 now on main, #1582, #1595, #1599 and #1601.
+
+**Filed:** #1610.

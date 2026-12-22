@@ -1,0 +1,57 @@
+{
+ "questions": [
+  {
+   "header": "Q1 Title list",
+   "multiSelect": false,
+   "question": "Which words should Settings' Test pile title list hold? (page, Q1)",
+   "options": [
+    {
+     "label": "Option A (Recommended)",
+     "description": "“TEST PILE TYPE <type>” and “PILE TYPE <type> (TEST PILE)”. The words the drawing states, with <type> standing for the type, as #755 writes the sheet's title. Cost: In Excel a choice is typed exactly as written, <type> included: a title typed with the type's own name in place of <type> is refused, as any value that is none of the choices is. Picking it from Excel's list works. Its other choice takes two lines in Unit, and its row grows by a line. Picked, the other title takes two lines in Value, broken inside (TEST PILE); a refused title shows both titles in Unit, on three lines. No pick and no refused title changes a column's width."
+    },
+    {
+     "label": "Option B",
+     "description": "““TEST PILE TYPE” in the title” and ““(TEST PILE)” after the title”. The names the six-choices page gave the two titles, which you kept from it. Cost: Its curly quotes cannot be typed: a value typed with straight quotes is refused, as a choice must match exactly. Picking it from Excel's list works. Its first title, as a blank shows it, is the widest value, so Value is 28 px wider than under A and C at both sizes, and Source 28 px narrower on every row. That cuts three Sources that A and C show whole: Spiral lap's and Verticality tolerance's at 600 (the second picture shows the latter, one of #1132's own), and Ring lap's at 1100. Its other choice takes two lines in Unit. Picked, the other title fits Value on one line; a refused title shows both titles in Unit, on three lines."
+    },
+    {
+     "label": "Option C",
+     "description": "“Test pile type” and “Pile type test pile”. The core's names in words, as Setting-out piles' and Key plan piles' lists are. Cost: “Pile type test pile” does not read as English, and neither choice shows the title's words. No column changes width; a refused title shows both titles in Unit, on two lines."
+    }
+   ]
+  },
+  {
+   "header": "Q2 Inputs",
+   "multiSelect": false,
+   "question": "When should the 18 new inputs show? (page, Q2)",
+   "options": [
+    {
+     "label": "Developer build first (Recommended)",
+     "description": "They show in a Developer build (a Debug build, or one with the diagnostic switch on), and reach a release with the first output that reads them. Cost: One switch, set at start from the build, where RebarXTables defines the tables: a release build defines the three tables without the 18 columns, so a new workbook, the window and the warnings all leave them out. It is tested both ways, and taken out when the first output reads them. Your Excel runs the Developer build (use-addin -Dev), where A looks exactly like B: they differ only in a release build. A workbook made by a release build before then lacks the columns, and lists their warnings once they reach a release."
+    },
+    {
+     "label": "Everyone now",
+     "description": "They show in every build from the UI PR on, as an exception to the rule that an unfinished feature merges hidden. Cost: A value typed there changes no sheet yet, in every build."
+    },
+    {
+     "label": "Hold the UI PR",
+     "description": "The UI PR waits for the first output that reads them; the core PR merges now. Cost: The UI PR waits on #1111 and #1106 and is rebased until then, and you see none of it before."
+    }
+   ]
+  },
+  {
+   "header": "The rest",
+   "multiSelect": false,
+   "question": "Do the placements, the words, the two section lines, the italic CSL count and the long-text wrap stand as drawn? (page, To confirm)",
+   "options": [
+    {
+     "label": "As drawn (Recommended)",
+     "description": "Build the core PR and the UI PR as the page shows. Piling method, Over-casting and CSL tube projection stay in Design and code, their Sources naming no one."
+    },
+    {
+     "label": "Keep today's two lines",
+     "description": "As drawn, but Design and code's line stays as it is today, and Drawing sheet's line keeps today's words after the sheet prints its new rows."
+    }
+   ]
+  }
+ ]
+}

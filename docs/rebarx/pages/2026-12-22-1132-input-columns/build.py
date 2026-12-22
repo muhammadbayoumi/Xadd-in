@@ -1,0 +1,593 @@
+"""Build #1132 step 3's owner page: Q1 (the Test pile title list's words), Q2 (when the new inputs show) and what
+the study settled, to confirm.
+
+    python -I build.py --shots shots --model <cap-A>/model-1132.json --model-b <cap-B>/model-1132.json
+                       --model-c <cap-C>/model-1132.json --record record --mock <sha> --out index.html
+
+The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
+(shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
+dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r5.md (-7966497959), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+
+It writes no page while any check fails:
+- every quote stands word for word in the record file it names;
+- every number in the page's own words is tied to a value read from the models, shots.json or the counts computed from
+  them; issue and comment numbers and dates are names, not values;
+- every picture in shots.json is on the page, once;
+- each question has exactly one recommended option, and it comes first.
+It also writes question.json, the questions in the question tool's form. The template (page.html) and the layout check
+(overlap.js) are grid-look's (docs/rebarx/pages/2026-12-22-grid-look).
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import pathlib
+import re
+import sys
+from html.parser import HTMLParser
+
+HERE = pathlib.Path(__file__).resolve().parent
+TEMPLATE = HERE / "page.html"
+LAYOUT_CHECK = HERE / "overlap.js"
+RECORD = {"stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r5.md": "#1132 -7966497959",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
+STATES = {
+    "settings-new-design": "Settings, a new project's row: Design and code's new rows",
+    "settings-new-detailing": "Settings, a new project's row: Detailing and fabrication's new rows",
+    "settings-new-sheet": "Settings, a new project's row: Drawing sheet's new rows",
+    "settings-blank-design": "Settings, every new value blank: Design and code",
+    "settings-blank-detailing": "Settings, every new value blank: Detailing and fabrication",
+    "settings-blank-sheet": "Settings, every new value blank: Drawing sheet",
+    "settings-problems-top": "Settings with mistakes: the list above the sections",
+    "settings-problems-design": "Settings with mistakes and the longest text: Design and code",
+    "settings-problems-detailing": "Settings with mistakes: Detailing and fabrication",
+    "settings-problems-sheet": "Settings with mistakes: Drawing sheet",
+    "pile-types": "Pile types: CSL tube count and Test pile",
+    "pile-types-problems": "Pile types with mistakes",
+    "piles": "Piles",
+    "old-top": "A workbook made before #1132: Settings' warnings",
+    "old-design": "A workbook made before #1132: Design and code",
+    "old-pile-types": "A workbook made before #1132: Pile types",
+    "settings-editing": "Settings: the editor open on the longest text, its text selected to show its extent",
+    "settings-sheet-filled": "Settings: the Drawing sheet's texts filled in (samples)",
+    "settings-filled-design": "Settings, a project named (sample texts): Design and code from #1534's first row",
+    "settings-picked-detailing": "Settings, a list on its second choice: Ring distribution on Even with both ends",
+    "settings-picked-sheet": "Settings, the Test pile title on its other choice",
+    "settings-refused-sheet": "Settings, a Test pile title the list refuses, typed as the option allows",
+    "settings-notes-editing": "Settings: the editor open on Project notes",
+    "old-piles": "A workbook made before #1132: Piles",
+    "settings-loading": "Settings: the platform's loading state, which the host does not use today",
+    "marked-settings-top": "Marked: Settings' first section",
+    "marked-settings-design": "Marked: Design and code's new rows",
+    "marked-settings-detailing": "Marked: Detailing and fabrication's new rows",
+    "marked-settings-sheet": "Marked: Drawing sheet's new rows",
+    "marked-settings-problems": "Marked: mistakes and the longest text",
+    "marked-pile-types": "Marked: Pile types",
+    "marked-piles": "Marked: Piles",
+}
+VARIANT = {"A": "", "B": ", Q1's option B", "C": ", Q1's option C", "before": ", before #1504"}
+
+
+def esc(text) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def squeeze(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+# ---- The record's markdown, as grid-look renders it: every passage is a quote of its file. ----
+
+def inline(md: str) -> str:
+    out = html.escape(md, quote=False)
+    out = re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", out)
+
+
+def quoted(md: str, src: str, tag: str = "span") -> str:
+    return '<%s class="quote" data-src="%s">%s</%s>' % (tag, src, inline(md), tag)
+
+
+def blocks(md: str) -> list[str]:
+    return [b.strip("\n") for b in re.split(r"\n\s*\n", md) if b.strip()]
+
+
+def render(block: str, src: str) -> str:
+    """One markdown block: a table, a list (any depth) or a paragraph; a heading line is dropped."""
+    lines = [l for l in block.splitlines() if not l.startswith("#")]
+    if not lines:
+        return ""
+    first_item = next((i for i, l in enumerate(lines) if l.startswith("- ")), None)
+    if first_item:
+        return render("\n".join(lines[:first_item]), src) + render("\n".join(lines[first_item:]), src)
+    if lines[0].startswith("|"):
+        rows = [[c.strip() for c in l.strip().strip("|").split(" | ")] for l in lines if not re.match(r"^\|[-| ]+\|$", l)]
+        head = "".join("<th>%s</th>" % quoted(c, src) for c in rows[0])
+        body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % quoted(c, src) for c in r) for r in rows[1:])
+        return '<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body)
+    if lines[0].startswith("- "):
+        # Any depth, two spaces a level (round 2's review nests three levels).
+        out, depth = [], 0
+        for l in lines:
+            m = re.match(r"^( *)- (.*)$", l)
+            if not m or len(m.group(1)) % 2:
+                raise SystemExit("a list line the renderer does not know: " + l)
+            level = len(m.group(1)) // 2 + 1
+            if level > depth + 1:
+                raise SystemExit("a list line skips a level: " + l)
+            if level > depth:
+                out.append("<ul>")
+                depth = level
+            else:
+                out.append("</li>")
+                while depth > level:
+                    out.append("</ul></li>")
+                    depth -= 1
+            out.append("<li>%s" % quoted(m.group(2), src))
+        out.append("</li>")
+        while depth > 1:
+            out.append("</ul></li>")
+            depth -= 1
+        return "".join(out) + "</ul>"
+    return "<p>%s</p>" % quoted(" ".join(l.strip() for l in lines), src)
+
+
+# ---- The page's parts ----
+
+class Page:
+    """Every picture and quote the page uses, so the checks can see them."""
+
+    def __init__(self, shots: dict, record: dict[str, str]):
+        self.shots = shots
+        self.record = record
+        self.used: list[str] = []
+        self.quotes: list[tuple[str, str]] = []
+
+    def caption(self, name: str) -> str:
+        s = self.shots[name]
+        return "%s: %s%s" % (dict(THEMES)[s["theme"]], STATES[s["state"]], VARIANT[s["q1"]])
+
+    def figure(self, name: str) -> str:
+        if name not in self.shots:
+            raise SystemExit("no such picture: " + name)
+        s = self.shots[name]
+        self.used.append(name)
+        words = self.caption(name)
+        return ('<figure><button type="button" aria-label="Open at full size: %s"><img src="shots/%s" width="%d" height="%d" '
+                'loading="lazy" alt="%s"></button><figcaption>%s</figcaption></figure>'
+                % (esc(words), esc(name), s["width"], s["height"], esc(words), esc(words)))
+
+    def quote(self, text: str, src: str) -> str:
+        self.quotes.append((text, src))
+        return '<q class="quote" data-src="%s">%s</q>' % (src, esc(text))
+
+
+def build(args) -> tuple[str, dict]:
+    shots = json.loads((pathlib.Path(args.shots) / "shots.json").read_text(encoding="utf-8"))
+    model = json.loads(pathlib.Path(args.model).read_text(encoding="utf-8"))
+    models = {"A": model, "B": json.loads(pathlib.Path(args.model_b).read_text(encoding="utf-8")),
+              "C": json.loads(pathlib.Path(args.model_c).read_text(encoding="utf-8"))}
+    for letter, m in models.items():
+        if m["q1"] != letter:
+            raise SystemExit("model %s holds Q1's option %s" % (letter, m["q1"]))
+    record = {name: (pathlib.Path(args.record) / name).read_text(encoding="utf-8") for name in RECORD}
+    page = Page(shots, record)
+    tables = {t["id"]: t for t in model["tables"]}
+    news = model["newColumns"]
+    counts = {"all": sum(len(v) for v in news.values()), "settings": len(news["Settings"]),
+              "types": len(news["PileTypes"]), "piles": len(news["Piles"])}
+    section_of = {r["header"]: s["title"] for s in model["settingsPage"] for r in s["rows"] if r.get("header")}
+    per_section = {s["title"]: sum(1 for h in news["Settings"] if section_of.get(h) == s["title"]) for s in model["settingsPage"]}
+    if sum(per_section.values()) != counts["settings"]:
+        raise SystemExit("a new Settings column is in no section")
+    scale = {s["scale"] for s in shots.values()}
+    sizes = sorted({f["size"] for s in shots.values() for f in s["from"]}, key=lambda z: -int(z.split("x")[0]))
+    if len(scale) != 1 or len(sizes) != 2:
+        raise SystemExit("the pictures are not one scale at two sizes")
+    scale = scale.pop()
+    wide, narrow = (z.replace("x", " \u00d7 ") for z in sizes)
+    rule = model["cslRule"]
+
+    def title_words(m):
+        return next(c for c in m["tables"][0]["columns"] if c["header"] == "Test pile title")["choices"]
+
+    q1 = {k: title_words(m) for k, m in models.items()}
+    body, nav = [], []
+
+    # ---- The record's columns, measured on the captures (measure.py) ----
+    # Round 4 (#1132 stage 5 round 3, F1): Value, Unit and Source in Design and code at both sizes, under each option
+    # and with a project named. The page states only what follows from them.
+    measured = json.loads(pathlib.Path(args.measure).read_text(encoding="utf-8"))
+
+    def widths(key, size):
+        g = measured["states"][key][size]
+        return {"value": g[2] - g[1], "unit": g[3] - g[2], "source": g[4] - g[3]}
+
+    sizes = ("1100x640", "600x400")
+    for size in sizes:
+        a, b, c, named = (widths(k, size) for k in ("A", "B", "C", "A-named"))
+        if not a == c == named:
+            raise SystemExit("the columns differ under A, C and a named project at %s: %r %r %r" % (size, a, c, named))
+        if b["unit"] != a["unit"] or b["value"] - a["value"] != a["source"] - b["source"]:
+            raise SystemExit("B moves more than Value and Source at %s: %r against %r" % (size, b, a))
+    more = {widths("B", size)["value"] - widths("A", size)["value"] for size in sizes}
+    if len(more) != 1:
+        raise SystemExit("B widens Value by a different amount at each size: %r" % more)
+    more = more.pop()
+    # Round 5 (#1132 stage 5 round 4, R4-1): no pick and no refused value moves a column.
+    for size in sizes:
+        for option in ("A", "B", "C"):
+            for state in ("picked", "refused"):
+                if widths(option + "-" + state, size) != widths(option, size):
+                    raise SystemExit("%s's %s title moves a column at %s" % (option, state, size))
+        if widths("A-picked-detailing", size) != widths("A", size):
+            raise SystemExit("a pick in Detailing moves a column at %s" % size)
+
+    # ---- Q1 ----
+    # Round 2 (#1132 -7958658008, S11): each option with its reason, its source and its cost.
+    q1_why = {
+        "A": ("The words the drawing states, with <type> standing for the type, as #755 writes the sheet's title.",
+              "#755; row 7; #669",
+              "In Excel a choice is typed exactly as written, <type> included: a title typed with the type's own name in place "
+              "of <type> is refused, as any value that is none of the choices is. Picking it from Excel's list works. Its other "
+              "choice takes two lines in Unit, and its row grows by a line. Picked, the other title takes two lines in Value, "
+              "broken inside (TEST PILE); a refused title shows both titles in Unit, on three lines. No pick and no refused "
+              "title changes a column's width."),
+        "B": ("The names the six-choices page gave the two titles, which you kept from it.",
+              "docs/rebarx/pages/2026-12-20-1132-six-choices; #1132 -7953441146",
+              "Its curly quotes cannot be typed: a value typed with straight quotes is refused, as a choice must match exactly. "
+              "Picking it from Excel's list works. Its first title, as a blank shows it, is the widest value, so Value is %d px "
+              "wider than under A and C at both sizes, and Source %d px narrower on every row. That cuts three Sources that A "
+              "and C show whole: Spiral lap's and Verticality tolerance's at 600 (the second picture shows the latter, one of "
+              "#1132's own), and Ring lap's at 1100. Its other choice takes two lines in Unit. Picked, the other title fits "
+              "Value on one line; a refused title shows both titles in Unit, on three lines." % (more, more)),
+        "C": ("The core's names in words, as Setting-out piles' and Key plan piles' lists are.", "row 7; #310 answer 3",
+              "\u201cPile type test pile\u201d does not read as English, and neither choice shows the title's words. No column changes width; a "
+              "refused title shows both titles in Unit, on two lines."),
+    }
+    # Round 4 (#1132 stage 5 round 3, F1): each option's Drawing sheet rows and its Design and code.
+    # Round 5 (#1132 stage 5 round 4, R4-1): and its other title picked, and a title it refuses.
+    pictures = {letter: ["clay-light-settings-%s%s.webp" % (state, suffix)
+                         for state in ("blank-sheet", "new-design", "picked-sheet", "refused-sheet")]
+                for letter, suffix in (("A", ""), ("B", "-q1b"), ("C", "-q1c"))}
+    lengths = {k: [len(w) for w in q1[k]] for k in q1}
+    options = []
+    for letter in ("A", "B", "C"):
+        first, second = q1[letter]
+        rec = letter == "A"
+        options.append(
+            '<div class="option%s" id="q1-%s">%s<h3>Option %s: \u201c%s\u201d and \u201c%s\u201d</h3>'
+            '<p class="why">%s <cite>Source: %s.</cite></p><p class="why"><strong>Cost:</strong> %s They are %d and %d '
+            "characters long.</p>%s</div>"
+            % (" recommended" if rec else "", letter.lower(), '<p class="badge">Recommended</p>' if rec else "", letter,
+               esc(first), esc(second), esc(q1_why[letter][0]), esc(q1_why[letter][1]), esc(q1_why[letter][2]),
+               lengths[letter][0], lengths[letter][1], "".join(page.figure(n) for n in pictures[letter])))
+    body.append(
+        '<section id="q1"><h2>Q1 \u00b7 Which words should the Test pile title list hold?</h2>'
+        "<p>Settings' Test pile title is a list of the two titles you kept, %s. A blank cell takes the first. Excel offers "
+        "the list's words in the cell's menu. The window shows the chosen title under Value, in italics while the cell is "
+        "blank, and the other under Unit. The title the sheet prints is the same with every option: only the list's "
+        "words change.</p>%s</section>"
+        % (page.quote("Keep the two (Rec.)", "stage123.md"), "".join(options)))
+    nav.append(("q1", "Q1"))
+
+    # ---- Q2 (round 2, M2) ----
+    q2 = {
+        "A": ("Developer build first",
+              "They show in a Developer build (a Debug build, or one with the diagnostic switch on), and reach a release "
+              "with the first output that reads them.",
+              "the project's rule for unfinished work, %s" % page.quote(
+                  "an unfinished feature merges hidden (Developer-only or unwired)", "dispositions-r1.md"),
+              "One switch, set at start from the build, where RebarXTables defines the tables: a release build defines "
+              "the three tables without the %d columns, so a new workbook, the window and the warnings all leave them out. "
+              "It is tested both ways, and taken out when the first output reads them. Your Excel runs the Developer build "
+              "(use-addin -Dev), where A looks exactly like B: they differ only in a release build. A workbook made by a "
+              "release build before then lacks the columns, and lists their warnings once they reach a release."
+              % counts["all"]),
+        "B": ("Everyone now",
+              "They show in every build from the UI PR on, as an exception to the rule that an unfinished feature "
+              "merges hidden.", "",
+              "A value typed there changes no sheet yet, in every build."),
+        "C": ("Hold the UI PR",
+              "The UI PR waits for the first output that reads them; the core PR merges now.", "",
+              "The UI PR waits on #1111 and #1106 and is rebased until then, and you see none of it before."),
+    }
+    q2_options = []
+    for letter in ("A", "B", "C"):
+        name, what, source, cost = q2[letter]
+        rec = letter == "A"
+        q2_options.append(
+            '<div class="option%s" id="q2-%s">%s<h3>Option %s: %s</h3><p class="why">%s%s</p>'
+            '<p class="why"><strong>Cost:</strong> %s</p></div>'
+            % (" recommended" if rec else "", letter.lower(), '<p class="badge">Recommended</p>' if rec else "", letter,
+               esc(name), esc(what), (" <cite>Source: %s.</cite>" % source) if source else "", esc(cost)))
+    body.append(
+        '<section id="q2"><h2>Q2 \u00b7 When should the %d new inputs show?</h2>'
+        "<p>Nothing reads them yet: the core keeps them for outputs still to come, the schedule's CSL line and the sheet's "
+        "title, table and notes. Whenever they show, a workbook made before #1132 has none of their columns: Settings then "
+        "lists a warning for each of its %d (the first picture; their words are filed as #1548), and Pile types and Piles "
+        "show their new columns with no mark (the second and the fourth; filed as #1531). Nothing in the add-in adds the "
+        "columns to an old workbook. Your Excel runs the Developer build, where options A and B look the same; they "
+        "differ only in what a release build shows.</p>"
+        '%s<div class="gallery">%s</div></section>'
+        % (counts["all"], counts["settings"], "".join(q2_options),
+           page.figure("clay-light-old-top.webp") + page.figure("clay-light-old-pile-types.webp")
+           + page.figure("clay-light-old-design.webp") + page.figure("clay-light-old-piles.webp")))
+    nav.append(("q2", "Q2"))
+
+    # ---- To confirm ----
+    starts = {c["header"]: c for c in tables["Settings"]["columns"]}
+    sources = {r["header"]: r.get("source") or "" for s in model["settingsPage"] for r in s["rows"] if r.get("header")}
+
+    def kind(c):
+        if c["type"] == "Choice":
+            return "List: " + " \u00b7 ".join(c["choices"])
+        return c["type"]
+
+    rows = []
+    for header in news["Settings"]:
+        c = starts[header]
+        start = c["start"] if c["start"] is not None else "blank"
+        rows.append(("Settings", header, kind(c), c["unit"] or "", start, section_of[header], sources[header]))
+    for table, key in (("Pile types", "PileTypes"), ("Piles", "Piles")):
+        for header in news[key]:
+            c = next(c for c in tables[key]["columns"] if c["header"] == header)
+            rows.append((table, header, kind(c), c["unit"] or "", "blank", "", ""))
+    table_a = ('<div class="scroll"><table><thead><tr><th>Table</th><th>Header</th><th>Kind</th><th>Unit</th>'
+               "<th>A new project starts with</th><th>Settings section</th><th>Source, in the window</th></tr></thead><tbody>"
+               + "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % esc(x) for x in r) for r in rows) + "</tbody></table></div>")
+    lines = {s["title"]: s["line"] for s in model["settingsPage"]}
+    csl = next(c["header"] for c in tables["PileTypes"]["columns"] if c["header"].startswith("CSL"))
+    confirm = [
+        ("c-where", "Where each value goes",
+         "<p>The %d Settings values are rows of the page's three sections, by who decides each, as you chose for Settings "
+         "(%s, #1291): %d under Design and code, %d under Detailing and fabrication, and %d under Drawing sheet, after Key "
+         "plan piles. No source says who decides the piling method, the over-casting or the CSL tube projection on every "
+         "project: their place is the study's own reading, and their Sources name no one, only what a blank takes. If "
+         "someone other than the engineer decides them, say who under the last question. Design and code's new rows "
+         "come after Bars past zone change and Length past zone change, which #1534 added after Embedment: no row that "
+         "is there already moves, and the specification's values, from the materials to the testing, follow the "
+         "code's bar rules as one block (the last picture).</p>"
+         % (counts["settings"], page.quote("By who decides (Recommended)", "stage123.md"), per_section["Design and code"],
+            per_section["Detailing and fabrication"], per_section["Drawing sheet"]),
+         ["clay-light-marked-settings-design.webp", "clay-light-marked-settings-detailing.webp",
+          "clay-light-settings-new-sheet.webp", "clay-light-settings-filled-design.webp"]),
+        ("c-words", "The words, units and starting values",
+         "<p>Each of the %d new columns, as the code names it. A blank number takes the value a new project starts with; a "
+         "blank text prints nothing; a blank list takes its first choice. Every new column is optional.</p>%s"
+         % (counts["all"], table_a), ["clay-light-settings-new-detailing.webp"]),
+        ("c-design-line", "Design and code's line names the specification",
+         "<p>The tolerances, the tests and the over-casting come from the project's specification, so the line becomes "
+         "\u201c%s\u201d Today's line names the code and the design drawings only.</p>" % esc(lines["Design and code"]),
+         ["clay-light-marked-settings-top.webp"]),
+        ("c-sheet-line", "Drawing sheet's line",
+         "<p>Today's line is %s That is untrue of Key plan piles, already in the section, and of the new Setting-out piles: "
+         "both choose what the sheet draws. The UI PR keeps today's line, as the pictures show, and the line becomes %s "
+         "once the sheet prints the section's three new rows.</p>"
+         % (page.quote("What every drawing sheet prints in its title block and notes.", "stage4.md"),
+            page.quote("What every drawing sheet prints.", "stage4.md")),
+         ["clay-light-marked-settings-sheet.webp"]),
+        ("c-csl", "A blank %s shows the rule's count" % csl,
+         "<p>A blank %s shows, in italics, the count the rule gives for the row's Diameter: one tube per %g mm, at least %d "
+         "and at most %d. It shows nothing while the Diameter is blank, not a number, 0 or less, or above %g mm, V-01's "
+         "limit (P4 and P5 in the second picture). A typed 0 means none.</p>"
+         % (esc(csl), rule["perTube"], rule["fewest"], rule["most"], rule["maxDiameter"]),
+         ["clay-light-marked-pile-types.webp", "clay-light-pile-types-problems.webp"]),
+        ("c-long", "A long text wraps",
+         "<p>Today one long text, such as a full Pile tests line, widens the Value column of every section: Source goes from "
+         "every row, and at %s the numbers are pushed past the edge (the first picture). With the fix, Value takes the "
+         "width of every value but those of the three columns that hold a title, sentences or lines: Project, Pile tests "
+         "and Project notes, "
+         "each measured on one line, and at most half of what Column and Unit leave. A text wider than Value wraps within "
+         "it and its row grows (the second picture), so the value is never cut and a keyboard reads it whole; a sentence "
+         "or a title never moves a column. A choice counts in Value as its first, typed or as a blank shows it (in "
+         "italics, with its \u00ab\u2193\u00bb), and "
+         "Unit takes its width from the table's columns: every unit, every list's other choices whole, and every "
+         "word. So no pick and no refused value moves a column. A choice wider than its column wraps at its spaces "
+         "and its row grows, and a list wraps only after a \u201c\u00b7\u201d (the last picture: "
+         "Ring distribution on Even with both ends). The editor opens in the Value cell and wraps within it (the third picture: its "
+         "text is selected only so the picture shows the editor's extent; F2 puts the caret at the end). No value takes "
+         "a typed line break in the window: Enter and Shift+Enter both keep the value, as today. A paste is read as the "
+         "grid reads Excel's: a row of cells keeps its tabs, without the line break Excel ends a copy with, and only "
+         "Project notes keep a pasted text's lines; Ctrl+Z takes it back, and a clipboard another program holds "
+         "refuses it, with the grid's words. Notes are still "
+         "typed in Excel, one per line (the fourth and the fifth pictures, with sample texts). The fix is built in "
+         "#1132's UI PR: %s (#1504).</p>"
+         % (esc(narrow), page.quote("In #1132's UI PR", "answers.md")),
+         ["clay-light-settings-problems-design-before.webp", "clay-light-settings-problems-design.webp",
+          "clay-light-settings-editing.webp", "clay-light-settings-sheet-filled.webp",
+          "clay-light-settings-notes-editing.webp", "clay-light-marked-settings-problems.webp",
+          "clay-light-settings-picked-detailing.webp"]),
+        ("c-loading", "The platform's loading state",
+         "<p>The platform can show the values as the loading skeleton while a workbook is read: the new rows with the "
+         "rest, and the Sources show. Here no column changes width when the values arrive: Unit counts the table's "
+         "columns, and Value's widest value is a choice, which counts as its first. The host does not use this state "
+         "today; nothing in the add-in starts it.</p>",
+         ["clay-light-settings-loading.webp"]),
+    ]
+    parts = []
+    for anchor, heading, text, pics in confirm:
+        parts.append('<section id="%s"><h3>%s</h3>%s<div class="gallery">%s</div></section>'
+                     % (anchor, esc(heading), text, "".join(page.figure(p) for p in pics)))
+    descriptions = "".join("<li><strong>%s</strong> (%d characters): %s</li>"
+                           % (esc(t["id"]), len(t["description"]), esc(t["description"])) for t in model["tables"])
+    parts.append('<section id="c-excel"><h3>The Excel tables</h3><p>Only the coordinator loads a build into your Excel, so '
+                 "this mock-up has no picture of Excel's tables. They are checked in the coordinator's Excel pass on the UI "
+                 "PR. Their headers and lists are the words above, and each sheet's description line reads:</p><ul>%s</ul>"
+                 "</section>" % descriptions)
+    parts.append('<section id="c-filed"><h3>Found and filed, not asked here</h3><ul>'
+                 "<li>#1527: a new project's blank laps are worked out for fy 420, but it starts with Steel grade B500B.</li>"
+                 "<li>#1528: a cut Source can be read only by hovering; the keyboard has no way to its whole text.</li>"
+                 "<li>#1531: a missing optional column shows no mark on a grid page.</li>"
+                 "<li>#1548: the missing-column warnings say what is missing, not what to do, and a long list of them "
+                 "fills the first screen at the smallest size.</li>"
+                 "<li>#1509: the gallery's own sample trips P-05; this page's pictures use the mock-up's own toes instead."
+                 "</li></ul></section>")
+    body.append('<section id="confirm"><h2>To confirm</h2><p>The study settled these from the sources and your earlier '
+                "answers; you review them. Each comes with its pictures. Rows 16 to 19 and 21 of the reference sheet follow "
+                "code already shipped, each naming its line; \u201cAs drawn\u201d takes them too.</p>%s</section>"
+                % "".join(parts))
+    nav.append(("confirm", "To confirm"))
+
+    # ---- The record: stage 4's sheet and stage 5's review, word for word ----
+    body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
+                "a fifth time, after the review's fourth round, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r5.md") for b in blocks(record["stage4-r5.md"])))
+    nav.append(("sheet", "Reference sheet"))
+    body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
+                % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
+    nav.append(("review", "The review"))
+
+    # ---- Every other picture ----
+    every, every_counts = [], []
+    for theme, words in THEMES:
+        names = [n for n in shots if shots[n]["theme"] == theme and n not in page.used]
+        names.sort(key=lambda n: (list(STATES).index(shots[n]["state"]), n))
+        every_counts.append(len(names))
+        every.append('<details><summary>%s \u00b7 %d images</summary><div class="gallery">%s</div></details>'
+                     % (words, len(names), "".join(page.figure(n) for n in names)))
+    body.append('<section id="every"><h2>Every other picture</h2><p>The other states, at both sizes, in both themes.</p>%s</section>'
+                % "".join(every))
+    nav.append(("every", "Every picture"))
+
+    lead = ('<p class="lead">#1132 adds %d inputs to RebarX: %d in Settings, %d in Pile types and %d in Piles. This page '
+            "asks two questions, Q1 and Q2, and shows the rest for you to confirm, each with its pictures.</p>"
+            '<p class="lead">Every picture is the real window, drawn by the add-in\'s own code on a mock-up branch that never '
+            "merges, at %s and at the minimum %s, side by side, at %s %%. Click a picture to see it at full size. Nothing is "
+            "built before your answers.</p>"
+            % (counts["all"], counts["settings"], counts["types"], counts["piles"], esc(wide), esc(narrow), scale))
+    footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
+              "<code>mock/1132-step3-columns</code> at <code>%s</code>; its words are read from that code or quoted from "
+              "#1132's record (%s). <code>build.py</code> checks every quote against the record and every number against "
+              "what it read, and writes no page while one fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so "
+              "the page follows the skill's own defaults.</p>"
+              % (esc(args.mock), "; ".join("<cite>%s: %s</cite>" % (esc(k), esc(v)) for k, v in RECORD.items())))
+    title = "RebarX: #1132's new inputs, two questions and what to confirm"
+    search = ("A decision page for RebarX's #1132 inputs: the Test pile title list's words as three drawn options, when "
+              "the new inputs show, the recommended first, and the placements, words and long-text wrap to confirm, as "
+              "screenshots of the real window at two sizes, with the reference sheet and the review.")
+    template = TEMPLATE.read_text(encoding="utf-8")
+    for key, text in {"PAGE_TITLE": title, "SEARCH": search, "TITLE": title, "LEAD": lead,
+                      "NAV": "".join('<a href="#%s">%s</a>' % (a, esc(t)) for a, t in nav),
+                      "BODY": "\n".join(body), "FOOTER": footer,
+                      "LAYOUT_CHECK": LAYOUT_CHECK.read_text(encoding="utf-8")}.items():
+        template = template.replace("{{%s}}" % key, text)
+    if "{{" in template:
+        raise SystemExit("a placeholder is left: " + re.search(r"\{\{\w+\}\}", template).group(0))
+
+    questions = {"questions": [
+        {"header": "Q1 Title list", "multiSelect": False,
+         "question": "Which words should Settings' Test pile title list hold? (page, Q1)",
+         "options": [{"label": "Option %s%s" % (k, " (Recommended)" if k == "A" else ""),
+                      "description": "\u201c%s\u201d and \u201c%s\u201d. %s Cost: %s"
+                                     % (q1[k][0], q1[k][1], q1_why[k][0], q1_why[k][2])} for k in ("A", "B", "C")]},
+        {"header": "Q2 Inputs", "multiSelect": False,
+         "question": "When should the %d new inputs show? (page, Q2)" % counts["all"],
+         "options": [{"label": "%s%s" % (q2[k][0], " (Recommended)" if k == "A" else ""),
+                      "description": "%s Cost: %s" % (q2[k][1], q2[k][3])} for k in ("A", "B", "C")]},
+        {"header": "The rest", "multiSelect": False,
+         "question": "Do the placements, the words, the two section lines, the italic CSL count and the long-text wrap "
+                     "stand as drawn? (page, To confirm)",
+         "options": [{"label": "As drawn (Recommended)",
+                      "description": "Build the core PR and the UI PR as the page shows. Piling method, Over-casting and "
+                                     "CSL tube projection stay in Design and code, their Sources naming no one."},
+                     {"label": "Keep today's two lines",
+                      "description": "As drawn, but Design and code's line stays as it is today, and Drawing sheet's "
+                                     "line keeps today's words after the sheet prints its new rows."}]},
+    ]}
+    allowed = numbers(json.dumps(models, ensure_ascii=False)) | numbers(json.dumps(shots)) | numbers(args.mock)
+    allowed |= {str(v) for v in counts.values()} | {str(v) for v in per_section.values()} | {str(c) for c in every_counts}
+    allowed |= {str(n) for k in lengths for n in lengths[k]}
+    allowed |= {str(len(t["description"])) for t in model["tables"]}
+    allowed |= {str(more)}
+    return template, {"page": page, "shots": shots, "questions": questions, "record": record, "allowed": allowed}
+
+
+def numbers(text: str) -> set[str]:
+    found = set(re.findall(r"\d+(?:\.\d+)?", text))
+    return found | {n[:-2] for n in found if n.endswith(".0")}
+
+
+class OwnWords(HTMLParser):
+    """The page's own words: everything a reader sees but the record's quotes, code, citations and the head."""
+    SKIP = {"head", "script", "style", "code", "cite", "title"}
+    VOID = {"img", "br", "meta", "link", "input", "hr"}
+
+    def __init__(self):
+        super().__init__()
+        self.stack: list[bool] = []
+        self.text: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.VOID:
+            return
+        skip = tag in self.SKIP or "quote" in (dict(attrs).get("class") or "").split()
+        self.stack.append(skip or (self.stack[-1] if self.stack else False))
+
+    def handle_endtag(self, tag):
+        if tag in self.VOID:
+            return
+        if self.stack:
+            self.stack.pop()
+
+    def handle_data(self, data):
+        if not (self.stack and self.stack[-1]):
+            self.text.append(data)
+
+
+def check(page_html: str, built: dict) -> int:
+    page: Page = built["page"]
+    record = built["record"]
+    errors = []
+    for text, src in page.quotes:
+        if squeeze(text) not in squeeze(record[src]):
+            errors.append("quote not word for word in %s: %r" % (src, text))
+    for name in built["shots"]:
+        if name not in page.used:
+            errors.append("picture not on the page: " + name)
+    if len(page.used) != len(set(page.used)):
+        errors.append("a picture is on the page twice")
+    reader = OwnWords()
+    reader.feed(page_html)
+    text = " ".join(reader.text)
+    text = re.sub(r"#\d+(?: -\d+)?", " ", text)
+    text = re.sub(r"-\d{9,}", " ", text)
+    text = re.sub(r"\d{4}-\d{2}-\d{2}", " ", text)
+    # Names, not values: a check's code (V-01), a row of the reference map, an answer's number, a question's.
+    text = re.sub(r"\b[A-Z]-\d{2}\b", " ", text)
+    text = re.sub(r"\b[Rr]ows? \d+(?:(?:, | and | to )\d+)*", " ", text)
+    text = re.sub(r"\banswer \d+", " ", text)
+    text = re.sub(r"\bQ\d\b", " ", text)
+    for n in sorted(numbers(text)):
+        if n not in built["allowed"]:
+            errors.append("a number tied to no value: " + n)
+    for q in built["questions"]["questions"]:
+        rec = [i for i, o in enumerate(q["options"]) if "(Recommended)" in o["label"]]
+        if rec != [0]:
+            errors.append("a question without exactly one recommended option, first: " + q["header"])
+    for e in errors:
+        print("CHECK:", e)
+    return len(errors)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    for name in ("--shots", "--model", "--model-b", "--model-c", "--measure", "--record", "--mock", "--out"):
+        parser.add_argument(name, required=True)
+    args = parser.parse_args(argv)
+    page_html, built = build(args)
+    if check(page_html, built):
+        raise SystemExit("no page written: the checks failed")
+    out = pathlib.Path(args.out)
+    out.write_text(page_html, encoding="utf-8")
+    (out.parent / "question.json").write_text(json.dumps(built["questions"], indent=1, ensure_ascii=False), encoding="utf-8")
+    print("%s: %d KB, %d pictures, %d quotes, checks clean" % (out, len(page_html) // 1024, len(built["page"].used),
+                                                              len(built["page"].quotes)))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
