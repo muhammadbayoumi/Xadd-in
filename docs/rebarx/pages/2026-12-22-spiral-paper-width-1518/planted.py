@@ -1,4 +1,8 @@
-"""Plants errors in build.py's inputs and confirms that each one stops it: no page is written.
+"""Plants errors in the builders' inputs and confirms that each one stops them: no page is written.
+
+build.py builds revision 1 (rev-1.html), and build_rev2.py revision 2 (index.html). Both get the dump's plants and a
+number typed into their template; build_rev2.py also gets plants in aci.json, the widths measure_aci.py measured from
+ACI's drawings.
 
 Run from anywhere: python -I -B planted.py. It changes nothing in this folder; every planted copy lives in a
 temporary folder that is deleted afterwards.
@@ -14,6 +18,9 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 SPIRAL = "drawing.spiral"
+
+# Each builder, the template it reads beside it, and whether it reads aci.json.
+BUILDERS = [("build.py", "page.html", False), ("build_rev2.py", "page_rev2.html", True)]
 
 
 def sheet(data: dict, key: str) -> dict:
@@ -72,60 +79,100 @@ def thinner_dxf_elsewhere(data: dict) -> None:
 DUMP_PLANTS = [thicker_rule, wider_elevation, wider_detail, thinner_sheet_view, thinner_dwg, thinner_dxf_elsewhere]
 
 
-def run(builder: pathlib.Path, dump: pathlib.Path, out: pathlib.Path) -> tuple[int, str]:
-    done = subprocess.run([sys.executable, "-I", "-B", str(builder), "--dump", str(dump), "--out", str(out)],
+def aci_scan(data: dict, key: str) -> list:
+    return next(scan for scan in data["scans"] if scan["key"] == key)["widthsPt"]
+
+
+def ties_heavier(data: dict) -> None:
+    """ACI's drilled pier read with its ties twice as wide: heavier than its bars."""
+    ties = aci_scan(data, "fnd150.ties")
+    ties[:] = [width * 2 for width in ties]
+
+
+def drawings_disagree(data: dict) -> None:
+    """ACI's column read with its spiral at 0.6 of its width, so that its ratio points to another ISO 128-20 width
+    than the drilled pier's."""
+    spiral = aci_scan(data, "col201.spiral")
+    spiral[:] = [width * 0.6 for width in spiral]
+
+
+def detail_missing(data: dict) -> None:
+    """ACI's circular tie detail read with one heavy crossing, not two."""
+    circular = aci_scan(data, "fnd150.circular")
+    circular[:] = [width for width in circular if width <= 1] + [max(circular)]
+
+
+ACI_PLANTS = [ties_heavier, drawings_disagree, detail_missing]
+
+
+def run(builder: pathlib.Path, dump: pathlib.Path, out: pathlib.Path, aci: pathlib.Path | None) -> tuple[int, str]:
+    extra = ["--aci", str(aci)] if aci else []
+    done = subprocess.run([sys.executable, "-I", "-B", str(builder), "--dump", str(dump), "--out", str(out), *extra],
                           capture_output=True, text=True, encoding="utf-8")
     return done.returncode, done.stderr.strip()
 
 
 def main() -> int:
     original = json.loads((HERE / "dump.json").read_text(encoding="utf-8"))
-    failed = []
+    measured = json.loads((HERE / "aci.json").read_text(encoding="utf-8"))
+    failed, planted = [], 0
     with tempfile.TemporaryDirectory() as folder:
         folder = pathlib.Path(folder)
         out = folder / "page.html"
 
-        code, said = run(HERE / "build.py", HERE / "dump.json", out)
-        if code != 0 or not out.exists():
-            print(f"the unplanted build fails, so no plant can be judged: {said}")
-            return 1
-        print(f"unplanted: builds ({said.splitlines()[-1]})")
-        out.unlink()
-
-        for plant in DUMP_PLANTS:
-            data = json.loads(json.dumps(original))
-            plant(data)
-            dump = folder / f"{plant.__name__}.json"
-            dump.write_text(json.dumps(data), encoding="utf-8")
-            code, said = run(HERE / "build.py", dump, out)
-            stopped = code != 0 and not out.exists() and "no page written" in said
-            print(f"{plant.__name__}: {'stopped' if stopped else 'NOT STOPPED'}: {said.splitlines()[-1] if said else ''}")
+        def judge(label: str, builder: pathlib.Path, dump: pathlib.Path, aci: pathlib.Path | None,
+                  needs: str = "no page written") -> None:
+            nonlocal planted
+            planted += 1
+            code, said = run(builder, dump, out, aci)
+            stopped = code != 0 and not out.exists() and needs in said
+            print(f"{label}: {'stopped' if stopped else 'NOT STOPPED'}: {said.splitlines()[-1] if said else ''}")
             if not stopped:
-                failed.append(plant.__name__)
+                failed.append(label)
             out.unlink(missing_ok=True)
 
-        # A number typed into the page, tied to nothing the model gave.
-        copy = folder / "typed"
-        copy.mkdir()
-        for name in ("build.py", "overlap.js"):
-            shutil.copy(HERE / name, copy / name)
-        template = (HERE / "page.html").read_text(encoding="utf-8")
-        marker = "{{OPTIONS}}"
-        if template.count(marker) != 1:
-            print("the template's {{OPTIONS}} is not where planted.py expects it")
-            return 1
-        (copy / "page.html").write_text(template.replace(marker, "<p>The spiral prints 0.35 mm.</p>" + marker),
-                                        encoding="utf-8", newline="\n")
-        code, said = run(copy / "build.py", HERE / "dump.json", out)
-        stopped = code != 0 and not out.exists() and "nothing tying it to the model" in said
-        print(f"typed_number: {'stopped' if stopped else 'NOT STOPPED'}: {said.splitlines()[-1] if said else ''}")
-        if not stopped:
-            failed.append("typed_number")
+        for name, template_name, reads_aci in BUILDERS:
+            builder = HERE / name
+            aci = HERE / "aci.json" if reads_aci else None
+            code, said = run(builder, HERE / "dump.json", out, aci)
+            if code != 0 or not out.exists():
+                print(f"{name}: the unplanted build fails, so no plant can be judged: {said}")
+                return 1
+            print(f"{name}, unplanted: builds ({said.splitlines()[-1]})")
+            out.unlink()
+
+            for plant in DUMP_PLANTS:
+                data = json.loads(json.dumps(original))
+                plant(data)
+                dump = folder / f"{plant.__name__}.json"
+                dump.write_text(json.dumps(data), encoding="utf-8")
+                judge(f"{name}, {plant.__name__}", builder, dump, aci)
+            if reads_aci:
+                for plant in ACI_PLANTS:
+                    data = json.loads(json.dumps(measured))
+                    plant(data)
+                    planted_aci = folder / f"{plant.__name__}.json"
+                    planted_aci.write_text(json.dumps(data), encoding="utf-8")
+                    judge(f"{name}, {plant.__name__}", builder, HERE / "dump.json", planted_aci)
+
+            # A number typed into the template, tied to nothing the model gave.
+            copy = folder / f"typed-{builder.stem}"
+            copy.mkdir()
+            for each in (name, "overlap.js"):
+                shutil.copy(HERE / each, copy / each)
+            template = (HERE / template_name).read_text(encoding="utf-8")
+            marker = "{{OPTIONS}}"
+            if template.count(marker) != 1:
+                print(f"{template_name}'s {marker} is not where planted.py expects it")
+                return 1
+            (copy / template_name).write_text(template.replace(marker, "<p>The spiral prints 0.35 mm.</p>" + marker),
+                                              encoding="utf-8", newline="\n")
+            judge(f"{name}, typed_number", copy / name, HERE / "dump.json", aci, "nothing tying it to the model")
 
     if failed:
         print(f"{len(failed)} planted errors were not stopped: {', '.join(failed)}")
         return 1
-    print(f"every planted error stopped the build ({len(DUMP_PLANTS) + 1} plants)")
+    print(f"every planted error stopped the build ({planted} plants)")
     return 0
 
 
