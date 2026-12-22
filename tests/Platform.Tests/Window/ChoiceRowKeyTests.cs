@@ -50,6 +50,11 @@ namespace Platform.Tests.Window
                     before.Focus();
                     Assert.Equal(before.Handle, GetFocus());
                     Assert.True(row.ChoicesScrollBar.Visible, "Forty choices at this width pass the row's two lines.");
+                    // The walk starts from a key state with nothing down. A thread's key state can say that a key or a mouse
+                    // button is down which no test pressed, and this thread never reads its release: a run's left button
+                    // (#1299 stage 5 round 3). WinForms' RadioButton then moves on an arrow without choosing, and Shift
+                    // turns Tab back.
+                    Assert.True(SetKeyboardState(new byte[256]));
                     act(row, before, after);
                 }
             });
