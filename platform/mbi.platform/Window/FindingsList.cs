@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using System.Windows.Forms.Automation;
 using mbi.platform.designsystem;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -59,15 +60,17 @@ namespace mbi.platform.window
         public const string CheckingAgainText = "The checks are running again.";
 
         /// <summary>
-        /// The banner's words when the checks have not answered within <see cref="AnswerWaitMs"/>: what went wrong, then where
-        /// to look. They claim no cause: a run that never starts (no table could be read) and one that never ends read alike.
+        /// The note when the checks have not answered within <see cref="AnswerWaitMs"/> of the list's first showing: what is
+        /// happening, then what comes next. It names no failure and offers nothing to press: the run goes on, and a press would
+        /// only start it again from nothing (#1438 round 3). The skeleton stays under it, as the list still waits.
         /// </summary>
-        public const string NoAnswerText = "The checks haven't answered in 10 seconds. A table that couldn't be read says so on its page.";
+        public const string NoAnswerText = "The checks are taking longer than 10 seconds. The list fills when they finish.";
 
         /// <summary>
-        /// How long the list waits for the checks' answer, before the first set and after Check again, before it says they have
-        /// not answered: the 10 seconds Nielsen gives as the limit for keeping a user's attention on a wait ("Response Times:
-        /// The 3 Important Limits", 1993). A set that comes later replaces what the list says (#1438 round 2).
+        /// How long the list waits for the checks' first answer before it says they are taking long: the session's own value,
+        /// from the 10 seconds Nielsen gives as the limit for keeping a user's attention on a wait, past which a wait needs
+        /// feedback ("Response Times: The 3 Important Limits", 1993). The list goes on waiting, and the set that comes later
+        /// replaces the note (#1438 round 3).
         /// </summary>
         internal const int AnswerWaitMs = 10000;
 
@@ -122,14 +125,29 @@ namespace mbi.platform.window
             Controls.Add(_grid);
             _findings.Changed += OnChanged;
             _wait.Tick += OnNoAnswer;
-            Fill();
+            SafeFill();
         }
 
-        /// <summary>Raised when the checks have not answered within the wait: the module's status may say so too.</summary>
-        public event EventHandler NoAnswer;
+        /// <summary>
+        /// Raised when the last row went while the list held the focus and no banner's button could take it: the window gives
+        /// the focus to the list's tab, whatever the order Tab takes through the pane (#1438 round 3).
+        /// </summary>
+        internal event EventHandler FocusLeft;
 
-        /// <summary>Whether the banner says the checks have not answered (<see cref="NoAnswerText"/>).</summary>
+        /// <summary>Whether the note says the checks are taking long (<see cref="NoAnswerText"/>).</summary>
         public bool ShowsNoAnswer => _noAnswer && _failed != null;
+
+        /// <summary>Whether the banner at the top offers Check again.</summary>
+        internal bool BannerOffersCheckAgain { get; private set; }
+
+        /// <summary>Whether a press of Check again waits for the set that answers it.</summary>
+        internal bool CheckingAgain => _checkingAgain;
+
+        /// <summary>The list's rows, for a test.</summary>
+        internal FindingsGrid Grid => _grid;
+
+        /// <summary>The last words the list itself told UI Automation, or null before any.</summary>
+        internal string LastAnnouncement { get; private set; }
 
         /// <summary>The wait, in milliseconds: <see cref="AnswerWaitMs"/>, shorter in a test.</summary>
         internal int WaitMs
@@ -189,7 +207,7 @@ namespace mbi.platform.window
             BackColor = theme.Background;
             FreeIcons();
             _grid.ApplyTheme();
-            Fill(remake: true);
+            SafeFill(remake: true);
         }
 
         internal void ApplyDpi(int dpi)
@@ -198,7 +216,7 @@ namespace mbi.platform.window
             FreeIcons();
             MakeFonts();
             _grid.ForgetHeights();
-            Fill(remake: true);
+            SafeFill(remake: true);
         }
 
         /// <summary>Lays the banners, the grid and the state out again at the new size.</summary>
@@ -239,14 +257,18 @@ namespace mbi.platform.window
             SafeFill();
         }
 
-        private void SafeFill()
+        // Every fill goes through here: the first, a set's, a shown list's, and a theme's or a DPI's remake. A fill that
+        // throws leaves the list stale, so the next set fills it again even where it changes nothing the rows show, as
+        // NotUpdatedText says (#1438 round 3).
+        private void SafeFill(bool remake = false)
         {
             try
             {
-                Fill();
+                Fill(remake);
             }
             catch (Exception ex)
             {
+                _stale = true;
                 _options.Log?.Error("The findings list could not show the findings.", ex);
                 Say(NotUpdatedText);
             }
@@ -288,15 +310,18 @@ namespace mbi.platform.window
 
         private void Fill(bool remake = false)
         {
-            _stale = false;
-            _noAnswer = false;
             FindingSet set = _findings.Current;
             bool checkedOnce = set.InputFingerprint != null;
+            // The note that the checks are taking long stays through a remake while they still have not answered (round 3).
+            bool slow = _noAnswer && !checkedOnce;
+            _stale = false;
+            _noAnswer = slow;
             List<FindingItem> items = checkedOnce
                 ? Ordered(set).Select(f => new FindingItem(f, PlaceOf(f), CanGoTo(f))).ToList()
                 : new List<FindingItem>();
             bool failed = checkedOnce && set.ChecksFailed;
             bool hadFocus = ContainsFocus;
+            bool hadRows = _grid.Items.Count > 0;
             // A press of Check again is answered by the next set: the banner is made again, pressable, and said again.
             bool answered = _checkingAgain;
             _checkingAgain = false;
@@ -306,7 +331,8 @@ namespace mbi.platform.window
                 _grid.Show(items);
                 _grid.Visible = items.Count > 0;
                 string failedText = !failed ? null : items.Count > 0 ? _options.ChecksFailedText : _options.ChecksFailedNoneText;
-                PutFailed(failedText, remake || answered);
+                if (slow) PutFailed(NoAnswerText, remake, BannerKind.Info);
+                else PutFailed(failedText, remake || answered);
                 // A note is about the set its press was made on.
                 Note = null;
                 PutNote();
@@ -320,42 +346,66 @@ namespace mbi.platform.window
                 ResumeLayout(false);
             }
             Arrange();
-            // The focus was on a row that went: it goes to the banner's button where there is one, else to the window's next
-            // part, as a closed banner's does (PageArea.CloseBanner): the list then holds nothing to stand on (#1438 round 2).
-            if (hadFocus && !ContainsFocus && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false)))
-                FindForm()?.SelectNextControl(this, true, true, true, true);
-            // Before the first set the list waits for the checks' answer; a set ends the wait.
-            if (!checkedOnce && !_wait.Enabled) _wait.Start();
-            else if (checkedOnce && !_checkingAgain) _wait.Stop();
+            // The focus was on a row that went: it goes to the banner's button where there is one, else to the list's tab, which
+            // the window gives it (FocusLeft), whatever the order Tab takes through the pane (#1438 round 3). The grid, hidden,
+            // may keep it where nothing else in the form takes it: that is lost too.
+            bool lost = hadFocus && (!ContainsFocus || (!_grid.Visible && _grid.ContainsFocus));
+            if (lost && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false)))
+            {
+                if (FocusLeft != null) FocusLeft(this, EventArgs.Empty);
+                else FindForm()?.SelectNextControl(this, true, true, true, true);
+            }
+            // The last row went: the empty state is said, as a banner is (round 3).
+            if (hadRows && items.Count == 0 && _state is EmptyState && Visible) Announce(EmptyText);
+            // Before the first set the list waits for the checks' answer, once; a set ends the wait. Check again starts none:
+            // its button waits, unpressable, for the set that answers it (round 3).
+            if (!checkedOnce && !slow && !_wait.Enabled) _wait.Start();
+            else if (checkedOnce) _wait.Stop();
         }
 
-        // The checks have not answered in time: the skeleton goes, as nothing is being drawn in, and the banner says so with
-        // Check again pressable, in place of what it said; the set that comes later replaces it (Fill).
+        // Tells UI Automation the words without moving the focus, as a banner does (BannerBar.Announce): Narrator reads a
+        // notification from a list that has a window; the words are kept for a test either way.
+        private void Announce(string text)
+        {
+            LastAnnouncement = text;
+            if (IsHandleCreated)
+                AccessibilityObject.RaiseAutomationNotification(AutomationNotificationKind.Other,
+                                                                AutomationNotificationProcessing.ImportantMostRecent, text);
+        }
+
+        // The checks have not answered in time: a note says they are taking long, over the skeleton, which stays as the list
+        // still waits. Nothing is offered to press, and the set that comes later replaces the note (Fill). A tick that throws
+        // is logged and said, as a fill's is (#1438 round 3).
         private void OnNoAnswer(object sender, EventArgs e)
         {
             _wait.Stop();
-            if (IsDisposed) return;
-            bool none = _findings.Current.InputFingerprint == null;
-            if (!none && !_checkingAgain) return;
-            _checkingAgain = false;
-            _noAnswer = true;
-            SuspendLayout();
+            if (IsDisposed || _findings.Current.InputFingerprint != null) return;
             try
             {
-                if (none) Replace(ref _state, null, false);
-                PutFailed(NoAnswerText, true);
+                _noAnswer = true;
+                SuspendLayout();
+                try
+                {
+                    PutFailed(NoAnswerText, true, BannerKind.Info);
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
+                Arrange();
             }
-            finally
+            catch (Exception ex)
             {
-                ResumeLayout(false);
+                _stale = true;
+                _options.Log?.Error("The findings list could not say the checks are taking long.", ex);
+                Say(NotUpdatedText);
             }
-            Arrange();
-            NoAnswer?.Invoke(this, EventArgs.Empty);
         }
 
-        // The banner while the module's checks gave nothing: made again when its words change, at a remake, and when it
-        // answers a press of Check again.
-        private void PutFailed(string text, bool again)
+        // The banner at the top: the module's checks gave nothing (StopsWork, with Check again), or they are taking long
+        // (Info, nothing to press). Made again when its words change, at a remake, and when it answers a press of Check
+        // again; said only by a list a tab shows (round 3).
+        private void PutFailed(string text, bool again, BannerKind kind = BannerKind.StopsWork)
         {
             if (text != null && _failed != null && !again && string.Equals(text, _failedText, StringComparison.Ordinal)) return;
             if (_failed != null)
@@ -366,25 +416,26 @@ namespace mbi.platform.window
             }
             _failedText = text;
             if (text == null) return;
-            var actions = _options.CheckAgain == null ? null : new[]
+            BannerOffersCheckAgain = _options.CheckAgain != null && kind == BannerKind.StopsWork;
+            var actions = !BannerOffersCheckAgain ? null : new[]
             {
                 new PageAction(CheckAgainId, CheckAgainText, null,
                                new ButtonAction(CheckAgain, () => !_checkingAgain, () => CheckingAgainText)),
             };
-            _failed = new BannerBar(_theme, _theme.Page, new PageBanner(FailedId, text, BannerKind.StopsWork, actions), (id, focused) => { }, _dpi)
+            _failed = new BannerBar(_theme, _theme.Page, new PageBanner(FailedId, text, kind, actions), (id, focused) => { }, _dpi)
             {
                 Name = FailedId,
                 TabIndex = 0,
             };
             Controls.Add(_failed);
-            _failed.Announce();
+            if (Visible) _failed.Announce();
         }
 
-        private void CheckAgain()
+        // Check again starts no wait: its button stays unpressable, saying the checks are running again, until the set that
+        // answers it, however long the run takes; the failed set's words stay above its rows meanwhile (#1438 round 3).
+        internal void CheckAgain()
         {
             _checkingAgain = true;
-            _wait.Stop();
-            _wait.Start();
             _options.CheckAgain?.Invoke();
         }
 
@@ -462,6 +513,7 @@ namespace mbi.platform.window
                 }
                 int rest = Math.Max(0, ClientSize.Height - y);
                 _grid.SetBounds(0, y, width, rest);
+                // 48: the session's own least height, so the empty state keeps its words at the shortest pane.
                 _state?.SetBounds(0, y, width, Math.Max(Px(48), rest));
             }
             finally
@@ -621,7 +673,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The list itself: a DataGridView of one column that only shows, whose cells the list draws. Tab enters and leaves
-        /// it as one stop (StandardTab; WAI-ARIA APG, listbox); Up, Down, Page Up and Page Down move as the grid does, Home and
+        /// it as one stop (StandardTab); Up, Down, Page Up and Page Down move as the grid does, Home and
         /// End to the first and the last row, and Enter and Space choose the row.
         /// </summary>
         internal sealed class FindingsGrid : DataGridView
@@ -674,6 +726,13 @@ namespace mbi.platform.window
             internal int HotRow => _hot;
 
             internal bool Cues => ShowFocusCues;
+
+            /// <summary>
+            /// Whether the row draws the focus ring: the current row whenever the list has the keyboard's focus, whether or not
+            /// Windows shows focus cues yet, as the window's rule asks of every part with the focus (#149 -7800403240) and the
+            /// strips and the canvas draw it; the list draws no selection that would show the row otherwise (#1438 round 3).
+            /// </summary>
+            internal bool RingOn(int row) => Focused && row == CurrentCellAddress.Y;
 
             internal FindingItem ItemAt(int row) => row >= 0 && row < _items.Count ? _items[row] : null;
 
@@ -905,8 +964,7 @@ namespace mbi.platform.window
                                advancedBorderStyle, paintParts);
                     return;
                 }
-                bool focused = grid.Focused && grid.Cues && rowIndex == grid.CurrentCellAddress.Y;
-                grid.List.PaintRow(graphics, cellBounds, item, rowIndex == grid.HotRow, focused);
+                grid.List.PaintRow(graphics, cellBounds, item, rowIndex == grid.HotRow, grid.RingOn(rowIndex));
             }
 
             protected override AccessibleObject CreateAccessibilityInstance() => new FindingAccessible(this);
@@ -988,6 +1046,10 @@ namespace mbi.platform.window
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                          | ControlStyles.ResizeRedraw, true);
                 Name = "Issues.skeleton";
+                // Nothing in it takes the focus: Tab and F6 pass it, as the page's skeleton does (PageArea's SkeletonRows;
+                // #1438 round 3).
+                TabStop = false;
+                SetStyle(ControlStyles.Selectable, false);
                 AccessibleRole = AccessibleRole.ProgressBar;
                 AccessibleName = "Checking for issues";
             }
@@ -1015,8 +1077,8 @@ namespace mbi.platform.window
         /// <summary>The words that name no module, for a list made without options.</summary>
         internal static readonly FindingsListOptions Default = new FindingsListOptions(
             null,
-            "The module's checks failed, so only problems with the tables' values are listed.",
-            "The module's checks failed. The tables' values have no problems.",
+            "The module's checks failed, so this lists only what the tables' own checks found: headers, keys, required cells and kinds of value.",
+            "The module's checks failed. The tables' own checks found nothing wrong with headers, keys, required cells or kinds of value.",
             null);
 
         /// <param name="canGoTo">Whether a finding's row goes somewhere when chosen; null: every row does.</param>

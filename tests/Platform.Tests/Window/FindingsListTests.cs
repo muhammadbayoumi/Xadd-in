@@ -49,37 +49,154 @@ namespace Platform.Tests.Window
             return done();
         }
 
+        // Hides the focus cues on the form and every control in it, as Windows does until a key is pressed (WM_UPDATEUISTATE,
+        // UIS_SET, UISF_HIDEFOCUS).
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private static void HideCues(Form form) => SendMessage(form.Handle, 0x0128, (IntPtr)((1 << 16) | 1), IntPtr.Zero);
+
+        private static FindingsList ListOn(Form form, Findings findings, FindingsListOptions options = null, Func<Finding, string> place = null)
+        {
+            var list = new FindingsList(findings, place, options, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill };
+            form.Controls.Add(list);
+            // Shown, on the test's own desktop: a list no one sees waits to fill until it is shown.
+            form.Show();
+            return list;
+        }
+
         [Fact]
-        public void Checks_that_do_not_answer_in_time_are_said_and_a_late_answer_replaces_the_words()
+        public void Checks_that_take_long_are_said_over_the_skeleton_with_nothing_to_press_and_the_answer_replaces_the_note()
         {
             var findings = new Findings();
-            int checkedAgain = 0;
-            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => checkedAgain++);
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { });
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
-            using (var list = new FindingsList(findings, null, options, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+            using (FindingsList list = ListOn(form, findings, options))
             {
-                int said = 0;
-                list.NoAnswer += (s, e) => said++;
                 list.WaitMs = 50;
-                form.Controls.Add(list);
-                // Shown, on the test's own desktop: a list no one sees waits to fill until it is shown.
-                form.Show();
                 Assert.True(list.ShowsSkeleton);
 
-                // No set within the wait: the skeleton goes and the banner says so, once.
+                // No set within the wait: a note says the checks are taking long, over the skeleton, which stays as the list
+                // still waits. It names no failure and offers nothing to press (#1438 round 3).
                 Assert.True(Until(() => list.ShowsNoAnswer));
-                Assert.False(list.ShowsSkeleton);
+                Assert.True(list.ShowsSkeleton);
                 Assert.Equal(FindingsList.NoAnswerText, list.ChecksFailedWords);
-                Assert.Equal(1, said);
+                Assert.False(list.BannerOffersCheckAgain);
 
-                // The answer that comes later replaces the words: here, no issues.
+                // A theme's remake keeps the note while the checks still have not answered.
+                list.ApplyTheme(WindowTheme.From(PackRegistry.ClayDark));
+                Assert.True(list.ShowsNoAnswer);
+                Assert.True(list.ShowsSkeleton);
+
+                // The answer that comes later replaces the note: here, no issues.
                 findings.Raise(Set(false));
                 Assert.False(list.ShowsNoAnswer);
                 Assert.False(list.ShowsChecksFailed);
                 Assert.True(list.ShowsEmpty);
-                Thread.Sleep(80);
+            }
+        }
+
+        [Fact]
+        public void Check_again_waits_for_its_answer_however_long_and_keeps_the_failed_words_meanwhile()
+        {
+            var findings = new Findings();
+            int pressed = 0;
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => pressed++);
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                list.WaitMs = 50;
+                findings.Raise(Set(true, Found("'Pile' is empty, so the row has no key.", Severity.Error)));
+                Assert.Equal("Failed, rows under it.", list.ChecksFailedWords);
+                Assert.True(list.BannerOffersCheckAgain);
+
+                // Pressed, and no answer for longer than the wait: the failed words stay and the press still waits (round 3).
+                list.CheckAgain();
+                Assert.Equal(1, pressed);
+                Thread.Sleep(150);
                 Application.DoEvents();
-                Assert.Equal(1, said);
+                Assert.False(list.ShowsNoAnswer);
+                Assert.Equal("Failed, rows under it.", list.ChecksFailedWords);
+                Assert.True(list.CheckingAgain);
+
+                // The answer comes while no tab shows the list: nothing is said of a wait, and the list, shown again, fills and
+                // answers the press.
+                form.Hide();
+                findings.Raise(Set(true, Found("'Pile' is empty, so the row has no key.", Severity.Error)));
+                Thread.Sleep(150);
+                Application.DoEvents();
+                Assert.False(list.ShowsNoAnswer);
+                form.Show();
+                Assert.False(list.CheckingAgain);
+                Assert.Equal("Failed, rows under it.", list.ChecksFailedWords);
+            }
+        }
+
+        [Fact]
+        public void A_fill_that_throws_is_said_and_the_next_set_fills_again_even_one_that_changes_nothing()
+        {
+            var findings = new Findings();
+            bool fail = false;
+            Func<Finding, string> place = f =>
+            {
+                if (fail) throw new InvalidOperationException("The place could not be read.");
+                return "Piles · A-01";
+            };
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, null, place))
+            {
+                fail = true;
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.Equal(FindingsList.NotUpdatedText, list.Note);
+
+                // The same set again changes nothing the rows show, yet the list fills, as its words promise (round 3).
+                fail = false;
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.Null(list.Note);
+                Assert.Single(list.Shown);
+            }
+        }
+
+        [Fact]
+        public void The_skeleton_takes_no_focus()
+        {
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, new Findings()))
+            {
+                Assert.True(list.ShowsSkeleton);
+                // Before the first set nothing in the list takes Tab or F6: the skeleton is a picture, as the page's is
+                // (PageArea's SkeletonRows; #1438 round 3).
+                Assert.False(list.SelectNextControl(null, true, true, true, false));
+                Assert.False(list.ContainsFocus);
+            }
+        }
+
+        [Fact]
+        public void The_current_row_shows_its_ring_whenever_the_list_has_the_focus_cues_or_none()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)"), Found("K-01 Error", Severity.Error, "A-02")));
+                HideCues(form);
+                Assert.True(list.Grid.Focus());
+                // No key was pressed, so Windows shows no focus cues; the ring shows all the same, as the window's rule asks of
+                // every part with the focus (#149 -7800403240; #1438 round 3).
+                Assert.False(list.Grid.Cues);
+                Assert.True(list.Grid.RingOn(list.Grid.CurrentCellAddress.Y));
+            }
+        }
+
+        [Fact]
+        public void The_failed_words_name_the_checks_that_ran_and_claim_nothing_of_the_values()
+        {
+            foreach (string words in new[] { FindingsListOptions.Default.ChecksFailedText, FindingsListOptions.Default.ChecksFailedNoneText })
+            {
+                Assert.Contains("tables' own checks", words);
+                Assert.Contains("headers, keys, required cells", words);
+                Assert.DoesNotContain("values have no problems", words);
+                Assert.DoesNotContain("problems with the tables' values", words);
             }
         }
 
@@ -99,6 +216,27 @@ namespace Platform.Tests.Window
             // The checks failing, and the first run after none.
             Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(true, Found("Z-02 Warning (type P4)")), null)));
             Assert.False(FindingsList.Same(FindingsDiff.Compare(FindingSet.Empty, Set(false), null)));
+        }
+
+        [Fact]
+        public void When_the_last_row_goes_from_under_the_focus_the_window_is_asked_to_take_it_and_the_empty_list_is_said()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                int left = 0;
+                list.FocusLeft += (s, e) => left++;
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.True(list.Grid.Focus());
+
+                // The row goes: the window is asked to give the focus to the list's tab (WindowView.FocusOpenTab), whatever
+                // the order Tab takes through the pane, and the empty state is said (#1438 round 3).
+                findings.Raise(Set(false));
+                Assert.True(list.ShowsEmpty);
+                Assert.Equal(1, left);
+                Assert.Equal(FindingsList.EmptyText, list.LastAnnouncement);
+            }
         }
     }
 }

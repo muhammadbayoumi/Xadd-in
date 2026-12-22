@@ -61,14 +61,17 @@ namespace Platform.Tests.Window
                 Assert.Equal("Issues, 2 warnings", after.AccessibleName);
                 Assert.True(after.Checked);
 
-                // Four digits are wider than B1b's 24: the box takes the count's own width, so nothing is cut.
+                // Four digits are wider than B1b's 24: the box takes the count's own width, so nothing is cut. The count is
+                // grouped, as the rows' numbers are (#1438 round 3).
                 issues.Count = 1234;
                 issues.CountWords = null;
                 view.Redraw(Info);
+                string grouped = 1234.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+                Assert.Equal(grouped, after.Sign);
                 using (var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, 12, FontStyle.Bold, GraphicsUnit.Pixel))
-                    Assert.True(after.SignBox >= TextRenderer.MeasureText("1234", sign, Size.Empty, TextFormatFlags.NoPadding).Width);
+                    Assert.True(after.SignBox >= TextRenderer.MeasureText(grouped, sign, Size.Empty, TextFormatFlags.NoPadding).Width);
                 Assert.True(after.SignBox > 24);
-                Assert.Equal("Issues, 1234", after.AccessibleName);
+                Assert.Equal("Issues, " + grouped, after.AccessibleName);
 
                 // A count that goes keeps the button too: no sign, and the title alone.
                 issues.Count = null;
