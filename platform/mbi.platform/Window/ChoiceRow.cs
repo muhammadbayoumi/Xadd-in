@@ -965,8 +965,8 @@ namespace mbi.platform.window
             }
 
             // The keyboard's ring: Supabase's focus-inset, for flush surfaces such as these touching choices: 2 inside the choice,
-            // in ring, its corners radius-md (utilities.css@86c813ec:199-208; stage 5 round 2 found the ring's corners square,
-            // where Supabase rounds them). Inside it, the study's departure: a 1-DIP band of the ground, as WinUI's high-visibility
+            // in ring, an outline that takes its element's corners (utilities.css@86c813ec:199-208; stage 5 round 2 found the
+            // ring's corners all square). Inside it, the study's departure: a 1-DIP band of the ground, as WinUI's high-visibility
             // focus visual has an outer (primary) border of 2 and an inner (secondary) one of 1
             // (FrameworkElement.FocusVisualPrimaryThickness and FocusVisualSecondaryThickness). The focus is always on the chosen
             // choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark (1.84)
