@@ -205,6 +205,23 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_column_s_own_check_found_as_the_table_is_read_is_listed_under_the_failed_words()
+        {
+            // Bar sizes' V-01 is run as the table is read, so a failed run's set still holds it: the words claim nothing it
+            // contradicts, as they say only that the rows are what reading the tables found (#1438 round 4, B optional 1).
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                var v01 = new Finding("V-01", Severity.Error, "V-01 Error (a bar size of 0)", null, "bars", new[] { TableEntities.Row("bars", "B0") }, null, null);
+                findings.Raise(Set(true, v01));
+                Assert.True(list.ShowsChecksFailed);
+                Assert.Equal(FindingsListOptions.Default.ChecksFailedText, list.ChecksFailedWords);
+                Assert.Equal("V-01", Assert.Single(list.Shown).RuleId);
+            }
+        }
+
+        [Fact]
         public void A_run_that_changes_nothing_the_rows_show_is_the_same_and_any_change_is_not()
         {
             FindingSet before = Set(false, Found("Z-02 Warning (type P4)"));
