@@ -85,6 +85,9 @@ namespace mbi.rebarx.ui
         private string _shownMark;
         // The canvases whose paint failed (DrawingCanvas.DrawFailed), made again before they show another type.
         private readonly HashSet<DrawingCanvas> _failed = new HashSet<DrawingCanvas>();
+        // The view a press is on while the reads a model change brought inside it are held, and those reads (HoldForPress).
+        private RadioButton _pressedView;
+        private IReadOnlyDictionary<TableSchema, ReadResult> _heldReads;
         // The tab's two views, a choice of two under the list of types (the session's own form: a ComboBox for two items
         // hides one of them), and the sheet's canvas, made the first time the sheet is shown.
         private RadioButton _drawingsChoice;
@@ -153,7 +156,8 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// Forgets what the tab read, as the content calls it at each Recognize and at each change it follows, then fills the
         /// body again from <paramref name="reads"/>, if it was made and the window still holds it, keeping the chosen mark
-        /// when it is still drawn, and else the first.
+        /// when it is still drawn, and else the first. Reads that come inside a press on a view are drawn when the press is
+        /// over (<see cref="HoldForPress"/>, #1574).
         /// </summary>
         internal void Refill(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
@@ -164,6 +168,7 @@ namespace mbi.rebarx.ui
                 _body = null;
                 return;
             }
+            if (HoldForPress(reads)) return;
             Fill(reads, _picker?.SelectedItem as string);
         }
 
@@ -272,6 +277,49 @@ namespace mbi.rebarx.ui
         private bool InBody(Control control) => control != null && !control.IsDisposed && control.Parent == _body;
 
         private void PickerChanged(object sender, EventArgs e) => Choose();
+
+        // A press on a view takes the focus as the button goes down, and a value left open in a table is confirmed as the focus
+        // leaves it: the model change comes inside the press. Its reads are held until the press is over, so the press ends on
+        // the view it began on, whatever the refill moves or makes again. A "Not drawn" line above the views comes or goes,
+        // and with nothing drawn the views go (#1574). True when the reads are held. A refill outside a press drops what was held.
+        private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            RadioButton pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
+                : new[] { _drawingsChoice, _sheetChoice }.FirstOrDefault(view => view != null && InBody(view.Parent) && view.Focused);
+            if (pressed == null)
+            {
+                _heldReads = null;
+                return false;
+            }
+            _heldReads = reads;
+            if (_pressedView != pressed)
+            {
+                // A view whose press never ended, its body let go, waits for nothing any more.
+                if (_pressedView != null) _pressedView.MouseCaptureChanged -= PressOver;
+                _pressedView = pressed;
+                pressed.MouseCaptureChanged += PressOver;
+                // The view takes the capture once the focus has moved; a press that leaves it without one has nothing to wait for.
+                pressed.BeginInvoke(new Action(() =>
+                {
+                    if (_pressedView == pressed && !pressed.Capture) PressOver(pressed, EventArgs.Empty);
+                }));
+            }
+            return true;
+        }
+
+        // The press on the view is over: the button came up and the view let the capture go, or the view never took it. The
+        // reads held are drawn, and the window redraws, as it does after the content's refill.
+        private void PressOver(object sender, EventArgs e)
+        {
+            if (sender != _pressedView) return;
+            _pressedView.MouseCaptureChanged -= PressOver;
+            _pressedView = null;
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = _heldReads;
+            _heldReads = null;
+            if (reads == null || _body == null || _body.IsDisposed || _body.Disposing) return;
+            Fill(reads, _picker?.SelectedItem as string);
+            _context?.Redraw();
+        }
 
         // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657).
         private static Label LeftOutList(PileDrawings drawings) => new Label

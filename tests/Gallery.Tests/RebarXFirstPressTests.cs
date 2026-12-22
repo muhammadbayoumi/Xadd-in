@@ -37,14 +37,19 @@ namespace Gallery.Tests
         // P1 zone 1, whose Count is 20 (TableEditorSamples.LongitudinalRows).
         private const int ZoneRow = 0;
         private const string SampleCount = "20";
+        // No bar is an Error (V-01) that leaves P1 out: confirmed inside the press, it puts "Not drawn: P1 (Error)" above the
+        // views, which would move the view pressed from under the pointer before the button comes up.
+        private const string LeavesP1Out = "0";
 
         [Theory]
         [InlineData("clay-light-data-drawing", SheetView, null)]
         [InlineData("clay-light-data-drawing", SheetView, SampleCount)]
         [InlineData("clay-light-data-drawing", SheetView, "19")]
+        [InlineData("clay-light-data-drawing", SheetView, LeavesP1Out)]
         [InlineData("clay-light-data-sheet-2", DrawingsView, null)]
         [InlineData("clay-light-data-sheet-2", DrawingsView, SampleCount)]
         [InlineData("clay-light-data-sheet-2", DrawingsView, "19")]
+        [InlineData("clay-light-data-sheet-2", DrawingsView, LeavesP1Out)]
         public void One_press_on_the_other_view_switches_it_and_confirms_a_value_left_open(string state, string other, string typed)
         {
             With(state, form =>
@@ -64,6 +69,13 @@ namespace Gallery.Tests
                 Assert.True(View(form, other).Checked, other + " after one press, with " + (typed ?? "no value") + " open");
                 Assert.False(View(form, other == SheetView ? DrawingsView : SheetView).Checked, state);
                 Assert.Equal(other == SheetView, Descendants(form).OfType<DrawingCanvas>().Any(c => c.Visible && c.AccessibleName.StartsWith(SheetView + ", ", StringComparison.Ordinal)));
+                // The drawings follow the value confirmed: with no bar, P1 is listed as not drawn and P2 is shown.
+                if (typed == LeavesP1Out)
+                {
+                    Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (Error)");
+                    Assert.Equal(new object[] { "P2", "P3" }, TypeList(form).Items.Cast<object>());
+                    Assert.Equal("P2", TypeList(form).SelectedItem);
+                }
                 Assert.Empty(thrown);
             });
         }
@@ -73,6 +85,7 @@ namespace Gallery.Tests
         [InlineData(null)]
         [InlineData(SampleCount)]
         [InlineData("19")]
+        [InlineData(LeavesP1Out)]
         public void One_press_on_the_type_list_opens_it_and_confirms_a_value_left_open(string typed)
         {
             With("clay-light-data-drawing", form =>
@@ -128,18 +141,40 @@ namespace Gallery.Tests
         // One press of the left button at the control's middle, as Windows delivers it: down on the control, then up on the
         // window that holds the capture after the down was handled, or else on the window under the pointer, each in that
         // window's own coordinates, each from the message loop. What a window message threw, in order.
+        // The button reads as down from the down to the up, as it does in a real press: WinForms reads it from the thread's
+        // key state (Control.MouseButtons), which a posted message leaves up. Read up, a radio taking the focus checks itself
+        // (RadioButton.OnEnter, as an arrow key moving onto it does), so the press would pass without its release.
         private static List<Exception> Press(Control control)
         {
             var thrown = new List<Exception>();
             Point screen = control.PointToScreen(new Point(control.Width / 2, control.Height / 2));
-            Post(control.Handle, WM_LBUTTONDOWN, MK_LBUTTON, screen);
-            Pump(thrown);
-            IntPtr up = GetCapture();
-            if (up == IntPtr.Zero) up = WindowFromPoint(screen);
-            Assert.NotEqual(IntPtr.Zero, up);
-            Post(up, WM_LBUTTONUP, 0, screen);
-            Pump(thrown);
+            try
+            {
+                LeftButton(down: true);
+                Post(control.Handle, WM_LBUTTONDOWN, MK_LBUTTON, screen);
+                Pump(thrown);
+                IntPtr up = GetCapture();
+                if (up == IntPtr.Zero) up = WindowFromPoint(screen);
+                Assert.NotEqual(IntPtr.Zero, up);
+                LeftButton(down: false);
+                Post(up, WM_LBUTTONUP, 0, screen);
+                Pump(thrown);
+            }
+            finally
+            {
+                LeftButton(down: false);
+            }
             return thrown;
+        }
+
+        // The left button's state in this thread's key state, which Control.MouseButtons reads.
+        private static void LeftButton(bool down)
+        {
+            var keys = new byte[256];
+            Assert.True(GetKeyboardState(keys));
+            keys[(int)Keys.LButton] = down ? (byte)0x80 : (byte)0;
+            Assert.True(SetKeyboardState(keys));
+            Assert.Equal(down ? MouseButtons.Left : MouseButtons.None, Control.MouseButtons & MouseButtons.Left);
         }
 
         private static void Post(IntPtr window, int message, int keys, Point screen)
@@ -213,5 +248,11 @@ namespace Gallery.Tests
 
         [DllImport("user32.dll")]
         private static extern bool ScreenToClient(IntPtr window, ref Point point);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetKeyboardState(byte[] keys);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetKeyboardState(byte[] keys);
     }
 }
