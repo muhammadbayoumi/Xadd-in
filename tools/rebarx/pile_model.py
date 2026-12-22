@@ -1023,13 +1023,24 @@ def cases():
     fields = dict(cslTubeDiameter=50.0, cslAboveCutOff=1000.0, spacerFewest=4.0, spacerSpacing=2400.0,
                   overCasting=1000.0, positionTolerance=75.0, verticalityTolerance=75.0)
     piles = grid("P", "P1", 2)
+    held = dict(concreteGrade="C40", slump="180 +/- 20", concreteMethod="Tremie", concreteTests="CSL", steelGrade="B500B",
+                testPileTitle="PileTypeTestPile", settingOutPiles="Project", coordinateGrid="Wgs84UtmZone38N")
     yield dict(
         id="model-fields",
-        note="#1132's inputs (#1488) at the owner's values, P1 giving 6 CSL tubes and its two piles a platform: example-p1's "
-             "schedule, and no issue, since nothing reads them yet.",
-        input=dict(preferences=dict(preferences(), **fields),
-                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, cslTubes=6.0)],
+        note="#1132's inputs (#1488) at the owner's values, with every text and option given, P1 a test pile with 6 CSL "
+             "tubes and its two piles a platform: example-p1's schedule, and no issue, since nothing reads them yet.",
+        input=dict(preferences=dict(preferences(), **fields, **held),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2, cslTubes=6.0,
+                               testPile=True)],
                    piles=[dict(p, platform=0.5) for p in piles], **p1_zones("P1")))
+    for end, at in (("low", 1), ("high", 2)):
+        yield dict(
+            id="model-fields-" + end,
+            note="#1132's inputs (#1488) each at the %s end of its range, ends included: no issue." % end,
+            input=dict(preferences=dict(preferences(), **{f[0][0].lower() + f[0][1:]: f[at] for f in MODEL_FIELDS}),
+                       types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=2,
+                                   cslTubes=0.0 if at == 1 else 16.0)],
+                       piles=[dict(p, platform=-1000.0 if at == 1 else 10000.0) for p in piles], **p1_zones("P1")))
     yield dict(
         id="model-fields-refused",
         note="#1132's inputs (#1488) each one step outside its range, the spacers' fewest 2.5 not whole, a CSL tube count "

@@ -827,8 +827,10 @@ namespace mbi.rebarx.core
         /// </summary>
         public double BottomCover { get; }
 
-        // #1132's inputs (#1488). Each number is held as given, NaN when blank; its ...OrDefault is what the calculators
-        // take: the value, or the default where it is blank. V-01 refuses a typed value out of range; nothing reads them yet.
+        // #1132's inputs (#1488). Each number is held as given, NaN when blank; its ...OrDefault is the value as typed, or
+        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it:
+        // nothing reads them yet, and step 3 of #1132, which hands them to the calculators, keeps each check's result
+        // first, as the type's BottomCoverOk does.
 
         /// <summary>The CSL tubes' outside diameter, mm, as given; NaN when blank.</summary>
         public double CslTubeDiameter { get; }

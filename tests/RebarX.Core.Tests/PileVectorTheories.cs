@@ -90,6 +90,8 @@ namespace RebarX.Core.Tests
                 { "bottom-cover", 558 },
                 { "bottom-cover-refused", 142 },
                 { "model-fields", 141 },
+                { "model-fields-high", 141 },
+                { "model-fields-low", 141 },
                 { "model-fields-refused", 150 },
             };
 
@@ -153,12 +155,19 @@ namespace RebarX.Core.Tests
                                             spacerSpacing: Number(s, "spacerSpacing"),
                                             overCasting: Number(s, "overCasting"),
                                             positionTolerance: Number(s, "positionTolerance"),
-                                            verticalityTolerance: Number(s, "verticalityTolerance"));
+                                            verticalityTolerance: Number(s, "verticalityTolerance"),
+                                            concreteGrade: (string)s["concreteGrade"], slump: (string)s["slump"],
+                                            concreteMethod: (string)s["concreteMethod"],
+                                            concreteTests: (string)s["concreteTests"], steelGrade: (string)s["steelGrade"],
+                                            testPileTitle: OptionOr(s, "testPileTitle", TestPileTitle.TestPileType),
+                                            settingOutPiles: OptionOr(s, "settingOutPiles", SettingOutPiles.KeyPlanPiles),
+                                            coordinateGrid: OptionOr(s, "coordinateGrid", CoordinateGrid.Wgs84UtmZone38N));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],
                                                                                 bottomCover: (double?)t["bottomCover"],
-                                                                                cslTubes: (double?)t["cslTubes"]));
+                                                                                cslTubes: (double?)t["cslTubes"],
+                                                                                testPile: (bool?)t["testPile"] ?? false));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
@@ -178,6 +187,12 @@ namespace RebarX.Core.Tests
         private static double Number(JObject settings, string name)
         {
             return Blank(settings[name]) ? double.NaN : (double)settings[name];
+        }
+
+        /// <summary>An option the model may leave out (#1488): its default when absent.</summary>
+        private static T OptionOr<T>(JObject settings, string name, T blank) where T : struct
+        {
+            return Blank(settings[name]) ? blank : (T)Enum.Parse(typeof(T), (string)settings[name]);
         }
 
         /// <summary>A value the model leaves blank: absent, or null.</summary>
