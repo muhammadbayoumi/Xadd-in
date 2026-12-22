@@ -322,8 +322,9 @@ namespace mbi.rebarx.ui
         public Control CreateTabBody(string tabId) =>
             string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads) : null;
 
-        // RebarX's checks come with R4's later steps.
-        public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(FindingSet.Empty);
+        /// <summary>RebarX's checks, stage 2 (#870 part 2): the core's issues as findings. Pure, so it runs off the UI thread.</summary>
+        public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation)
+            => Task.FromResult(RebarXFindings.Of(snapshot, cancellation));
 
         /// <summary>Stops following the workbook and detaches every table from the service.</summary>
         public void Dispose()
