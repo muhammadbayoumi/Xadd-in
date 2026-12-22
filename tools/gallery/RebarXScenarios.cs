@@ -168,6 +168,29 @@ namespace mbi.gallery
             Action contrastResults = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
             yield return Make1377("contrast-1377-rec-results-types", Then(contrastResults, () => OpenTakingData(contrast, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
 
+            // Round 2: Oxygen's other look, Mint (Supabase's colours), light and dark: today and the recommendation on the pages
+            // the questions are drawn on, the results, and the two stage 3 candidates. Mint's colours are its own; the grid's
+            // code is the same in every pack, so the options are compared in Clay.
+            foreach (var pack in new[] { ("mint-light", PackRegistry.SupabaseLight), ("mint-dark", PackRegistry.SupabaseDark) })
+            {
+                WindowTheme mint = WindowTheme.From(pack.Item2);
+                string at = pack.Item1 + "-1377-";
+                foreach (var look in looks)
+                {
+                    Action set = () => { look.Set(); _marks = false; };
+                    yield return Make1377(at + look.Name + "-types", Then(set, () => OpenTakingData(mint, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+                    yield return Make1377(at + look.Name + "-cage", Then(set, () => OpenTakingData(mint, newWorkbook: false)), RebarXContent.CagePage, BothSizes);
+                    yield return Make1377(at + look.Name + "-cage-menu", Then(set, () => OpenTakingData(mint, newWorkbook: false)), RebarXContent.CagePage, BothSizes, MenuOpen);
+                    yield return Make1377(at + look.Name + "-schedule", Then(set, () => OpenTakingData(mint, newWorkbook: false)), RebarXContent.SchedulePage, BothSizes);
+                }
+                Action mintResults = () => { GridLookMock.Recommended(); GridLookMock.Results = true; _marks = false; };
+                yield return Make1377(at + "rec-results-types", Then(mintResults, () => OpenTakingData(mint, newWorkbook: false)), RebarXContent.PileTypesPage, BothSizes);
+                Action rowLines = () => { GridLookMock.Recommended(); GridLookMock.RowLinesOnly = true; _marks = false; };
+                yield return Make1377(at + "lines-rows-cage", Then(rowLines, () => OpenTakingData(mint, newWorkbook: false)), RebarXContent.CagePage, BothSizes);
+                Action flatHeader = () => { GridLookMock.Recommended(); GridLookMock.FlatLightHeader = true; _marks = false; };
+                yield return Make1377(at + "header-flat-cage", Then(flatHeader, () => OpenTakingData(mint, newWorkbook: false)), RebarXContent.CagePage, BothSizes);
+            }
+
             // The reference sheet's pictures (round 2): the recommendation with each marker on the element its row names,
             // numbered as the sheet numbers it. The comparisons above carry no marker, so no outline covers a line they compare.
             WindowTheme light = WindowTheme.From(PackRegistry.ClayLight);
