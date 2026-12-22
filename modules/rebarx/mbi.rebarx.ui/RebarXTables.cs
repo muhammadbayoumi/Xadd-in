@@ -184,8 +184,9 @@ namespace mbi.rebarx.ui
                 Option<LapClearSpacing>(PileTables.LapClearSpacing),
                 Option<RingDistribution>(PileTables.RingDistribution),
                 Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
-                // Ticked in a new project (#1556, the owner's «مُعلَّمة (مُوصى به)», -7964322326).
-                Flag(PileTables.RoundAsCode, true),
+                // Ticked in a new project (#1556, the owner's «مُعلَّمة (مُوصى به)», -7964322326): the core's one decider, which a
+                // blank box reads as too (PileInput).
+                Flag(PileTables.RoundAsCode, PilePreferences.DefaultRoundAsCode),
                 Option<BarShapeReference>(PileTables.BarShapeReference, BarShapes.Name),
                 Option<KeyPlanPiles>(PileTables.KeyPlanPiles),
                 // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»

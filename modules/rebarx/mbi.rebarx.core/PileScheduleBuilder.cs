@@ -141,7 +141,8 @@ namespace mbi.rebarx.core
             _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
             CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
             bool referenceOk = CheckShapeReference(types);
-            if (stockOk && referenceOk) stockOk = CheckStockOnStep(types);
+            bool roundingOk = CheckRounding(types);
+            if (stockOk && referenceOk && roundingOk) stockOk = CheckStockOnStep(types);
             bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
             CheckEmbedment();
             CheckModelFields();
@@ -1946,11 +1947,33 @@ namespace mbi.rebarx.core
             return true;
         }
 
+        /// <summary>
+        /// The box that says whether the schedule rounds as its reference says (#1556): one neither ticked nor cleared is
+        /// refused, as #670's step outside its choices was, and stops every bar type in every type with zones of it. V-01
+        /// holds it as an option to its two choices, 0 and 1. The steps it leaves are the whole mm and none
+        /// (<see cref="PilePreferences.CutLengthStep"/>), so the checks left measure at the least a length can be.
+        /// </summary>
+        private bool CheckRounding(List<TypeState> types)
+        {
+            if (_preferences.RoundAsCode.HasValue) return true;
+            return CheckEveryBar(types, keys => Check(Cell(PileTables.Settings, 0, PileTables.RoundAsCode), null, -1, 0, false, 1,
+                                                      true, keys.ToArray()));
+        }
+
         /// <summary>An option every bar is made by: refused, it stops every bar type in every type with zones of it.</summary>
         private bool CheckEveryBarOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
         {
+            return CheckEveryBar(types, keys => CheckOption(column, value, keys));
+        }
+
+        /// <summary>
+        /// A value every bar is made by, held by <paramref name="check"/> against every bar type in every type with zones of
+        /// it: refused, it stops them all.
+        /// </summary>
+        private bool CheckEveryBar(List<TypeState> types, Func<IEnumerable<OutputKey>, bool> check)
+        {
             var fed = types.SelectMany(t => AllRoles.Where(r => t.Zones(r).Count > 0).Select(r => (Type: t, Role: r))).ToList();
-            if (CheckOption(column, value, fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark)))) return true;
+            if (check(fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark)))) return true;
             foreach (var f in fed)
                 f.Type.Blocked.Add(f.Role);
             return false;

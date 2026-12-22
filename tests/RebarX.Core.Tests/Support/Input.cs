@@ -54,7 +54,7 @@ namespace RebarX.Core.Tests.Support
                                         LapClearSpacing lapSpacing = LapClearSpacing.PairAsOneBar,
                                         RingDistribution rings = RingDistribution.FromTopWithBottomRing,
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
-                                        bool roundAsCode = true,
+                                        bool? roundAsCode = PilePreferences.DefaultRoundAsCode,
                                         BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
                                         KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN,
                                         double embedment = double.NaN,

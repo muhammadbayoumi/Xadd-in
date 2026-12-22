@@ -974,6 +974,34 @@ namespace RebarX.Core.Tests
             Assert.Equal(PileTables.BarShapeReference, Expect.Single(referenceRefused, PileRules.ValueImpossible).Data["field"]);
         }
 
+        [Fact]
+        public void A_box_neither_ticked_nor_cleared_stops_every_bar_of_every_type()
+        {
+            // Every bar's cut length is rounded as the box says (#1556), as it was by #670's step, which V-01 refused outside
+            // its choices: so is a box that holds neither TRUE nor FALSE. P2 has no rings, so its rings are not stopped.
+            var input = new Input { Preferences = Input.With(roundAsCode: null) };
+            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.RoundAsCode);
+            Assert.Equal("1", issue.Data["max"]);
+            Assert.Equal("true", issue.Data["whole"]);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
+                          (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked.OrderBy(r => r));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral }, Expect.Type(schedule, "P2").Blocked.OrderBy(r => r));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.False(schedule.IsComplete);
+
+            // 12010.5 is off even the whole mm a refused box leaves the checks at, so the one finding is still the box's.
+            PileSchedule offStep = new Input { Preferences = Input.With(stock: 12010.5, roundAsCode: null) }.Build();
+            Assert.Equal(PileTables.RoundAsCode, Expect.Single(offStep, PileRules.ValueImpossible).Data["field"]);
+        }
+
         [Theory]
         [InlineData(2)]     // past BS 8666:2005, the last of the two editions (#1555)
         [InlineData(-1)]

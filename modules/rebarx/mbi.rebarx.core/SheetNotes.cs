@@ -61,7 +61,7 @@ namespace mbi.rebarx.core
             var lines = new List<string>
             {
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                (preferences.RoundAsCode ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
+                (preferences.RoundAsCode == true ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
                     + BarShapes.Name(type.ShapeReference) + ".",
             };
             lines.AddRange(Steel(letter, type.ShapeReference));

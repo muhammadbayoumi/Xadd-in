@@ -121,21 +121,41 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// The box beside the code (#1556): TRUE rounds as the code says and FALSE to the whole mm; a blank takes it ticked,
-        /// as creation writes it (the owner's «مُعلَّمة (مُوصى به)», -7964322326), and so does a value that is neither, which
-        /// the platform names as wrong, so the run stops on its error, not on a guess.
+        /// The box beside the code (#1556): TRUE rounds as the code says and FALSE to the whole mm, and a blank takes it ticked,
+        /// as creation writes it (the owner's «مُعلَّمة (مُوصى به)», -7964322326). A value that is neither, a text "FALSE"
+        /// too, reaches the core as null, which V-01 refuses, stopping every bar (the review of #1626): the platform names it
+        /// as wrong, and no guess becomes a schedule that claims to comply.
         /// </summary>
         [Theory]
         [InlineData(true, true)]
         [InlineData(false, false)]
         [InlineData(null, true)]
-        [InlineData("No", true)]
-        public void The_box_beside_the_code_reads_as_ticked_or_cleared_and_a_blank_is_ticked(object cell, bool expected)
+        [InlineData("No", null)]
+        [InlineData("FALSE", null)]
+        [InlineData("TRUE", null)]
+        [InlineData(0.0, null)]
+        public void The_box_beside_the_code_reads_as_ticked_or_cleared_a_blank_as_ticked_and_any_other_value_as_neither(object cell, bool? expected)
         {
             PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(PileTables.RoundAsCode, cell))));
 
             Assert.Equal(expected, input.Project.Preferences.RoundAsCode);
-            Assert.Equal(cell is string, input.HasError);
+            Assert.Equal(expected == null, input.HasError);
+        }
+
+        /// <summary>
+        /// One decider for a blank box (the review of #1626): creation writes <see cref="PilePreferences.DefaultRoundAsCode"/>,
+        /// a blank box reads as it, and a project that gives no box takes it, so the page and the schedule agree on it.
+        /// </summary>
+        [Fact]
+        public void A_blank_box_reads_as_the_box_creation_writes_and_the_core_takes_when_given_none()
+        {
+            CellValue start = RebarXTables.StartingSettingsRow()[RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode)];
+            PileInput blank = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(PileTables.RoundAsCode, null))));
+            object core = typeof(PilePreferences).GetConstructors().Single().GetParameters().Single(p => p.Name == "roundAsCode").DefaultValue;
+
+            Assert.Equal(CellKind.Boolean, start.Kind);
+            Assert.Equal(start.Boolean, blank.Project.Preferences.RoundAsCode);
+            Assert.Equal(start.Boolean, core);
         }
 
         [Theory]

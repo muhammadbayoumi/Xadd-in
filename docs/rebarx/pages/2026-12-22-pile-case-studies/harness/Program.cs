@@ -113,7 +113,7 @@ internal static class Program
              "bottom_cover", p.BottomCover, "size_change_lap_bar", p.SizeChangeLapBar.ToString(),
              "size_change_lap_position", p.SizeChangeLapPosition.ToString(), "added_bars_start", p.AddedBarsStart.ToString(),
              "lap_clear_spacing", p.LapClearSpacing.ToString(), "ring_distribution", p.RingDistribution.ToString(),
-             "spiral_end_turns", p.SpiralEndTurns.ToString(), "rounding", p.RoundAsCode ? "AsCode" : "OneMm",
+             "spiral_end_turns", p.SpiralEndTurns.ToString(), "rounding", p.RoundAsCode == null ? "Refused" : p.RoundAsCode.Value ? "AsCode" : "OneMm",
              "key_plan", p.KeyPlanPiles.ToString(), "test_title", p.TestPileTitle.ToString(),
              "spacer_fewest", p.SpacerFewestOrDefault, "spacer_spacing", p.SpacerSpacingOrDefault,
              "csl_diameter", p.CslTubeDiameterOrDefault, "csl_above", p.CslAboveCutOffOrDefault,

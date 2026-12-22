@@ -174,6 +174,105 @@ namespace Platform.Tests.Window
         }
 
         /// <summary>
+        /// With no row the box's cell draws as an empty value cell does (the review of #1626): no box, ticked, cleared or
+        /// mixed. A grid on a form never shown displays no cell, so the cell is measured from the columns and the rows.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void With_no_row_the_box_cell_draws_as_an_empty_value_cell(bool fromTrue)
+        {
+            WithBox(fromTrue ? CellValue.FromBoolean(true) : CellValue.FromText("Yes"), (store, edits, view) =>
+            {
+                TableEditorRow row = view.Editor.EditorRows[0];
+                store.DeleteRows(Rounding, new[] { new RowRef(row.Key, row.SheetRow) });
+                edits.Reload();
+                view.Bind(edits.Current.Tables[Rounding.TableId]);
+                DataGridView grid = view.Record.Grids[0];
+                grid.Width = Math.Max(grid.Width, 400);
+                using (var bitmap = new Bitmap(Math.Max(grid.Width, 1), Math.Max(grid.Height, 1)))
+                {
+                    grid.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size));
+                    Rectangle above = ValueCellBounds(grid, 0), box = ValueCellBounds(grid, Round);
+                    Assert.True(above.Width > 8 && above.Height > 8 && box.Bottom <= bitmap.Height && box.Right <= bitmap.Width,
+                                "no room to compare: " + above + " " + box + " in " + bitmap.Size);
+                    Assert.Equal(PixelsIn(bitmap, above), PixelsIn(bitmap, box));
+                }
+            });
+        }
+
+        /// <summary>
+        /// A TRUE or FALSE typed as text draws the mixed box (the review of #1626): the box decides by the value's kind, as the
+        /// read does, never by the words it is drawn as, so the page shows what the read names as wrong. Every box sits in the
+        /// middle of its cell, the mixed box too.
+        /// </summary>
+        [Theory]
+        [InlineData("FALSE")]
+        [InlineData("TRUE")]
+        [InlineData("false")]
+        public void A_TRUE_or_FALSE_typed_as_text_draws_the_mixed_box_in_the_middle_of_its_cell(string text)
+        {
+            WithBox(CellValue.FromText(text), (store, edits, view) =>
+            {
+                Assert.Null(Box(view).Value);
+                Assert.True(((TableRecord.RecordBoxCell)Box(view)).Neither);
+                Assert.Contains("needs TRUE or FALSE", Box(view).ToolTipText);
+                Assert.Equal(DataGridViewContentAlignment.MiddleCenter, Box(view).Style.Alignment);
+            });
+        }
+
+        /// <summary>
+        /// A read shown in the box writes nothing back (the review of #1626): the record sets the box as it shows a read, which
+        /// the grid reports as a change, and only a press is the user's. A value that is neither and a blank both show without
+        /// a Set.
+        /// </summary>
+        [Theory]
+        [InlineData(true, "Yes")]
+        [InlineData(false, "")]
+        public void A_read_shown_in_the_box_writes_nothing_back(bool start, string read)
+        {
+            WithBox(CellValue.FromBoolean(start), (store, edits, view) =>
+            {
+                CellValue value = read.Length == 0 ? CellValue.Empty : CellValue.FromText(read);
+                store.SetCell(Rounding.TableId, view.Editor.EditorRows[0].SheetRow, "Round", value);
+                int calls = store.Calls;
+                edits.Reload();
+                view.Bind(edits.Current.Tables[Rounding.TableId]);
+                Assert.Equal(calls, store.Calls);
+                Assert.Equal(value, store.Read(Rounding).Snapshot.Rows[0]["Round"]);
+            }, fallback: true);
+        }
+
+        /// <summary>
+        /// A screen reader hears the box as it is drawn (the review of #1626): mixed for a value that is neither, not cleared,
+        /// and with no row neither ticked nor cleared but unavailable.
+        /// </summary>
+        [Fact]
+        public void A_screen_reader_hears_the_mixed_box_as_mixed_and_a_box_with_no_row_as_unavailable()
+        {
+            const AccessibleStates told = AccessibleStates.Mixed | AccessibleStates.Checked | AccessibleStates.Unavailable;
+            WithBox(CellValue.FromText("Yes"), (store, edits, view) =>
+            {
+                Assert.Equal(AccessibleStates.Mixed, Box(view).AccessibilityObject.State & told);
+                Assert.Equal(string.Empty, Box(view).AccessibilityObject.Value);
+            });
+            WithBox(CellValue.FromBoolean(false), (store, edits, view) =>
+            {
+                Assert.Equal(AccessibleStates.None, Box(view).AccessibilityObject.State & told);
+                Assert.Equal("False", Box(view).AccessibilityObject.Value);
+            });
+            WithBox(CellValue.FromBoolean(true), (store, edits, view) =>
+            {
+                TableEditorRow row = view.Editor.EditorRows[0];
+                store.DeleteRows(Rounding, new[] { new RowRef(row.Key, row.SheetRow) });
+                edits.Reload();
+                view.Bind(edits.Current.Tables[Rounding.TableId]);
+                Assert.Equal(AccessibleStates.Unavailable, Box(view).AccessibilityObject.State & told);
+                Assert.Equal(string.Empty, Box(view).AccessibilityObject.Value);
+            });
+        }
+
+        /// <summary>
         /// A screen reader names the box as its row's label (#1556's design review, 2): the grid's own name, "Value Row n",
         /// says neither what the box sets nor why.
         /// </summary>
@@ -240,6 +339,12 @@ namespace Platform.Tests.Window
             Assert.NotEqual(ticked, Lone(true, neither: false, readOnly: true));
             Assert.NotEqual(cleared, Lone(false, neither: false, readOnly: true));
             Assert.NotEqual(mixed, Lone(null, neither: true, readOnly: true));
+
+            // Each disabled box draws its own state (the review of #1626): a read-only TRUE is no cleared box, nor is a
+            // read-only value that is neither.
+            string clearedDisabled = Lone(false, neither: false, readOnly: true);
+            Assert.NotEqual(Lone(true, neither: false, readOnly: true), clearedDisabled);
+            Assert.NotEqual(Lone(null, neither: true, readOnly: true), clearedDisabled);
         }
 
 
@@ -250,6 +355,28 @@ namespace Platform.Tests.Window
         private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
         private static DataGridViewCell Box(TableView view) => view.Record.Grids[0].Rows[Round].Cells[TableRecord.ValueName];
+
+        // The value cell of a record's row, from the columns' widths and the rows' heights.
+        private static Rectangle ValueCellBounds(DataGridView grid, int row)
+        {
+            DataGridViewColumn value = grid.Columns[TableRecord.ValueName];
+            int x = grid.RowHeadersVisible ? grid.RowHeadersWidth : 0;
+            foreach (DataGridViewColumn c in grid.Columns)
+                if (c.Visible && c.DisplayIndex < value.DisplayIndex) x += c.Width;
+            int y = grid.ColumnHeadersVisible ? grid.ColumnHeadersHeight : 0;
+            for (int i = 0; i < row; i++) y += grid.Rows[i].Height;
+            return new Rectangle(x, y, value.Width, grid.Rows[row].Height);
+        }
+
+        // The pixels inside a cell's borders, which the rows share.
+        private static string PixelsIn(Bitmap bitmap, Rectangle cell)
+        {
+            var pixels = new List<int>();
+            for (int y = cell.Top + 4; y < cell.Bottom - 4; y++)
+                for (int x = cell.Left + 4; x < cell.Right - 4; x++)
+                    pixels.Add(bitmap.GetPixel(x, y).ToArgb());
+            return cell.Width + "x" + cell.Height + ":" + string.Join(",", pixels);
+        }
 
         // Space on the box, down and up, as the keyboard sends it; then the posts run, as the read that follows a Set does.
         private static void Press(TableView view)

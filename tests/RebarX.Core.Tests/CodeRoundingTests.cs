@@ -93,6 +93,29 @@ namespace RebarX.Core.Tests
             Assert.All(r1.Bars, b => Assert.True(b.A % 5 == 0 && (b.B ?? 0) % 5 == 0, b.Mark + ": A " + b.A + ", B " + b.B));
         }
 
+        /// <summary>
+        /// A ring is cut from its B as rounded (the tests review of #1626, SHOULD-3). On a D 800 pile with a T12 spiral and T25
+        /// bars, a T16 ring's A of 576 goes down to 575 and its B of 768 up to 770: pi (575 - 16) + 770 = 2526.2, up to 2550.
+        /// From B as worked out it would be 2524.2, up to 2525, a ring 1.2 mm short of the shape it is bent to.
+        /// </summary>
+        [Fact]
+        public void A_rings_cut_length_comes_from_its_B_as_rounded()
+        {
+            var input = new Input
+            {
+                Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: 48, roundAsCode: true),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "R1", 800, 75, 6000, 2) },
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "R1", 0, 6000, 12, 25) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "R1", 0, 6000, 12, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "R1", 0, 6000, 16, 2000) },
+                Piles = new List<PileRow>(),
+            };
+            ScheduleBar ring = Expect.Bars(Expect.Type(input.Build(), "R1"), BarRole.Ring).Single();
+            Assert.Equal(575, ring.A);
+            Assert.Equal(770, ring.B);
+            Assert.Equal(2550, ring.Length);
+        }
+
         [Fact]
         public void Not_ticked_the_lengths_go_up_to_the_whole_mm_and_the_dimensions_stay_as_worked_out()
         {

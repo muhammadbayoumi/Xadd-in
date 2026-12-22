@@ -594,6 +594,87 @@ namespace Platform.Tests.Hosting
         }
 
         // A left click in the middle of a control, posted as Windows posts it, through Excel's loop.
+        private static readonly TableSchema Rounding = new TableSchema("rounding", "Rounding", new string[0], new[]
+        {
+            new ColumnSpec("Stock length", ColumnType.Number, true, unit: "mm"),
+            new ColumnSpec("Round", ColumnType.Boolean, false),
+        }, new TableSheetLayout("Rounding"));
+
+        [Fact]
+        public void Space_and_a_click_set_a_records_box_through_Excels_loop_and_the_box_keeps_the_focus()
+        {
+            // A TRUE or FALSE value in a record (#1556), on the model of Excel's loop (the review of #1626): a posted click and
+            // posted keys, with another control on the page that the focus could move on to, as the Settings page's other
+            // parts are. Each press is one Set, and the box keeps the focus.
+            Sta.Run(() =>
+            {
+                var store = new InMemoryTableStore(TextHasher.Instance);
+                store.Add(Rounding.TableId, Rounding.DefaultName, TableSheetLayout.HeaderRow, Rounding.Columns.Select(c => c.Header).ToArray(),
+                          new[] { new[] { CellValue.FromNumber(12000), CellValue.FromBoolean(true) } });
+                var edits = new EditService(new[] { Rounding }, store, TextHasher.Instance);
+                edits.Reload();
+
+                using (var owner = new Form { ShowInTaskbar = false })
+                using (var viewWindow = new ShellWindow(new FakeShellWindowApi(), owner.Handle, 600, 400))
+                using (var view = new WindowView(viewWindow, WindowTheme.From(PackRegistry.ClayLight), new DrawnFrameTests.FakeApi(), new ControlThemes()))
+                using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 600, 400) { Size = new Size(900, 500) })
+                {
+                    IntPtr unused = viewWindow.Handle;
+                    TableView table = view.CreateTable(Rounding);
+                    table.Dock = DockStyle.Fill;
+                    var page = new Panel { Dock = DockStyle.Fill };
+                    page.Controls.Add(table);
+                    page.Controls.Add(new TextBox { Dock = DockStyle.Bottom });
+                    window.SetContent(page);
+                    table.ShowAsRecord(new[]
+                    {
+                        new RecordSection("Code", null, new[] { RecordRow.Column("Stock length", null), RecordRow.Column("Round", "As the code says") }),
+                    });
+                    table.Bind(edits.Current.Tables[Rounding.TableId]);
+                    using (TableEdits.Attach(table, edits, Rounding.TableId))
+                    {
+                        owner.Show();
+                        window.ShowOwned();
+                        PumpLikeExcel();
+                        DataGridView grid = table.Record.Grids[0];
+                        Func<CellValue> held = () => store.Read(Rounding).Snapshot.Rows[0]["Round"];
+
+                        ClickBox(grid);
+                        int calls = store.Calls;
+                        CellValue before = held();
+                        Press(Keys.Space);
+                        Assert.Equal(calls + 1, store.Calls);
+                        Assert.NotEqual(before, held());
+                        Press(Keys.Space);
+                        Assert.Equal(calls + 2, store.Calls);
+                        Assert.Equal(before, held());
+                        Assert.True(grid.ContainsFocus);
+
+                        // Enter on the last row ends the box's edit and leaves it current: Space sets it again, and so does a click.
+                        Press(Keys.Enter);
+                        Press(Keys.Space);
+                        Assert.Equal(calls + 3, store.Calls);
+                        Press(Keys.Enter);
+                        ClickBox(grid);
+                        Assert.Equal(calls + 4, store.Calls);
+                        Assert.Equal(before, held());
+                        Assert.True(grid.ContainsFocus);
+                    }
+                }
+            });
+        }
+
+        // A left click in the middle of a record's box (#1556), which sits in the middle of its cell, posted as Windows posts it.
+        private static void ClickBox(DataGridView grid)
+        {
+            Rectangle cell = grid.GetCellDisplayRectangle(grid.Columns[TableRecord.ValueName].Index, 1, false);
+            Assert.False(cell.IsEmpty);
+            IntPtr at = (IntPtr)(((cell.Y + cell.Height / 2) << 16) | (cell.X + cell.Width / 2));
+            Assert.True(PostMessage(grid.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+            Assert.True(PostMessage(grid.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
+            PumpLikeExcel();
+        }
+
         private static void Click(Control control)
         {
             IntPtr at = (IntPtr)(((control.Height / 2) << 16) | (control.Width / 2));

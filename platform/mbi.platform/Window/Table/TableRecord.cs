@@ -702,11 +702,13 @@ namespace mbi.platform.window
                 DataGridViewCellFormattingEventArgs shown = _editor.FormatCell(column, row, raw, new DataGridViewCellStyle(_editor.DefaultCellStyle));
                 if (value is RecordBoxCell box)
                 {
-                    box.Value = Ticked(shown.Value as string);
+                    box.Value = Ticked(_editor.ShownValueAt(column, row));
                     box.Neither = box.Value == null;
                 }
                 else value.Value = shown.Value as string ?? string.Empty;
-                value.Style.Alignment = shown.CellStyle.Alignment;
+                // A box sits in the middle of its cell in every state (#1556's design, row 2): the table aligns a value that is
+                // no TRUE or FALSE as a text, at the left.
+                value.Style.Alignment = value is RecordBoxCell ? DataGridViewContentAlignment.MiddleCenter : shown.CellStyle.Alignment;
                 if (shown.CellStyle.Font != null && shown.CellStyle.Font.Italic) value.Style.Font = _italic;
                 // The value's kind (#1377 Q1 A), as the table's cell has it: its colour (ColourProblems) and an inherited
                 // value's mark (RecordValueCell) follow from it.
@@ -766,14 +768,12 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// A box's value from what the table's grid shows (#1556): ticked for TRUE, cleared for FALSE, as the cell holds it or
-        /// as its fallback fills a blank; null, Windows' mixed box (<see cref="RecordBoxCell.Neither"/>), for a blank with no
-        /// fallback or a value that is neither, which the read names as wrong.
+        /// A box's value from the value the table's grid shows (#1556), by its kind as the read decides it
+        /// (<see cref="TableReading"/>), never by the words it is drawn as: ticked for TRUE, cleared for FALSE, as the cell
+        /// holds it or as its fallback fills a blank; null, Windows' mixed box (<see cref="RecordBoxCell.Neither"/>), for a
+        /// blank with no fallback or any other value, a text "FALSE" too, which the read names as wrong.
         /// </summary>
-        private static object Ticked(string shown) =>
-            string.Equals(shown, "TRUE", StringComparison.OrdinalIgnoreCase) ? true
-            : string.Equals(shown, "FALSE", StringComparison.OrdinalIgnoreCase) ? (object)false
-            : null;
+        private static object Ticked(CellValue shown) => shown.Kind == CellKind.Boolean ? (object)shown.Boolean : null;
 
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)
         {
@@ -928,6 +928,24 @@ namespace mbi.platform.window
 
                 public override string Name =>
                     Owner.OwningRow?.Cells[ColumnName].Value as string is string label && label.Length > 0 ? label : base.Name;
+
+                /// <summary>
+                /// The box as it is drawn (the review of #1626): mixed for a value that is neither TRUE nor FALSE, not cleared,
+                /// and unavailable with no row, where no box is drawn and nothing is ticked or cleared. WinForms' own UIA toggle
+                /// state, which Narrator reads, is out of its reach (#1656).
+                /// </summary>
+                public override AccessibleStates State
+                {
+                    get
+                    {
+                        var box = (RecordBoxCell)Owner;
+                        if (box.Value != null) return base.State;
+                        return (base.State & ~AccessibleStates.Checked) | (box.Neither ? AccessibleStates.Mixed : AccessibleStates.Unavailable);
+                    }
+                }
+
+                /// <summary>The box's value as it is drawn: none for a box neither ticked nor cleared, which the grid's own says is False.</summary>
+                public override string Value => ((RecordBoxCell)Owner).Value == null ? string.Empty : base.Value;
             }
         }
 
