@@ -394,7 +394,10 @@ namespace mbi.gallery
         /// <summary>
         /// Every one of RebarX's tables with the samples' rows, Pile types holding <paramref name="typeRows"/>, or missing from
         /// the workbook where that is null. Each type in it has zones: the first type the samples' P1's, the second P2's, the
-        /// third P3's, the fourth P1's again, and so on; Piles keeps the samples' piles of the types it holds.
+        /// third P3's, the fourth P1's again, and so on; and piles the same way, so that no type is left out of the drawings
+        /// for having none (a pile count of 0 stops a type). A type the samples hold keeps their piles; any other takes copies
+        /// of its sample's piles, marked with its own mark first, and set 10 m further east for each type before it, so that
+        /// no two piles stand in one place.
         /// </summary>
         private static InMemoryTableStore Tables(IReadOnlyList<CellValue[]> typeRows)
         {
@@ -411,10 +414,22 @@ namespace mbi.gallery
                 else if (marks != null && (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones))
                     rows = marks.SelectMany((mark, k) => SampleRows(schema).Where(r => r[0].Text == "P" + (k % 3 + 1)).Select(r => Marked(r, mark))).ToList();
                 else if (marks != null && schema == RebarXTables.Piles)
-                    rows = SampleRows(schema).Where(r => marks.Contains(r[1].Text)).ToList();
+                    rows = marks.SelectMany((mark, k) => SampleRows(schema).Where(r => r[1].Text == "P" + (k % 3 + 1)).Select(r => PileOf(r, mark, k))).ToList();
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
             }
             return tables;
+        }
+
+        // A sample pile for the type at index k: the sample itself where the type is the sample's own, else a copy with the
+        // type's mark before its pile mark, the type in Type, and the easting 10 m further east for each type before it.
+        private static CellValue[] PileOf(CellValue[] sample, string mark, int k)
+        {
+            if (sample[1].Text == mark) return sample;
+            CellValue[] copy = sample.ToArray();
+            copy[0] = CellValue.FromText(mark + "-" + sample[0].Text);
+            copy[1] = CellValue.FromText(mark);
+            copy[2] = CellValue.FromNumber(sample[2].Number + 10.0 * k);
+            return copy;
         }
 
         private static CellValue[] Row(params object[] cells) =>
