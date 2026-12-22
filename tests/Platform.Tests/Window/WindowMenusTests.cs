@@ -275,6 +275,49 @@ namespace Platform.Tests.Window
             Assert.Equal(new[] { "copy" }, pressed);
         }
 
+        // G2 (#994): A2's main action and an item of ⋯ More that ask first go through the window's confirm, and run on a yes.
+        [Fact]
+        public void A2_s_main_action_and_a_More_item_that_ask_first_go_through_the_window_s_confirm()
+        {
+            var pressed = new List<string>();
+            var asked = new List<string>();
+            var page = new WindowPage("rebarx.schedule", "Bar schedule", new[]
+            {
+                new PageAction("rebarx.delete", "Delete schedule", null, new ButtonAction(() => pressed.Add("delete"),
+                    emphasis: ButtonEmphasis.Primary, confirm: new ConfirmRequest("Delete schedule?", null, "Delete"))),
+                new PageAction("rebarx.clear", "Clear marks", "rotate-cw", new ButtonAction(() => pressed.Add("clear"),
+                    confirm: new ConfirmRequest("Clear marks?", null, "Clear"))),
+            });
+            using (var window = new TestWindow())
+            using (WindowView view = OpenView(window, 1100, Content(page)))
+            {
+                SlotPress.SetAsker(window, (r, e) => { asked.Add(r.Title); return true; });
+                Top(view).A2End.Items[WindowButtons.MainId].PerformClick();
+                Assert.Equal(new[] { "Delete schedule?" }, asked);
+                Assert.Equal(new[] { "delete" }, pressed);
+            }
+
+            // A menu item (⋯ More, G1) on a menu the window opens from one of its controls, as ShowMenu does.
+            var images = new List<Image>();
+            using (var window = new Form { ShowInTaskbar = false })
+            using (var button = new Button())
+            using (var menu = new ContextMenuStrip())
+            {
+                window.Controls.Add(button);
+                window.Show();
+                var slot = new ButtonSlot(ButtonScope.PerProduct, "rebarx.clear", "rotate-cw", new ButtonAction(() => pressed.Add("clear"),
+                    confirm: new ConfirmRequest("Clear marks?", null, "Clear")));
+                menu.Items.Add(WindowMenus.Item(slot, "Clear marks", Theme("clay.light"), 96, images));
+                menu.Show(button, Point.Empty);
+                SlotPress.SetAsker(window, (r, e) => { asked.Add(r.Title); return true; });
+                menu.Items["rebarx.clear"].PerformClick();
+                menu.Close();
+            }
+            foreach (Image i in images) i.Dispose();
+            Assert.Equal(new[] { "Delete schedule?", "Clear marks?" }, asked);
+            Assert.Equal(new[] { "delete", "clear" }, pressed);
+        }
+
         // A2 in the window (#961): the open page's title beside the ⌄ that opens G1, its main action, and ⋯ More while it
         // has other actions; B2 opens G4.
         [Fact]

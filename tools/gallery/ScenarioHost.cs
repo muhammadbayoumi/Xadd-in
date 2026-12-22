@@ -33,7 +33,7 @@ namespace mbi.gallery
             RunMessages(() => form = scenario.Open());
             try
             {
-                if (size.ClientSize.HasValue) RunMessages(() => SetClient(form, size.ClientSize.Value));
+                if (size.ClientSize.HasValue) RunMessages(() => SizeClient(form, size.ClientSize.Value));
                 else if (size.LogicalSize.HasValue) RunMessages(() => SizeLogically(form, size));
                 RunMessages(() => scenario.Arrange(form));
                 return form;
@@ -50,29 +50,24 @@ namespace mbi.gallery
         private static void SizeLogically(Form form, ScenarioSize size)
         {
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
-                SetClient(form, size.PixelsAt(Native.WindowDpi(form.Handle)), logical: true);
+                SizeClient(form, size.PixelsAt(Native.WindowDpi(form.Handle)));
         }
 
-        // #1526, corrected on #1379's mock branch only (it never merges): a window that draws its own frame moves its
-        // client's top up to the window's top on WM_NCCALCSIZE (DrawnFrame.TryNcCalcSize) once it shows, so a ClientSize
-        // set the usual way comes out taller by the caption WinForms reserved for it. The size asked is kept, and once the
-        // window shows its client is read back and its bounds corrected by the difference (ShowAt); a window with Windows'
-        // frame needs nothing.
-        private static readonly System.Collections.Generic.Dictionary<Form, (Size Size, bool Logical)> Asked =
-            new System.Collections.Generic.Dictionary<Form, (Size, bool)>();
-
-        private static void SetClient(Form form, Size wanted, bool logical = false)
+        // The size a scenario names is the client Windows gives its window (#1526). WinForms sizes the window for Windows'
+        // caption and keeps, as its client, the size it asked for. A window that draws its own frame, as the module window's
+        // DrawnFrame does, gives that caption's height to its client in WM_NCCALCSIZE: 30 logical pixels more. So the client
+        // is read back from Windows and, where it differs, the window is corrected by the difference. A frame change comes
+        // first (the shipped call, as WindowView takes its frame), so WinForms reads its bounds from Windows: ShellWindow's
+        // minimum is read from them, and with the client WinForms asked for it would hold the window at the taller size. A
+        // window with Windows' frame reads back equal and is left as it is. A window wider than the desktop stays as wide as
+        // Windows lets it be, as on a CI runner's 1,024-pixel screen, and WinForms then holds the client it really has.
+        private static void SizeClient(Form form, Size client)
         {
-            form.ClientSize = wanted;
-            Asked[form] = (wanted, logical);
-            Correct(form, wanted);
-        }
-
-        private static void Correct(Form form, Size wanted)
-        {
-            Size got = form.ClientSize;
-            if (got != wanted)
-                form.Size = new Size(form.Width - (got.Width - wanted.Width), form.Height - (got.Height - wanted.Height));
+            form.ClientSize = client;
+            Size given = Native.ClientSize(form.Handle);
+            if (given == client) return;
+            NativeWindowFrameApi.Instance.FrameChanged(form.Handle);
+            form.Size = new Size(form.Width + client.Width - given.Width, form.Height + client.Height - given.Height);
         }
 
         /// <summary>
@@ -87,20 +82,6 @@ namespace mbi.gallery
             {
                 if (owner != null) form.Show(owner);
                 else form.Show();
-            });
-            // #1526 (mock only): the client as asked, now that the frame is drawn.
-            if (!Asked.TryGetValue(form, out (Size Size, bool Logical) asked)) return;
-            Asked.Remove(form);
-            RunMessages(Application.DoEvents);
-            RunMessages(() =>
-            {
-                if (!asked.Logical)
-                {
-                    Correct(form, asked.Size);
-                    return;
-                }
-                using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
-                    Correct(form, asked.Size);
             });
         }
 

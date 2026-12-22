@@ -130,13 +130,13 @@ namespace mbi.window.core
         }
 
         /// <summary>
-        /// Whether the action asks a question before its job runs (<see cref="ButtonAction.ConfirmText"/>). A page's
+        /// Whether the action asks a question before its job runs (<see cref="ButtonAction.Confirm"/>). A page's
         /// banners and its empty state run their actions at once: the question is asked only by the window's confirm (G2),
         /// for A2 and the menu ⋯ More opens, so those places refuse an action that asks first (W-S6 part 3, #903).
         /// </summary>
         internal bool AsksFirst
         {
-            get { return Action != null && Action.ConfirmText != null; }
+            get { return Action != null && Action.Confirm != null; }
         }
 
         // The refusal of an action that asks first, in a place that runs its actions at once (W-S6 part 3, #903).

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أولويات RebarX بالأقسام</title>
+<meta name="claude:search" content="A priorities board for the RebarX module, split into four parallel tracks: interface, calculations, drawing output and verification. Each track shows its goal, the work in progress, the next items in order, and the decisions waiting on the owner. Written in Arabic, laid out as four columns like a kanban or roadmap board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#10131c,#e7e9f0);--mute:light-dark(#545b6b,#a4abbd);
+--zone:light-dark(#eef2ff,#131a2e);--line:light-dark(#d8deec,#242c44);
+--ui:#1240e0;--calc:#b42318;--ver:#6d4fd8;
+--stop:#b42318;--wrong:#c2410c;--miss:#1240e0;--look:light-dark(#6b7280,#9aa3b5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+bdi{unicode-bidi:isolate}
+.revs{background:#0b2fb0;color:#fff;font-size:13px;padding:6px 16px}
+.revs div{max-width:1240px;margin:0 auto}
+.revs a{color:#fff}
+header{background:var(--ui);color:#fff;padding:22px 16px 20px}
+header div,main{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.6vw,46px);line-height:1.1;margin:0 0 8px;font-weight:700}
+header p{margin:0 0 6px;font-size:17px;max-width:62em;opacity:.95}
+main{padding:18px 16px 40px}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:0 0 16px;font-size:14px;color:var(--mute)}
+.key b{color:var(--ink)}
+.t{display:inline-block;font-size:12px;font-weight:600;line-height:1;padding:4px 7px;border-radius:4px;color:#fff;margin-inline-end:6px;vertical-align:1px}
+.stop{background:var(--stop)}.wrong{background:var(--wrong)}.miss{background:var(--miss)}.look{background:var(--look)}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1100px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.board{grid-template-columns:minmax(0,1fr)}}
+section.lane{background:var(--zone);border-radius:8px;overflow:hidden}
+.ui{--c:var(--ui)}.calc{--c:var(--calc)}.out{--c:#10131c}.ver{--c:var(--ver)}
+.head{background:var(--c);color:#fff;padding:12px 14px}
+.head h2{margin:0 0 4px;font-size:22px;line-height:1.2}
+.head .goal{margin:0;font-size:15px;opacity:.95}
+.head .cnt{margin:6px 0 0;font-size:13px;opacity:.85}
+.lane h3{margin:14px 14px 6px;font-size:14px;font-weight:600;color:var(--mute)}
+.lane ol,.lane ul{margin:0;padding:0 14px 4px;list-style:none}
+.lane li{padding:7px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
+.lane li:first-child{border-top:0}
+.lane ol{counter-reset:n}
+.lane ol li{counter-increment:n;display:grid;grid-template-columns:1.6em minmax(0,1fr);gap:4px}
+.lane ol li::before{content:counter(n);font-weight:700;color:var(--c)}
+.out ol li::before{color:var(--ink)}
+.who{display:block;font-size:13px;color:var(--mute)}
+.n{font-weight:700}
+.lane .later{padding:8px 14px 14px;margin:0;font-size:14px;color:var(--mute)}
+.lane .later+.later{padding-top:0}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:22px}
+@media(max-width:1000px){.rules{grid-template-columns:minmax(0,1fr)}}
+.rules section{border-top:4px solid var(--ui);padding:10px 2px 0}
+.rules h2{font-size:22px;margin:0 0 8px;line-height:1.25}
+.rules ol,.rules ul{margin:0;padding-inline-start:1.3em}
+.rules li{margin:0 0 8px}
+footer{max-width:1240px;margin:0 auto;padding:0 16px 30px;font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="revs"><div>النسخ: <b>rev 2</b> (الحالية: صُحّحت بالجرد الكامل) · <a href="rev-1.html">rev 1</a> (اللي وافقت عليها)</div></div>
+<header><div>
+<h1>أولويات RebarX: أربعة أقسام شغالة بالتوازي</h1>
+<p>كل قسم ليه هدف واحد وقائمة بالترتيب، والأداة تفضل شغالة عندك في Excel وإحنا بنطوّر. وافقت على التقسيم والترتيب يوم 2026-12-22.</p>
+<p>المفتوح على GitHub: <b>287 issue</b>، منهم 158 واجهة، 43 حسابات، 79 إخراج. 108 منهم optionals من المراجعات، و19 غالباً خلصت ومحتاجة تتقفل. الصفحة فيها الأهم بس.</p>
+</div></header>
+<main>
+<div class="key"><b>الترتيب جوه كل قسم:</b>
+<span><span class="t stop">يوقف</span>بيوقف الأداة، أو بيضيّع بيانات، أو بيرفض خازوق</span>
+<span><span class="t wrong">غلط</span>بيطلع رقم أو رسم غلط</span>
+<span><span class="t miss">ناقص</span>ناقص عن rev 7 أو الـ concept</span>
+<span><span class="t look">شكل</span>شكل وتحسين</span>
+</div>
+
+<div class="board">
+
+<section class="lane ui">
+<div class="head"><h2>الواجهة</h2><p class="goal">تدخّل البيانات وتشوف النتايج والمشاكل والرسم في النافذة.</p><p class="cnt">158 مفتوحة · 61 منهم optionals</p></div>
+<h3>شغال دلوقتي</h3>
+<ul>
+<li><span class="n"><bdi>#1377</bdi></span> شكل الجداول، الجزء 2: خانة From–to في Cage</li>
+<li><span class="n"><bdi>#1378</bdi></span> النتايج على صفحات الإدخال، الجزء 2</li>
+<li><span class="n"><bdi>#1299</bdi></span> سطر نوع الخازوق في Cage، ومعاه الوزن لكل خازوق</li>
+<li><span class="n"><bdi>#1379</bdi></span> لوحة الرسم الجانبية، وجزؤها الأول <bdi>#1431</bdi> مع <bdi>#1503</bdi></li>
+<li><span class="n"><bdi>#1438</bdi></span> تبويب Issues، وبعده <bdi>#1439</bdi> لينك لكل نوع «Not drawn»</li>
+<li><span class="n"><bdi>#1132</bdi></span> الخطوة 3: خانات الإدخال الجديدة في الجداول وSettings</li>
+<li><span class="n"><bdi>#887</bdi></span> نوافذ الحوار وكارت التنبيه <span class="who">PR <bdi>#1515</bdi>، للنافذة كلها</span></li>
+</ul>
+<h3>الجاي بالترتيب</h3>
+<ol>
+<li><span><span class="t stop">يوقف</span><span class="n"><bdi>#1441</bdi> · <bdi>#1443</bdi> · <bdi>#1363</bdi></span> الكتابة في الجداول: كتابة بتضيع، انتظار ملوش آخر، تعبئة قديمة</span></li>
+<li><span><span class="t stop">يوقف</span><span class="n"><bdi>#684</bdi></span> Calculate شكله جاهز وExcel لسه مش جاهز</span></li>
+<li><span><span class="t wrong">غلط</span><span class="n"><bdi>#1464</bdi></span> «Not drawn (Error)» بيكتب اسم داخلي بدل السبب</span></li>
+<li><span><span class="t wrong">غلط</span><span class="n"><bdi>#1442</bdi> · <bdi>#1553</bdi> · <bdi>#1482</bdi> · <bdi>#1471</bdi></span> سلوك الجدول وسطر الحالة</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1426</bdi> · <bdi>#1432</bdi> · <bdi>#1454</bdi></span> الاختيار في لوحة الرسم يوصل للصفحة وللصف</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1415</bdi></span> صفحة Output › Drawing بلوحة A1 وزر Export</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1517</bdi> · <bdi>#1528</bdi> · <bdi>#1486</bdi></span> الكيبورد وقارئ الشاشة</span></li>
+</ol>
+<h3>مستني قرارك أو تجربتك</h3>
+<ul>
+<li><span class="n"><bdi>#1288</bdi></span> الزووم والتمرير في لوحة الرسم اتبنوا: مستنيين تجربتك في Excel</li>
+<li><span class="n"><bdi>#1357</bdi></span> عطلين d وe مستنيين خطواتك</li>
+<li><span class="n"><bdi>#1505</bdi></span> تبويب Module مخفي لحد ما تفعّله: تسيبه كده؟</li>
+<li><span class="n"><bdi>#1395</bdi> · <bdi>#1273</bdi> · <bdi>#1552</bdi></span> أسئلة شكل: فاصل الآلاف، وألوان الرسم في الوضع الغامق</li>
+<li><span class="n"><bdi>#1183</bdi></span> أيقونات الشريط</li>
+</ul>
+<p class="later"><b>غالباً خلصت، هتتراجع وتتقفل:</b> <bdi>#1277</bdi> · <bdi>#1291</bdi> · <bdi>#1301</bdi> · <bdi>#1304</bdi> · <bdi>#992</bdi>.</p>
+<p class="later"><b>بعد المسار:</b> <bdi>#1024</bdi> · <bdi>#1206</bdi> · <bdi>#1098</bdi> · <bdi>#1380</bdi> مرجع المشروع ونظام الإحداثيات والـ site plan، و<bdi>#1483</bdi> · <bdi>#1551</bdi> الشكل.</p>
+</section>
+
+<section class="lane calc">
+<div class="head"><h2>الحسابات</h2><p class="goal">كل رقم صح لكل خازوق: الأسياخ والوصلات والقص والأوزان. هي المصدر الوحيد للأرقام.</p><p class="cnt">43 مفتوحة · 15 منهم optionals</p></div>
+<h3>شغال دلوقتي</h3>
+<ul>
+<li><span class="n"><bdi>#1447</bdi></span> اقتراح K-04 «Zone end only»، وبعده <bdi>#1459</bdi> علامة واحدة للسيخ</li>
+<li><span class="n"><bdi>#1501</bdi>a</span> الأسياخ المجمّعة (bundles) بوصلات متخالفة <span class="who">جلسة Rev 07 بتاعتك</span></li>
+</ul>
+<h3>الجاي بالترتيب</h3>
+<ol>
+<li><span><span class="t wrong">غلط</span><span class="n"><bdi>#1544</bdi></span> نوع من غير cap مالوش cut-off مشترك: لوحة 2 (b3c) محتاجاه</span></li>
+<li><span><span class="t wrong">غلط</span><span class="n"><bdi>#1556</bdi></span> البُعد A للحلقة مش مقرّب لـ 5 مم (7 من 14 لوحة)</span></li>
+<li><span><span class="t wrong">غلط</span><span class="n"><bdi>#1558</bdi></span> «Smaller» في تغيير القطر بتدّي وصلة أقصر من ACI</span></li>
+<li><span><span class="t wrong">غلط</span><span class="n"><bdi>#1508</bdi></span> طول بيتكتب 14100.000000000002</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1214</bdi></span> المناطق الحلزونية بتتقابل من غير وصلة: اتجاوب ومااتبناش</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1532</bdi> · <bdi>#1222</bdi></span> كل سيخ يقول أي zone عملته، وتقسيم الـ cage</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1425</bdi></span> بقايا سطور الوصلات ونسخة pile_model.py</span></li>
+</ol>
+<h3>مستني قرارك</h3>
+<ul>
+<li><span class="n"><bdi>#1447</bdi> · <bdi>#1559</bdi></span> مين يكمّل عند تغيير القطر: الصفحة الرابعة جاية</li>
+<li><span class="n"><bdi>#1527</bdi></span> وصلات المشروع الجديد محسوبة لـ fy 420 والرتبة الافتراضية B500B</li>
+<li><span class="n"><bdi>#1555</bdi> · <bdi>#1561</bdi> · <bdi>#1522</bdi></span> في جلسة التحقق، واحدة واحدة</li>
+<li><span class="n"><bdi>#1511</bdi></span> الأسياخ المضافة لتحت تبدأ منين</li>
+<li><span class="n"><bdi>#1227</bdi> · <bdi>#1215</bdi></span> أنواع وصلة الحلزون، ودخوله في الـ cap</li>
+</ul>
+<p class="later"><b>بعد المسار:</b> الـ optionals و<bdi>#461</bdi> · <bdi>#1476</bdi>.</p>
+</section>
+
+<section class="lane out">
+<div class="head"><h2>الإخراج</h2><p class="goal">لوحة 2 كاملة زي rev 7 لكل نوع، وبعدها لوحة 1 ولوحة 3 (BBS)، وتصدير PDF وDWG.</p><p class="cnt">79 مفتوحة · 32 منهم optionals</p></div>
+<h3>شغال دلوقتي</h3>
+<ul>
+<li><span class="n"><bdi>#1328</bdi></span> لوحة 2: b3a أرقام الأسياخ والحلقات، ثم b3b في القطاعات، ثم b3c المستويات وسلسلة الأبعاد من <bdi>#1412</bdi>، ثم b4، وبعده <bdi>#1458</bdi> <span class="who">PR <bdi>#1546</bdi></span></li>
+<li><span class="n"><bdi>#1518</bdi></span> عرض الحلزون على الورق: الاختيار D بيترسم</li>
+<li><span class="n"><bdi>#1501</bdi>b</span> الـ bundles في القطاعات والجدول، بعد b3b</li>
+</ul>
+<h3>الجاي بالترتيب</h3>
+<ol>
+<li><span><span class="t stop">يوقف</span><span class="n"><bdi>#1456</bdi></span> حلقة وصلتها أطول من محيطها بتوقّع الرسم</span></li>
+<li><span><span class="t stop">يوقف</span><span class="n"><bdi>#1521</bdi></span> لوحة 3 للقطاعات لأكتر من 3 قطاعات: إجاباتك جاهزة، مستنية «ابدأ». وممكن تحل <bdi>#1541</bdi></span></li>
+<li><span><span class="t wrong">غلط</span><span class="n"><bdi>#1554</bdi> · <bdi>#1261</bdi> · <bdi>#1344</bdi></span> نصوص بتتداخل، ومقاسها، وهالة حواليها في الـ PDF</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1359</bdi> · <bdi>#1411</bdi></span> تفصيلة رأس الخازوق وقاعه: الخانة فاضية</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1374</bdi> · <bdi>#1410</bdi></span> سطر «+1.5 TURNS» والملاحظة 10 (محتاجة نظام الإحداثيات <bdi>#1206</bdi>)</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#1412</bdi></span> باقي تعليقات rev 7: أبعاد العرض والغطاء، علامات القطع، عناوين القطاعات</span></li>
+<li><span><span class="t miss">ناقص</span><span class="n"><bdi>#660</bdi> · <bdi>#736</bdi> · <bdi>#788</bdi></span> لوحة 1 (الإحداثيات ومفتاح الخوازيق) ولوحة BBS: لسه مش متبنيين</span></li>
+<li><span><span class="t look">شكل</span><span class="n"><bdi>#1469</bdi> · <bdi>#1512</bdi> · <bdi>#1230</bdi> · <bdi>#674</bdi></span> مقاسات النصوص، وتفاصيل الأسياخ، والقطاع</span></li>
+</ol>
+<h3>مستني قرارك</h3>
+<ul>
+<li><span class="n"><bdi>#1518</bdi></span> عرض الحلزون: هيجيلك بالاختيار D</li>
+<li><span class="n"><bdi>#1340</bdi> · <bdi>#1407</bdi></span> الخوازيق العريضة بتترفض، والتفاصيل بتخرج برة العمود</li>
+<li><span class="n"><bdi>#1460</bdi> · <bdi>#1466</bdi> · <bdi>#1414</bdi></span> نصوص بتلمس الخازوق، الخط العريض، سهم الشمال</li>
+<li><span class="n"><bdi>#788</bdi> · <bdi>#1557</bdi> · <bdi>#1560</bdi> · <bdi>#1523</bdi> · <bdi>#1524</bdi> · <bdi>#1525</bdi></span> في جلسة التحقق، واحدة واحدة</li>
+</ul>
+<p class="later"><b>بعد المسار:</b> <bdi>#1429</bdi> مقاسات غير A1 (A3 الأول)، و<bdi>#1290</bdi> متابعة اللوحة على rev 7.</p>
+</section>
+
+<section class="lane ver">
+<div class="head"><h2>التحقق</h2><p class="goal">يتأكد إن التلاتة صح على حالات حقيقية وعلى المواصفات. مابيبنيش: كل مشكلة بتتسجّل في قسمها.</p><p class="cnt"><bdi>#1513</bdi></p></div>
+<h3>شغال دلوقتي</h3>
+<ul>
+<li>جلستك «حالات دراسية للخوازيق»: مشكلة واحدة في المرة، بالحل المثالي، لحد ما تتفقوا</li>
+</ul>
+<h3>الترتيب</h3>
+<ol>
+<li><span><span class="n"><bdi>#1555</bdi></span> طبعة BS 8666: ‏2005 ولا 2020</span></li>
+<li><span><span class="n"><bdi>#1556</bdi></span> جملة «complies with BS 8666»</span></li>
+<li><span><span class="n"><bdi>#1561</bdi></span> أول لفة وأول حلقة 75 مم تحت الرأس</span></li>
+<li><span><span class="n"><bdi>#788</bdi></span> مقاس لوحة BBS</span></li>
+<li><span><span class="n"><bdi>#1557</bdi></span> خانات الـ title block حسب ISO 7200</span></li>
+<li><span><span class="n"><bdi>#1560</bdi></span> legend للاختصارات وكتابة واحدة لكل حاجة</span></li>
+<li><span><span class="n"><bdi>#1522</bdi> → <bdi>#1525</bdi></span> قواعد الخوازيق المحفورة، cage أقصر، قطاع في وصلة، اسم طويل</span></li>
+</ol>
+<h3>بعدها</h3>
+<ul>
+<li>المواصفات الجديدة: IStructE SMDSC وACI 336.3R-93</li>
+</ul>
+<p class="later"><b>للمكتبة:</b> المواصفات التلاتة اللي ضفتها النهارده في Downloads مش في Codes Library، وISO 3766 مش موجودة.</p>
+</section>
+
+</div>
+
+<div class="rules">
+<section>
+<h2>قواعد بين الأقسام</h2>
+<ol>
+<li><b>الحسابات هي المصدر الوحيد للأرقام.</b> الواجهة والإخراج بيقروا منها، عمرهم ما بيحسبوا تاني. زي الوزن لكل خازوق في <bdi>#1449</bdi>.</li>
+<li><b>التصدير جزء من الإخراج:</b> PDF وDWG/DXF مع اللوحة.</li>
+<li><b>الأجزاء المشتركة</b> (النافذة، الجداول، ألوان الطباعة) بتتبني جوه القسم اللي محتاجها، وأنا بحدد الترتيب لو قسمين محتاجين نفس الملف.</li>
+<li><b>كل issue عليها اسم قسمها</b> على GitHub: rebarx-ui وrebarx-calc وrebarx-output وrebarx-verify.</li>
+<li><b>جلسة لكل مشكلة،</b> بتخلّصها لحد الدمج، واللي تلاقيه غيرها بتسجّله في قسمه.</li>
+</ol>
+</section>
+<section>
+<h2>الاعتمادات بين الأقسام</h2>
+<ul>
+<li>لوحة 2 (b3c) محتاجة <bdi>#1544</bdi> من الحسابات، علشان كده هو أول الجاي هناك.</li>
+<li>إجابتك على <bdi>#1447</bdi> بتحرّك <bdi>#1459</bdi> و<bdi>#1558</bdi> و<bdi>#1559</bdi>، وبعدهم العلامات والوصلات على اللوحة.</li>
+<li><bdi>#1527</bdi> و<bdi>#1555</bdi> و<bdi>#1556</bdi> بيغيّروا اللي بيتطبع: الوصلات، الملاحظة 2، شكل BBS، البُعد A.</li>
+<li>الملاحظة 10 (<bdi>#1410</bdi>) محتاجة نظام الإحداثيات (<bdi>#1206</bdi>) من الواجهة.</li>
+</ul>
+</section>
+<section>
+<h2>الأداة تفضل شغالة وإحنا بنطوّر</h2>
+<ol>
+<li><b>main دايماً شغال:</b> كل دمج بيعدّي المراجعة الكاملة والاختبارات.</li>
+<li><b>اللي لسه مخلصش بيندمج مخفي،</b> فمش هتشوف حاجة نص مبنية.</li>
+<li><b>بعد كل تغيير ظاهر بحدّث Excel عندك</b> لما يكون مقفول. آخر تحديث: <bdi>0009a1c4</bdi>.</li>
+<li><b>إصدار بس لما تطلب.</b> دلوقتي مفيش إصدار لحد ما <bdi>#1328</bdi> b3a يندمج.</li>
+</ol>
+</section>
+</div>
+</main>
+<footer>الحالة يوم 2026-12-22 بالليل، من سجل المنسّق وجرد كامل للـ issues المفتوحة على GitHub. rev 2 صحّحت rev 1: شالت حاجات غالباً خلصت، وحطت سباقات الكتابة في الجداول أول الواجهة، و<bdi>#1544</bdi> أول الحسابات.</footer>
+</body>
+</html>

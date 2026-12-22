@@ -161,7 +161,7 @@ namespace mbi.platform.window
                         // The page's main action: its words, a text button, until the window has a primary role (D2's, #900).
                         _mainSlot = slot;
                         _main = new ToolStripButton { Name = WindowButtons.MainId, DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false };
-                        _main.Click += (s, e) => { _mainSlot.Press(); DrawButtons(); };
+                        _main.Click += (s, e) => { SlotPress.Press(_main, _mainSlot); DrawButtons(); };
                         _a2End.Items.Add(_main);
                         break;
                     case "A2.3":
@@ -173,7 +173,7 @@ namespace mbi.platform.window
                             DisplayStyle = ToolStripItemDisplayStyle.Text,
                             AutoToolTip = false,
                         };
-                        _export.ButtonClick += (s, e) => { if (_export.MainActive) _exportSlot.Press(); DrawButtons(); };
+                        _export.ButtonClick += (s, e) => { if (_export.MainActive) SlotPress.Press(_export, _exportSlot); DrawButtons(); };
                         // The alternatives' states are read again as the menu opens: the core gives no signal for them.
                         _export.DropDownOpening += (s, e) => FillExportMenu();
                         _a2End.Items.Add(_export);

@@ -1,16 +1,22 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.gallery;
+using mbi.platform.hosting;
+using mbi.window.core;
+using mbiXaddin.PlatformBridge;
 using Xunit;
 
 namespace Gallery.Tests
 {
     /// <summary>
     /// What the harness itself promises, on made-up scenarios: a scenario settles only when its own predicate
-    /// says so, within the bound; and an exception a surface throws inside a window message reaches the step
-    /// that ran the message, instead of WinForms' own error dialog.
+    /// says so, within the bound; an exception a surface throws inside a window message reaches the step
+    /// that ran the message, instead of WinForms' own error dialog; and a scenario's size is the client of the
+    /// window it shows, the module window from the catalogue included (#1526).
     /// </summary>
     public class ScenarioHostTests
     {
@@ -192,6 +198,111 @@ namespace Gallery.Tests
                 }
             }, FailFast);
         }
+
+        /// <summary>
+        /// A scenario's size is the client of the window the capture copies (#1526). The module window draws its own frame:
+        /// its <c>WM_NCCALCSIZE</c> gives the client the window's whole top (DrawnFrame.TryNcCalcSize), so a client sized for
+        /// Windows' caption came out taller by the caption's height, 30 logical pixels: the least size, 600 x 400, was captured
+        /// at 600 x 430. Measured as the capture copies it, shown and settled, and read from Windows (GetClientRect), since
+        /// WinForms keeps the client it was asked for until the window next moves. In device pixels at the window's own DPI:
+        /// 96 on CI's runner, 144 on the owner's machine. The sizes fit CI's 1,024 x 768 screen, which caps a wider window.
+        /// </summary>
+        [Theory]
+        [InlineData(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight)]
+        [InlineData(WindowSizes.SidebarHiddenUpTo + 1, 480)]
+        public void The_module_window_is_shown_with_its_scenario_s_size_as_its_client(int width, int height)
+        {
+            Scenario scenario = ScenarioCatalog.All.Single(s => s.Id == WindowScenarios.Surface + " / clay-light");
+            ScenarioSize size = ScenarioSize.Logical(width, height);
+            Sta.Run(() => AssertShownClient(scenario, size), FailFast);
+        }
+
+        /// <summary>
+        /// Any window is shown with its scenario's size as its client, logical or in pixels: one with Windows' frame, as before
+        /// #1526, and one that draws its own frame, whose client takes the window's top, as the module window's does, and its
+        /// left side too, so that its width is corrected as well as its height. Made and sized in a Per Monitor v2 block, so a
+        /// size in pixels is the window's own, with no DPI scaling between the harness and the window.
+        /// </summary>
+        [Theory]
+        [InlineData(false, true)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(true, false)]
+        public void A_window_is_shown_with_its_scenario_s_size_as_its_client(bool drawsItsFrame, bool logical)
+        {
+            Scenario scenario = MadeUp(drawsItsFrame ? "Draws its own frame" : "Windows' frame",
+                () => drawsItsFrame ? new DrawsItsFrame() : new Form { ShowInTaskbar = false }, form => form.Visible);
+            ScenarioSize size = logical ? ScenarioSize.Logical(500, 300) : new ScenarioSize("500 x 300 pixels", new Size(500, 300));
+            Sta.Run(() =>
+            {
+                using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+                    AssertShownClient(scenario, size);
+            }, FailFast);
+        }
+
+        // Builds, shows and settles the scenario as the capture does, then reads its client from Windows in device pixels.
+        private static void AssertShownClient(Scenario scenario, ScenarioSize size)
+        {
+            Form form = ScenarioHost.Build(scenario, size);
+            try
+            {
+                ScenarioHost.ShowAt(form, OffScreen, null);
+                Assert.True(ScenarioHost.Settle(scenario, form, ScenarioHost.SettleBound), $"{scenario.Id} at {size} did not settle.");
+                using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+                {
+                    Size expected = size.LogicalSize.HasValue ? size.PixelsAt((int)GetDpiForWindow(form.Handle)) : size.ClientSize.Value;
+                    Assert.Equal(expected, ClientOf(form.Handle));
+                }
+            }
+            finally
+            {
+                ScenarioHost.Close(form);
+            }
+        }
+
+        /// <summary>A window that draws its own frame: its client takes the window's top, as the module window's does, and its left side.</summary>
+        private sealed class DrawsItsFrame : Form
+        {
+            private const int WM_NCCALCSIZE = 0x0083;
+
+            public DrawsItsFrame()
+            {
+                ShowInTaskbar = false;
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg != WM_NCCALCSIZE || m.WParam == IntPtr.Zero)
+                {
+                    base.WndProc(ref m);
+                    return;
+                }
+                // As DrawnFrame.TryNcCalcSize, the client's top goes back to the window's; unlike it, so does its left side.
+                Rect proposed = Marshal.PtrToStructure<Rect>(m.LParam);
+                base.WndProc(ref m);
+                Rect client = Marshal.PtrToStructure<Rect>(m.LParam);
+                client.Top = proposed.Top;
+                client.Left = proposed.Left;
+                Marshal.StructureToPtr(client, m.LParam, false);
+                m.Result = IntPtr.Zero;
+            }
+        }
+
+        private static Size ClientOf(IntPtr window)
+        {
+            Rect client;
+            Assert.True(GetClientRect(window, out client), "GetClientRect failed: " + Marshal.GetLastWin32Error());
+            return new Size(client.Right - client.Left, client.Bottom - client.Top);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool GetClientRect(IntPtr window, out Rect client);
+        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
 
         private static Form Throwing(string handler, string message)
         {

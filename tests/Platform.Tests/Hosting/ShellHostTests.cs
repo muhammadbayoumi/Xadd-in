@@ -210,6 +210,8 @@ namespace Platform.Tests.Hosting
             public void Warn(string title, string message) { }
             public void Error(string title, string message) { }
             public bool Confirm(string title, string message, string confirmLabel) => false;
+            public void Success(string title, string message) { }
+            public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => false;
             public string SaveFile(string title, string fileName, string filter) => null;
         }
 

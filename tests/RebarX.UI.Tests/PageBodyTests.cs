@@ -322,6 +322,7 @@ namespace RebarX.UI.Tests
                     RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
+                    H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength),
                 }, Column(sections[0]));
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
@@ -411,6 +412,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
+                    { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
                     { H(PileTables.StockLength), "The supplier" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
@@ -476,6 +478,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.CutLengthRounding), "Twenty five mm" },
                     { H(PileTables.BarShapeReference), "BS 8666:2005" },
                     { H(PileTables.KeyPlanPiles), "Type" },
+                    { H(PileTables.BarsPastZoneChange), "None" },
                 };
                 Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
@@ -969,6 +972,7 @@ namespace RebarX.UI.Tests
             public bool IsMaximized(IntPtr hwnd) => false;
             public void FrameChanged(IntPtr hwnd) { }
             public bool SetEdgeColour(IntPtr hwnd, Color colour) => true;
+            public bool SetCorner(IntPtr hwnd) => true;
             public void SystemCommand(IntPtr hwnd, int command) { }
             public void TrackNonClientLeave(IntPtr hwnd) { }
             public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) { }

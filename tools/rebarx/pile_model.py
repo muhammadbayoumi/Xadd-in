@@ -20,7 +20,11 @@ The rules of v0.1, as this model and the core both apply them:
   issuecomment-7550283817);
 - longitudinal bars of size dl sit on the circle Di - dl; each zone has its own count and bar (#231
   issuecomment-7517656844). Bar line i runs wherever a zone has more than i bars: where it stops above the cage
-  bottom it runs one lap of its own bar further; where it starts below the top it starts one lap of its own bar
+  bottom it ends at the end of its last zone, as the design drawing gives it, or runs past it one lap of its own bar
+  or a typed length (the BarsPastZoneChange option, #1494 -7954944071: «A · عند حد الـ zone (موصى به)»); a typed
+  length is 0 to 5000 mm (V-01, the session's own range), read only when chosen, when a blank one is refused too, and
+  refused while read it stops the longitudinal bars, and the rings where the size changes, of every type whose count
+  drops; where it starts below the top it starts one lap of its own bar
   above its zone, or at its top (the AddedBarsStart option); where the bar size changes it ends and goes on in the
   new size, lapped by the larger or the smaller bar's lap (SizeChangeLapBar), the upper bar running down past the
   change or the lower bar up (SizeChangeLapPosition); no run starts above the top, but for the projection below, or
@@ -88,7 +92,7 @@ STEPS = {"TwentyFiveMm": 25, "OneMm": 1}     # the CutLengthRounding option: its
 # The BarShapeReference option (#669): each reference's shape codes; the first is the default. BS 8666:2005 Table 3:
 # 00 straight, 77 a helix, 75 a lapped circle (A the outside diameter, B the lap, L = pi (A - d) + B).
 SHAPE_CODES = {"Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
-SCHEMA = "rebarx-pile-vectors/12"
+SCHEMA = "rebarx-pile-vectors/13"
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
 # #1132's inputs in Settings (#1488): the field, its range and whether it is whole; V-01 refuses a typed value outside.
 MODEL_FIELDS = (("CslTubeDiameter", 10.0, 200.0, False), ("CslAboveCutOff", 0.0, 3000.0, False),
@@ -209,6 +213,22 @@ def coverage(zones, cage, mark, role, issues):
     return len(issues) > before
 
 
+def run_on(s, bar):
+    """How far a bar that stops where a zone has fewer bars runs past the end of its last zone, mm (#1494): none by
+    default, one lap of its own bar, or the typed length."""
+    mode = s.get("barsPastZoneChange") or "None"
+    if mode == "OneLap":
+        return s["lapLongitudinal"] * bar
+    if mode == "TypedLength":
+        return s["barsPastZoneChangeLength"]
+    return 0.0
+
+
+def count_drops(zones):
+    """Whether the longitudinal count drops going down between two neighbouring zones."""
+    return any(zones[i]["count"] < zones[i - 1]["count"] for i in range(1, len(zones)))
+
+
 def runs(zones, cage, s):
     """The longitudinal runs as [start, end, bar, lines], walked bar line by bar line: line i is present in every zone
     with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size changes.
@@ -247,7 +267,7 @@ def runs(zones, cage, s):
                     chain.append((start, zones[q - 1]["to"], above))
                     start = max(0.0, zones[q]["from"] - lap)
             last = zones[m - 1]
-            end = last["to"] if m == len(zones) else min(cage, last["to"] + k * last["bar"])
+            end = last["to"] if m == len(zones) else min(cage, last["to"] + run_on(s, last["bar"]))
             chain.append((start, end, last["bar"]))
             chain = [(a if a > TOL else 0.0 - projection * d, b, d) for a, b, d in chain]
             found += chain
@@ -503,6 +523,15 @@ def schedule(case):
         issues.append(issue("V-01", "Error", field="Embedment", value=embedment, min=0.0, max=1000.0))
         embedment = None                                # refused: no type has a cap
 
+    run_on_read = (s.get("barsPastZoneChange") or "None") == "TypedLength"      # #1500
+    run_on_length = s.get("barsPastZoneChangeLength")
+    run_on_ok = True
+    if run_on_read or run_on_length is not None:
+        if run_on_length is None or not 0.0 <= run_on_length <= 5000.0:
+            issues.append(issue("V-01", "Error", field="BarsPastZoneChangeLength",
+                                value="NaN" if run_on_length is None else run_on_length, min=0.0, max=5000.0))
+            run_on_ok = not run_on_read     # refused and read: it stops the arrangement of the types whose count drops
+
     for field, lo, hi, whole in MODEL_FIELDS:           # #1132's inputs (#1488): checked, read by nothing yet
         refuse(issues, s.get(field[0].lower() + field[1:]), lo, hi, whole, field=field)
 
@@ -604,6 +633,8 @@ def schedule(case):
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
         blocked = set()
+        if not run_on_ok and count_drops(zones["longitudinal"]):
+            blocked |= {"longitudinal", "ring"} if sizes_vary else {"longitudinal"}
         for role in ROLES:
             if not zones[role]:
                 if role != "ring":
@@ -678,12 +709,13 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
                 lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
-                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0):
+                rounding="TwentyFiveMm", shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0,
+                stopping="None", stopping_length=None):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
                 cutLengthRounding=rounding, barShapeReference=shapes, projection=projection, embedment=embedment,
-                bottomCover=bottom_cover)
+                bottomCover=bottom_cover, barsPastZoneChange=stopping, barsPastZoneChangeLength=stopping_length)
 
 
 def cases():
@@ -754,8 +786,9 @@ def cases():
         note="The study's example pile P1 with its bars projecting 40 bar diameters into the cap (#788 item 3, the owner's "
              "«اوافق على الموصى» on #660 issuecomment-7834487602): every one of the 20 T25 lines reaches the cut-off and "
              "starts 1000 mm above it. The 10 full-length lines go from 18000 to 19000, still a stock bar and 8500; the 10 "
-             "that stop at 11500 become 12500, longer than a stock bar, so they are cut again: 12000 and 2000.",
-        input=dict(preferences=preferences(projection=40.0), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+             "that stop at 11500 become 12500, longer than a stock bar, so they are cut again: 12000 and 2000. The bars that "
+             "stop run one lap past their zone (BarsPastZoneChange OneLap, as before #1494), so the cut is made.",
+        input=dict(preferences=preferences(projection=40.0, stopping="OneLap"), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
                    longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
                                  {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
                    spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
@@ -874,9 +907,10 @@ def cases():
                    piles=grid("A", "Q1", 7) + grid("B", " q2 ", 5, x0=1100.0)))
     yield dict(
         id="curtailment-at-the-bottom",
-        note="Bars that stop 1 m above the cage bottom run one lap (1 m) to the bottom and join the full-length "
-             "group; a 12 m run is one stock bar. C1's number of piles is left out: its 3 rows in the piles table count.",
-        input=dict(preferences=preferences(40.0, 60.0, 40.0),
+        note="Bars that stop 1 m above the cage bottom run one lap (1 m, BarsPastZoneChange OneLap) to the bottom "
+             "and join the full-length group; a 12 m run is one stock bar. C1's number of piles is left out: its 3 rows "
+             "in the piles table count.",
+        input=dict(preferences=preferences(40.0, 60.0, 40.0, stopping="OneLap"),
                    types=[dict(mark="C1", diameter=900.0, cover=75.0, cageLength=12000.0, piles=None)],
                    longitudinal=[{"type": "C1", "from": 0.0, "to": 9000.0, "count": 16, "bar": 25.0},
                                  {"type": "C1", "from": 9000.0, "to": 11000.0, "count": 12, "bar": 25.0},
@@ -967,7 +1001,7 @@ def cases():
         id="rising-count",
         note="A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to "
              "15 m. The 10 bars added start one lap (1 m) above 4 m; at 9 m the bars added last stop first, 8 of them, "
-             "running a lap to 10 m.",
+             "at the zone's end (#1494).",
         input=dict(preferences=preferences(40.0, 60.0, 40.0),
                    types=[dict(mark="R1", diameter=1000.0, cover=75.0, cageLength=15000.0, piles=3)],
                    longitudinal=[{"type": "R1", "from": 0.0, "to": 4000.0, "count": 10, "bar": 25.0},
@@ -1009,7 +1043,7 @@ def cases():
                    piles=grid("A", "M2", 2) + grid("B", "M3", 2)))
 
     def laps(lap_spacing):
-        return dict(preferences=preferences(40.0, 60.0, 40.0, lap_spacing=lap_spacing),
+        return dict(preferences=preferences(40.0, 60.0, 40.0, lap_spacing=lap_spacing, stopping="OneLap"),
                     types=[dict(mark="L4", diameter=1000.0, cover=75.0, cageLength=18000.0, piles=2),
                            dict(mark="L5", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=3),
                            dict(mark="L6", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2)],
@@ -1034,7 +1068,8 @@ def cases():
              "11.5 m, then 16T20; the T25 run, 12500 with its 1000 lap past 11.5 m, takes a 12 m stock bar and the rest "
              "from 11 m, so from 11.5 to 12 m each bar line holds three bars: 87.0 mm clear over the lap from 11 to "
              "12.5 m, under 100. L5: 10T25 to 6 m, then 20T20: from 6 to 7 m, 10 lapped pairs and the 10 bars added "
-             "from 5.2 m: 80.9 mm. L6: 20T25 to 6 m, 12T25 to 7.5 m, then 20T25; the 8 bars that stop run to 7 m and "
+             "from 5.2 m: 80.9 mm. L6: 20T25 to 6 m, 12T25 to 7.5 m, then 20T25; the 8 bars that stop run a lap to 7 m "
+             "(BarsPastZoneChange OneLap) and "
              "the 8 added start at 6.5 m in their places (#231 issuecomment-7564656022): from 6.5 to 7 m, 20 places, 8 "
              "of them pairs, 75.9 mm. Each zone alone has 100 mm or more.",
         input=laps("PairAsOneBar"))
@@ -1134,9 +1169,74 @@ def cases():
                    piles=[dict(piles[0], platform=10001.0), piles[1]], **p1_zones("P1")))
 
 
+def d1000_count_drop(**options):
+    """#1494's pile: Ø1000, cover 100, 25 m from the cut-off to the toe, a 24,900 cage with 100 of bottom cover, bars
+    1,700 above the cut-off (53.125Ø), 26T32 to 20,900 then 13T32, the spiral T16 at 150 then T12 at 150, laps 1,400
+    (43.75Ø) and 50Ø, 12 m stock bars cut to the whole mm, one pile, no rings."""
+    return dict(preferences=preferences(lap_long=43.75, lap_spiral=50.0, cover=100.0, rounding="OneMm", projection=53.125,
+                                        bottom_cover=100.0, **options),
+                types=[dict(mark="D1000", diameter=1000.0, cover=100.0, cageLength=24900.0, piles=1, bottomCover=100.0)],
+                longitudinal=[{"type": "D1000", "from": 0.0, "to": 20900.0, "count": 26, "bar": 32.0},
+                              {"type": "D1000", "from": 20900.0, "to": 24900.0, "count": 13, "bar": 32.0}],
+                spiral=[{"type": "D1000", "from": 0.0, "to": 20900.0, "bar": 16.0, "pitch": 150.0},
+                        {"type": "D1000", "from": 20900.0, "to": 24900.0, "bar": 12.0, "pitch": 150.0}],
+                ring=[], piles=[dict(mark="D1000-1", type="D1000", x=None, y=None, cutOff=0.0, toe=-25.0)])
+
+
+def with_steady_type(inp):
+    """#1494's pile beside a second type, E1000, with 13T32 the whole cage: its count never drops."""
+    return dict(inp,
+                types=inp["types"] + [dict(mark="E1000", diameter=1000.0, cover=100.0, cageLength=24900.0, piles=1,
+                                           bottomCover=100.0)],
+                longitudinal=inp["longitudinal"] + [{"type": "E1000", "from": 0.0, "to": 24900.0, "count": 13, "bar": 32.0}],
+                spiral=inp["spiral"] + [{"type": "E1000", "from": 0.0, "to": 24900.0, "bar": 12.0, "pitch": 150.0}],
+                piles=inp["piles"] + [dict(mark="E1000-1", type="E1000", x=None, y=None, cutOff=0.0, toe=-25.0)])
+
+
+def stopping_cases():
+    """#1500: where the bars that stop at a count drop end, on #1494's pile."""
+    yield dict(
+        id="count-drop-zone-end",
+        note="#1494's pile (#1500): the 13 bars that stop at 20,900 end there, as the design drawing gives it (the "
+             "owner's «A · عند حد الـ zone (موصى به)», -7954944071): T32 52×12,000 + 13×5,400.",
+        input=d1000_count_drop())
+    yield dict(
+        id="count-drop-one-lap",
+        note="#1494's pile with BarsPastZoneChange OneLap, as RebarX ran them before #1494: the 13 bars that stop run "
+             "1,400 past 20,900, to 22,300, which adds 13×2,800.",
+        input=d1000_count_drop(stopping="OneLap"))
+    yield dict(
+        id="count-drop-typed-length",
+        note="#1494's pile with a typed run of 500 mm: the 13 bars that stop end at 21,400; their second bar would be "
+             "12,500, longer than a stock bar, so it is cut again: 12,000 and 1,900.",
+        input=d1000_count_drop(stopping="TypedLength", stopping_length=500.0))
+    yield dict(
+        id="count-drop-typed-length-refused",
+        note="#1494's pile with a typed run of 5,001 mm (V-01, 0 to 5000 the session's own range): it is read, so the "
+             "longitudinal bars of D1000, whose count drops, are stopped, and its spiral is still scheduled. E1000's "
+             "count never drops, so nothing of it is stopped.",
+        input=with_steady_type(d1000_count_drop(stopping="TypedLength", stopping_length=5001.0)))
+    yield dict(
+        id="count-drop-typed-length-blank",
+        note="#1494's pile with TypedLength chosen and no length: a blank is refused when it is read (V-01), so D1000's "
+             "longitudinal bars are stopped; E1000's count never drops, so nothing of it is stopped.",
+        input=with_steady_type(d1000_count_drop(stopping="TypedLength")))
+    yield dict(
+        id="example-p1-one-lap",
+        note="The study's example pile P1 as RebarX ran it before #1494, BarsPastZoneChange OneLap: the 10 bars that stop "
+             "at 10 m run one lap, 60 x 25 = 1500, past it: #670's case (issuecomment-7800459860), 41002.6 kg at the "
+             "steel's density (#1024), where #670 read 41052.2 under the workbook's d*d/162.",
+        input=dict(next(c for c in cases() if c["id"] == "example-p1")["input"], preferences=preferences(stopping="OneLap")))
+    yield dict(
+        id="count-drop-length-not-read",
+        note="#1494's pile with a typed run of 5,001 mm and BarsPastZoneChange None: refused (V-01), but not read, so "
+             "it stops nothing and the schedule is count-drop-zone-end's.",
+        input=d1000_count_drop(stopping_length=5001.0))
+
+
 def vectors():
     out = []
-    for case in cases():
+    for case in list(cases()) + list(stopping_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}
@@ -1151,7 +1251,7 @@ if __name__ == "__main__":
 
     print("== Workbook check (D=1200, c=75, T12, B=150, dist=1000, L=12000, lap 60 phi)")
     print(json.dumps(workbook_spiral(1200, 75, 12, 150, 1000, 12000, 60)))
-    for case in cases():
+    for case in list(cases()) + list(stopping_cases()):
         r = schedule(case["input"])
         print("==", case["id"])
         for t in r["types"]:
