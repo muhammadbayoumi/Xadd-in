@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbi.rebarx.core;
@@ -112,7 +113,10 @@ namespace RebarX.Core.Tests
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             foreach (CageLine line in p1.Lines)
+            {
                 ExpectLine(line, ("P1-01", 0, 7000, 25), ("P1-02", 6000, 12000, 20));
+                Assert.Equal(new[] { 1, 2 }, line.Bars.Select(b => b.Run));     // one line, two runs (#1582's review)
+            }
             ExpectLaps(p1.Laps, (6000, 7000));
             MatchesSchedule(p1);
         }
@@ -195,12 +199,34 @@ namespace RebarX.Core.Tests
             for (int i = 8; i < 16; i++)
                 ExpectLine(p1.Lines[i], ("P1-03", 0, 10950, 20), ("P1-04", 10150, 22150, 20), ("P1-05", 21350, 30000, 20));
             ExpectLaps(p1.Laps, (10150, 10950), (11200, 12000), (21350, 22150), (22400, 23200));
-            Assert.Equal(new[] { ("P1-01", 16, 1), ("P1-02", 8, 1), ("P1-03", 8, 2), ("P1-04", 8, 2), ("P1-05", 8, 2) },
-                         Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.PerPile, b.Run)));
-            // both runs start, end and are sized alike, so only the run number tells their bars apart (#1582's review)
+            Assert.Equal(new[] { ("P1-01", 16), ("P1-02", 8), ("P1-03", 8), ("P1-04", 8), ("P1-05", 8) },
+                         Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.PerPile)));
+            // both runs start, end and are sized alike, so only the run number tells their bars apart; the cage carries it,
+            // since identical bars of two runs are to share one mark (#1459, #1582's review)
             Assert.Single(Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.From, b.To, b.Bar)).Distinct());
-            Assert.All(p1.Bars.Where(b => b.Role != BarRole.Longitudinal), b => Assert.Equal(0, b.Run));
+            for (int i = 0; i < 16; i++)
+                Assert.All(p1.Lines[i].Bars, b => Assert.Equal(i < 8 ? 1 : 2, b.Run));
             MatchesSchedule(p1);
+        }
+
+        [Fact]
+        public void A_bundles_staggered_first_bar_a_whole_stock_bar_long_is_drawn_under_the_whole_bars_mark()
+        {
+            // The vector bundle-first-bar-whole (#1582's review): each second bar starts one lap above 7,080, at 5,680, with a
+            // staggered first bar a whole 6,000 long, so its run is 3 x 6,000 + 1,420, the three whole bars under one mark.
+            PileSchedule schedule = PileSchedule.Build(PileVectorTheories.CaseInput("bundle-first-bar-whole"));
+
+            PileTypeSchedule d1000 = Expect.Type(schedule, "D1000");
+            List<CageLine> second = d1000.Lines.Where(l => Math.Abs(l.Bars[0].From - 5680) < 1e-6).ToList();
+            Assert.Equal(13, second.Count);
+            foreach (CageLine line in second)
+            {
+                ExpectLine(line, ("D1000-03", 5680, 11680, 32), ("D1000-03", 10280, 16280, 32),
+                           ("D1000-03", 14880, 20880, 32), ("D1000-04", 19480, 20900, 32));
+                Assert.All(line.Bars, b => Assert.Equal(2, b.Run));
+            }
+            Assert.All(d1000.Lines.Except(second), l => Assert.All(l.Bars, b => Assert.Equal(1, b.Run)));
+            MatchesSchedule(d1000, 1);
         }
 
         [Fact]
@@ -347,7 +373,7 @@ namespace RebarX.Core.Tests
         /// Every bar on every line carries a longitudinal schedule bar's mark, matches its diameter and rounded cut length,
         /// and each longitudinal schedule bar appears on the lines as many times as its <see cref="ScheduleBar.PerPile"/>.
         /// </summary>
-        private static void MatchesSchedule(PileTypeSchedule type)
+        private static void MatchesSchedule(PileTypeSchedule type, int step = 25)
         {
             Dictionary<string, ScheduleBar> longitudinal = Expect.Bars(type, BarRole.Longitudinal)
                 .ToDictionary(b => b.Mark);
@@ -357,7 +383,7 @@ namespace RebarX.Core.Tests
                 Assert.True(longitudinal.ContainsKey(bar.Mark), "Unknown mark " + bar.Mark + ".");
                 ScheduleBar scheduled = longitudinal[bar.Mark];
                 Assert.Equal(scheduled.Bar, bar.Bar);
-                Assert.Equal(scheduled.Length, BarCutting.RoundUp(bar.To - bar.From, 25));
+                Assert.Equal(scheduled.Length, BarCutting.RoundUp(bar.To - bar.From, step));
                 counts[bar.Mark]++;
             }
             foreach (ScheduleBar scheduled in longitudinal.Values)

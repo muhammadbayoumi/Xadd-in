@@ -96,6 +96,7 @@ namespace RebarX.Core.Tests
                 { "bundle-first-bar-whole", 149 },     // #1582's review: a staggered first bar a whole stock bar long takes their mark
                 { "bundle-first-bar-whole-25-mm", 149 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
                 { "bundle-first-bar-whole-then-last", 146 },     // with no whole bar after it, it keeps its own mark
+                { "bundle-first-bar-whole-run-over-stock", 150 },   // K-06 on a folded run: first with the whole bars, no full
                 { "bundle-comes-back-lower", 161 },
                 { "bundle-of-three-to-two", 180 },
                 { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
@@ -152,6 +153,14 @@ namespace RebarX.Core.Tests
         }
 
         // ---- Input ----------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// The project of the vector case <paramref name="id"/>, for a test of what the vectors do not hold, such as the cage.
+        /// </summary>
+        internal static PileProject CaseInput(string id)
+        {
+            return ReadInput((JObject)Cases().Single(c => (string)c["id"] == id)["input"]);
+        }
 
         internal static PileProject ReadInput(JObject input)
         {

@@ -232,8 +232,9 @@ namespace mbi.rebarx.core
         /// K-06, Info: a longitudinal run is cut from more than one stock bar, and less than half of its last bar is lap
         /// (data: type; first, the mark of every bar but the last, each a whole stock bar; last, the last bar's mark; bar;
         /// run; stock; laps, how many; from1, to1, from2, to2 and on, where each lap runs, top down). In the run of a
-        /// bundle's bar whose laps are staggered, first is its first bar's mark alone, and full the mark of its whole stock
-        /// bars, where it has any (#1501). It cites as K-04 does (#1447).
+        /// bundle's bar whose laps are staggered and whose first stock bar is cut shorter than a whole one, first is that
+        /// bar's mark alone, and full the mark of its whole stock bars, where it has any (#1501); a first bar cut as long as a
+        /// whole one is counted with them (#1582's review). It cites as K-04 does (#1447).
         /// </summary>
         public const string RunOverStock = "K-06";
 
@@ -361,13 +362,14 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// K-06: the mark of every bar but the last, each a whole stock bar; in the run of a bundle's bar whose laps are
-        /// staggered, the mark of its first bar alone, which is shorter (#1501).
+        /// staggered and whose first stock bar is cut shorter than a whole one, the mark of that bar alone (#1501, #1582's
+        /// review).
         /// </summary>
         public const string First = "first";
 
         /// <summary>
-        /// K-06, in the run of a bundle's bar whose laps are staggered: the mark of its whole stock bars, between its first
-        /// and its last, where it has any (#1501).
+        /// K-06, in the run of a bundle's bar whose laps are staggered and whose first stock bar is cut shorter than a whole
+        /// one: the mark of its whole stock bars, between that bar and its last, where it has any (#1501, #1582's review).
         /// </summary>
         public const string Full = "full";
 

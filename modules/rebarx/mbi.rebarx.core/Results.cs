@@ -270,8 +270,7 @@ namespace mbi.rebarx.core
     public sealed class ScheduleBar
     {
         internal ScheduleBar(string mark, string type, BarRole role, BarShape shape, BarShapeReference reference, double bar,
-                             int length, int perPile, int piles, double? a, double? b, double? c, double from, double to,
-                             int run)
+                             int length, int perPile, int piles, double? a, double? b, double? c, double from, double to)
         {
             Mark = mark;
             Type = type;
@@ -289,7 +288,6 @@ namespace mbi.rebarx.core
             C = c;
             From = from;
             To = to;
-            Run = run;
             KgPerMetre = BarCutting.KgPerMetre(bar);
             KgEach = length / 1000.0 * KgPerMetre;
             KgTotal = KgEach * Total;
@@ -343,14 +341,6 @@ namespace mbi.rebarx.core
         /// <summary>Where the stretch the bar serves ends, mm down from the top of the cage.</summary>
         public double To { get; }
 
-        /// <summary>
-        /// The longitudinal run the bar is cut for, numbered from 1 in the pile type's mark order; 0 for a spiral or a ring.
-        /// A run is the bar lines that start and end together at one size and are cut alike. The bars of a bundle start, end
-        /// and are sized together but are cut apart, each its own run (#1501), so a reader that chains a run's bars keys on
-        /// this, not on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
-        /// </summary>
-        public int Run { get; }
-
         /// <summary>The mass per metre, kg.</summary>
         public double KgPerMetre { get; }
 
@@ -364,12 +354,13 @@ namespace mbi.rebarx.core
     /// <summary>One stock bar of a longitudinal bar line, where it stands in the cage.</summary>
     public sealed class CageBar
     {
-        internal CageBar(string mark, double from, double to, double bar)
+        internal CageBar(string mark, double from, double to, double bar, int run)
         {
             Mark = mark;
             From = from;
             To = to;
             Bar = bar;
+            Run = run;
         }
 
         /// <summary>The mark of the <see cref="ScheduleBar"/> it is counted in, such as "P1-02".</summary>
@@ -383,6 +374,15 @@ namespace mbi.rebarx.core
 
         /// <summary>The bar diameter, mm.</summary>
         public double Bar { get; }
+
+        /// <summary>
+        /// The run it is cut for, numbered from 1 in the pile type's mark order: the bar lines that start and end together
+        /// at one size and are cut alike. A line can hold more than one, as where its size changes. The bars of a bundle
+        /// start, end and are sized together but are cut apart, each its own run (#1501), and identical bars of two runs
+        /// are to share one mark (#1459), so a reader that chains a run's bars keys on this, not on <see cref="Mark"/>, nor
+        /// on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
+        /// </summary>
+        public int Run { get; }
     }
 
     /// <summary>One longitudinal bar line.</summary>

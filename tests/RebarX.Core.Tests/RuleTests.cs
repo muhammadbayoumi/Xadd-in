@@ -3338,11 +3338,14 @@ namespace RebarX.Core.Tests
         [Theory]
         // Lapped 40 x 32 = 1,280 mm, staggered 1.3 laps = 1,664, or one lap, 1,280; cut lengths to 25 mm. The last bar of
         // a bundle starts its first stock bar a stagger shorter for each bar before it, rounded down; less its lap, that
-        // bar must still be a stagger long. Where it is, that first stock bar is cut, one to each of the bundles.
+        // bar must still be a stagger long. Where it is, that first stock bar is cut, one to each of the bundles. The last
+        // two rows stand a step either side of that limit (#1582's review).
         [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, true, 2825.0)]     // 2,836 down: 1,545 < 1,664
         [InlineData(4500.0, 16.0, 2.0, BundleLapStagger.OneLap, false, 3200.0)]               // 3,220 down: 1,920 >= 1,280
         [InlineData(6000.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, false, 4325.0)]    // 4,336 down: 3,045
         [InlineData(6000.0, 18.0, 3.0, BundleLapStagger.OnePointThreeLaps, true, 2650.0)]     // then 2,661 down: 1,370
+        [InlineData(4600.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, true, 2925.0)]     // 2,936 down: 1,645 < 1,664
+        [InlineData(4625.0, 16.0, 2.0, BundleLapStagger.OnePointThreeLaps, false, 2950.0)]    // 2,961 down: 1,670
         public void A_stock_bar_too_short_to_stagger_a_bundles_laps_stops_the_longitudinal_bars(double stock, double count,
             double bundle, BundleLapStagger stagger, bool tooShort, double first)
         {

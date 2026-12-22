@@ -529,7 +529,7 @@ def cutting_notices(groups, chains, bars, stock, lap_phi, step, mark):
                 for j in range(1, len(cut)):
                     where["from%d" % j] = cut[j][0]
                     where["to%d" % j] = cut[j - 1][1]
-                if first is not None and len(own) == 3:        # a staggered run's whole stock bars (#1501)
+                if first is not None and len(own) == 3:        # a first bar with a mark of its own: the whole bars' (#1501)
                     where["full"] = own[1]["mark"]
                 notices.append(issue("K-06", "Info", type=mark, first=own[0]["mark"], last=own[-1]["mark"], bar=d,
                                      run=end - start, stock=stock, laps=len(cut) - 1, **where))
@@ -1443,6 +1443,13 @@ def bundle_cases():
              "1,825 above the first bars' next lap (#1582's review).",
         input=bundled(dict(whole_25, preferences=dict(whole_25["preferences"], cutLengthRounding="TwentyFiveMm")),
                       [(0.0, 7085.0, 13, 32.0, 1), (7085.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-first-bar-whole-run-over-stock",
+        note="bundle-first-bar-whole with its bundles to 23,000: the second bars' run, 5,680 to 23,000, is 3 x 6,000 + "
+             "3,520, so less than half of its last bar is lap, and its K-06 reads as any run's: first, the mark of its "
+             "first bar and its whole stock bars, and no full (#1582's review).",
+        input=bundled(d1000_count_drop(stock=6000.0), [(0.0, 7080.0, 13, 32.0, 1), (7080.0, 23000.0, 26, 32.0, 2),
+                                                       (23000.0, 24900.0, 13, 32.0, 1)]))
     yield dict(
         id="bundle-comes-back-lower",
         note="#1494's pile with 13x2T32 to 8,000, 13T32 to 14,000, then 13x2T32 again: the second bars stop at 8,000 "
