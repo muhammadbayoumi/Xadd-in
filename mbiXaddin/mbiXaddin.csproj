@@ -490,6 +490,7 @@
     <Compile Include="PlatformBridge\NativeControlThemeApi.cs" />
     <Compile Include="PlatformBridge\NativeWindowFrameApi.cs" />
     <Compile Include="PlatformBridge\ShellHostServices.cs" />
+    <Compile Include="PlatformBridge\ValidationScheduler.cs" />
     <Compile Include="UI\Modules\ModuleSession.cs" />
     <Compile Include="Core\UI\ModuleButtonView.cs" />
     <Compile Include="Core\UI\ModuleFailureCopy.cs" />
