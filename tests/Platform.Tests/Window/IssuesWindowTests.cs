@@ -118,6 +118,36 @@ namespace Platform.Tests.Window
             }
         }
 
+        // No findings yet: the list shows its skeleton.
+        private sealed class NoFindings : mbi.platform.validation.IFindingsView
+        {
+            public mbi.platform.validation.FindingSet Current => mbi.platform.validation.FindingSet.Empty;
+
+            public event EventHandler<mbi.platform.validation.FindingsChanged> Changed { add { } remove { } }
+        }
+
+        [Fact]
+        public void The_issue_list_s_skeleton_pulses_where_Windows_animates_inside_windows_as_the_page_s_does()
+        {
+            // The window asks Windows once, as the page's skeleton does (IWindowFrameApi.AnimatesClientArea; #1438 round 5,
+            // review A should 1).
+            foreach (bool animates in new[] { true, false })
+            {
+                using (var window = new TestWindow())
+                using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi { Animates = animates }))
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+                {
+                    FindingsList list = view.CreateFindingsList(new NoFindings(), null, null);
+                    list.Dock = DockStyle.Fill;
+                    form.Controls.Add(list);
+                    form.Show();
+                    Application.DoEvents();
+                    Assert.True(list.ShowsSkeleton);
+                    Assert.Equal(animates, list.SkeletonPulses);
+                }
+            }
+        }
+
         private sealed class TestWindow : mbi.platform.hosting.ShellWindow
         {
             private readonly Form _owner;

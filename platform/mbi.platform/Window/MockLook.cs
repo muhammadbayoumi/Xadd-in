@@ -103,30 +103,36 @@ namespace mbi.platform.window
         public static readonly List<string> Measured = new List<string>();
 
         private static int _slices, _sliceRows;
-        private static double _sliceLongest, _sliceAll, _applyMs;
+        private static double _sliceLongest, _sliceAll, _first, _lastEnd, _waitLongest;
+        private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+
+        /// <summary>MOCK ONLY: which way the last set came into the list's rows (round 6, B should 2).</summary>
+        public static string LastFillPath = "none";
 
         /// <summary>
-        /// A posted slice of the list's measuring: its rows and time. Once the rows are settled, one line for the whole
-        /// measuring goes to <see cref="Measured"/>; a slice with nothing to do is not counted.
+        /// MOCK ONLY: one tick of the rows' measuring, each its own dispatch (round 6, A must 1): its rows, its time, and
+        /// where it began on one clock, so the waits between ticks show. Once settled, the measuring's whole goes to
+        /// <see cref="Measured"/>. A tick with nothing to do, before any, is not counted.
         /// </summary>
         public static void Slice(int rows, double ms, int width, bool settled)
         {
-            if (rows == 0 && _slices == 0) return;
-            if (rows > 0)
-            {
-                _slices++;
-                _sliceRows += rows;
-                _sliceAll += ms;
-                if (ms > _sliceLongest) _sliceLongest = ms;
-            }
-            else _applyMs = ms;
+            if (rows == 0 && _slices == 0 && !settled) return;
+            double end = Clock.Elapsed.TotalMilliseconds, start = end - ms;
+            if (_slices == 0) _first = start;
+            else if (start - _lastEnd > _waitLongest) _waitLongest = start - _lastEnd;
+            _lastEnd = end;
+            _slices++;
+            _sliceRows += rows;
+            _sliceAll += ms;
+            if (ms > _sliceLongest) _sliceLongest = ms;
             if (!settled) return;
-            System.Globalization.CultureInfo c = System.Globalization.CultureInfo.InvariantCulture;
-            Measured.Add(_sliceRows + " rows measured at " + width + " px in " + _slices + " posted slices, the longest "
-                         + _sliceLongest.ToString("0.0", c) + " ms, " + _sliceAll.ToString("0.0", c) + " ms in all; then the rows took their heights in "
-                         + _applyMs.ToString("0.0", c) + " ms");
+            var c = System.Globalization.CultureInfo.InvariantCulture;
+            Measured.Add(_sliceRows + " rows measured at " + width + " px in " + _slices + " ticks, the longest "
+                         + _sliceLongest.ToString("0.0", c) + " ms (the last one gave every row its height), " + _sliceAll.ToString("0.0", c)
+                         + " ms in all, over " + (end - _first).ToString("0.0", c) + " ms on the clock, the longest wait between two ticks "
+                         + _waitLongest.ToString("0.0", c) + " ms");
             _slices = _sliceRows = 0;
-            _sliceLongest = _sliceAll = _applyMs = 0;
+            _sliceLongest = _sliceAll = _waitLongest = 0;
         }
 
         /// <summary>Writes a line where MBI_MOCK_LOG names, if it names a file.</summary>
@@ -142,7 +148,8 @@ namespace mbi.platform.window
             TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = Marquee = false;
             Measured.Clear();
             _slices = _sliceRows = 0;
-            _sliceLongest = _sliceAll = _applyMs = 0;
+            _sliceLongest = _sliceAll = _waitLongest = 0;
+            LastFillPath = "none";
             AnswerWaitMs = null;
             TabWords = null;
             GoToResult = null;

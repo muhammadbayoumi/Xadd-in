@@ -125,7 +125,7 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues-gone", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.GoToResult = (int)TableGoTo.Gone), AfterChecked(PressFirst), Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-many", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 300), Checks.Run), Checked, Measured, OpenIssues);
+                () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 300), Checks.Run), Settled(Checked), Measured, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-counts", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 24, typesWithoutZones: 12), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-today-failed", sizes, ShowMode.Modeless,
@@ -168,18 +168,26 @@ namespace mbi.gallery
                     Markers, OpenIssues);
                 // Over a thousand: the tab's four-digit count, and the fill's time in MBI_MOCK_LOG.
                 yield return new Scenario(Surface, pack + "-issues-thousand", sizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Checked, Measured, OpenIssues);
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Settled(Checked), Measured, OpenIssues);
                 // The cost with the tab open: an edit's whole run, the list's fill inside it, in MBI_MOCK_LOG (round 3, B S4).
                 yield return new Scenario(Surface, pack + "-issues-many-edit", sizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 300), Checks.Run), AfterChange(form => { }, FixShortPile), Measured, OpenIssues);
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 300), Checks.Run), Settled(AfterChange(form => { }, FixShortPile)), Measured, OpenIssues);
                 yield return new Scenario(Surface, pack + "-issues-thousand-edit", sizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), AfterChange(form => { }, FixShortPile), Measured, OpenIssues);
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Settled(AfterChange(form => { }, FixShortPile)), Measured, OpenIssues);
                 // The rows measured again at a new width: the pane widened by its Expand (round 4, B S2).
+                // Round 6 (B should 2): a set that takes a thousand rows away with the tab open, one that brings them back, and a
+                // DPI change at a thousand rows: each fill's time, its way in and the measuring after, in MBI_MOCK_LOG.
+                yield return new Scenario(Surface, pack + "-issues-thousand-cut", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Settled(AfterChange(form => { }, P1Cage(9000))), Measured, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-thousand-grow", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, WithP1Cage(CheckedTables(issues: true, shortPiles: 1000), 9000), Checks.Run), Settled(AfterChange(form => { }, P1Cage(18000))), Measured, OpenIssues);
+                yield return new Scenario(Surface, pack + "-issues-thousand-dpi", sizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Settled(AfterChecked(Dpi144)), Measured, OpenIssues);
                 yield return new Scenario(Surface, pack + "-issues-thousand-wide", sizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), AfterChecked(Expand), Measured, OpenIssues);
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run), Settled(AfterChecked(Expand)), Measured, OpenIssues);
                 // Q5 B's fill over a thousand: the grid sizes each row itself (round 4, B optional 6).
                 yield return new Scenario(Surface, pack + "-issues-thousand-native", sizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run, () => MockLook.Native = true), Checked, Measured, OpenIssues);
+                    () => OpenChecked(theme, CheckedTables(issues: true, shortPiles: 1000), Checks.Run, () => MockLook.Native = true), Settled(Checked), Measured, OpenIssues);
                 // The keys, as a person presses them: each posted to the focused control, the focus logged after each, the
                 // cues shown first as a key press shows them (round 3, B S10). A picture where a key moves the focus.
                 yield return new Scenario(Surface, pack + "-issues-keys", sizes, ShowMode.Modeless,
@@ -503,6 +511,41 @@ namespace mbi.gallery
         }
 
         // Pile A-03 given the toe of B-01, so its type's cage fits and its type's piles are one length again (no P-05, no P-07).
+        // MOCK ONLY (#1438 round 6, B should 2): P1's cage length, so its thousand short piles fit it (9,000 mm) or not (18,000).
+        private static Action<InMemoryTableStore> P1Cage(double mm) => tables =>
+            tables.SetCell(RebarXTables.PileTypes.TableId, TableSheetLayout.HeaderRow + 1, RebarXTables.PileTypes.Columns[3].Header, CellValue.FromNumber(mm));
+
+        private static InMemoryTableStore WithP1Cage(InMemoryTableStore tables, double mm)
+        {
+            P1Cage(mm)(tables);
+            return tables;
+        }
+
+        // MOCK ONLY (#1438 round 6, B should 2): the list's DPI changed to 144, as a move to a 150 % screen changes it: its fonts
+        // and every height go, and it is filled again.
+        private static void Dpi144(Form form)
+        {
+            const System.Reflection.BindingFlags Own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            foreach (FindingsList list in Descendants(form).OfType<FindingsList>())
+                typeof(FindingsList).GetMethod("ApplyDpi", Own).Invoke(list, new object[] { 144 });
+        }
+
+        // MOCK ONLY (#1438 round 6): the result, once every issue list in the form stands at its rows' heights at its width:
+        // the measuring runs a slice a tick of the grid's timer. The table and native looks size their own rows.
+        private static Func<Form, bool> Settled(Func<Form, bool> result) => form => result(form) && ListsSettled(form);
+
+        private static bool ListsSettled(Form form)
+        {
+            if (MockLook.TableRows || MockLook.Native) return true;
+            const System.Reflection.BindingFlags Own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            foreach (FindingsList list in Descendants(form).OfType<FindingsList>())
+            {
+                object grid = typeof(FindingsList).GetProperty("Grid", Own).GetValue(list);
+                if (!(bool)grid.GetType().GetProperty("Settled", Own).GetValue(grid)) return false;
+            }
+            return true;
+        }
+
         private static void FixShortPile(InMemoryTableStore tables) =>
             tables.SetCell(RebarXTables.Piles.TableId, TableSheetLayout.HeaderRow + 3, RebarXTables.Piles.Columns[5].Header, CellValue.FromNumber(-16.60));
 
@@ -528,7 +571,8 @@ namespace mbi.gallery
             string log = Environment.GetEnvironmentVariable("MBI_MOCK_LOG");
             if (!string.IsNullOrEmpty(log))
                 System.IO.File.AppendAllText(log, form.Text + ": the list's last fill drew " + MockLook.LastFillRows + " rows in "
-                                                  + MockLook.LastFillMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; stage 1 took "
+                                                  + MockLook.LastFillMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms (it "
+                                                  + MockLook.LastFillPath + "); stage 1 took "
                                                   + MockLook.LastStageOneMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms; the whole Finish "
                                                   + MockLook.LastFinishMs.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms ("
                                                   + MockLook.LastFinishParts + "); posted measures: "

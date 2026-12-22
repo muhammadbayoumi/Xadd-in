@@ -395,6 +395,8 @@ namespace mbi.platform.window
                 if (!MockLook.TableRows && !MockLook.Native) return false;
                 _items = after;
                 Rows.Clear();
+                // Their cells hold values and the grid sizes their rows itself: not in virtual mode (round 6).
+                VirtualMode = false;
                 if (after.Count > 0) Rows.Add(after.Count);
                 MockFill();
                 return true;
