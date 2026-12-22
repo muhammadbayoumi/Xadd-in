@@ -17,7 +17,7 @@ namespace Platform.Tests.Window
     /// A one-row table shown as its record (TableView.ShowAsRecord; R4 step 1b part 2, #1022): sections of rows Column ·
     /// Value · Unit · Source, the values formatted as the table's grid formats them. No window is shown.
     /// </summary>
-    public class TableRecordTests
+    public partial class TableRecordTests
     {
         private static readonly WindowTheme Light = WindowTheme.From(PackRegistry.ClayLight);
         private static readonly WindowTheme Dark = WindowTheme.From(PackRegistry.ClayDark);
