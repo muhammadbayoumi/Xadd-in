@@ -164,6 +164,37 @@ namespace RebarX.UI.Tests.Drawing
             Near(524 / (1 + 1425.0 / 18000) * 20 / 18000, elevation.Scene.VerticalExaggeration);
         }
 
+        [Fact]
+        public void Sheet2_Elevation_IsNamedUnderItsCage_AsRev7NamesIt()
+        {
+            // #1361: «ELEVATION P1 · NTS», 5 mm, as step 2's elevation block writes it and rev 7 keeps it
+            // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): its line 7 mm over the block's foot, 567 of
+            // its 574 mm, the block's top on the frame's (M = 10, s2:571), so 594 - 577 = 17 mm up the sheet. That is 13 mm under
+            // the cage's foot, which stands TOP + ROOM = 30 + 524 mm under the frame's top (s11:358-360), 30 mm up, whatever the
+            // type. The name is centred on the pile's axis, 68.68 + 113.775 for P1. The screen's title and its note on the cage's
+            // proportion are not printed. P1 has no cap and is drawn at 1:20; the capped D1500 at 1:37.07 names itself in the same
+            // place on paper, on its own axis.
+            (PlatformSheet Sheet, double? Axis)[] cases =
+            {
+                (Sheet2(), 68.68 + 113.775),
+                (RebarXSheet2.Of(OneRun(1500, 18000, 1500), Title, Notes, 3, "v1"), null),
+            };
+            foreach ((PlatformSheet sheet, double? axis) in cases)
+            {
+                Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
+                Label[] labels = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+                Label name = Assert.Single(labels, l => l.Text.StartsWith("ELEVATION ", StringComparison.Ordinal));
+                Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
+                Assert.Equal((5.0, SizeUnit.Paper, LabelAlignment.BottomCentre), (name.Size, name.Unit, name.Alignment));
+                Point2 at = elevation.Transform.ToPaper(name.Anchor);
+                Level(elevation.Transform.ToPaper(new Point2(0, 0)).X, at.X);
+                if (axis.HasValue) Level(axis.Value, at.X);
+                Level(30, elevation.Transform.ToPaper(new Point2(0, -18)).Y);
+                Level(17, at.Y);
+                Assert.DoesNotContain(labels, l => l.Text.StartsWith("drawn ", StringComparison.Ordinal) || l.Text.StartsWith("P1 \u00B7", StringComparison.Ordinal));
+            }
+        }
+
         private static Polyline Line(Polyline[] pieces, string mark) => Assert.Single(pieces, p => p.Entity.Key == mark);
 
         private static Polyline[] MainBars(Viewport viewport)
