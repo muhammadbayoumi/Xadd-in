@@ -42,11 +42,18 @@ The page is https://claude.ai/artifact/YNzMg4DFgNGj7WfCbqC4Pu (rev 1). It has be
 
 ## The owner's answer
 
-Not given yet.
+2026-12-23, word for word (#788, comment 7968574539):
+
+> «الجدول المفصل المطابق للbs 86666 2020 هيكون ورقة A4  بينما الجدول فى اللوحة سبكون اكثر اختصارا مع جدول summary  يبقى كدا الاداة بتنتج ٣ جداول»
+
+RebarX produces three schedules:
+1. The detailed BBS, conforming to BS 8666:2020, on A4, in option A's form.
+2. A shorter schedule on the A1 sheet, beside the bar sketches. It refers to the A4 schedule and claims nothing.
+3. A summary table on the A1 sheet.
 
 ## Not done yet
 
-1. Record the owner's answer here and on #788.
-2. Merge, once the answer is recorded.
+1. Settle the A1 sheet's two tables with the owner: which columns the shorter schedule keeps, and what the summary sums. They are drawn as rev 2 of the page.
+2. Merge, once those answers are recorded.
 
-Waits on muhammadbayoumi/Xadd-in#788: the owner's answer to the page's question.
+Waits on muhammadbayoumi/Xadd-in#788: the owner's answer on the A1 sheet's two tables.
