@@ -81,7 +81,9 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// The cell's subject, as stage 1 names the same place (TableFindings): a whole table or column at sheet row 0, else
-        /// a row, or the cell of a row. The core's table name is the schema's table id (<see cref="RebarXTables"/>).
+        /// a row, or the cell of a row. The core's table name is the schema's table id (<see cref="RebarXTables"/>). No core
+        /// issue reaches the Table or the Row place today: the core cites every cell with its column (the Row place is a
+        /// zone's From at the top of the cage, which is 0 and never wrong), so only the Column and Cell places are tested.
         /// </summary>
         private static EntityRef SubjectOf(InputCell cell)
         {

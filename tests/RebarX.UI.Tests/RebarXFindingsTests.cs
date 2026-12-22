@@ -39,8 +39,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(Severity.Error, finding.Severity);
             // P1's Type cell of Pile types, which the core cites for a type with no spiral zone.
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
-            Assert.Contains("SpiralBars/P1", finding.Blocks);
-            Assert.Equal(issue.Blocks.Select(k => k.Kind + "/" + (k.Subject ?? "*")).Distinct(), finding.Blocks);
+            Assert.Equal(new[] { "SpiralBars/P1", "RingBars/P1" }, finding.Blocks);
             Assert.Equal(BbsSummary.Item(issue), finding.Title);
             Assert.Null(finding.Detail);
             Assert.Null(finding.SectionId);
@@ -77,6 +76,68 @@ namespace RebarX.UI.Tests
                 .Single(f => f.RuleId == PileRules.ValueImpossible && f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Stock length")));
 
             Assert.Equal(platform.Subjects[0], Assert.Single(core.Subjects));
+            // A stock length the core cannot use stops every bar type of every pile type: "*" is every type.
+            Assert.Equal(new[] { "LongitudinalBars/*", "SpiralBars/*", "RingBars/*" }, core.Blocks);
+        }
+
+        [Fact]
+        public void TwoIssuesOnOneCell_AreOneFinding_BlockingWhatEitherBlocks()
+        {
+            // A type with neither longitudinal nor spiral zones: the core's Z-02 twice on P1's Type cell, one blocking the
+            // longitudinal bars and the rings, the other the spiral and the rings.
+            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones), Sheet.Read(RebarXTables.SpiralZones));
+            IReadOnlyList<Issue> issues = PileSchedule.Build(PileInput.Read(workbook).Project).Issues;
+            List<Issue> z02 = issues.Where(i => i.RuleId == PileRules.NoZones).ToList();
+            Assert.Equal(2, z02.Count);
+
+            FindingSet set = RebarXFindings.Of(workbook, CancellationToken.None);
+
+            Finding finding = Assert.Single(set.Findings, f => f.RuleId == PileRules.NoZones);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
+            Assert.Equal(new[] { "LongitudinalBars/P1", "RingBars/P1", "SpiralBars/P1" }, finding.Blocks);
+            Assert.Equal(BbsSummary.Item(z02[0]), finding.Title);
+            Assert.NotEqual(BbsSummary.Item(z02[1]), finding.Title);
+            Assert.Equal(issues.Count - 1, set.Findings.Count);
+        }
+
+        [Fact]
+        public void TwoPilesWithoutAMark_AreOneFinding()
+        {
+            // Both cite the Pile cell of a row with no key, so both have one key, and the set would refuse the second.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
+                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.5, null, "PC1"));
+            WorkbookSnapshot workbook = Example.Workbook(piles);
+            Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Count(i => i.RuleId == PileRules.PileWithoutMark));
+
+            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == PileRules.PileWithoutMark);
+
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "", "Pile") }, finding.Subjects);
+            Assert.Empty(finding.Blocks);
+        }
+
+        [Fact]
+        public void TwoCitesOfOneCell_AreOneSubject()
+        {
+            // Two caps named PC1: the core cites each row's Cap cell, and both are the cell keyed PC1.
+            TableSnapshot caps = Sheet.Read(RebarXTables.PileCaps, Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1500));
+            WorkbookSnapshot workbook = Example.Workbook(caps);
+            Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.CapNameRepeated).Cells.Count);
+
+            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == PileRules.CapNameRepeated);
+
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Caps, "PC1", "Cap") }, finding.Subjects);
+        }
+
+        [Fact]
+        public void ACiteOnATableWithoutItsRow_IsTheColumn()
+        {
+            // A Settings table with no row: the core's V-01 on Stock length cites a row the read does not hold.
+            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.Settings));
+
+            Finding finding = RebarXFindings.Of(workbook, CancellationToken.None).Findings
+                .Single(f => f.RuleId == PileRules.ValueImpossible && f.Subjects.Contains(TableEntities.Column(PileTables.Settings, "Stock length")));
+
+            Assert.Equal(new[] { TableEntities.Column(PileTables.Settings, "Stock length") }, finding.Subjects);
         }
 
         [Fact]
@@ -93,6 +154,22 @@ namespace RebarX.UI.Tests
             Assert.Equal(Severity.Warning, finding.Severity);
             Assert.Empty(finding.Blocks);
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "", "Pile") }, finding.Subjects);
+        }
+
+        [Fact]
+        public void Info_MapsToInfo_AndBlocksNothing()
+        {
+            // A pile type with no pile in Piles and 0 typed: the core's P-03, an Info, on the type's Pile count cell.
+            WorkbookSnapshot workbook = Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)), Sheet.Read(RebarXTables.Piles));
+            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutPiles);
+            Assert.Equal(IssueSeverity.Info, issue.Severity);
+
+            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == issue.RuleId);
+
+            Assert.Equal(Severity.Info, finding.Severity);
+            Assert.Empty(finding.Blocks);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Pile count") }, finding.Subjects);
         }
 
         [Fact]
