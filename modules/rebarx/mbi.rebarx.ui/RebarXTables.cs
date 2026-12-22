@@ -225,7 +225,7 @@ namespace mbi.rebarx.ui
                 Text(DrawnBy),
                 Text(CheckedBy),
                 Text(ApprovedBy),
-                Text(Notes, longText: true), // MOCK (#1132 stage 5 round 2, N2): one note per line
+                Text(Notes, longText: true, lines: true), // MOCK (#1132 stage 5 round 2, N2; round 3, F2a): one note per line
                 // The project's bar sizes (#1301, part a): a list separated by commas, which starts with BS 4449's preferred
                 // sizes, each entry checked by V-01 (CheckBarSizes). Appended last, so every column before it keeps its place.
                 Text(BarSizes, CellValue.FromText(DefaultBarSizes), CheckBarSizes),
@@ -501,9 +501,9 @@ namespace mbi.rebarx.ui
         /// module's own check (<paramref name="check"/>) when it has one.
         /// </summary>
         private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null,
-                                   bool longText = false)
+                                   bool longText = false, bool lines = false)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check,
-                                               longText: longText), start);
+                                               longText: longText, lines: lines), start);
 
         /// <summary>
         /// V-01 on a Bar sizes cell (<see cref="BarSizes"/>), the column's own check, which the platform runs on a cell that

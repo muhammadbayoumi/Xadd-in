@@ -589,13 +589,13 @@ namespace mbi.platform.window
                 // break on; the editor shows each line, as the cell does, and EndTyping keeps Excel's LF.
                 box.Text = box.Text.Replace("\r\n", "\n").Replace("\n", "\r\n");
                 // MOCK (#1132 stage 5 round 3, F2a): a paste is read as the grid reads Excel's clipboard: one cell, unquoted,
-                // without the line break that ends it; a text that is not long keeps no line break, as main's one-line box
-                // stopped at the first.
+                // without the line break that ends it; only a text of lines, such as notes, keeps its line breaks, as main's
+                // one-line box stopped at the first.
                 PasteReader reader;
                 if (!_pastes.TryGetValue(box, out reader)) _pastes[box] = reader = new PasteReader(box);
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
-                reader.LongText = spec != null && spec.LongText;
+                reader.Lines = spec != null && spec.Lines;
             }
         }
 
@@ -850,16 +850,17 @@ namespace mbi.platform.window
         /// <summary>
         /// MOCK (#1132 stage 5 round 3, F2a): the text a paste puts in the record's editor, read as the grid reads Excel's
         /// clipboard (<see cref="TableEditor.ClipboardBlock"/>): one cell, unquoted, without the line break that ends it. A
-        /// long text takes every line, as a text from another program brings them; any other text keeps no line break, as
-        /// main's one-line box stopped at the first. The box's lines end in CRLF; EndTyping keeps Excel's LF.
+        /// text of lines (<see cref="ColumnSpec.Lines"/>, such as notes) takes every line, as a text from another program
+        /// brings them; any other text keeps no line break, as main's one-line box stopped at the first. The box's lines end
+        /// in CRLF; EndTyping keeps Excel's LF.
         /// </summary>
-        internal static string Pasted(string clipboard, bool longText)
+        internal static string Pasted(string clipboard, bool lines)
         {
             if (string.IsNullOrEmpty(clipboard)) return string.Empty;
             List<string[]> block = TableEditor.ClipboardBlock(clipboard);
-            string text = longText ? string.Join("\n", block.Select(cells => string.Join("\t", cells))) : block[0][0];
+            string text = lines ? string.Join("\n", block.Select(cells => string.Join("\t", cells))) : block[0][0];
             text = text.Replace("\r\n", "\n").Replace('\r', '\n');
-            if (!longText)
+            if (!lines)
             {
                 int end = text.IndexOf('\n');
                 if (end >= 0) text = text.Substring(0, end);
@@ -876,7 +877,7 @@ namespace mbi.platform.window
             private const int WmKeyDown = 0x0100;
             private const int VkInsert = 0x2D;
             private readonly TextBox _box;
-            internal bool LongText;
+            internal bool Lines;
 
             internal PasteReader(TextBox box)
             {
@@ -891,7 +892,7 @@ namespace mbi.platform.window
                 bool shiftInsert = m.Msg == WmKeyDown && (int)(long)m.WParam == VkInsert && Control.ModifierKeys == Keys.Shift;
                 if (m.Msg == WmPaste || shiftInsert)
                 {
-                    if (!_box.ReadOnly && Clipboard.ContainsText()) _box.SelectedText = Pasted(Clipboard.GetText(), LongText);
+                    if (!_box.ReadOnly && Clipboard.ContainsText()) _box.SelectedText = Pasted(Clipboard.GetText(), Lines);
                     return;
                 }
                 base.WndProc(ref m);
