@@ -89,6 +89,14 @@ namespace mbi.gallery
                 // run; and when they fail, so only the tables' own findings are shown.
                 foreach (Scenario issues in Issues(pack.Item1, theme)) yield return issues;
             }
+            // MOCK ONLY (#1438 stage 4, never merges): the Issues tab's own states in Mint and the contrast theme.
+            foreach (var other in new[]
+                     {
+                         ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)),
+                         ("contrast", WindowTheme.Contrast()),
+                     })
+                foreach (Scenario issues in Issues(other.Item1, other.Item2).Where(s => !s.State.Contains("-q") && !s.State.Contains("marked")))
+                    yield return issues;
         }
 
         // The Issues tab's states at the window's working size and at its smallest (#1438). Each is settled once the
