@@ -35,9 +35,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(("rebarx.drawing", "Drawing", true), (tab.Id, tab.Title, tab.IsActive));
                 Assert.Empty(tab.Buttons);
                 WindowPage[] pages = content.Content.Groups.Single().Elements.Single().Pages.ToArray();
-                Assert.Equal(new[] { "rebarx.drawing", "rebarx.drawing", "rebarx.drawing", null, null }, pages.Select(p => p.OpensWithTab));
+                Assert.Equal(new[] { "rebarx.drawing", "rebarx.drawing", "rebarx.drawing", null, null, null }, pages.Select(p => p.OpensWithTab));
                 Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage,
-                                     RebarXContent.PileCapsPage, RebarXContent.SettingsPage }, pages.Select(p => p.Id));
+                                     RebarXContent.PileCapsPage, RebarXContent.SchedulePage, RebarXContent.SettingsPage }, pages.Select(p => p.Id));
             }
 
             // The first open, with no element, has no tab.

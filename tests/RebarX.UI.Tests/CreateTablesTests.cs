@@ -66,7 +66,7 @@ namespace RebarX.UI.Tests
                                                    workbook: Workbook, creation: new Creation()))
             {
                 WindowPage[] pages = Pages(content).ToArray();
-                Assert.Equal(5, pages.Length);
+                Assert.Equal(6, pages.Length);
                 Assert.All(pages, p => Assert.Null(p.EmptyChoice));
             }
         }
@@ -129,7 +129,7 @@ namespace RebarX.UI.Tests
                 PageElement element = content.Content.Groups.Single().Elements.Single();
                 Assert.Equal("Piles", element.Title);
                 Assert.Equal(new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage, RebarXContent.PilesPage,
-                                     RebarXContent.PileCapsPage, RebarXContent.SettingsPage },
+                                     RebarXContent.PileCapsPage, RebarXContent.SchedulePage, RebarXContent.SettingsPage },
                              element.Pages.Select(p => p.Id));
                 Assert.Equal(1, context.Redraws);
                 Assert.Empty(context.Warnings);
@@ -305,8 +305,8 @@ namespace RebarX.UI.Tests
                 Assert.DoesNotContain("C:" + '\\', warning);
                 var dialog = Assert.Single(context.Warned);
                 Assert.Equal((RebarXCreate.CreateFailedTitle(RebarXModule.Name), RebarXCreate.CreateFailedBody), dialog);
-                // Recognized: the seven tables were read again, and the window asked to redraw.
-                Assert.Equal(reads + RebarXTables.All.Count, reader.Reads);
+                // Recognized: the tables were read again with the bar schedule (#1097), and the window asked to redraw.
+                Assert.Equal(reads + RebarXTables.All.Count + 1, reader.Reads);
                 Assert.Equal(1, context.Redraws);
             }
         }
