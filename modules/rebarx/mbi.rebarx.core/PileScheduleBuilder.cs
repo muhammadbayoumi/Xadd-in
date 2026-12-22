@@ -719,20 +719,25 @@ namespace mbi.rebarx.core
                 }
             }
 
+            // The clear spacing of each zone's longitudinal bars, where the cage fits. It is geometry, so it is known whether or
+            // not S-01 runs: S-01 checks these values, and the schedule gives them (#1422).
+            Dictionary<PileZoneRow, double> clear = cageFits ? ClearSpacings(type, longZones, inner) : new Dictionary<PileZoneRow, double>();
+
             // The spacing of the longitudinal bars: in each zone whose values are valid, and, where the arrangement is known,
             // at each lap, with every bar there.
             if (cageFits && minimumOk)
             {
-                SpacingCheck(type, longZones.Where(z => !type.InvalidZones.Contains(z)), inner);
+                SpacingCheck(type, longZones, clear);
                 if (_lapSpacingOk && lapStretches != null) LapSpacingCheck(type, longZones, lapStretches);
             }
 
-            // The bars of every bar type no Error stopped, in mark order.
+            // The bars of every bar type no Error stopped, in mark order. The spiral's give each spiral zone's turns and length.
             var bars = new List<Pending>();
+            var helices = new Dictionary<PileZoneRow, CageZone>();
             if (!type.IsBlocked(BarRole.Longitudinal))
                 bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
             if (!type.IsBlocked(BarRole.Spiral))
-                bars.AddRange(SpiralBars(spiralZones, inner));
+                bars.AddRange(SpiralBars(spiralZones, inner, helices));
             if (!type.IsBlocked(BarRole.Ring))
                 bars.AddRange(RingBars(ringZones, rings, inner, sizes));
 
@@ -758,10 +763,16 @@ namespace mbi.rebarx.core
                 foreach (double at in bars[i].Levels)
                     cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
             }
+            // Every zone row with its results (#1422); a bar type an Error stopped has none.
+            bool longitudinalOk = !type.IsBlocked(BarRole.Longitudinal);
+            IEnumerable<CageZone> zoneResults =
+                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null))
+                         .Concat(spiralZones.Select(z => helices.ContainsKey(z) ? helices[z] : new CageZone(z, null, null, null)))
+                         .Concat(ringZones.Select(z => new CageZone(z, null, null, null)));
             return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
-                                        ringZones.Cast<RingZoneRow>(), cap);
+                                        ringZones.Cast<RingZoneRow>(), zoneResults, cap);
         }
 
         /// <summary>
@@ -865,22 +876,33 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// S-01: the clear distance between neighbouring longitudinal bars, along the chord, in each zone, its bars on the
-        /// circle <paramref name="inner"/> − their size.
+        /// The clear spacing of each longitudinal zone of 2 bars or more whose values are valid, mm: the clear distance
+        /// between neighbouring bars, along the chord, its bars on the circle <paramref name="inner"/> − their size. S-01
+        /// checks these values and the schedule gives them (#1422).
         /// </summary>
-        private void SpacingCheck(TypeState type, IEnumerable<PileZoneRow> zones, double inner)
+        private static Dictionary<PileZoneRow, double> ClearSpacings(TypeState type, IEnumerable<PileZoneRow> zones, double inner)
+        {
+            var clear = new Dictionary<PileZoneRow, double>();
+            foreach (PileZoneRow zone in zones.Where(z => !type.InvalidZones.Contains(z)))
+            {
+                int count = (int)((LongitudinalZoneRow)zone).Count;
+                if (count >= 2) clear[zone] = (inner - zone.Bar) * Math.Sin(Math.PI / count) - zone.Bar;
+            }
+            return clear;
+        }
+
+        /// <summary>S-01: each zone whose clear spacing (<see cref="ClearSpacings"/>) is below the minimum.</summary>
+        private void SpacingCheck(TypeState type, IEnumerable<PileZoneRow> zones, Dictionary<PileZoneRow, double> clear)
         {
             double minimum = _preferences.MinClearSpacing;
             foreach (PileZoneRow zone in zones)
             {
-                int count = (int)((LongitudinalZoneRow)zone).Count;
-                if (count < 2) continue;
-                double clear = (inner - zone.Bar) * Math.Sin(Math.PI / count) - zone.Bar;
-                if (clear >= minimum - Tol) continue;
+                double spacing;
+                if (!clear.TryGetValue(zone, out spacing) || spacing >= minimum - Tol) continue;
                 Add(PileRules.ClearSpacing, IssueSeverity.Warning, Cells(Cell(PileTables.Longitudinal, zone.Row, PileTables.Count)),
                     null,
                     new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
-                            IssueText.Pair("count", (long)count), IssueText.Pair("clear", clear),
+                            IssueText.Pair("count", (long)((LongitudinalZoneRow)zone).Count), IssueText.Pair("clear", spacing),
                             IssueText.Pair("minimum", minimum) });
             }
         }
@@ -1143,9 +1165,10 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Each spiral zone is its own run: the exact helix, wound on the longitudinal bars. The top zone and the bottom zone
         /// take the extra turns of the spiral's two ends, each as long as the zone's own turn; a change of pitch is no end
-        /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>).
+        /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>). Each zone's turns and spiral length go into <paramref name="results"/>
+        /// (#1422).
         /// </summary>
-        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner)
+        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner, Dictionary<PileZoneRow, CageZone> results)
         {
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralEndTurns == SpiralEndTurns.OneAndAHalf ? EndTurns : 0;
@@ -1159,6 +1182,7 @@ namespace mbi.rebarx.core
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
+                results[zone] = new CageZone(zone, null, turns, total);
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
                 if (cut.FullBars > 0)
                 {
