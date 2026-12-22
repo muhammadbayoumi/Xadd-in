@@ -23,14 +23,15 @@ namespace RebarX.Core.Tests
 
         private static PileSchedule Example(double stock = 12000, double[] zones = null, double cage = 30000,
                                             SizeChangeLapPosition position = SizeChangeLapPosition.UpperBarsRunDown,
-                                            double lap = double.NaN, double projection = 40)
+                                            double lap = double.NaN, double projection = 40,
+                                            CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm)
         {
             zones = zones ?? Owners;
             // Blank laps take ACI 318-19's 60 diameters (#1368); the bars project 40 diameters into the cap.
             var preferences = new PilePreferences(stock, lap, double.NaN, double.NaN, 100, SizeChangeLapBar.Larger, position,
                                                   AddedBarsStart.OneLapAbove, LapClearSpacing.PairAsOneBar,
                                                   RingDistribution.FromTopWithBottomRing, SpiralEndTurns.OneAndAHalf,
-                                                  CutLengthRounding.TwentyFiveMm, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
+                                                  rounding, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
                                                   cover: 75, projection: projection, embedment: 75);
             var longitudinal = new List<LongitudinalZoneRow>();
             for (int i = 0; i < zones.Length / 4; i++)
@@ -85,6 +86,31 @@ namespace RebarX.Core.Tests
             IsNotice(onLap, 0);
             Has(onLap, "type", "p", "mark", "p-02", "lapped", "p-01", "beside", "p-03", "from", "10000", "to", "11000");
             Expect.Only(schedule, HalfLap, OnLap, PileRules.ClearSpacing);
+        }
+
+        [Fact]
+        public void Two_bars_beside_one_lap_name_the_first_in_mark_order()
+        {
+            // Zone 3's bars are T20 too, so p-03 and p-05 both stand beside p-02's lap over 10,000 to 11,000: the overlaps tie
+            // on start and length, and p-03 comes first in mark order (#1492's tests review, SHOULD-2).
+            PileSchedule schedule = Example(zones: new double[] { 0, 10000, 20, 25, 10000, 22000, 20, 20, 22000, 30000, 10, 20 });
+
+            Issue onLap = Assert.Single(Notices(schedule, OnLap), i => i.Data["mark"] == "p-02");
+            IsNotice(onLap, 0);
+            Has(onLap, "type", "p", "mark", "p-02", "lapped", "p-01", "beside", "p-03", "from", "10000", "to", "11000");
+        }
+
+        [Fact]
+        public void K04_judges_the_last_bar_as_cut_at_a_1_mm_step()
+        {
+            // 10 T16 bars with a lap of 60 diameters typed in Settings, 960 mm, so two laps are 1,920. The 12,301 mm cage and
+            // its 640 mm projection make a 12,941 mm run. Its last bar is 1,901 mm at a 1 mm step, two laps or less (K-04), and
+            // 1,925 mm at 25 mm, more (K-06). (#1492's tests review, SHOULD-3.)
+            double[] zones = { 0, 12301, 10, 16 };
+
+            Issue half = Expect.Single(Example(zones: zones, cage: 12301, lap: 60, rounding: CutLengthRounding.OneMm), HalfLap);
+            Assert.Equal("1901", half.Data["length"]);
+            Expect.Single(Example(zones: zones, cage: 12301, lap: 60), OverStock);
         }
 
         [Fact]

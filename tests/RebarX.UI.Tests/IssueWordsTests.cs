@@ -42,8 +42,31 @@ namespace RebarX.UI.Tests
             // 8,000 mm stock bars: the 18,000 mm run takes three, lapped from 6,500 and from 13,000.
             Finding finding = Single(Example.Workbook(Example.SettingsWithStock(8000)), PileRules.RunOverStock, "Bars P1-01 ");
 
-            Assert.Equal("Bars P1-01 and P1-02 lap from 6,500 to 8,000 and from 13,000 to 14,500 mm.", finding.Title);
+            // The two P1-01 bars lap each other first; only the last lap joins P1-01 to the run's last bar, P1-02 (#1492).
+            Assert.Equal("Bars P1-01 lap each other from 6,500 to 8,000 mm, and bars P1-01 and P1-02 from 13,000 to 14,500 mm.",
+                         finding.Title);
             Assert.Equal("The H25 bars run 18,000 mm with 8,000 mm stock bars.", finding.Detail);
+        }
+
+        [Fact]
+        public void A_run_of_four_stock_bars_lists_the_laps_of_its_first_mark_together()
+        {
+            // 6,000 mm stock bars: the 18,000 mm run takes three whole P1-01 bars and a 4,500 mm last one.
+            Finding finding = Single(Example.Workbook(Example.SettingsWithStock(6000)), PileRules.RunOverStock, "Bars P1-01 ");
+
+            Assert.Equal("Bars P1-01 lap each other from 4,500 to 6,000 and from 9,000 to 10,500 mm, and bars P1-01 and P1-02"
+                         + " from 13,500 to 15,000 mm.", finding.Title);
+            Assert.Equal("The H25 bars run 18,000 mm with 6,000 mm stock bars.", finding.Detail);
+        }
+
+        [Fact]
+        public void A_run_of_two_whole_stock_bars_still_names_two_marks()
+        {
+            // 9,750 mm stock bars: the 18,000 mm run takes two whole bars, lapped from 8,250; the last is its own mark.
+            Finding finding = Single(Example.Workbook(Example.SettingsWithStock(9750)), PileRules.RunOverStock, "Bars P1-01 ");
+
+            Assert.Equal("Bars P1-01 and P1-02 lap from 8,250 to 9,750 mm.", finding.Title);
+            Assert.Equal("The H25 bars run 18,000 mm with 9,750 mm stock bars.", finding.Detail);
         }
 
         [Fact]

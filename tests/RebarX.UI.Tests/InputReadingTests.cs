@@ -612,6 +612,8 @@ namespace RebarX.UI.Tests
             // cites zone 2's To, the first row once the table is reversed.
             string zone2 = PileTables.Longitudinal + "[1]." + PileTables.To;
             Assert.Contains(zone2, inCode);
+            Assert.Contains(PileTables.Longitudinal + "[0]." + PileTables.To, sorted);
+            Assert.DoesNotContain(zone2, sorted);
             Assert.Equal(inCode, sorted.Replace(PileTables.Longitudinal + "[0]." + PileTables.To, zone2));
         }
 

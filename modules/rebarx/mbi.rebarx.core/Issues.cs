@@ -213,8 +213,9 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// K-06, Info: a longitudinal run is cut from more than one stock bar, and less than half of its last bar is lap
-        /// (data: type; first, last, the marks of its first and last bars; bar; run; stock; laps, how many; from1, to1,
-        /// from2, to2 and on, where each lap runs, top down). It cites as K-04 does (#1447).
+        /// (data: type; first, the mark of every bar but the last, each a whole stock bar; last, the last bar's mark; bar;
+        /// run; stock; laps, how many; from1, to1, from2, to2 and on, where each lap runs, top down). It cites as K-04 does
+        /// (#1447).
         /// </summary>
         public const string RunOverStock = "K-06";
 

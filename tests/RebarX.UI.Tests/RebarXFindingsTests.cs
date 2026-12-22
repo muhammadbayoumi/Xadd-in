@@ -96,6 +96,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
             Assert.Equal(new[] { "LongitudinalBars/P1", "RingBars/P1", "SpiralBars/P1" }, finding.Blocks);
             Assert.Equal(BbsSummary.Item(z02[0], BarShapeReference.Bs8666Of2005), finding.Title);
+            Assert.Null(finding.Detail);
             Assert.NotEqual(BbsSummary.Item(z02[1], BarShapeReference.Bs8666Of2005), finding.Title);
             Assert.Equal(issues.Count - 1, set.Findings.Count);
         }

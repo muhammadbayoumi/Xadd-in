@@ -39,14 +39,23 @@ namespace mbi.rebarx.ui.results
                     detail = "Its lap with " + data.Text("lapped") + " overlaps its lap with " + data.Text("beside") + ".";
                     break;
                 case PileRules.RunOverStock:
-                    // Each lap of a run of three bars or more, the session's own words for what #1447's example, of two, has once.
+                    // Lap j joins stock bar j - 1 to bar j, and every bar but the last is a whole stock bar of the first mark
+                    // (Issues.cs), so only the last lap joins the two marks. The words for three bars or more are the session's
+                    // own: #1447's example has two.
                     int laps = data.Count("laps");
-                    IEnumerable<string> where = Enumerable.Range(1, Math.Max(laps, 0)).Select(
+                    if (laps < 1)
+                    {
+                        data.Fail();
+                        break;
+                    }
+                    List<string> where = Enumerable.Range(1, laps).Select(
                         j => "from " + data.Mm("from" + j.ToString(CultureInfo.InvariantCulture)) + " to "
-                             + data.Mm("to" + j.ToString(CultureInfo.InvariantCulture)));
-                    title = "Bars " + data.Text("first") + " and " + data.Text("last") + " lap " + And(where.ToList()) + " mm.";
+                             + data.Mm("to" + j.ToString(CultureInfo.InvariantCulture))).ToList();
+                    string first = data.Text("first"), last = data.Text("last");
+                    if (laps == 1) title = "Bars " + first + " and " + last + " lap " + where[0] + " mm.";
+                    else title = "Bars " + first + " lap each other " + And(where.Take(laps - 1).ToList()) + " mm, and bars "
+                                 + first + " and " + last + " " + where[laps - 1] + " mm.";
                     detail = Run(data, reference);
-                    if (laps < 1) data.Fail();
                     break;
                 default:
                     return false;
