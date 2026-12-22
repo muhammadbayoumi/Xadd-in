@@ -143,6 +143,8 @@ namespace mbi.platform.window
                     AccessibleRole = AccessibleRole.PageTab,
                     AutoToolTip = false,
                 };
+                // MOCK: Q2 C draws its two lines itself.
+                if (MockLook.CountWords && tab.Count != null) button.DisplayStyle = ToolStripItemDisplayStyle.None;
                 button.Click += (s, e) => pick?.Invoke(id);
                 _tabButtons.Add(button);
                 _tabs.Items.Insert(at++, button);
@@ -211,8 +213,9 @@ namespace mbi.platform.window
         {
             var previous = new List<Image>(_images);
             _images.Clear();
-            int strip = Px(StripHeight);
-            int size = Px(ItemSize);
+            // MOCK: Q2 C's tab has two lines, as Supabase's linter tab (px-6 py-3, flex-col, LintPageTabs.tsx@86c813ec:76-77).
+            int strip = Px(StripHeight) + (MockLook.CountWords ? Px(20) : 0);
+            int size = Px(ItemSize) + (MockLook.CountWords ? Px(20) : 0);
             int margin = Math.Max(0, (strip - size) / 2);
             _tabs.Height = strip;
             _tabs.Padding = new Padding(Px(8), 0, Px(4), 0);
@@ -281,8 +284,6 @@ namespace mbi.platform.window
             // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
             // in the end padding, follows it, as B1b's words end where its sign's box starts.
             if (Sign != null) TextAlign = ContentAlignment.MiddleLeft;
-            // MOCK: Q2 C draws the name and the words itself.
-            if (Sign != null && MockLook.CountWords && MockLook.TabWords != null) DisplayStyle = ToolStripItemDisplayStyle.None;
         }
 
         // MOCK: Q2 C, two lines: the name, then the count's words in text-xs foreground-muted (LintPageTabs.tsx@86c813ec:42-49).
@@ -290,12 +291,12 @@ namespace mbi.platform.window
         {
             Size size = base.GetPreferredSize(constrainingSize);
             Font font = _font();
-            if (Sign == null || !MockLook.CountWords || MockLook.TabWords == null || font == null) return size;
+            if (Sign == null || !MockLook.CountWords || font == null) return size;
             int dpi = _dpi();
             using (var small = new Font(font.FontFamily, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
             {
-                Size name = TextRenderer.MeasureText(Text, font), words = TextRenderer.MeasureText(MockLook.TabWords, small);
-                return new Size(Math.Max(name.Width, words.Width) + DpiScale.ToPixels(16, dpi), name.Height + words.Height + DpiScale.ToPixels(12, dpi));
+                Size name = TextRenderer.MeasureText(Text, Font), words = TextRenderer.MeasureText(MockLook.TabWords ?? string.Empty, small);
+                return new Size(Math.Max(name.Width, words.Width) + DpiScale.ToPixels(16, dpi), name.Height + words.Height + DpiScale.ToPixels(8, dpi));
             }
         }
 
@@ -308,14 +309,15 @@ namespace mbi.platform.window
             Font font = _font();
             if (Sign == null || font == null) return;
             int dpi = _dpi();
-            if (MockLook.CountWords && MockLook.TabWords != null)
+            if (MockLook.CountWords)
             {
                 WindowTheme look = _theme();
                 using (var small = new Font(font.FontFamily, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
                 {
-                    int pad = DpiScale.ToPixels(8, dpi), top = DpiScale.ToPixels(6, dpi);
-                    TextRenderer.DrawText(e.Graphics, Text, font, new Point(pad, top), Selected || Pressed ? look.HoverForeground : look.Foreground, TextFormatFlags.NoPrefix);
-                    TextRenderer.DrawText(e.Graphics, MockLook.TabWords, small, new Point(pad, top + font.Height), look.MutedForeground, TextFormatFlags.NoPrefix);
+                    int pad = DpiScale.ToPixels(8, dpi), top = DpiScale.ToPixels(4, dpi);
+                    TextRenderer.DrawText(e.Graphics, Text, Font, new Point(pad, top), Selected || Pressed ? look.HoverForeground : look.Foreground, TextFormatFlags.NoPrefix);
+                    if (MockLook.TabWords != null)
+                        TextRenderer.DrawText(e.Graphics, MockLook.TabWords, small, new Point(pad, top + Font.Height), look.MutedForeground, TextFormatFlags.NoPrefix);
                 }
                 return;
             }
