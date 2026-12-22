@@ -954,7 +954,8 @@ namespace mbi.platform.window
         {
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
             if (row == null) return false;
-            bool selected = (e.State & DataGridViewElementStates.Selected) != 0;
+            // A selection the grid does not draw (record row 10) frames and edges the cell as an unselected one.
+            bool selected = (e.State & DataGridViewElementStates.Selected) != 0 && !SelectionHiddenAt(e.RowIndex, e.ColumnIndex);
             bool waiting = _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
             bool leading = Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
             // A contrast theme has no role colour: only an added row's edge, in WindowText (#147 N4).

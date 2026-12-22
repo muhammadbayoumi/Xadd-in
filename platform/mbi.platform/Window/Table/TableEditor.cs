@@ -529,8 +529,7 @@ namespace mbi.platform.window
             // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Any other selected cell, such
             // as the rest of a Shift+arrow block, and a row selected whole keep Windows' highlight, as DataGridView draws them
             // with or without the focus (stage 5's re-check, reviewer B; round 3).
-            if (!SelectionShown && e.RowIndex == CurrentCellAddress.Y && e.ColumnIndex == CurrentCellAddress.X
-                && (Rows.GetRowState(e.RowIndex) & DataGridViewElementStates.Selected) == 0)
+            if (SelectionHiddenAt(e.RowIndex, e.ColumnIndex))
             {
                 e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
                 e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
@@ -585,6 +584,14 @@ namespace mbi.platform.window
 
         /// <summary>Whether the current cell's selection is drawn: while the grid holds the focus or its row menu is open (record row 10).</summary>
         internal bool SelectionShown => ContainsFocus || RowMenu.Visible;
+
+        /// <summary>
+        /// Whether the cell is selected but drawn as if it were not (record row 10): the current cell, its row not selected
+        /// whole, while the selection is not shown. Its look and its answers' frame (PaintAnswers) both ask here.
+        /// </summary>
+        private bool SelectionHiddenAt(int rowIndex, int columnIndex) =>
+            rowIndex == CurrentCellAddress.Y && columnIndex == CurrentCellAddress.X
+            && (Rows.GetRowState(rowIndex) & DataGridViewElementStates.Selected) == 0 && !SelectionShown;
 
         /// <summary>Draws the current cell again, as its selection shows or goes (record row 10).</summary>
         private void InvalidateCurrentCell()
