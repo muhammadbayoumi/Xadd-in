@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX's window, a table's column names now show their units, such as Length (mm) and Easting (m), and the name of a number column stands on the right, over its numbers. The columns now share the table's whole width, each in proportion to what it holds, and none becomes narrower than its name or its values: in a narrow window the table scrolls. Excel's own column names are unchanged.
 - In RebarX's window, after you type a new value in a table without pressing Enter, one click on the Drawing pane's view (Elevation and sections, or Sheet 2) now switches the view, and one click on its Pile type list opens the list. Before, that first click only took the value you typed, and it took a second click.
 - Messages and confirmations from the ribbon now show in the same card style as the mbi window. On these cards Cancel is the default button, so pressing Enter never confirms by accident, and they no longer shake or beep when you click outside them. Yes/No questions now show in Windows' own box until each gets buttons that name its action.
 - In RebarX, Settings' Bar shape reference now offers BS 8666:2020 beside BS 8666:2005, and a new workbook starts on BS 8666:2020, as does a blank cell. Under 2020 each ring is cut 25 mm longer, as its shape 75 asks; the sheet's notes name BS 8666:2020, and the H note gives grade B500A, B500B or B500C up to 12 mm and B500B or B500C above it. A workbook that names BS 8666:2005 is scheduled and drawn as before.
