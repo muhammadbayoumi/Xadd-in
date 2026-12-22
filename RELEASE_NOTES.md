@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In the window's tables, a value you did not type no longer looks like one you did: a value carried over from elsewhere, such as Settings, is in light grey italics with ↓ after it, and a value the window works out is in grey italics, numbers on the right. Copying a cell leaves the ↓ out. The current cell is highlighted only while the table has the focus or its row menu is open.
 - In RebarX's window, RebarX's checks now mark the cell, row or column they are about, as Excel's own problems are marked: a pile type with no zones, for one, shows on its row in Pile types. Where two meet on one place, the graver shows and both are listed.
 - In RebarX, Settings and Pile types have a Bottom cover: the clear cover from the bottom of the cage to the pile's toe, 75 mm when left blank. A pile whose cage and bottom cover do not fit between its cut-off and toe is warned, and the warning names the Bottom cover cell. A pile type may give its own; a blank one shows Settings' value in italics.
 - In RebarX's window tables, when Excel takes only part of a paste, only the cells and rows it refused are marked. Before, a cell it had written showed the refusal too, and kept it. A cell you type into again while a paste waits for Excel now keeps "Waiting for Excel" until what you typed is written. Before, it showed the paste's result instead.
