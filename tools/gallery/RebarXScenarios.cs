@@ -139,11 +139,9 @@ namespace mbi.gallery
                                   form => ScrollToRow(form, design));
             yield return Make1132(name + "-1132-old-pile-types", () => Open1132(theme, old: true), RebarXContent.PileTypesPage, Sizes1132);
             yield return Make1132(name + "-1132-settings-editing", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
-                                  RebarXContent.SettingsPage, Sizes1132, form =>
-                                  {
-                                      ScrollToRow(form, design);
-                                      EditRecordValue(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests));
-                                  });
+                                  RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, design),
+                                  settled: form => form.Visible
+                                                   && EditRecordValue(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests)));
             // Round 2 (O6): the read in progress, the values as the skeleton, as the changed FitColumns sizes it.
             yield return Make1132(name + "-1132-settings-loading", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
                                   RebarXContent.SettingsPage, Sizes1132, Loading);
@@ -235,27 +233,30 @@ namespace mbi.gallery
         }
 
         // The record's value cell on the row whose Column reads so, opened for typing as a click and a key would open it.
-        private static void EditRecordValue(Form form, string header)
+        // The arrange step runs before the window is shown, and showing it moves the focus, which ends an edit: so the settle
+        // check opens the editor once the window is up, and is settled when the editor holds.
+        private static bool EditRecordValue(Form form, string header)
         {
             TableView view = Descendants(form).OfType<TableView>().Single();
             foreach (DataGridView grid in Descendants(view).OfType<DataGridView>().Where(g => !(g is TableEditor)))
                 foreach (DataGridViewRow row in grid.Rows)
                     if (string.Equals(Convert.ToString(row.Cells[0].FormattedValue), header, StringComparison.Ordinal))
                     {
+                        if (grid.IsCurrentCellInEditMode && grid.CurrentCell == row.Cells["Value"]) return true;
                         grid.Focus();
                         grid.CurrentCell = row.Cells["Value"];
                         if (!grid.BeginEdit(true)) throw new InvalidOperationException("The record's '" + header + "' takes no typing.");
                         // DataGridView's editor has no border and hides its selection without focus, so the picture shows
                         // its text selected: the editor's extent, in the Value cell.
                         if (grid.EditingControl is TextBox box) box.HideSelection = false;
-                        return;
+                        return false;
                     }
             throw new InvalidOperationException("The record shows no row '" + header + "'.");
         }
 
         private static Scenario Make1132(string state, Func<Form> open, string page, ScenarioSize[] sizes, Action<Form> after = null,
-                                         Func<Form, IEnumerable<Marker>> markers = null) =>
-            new Scenario(Surface, state, sizes, ShowMode.Modeless, open, form => form.Visible, markers ?? (form => Enumerable.Empty<Marker>()), form =>
+                                         Func<Form, IEnumerable<Marker>> markers = null, Func<Form, bool> settled = null) =>
+            new Scenario(Surface, state, sizes, ShowMode.Modeless, open, settled ?? (form => form.Visible), markers ?? (form => Enumerable.Empty<Marker>()), form =>
             {
                 Pick(form, page);
                 after?.Invoke(form);
