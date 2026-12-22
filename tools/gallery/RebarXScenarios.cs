@@ -89,6 +89,11 @@ namespace mbi.gallery
 
         // ---- MOCK (#1132 step 3): the new columns' states; never merges ----
 
+        private static readonly ScenarioSize[] Sizes1132 =
+        {
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight),
+        };
+
         private static IEnumerable<Scenario> Mock1132(string name, WindowTheme theme)
         {
             string design = RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade);
@@ -104,24 +109,64 @@ namespace mbi.gallery
                 bool problems = row.Name == "problems";
                 if (problems)
                     yield return Make(name + "-1132-settings-problems-top", () => Open(theme, Samples(all: true, settingsRows: make())), RebarXContent.SettingsPage,
-                                      SettingsSizes, form => CoreFindings(form, make()));
+                                      Sizes1132, form => CoreFindings(form, make()));
                 foreach (var at in new[] { ("design", design), ("detailing", detailing), ("sheet", sheet) })
                 {
                     string header = at.Item2;
                     yield return Make(name + "-1132-settings-" + row.Name + "-" + at.Item1, () => Open(theme, Samples(all: true, settingsRows: make())),
-                                      RebarXContent.SettingsPage, SettingsSizes, form =>
+                                      RebarXContent.SettingsPage, Sizes1132, form =>
                                       {
                                           if (problems) CoreFindings(form, make());
                                           ScrollToRow(form, header);
                                       });
                 }
             }
-            yield return Make(name + "-1132-pile-types", () => Open(theme, Samples(all: true)), RebarXContent.PileTypesPage, SettingsSizes);
+            yield return Make(name + "-1132-pile-types", () => Open(theme, Samples(all: true)), RebarXContent.PileTypesPage, Sizes1132);
             yield return Make(name + "-1132-pile-types-problems", () => Open(theme, Samples(all: true, typesRows: TypesProblems())),
-                              RebarXContent.PileTypesPage, SettingsSizes, form => CoreFindings(form, null, TypesProblems()));
-            yield return Make(name + "-1132-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, SettingsSizes);
-            yield return Make(name + "-1132-piles-platform", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, SettingsSizes,
+                              RebarXContent.PileTypesPage, Sizes1132, form => CoreFindings(form, null, TypesProblems()));
+            yield return Make(name + "-1132-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132);
+            yield return Make(name + "-1132-piles-platform", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132,
                               form => ScrollToColumn(form, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform)));
+        }
+
+        /// <summary>
+        /// The words and values the owner's page shows, from the code: the three tables' columns and description lines, the
+        /// Settings page's sections, and the italic CSL count for each sample Diameter. Written by --capture under MBIX_DUMP.
+        /// </summary>
+        public static void Dump1132(string path)
+        {
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            Func<TableSchema, object> table = schema => new
+            {
+                id = schema.TableId,
+                description = schema.Layout.Description,
+                columns = schema.Columns.Select(c => new
+                {
+                    header = c.Header, type = c.Type.ToString(), unit = c.Unit, required = c.Required, choices = c.Choices, format = c.NumberFormat,
+                    start = schema == RebarXTables.Settings && !start[c.Header].IsBlank ? start[c.Header].ToString() : null,
+                }).ToArray(),
+            };
+            var dump = new
+            {
+                q1 = Environment.GetEnvironmentVariable("MBIX_Q1") ?? "A",
+                tables = new[] { table(RebarXTables.Settings), table(RebarXTables.PileTypes), table(RebarXTables.Piles) },
+                newColumns = new
+                {
+                    Settings = Inputs1132.Select(c => RebarXTables.HeaderOf(PileTables.Settings, c)).ToArray(),
+                    PileTypes = new[] { RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile) },
+                    Piles = new[] { RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform) },
+                },
+                settingsPage = RebarXSettings.Sections.Select(section => new
+                {
+                    title = section.Title, line = section.Description,
+                    rows = section.Rows.Select(r => new { label = r.Label, header = r.Header, value = r.FixedValue, unit = r.FixedUnit, source = r.Source }).ToArray(),
+                }).ToArray(),
+                csl = new[] { 600.0, 900.0, 1200.0 }.Select(d => new { diameter = d, count = CslTubes.Count(d, null) }).ToArray(),
+                cslRule = new { perTube = CslTubes.MillimetresPerTube, fewest = CslTubes.Fewest, most = CslTubes.Most, maxDiameter = PileTables.MaxDiameter },
+                longTests = LongTests,
+            };
+            System.IO.File.WriteAllText(path, Newtonsoft.Json.JsonConvert.SerializeObject(dump, Newtonsoft.Json.Formatting.Indented),
+                                        new System.Text.UTF8Encoding(false));
         }
 
         // A new project's Settings row, as creation writes it.
@@ -222,7 +267,8 @@ namespace mbi.gallery
                 foreach (DataGridViewRow row in grid.Rows)
                     if (string.Equals(Convert.ToString(row.Cells[0].FormattedValue), header, StringComparison.Ordinal))
                     {
-                        int top = grid.Top - record.AutoScrollPosition.Y + grid.GetRowDisplayRectangle(row.Index, false).Top;
+                        int top = grid.Top - record.AutoScrollPosition.Y + grid.ColumnHeadersHeight
+                                  + grid.Rows.Cast<DataGridViewRow>().Take(row.Index).Sum(r => r.Height);
                         record.AutoScrollPosition = new System.Drawing.Point(0, Math.Max(0, top - 12));
                         return;
                     }

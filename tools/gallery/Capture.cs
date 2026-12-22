@@ -54,6 +54,8 @@ namespace mbi.gallery
 
             File.WriteAllText(Path.Combine(folder, "markers.md"), MarkerSheet(records), new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "capture.json"), Manifest(records), new UTF8Encoding(false));
+            // MOCK ONLY (#1132 step 3): the page's words, from the code.
+            if (Environment.GetEnvironmentVariable("MBIX_DUMP") != null) RebarXScenarios.Dump1132(Path.Combine(folder, "model-1132.json"));
             return records.All(r => r.Result == "captured") ? 0 : 1;
         }
 
