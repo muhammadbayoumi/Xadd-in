@@ -94,13 +94,14 @@ namespace mbi.rebarx.ui
                 Row(PileTables.ConcreteGrade, Engineer),
                 Row(PileTables.Slump, Engineer),
                 Row(PileTables.SteelGrade, Engineer),
-                Row(PileTables.ConcreteMethod, Engineer),
-                Row(PileTables.OverCasting, Blank(Engineer, PileLevels.DefaultOverCasting, " mm")),
+                Row(PileTables.ConcreteMethod, null),
+                Row(PileTables.OverCasting, "Blank = " + Number(PileLevels.DefaultOverCasting) + " mm"),
                 Row(PileTables.PositionTolerance, Blank(Engineer, PilePreferences.DefaultPositionTolerance, " mm")),
-                Row(PileTables.VerticalityTolerance, Engineer + "; blank = 1:" + Number(PilePreferences.DefaultVerticalityTolerance)),
+                Row(PileTables.VerticalityTolerance, Engineer + "; blank = " + Number(PilePreferences.DefaultVerticalityTolerance)
+                                                     + ", for 1:" + Number(PilePreferences.DefaultVerticalityTolerance)),
                 Row(PileTables.ConcreteTests, Engineer),
                 Row(PileTables.CslTubeDiameter, Blank(Engineer, CslTubes.DefaultTubeDiameter, " mm")),
-                Row(PileTables.CslAboveCutOff, Blank(Engineer, CslTubes.DefaultAboveCutOff, " mm")),
+                Row(PileTables.CslAboveCutOff, "Blank = " + Number(CslTubes.DefaultAboveCutOff) + " mm"),
             }),
             // The detailer's and the supplier's.
             new RecordSection(DetailingTitle, DetailingLine, new[]
@@ -120,10 +121,10 @@ namespace mbi.rebarx.ui
             new RecordSection(SheetTitle, SheetLine, new[]
             {
                 Row(PileTables.KeyPlanPiles),
-                // MOCK (#1132 step 3), table B: what the sheet prints, after Key plan piles; the grid's Source its EPSG code.
+                // MOCK (#1132 step 3), table B: what the sheet prints, after Key plan piles; no Source, as Key plan piles has none (round 2, S9).
                 Row(PileTables.TestPileTitle),
                 Row(PileTables.SettingOutPiles),
-                Row(PileTables.CoordinateGrid, "EPSG:" + Number(CoordinateGrids.Epsg(CoordinateGrid.Wgs84UtmZone38N))),
+                Row(PileTables.CoordinateGrid, null),
                 Row(RebarXTables.ProjectName),
                 Row(RebarXTables.DrawnBy),
                 Row(RebarXTables.CheckedBy),

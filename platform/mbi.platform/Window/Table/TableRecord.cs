@@ -620,6 +620,8 @@ namespace mbi.platform.window
             DataGridViewCell value = line.Cells[ValueName];
             DataGridViewCell unit = line.Cells[UnitName];
             value.Style = new DataGridViewCellStyle();
+            // MOCK (#1504): a text value wraps (FitColumns sizes its row).
+            if (spec.Type == ColumnType.Text) value.Style.WrapMode = DataGridViewTriState.True;
             FollowTyping(line, spec);
             if (row < 0)
             {
@@ -692,12 +694,31 @@ namespace mbi.platform.window
                 if (_loading && name != ColumnName) width = Math.Max(width, SkeletonBlock.MinimumWidth(_dpi));
                 widths[name] = width;
             }
-            // MOCK (#1504, #1132 step 3): a long value would push Source and Unit out of view. Value takes at most half of
-            // what Column and Unit leave; a longer value is cut with an ellipsis, as Source is, and its tooltip shows it whole.
-            if (Environment.GetEnvironmentVariable("MBIX_1504") != "before")
+            // MOCK (#1504, #1132 step 3, round 2): Value's width comes from the values of a bounded length (numbers, choices,
+            // fixed rows), at most half of what Column and Unit leave, so typing a long text moves no column (Supabase
+            // table.mdx@86c813ec:57). A text value wraps within it and its row grows (table.mdx:59; Windows typography,
+            // "wrap if multiple lines are enabled"): nothing is cut, so the keyboard reads it whole too.
+            bool before = Environment.GetEnvironmentVariable("MBIX_1504") == "before";
+            if (!before)
             {
-                int left = ClientSize.Width - widths[ColumnName] - widths[UnitName];
-                widths[ValueName] = Math.Min(widths[ValueName], left / 2);
+                int value = _parts.Max(p => p.Grid.Columns[ValueName].HeaderCell.PreferredSize.Width);
+                foreach (Part part in _parts)
+                    foreach (DataGridViewRow line in part.Grid.Rows)
+                        if (!Wraps(part, line)) value = Math.Max(value, line.Cells[ValueName].PreferredSize.Width);
+                if (_loading) value = Math.Max(value, SkeletonBlock.MinimumWidth(_dpi));
+                // MOCK (#1132 stage 5, S2): Unit's width comes from the units and the widest single choice; an option's
+                // other choices wrap between them, so a long list no longer narrows Source on every row.
+                int unit = _parts.Max(p => p.Grid.Columns[UnitName].HeaderCell.PreferredSize.Width);
+                foreach (Part part in _parts)
+                    foreach (DataGridViewRow line in part.Grid.Rows)
+                    {
+                        DataGridViewCell cell = line.Cells[UnitName];
+                        string text = cell.Value as string ?? string.Empty;
+                        unit = Math.Max(unit, text.Contains(ChoiceSeparator) ? Widest(cell, text) : cell.PreferredSize.Width);
+                    }
+                if (_loading) unit = Math.Max(unit, SkeletonBlock.MinimumWidth(_dpi));
+                widths[UnitName] = unit;
+                widths[ValueName] = Math.Min(value, (ClientSize.Width - widths[ColumnName] - unit) / 2);
             }
             foreach (Part part in _parts)
                 foreach (KeyValuePair<string, int> width in widths)
@@ -705,6 +726,38 @@ namespace mbi.platform.window
                     DataGridViewColumn column = part.Grid.Columns[width.Key];
                     column.Width = Math.Max(column.MinimumWidth, width.Value);
                 }
+            if (before) return;
+            bool resized = false;
+            foreach (Part part in _parts)
+                foreach (DataGridViewRow line in part.Grid.Rows)
+                {
+                    bool wraps = Wraps(part, line);
+                    if (wraps) line.Cells[ValueName].Style.WrapMode = DataGridViewTriState.True;
+                    bool choices = (line.Cells[UnitName].Value as string ?? string.Empty).Contains(ChoiceSeparator);
+                    if (choices) line.Cells[UnitName].Style.WrapMode = DataGridViewTriState.True;
+                    int height = part.Grid.RowTemplate.Height;
+                    if (wraps || choices) height = Math.Max(height, line.GetPreferredHeight(line.Index, DataGridViewAutoSizeRowMode.AllCells, true));
+                    if (line.Height == height) continue;
+                    line.Height = height;
+                    resized = true;
+                }
+            if (resized) PerformLayout();
+        }
+
+        // MOCK (#1504): a value of no bounded length, a text the user types, wraps; numbers, choices and fixed rows do not.
+        private bool Wraps(Part part, DataGridViewRow line)
+        {
+            RecordRow row = part.Section.Rows[line.Index];
+            return !row.IsFixed && _editor.Schema.FindColumn(row.Header).Type == ColumnType.Text;
+        }
+
+        // MOCK (#1132 stage 5, S2): the width the widest single choice of an option's list takes in its cell, with its separator.
+        private static int Widest(DataGridViewCell cell, string text)
+        {
+            Font font = cell.InheritedStyle.Font;
+            int padding = cell.InheritedStyle.Padding.Horizontal + 8;
+            return text.Split(new[] { ChoiceSeparator }, StringSplitOptions.None)
+                       .Max(choice => TextRenderer.MeasureText(choice + ChoiceSeparator.TrimEnd(), font).Width) + padding;
         }
 
         // MOCK (#1504): the cap follows the record's width.

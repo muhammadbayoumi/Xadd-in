@@ -148,7 +148,7 @@ namespace mbi.rebarx.ui
                 [PileTables.CslTubeDiameter] = ("CSL tube diameter", Millimetres),
                 [PileTables.CslAboveCutOff] = ("CSL tube projection", Millimetres),
                 [PileTables.SpacerFewest] = ("Minimum spacers per level", null),
-                [PileTables.SpacerSpacing] = ("Maximum spacer spacing", Millimetres),
+                [PileTables.SpacerSpacing] = ("Maximum spacer level spacing", Millimetres),
                 [PileTables.OverCasting] = ("Over-casting", Millimetres),
                 [PileTables.PositionTolerance] = ("Position tolerance", Millimetres),
                 [PileTables.VerticalityTolerance] = ("Verticality tolerance", OneIn),
@@ -157,12 +157,14 @@ namespace mbi.rebarx.ui
                 [PileTables.ConcreteMethod] = ("Piling method", null),
                 [PileTables.ConcreteTests] = ("Pile tests", null),
                 [PileTables.SteelGrade] = ("Steel grade", null),
-                [PileTables.CslTubes] = ("CSL tubes", null),
+                [PileTables.CslTubes] = ("CSL tube count", null),
                 [PileTables.Platform] = ("Platform", Metres),
             };
 
         /// <summary>MOCK (#1132 step 3): the verticality tolerance's unit, the N of 1:N.</summary>
         private const string OneIn = "1:N";
+
+        private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -170,7 +172,8 @@ namespace mbi.rebarx.ui
             [Millimetres] = "millimetres",
             [BarDiameters] = "laps and the projection in bar diameters (Ø)",
             [Metres] = "metres",
-            [OneIn] = "the verticality tolerance as the N of 1:N",
+            [OneIn] = "1:N for the verticality tolerance, typed as N: " + Whole(PilePreferences.DefaultVerticalityTolerance)
+                       + " for 1:" + Whole(PilePreferences.DefaultVerticalityTolerance),
         };
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
@@ -243,7 +246,7 @@ namespace mbi.rebarx.ui
                 Text(PileTables.ConcreteTests),
                 Text(PileTables.SteelGrade, CellValue.FromText(PilePreferences.DefaultSteelGrade)),
                 Option<TestPileTitle>(PileTables.TestPileTitle, TestPileTitleName),
-                Option<SettingOutPiles>(PileTables.SettingOutPiles),
+                Option<SettingOutPiles>(PileTables.SettingOutPiles, header: "Setting-out piles"),
                 Option<CoordinateGrid>(PileTables.CoordinateGrid, CoordinateGrids.Name),
             });
 
@@ -255,7 +258,7 @@ namespace mbi.rebarx.ui
                                               + CslTubes.MillimetresPerTube.ToString(CultureInfo.InvariantCulture) + " mm of the " + Header(PileTables.Diameter)
                                               + ", at least " + CslTubes.Fewest.ToString(CultureInfo.InvariantCulture) + " and at most "
                                               + CslTubes.Most.ToString(CultureInfo.InvariantCulture) + "; 0 is none. " + Words(PileTables.TestPile)
-                                              + " is Yes for a type of test piles.", new[]
+                                              + " Yes marks a type whose piles are test piles.", new[]
             {
                 Mark(PileTables.Type),
                 Number(PileTables.Diameter),
@@ -559,13 +562,14 @@ namespace mbi.rebarx.ui
         /// <paramref name="required"/> option is a row's key, such as a party's Role (#1264): a blank cell is a finding, and
         /// it has no starting value.
         /// </summary>
-        private static Column Option<T>(string core, Func<T, string> name = null, bool required = false) where T : struct, Enum
+        private static Column Option<T>(string core, Func<T, string> name = null, bool required = false, string header = null)
+            where T : struct, Enum
         {
             Func<T, string> text = name ?? (v => Words(v.ToString()));
             var choices = Enum.GetValues(typeof(T)).Cast<T>()
                               .ToDictionary(text, v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
             string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
-            var spec = new ColumnSpec(Words(core), ColumnType.Choice, required, choices: words);
+            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words);
             CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
             return new Column(core, spec, start, choices);
         }
@@ -580,7 +584,7 @@ namespace mbi.rebarx.ui
             bool first = title == TestPileTitle.TestPileType;
             if (option == "B") return first ? "\u201CTEST PILE TYPE\u201D in the title" : "\u201C(TEST PILE)\u201D after the title";
             if (option == "C") return Words(title.ToString());
-            return first ? "TEST PILE TYPE \u2026" : "PILE TYPE \u2026 (TEST PILE)";
+            return first ? "TEST PILE TYPE <type>" : "PILE TYPE <type> (TEST PILE)";
         }
 
         /// <summary>A party's role as its Role cell offers it: the owner's words for his six blocks (#1106 -7891703007, #1264).</summary>

@@ -108,12 +108,12 @@ namespace mbi.gallery
                 var make = row.Make;
                 bool problems = row.Name == "problems";
                 if (problems)
-                    yield return Make1132(name + "-1132-settings-problems-top", () => Open(theme, Samples(all: true, settingsRows: make())), RebarXContent.SettingsPage,
+                    yield return Make1132(name + "-1132-settings-problems-top", () => Open1132(theme, settingsRows: make()), RebarXContent.SettingsPage,
                                       Sizes1132, form => CoreFindings(form, make()));
                 foreach (var at in new[] { ("design", design), ("detailing", detailing), ("sheet", sheet) })
                 {
                     string header = at.Item2;
-                    yield return Make1132(name + "-1132-settings-" + row.Name + "-" + at.Item1, () => Open(theme, Samples(all: true, settingsRows: make())),
+                    yield return Make1132(name + "-1132-settings-" + row.Name + "-" + at.Item1, () => Open1132(theme, settingsRows: make()),
                                       RebarXContent.SettingsPage, Sizes1132, form =>
                                       {
                                           if (problems) CoreFindings(form, make());
@@ -121,24 +121,39 @@ namespace mbi.gallery
                                       });
                 }
             }
-            yield return Make1132(name + "-1132-pile-types", () => Open(theme, Samples(all: true, typesRows: Types1132())), RebarXContent.PileTypesPage,
+            yield return Make1132(name + "-1132-pile-types", () => Open1132(theme, typesRows: Types1132()), RebarXContent.PileTypesPage,
                                   Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)));
-            yield return Make1132(name + "-1132-pile-types-problems", () => Open(theme, Samples(all: true, typesRows: TypesProblems())),
+            yield return Make1132(name + "-1132-pile-types-problems", () => Open1132(theme, typesRows: TypesProblems()),
                               RebarXContent.PileTypesPage, Sizes1132, form =>
                               {
                                   CoreFindings(form, null, TypesProblems());
                                   ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile));
                               });
-            yield return Make1132(name + "-1132-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132);
-            yield return Make1132(name + "-1132-piles-platform", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132,
+            yield return Make1132(name + "-1132-piles", () => Open1132(theme), RebarXContent.PilesPage, Sizes1132);
+            yield return Make1132(name + "-1132-piles-platform", () => Open1132(theme), RebarXContent.PilesPage, Sizes1132,
                               form => ScrollToColumn(form, RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform)));
+
+            // Round 2 (#1132 stage 5, S5): a workbook made before #1132, the editor open on a long text.
+            yield return Make1132(name + "-1132-old-top", () => Open1132(theme, old: true), RebarXContent.SettingsPage, Sizes1132);
+            yield return Make1132(name + "-1132-old-design", () => Open1132(theme, old: true), RebarXContent.SettingsPage, Sizes1132,
+                                  form => ScrollToRow(form, design));
+            yield return Make1132(name + "-1132-old-pile-types", () => Open1132(theme, old: true), RebarXContent.PileTypesPage, Sizes1132);
+            yield return Make1132(name + "-1132-settings-editing", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
+                                  RebarXContent.SettingsPage, Sizes1132, form =>
+                                  {
+                                      ScrollToRow(form, design);
+                                      EditRecordValue(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests));
+                                  });
+            // Round 2 (O6): the read in progress, the values as the skeleton, as the changed FitColumns sizes it.
+            yield return Make1132(name + "-1132-settings-loading", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
+                                  RebarXContent.SettingsPage, Sizes1132, Loading);
 
             // The marked states, Clay light only: numbered markers in the reference sheet's order.
             if (name != "clay-light") yield break;
             string platform = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform);
-            yield return Make1132(name + "-1132-marked-settings-top", () => Open(theme, Samples(all: true, settingsRows: NewProjectRow())),
+            yield return Make1132(name + "-1132-marked-settings-top", () => Open1132(theme, settingsRows: NewProjectRow()),
                                   RebarXContent.SettingsPage, Sizes1132, null, form => new[] { LineMarker(form, RebarXSettings.DesignLine, "Design and code's line (row 15)") });
-            yield return Make1132(name + "-1132-marked-settings-design", () => Open(theme, Samples(all: true, settingsRows: NewProjectRow())),
+            yield return Make1132(name + "-1132-marked-settings-design", () => Open1132(theme, settingsRows: NewProjectRow()),
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, design), form => new[]
             {
                 RecordMarker(form, design, "Column", "A new row of the record, in its section (rows 13, 14)"),
@@ -147,13 +162,13 @@ namespace mbi.gallery
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.OverCasting), "Source", "A number's Source: who decides, and what a blank takes (row 16)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.VerticalityTolerance), "Unit", "The unit 1:N (row 4)"),
             });
-            yield return Make1132(name + "-1132-marked-settings-detailing", () => Open(theme, Samples(all: true, settingsRows: NewProjectRow())),
+            yield return Make1132(name + "-1132-marked-settings-detailing", () => Open1132(theme, settingsRows: NewProjectRow()),
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, detailing), form => new[]
             {
                 RecordMarker(form, detailing, "Column", "The spacers' rows, in Detailing and fabrication (row 14)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpacerSpacing), "Source", "The detailer's Source (row 16)"),
             });
-            yield return Make1132(name + "-1132-marked-settings-sheet", () => Open(theme, Samples(all: true, settingsRows: Settings1132(blank: true))),
+            yield return Make1132(name + "-1132-marked-settings-sheet", () => Open1132(theme, settingsRows: Settings1132(blank: true)),
                                   RebarXContent.SettingsPage, Sizes1132, form => ScrollToRow(form, sheet), form => new[]
             {
                 LineMarker(form, RebarXSettings.SheetLine, "Drawing sheet's line (new)"),
@@ -162,7 +177,7 @@ namespace mbi.gallery
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles), "Value", "Setting out piles' choices (row 7)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid), "Source", "Coordinate grid's Source, its EPSG code (row 16)"),
             });
-            yield return Make1132(name + "-1132-marked-settings-problems", () => Open(theme, Samples(all: true, settingsRows: Settings1132(blank: false))),
+            yield return Make1132(name + "-1132-marked-settings-problems", () => Open1132(theme, settingsRows: Settings1132(blank: false)),
                                   RebarXContent.SettingsPage, Sizes1132, form =>
                                   {
                                       CoreFindings(form, Settings1132(blank: false));
@@ -173,7 +188,7 @@ namespace mbi.gallery
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests), "Value", "The longest text, cut with an ellipsis (#1504)"),
                 RecordMarker(form, RebarXTables.HeaderOf(PileTables.Settings, PileTables.CslTubeDiameter), "Column", "A value V-01 refuses: the core's mark (row 21)"),
             });
-            yield return Make1132(name + "-1132-marked-pile-types", () => Open(theme, Samples(all: true, typesRows: Types1132())), RebarXContent.PileTypesPage,
+            yield return Make1132(name + "-1132-marked-pile-types", () => Open1132(theme, typesRows: Types1132()), RebarXContent.PileTypesPage,
                                   Sizes1132, form => ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile)), form => new[]
             {
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), -1, "The two new columns' headers (rows 1-3)"),
@@ -183,13 +198,56 @@ namespace mbi.gallery
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile), 2, "Test pile Yes (row 9)"),
                 GridMarker(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile), 0, "A blank Test pile shows nothing (row 19)"),
             });
-            yield return Make1132(name + "-1132-marked-piles", () => Open(theme, Samples(all: true)), RebarXContent.PilesPage, Sizes1132,
+            yield return Make1132(name + "-1132-marked-piles", () => Open1132(theme), RebarXContent.PilesPage, Sizes1132,
                                   form => ShowColumn(form, platform), form => new[]
             {
                 GridMarker(form, platform, -1, "Platform, after Cap (rows 1, 20)"),
                 GridMarker(form, platform, 0, "A level, m, to two decimals (row 11)"),
                 GridMarker(form, platform, 3, "A blank Platform: none (row 11)"),
             });
+        }
+
+        // MOCK (#1132 step 3, round 2, M1): built as the host builds the content (OpenTakingData; the profile's rule for an
+        // owner's page, #1375), with this study's rows. old drops #1132's 18 columns, as a workbook made before them has none.
+        private static Form Open1132(WindowTheme theme, IReadOnlyList<CellValue[]> settingsRows = null,
+                                     IReadOnlyList<CellValue[]> typesRows = null, bool old = false)
+        {
+            var news = new HashSet<string>(Inputs1132.Select(c => RebarXTables.HeaderOf(PileTables.Settings, c)), StringComparer.Ordinal)
+            {
+                RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes),
+                RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile),
+                RebarXTables.HeaderOf(PileTables.Piles, PileTables.Platform),
+            };
+            var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
+            foreach (TableSchema schema in RebarXTables.All)
+            {
+                IReadOnlyList<CellValue[]> rows = schema == RebarXTables.Settings && settingsRows != null ? settingsRows
+                    : schema == RebarXTables.PileTypes && typesRows != null ? typesRows : SampleRows(schema);
+                string[] headers = schema.Columns.Select(c => c.Header).ToArray();
+                int[] keep = Enumerable.Range(0, headers.Length).Where(i => !old || !news.Contains(headers[i])).ToArray();
+                tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, keep.Select(i => headers[i]).ToArray(),
+                           rows.Select(r => keep.Select(i => i < r.Length ? r[i] : CellValue.Empty).ToArray()).ToArray());
+            }
+            TableSchema bbs = BbsTable.Schema;
+            tables.Add(bbs.TableId, bbs.DefaultName, TableSheetLayout.HeaderRow, bbs.Columns.Select(c => c.Header).ToArray(), SampleRows(bbs));
+            return Open(theme, view => new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
+                                                         workbook: Workbook, store: new Store(tables)));
+        }
+
+        // The record's value cell on the row whose Column reads so, opened for typing as a click and a key would open it.
+        private static void EditRecordValue(Form form, string header)
+        {
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            foreach (DataGridView grid in Descendants(view).OfType<DataGridView>().Where(g => !(g is TableEditor)))
+                foreach (DataGridViewRow row in grid.Rows)
+                    if (string.Equals(Convert.ToString(row.Cells[0].FormattedValue), header, StringComparison.Ordinal))
+                    {
+                        grid.Focus();
+                        grid.CurrentCell = row.Cells["Value"];
+                        if (!grid.BeginEdit(false)) throw new InvalidOperationException("The record's '" + header + "' takes no typing.");
+                        return;
+                    }
+            throw new InvalidOperationException("The record shows no row '" + header + "'.");
         }
 
         private static Scenario Make1132(string state, Func<Form> open, string page, ScenarioSize[] sizes, Action<Form> after = null,
@@ -351,10 +409,19 @@ namespace mbi.gallery
         /// </summary>
         private static IReadOnlyList<CellValue[]> TypesProblems()
         {
-            CellValue[][] rows = TableEditorSamples.PileTypesRows().Select(r => r.ToArray()).ToArray();
+            List<CellValue[]> rows = TableEditorSamples.PileTypesRows().Select(r => r.ToArray()).ToList();
             rows[0][1] = CellValue.FromText("1200 mm");
             rows[1][6] = CellValue.FromNumber(20);
             rows[2][7] = CellValue.FromText("Yse");
+            // Round 2 (S5 c): a blank Diameter and one above V-01's 10000 mm; each blank CSL tube count shows nothing.
+            foreach (CellValue diameter in new[] { CellValue.Empty, CellValue.FromNumber(12000) })
+            {
+                var row = new CellValue[RebarXTables.PileTypes.Columns.Count];
+                row[0] = CellValue.FromText(diameter.IsBlank ? "P4" : "P5");
+                row[1] = diameter;
+                row[3] = CellValue.FromNumber(18000);
+                rows.Add(row);
+            }
             return rows;
         }
 
