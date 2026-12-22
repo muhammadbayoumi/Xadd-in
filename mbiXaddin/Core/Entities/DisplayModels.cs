@@ -126,6 +126,14 @@ namespace mbiXaddin.Core.Entities
         /// <summary>The image on each export-tree item that exports a whole group or the whole table (#1480),
         /// e.g. "MicrosoftExcel". Takes what ICON takes. Empty: those items show no image.</summary>
         [JsonProperty("AllIcon")] public string AllIcon { get; set; }
+
+        /// <summary>The image for one export-tree item (#1480): AllIcon when the item exports a whole group or
+        /// the whole table, ItemIcon when it is a value. Null when that key is empty: the item gets no image.</summary>
+        public string ExportTreeImage(bool exportsAll)
+        {
+            string image = exportsAll ? AllIcon : ItemIcon;
+            return string.IsNullOrWhiteSpace(image) ? null : image.Trim();
+        }
     }
 
     // ════════════════════════════════════════════════════════════

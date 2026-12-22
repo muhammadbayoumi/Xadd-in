@@ -60,11 +60,10 @@ namespace mbiXaddin.UI.Commands
             MenuLayout layout = MenuLayout.Nested,
             IReadOnlyCollection<string> facetState = null,
             Action<string> onToggleFacet = null,
-            string itemIcon = null, string itemIconCell = null,
-            string allIcon = null, string allIconCell = null)
+            ControlConfig controlConfig = null, string itemIconCell = null, string allIconCell = null)
         {
             if (menu == null || registry == null || exportFiltered == null) return;
-            var images = new ItemImages(iconService, itemIcon, itemIconCell, allIcon, allIconCell);
+            var images = new ItemImages(iconService, controlConfig, itemIconCell, allIconCell);
 
             menu.Items.Clear();
             var factory = Globals.Factory.GetRibbonFactory();
@@ -345,10 +344,9 @@ namespace mbiXaddin.UI.Commands
             btn.Label = label;   // already composed by ExportTreeText - one place decides the wording
             btn.ScreenTip = RibbonText.Clamp("Exports " + ExportTreeText.RowCount(count) + " to a new sheet");
 
-            // The row's CONTROL_CONFIG chooses the image (#1480): AllIcon on an item that exports a whole
-            // group or the whole table, ItemIcon on a value. An empty key leaves the item without one.
-            string image = isAll ? images?.All : images?.Item;
-            if (!string.IsNullOrWhiteSpace(image))
+            // The row's CONTROL_CONFIG chooses the image (#1480); ControlConfig.ExportTreeImage decides which.
+            string image = images?.Config?.ExportTreeImage(isAll);
+            if (image != null)
                 IconRef.Apply(btn, image, images.Icons, logger: null,
                               context: isAll ? images.AllCell : images.ItemCell, isLarge: isLarge);
 
@@ -368,19 +366,18 @@ namespace mbiXaddin.UI.Commands
         // HELPERS
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>The two images a row's CONTROL_CONFIG gives its items (#1480), and the cells they came
-        /// from, for the log when one does not resolve.</summary>
+        /// <summary>The row's CONTROL_CONFIG, which gives its items their images (#1480), and the cells the
+        /// two keys came from, for the log when one does not resolve.</summary>
         private sealed class ItemImages
         {
-            public ItemImages(IIconService icons, string item, string itemCell, string all, string allCell)
+            public ItemImages(IIconService icons, ControlConfig config, string itemCell, string allCell)
             {
-                Icons = icons; Item = item; ItemCell = itemCell; All = all; AllCell = allCell;
+                Icons = icons; Config = config; ItemCell = itemCell; AllCell = allCell;
             }
 
             public IIconService Icons { get; }
-            public string Item { get; }
+            public ControlConfig Config { get; }
             public string ItemCell { get; }
-            public string All { get; }
             public string AllCell { get; }
         }
 

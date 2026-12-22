@@ -1016,9 +1016,8 @@ namespace mbiXaddin.UI.Commands
                 facetState: _facets.HiddenFor(target?.Name ?? item.CONTROL_KEY),
                 onToggleFacet: key => ToggleFacet(target?.Name ?? item.CONTROL_KEY, key),
                 // The items' images come from this row's own CONTROL_CONFIG (#1480).
-                itemIcon: item.CONTROL_CONFIG.ItemIcon,
+                controlConfig: item.CONTROL_CONFIG,
                 itemIconCell: ConfigCell.Name(RibbonControlsTab, item.ITEM_KEY, "CONTROL_CONFIG.ItemIcon"),
-                allIcon: item.CONTROL_CONFIG.AllIcon,
                 allIconCell: ConfigCell.Name(RibbonControlsTab, item.ITEM_KEY, "CONTROL_CONFIG.AllIcon"));
         }
 

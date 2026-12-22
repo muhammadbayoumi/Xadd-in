@@ -93,6 +93,36 @@ namespace Core.Tests
             Assert.Empty(CellFindings(row));
         }
 
+        [Theory]
+        [InlineData(true, "MicrosoftExcel")]
+        [InlineData(false, "TableExcelSpreadsheetInsert")]
+        public void ExportTreeImage_gives_AllIcon_to_an_export_all_item_and_ItemIcon_to_a_value(bool exportsAll, string expected)
+        {
+            var row = Row("{\"ItemIcon\":\"TableExcelSpreadsheetInsert\",\"AllIcon\":\"MicrosoftExcel\"}");
+
+            Assert.Equal(expected, row.CONTROL_CONFIG.ExportTreeImage(exportsAll));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("{\"ItemIcon\":\"\",\"AllIcon\":\"   \"}")]
+        public void ExportTreeImage_is_null_when_the_key_is_empty(string cell)
+        {
+            var config = Row(cell).CONTROL_CONFIG;
+
+            // No image, as before #1480: the builder skips IconRef.Apply.
+            Assert.Null(config.ExportTreeImage(exportsAll: true));
+            Assert.Null(config.ExportTreeImage(exportsAll: false));
+        }
+
+        [Fact]
+        public void ExportTreeImage_trims_the_value()
+        {
+            var config = Row("{\"ItemIcon\":\"  Mso:Folder \"}").CONTROL_CONFIG;
+
+            Assert.Equal("Mso:Folder", config.ExportTreeImage(exportsAll: false));
+        }
+
         [Fact]
         public void A_misspelt_icon_key_is_reported()
         {
