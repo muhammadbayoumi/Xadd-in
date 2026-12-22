@@ -54,7 +54,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reference">The project's bar-shapes reference, which gives the letter.</param>
         internal static string Bar(double bar, BarShapeReference reference)
         {
-            return BarShapes.SteelLetter(reference) + bar.ToString("g", CultureInfo.InvariantCulture);
+            return BarShapes.TypeAndSize(bar, reference);
         }
     }
 }

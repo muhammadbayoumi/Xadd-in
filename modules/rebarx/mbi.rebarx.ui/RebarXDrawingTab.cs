@@ -432,7 +432,9 @@ namespace mbi.rebarx.ui
             if (type == null) return null;
             try
             {
-                _sheet = RebarXSheet2.Of(type, project.Title, project.Notes, project.Parties, project.Revisions, project.References,
+                // The notes block: the model's notes for the type, then the project's (#1450).
+                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Preferences, project.Notes);
+                _sheet = RebarXSheet2.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
                                          project.Schedule.KeyPlan(type), SheetsOfAType, project.Version);
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
                 if (leftOut != null) _context?.Log?.Warning("RebarX drew sheet 2 of pile type " + mark + " without its spiral and ring details. " + leftOut);
@@ -639,13 +641,15 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// What one read of the tables gives the tab: the drawings the body shows, and what every sheet 2 of the read is made
-        /// of, the schedule, the title block, the notes, the parties, the revisions, the references and the version.
+        /// of, the schedule, the Settings it was built with, the title block, the notes, the parties, the revisions, the
+        /// references and the version.
         /// </summary>
         private sealed class TabRead
         {
             internal TabRead(PileInput input, PileSchedule schedule, PileDrawings drawings, string version)
             {
                 Schedule = schedule;
+                Preferences = input.Project.Preferences;
                 Drawings = drawings;
                 Notes = input.ProjectNotes;
                 Parties = input.Parties;
@@ -660,6 +664,7 @@ namespace mbi.rebarx.ui
             }
 
             internal PileSchedule Schedule { get; }
+            internal PilePreferences Preferences { get; }
             internal PileDrawings Drawings { get; }
             internal IReadOnlyList<string> Notes { get; }
             internal IReadOnlyList<Party> Parties { get; }

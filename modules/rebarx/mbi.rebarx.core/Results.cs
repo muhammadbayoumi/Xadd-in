@@ -95,6 +95,18 @@ namespace mbi.rebarx.core
                     throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
             }
         }
+
+        /// <summary>
+        /// A bar's type and size, BS 8666:2005's "type and size": the steel's letter (<see cref="SteelLetter"/>) and the
+        /// diameter in full, in the invariant culture, so a 25 mm bar reads H25 and a 15.875 mm one H15.875. The one writer
+        /// of it for sheet 2's labels and its notes (#1457 gate).
+        /// </summary>
+        /// <param name="bar">The bar's diameter, mm.</param>
+        /// <param name="reference">The project's reference, which gives the letter.</param>
+        public static string TypeAndSize(double bar, BarShapeReference reference)
+        {
+            return SteelLetter(reference) + bar.ToString("g", System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>The cutting rules of RebarX v0.1, alone so that each can be tested.</summary>
@@ -430,8 +442,8 @@ namespace mbi.rebarx.core
     /// <summary>One pile type's bars, or what stopped them.</summary>
     public sealed class PileTypeSchedule
     {
-        internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, IEnumerable<ScheduleBar> bars,
-                                  IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
+        internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
+                                  IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
@@ -442,6 +454,7 @@ namespace mbi.rebarx.core
             Mark = mark;
             ShapeReference = shapeReference;
             Piles = piles;
+            Cover = cover;
             Bars = new ReadOnlyCollection<ScheduleBar>(bars.ToList());
             Blocked = new ReadOnlyCollection<BarRole>(blocked.Distinct().OrderBy(r => r).ToList());
             SpiralInsideDiameter = spiralInsideDiameter;
@@ -478,6 +491,13 @@ namespace mbi.rebarx.core
         /// that number, and every bar type is stopped.
         /// </summary>
         public int Piles { get; }
+
+        /// <summary>
+        /// The cover to the spiral the type's bars were placed with, mm: the type's own, or the project's where the type gives
+        /// none (<see cref="PilePreferences.Cover"/>); NaN when unknown. A cover V-01 refused stops every bar type. Sheet 2's
+        /// notes print it (#1450).
+        /// </summary>
+        public double Cover { get; }
 
         /// <summary>
         /// The bars, in mark order: longitudinal run by run (from the top, the longest first), then spiral zone by zone,
