@@ -53,6 +53,9 @@ namespace mbi.platform.window
         // Between the choices the Unit cell lists.
         internal static readonly string ChoiceSeparator = ListEnd + " ";
 
+        // MOCK (#1132 stage 5 round 5, R5-6): an inherited value's mark as the record shows it, held to its value.
+        private static readonly string HeldMark = NoBreakSpace + TableEditor.InheritedMark.TrimStart();
+
         private readonly TableEditor _editor;
         private readonly IControlThemeApi _themeApi;
         private readonly List<Part> _parts = new List<Part>();
@@ -608,7 +611,8 @@ namespace mbi.platform.window
                 // without the line break that ends it; only a text of lines, such as notes, keeps its line breaks, as main's
                 // one-line box stopped at the first.
                 PasteReader reader;
-                if (!_pastes.TryGetValue(box, out reader)) _pastes[box] = reader = new PasteReader(box, () => RefusePaste(grid));
+                if (!_pastes.TryGetValue(box, out reader))
+                    _pastes[box] = reader = new PasteReader(box, refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); });
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
                 reader.Lines = spec != null && spec.Lines;
@@ -627,6 +631,8 @@ namespace mbi.platform.window
             if (spec == null || row < 0 || !_editor.TakesTyping(row, spec.Header)) return;
             TableProblem refused = _editor.CheckTyped(row, spec.Header, e.FormattedValue as string);
             if (refused == null) return;
+            // MOCK (#1132 stage 5 round 5, R5-4): a refused value's words replace a refused paste's.
+            ClearPasteRefusal();
             DataGridViewRow line = grid.Rows[e.RowIndex];
             line.Tag = new List<TableProblem> { refused };
             line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText = Said(refused);
@@ -634,8 +640,10 @@ namespace mbi.platform.window
             e.Cancel = true;
         }
 
-        // MOCK (#1132 stage 5 round 4, R4-3): the row being typed when Windows refused a paste, until its editor closes.
+        // MOCK (#1132 stage 5 round 4, R4-3; round 5, R5-4): the row being typed when Windows refused a paste, until a paste
+        // is read or its editor closes, and the tooltips the refusal covered.
         private DataGridViewRow _pasteRefused;
+        private string _pasteValueTip, _pasteColumnTip;
 
         // MOCK (#1132 stage 5 round 4, R4-3): a paste Windows refused because another program holds the clipboard, shown as
         // CheckTyping shows a refusal: the row in the error's colour, the grid's words on its tooltip (TableEditor's
@@ -644,15 +652,34 @@ namespace mbi.platform.window
         {
             if (grid.CurrentCell == null) return;
             DataGridViewRow line = grid.Rows[grid.CurrentCell.RowIndex];
+            if (_pasteRefused != line)
+            {
+                ClearPasteRefusal();
+                _pasteValueTip = line.Cells[ValueName].ToolTipText;
+                _pasteColumnTip = line.Cells[ColumnName].ToolTipText;
+            }
             _pasteRefused = line;
             line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText =
                 _editor.Words.Prefixed(Severity.Error, _editor.Words.ClipboardBusy);
             ColourProblems();
         }
 
+        // MOCK (#1132 stage 5 round 5, R5-4): a paste read after a refusal clears it, as the grid's paste does
+        // (ClearRefusal): the row takes back its colour and the tooltips the refusal covered. So does the editor closing.
+        private void ClearPasteRefusal()
+        {
+            DataGridViewRow line = _pasteRefused;
+            if (line == null) return;
+            _pasteRefused = null;
+            line.Cells[ValueName].ToolTipText = _pasteValueTip ?? string.Empty;
+            line.Cells[ColumnName].ToolTipText = _pasteColumnTip ?? string.Empty;
+            _pasteValueTip = _pasteColumnTip = null;
+            ColourProblems();
+        }
+
         private void EndTyping(DataGridView grid, int rowIndex)
         {
-            _pasteRefused = null;
+            ClearPasteRefusal();
             ColumnSpec spec = TypedSpec(grid, rowIndex, grid.Columns[ValueName].Index);
             if (spec == null) return;
             DataGridViewRow line = grid.Rows[rowIndex];
@@ -801,12 +828,12 @@ namespace mbi.platform.window
                                                 : IsText(part, line) ? OneLine(cell) : cell.PreferredSize.Width);
                     }
                 if (_loading) value = Math.Max(value, SkeletonBlock.MinimumWidth(_dpi));
-                // MOCK (#1132 stage 5, S2; rounds 2 to 4, N1, F1, R4-1): Unit's width comes from the table's columns, never
-                // from the values shown: every unit on one line, every list's other choices whole as a new project shows
-                // them, and every word of every choice. A choice wider than that, such as a list's first, which Unit shows
-                // only after a pick or a refusal, keeps its spaces and wraps at them, and its row grows. So no pick and no
-                // refused value moves a column; in RebarX's Settings, the record's one user, a list's widest other choice
-                // sets it.
+                // MOCK (#1132 stage 5, S2; rounds 2 to 5, N1, F1, R4-1, R5-3): Unit's width comes from the table's columns,
+                // never from the values shown: every unit on one line; in a list of three or more choices, its other choices
+                // whole, as a new project shows them; and every word of every choice. A choice wider than that, such as a
+                // two-choice list's other one, or a list's first, which Unit shows only after a pick or a refusal, keeps its
+                // spaces and wraps at them, and its row grows; no line starts with a list's dot. So no pick and no refused
+                // value moves a column; in RebarX's Settings, the record's one user, a list's widest other choice sets it.
                 int unit = _parts.Max(p => p.Grid.Columns[UnitName].HeaderCell.PreferredSize.Width);
                 foreach (Part part in _parts)
                     foreach (DataGridViewRow line in part.Grid.Rows)
@@ -939,7 +966,7 @@ namespace mbi.platform.window
             Font upright = _font ?? cell.InheritedStyle.Font;
             Font italic = _italic ?? upright;
             return Math.Max(TextRenderer.MeasureText(first, upright).Width,
-                            TextRenderer.MeasureText(first + TableEditor.InheritedMark, italic).Width)
+                            TextRenderer.MeasureText(first + HeldMark, italic).Width)
                    + cell.InheritedStyle.Padding.Horizontal + 8;
         }
 
@@ -976,13 +1003,14 @@ namespace mbi.platform.window
             private const int WmKeyDown = 0x0100;
             private const int VkInsert = 0x2D;
             private readonly TextBox _box;
-            private readonly Action _refused;
+            private readonly Action<bool> _read;
             internal bool Lines;
 
-            internal PasteReader(TextBox box, Action refused)
+            // read: told whether each read was refused (true) or worked (false).
+            internal PasteReader(TextBox box, Action<bool> read)
             {
                 _box = box;
-                _refused = refused;
+                _read = read;
                 box.HandleCreated += (s, e) => AssignHandle(box.Handle);
                 box.HandleDestroyed += (s, e) => ReleaseHandle();
                 if (box.IsHandleCreated) AssignHandle(box.Handle);
@@ -1004,9 +1032,11 @@ namespace mbi.platform.window
                     }
                     catch (ExternalException)
                     {
-                        _refused();
+                        _read(true);
                         return;
                     }
+                    // MOCK (#1132 stage 5 round 5, R5-4): a read that works clears an earlier refusal.
+                    _read(false);
                     if (text != null) _box.Paste(Pasted(text, Lines));
                     return;
                 }
@@ -1030,9 +1060,17 @@ namespace mbi.platform.window
             /// <inheritdoc />
             protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                         TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
-                                                        DataGridViewDataErrorContexts context) =>
-                TableCellWords.Shown(base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter, formattedValueTypeConverter, context),
-                                     cellStyle, context);
+                                                        DataGridViewDataErrorContexts context)
+            {
+                object shown = TableCellWords.Shown(base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter,
+                                                                           formattedValueTypeConverter, context), cellStyle, context);
+                // MOCK (#1132 stage 5 round 5, R5-6): the record wraps its values, so the mark is held to its value by a
+                // no-break space and never takes a line of its own.
+                var text = shown as string;
+                return text != null && text.EndsWith(TableEditor.InheritedMark, StringComparison.Ordinal)
+                    ? text.Substring(0, text.Length - TableEditor.InheritedMark.Length) + HeldMark
+                    : shown;
+            }
         }
 
         /// <summary>
