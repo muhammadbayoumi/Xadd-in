@@ -234,12 +234,16 @@ namespace mbi.platform.window
         // B's raised choice sits this far inside the track: the study's own value, since no record measures Claude's control
         // (stage 5).
         private const int Inset = 2;
-        // The keyboard's ring, and the band of the ground between it and the choice: Supabase's toggle's focus-ring, ring-2
-        // and ring-offset-2 in the background (row 11: toggle.tsx@86c813ec:10, utilities.css@86c813ec:196-198). They are the
-        // window's 2 DIP ring (WindowTheme.Focus) over the canvas's 2 DIP halo (DrawingCanvas.FocusRingDip and FocusHaloDip,
-        // the owner's answer on #149 -7800403240). The band was 1 DIP, after WinUI's focus visual (stage 5 round 3).
-        private const int FocusRing = 2;
-        private const int FocusOffset = 2;
+        // The keyboard's ring, and the band of the ground between it and the choice: the canvas's ring over its halo, read
+        // from the canvas (DrawingCanvas.FocusRingDip and FocusHaloDip, the owner's answer on #149 -7800403240), so the two
+        // cannot part. Supabase's toggle has the same shape, ring-2 and ring-offset-2 in the background (row 11:
+        // toggle.tsx@86c813ec:10, utilities.css@86c813ec:196-198), and Claude's measured ring the same offset of 2 (#887
+        // -7881855932; its 1 px gives way to #149's 2 DIP). The window's other rings, the tree's, the strips' and the close
+        // button's, are a bare ring at offset 0 (#1542); on A's chosen fill a bare ring is under 3:1, so the row takes the
+        // canvas's form. Both are whole DIPs: a part of one would be cut here, and the row's ring test fails then. The band
+        // was 1 DIP, after WinUI's focus visual (stage 5 round 3).
+        private const int FocusRing = (int)DrawingCanvas.FocusRingDip;
+        private const int FocusOffset = (int)DrawingCanvas.FocusHaloDip;
 
         private const string Separator = " \u00b7 ";
 
@@ -986,16 +990,16 @@ namespace mbi.platform.window
                     OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
             }
 
-            // The keyboard's ring: Supabase's toggle's focus-ring, a ring with a band of the ground between it and the choice
-            // (FocusRing, FocusOffset; row 11). Supabase's lies outside its toggle; this one lies inside the choice, as the
-            // window's ring does (WindowTheme.Focus): a choice is a native radio button and paints only itself, A's choices
-            // touch, and B's sit on the track. The band is the canvas's halo (#149). The focus is always on the chosen choice,
-            // and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark (1.84) and Mint
-            // dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground. In B the band lies over the
-            // raised choice's edge. The ring takes the choice's own corners, as Supabase's, a box-shadow, takes its toggle's
-            // rounded-md: A's choice is its part of the group, square where it touches the next choice and rounded only at the
-            // line's ends (stage 5 round 3 found the fill's square corners showing outside a ring rounded at every corner); B's
-            // raised choice is rounded all round.
+            // The keyboard's ring: the canvas's ring over its halo, a band of the ground between the ring and the choice
+            // (FocusRing, FocusOffset; row 11), in the shape of Supabase's toggle's focus-ring. Supabase's lies outside its
+            // toggle; this one lies inside the choice, as the window's rings do (WindowTheme.Focus): a choice is a native
+            // radio button and paints only itself, A's choices touch, and B's sit on the track. The focus is always on the
+            // chosen choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark
+            // (1.84) and Mint dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground. In B the
+            // band lies over the raised choice's edge. The ring takes the choice's own corners, as Supabase's, a box-shadow,
+            // takes its toggle's rounded-md: A's choice is its part of the group, square where it touches the next choice and
+            // rounded only at the line's ends (stage 5 round 3 found the fill's square corners showing outside a ring rounded
+            // at every corner); B's raised choice is rounded all round.
             if (ringed)
             {
                 int ring = Math.Max(1, Px(FocusRing)), band = Math.Max(1, Px(FocusOffset));
