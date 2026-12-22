@@ -64,14 +64,16 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_preferences_row_is_row_0_of_its_table_and_has_no_key()
         {
-            TableSnapshot settings = Example.Settings(Sheet.Row(12000, 60, null, 60, 100));
+            // A blank stock length: the core refuses it (V-01) and the platform reports it missing, on one cell. A blank lap
+            // is neither since #1368: it takes the code's lap.
+            TableSnapshot settings = Example.Settings(Sheet.Row(null, 60, 60, 60, 100));
             PileInput input = PileInput.Read(Example.Workbook(settings));
 
-            Assert.True(double.IsNaN(input.Project.Preferences.LapSpiral));
+            Assert.True(double.IsNaN(input.Project.Preferences.StockLength));
             Issue issue = PileSchedule.Build(input.Project).Issues
-                .Single(i => i.RuleId == PileRules.ValueImpossible && i.Cells.Any(c => c.Column == PileTables.LapSpiral));
-            InputCell cell = input.Find(issue.Cells.Single(c => c.Column == PileTables.LapSpiral));
-            Assert.Equal("Settings RebarX_Settings 5 '' Spiral lap", Describe(cell));
+                .Single(i => i.RuleId == PileRules.ValueImpossible && i.Cells.Any(c => c.Column == PileTables.StockLength));
+            InputCell cell = input.Find(issue.Cells.Single(c => c.Column == PileTables.StockLength));
+            Assert.Equal("Settings RebarX_Settings 5 '' Stock length", Describe(cell));
             Assert.Equal(Place(cell), Place(settings.Problems.Single(p => p.RuleId == TableRuleIds.MissingValue)));
         }
 

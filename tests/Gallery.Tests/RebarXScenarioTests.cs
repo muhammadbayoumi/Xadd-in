@@ -56,6 +56,21 @@ namespace Gallery.Tests
         }
 
         [Theory]
+        [InlineData("clay-light-data-schedule")]
+        public void A_result_page_takes_no_data(string state)
+        {
+            // Bar schedule shows Calculate's output (#1097): its table shows the samples' schedule and, even in a data state,
+            // has no «*» row, as its view is never joined to the edits.
+            With(state, form =>
+            {
+                TableView schedule = Assert.Single(Descendants(form).OfType<TableView>(),
+                                                   table => table.Controls.OfType<TableEditor>().Single().Schema.TableId == "RebarX_BBS");
+                Assert.False(schedule.ShowsEmpty, state);
+                Assert.False(schedule.ShowNewRowLine, state);
+            });
+        }
+
+        [Theory]
         [InlineData("clay-light-data-pile-types")]
         [InlineData("clay-light-data-new-cage")]
         public void A_data_state_can_Calculate_as_in_Excel(string state)

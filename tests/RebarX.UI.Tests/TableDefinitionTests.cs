@@ -60,9 +60,9 @@ namespace RebarX.UI.Tests
                 [PileTables.Settings] = new[]
                 {
                     "Stock length | Number | required | mm",
-                    "Longitudinal lap | Number | required | Ø",
-                    "Spiral lap | Number | required | Ø",
-                    "Ring lap | Number | required | Ø",
+                    "Longitudinal lap | Number | optional | Ø",
+                    "Spiral lap | Number | optional | Ø",
+                    "Ring lap | Number | optional | Ø",
                     "Minimum clear spacing | Number | required | mm",
                     "Cover | Number | optional | mm",
                     "Size change lap bar | Choice | optional |  | Larger; Smaller",
@@ -296,13 +296,11 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// The owner's answer 1: the laps are required, so the read that ends the creation reports each blank lap until the
-        /// engineer types it, and nothing else. Each blank lap is reported by the platform (value.missing) and by the core
-        /// (V-01), on the same cell: the two findings R3 shows as one, the core's folded under the platform's (the owner's
-        /// answer, #335 issuecomment-7671650049; #334).
+        /// A blank lap takes the code's (#1368, the owner's ruling of 2026-12-21, which replaces answer 1 for the laps), so the
+        /// read that ends the creation reports nothing on Settings: neither the platform nor the core.
         /// </summary>
         [Fact]
-        public void The_read_after_creation_reports_each_blank_lap_from_the_platform_and_from_the_core_and_nothing_else()
+        public void The_read_after_creation_reports_nothing_on_Settings()
         {
             IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
             TableSnapshot read = Sheet.Read(RebarXTables.Settings, RebarXTables.Settings.Columns.Select(c => Value2(start[c.Header])).ToArray());
@@ -310,10 +308,9 @@ namespace RebarX.UI.Tests
             IReadOnlyList<Issue> issues = PileSchedule.Build(input.Project).Issues
                                                       .Where(i => i.Cells.Any(c => c.Table == PileTables.Settings)).ToList();
 
-            string[] laps = { "Longitudinal lap 5", "Spiral lap 5", "Ring lap 5" };
-            Assert.Equal(laps.Select(lap => "value.missing " + lap), read.Problems.Select(p => p.RuleId + " " + p.Header + " " + p.SheetRow));
-            Assert.Equal(laps.Select(lap => PileRules.ValueImpossible + " " + lap),
-                         issues.SelectMany(i => i.Cells.Select(c => input.Find(c)).Select(cell => i.RuleId + " " + cell.Header + " " + cell.SheetRow)));
+            Assert.True(double.IsNaN(input.Project.Preferences.LapLongitudinal));
+            Assert.Empty(read.Problems);
+            Assert.Empty(issues);
         }
 
         private static string Describe(ColumnSpec column)

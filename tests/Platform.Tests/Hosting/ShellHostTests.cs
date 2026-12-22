@@ -8,6 +8,7 @@ using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.window.core;
 using Xunit;
 
@@ -64,7 +65,7 @@ namespace Platform.Tests.Hosting
             }
         }
 
-        private sealed class Fakes : IHostServices, IAnchorSource, IShellSettingsStore, IDpiApi, IUiDispatcher, IModuleLog
+        private class Fakes : IHostServices, IAnchorSource, IShellSettingsStore, IDpiApi, IUiDispatcher, IModuleLog
         {
             public readonly List<string> Trail = new List<string>();
             public readonly FakeShellWindowApi Windows = new FakeShellWindowApi();
@@ -422,6 +423,55 @@ namespace Platform.Tests.Hosting
             Assert.Throws<ArgumentException>(() => shell.OpenOrActivate(new Factory(_f, "rebarx"), _book));
             Assert.Throws<ArgumentException>(() => shell.OpenOrActivate(new Factory(_f, "StationX"), _book));
             Assert.Empty(_f.Made);
+        }
+
+        /// <summary>The host's services with a validation scheduler (#870 part 1), in the one test that needs them.</summary>
+        private sealed class ValidatingFakes : Fakes, IHostValidation
+        {
+            public IValidationScheduler Scheduler { get; } = new NoScheduler();
+        }
+
+        /// <summary>A scheduler the content is only handed; nothing runs on it.</summary>
+        private sealed class NoScheduler : IValidationScheduler
+        {
+            public IDisposable After(TimeSpan delay, Action action) => throw new NotSupportedException();
+
+            public System.Threading.Tasks.Task<T> Background<T>(Func<System.Threading.Tasks.Task<T>> work) => throw new NotSupportedException();
+        }
+
+        [Fact]
+        public void Context_GivesTheHostsScheduler()
+        {
+            var f = new ValidatingFakes { OwnerHandle = _owner.Handle };
+            var host = new ShellHost(f, f.Windows, f, f, 600, 400, owner => f.NewWindow(owner));
+            try
+            {
+                var factory = new Factory(f, "rebarx");
+                host.ForModule("rebarx", ProductOf("rebarx")).OpenOrActivate(factory, _book);
+
+                Assert.NotNull(factory.Context.ValidationScheduler());
+                Assert.Same(f.Scheduler, factory.Context.ValidationScheduler());
+            }
+            finally
+            {
+                foreach (var w in f.Made) w.Dispose();
+            }
+        }
+
+        [Fact]
+        public void Context_WithoutHostValidation_GivesNull()
+        {
+            var factory = Open();
+
+            Assert.NotNull(factory.Context);
+            Assert.Null(factory.Context.ValidationScheduler());
+            Assert.Null(ShellContextValidation.ValidationScheduler(null));
+        }
+
+        [Fact]
+        public void Debounce_Is300ms()
+        {
+            Assert.Equal(TimeSpan.FromMilliseconds(300), ShellContextValidation.Debounce);
         }
 
         [Fact]

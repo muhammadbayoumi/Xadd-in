@@ -166,9 +166,11 @@ namespace mbi.rebarx.ui
                            new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
-                Number(PileTables.LapLongitudinal),
-                Number(PileTables.LapSpiral),
-                Number(PileTables.LapRing),
+                // A blank lap takes the code's (#1368, the owner's ruling of 2026-12-21; PilePreferences.DefaultLap*), so the
+                // laps are optional, as the projection and the embedment are: a blank one is no finding.
+                Number(PileTables.LapLongitudinal, required: false),
+                Number(PileTables.LapSpiral, required: false),
+                Number(PileTables.LapRing, required: false),
                 Number(PileTables.MinClearSpacing, CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing)),
                 Number(PileTables.Cover, CellValue.FromNumber(PilePreferences.DefaultCover), required: false),
                 Option<SizeChangeLapBar>(PileTables.SizeChangeLapBar),
