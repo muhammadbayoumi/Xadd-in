@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform.editing;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.results
@@ -255,13 +257,57 @@ namespace mbi.rebarx.ui.results
             detail = "It must be " + range + "." + correct;
             if (data.Text(Used) == Blank)
             {
-                bool lap = field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing;
-                title = header + typed + "; " + (lap ? "the code's lap is used" : "none is used") + ", as for a blank cell.";
+                title = header + typed + "; " + NoneOf(field) + " is used, as for a blank cell.";
                 return;
             }
             double used = data.Number(Used);
             title = header + typed + "; " + (used == value ? "it is used as typed." : With(used, unit) + " is used.");
         }
+
+        /// <summary>
+        /// V-01 on a cell the table itself finds wrong, in the words of both (#334): what is wrong with the cell, then what RebarX
+        /// does without it, and where to put it right. False where the issue's data does not read.
+        /// </summary>
+        /// <param name="issue">The core's V-01.</param>
+        /// <param name="problem">The table's own problem on the same cell.</param>
+        /// <param name="line">The line the core's words say (<see cref="Value"/>).</param>
+        /// <param name="title">The cause and the effect.</param>
+        /// <param name="detail">Where to put it right.</param>
+        internal static bool OfCell(Issue issue, TableProblem problem, string line, out string title, out string detail)
+        {
+            var data = new IssueWords.Reader(issue);
+            string table = issue.Cells[0].Table, field = data.Text("field"), quoted = "'" + problem.Header + "'";
+            bool blank = problem.Kind == TableProblemKind.MissingValue;
+            string cause = problem.Message.TrimEnd('.');
+            if (cause.StartsWith(quoted, StringComparison.Ordinal)) cause = problem.Header + cause.Substring(quoted.Length);
+            string where = (blank ? "Type it in " : "Correct it in ") + RebarXTables.Words(table) + ".";
+            detail = where;
+            if (data.Has(Used))
+            {
+                string used = RebarXTables.IsOption(table, field) ? RebarXTables.ChoiceText(table, field, data.Number(Used))
+                              : data.Text(Used) == Blank ? NoneOf(field) : With(data.Number(Used), RebarXTables.Spec(table, field).Unit);
+                title = cause + "; " + used + " is used.";
+            }
+            else if (issue.Blocks.Count > 0)
+            {
+                // Nothing takes the place of a size of the pile, so the type has no drawing at all.
+                bool size = table == PileTables.Types && (field == PileTables.Diameter || field == PileTables.CageLength);
+                string effect = size ? data.Text("type") + " isn't drawn." : LeftOut(issue);
+                foreach (string first in new[] { "The ", "Every " })
+                    if (effect.StartsWith(first, StringComparison.Ordinal)) effect = char.ToLowerInvariant(effect[0]) + effect.Substring(1);
+                title = cause + ", so " + effect;
+            }
+            else
+            {
+                title = cause + ".";
+                if (!blank && line != null) detail = line;
+            }
+            return !data.Failed;
+        }
+
+        // What is used where a refused value leaves its cell as a blank one.
+        private static string NoneOf(string field)
+            => field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing ? "the code's lap" : "none";
 
         // V-01 on where a zone starts or ends, which no table holds: both come from the Lengths, its own and those above it.
         private static void ZonePlace(Issue issue, IssueWords.Reader data, string field, double value, out string title, out string detail)

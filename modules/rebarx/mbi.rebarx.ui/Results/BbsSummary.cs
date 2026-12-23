@@ -51,10 +51,12 @@ namespace mbi.rebarx.ui.results
             // A fault the table's own check and the core both find is told once, in the core's words (#1851).
             Func<string, bool> drawn = PileScenes.DrawnOf(bbs.Schedule);
             ISet<TableProblem> told = KeyFaults.Told(input, issues);
+            IReadOnlyDictionary<Issue, TableProblem> cells = CellFaults.Told(input, issues);
+            told.UnionWith(cells.Values);
             foreach (CellFindings group in BbsFindings.Group(input, issues))
             {
                 List<string> said = group.Problems.Where(p => !told.Contains(p)).Select(p => p.Message.TrimEnd('.'))
-                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn))).ToList();
+                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells)))).ToList();
                 if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
             }
             return lines.AsReadOnly();
@@ -84,6 +86,9 @@ namespace mbi.rebarx.ui.results
 
         private static readonly char[] Separators = { ',', ';', '(', ')', '"' };
 
+        private static TableProblem ProblemOf(Issue issue, IReadOnlyDictionary<Issue, TableProblem> cells)
+            => cells.TryGetValue(issue, out TableProblem problem) ? problem : null;
+
         private static string Where(InputCell cell)
         {
             // The project's group holds an issue that cites no table; every rule of the core cites one today, so no input
@@ -105,11 +110,19 @@ namespace mbi.rebarx.ui.results
         /// <param name="project">The project the issue is of, for Z-01's words.</param>
         /// <param name="named">The title that names the issue's rows (<see cref="KeyFaults.TitleOfRepeated"/>); null for the words' own.</param>
         /// <param name="drawn">Whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.</param>
-        internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null, string named = null, Func<string, bool> drawn = null)
+        /// <param name="cell">The table's own problem on the issue's cell, told with it (<see cref="CellFaults"/>); null for none.</param>
+        internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null, string named = null, Func<string, bool> drawn = null,
+                                    TableProblem cell = null)
         {
             string title, detail, type;
             bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project, drawn);
             if (worded && named != null) title = named;
+            string titleOfCell, detailOfCell;
+            if (worded && cell != null && FindingWords.OfCell(issue, cell, detail, out titleOfCell, out detailOfCell))
+            {
+                title = titleOfCell;
+                detail = detailOfCell;
+            }
             if (worded)
                 // A type left out is told by its rules' ids ("P1 is not written: Z-01."), so an Error's words name the type and
                 // the rule here.
