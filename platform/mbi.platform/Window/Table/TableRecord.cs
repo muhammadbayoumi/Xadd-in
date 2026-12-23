@@ -926,13 +926,9 @@ namespace mbi.platform.window
         {
             if (_parts.Count == 0 || _parts.Any(p => !p.Grid.IsHandleCreated)) return;
             var widths = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (string name in new[] { ColumnName, ValueName, UnitName })
-            {
-                int width = _parts.Max(p => p.Grid.Columns[name].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
-                // A skeleton needs room for its block where the values are blank.
-                if (_loading && name != ColumnName) width = Math.Max(width, SkeletonBlock.MinimumWidth(_dpi));
-                widths[name] = width;
-            }
+            TableEditor.DiscardFirstMeasure(Font);
+            // Column alone: Windows searches for a wrapping cell's preferred width step by step, minutes for a full cell's text.
+            widths[ColumnName] = _parts.Max(p => p.Grid.Columns[ColumnName].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
             // Value's width comes from every value but the long texts (a column the
             // spec marks LongText: sentences or lines), each measured on one line, at most half of what Column and Unit leave,
             // so typing a sentence moves no column (Supabase table.mdx@86c813ec:57). A text wider than Value wraps within it
@@ -990,7 +986,7 @@ namespace mbi.platform.window
                 foreach (KeyValuePair<string, int> width in widths)
                 {
                     DataGridViewColumn column = part.Grid.Columns[width.Key];
-                    column.Width = Math.Max(column.MinimumWidth, width.Value);
+                    column.Width = Math.Max(column.MinimumWidth, Math.Min(TableEditor.MostWidth, width.Value));
                 }
             // Each cell's wrap follows what it holds now; a row grows when
             // a cell's wrap makes it taller than the row on one line, measured on the row itself, and keeps the template's
@@ -1011,6 +1007,8 @@ namespace mbi.platform.window
                     int grown = line.GetPreferredHeight(line.Index, DataGridViewAutoSizeRowMode.AllCells, true);
                     int one = single[line.Index];
                     int height = grown > one ? Math.Max(template, grown + Math.Max(0, template - one)) : template;
+                    // Windows lets a row be no taller than a column is wide, and throws on a taller one (#1731).
+                    height = Math.Min(TableEditor.MostWidth, height);
                     if (line.Height == height) continue;
                     line.Height = height;
                     resized = true;

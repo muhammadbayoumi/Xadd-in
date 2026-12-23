@@ -118,6 +118,13 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Notes_of_thousands_of_lines_still_open()
+        {
+            // A cell holds up to 32,767 characters, so its lines can stand taller than Windows lets a row be (65,536 pixels).
+            With(1000, (store, table) => Assert.True(Grid(table).Rows[Notes].Height > 10000), (Notes, new string('\n', 32000)));
+        }
+
+        [Fact]
         public void The_fit_follows_the_record_s_width()
         {
             With(1000, (store, table) =>

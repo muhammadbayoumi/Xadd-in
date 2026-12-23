@@ -134,6 +134,26 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_value_wider_than_a_column_may_be_wraps_inside_the_record_and_the_record_opens()
+        {
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(new[] { new RecordSection("Notes", null, new[] { RecordRow.Column("Note", null) }) });
+                Made(table);
+                var time = System.Diagnostics.Stopwatch.StartNew();
+                table.Bind(Read(new[]
+                {
+                    CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty, CellValue.FromText(string.Join(" ", Enumerable.Repeat("WWWWWWW", 4000))),
+                }));
+                DataGridView grid = table.Record.Grids[0];
+                Assert.True(grid.Columns[TableRecord.ValueName].Width <= table.Record.ClientSize.Width / 2);
+                Assert.True(grid.Rows[0].Height > grid.RowTemplate.Height);
+                // Asking Windows for a wrapping column's preferred width took 4.6 minutes here, with Excel waiting.
+                Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), time.Elapsed.ToString());
+            });
+        }
+
+        [Fact]
         public void Values_are_formatted_as_the_table_s_grid_formats_them()
         {
             With(Light, (view, table) =>
