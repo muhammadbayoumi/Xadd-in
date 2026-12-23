@@ -80,7 +80,7 @@ p{{margin-block:0 14px}}header p,section>p{{max-width:1100px}}a{{color:inherit}}
 .row{{display:grid;grid-template-columns:28px minmax(0,1fr) 48px 84px;gap:12px;align-items:center;margin-block:8px}}.row i{{display:block;height:26px;background:light-dark(#eef0f2,#1d242b)}}.row i b{{display:block;height:100%;background:var(--bar)}}.row.pick i b{{background:var(--y)}}.row span{{font-weight:800}}small{{color:var(--mute);font-size:14px}}
 .line{{border-top:1px solid var(--line)}}
 </style></head><body>
-<header><h1>المراجعة لقت {user} غلطة كانت هتوصل لك، وربع شغلها تقريباً راح في حاجات مش هتشوفها</h1>
+<header><p><b>اختيارك يوم 23 ديسمبر: أ ود.</b> «موافق على تلات مراجعين وإعادة الفحص مرة واحدة»</p><h1>المراجعة لقت {user} غلطة كانت هتوصل لك، وربع شغلها تقريباً راح في حاجات مش هتشوفها</h1>
 <p>من 21 لـ 23 ديسمبر، {len(g)} PR كود عدّوا على مراجعين. دي الـ {user} غلطة اللي لقوها قبل الدمج. الـ {len(dropped)} الصفرا ما لقاهمش غير مراجع الكود أو مراجع التصميم الداخلي، ودول اللي المراجعة الأخف الحالية شالتهم.</p>
 <ul class="faults">{cells}</ul></header>
 <section class="slab"><h2>المراجعة الأخف الحالية فيها ثغرة</h2>
