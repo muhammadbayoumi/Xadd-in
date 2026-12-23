@@ -1541,12 +1541,12 @@ namespace mbi.rebarx.ui
         private const string NotDrawnWords = "Not drawn";
 
         // Why the drawings leave a type out, as the Drawing tab says it without the mark («Not drawn (Error)»); null where they
-        // draw it.
+        // draw it, and for a type with no zones yet: that is not finished, not wrong, and the zone tables below say it (#1886).
         private static string NotDrawn(string type, IReadOnlyList<PileLeftOut> leftOut)
         {
             if (type == null) return null;
             PileLeftOut left = leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
-            return left == null ? null : NotDrawnWords + " (" + left.Why + ")";
+            return left == null || left.Reason == PileLeftOutReason.NoZones ? null : NotDrawnWords + " (" + left.Why + ")";
         }
 
         // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words

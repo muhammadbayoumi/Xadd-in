@@ -174,7 +174,7 @@ namespace mbi.rebarx.ui
             FindingsList list = _list;
             if (list == null || list.IsDisposed) return;
             foreach (Func<Finding, string, bool> which in new Func<Finding, string, bool>[]
-                     { RebarXFindings.StopsDrawingOf, RebarXFindings.IsOnASizeOf, RebarXFindings.IsOnTheCoverOf })
+                     { RebarXFindings.StopsDrawingOf, RebarXFindings.IsOnASizeOf, RebarXFindings.IsOnTheCoverOf, RebarXFindings.IsNoZonesOf })
             {
                 if (list.MoveTo(finding => which(finding, mark))) return;
             }

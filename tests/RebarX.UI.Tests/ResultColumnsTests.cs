@@ -194,7 +194,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("Cage not entered yet") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             Assert.Equal((0, 0), Counted(reads));
             // An export still says why the type has no bars.
-            Assert.Equal("1 pile type with no zones", Warnings(reads).Count);
+            Assert.Equal("1 pile type not drawn", Warnings(reads).Count);
+            Assert.Equal("Not drawn: cage not entered yet", Assert.Single(Warnings(reads).Types).State);
         }
 
         [Fact]
@@ -232,6 +233,22 @@ namespace RebarX.UI.Tests
             Assert.Equal(CellValue.FromText("1 error"), Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads)[0]);
         }
 
+        // Two piles with no name, one of each type, are one finding, and each type has it.
+        [Fact]
+        public void A_finding_on_piles_of_two_types_counts_on_both()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(WithP2(1, 1).Where(t => t.TableId != PileTables.Piles).Concat(new[]
+            {
+                Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 0, 0, -2.5, -23.0), Sheet.Row(null, "P2", 3, 0, -2.5, -23.0)),
+            }).ToArray());
+
+            Assert.Equal((1, 0), Counted(reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error"), CellValue.FromText("1 error") },
+                         Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            // The page has it once, as the project's.
+            Assert.Null(Assert.Single(Warnings(reads).Types).Mark);
+        }
+
         // One type, with the example's longitudinal zones or with none in any table, and no pile.
         private static TableSnapshot[] OneType(object[] type, bool longitudinal) =>
             new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles }
@@ -242,7 +259,7 @@ namespace RebarX.UI.Tests
             RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance);
 
         private static ProjectWarnings Warnings(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), new PileLeftOut[0]);
+            ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
 
         // The Errors and Warnings the Issues tab lists and the status bar counts: the tables' own and the module's, one for
         // each key, as the validator joins them.

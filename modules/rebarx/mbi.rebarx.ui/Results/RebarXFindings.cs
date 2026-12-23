@@ -40,10 +40,12 @@ namespace mbi.rebarx.ui.results
             return new FindingSet(Of(input, schedule).Select(f => f.Finding).ToList(), 0, "");
         }
 
-        /// <summary>The same findings from an input already read and its schedule, each with the first issue it was made of.</summary>
-        internal static IReadOnlyList<(Finding Finding, Issue Issue)> Of(PileInput input, PileSchedule schedule)
+        /// <summary>The same findings from an input already read and its schedule, each with every issue it was made of.</summary>
+        internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> Of(PileInput input, PileSchedule schedule)
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
+            // Each finding's issues, by its place.
+            var issues = new List<List<Issue>>();
             var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
             // What each finding made of several issues tells, and which sentences it holds, so that a table of many unnamed rows, which share one
             // key, is read once.
@@ -61,8 +63,10 @@ namespace mbi.rebarx.ui.results
                     {
                         past.Add((type, total), (findings.Count, new List<string> { role }));
                         findings.Add((one, issue));
+                        issues.Add(new List<Issue> { issue });
                         continue;
                     }
+                    issues[group.At].Add(issue);
                     if (!group.Roles.Contains(role)) group.Roles.Add(role);
                     Finding first = findings[group.At].Finding;
                     findings[group.At] = (new Finding(first.RuleId, first.Severity, FindingWords.PastTitle(type, group.Roles, total, cage),
@@ -76,15 +80,17 @@ namespace mbi.rebarx.ui.results
                     Told all;
                     if (!told.TryGetValue(at, out all)) told.Add(at, all = new Told(findings[at].Finding, findings[at].Issue));
                     all.Add(finding, issue, worded);
+                    issues[at].Add(issue);
                     continue;
                 }
                 byKey.Add(finding.Key, findings.Count);
                 findings.Add((finding, issue));
+                issues.Add(new List<Issue> { issue });
             }
             foreach (KeyValuePair<int, Told> merged in told)
                 findings[merged.Key] = (merged.Value.Merged(IsOnPiles(findings[merged.Key].Issue) ? MostOfPiles : int.MaxValue), findings[merged.Key].Issue);
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
-            return findings;
+            return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i])).ToList();
         }
 
         // The issue as a finding; worded when IssueWords words its rule.
@@ -226,6 +232,11 @@ namespace mbi.rebarx.ui.results
             => IsOn(finding, mark, PileTables.Cover)
                || finding.RuleId == PileRules.ValueImpossible
                   && finding.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)));
+
+        /// <summary>Whether a finding says a pile type has no zones, main bars or a spiral (#1886).</summary>
+        internal static bool IsNoZonesOf(Finding finding, string mark)
+            => finding.RuleId == PileRules.NoZones
+               && finding.Subjects.Contains(TableEntities.Cell(PileTables.Types, mark, RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)));
 
         private static bool IsOn(Finding finding, string mark, string column)
             => finding.RuleId == PileRules.ValueImpossible

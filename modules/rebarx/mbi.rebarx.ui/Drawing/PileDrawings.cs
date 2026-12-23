@@ -19,6 +19,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Its Diameter, Cover or Cage length is missing or cannot be used, so there is no pile to draw (#1839).</summary>
         SizeMissing,
 
+        /// <summary>It has no zone in any table: its cage is not entered yet, so there is nothing to draw but the pile's outline (#1886).</summary>
+        NoZones,
+
         /// <summary>
         /// An Error left a bar type of it out (<see cref="PileTypeSchedule.DrawingStops"/>), such as zones that leave a gap
         /// (Z-01). A Warning stops no drawing.
@@ -69,6 +72,7 @@ namespace mbi.rebarx.ui.drawing
                 {
                     case PileLeftOutReason.BarsCollide: return "bars run into each other";
                     case PileLeftOutReason.SizeMissing: return "needs a valid Diameter, Cover and Cage length";
+                    case PileLeftOutReason.NoZones: return "cage not entered yet";
                     case PileLeftOutReason.Proportion: return _shortCage ?? Reason.ToString();
                     default: return Reason.ToString();
                 }

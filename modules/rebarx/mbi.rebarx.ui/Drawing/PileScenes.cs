@@ -56,7 +56,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// Why the elevation refuses a pile type, or <c>null</c> when it draws it: its drawing stops (<see cref="Drawable"/>),
-        /// or it has no cage length that can be used; then a cage too short for the elevation's proportion
+        /// or it has no cage length that can be used, or no zone in any table (#1886); then a cage too short for the elevation's proportion
         /// (<see cref="Scene.TakesExaggeration"/>). It is the one list of refusals <see cref="ElevationScene.Draw"/> throws on
         /// and <see cref="PileDrawings.Draw"/> leaves a type out by (#540 item 1), so a refusal added to it is known to both.
         /// </summary>
@@ -67,6 +67,7 @@ namespace mbi.rebarx.ui.drawing
             if (type.BarsCollide) return PileLeftOutReason.BarsCollide;
             if (!type.SpiralInsideDiameter.HasValue || !(type.Row.CageLength > 0 && type.Row.CageLength <= PileTables.MaxCageLength))
                 return PileLeftOutReason.SizeMissing;
+            if (type.Zones.Count == 0) return PileLeftOutReason.NoZones;
             if (!Drawable(type)) return PileLeftOutReason.Error;
             if (!Scene.TakesExaggeration(ElevationScene.Exaggeration(type.Row))) return PileLeftOutReason.Proportion;
             return null;

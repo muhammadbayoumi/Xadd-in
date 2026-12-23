@@ -156,13 +156,14 @@ namespace mbi.rebarx.ui
             throw new ArgumentException("Only a zone table shows a zone's results.", nameof(zones));
         }
 
+        /// <summary>What Checks says of a type with no zone in any table and nothing wrong (#1886).</summary>
+        internal const string NoCageYet = "Cage not entered yet";
+
         /// <summary>
         /// What a type's Checks cell says (Q3 A, -7945365417): its Errors and its Warnings counted, "1 error", "2 warnings",
         /// the two joined by " · " as the Issues tab joins them (#1438); empty where the core found neither. An Info is not
         /// counted: the grid marks errors and warnings only (TableEditor.Answers.cs, Severity.Info).
         /// </summary>
-        internal const string NoCageYet = "Cage not entered yet";
-
         internal static string ChecksWords(int errors, int warnings)
         {
             var parts = new List<string>(2);
@@ -301,8 +302,8 @@ namespace mbi.rebarx.ui
 
         private readonly Dictionary<TableSnapshot, ILookup<string, RowSnapshot>> _byKey = new Dictionary<TableSnapshot, ILookup<string, RowSnapshot>>();
 
-        // The project's findings Checks counts or tells, each with its type; read at the first count.
-        private List<(Finding Finding, Issue Issue, string Type)> _told;
+        // The project's findings Checks counts or tells, each with its issues and types; read at the first count.
+        private List<(Finding Finding, IReadOnlyList<Issue> Issues, ISet<string> Types)> _told;
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)
@@ -430,7 +431,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// A type's Errors and Warnings, of the findings the Issues tab, the status bar and an export's warnings page count
-        /// (<see cref="ProjectWarnings.FindingsOf"/>, #1886): each that is the type's, or that stops its outputs, its own or
+        /// (<see cref="ProjectWarnings.FindingsOf"/>, #1886): each that is on the type, with others or alone, or that stops its outputs, its own or
         /// every type's, by the sheet's own test of what it leaves out (<see cref="BbsSchedule.Stops"/>). An Info is not
         /// counted; the one of a type with no zones in any table is told apart.
         /// </summary>
@@ -439,12 +440,12 @@ namespace mbi.rebarx.ui
             (int Errors, int Warnings, bool NoZones) counted;
             if (_told == null)
                 _told = ProjectWarnings.FindingsOf(this).Where(f => f.Finding.Severity != Severity.Info || f.Finding.RuleId == PileRules.NoZones)
-                                       .Select(f => (f.Finding, f.Issue, ProjectWarnings.TypeOf(f.Finding, f.Issue, this))).ToList();
+                                       .Select(f => (f.Finding, f.Issues, ProjectWarnings.TypesOf(f.Finding, f.Issues, this))).ToList();
             if (!_findings.TryGetValue(mark, out counted))
             {
-                foreach ((Finding finding, Issue issue, string type) in _told)
+                foreach ((Finding finding, IReadOnlyList<Issue> issues, ISet<string> types) in _told)
                 {
-                    if (!PileMarks.Comparer.Equals(type, mark) && (issue == null || !BbsSchedule.Stops(issue, mark))) continue;
+                    if (!types.Contains(mark) && !issues.Any(i => BbsSchedule.Stops(i, mark))) continue;
                     if (finding.Severity == Severity.Error) counted.Errors++;
                     else if (finding.Severity == Severity.Warning) counted.Warnings++;
                     else counted.NoZones = true;

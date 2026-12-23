@@ -689,14 +689,22 @@ namespace mbi.rebarx.ui
         /// <summary>Why the export is off where the tables are read and no pile type is drawn (#1615's last case; #296 may reword it).</summary>
         internal const string NothingDrawnText = "No pile type is drawn, so there's no sheet to export.";
 
+        /// <summary>Why the export is off where every pile type waits for its cage (#1886).</summary>
+        internal const string NoCageText = "There's no sheet to export yet. Type a pile type's zones in Cage first.";
+
         // Why the export is off for the chosen type: the reason of the first of its sheets that does not compose, as it writes
         // them together or not at all. Null, the window's own words, where the reads are not usable.
         private string WhyNoExport() => WhyNoExport(ChosenMark());
 
         private string WhyNoExport(string mark)
         {
-            if (Current(ReadsShown()) == null) return null;
-            if (mark == null) return NothingDrawnText;
+            TabRead project = Current(ReadsShown());
+            if (project == null) return null;
+            if (mark == null)
+            {
+                IReadOnlyList<PileLeftOut> leftOut = project.Drawings.LeftOut;
+                return leftOut.Count > 0 && leftOut.All(t => t.Reason == PileLeftOutReason.NoZones) ? NoCageText : NothingDrawnText;
+            }
             if (SheetOf(mark) == null) return _noSheet;
             return NeedsSectionsSheet(mark) && SectionsSheetOf(mark) == null ? _noSectionsSheet : null;
         }

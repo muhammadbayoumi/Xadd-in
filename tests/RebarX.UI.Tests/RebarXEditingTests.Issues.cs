@@ -138,6 +138,37 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // A type whose cage is not entered yet (#1886): the Drawing tab's line opens what it misses, and Cage says nothing red.
+        [Fact]
+        public void Issues_ANotDrawnLine_OfATypeWithNoZones_OpensWhatItMisses_AndCageDoesNotMarkIt()
+        {
+            var clock = new FakeScheduler();
+            Dictionary<string, object[][]> typed = TwoTypesRows();
+            foreach (string zones in new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings })
+                typed[zones] = typed.TryGetValue(zones, out object[][] rows) ? rows.Where(r => (string)r[0] != "P2").ToArray() : new object[0][];
+            var store = new Store(typed);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                FindingsList list = Issues(rig);
+                LinkLine line = Assert.Single(Descendants(drawing).OfType<LinkLine>());
+                Assert.Equal("Not drawn: P2 (cage not entered yet)", line.Text);
+
+                Follow(line);
+
+                Finding at = list.Shown.ElementAt(Descendants(list).OfType<DataGridView>().Single().CurrentCellAddress.Y);
+                Assert.Equal((Severity.Info, "P2 has no main bar zones."), (at.Severity, at.Title));
+
+                rig.Open(RebarXContent.CagePage);
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+                Assert.Equal(new[] { ("P1", (string)null), ("P2", (string)null) }, row.Items.Select(i => (i.Text, i.Error)));
+                rig.Content.ChooseCageType("P2");
+                Assert.DoesNotContain(row.Line, p => p.Words.StartsWith("Not drawn", StringComparison.Ordinal));
+            }, make: WithScheduler(store, clock));
+        }
+
         // Before the tab was ever opened there is no list: the line asks for the tab, and nothing throws.
         [Fact]
         public void Issues_ANotDrawnLine_WithNoListYet_OpensTheTab()

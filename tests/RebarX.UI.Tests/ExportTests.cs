@@ -456,6 +456,20 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Export_WhereNoTypeHasACageYet_SaysWhatToType()
+        {
+            var reader = Reader.Example();
+            reader.Add(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }.Select(t => Sheet.Read(RebarXTables.Find(t))).ToArray());
+            using (var content = Content(new Context(), reader))
+            using (Control body = content.CreateTabBody(RebarXDrawingTab.TabId))
+            {
+                Assert.Equal((ButtonState.Inactive, "There's no sheet to export yet. Type a pile type's zones in Cage first."),
+                             (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
+                Assert.Contains(body.Controls.Cast<Control>(), c => c.Text == "Not drawn: P1 (cage not entered yet)");
+            }
+        }
+
+        [Fact]
         public void SheetView_OfATypeWithNoSheet2_SaysSoAndWhy_AndExportGivesTheReason()
         {
             // At 700 mm across the ring detail passes its box (#1608), so P1 has no sheet 2: the view was blank and the export
@@ -674,30 +688,35 @@ namespace RebarX.UI.Tests
             }
         }
 
-        [Fact]
-        public void WarningsPage_SaysWhyATypeWithNoZonesHasNoBars_ThoughItOnlyInforms()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Export_WithATypeWhoseCageIsNotEntered_WritesTheReadyOne_AndNamesTheOtherAsNotDrawn(bool first)
         {
             // P2 is typed and has no zones yet (#1886): neither an error nor a warning, and still named beside the drawings.
-            WorkbookSnapshot book = Example.Workbook(Sheet.Read(RebarXTables.PileTypes,
-                Sheet.Row("P1", 1200, 75, 18000, null), Sheet.Row("P2", 1200, 75, 18000, 4)));
+            // Above the ready type or under it, the ready one is exported.
+            object[] ready = Sheet.Row("P1", 1200, 75, 18000, null), waits = Sheet.Row("P2", 1200, 75, 18000, 4);
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, first ? waits : ready, first ? ready : waits);
+            WorkbookSnapshot book = Example.Workbook(types);
             RebarXRead read = RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
-            ProjectWarnings page = ProjectWarnings.Of(read, new PileLeftOut[0]);
+            ProjectWarnings page = ProjectWarnings.Of(read, PileDrawings.LeftOutOf(read.Schedule));
 
             Assert.Equal((0, 0), (page.Errors, page.Warnings));
             TypeWarnings p2 = Assert.Single(page.Types);
-            Assert.Equal("P2", p2.Mark);
+            Assert.Equal(("P2", false, "Not drawn: cage not entered yet"), (p2.Mark, p2.Drawn, p2.State));
             Finding why = Assert.Single(p2.Findings);
             Assert.Equal((Severity.Info, "P2 has no main bar zones."), (why.Severity, why.Title));
             Assert.Contains("P2 has no spiral zones.", why.Detail);
 
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             var reader = Reader.Example();
-            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, null), Sheet.Row("P2", 1200, 75, 18000, 4)) });
+            reader.Add(new[] { types });
             using (RebarXContent content = Content(context, reader))
             {
                 Slot(Export(content)).Press();
-                Assert.Contains(Squeezed("P2's main bars and rings are left out."), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
-                Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("Bridge - Warnings.pdf (1 pile type with no zones).", StringComparison.Ordinal));
+                Assert.Contains("P1", Assert.Single(context.Asked).ToString());
+                Assert.Contains(Squeezed("Not drawn: cage not entered yet"), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
+                Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("Bridge - Warnings.pdf (1 pile type not drawn).", StringComparison.Ordinal));
             }
         }
 
