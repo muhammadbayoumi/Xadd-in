@@ -10,9 +10,11 @@ using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 // The control's Label: the drawing namespace has a scene's Label too.
 using Label = System.Windows.Forms.Label;
@@ -221,7 +223,7 @@ namespace mbi.rebarx.ui
         {
             RebarXRead read = _core(reads);
             if (read == null || !read.Complete) return null;
-            return new TabRead(read.Input, read.Schedule, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint), read.Snapshot.Fingerprint);
+            return new TabRead(read, PileDrawings.Draw(read.Schedule, read.Snapshot.Fingerprint));
         }
 
         // What the reads give the tab, read once for each reads (ReadOf): the body's drawings and the export's sheets are
@@ -786,7 +788,39 @@ namespace mbi.rebarx.ui
             return Path.Combine(Path.GetDirectoryName(path) ?? "", name + Path.GetExtension(path));
         }
 
-        // An export's press: asks where to save, then writes the chosen type's sheet there. Cancel writes nothing. A write
+        /// <summary>
+        /// A table as the window names it, from its table id: its page, and its caption where the page holds several. The
+        /// warnings page says where a finding is with it (#1839); null leaves the table out.
+        /// </summary>
+        internal Func<string, string> NameOfTable { get; set; }
+
+        // Where a finding is, as the Issues tab's row says it: its rule where the words do not begin with it, the table, the
+        // row's key and the column (RebarXIssuesTab.Place).
+        private string PlaceOf(Finding finding)
+        {
+            var parts = new List<string> { RebarXIssuesTab.RuleShown(finding) };
+            string tableId, key, header;
+            if (finding.Subjects.Count > 0 && TableEntities.TryRead(finding.Subjects[0], out tableId, out key, out header))
+            {
+                parts.Add(NameOfTable?.Invoke(tableId));
+                if (!string.IsNullOrWhiteSpace(key)) parts.Add(TableReading.DisplayKey(key));
+                parts.Add(header);
+            }
+            return string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+        }
+
+        // The warnings page's file: one for the project, in the folder of the exported sheet, "Bridge - Warnings.pdf", so each
+        // export brings it up to date. A name the export writes a sheet to is never taken.
+        private string WarningsPath(string path, IEnumerable<string> taken)
+        {
+            string project = ProjectName();
+            string name = FileName((project == null ? "" : project + " - ") + WarningsPdf.Title), folder = Path.GetDirectoryName(path) ?? "";
+            string file = Path.Combine(folder, name + ".pdf");
+            return taken.Contains(file, StringComparer.OrdinalIgnoreCase) ? Path.Combine(folder, name + " (2).pdf") : file;
+        }
+
+        // An export's press: asks where to save, then writes the chosen type's sheet there, and beside it the project's
+        // warnings page while there is anything to warn of (#1839). Cancel writes nothing. A write
         // that fails shows the error and leaves no file; one that ends says so in the status line, never in a dialog.
         private void Run(bool cad)
         {
@@ -808,6 +842,23 @@ namespace mbi.rebarx.ui
             var sheets = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
             if (sections != null) sheets.Add(new KeyValuePair<string, Sheet>(SectionsSheetPath(path), sections));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
+            TabRead project = Current(ReadsShown());
+            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut);
+            TrueTypeFont font = null;
+            if (!cad || !warnings.IsEmpty)
+            {
+                string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), FontFile);
+                try
+                {
+                    font = new TrueTypeFont(File.ReadAllBytes(fontPath));
+                }
+                catch (Exception ex)
+                {
+                    _context?.Log?.Warning("RebarX could not read the font " + FontName + " (" + ex.GetType().Name + ").");
+                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + fontPath + "). Nothing was written.");
+                    return;
+                }
+            }
             if (cad)
             {
                 foreach (KeyValuePair<string, Sheet> one in sheets)
@@ -820,18 +871,6 @@ namespace mbi.rebarx.ui
             }
             else
             {
-                string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), FontFile);
-                TrueTypeFont font;
-                try
-                {
-                    font = new TrueTypeFont(File.ReadAllBytes(fontPath));
-                }
-                catch (Exception ex)
-                {
-                    _context?.Log?.Warning("RebarX could not read the font " + FontName + " (" + ex.GetType().Name + ").");
-                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + fontPath + "). Nothing was written.");
-                    return;
-                }
                 foreach (KeyValuePair<string, Sheet> one in sheets)
                 {
                     Sheet drawn = one.Value;
@@ -842,11 +881,20 @@ namespace mbi.rebarx.ui
                     }));
                 }
             }
+            string page = WarningsPath(path, targets.Select(t => t.Key).ToList());
+            if (!warnings.IsEmpty)
+            {
+                targets.Add(new KeyValuePair<string, Action<Stream>>(page, stream =>
+                {
+                    byte[] bytes = WarningsPdf.Write(warnings, ProjectName(), PlaceOf, font);
+                    stream.Write(bytes, 0, bytes.Length);
+                }));
+            }
 
             // Runs on the window's thread, by the owner's word on #1327 (architecture SHOULD-2, 2026-12-21: «Name the bound,
             // merge»). Its bound: two sheets at most, sheet 2 and, where the type has one, its sections sheet; for each a PDF,
-            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; and for the
-            // PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, a 16-cut type's first CAD export of a
+            // or a DWG and a DXF, of a few MB, written to the folder the user has just picked in the save dialog; the warnings page, a few
+            // pages of text (#1839); and for the PDFs the font read above once (Segoe UI, about 1 MB). The slowest measured, a 16-cut type's first CAD export of a
             // session in a 32-bit process, took 0.85 s (#1597's performance review). The platform has no background runner
             // yet (design-shell §12); this write moves onto it with Calculate's when it comes.
             try
@@ -860,7 +908,11 @@ namespace mbi.rebarx.ui
                 dialogs.Error(title, ex.Message);
                 return;
             }
-            ShowSaved(Path.GetFileName(path));
+            string saved = "Saved " + Path.GetFileName(path);
+            if (!warnings.IsEmpty) ShowSaved(saved + " and " + Path.GetFileName(page) + " (" + warnings.Count + ").");
+            // The page of an earlier export is the user's file, so it is never deleted: the line says it is out of date.
+            else if (File.Exists(page)) ShowSaved(saved + ". No warnings now: " + Path.GetFileName(page) + " is from an earlier export.");
+            else ShowSaved(saved + ".");
         }
 
         // Writes each file to a temporary name in its folder, then moves them all to their names, so a write that fails
@@ -892,7 +944,16 @@ namespace mbi.rebarx.ui
                         string backup = Beside(name, ".bak");
                         // Listed before the call: a Replace that fails after it moved the old file to its backup puts it back.
                         moved.Add(new KeyValuePair<string, string>(name, backup));
-                        File.Replace(temps[i], name, backup);
+                        try
+                        {
+                            File.Replace(temps[i], name, backup);
+                        }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            // Windows' own words name no file, and the user chose only one of them.
+                            throw new IOException("RebarX could not replace " + Path.GetFileName(name)
+                                                  + ". If it is open in another program, close it there, then export again. Nothing was written.", ex);
+                        }
                     }
                     else
                     {
@@ -966,21 +1027,32 @@ namespace mbi.rebarx.ui
         // and the sheet, "Bridge - P1 - Sheet 2"; a character a file name cannot hold is written as "_".
         private string FileBaseName(string mark)
         {
+            string name = ProjectName();
+            return FileName((name == null ? "" : name + " - ") + mark + SheetFileSuffix + "2");
+        }
+
+        // The project's name typed in Settings, or else the workbook's; null for neither.
+        private string ProjectName()
+        {
             string name = _read?.Name;
             if (string.IsNullOrWhiteSpace(name))
             {
                 string workbook = _context?.Workbook?.DisplayName;
                 name = string.IsNullOrWhiteSpace(workbook) ? null : Path.GetFileNameWithoutExtension(workbook.Trim());
             }
-            string full = (string.IsNullOrWhiteSpace(name) ? "" : name.Trim() + " - ") + mark + SheetFileSuffix + "2";
-            char[] invalid = Path.GetInvalidFileNameChars();
-            return new string(full.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+            return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         }
 
-        // "Saved <file name>." in the status line for a few seconds (#1315 rule 5; its look waits on #1289's gaps 4–5).
-        private void ShowSaved(string fileName)
+        private static string FileName(string name)
         {
-            Saved = new StatusItem(SavedItemId, "Saved " + fileName + ".", StatusTone.Neutral);
+            char[] invalid = Path.GetInvalidFileNameChars();
+            return new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+        }
+
+        // What was saved, in the status line for a few seconds (#1315 rule 5; its look waits on #1289's gaps 4–5).
+        private void ShowSaved(string words)
+        {
+            Saved = new StatusItem(SavedItemId, words, StatusTone.Neutral);
             _statusChanged?.Invoke();
             if (_savedTimer == null)
             {
@@ -1003,16 +1075,18 @@ namespace mbi.rebarx.ui
         /// </summary>
         private sealed class TabRead
         {
-            internal TabRead(PileInput input, PileSchedule schedule, PileDrawings drawings, string version)
+            internal TabRead(RebarXRead read, PileDrawings drawings)
             {
-                Schedule = schedule;
+                PileInput input = read.Input;
+                Read = read;
+                Schedule = read.Schedule;
                 Preferences = input.Project.Preferences;
                 Drawings = drawings;
                 Notes = input.ProjectNotes;
                 Parties = input.Parties;
                 Revisions = input.Revisions;
                 References = input.References;
-                Version = version;
+                Version = read.Snapshot.Fingerprint;
                 Name = input.SettingText(RebarXTables.ProjectName);
                 // The values Settings has a column for; the legal owner, the client and the drawing number's prefix are blank
                 // until their columns come (#1323), and the status is a new project's.
@@ -1020,6 +1094,8 @@ namespace mbi.rebarx.ui
                                        input.SettingText(RebarXTables.ApprovedBy), TitleBlock.DefaultStatus, "", null);
             }
 
+            // What the core made of the tables, which the warnings page is made of (#1839).
+            internal RebarXRead Read { get; }
             internal PileSchedule Schedule { get; }
             internal PilePreferences Preferences { get; }
             internal PileDrawings Drawings { get; }
