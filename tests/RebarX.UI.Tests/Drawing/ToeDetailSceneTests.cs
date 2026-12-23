@@ -132,6 +132,17 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        [Fact]
+        public void TheToe_KeepsItsScale_WhereThreeRunsOfBarsLeaveItNoFreeRoom()
+        {
+            // The elevation is 1:22.7, 2,000 mm on 88 mm of paper, so the detail is 1:20 in the slot's own 170.12 mm.
+            LongitudinalZoneRow[] runs = new[] { 18, 12, 6 }.Select((count, i) => new LongitudinalZoneRow(i, "P1", i * 3000, (i + 1) * 3000, count, 25)).ToArray();
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { 100 }, 2000, runs: runs));
+            Assert.Equal(170.12, view.Paper.Width, 6);
+            Assert.Equal(20, view.Transform.Ratio);
+            Assert.Contains("CAGE BOTTOM\n\u221211.000", Labels(view));
+        }
+
         [Theory]
         [InlineData(700.0)]
         [InlineData(1200.0)]

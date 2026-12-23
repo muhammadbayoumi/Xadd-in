@@ -45,6 +45,9 @@ namespace mbi.rebarx.ui.drawing
 
             /// <summary>The shaft under the cage, its toe under the slot's foot's name, and the pile's left face from the slot's left, mm of paper.</summary>
             internal double Shaft, Foot, Left;
+
+            /// <summary>Whether CAGE BOTTOM has its level on a second line, as the elevation writes it where its room is short.</summary>
+            internal bool TwoLines;
         }
 
         /// <summary>
@@ -52,8 +55,8 @@ namespace mbi.rebarx.ui.drawing
         /// last where none does.
         /// </summary>
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
-            => Ratios.Where(r => WidthAt(type, r, heightMm) <= widthMm + 1e-6).Select(r => At(type, r, heightMm)).FirstOrDefault(p => p != null)
-               ?? At(type, Ratios[Ratios.Length - 1], heightMm, true);
+            => Ratios.SelectMany(r => new[] { At(type, r, heightMm, false), At(type, r, heightMm, true) }).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6)
+               ?? At(type, Ratios[Ratios.Length - 1], heightMm, true, true);
 
         /// <summary>
         /// The width the detail asks for, no less than the one given and no more than <paramref name="mostWidth"/>, mm: enough for a
@@ -64,27 +67,31 @@ namespace mbi.rebarx.ui.drawing
         {
             foreach (double ratio in Ratios.Where(r => r <= RebarXSheet2.ElevationRatioOf(type) + 1e-9))
             {
-                double width = Math.Max(widthMm, WidthAt(type, ratio, heightMm));
-                if ((width <= widthMm || width <= mostWidth) && At(type, ratio, heightMm) != null) return width;
+                foreach (bool twoLines in new[] { false, true })
+                {
+                    Plan plan = At(type, ratio, heightMm, twoLines);
+                    double width = plan == null ? double.PositiveInfinity : Math.Max(widthMm, Width(type, plan));
+                    if (width <= Math.Max(widthMm, mostWidth)) return width;
+                }
             }
             return widthMm;
         }
 
-        // The width of the detail at one scale, mm: its dimensions and their words, the pile, and its levels, callouts or length.
-        private static double WidthAt(PileTypeSchedule type, double ratio, double heightMm)
+        // The width of the detail as planned, mm: its dimensions and their words, the pile, and its levels, callouts or length.
+        private static double Width(PileTypeSchedule type, Plan plan)
         {
-            Plan plan = At(type, ratio, heightMm, true);
             IReadOnlyList<LevelText> levels = Levels(type, plan);
-            double right = Callouts(type, plan).Select(c => CalloutOutMm + DetailParts.Width(c.Words)).Concat(new[] { 0.0 }).Max();
+            // A callout, mostly figures and spaces, takes 0.48 em of Segoe UI a character: 10 in 11 of Width's 0.55 is over it.
+            double right = Callouts(type, plan).Select(c => CalloutOutMm + DetailParts.Width(c.Words) * 10 / 11).Concat(new[] { 0.0 }).Max();
             if (levels.Count > 0) right = Math.Max(right, DetailParts.LevelsWidth(levels));
             if (PileBottom.Broken(type)) right = Math.Max(right, LineMm + WordsMm + DetailParts.Width(PileBottom.Unreinforced(type)));
-            return plan.Left + type.Row.Diameter / ratio + right;
+            return plan.Left + type.Row.Diameter / plan.Ratio + right;
         }
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it.
-        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool always = false)
+        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, bool always = false)
         {
-            var plan = new Plan { Ratio = ratio, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
+            var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             plan.Foot = FootMm + DetailParts.Hangs(levels);
             // The cage's lower half at most, as the rest is the elevation's, or what the callouts over the levels need.
@@ -270,7 +277,7 @@ namespace mbi.rebarx.ui.drawing
         {
             var levels = new List<LevelText>();
             double cage = -type.Row.CageLength / plan.Ratio;
-            if (type.CutOff.HasValue) levels.Add(new LevelText("CAGE BOTTOM " + ElevationScene.Level(type, type.Row.CageLength), cage));
+            if (type.CutOff.HasValue) levels.Add(new LevelText("CAGE BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, type.Row.CageLength), cage));
             if (type.Toe != null && plan.Shaft > 0)
                 levels.Add(new LevelText("TOE " + ElevationScene.ThreeDecimals(type.Toe.Most)
                                          + (type.Toe.Most > type.Toe.Least ? "\nTO " + ElevationScene.ThreeDecimals(type.Toe.Least) : ""), cage - plan.Shaft));
