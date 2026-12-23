@@ -17,6 +17,8 @@ Reviewer 2's S1, the line says each value's cell words:
   T9 a typed Cover given its fallback's description
 The dash as words (N1):
   T10 the dash a typed value again (b8ca0f4c's MassPerPile)
+Round 8 (#1299 stage 5 round 8): T2's text lost its «if (words > 0) », which the line's wrap moved inside a test of its
+own; it breaks the words placed whole, as before. The pieces of a part's words that wrap are r12_break.py's V6.
 """
 import sys
 
@@ -29,8 +31,8 @@ BREAKS = {
            "return text.IsEmpty ? _values.Foreground : text;",
            "return text.IsEmpty ? _colours.Words : text;"),
     "T2": ("the words before each value drawn as typed values",
-           "if (words > 0) _placed.Add(new Placed(run.Words, null,",
-           "if (words > 0) _placed.Add(new Placed(run.Words, ValueKind.Typed,"),
+           "_placed.Add(new Placed(run.Words, null,",
+           "_placed.Add(new Placed(run.Words, ValueKind.Typed,"),
     "T3": ("the separators drawn as typed values",
            "_placed.Add(new Placed(Separator, null,",
            "_placed.Add(new Placed(Separator, ValueKind.Typed,"),

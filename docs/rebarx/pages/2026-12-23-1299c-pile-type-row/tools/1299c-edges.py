@@ -1,8 +1,10 @@
 """Must fix 2's check: read the drawn edges of looks A and B from the pictures and compare them with the tokens.
 
 For each theme, A's group edge is read at the top, bottom and left of the group, away from the rounded corners
-(x 700 and 742 for the top and bottom, y 141 for the left), and B's raised choice's edge the same way at x 648 and
-y 141. An edge passes when every pixel of the run is the token's own colour, so its contrast is the token's own."""
+(x 700 and 742 for the top and bottom; for the left, the first edge to the left of x 700 at y 141), and B's raised
+choice's edge the same way (x 648, and the first edge to the left of it at y 141). An edge passes when every pixel of
+the run is the token's own colour, so its contrast is the token's own. Until round 8 the left was the first edge to the
+right of x 625; round 8's label, at 12.5 DIP, moves A's group to x 623, so the left is now found from inside."""
 import json
 import pathlib
 import sys
@@ -46,7 +48,7 @@ for theme, tokens in TOKENS.items():
         for x in cols:
             r = runs([im.getpixel((x, y)) for y in range(112, 172)])
             widths += edge_runs(r, token)
-        r = runs([im.getpixel((x, 141)) for x in range(625, 700)])
+        r = runs([im.getpixel((x, 141)) for x in range(cols[0], 560, -1)])
         widths += edge_runs(r, token)[:1]
         out[theme][look] = {"token": token, "edge widths (px)": widths}
         print(theme, look, token, widths)

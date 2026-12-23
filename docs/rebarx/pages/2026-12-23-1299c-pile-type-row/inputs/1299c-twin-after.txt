@@ -1,3 +1,3 @@
-# #1299c twin run 2: DrawingCanvas.cs line 66, FocusRingDip and FocusHaloDip 2f made 3f, and ChoiceRow.cs at the head (it reads them), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.The_keyboards_ring, at e0dae5d1 but for that one change, 2026-12-23T00:18Z; the file put back after
-Passed!  - Failed:     0, Passed:    20, Skipped:     0, Total:    20, Duration: 37 s - Platform.Tests.dll (net48)
-exit=0 desktop=mbi-capture-5c135c7e
+# #1299c twin run 2: DrawingCanvas.cs line 66, FocusRingDip and FocusHaloDip 2f made 3f, and ChoiceRow.cs at the head (it reads them), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.The_keyboards_ring, at 0980c1f6 but for that one change, 2026-12-23T02:44Z; the file put back after
+Passed!  - Failed:     0, Passed:    20, Skipped:     0, Total:    20, Duration: 38 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-353de1e6

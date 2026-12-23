@@ -1,0 +1,1584 @@
+@@@ EDIT round 8, build-r7.py lines 5-13
+@@@ OLD
+  --cap       the capture folder (capture.json, markers.md and the pictures)
+  --contrast  1299c-row-contrast-r7.json: looks A and B, a typed value on the line among them, the contrast theme and
+              the tooltip, from the packs' tokens
+  --c         1299c-c-contrast-cap20.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges20.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost12.txt: a choice, its three tables and its line each alone, and the line again with the legend
+              unhooked; on a change, the content's one read, the row's left-out list, every drawing and the line's mass
+              each alone, then the row's share and its own share; timed in a Release build
+  --cost-ab   1299c-cost8-ab.txt: a choice with the line's mass and without it, alternately under the same load (round 5)
+@@@ NEW
+  --cap       the capture folder (capture.json, markers.md and the pictures)
+  --contrast  1299c-row-contrast-r7.json: looks A and B, a typed value on the line among them, the contrast theme and
+              the tooltip, from the packs' tokens
+  --c         1299c-c-contrast-cap21.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges21.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost13.txt: a choice, its three tables and its line each alone, and the line again with the legend
+              unhooked; on a change, the content's one read, the row's left-out list, every drawing and the line's mass
+              each alone, then the row's share and its own share; timed in a Release build
+  --cost-ab   1299c-cost8-ab.txt: a choice with the line's mass and without it, alternately under the same load (round 5)
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 30-42
+@@@ OLD
+              Cage's other line tests, as reported
+  --green10   1299c-green10.txt: the same tests after the merge, as reported
+  --broken10  1299c-break10.txt: the row's marks broken three ways, each run against Cage's tests, as reported
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line, legend and row-mark tests, which the page names
+  --rebarx-run  1299c-rebarx-r10.txt: every RebarX window test, Cage's line, legend and row-mark tests among them, at the
+                pictures' commit, as reported
+  --row-merge 1299c-row-merge.txt: the row's own tests run again at the pictures' commit, as reported
+  --cap-compare 1299c-cap19-cap20.txt: the capture at the row's tests' commit against the capture at the pictures'
+              commit, picture by picture (cap_compare.py)
+  --open-prs  1299c-open-prs-r11.txt: the open PRs that change a file this branch changes, and where each meets its lines
+  --cost-before 1299c-cost8.txt: round 5's own cost run, before the line's kinds, for a choice's time then and now
+  --q1a       1299c-1377-q1a.md: #1377's answer Q1 A and its task 2, which the page quotes word for word
+  --sizes     WindowSizes.cs: the window's least size, for the least page
+@@@ NEW
+              Cage's other line tests, as reported
+  --green10   1299c-green10.txt: the same tests after the merge, as reported
+  --broken10  1299c-break10.txt: the row's marks broken three ways, each run against Cage's tests, as reported
+  --red11     1299c-red11.txt: round 8's new tests (the row against concept v26, and Cage's line in mock A's words) run
+              first, on the code before round 8's change, as reported
+  --green11   1299c-green11.txt: the same tests at the pictures' commit, as reported
+  --broken11  1299c-break11.txt: round 8's change broken nine ways, seven in the row and two in Cage's line, each run
+              against the tests that should catch it, as reported
+  --v26       the concept check's folder: v26-cage-row.json (capture_v26_cage.py: v26's row as Edge lays it out),
+              measured-row-r8.json (measure_row.py: concept v26's row and look A's, both at 150 %), and the
+              side-by-side pictures compose_v26.py made from v26's capture and this page's
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line, legend and row-mark tests, which the page names
+  --rebarx-run  1299c-rebarx-r12.txt: every RebarX window test, Cage's line, legend and row-mark tests among them, at the
+                pictures' commit, as reported
+  --row-merge the row's own tests run at the pictures' commit, as reported: since round 8, 1299c-keys.txt
+  --cap-compare 1299c-cap19-cap20.txt: round 7's capture at its tests' commit against the capture at its pictures'
+              commit, picture by picture (cap_compare.py)
+  --open-prs  1299c-open-prs-r12.txt: the open PRs that change a file this branch changes, and where each meets its lines
+  --cost-before 1299c-cost8.txt: round 5's own cost run, before the line's kinds, for a choice's time then and now
+  --q1a       1299c-1377-q1a.md: #1377's answer Q1 A and its task 2, which the page quotes word for word
+  --sizes     WindowSizes.cs: the window's least size, for the least page
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 49-63
+@@@ OLD
+  --runs-middle  the same, after the glyph's fix and before the key state's
+  --diag         the same, twelve times, with each choice's key state logged (the DIAG1299c commit)
+  --runs-after   the same, after every fix, at the pictures' commit
+  --tests     the folder of ChoiceRowKeyTests.cs, ChoiceRowEdgeTests.cs, ChoiceRowGlyphTests.cs and
+              ChoiceRowLookTests.cs, whose tests the page names
+  --row       ChoiceRow.cs: the row's sizes, from its constants
+  --study     stage23-comment.md: the stage 2 and 3 comment on #1299, which the page quotes word for word
+  --review    review.md (optional): stage 5's seventh round, as written; round 6's is in ROUND6 below
+  --sha       the commit the pictures were taken from, where every RebarX window test and the row's own tests ran again
+  --tests-sha the commit the row's tests, breaks, twins and runs ran at; the pictures' commit merges main into it, and
+              changes none of this branch's files in the platform or RebarX's module, none of the row's tests and
+              none of the files the page reads, as the page checks
+  --out       the page folder (index.html, question.json and img/)
+
+It writes nothing when a check fails: every ratio, timing and size shown must be one it put from those files, every
+@@@ NEW
+  --runs-middle  the same, after the glyph's fix and before the key state's
+  --diag         the same, twelve times, with each choice's key state logged (the DIAG1299c commit)
+  --runs-after   the same, after every fix, at the pictures' commit
+  --tests     the folder of ChoiceRowKeyTests.cs, ChoiceRowEdgeTests.cs, ChoiceRowGlyphTests.cs, ChoiceRowLookTests.cs
+              and ChoiceRowConceptTests.cs, whose tests the page names
+  --row       ChoiceRow.cs: the row's sizes, from its constants
+  --study     stage23-comment.md: the stage 2 and 3 comment on #1299, which the page quotes word for word
+  --review    review.md (optional): stage 5's eighth round, as written; rounds 6 and 7 are in ROUND6 and ROUND7 below
+  --sha       the commit the pictures were taken from, where every RebarX window test and the row's own tests ran again
+  --tests-sha the commit the row's tests, breaks, twins and runs ran at: since round 8 the pictures' commit (the
+              default); each merge of main into the branch changes none of this branch's files in the platform or
+              RebarX's module, none of the row's tests and none of the files the page reads, as the page checks
+  --out       the page folder (index.html, question.json and img/)
+
+It writes nothing when a check fails: every ratio, timing and size shown must be one it put from those files, every
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 69-76
+@@@ OLD
+
+ap = argparse.ArgumentParser()
+for name in ("cap", "contrast", "c", "edges", "cost", "keys", "broken", "broken2", "broken3", "broken4", "broken5", "broken6",
+             "broken7", "broken8", "broken9", "broken10", "red9", "green9", "red10", "green10", "q1a", "sizes", "tests",
+             "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+ap.add_argument("--cage-tests", required=True)
+ap.add_argument("--rebarx-run", required=True)
+@@@ NEW
+
+ap = argparse.ArgumentParser()
+for name in ("cap", "contrast", "c", "edges", "cost", "keys", "broken", "broken2", "broken3", "broken4", "broken5", "broken6",
+             "broken7", "broken8", "broken9", "broken10", "broken11", "red9", "green9", "red10", "green10", "red11",
+             "green11", "v26", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+ap.add_argument("--cage-tests", required=True)
+ap.add_argument("--rebarx-run", required=True)
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 143-148
+@@@ OLD
+
+
+const = {m.group(1): int(m.group(2)) for m in re.finditer(r"private const int (\w+) = (\d+);", row_src)}
+# The ring and its band are the canvas's ring and halo (stage 5 round 4, should fix 2): the row reads them from
+# DrawingCanvas, and the page takes their values from the canvas.
+canvas_src = pathlib.Path(a.canvas).read_text(encoding="utf-8")
+@@@ NEW
+
+
+const = {m.group(1): int(m.group(2)) for m in re.finditer(r"private const int (\w+) = (\d+);", row_src)}
+# Since round 8 the label and the line take concept v26's secondary text, 12.5 DIP: a float constant.
+const.update({m.group(1): float(m.group(2)) for m in re.finditer(r"private const float (\w+) = (\d+\.\d+)f;", row_src)})
+# Round 8: look A's choices take concept v26's padding, B's and C's keep LangSelector's.
+if "private int PaddingPx => Px(_look == ChoiceRowLook.A ? GroupPadding : ChoicePadding);" not in row_src:
+    fail("ChoiceRow.cs no longer gives A's choices GroupPadding and B's and C's ChoicePadding")
+# The ring and its band are the canvas's ring and halo (stage 5 round 4, should fix 2): the row reads them from
+# DrawingCanvas, and the page takes their values from the canvas.
+canvas_src = pathlib.Path(a.canvas).read_text(encoding="utf-8")
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 175-182
+@@@ OLD
+for needle, said in [
+        ("PixelOffsetMode = PixelOffsetMode.Half;", "draws its shapes with PixelOffsetMode.Half (section 5)"),
+        ("_look == ChoiceRowLook.C ? Px(Gap) : 0", "puts Gap between C's buttons only (section 4)"),
+        ("using (GraphicsPath outer = Frame(whole, radius, ring, left, right))", "gives the ring the choice's own corners (section 3)"),
+        ("bool left = !grouped || segment.GroupLeft >= 0, right = !grouped || segment.GroupRight <= box.Width;",
+         "squares A's ring where a choice touches the next (section 3)"),
+        ("private const int MinWidth = ChoiceHeight;", "keeps each choice at least as wide as it is high (section 4)"),
+        ("return Math.Max(width, Px(MinWidth));", "applies MinWidth (section 4)"),
+@@@ NEW
+for needle, said in [
+        ("PixelOffsetMode = PixelOffsetMode.Half;", "draws its shapes with PixelOffsetMode.Half (section 5)"),
+        ("_look == ChoiceRowLook.C ? Px(Gap) : 0", "puts Gap between C's buttons only (section 4)"),
+        ("using (GraphicsPath outer = Frame(whole, radius, ring, first, last))", "gives the ring the choice's own corners (section 3)"),
+        ("bool first = !grouped || segment.GroupLeft >= 0, last = !grouped || segment.GroupRight <= box.Width;",
+         "squares A's ring where a choice touches the next (section 3)"),
+        ("private const int MinWidth = ChoiceHeight;", "keeps each choice at least as wide as it is high (section 4)"),
+        ("return Math.Max(width, Px(MinWidth));", "applies MinWidth (section 4)"),
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 198-204
+@@@ OLD
+    if name not in const:
+        fail("ChoiceRow.cs has no constant " + name)
+        return "?"
+    text = "%d DIP" % const[name]
+    shown.add(text)
+    return text
+
+@@@ NEW
+    if name not in const:
+        fail("ChoiceRow.cs has no constant " + name)
+        return "?"
+    text = "%g DIP" % const[name]
+    shown.add(text)
+    return text
+
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 293-298
+@@@ OLD
+
+# The edges, read from the pictures: every edge run must be one width, the same in every pack and look.
+widths = {w for t in edges.values() for look in t.values() for w in look["edge widths (px)"]}
+if len(widths) != 1 or len(edges) != 4:
+    fail("edges: widths %s in %d packs, one width in 4 packs expected" % (sorted(widths), len(edges)))
+edge_px = "%d px" % (widths.pop() if widths else -1)
+@@@ NEW
+
+# The edges, read from the pictures: every edge run must be one width, the same in every pack and look.
+widths = {w for t in edges.values() for look in t.values() for w in look["edge widths (px)"]}
+# Each A is read at five places (the top and bottom at two columns, and the left), each B at three: an edge the reader
+# missed would leave its place unchecked (round 8 moved A's group past where the left was looked for).
+if any([len(t[look]["edge widths (px)"]) for look in ("a", "b")] != [5, 3] for t in edges.values()):
+    fail("edges: %s places read, five for A and three for B expected in every pack" % {
+        p: [len(t[l]["edge widths (px)"]) for l in sorted(t)] for p, t in edges.items()})
+if len(widths) != 1 or len(edges) != 4:
+    fail("edges: widths %s in %d packs, one width in 4 packs expected" % (sorted(widths), len(edges)))
+edge_px = "%d px" % (widths.pop() if widths else -1)
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 300-306
+@@@ OLD
+
+# The tests: their names from the sources, their result from the run.
+tests = {}
+for f in ("ChoiceRowKeyTests.cs", "ChoiceRowEdgeTests.cs", "ChoiceRowGlyphTests.cs", "ChoiceRowLookTests.cs"):
+    src = (tests_dir / f).read_text(encoding="utf-8")
+    for m in re.finditer(r"\[(Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (\w+)\(", src):
+        tests[m.group(2)] = f
+@@@ NEW
+
+# The tests: their names from the sources, their result from the run.
+tests = {}
+for f in ("ChoiceRowKeyTests.cs", "ChoiceRowEdgeTests.cs", "ChoiceRowGlyphTests.cs", "ChoiceRowLookTests.cs",
+          "ChoiceRowConceptTests.cs"):
+    src = (tests_dir / f).read_text(encoding="utf-8")
+    for m in re.finditer(r"\[(Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (\w+)\(", src):
+        tests[m.group(2)] = f
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 347-353
+@@@ OLD
+brk2 = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", broken2_run)
+if not brk2 or brk2.group(2) != "0" or brk2.group(1) != brk2.group(4):
+    fail("the second break run did not fail whole: %s" % (brk2.group(0) if brk2 else "no result line"))
+if "the ring's corners all rounded" not in broken2_run or "The_keyboards_ring_follows" not in broken2_run:
+    fail("the second break run does not say which fix it took out, or which test it ran")
+brk2_sha = re.search(r"at ([0-9a-f]{7,}) plus that one change", broken2_run)
+# The third: the edges' corner tests on ChoiceRow.cs as it was before their fix must fail in every case, and say how.
+@@@ NEW
+brk2 = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", broken2_run)
+if not brk2 or brk2.group(2) != "0" or brk2.group(1) != brk2.group(4):
+    fail("the second break run did not fail whole: %s" % (brk2.group(0) if brk2 else "no result line"))
+if "the ring's two frames rounded at every corner" not in broken2_run or "The_keyboards_ring_follows" not in broken2_run:
+    fail("the second break run does not say which fix it took out, or which test it ran")
+brk2_sha = re.search(r"at ([0-9a-f]{7,}) plus that one change", broken2_run)
+# The third: the edges' corner tests on ChoiceRow.cs as it was before their fix must fail in every case, and say how.
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 641-669
+@@@ OLD
+# window's), a file this page reads, or the row's own tests.
+ROW_READS = ("platform/mbi.platform/Drawing/DrawingCanvas.cs", "platform/mbi.window.core/WindowSizes.cs",
+             "tests/RebarX.UI.Tests/RebarXEditingTests.Cage.cs", "tests/RebarX.UI.Tests/RebarXEditingTests.CageLine.cs")
+MERGE_BRINGS, MERGE_SHARED = [], []
+# Main as the row's tests' commit merged it in, and as the pictures' commit did.
+SECOND_MAIN, THIRD_MAIN = "699381c1", "2cbdb4b7"
+if rm and run and rm.group(4) != run.group(4):
+    fail("the row's own tests at the pictures' commit are %s, the row's run %s" % (rm.group(4), run.group(4)))
+if TESTS_SHA != a.sha:
+    parents = git("rev-list", "--parents", "-n", "1", a.sha).split()[1:]
+    if len(parents) != 2 or not parents[0].startswith(TESTS_SHA):
+        fail("the pictures' commit %s is not a merge into the row's tests' commit (%s)" % (a.sha, TESTS_SHA))
+    else:
+        base = git("merge-base", TESTS_SHA, parents[1]).strip()
+        MERGE_BRINGS = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--format=%s",
+                                                                        "%s..%s" % (base, parents[1])), re.M)
+        between = git("diff", "--name-only", TESTS_SHA, a.sha).split()
+        mains = set(git("diff", "--name-only", base, parents[1]).split())
+        own = set(git("diff", "--name-only", base, TESTS_SHA).split())
+        if not between or any(f not in mains for f in between):
+            fail("the merge into the row's tests' commit brings more than main's files: %s" % sorted(set(between) - mains))
+        touched = [f for f in between if f in ROW_READS or (f.startswith(("platform/", "modules/")) and f in own)
+                   or re.match(r"tests/Platform\.Tests/Window/ChoiceRow\w*Tests\.cs$", f)]
+        if touched:
+            fail("main's merge changes a file of the row's, of the window's, or one this page reads: %s" % touched)
+        MERGE_SHARED = sorted(f for f in between if f in own)
+changed = git("diff", "--name-only", TESTS_SHA, sha_a).split()
+ROW_PATH = "platform/mbi.platform/Window/ChoiceRow.cs"
+if any(f != ROW_PATH and not f.startswith("tests/") for f in changed):
+@@@ NEW
+# window's), a file this page reads, or the row's own tests.
+ROW_READS = ("platform/mbi.platform/Drawing/DrawingCanvas.cs", "platform/mbi.window.core/WindowSizes.cs",
+             "tests/RebarX.UI.Tests/RebarXEditingTests.Cage.cs", "tests/RebarX.UI.Tests/RebarXEditingTests.CageLine.cs")
+# Main as round 7's tests' commit merged it in, as round 7's pictures' commit did, and as this round's commit does, at
+# which every run of this round ran and every picture was taken.
+SECOND_MAIN, THIRD_MAIN, FOURTH_MAIN = "699381c1", "2cbdb4b7", "1d965897"
+R7_TESTS, R7_PICTURES = "e0dae5d1", "647069a1"
+if rm and run and rm.group(4) != run.group(4):
+    fail("the row's own tests at the pictures' commit are %s, the row's run %s" % (rm.group(4), run.group(4)))
+
+
+# A merge of main into the branch: the merges of main it brings, and the files it changes that the branch changes too.
+# It must bring main's files alone, and none of the row's, of the window's, or of those this page reads.
+def merge_of(merge, into, main):
+    parents = git("rev-list", "--parents", "-n", "1", merge).split()[1:]
+    if len(parents) != 2 or not parents[0].startswith(into) or not parents[1].startswith(main):
+        fail("%s is not the merge of main %s into %s" % (merge, main, into))
+        return [], []
+    base = git("merge-base", into, parents[1]).strip()
+    brings = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--format=%s",
+                                                              "%s..%s" % (base, parents[1])), re.M)
+    between = git("diff", "--name-only", into, merge).split()
+    mains = set(git("diff", "--name-only", base, parents[1]).split())
+    own = set(git("diff", "--name-only", base, into).split())
+    if not between or any(f not in mains for f in between):
+        fail("the merge %s brings more than main's files: %s" % (merge, sorted(set(between) - mains)))
+    touched = [f for f in between if f in ROW_READS or (f.startswith(("platform/", "modules/")) and f in own)
+               or re.match(r"tests/Platform\.Tests/Window/ChoiceRow\w*Tests\.cs$", f)]
+    if touched:
+        fail("main's merge %s changes a file of the row's, of the window's, or one this page reads: %s" % (merge, touched))
+    return sorted(brings), sorted(f for f in between if f in own)
+
+
+MERGE_BRINGS, MERGE_SHARED = merge_of(R7_PICTURES, R7_TESTS, THIRD_MAIN)
+HEAD_PARENT = git("rev-parse", a.sha + "^1").strip()[:8]
+HEAD_BRINGS, HEAD_SHARED = merge_of(a.sha, HEAD_PARENT, FOURTH_MAIN)
+HEAD_FILES = git("diff", "--name-only", HEAD_PARENT, a.sha).split()
+if HEAD_BRINGS != ["1673", "1674"] or HEAD_SHARED:
+    fail("main %s brings other merges than #1673 and #1674, or changes a file of this branch's: %s, %s" % (
+        FOURTH_MAIN, HEAD_BRINGS, HEAD_SHARED))
+if any(f.startswith(("platform/", "modules/", "tools/")) for f in HEAD_FILES) or not all(
+        f.startswith(("docs/", "tests/RebarX.Core.Tests/")) for f in HEAD_FILES):
+    fail("main %s changes more than pages and the core's tests: %s" % (FOURTH_MAIN, HEAD_FILES))
+changed = git("diff", "--name-only", TESTS_SHA, sha_a).split()
+ROW_PATH = "platform/mbi.platform/Window/ChoiceRow.cs"
+if any(f != ROW_PATH and not f.startswith("tests/") for f in changed):
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 794-801
+@@@ OLD
+names = [n for _, _, n in CL]
+
+
+def per_pack(values):
+    return ", ".join("%s %s" % (n, v) for n, v in zip(names, values))
+
+
+A_fill = [tr(p, "A", "the chosen state: its fill against the ground") for p, _, _ in CL]
+@@@ NEW
+names = [n for _, _, n in CL]
+
+
+PACK_NAMES = list(names)
+
+
+def per_pack(values):
+    if len(values) != len(PACK_NAMES):
+        fail("per_pack was given %d values for %d packs" % (len(values), len(PACK_NAMES)))
+    return ", ".join("%s %s" % (n, v) for n, v in zip(PACK_NAMES, values))
+
+
+A_fill = [tr(p, "A", "the chosen state: its fill against the ground") for p, _, _ in CL]
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 824-831
+@@@ OLD
+     "One bordered group, its choices touching, as concept v26 draws it; Supabase's toggle group spaces its items "
+     "(<code>toggle-group.tsx@86c813ec:22</code>), as C does. The chosen type is filled with the text colour, its mark "
+     "in the page colour: %s against the page. The group's edge: %s. The other marks: %s. Every colour is the pack's "
+     "own but the error mark, Windows' own grid glyph. The window draws it over Windows' own radio buttons, so the keys "
+     "and focus stay Windows'. It needs your exception to native-first." % (
+         per_pack(A_fill), per_pack(A_edge), per_pack(A_rest)),
+     "The choice decides which rows the three tables show, and A shows it at over %s in every pack, where WCAG 1.4.11 "
+     "asks %s. It is Supabase's own checked look, the text colour with the page colour's words (<code>checkbox.tsx@86c813ec:24</code>, "
+@@@ NEW
+     "One bordered group, its choices touching, as concept v26 draws it; Supabase's toggle group spaces its items "
+     "(<code>toggle-group.tsx@86c813ec:22</code>), as C does. The chosen type is filled with the text colour, its mark "
+     "in the page colour: %s against the page. The group's edge: %s. The other marks: %s. Every colour is the pack's "
+     "own but the error mark, Windows' own grid glyph. Measured against concept v26, it takes v26's sizes; its edge is "
+     "darker than v26's, at 3:1 where v26's is under it, which this page puts to you as better: choosing A keeps it "
+     "(section 2, against concept v26). The window draws it over Windows' own radio buttons, so the keys and focus "
+     "stay Windows'. It needs your exception to native-first." % (
+         per_pack(A_fill), per_pack(A_edge), per_pack(A_rest)),
+     "The choice decides which rows the three tables show, and A shows it at over %s in every pack, where WCAG 1.4.11 "
+     "asks %s. It is Supabase's own checked look, the text colour with the page colour's words (<code>checkbox.tsx@86c813ec:24</code>, "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 956-961
+@@@ OLD
+        C_face["clay-dark"], C_face["mint-dark"], need(3), C_focus["clay-dark"]))
+add("</section>")
+
+add('<section id="side"><h2>2 · Side by side</h2>')
+add("<p>Each caption gives the window's size as the gallery drew it, the size it was given: #1545 stopped the "
+    "gallery drawing every window taller (#1526).</p><h3>The whole window, Clay light and Clay dark, %s</h3>" % (
+@@@ NEW
+        C_face["clay-dark"], C_face["mint-dark"], need(3), C_focus["clay-dark"]))
+add("</section>")
+
+# Round 8 measured the row against concept v26 (#1644): v26's own styles, as capture_v26_cage.py read them from v26.html in
+# Edge, and the row's constants as round 7's page had them (ROUND7_CODE), for what round 8 changed.
+V26_ROWS = json.loads((pathlib.Path(a.v26) / "v26-cage-row.json").read_text(encoding="utf-8"))
+V26 = V26_ROWS["v26-cage-light-1100x640"]
+ROUND7_CODE = "92f554c6"
+before = {m.group(1): int(m.group(2)) for m in re.finditer(
+    r"private const int (\w+) = (\d+);", git("show", "%s:platform/mbi.platform/Window/ChoiceRow.cs" % ROUND7_CODE))}
+
+
+def css_px(value):
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)px", value)
+    if not m:
+        fail("concept v26: %r is not a CSS length in px" % value)
+        return "?"
+    text = "%g px" % float(m.group(1))
+    shown.add(text)
+    return text
+
+
+def dip_before(name):
+    if name not in before:
+        fail("ChoiceRow.cs at %s has no constant %s" % (ROUND7_CODE, name))
+        return "?"
+    text = "%d DIP" % before[name]
+    shown.add(text)
+    return text
+
+
+# The row measured against concept v26 at 150 % (measure_row.py, by #1644's checklist rule): v26's Cage, drawn in Edge
+# from v26.html, against look A's three-types pictures in this page's capture.
+MEAS = json.loads((pathlib.Path(a.v26) / "measured-row-r8.json").read_text(encoding="utf-8"))
+
+
+def px(value):
+    text = "%g px" % value
+    shown.add(text)
+    return text
+
+
+# #1644's checklist reads each length to 1 px either way (-7973478070).
+TOLERANCE = 1
+V26_CAP = {s: (MEAS[s]["v26"]["segments"][0]["cap"], MEAS[s]["window"]["segments"][0]["cap"]) for s in MEAS}
+if any(abs(v - w) > TOLERANCE for v, w in V26_CAP.values()):
+    fail("concept v26: the choices' caps differ by more than 1 px: %s" % V26_CAP)
+
+
+add('<section id="side"><h2>2 · Side by side</h2>')
+add("<p>Each caption gives the window's size as the gallery drew it, the size it was given: #1545 stopped the "
+    "gallery drawing every window taller (#1526).</p><h3>The whole window, Clay light and Clay dark, %s</h3>" % (
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 972-985
+@@@ OLD
+add("<h3>The narrowest window, %s</h3>" % DRAWN.get("600x400", "?"))
+add(windows("three-types", "abc", ["clay-light", "clay-dark", "mint-light", "mint-dark"], "600x400"))
+add(windows("three-types", "ac", ["contrast"], "600x400"))
+add("</section>")
+
+STATES = [
+    ("twelve-types", "Twelve types", "P1 to P12 keep one line in every look, even in the narrowest window.", ROW_BAND),
+    ("forty-types", "Forty types", "P1 to P40, P1 chosen. The choices take at most %d lines, this study's own bound; past "
+     "it they scroll inside the row, beside Windows' own scrollbar (dark in a dark pack), and the tables keep the rest of "
+     "the page. In the wide window A and B fit the forty on two lines; C's buttons are wider and %s apart, so C "
+     "scrolls. In the narrowest every look scrolls." % (const.get("MaxLines", -1), dip("Gap")), TALL_BAND),
+    ("forty-types-last-chosen", "Forty types, the last chosen", "P40 chosen: the row opens scrolled, so the chosen type "
+     "is in view.", TALL_BAND),
+    ("error", "A type the drawings leave out, chosen", "P3 is typed twice in Pile types, so the drawings leave it out "
+@@@ NEW
+add("<h3>The narrowest window, %s</h3>" % DRAWN.get("600x400", "?"))
+add(windows("three-types", "abc", ["clay-light", "clay-dark", "mint-light", "mint-dark"], "600x400"))
+add(windows("three-types", "ac", ["contrast"], "600x400"))
+# Against concept v26 (#1644): v26's Cage beside each look's, composed by compose_v26.py from v26's capture and this
+# page's, and the row measured against v26's by measure_row.py (#1644's checklist rule, -7973478070).
+V26_DIR = pathlib.Path(a.v26)
+
+
+def concept_pic(name):
+    if not (V26_DIR / name).exists():
+        fail("no concept picture " + name)
+        return name
+    if not (img / name).exists():
+        shutil.copy(V26_DIR / name, img / name)
+    return name
+
+
+# The chosen type's line as the capture's markers give it (section 4 reads the same).
+CAP_LINE = sorted(set(re.findall(r"The chosen type's line «([^»]+)»",
+                                 (pathlib.Path(a.cap) / "markers.md").read_text(encoding="utf-8"))))
+MOCK_A_PAGE = "docs/rebarx/pages/2026-12-21-data-entry/index.html"
+MOCK_A_LINE = "P1 · Ø1,200 · cover 75 mm · cage 18,000 mm · 24 piles"
+if MOCK_A_LINE not in git("show", "%s:%s" % (a.sha, MOCK_A_PAGE)):
+    fail("mock A's line is not in its page, word for word: " + MOCK_A_LINE)
+wide, narrow = MEAS.get("1100x640"), MEAS.get("600x400")
+if not wide or not narrow:
+    fail("concept v26: the row is not measured at both sizes")
+else:
+    def within(v, w):
+        return abs(v - w) <= TOLERANCE
+
+    rows_v26 = []
+    for size, m in (("1100x640", wide), ("600x400", narrow)):
+        v, w = m["v26"], m["window"]
+        p1v, p1w = v["segments"][0], w["segments"][0]
+        checks = {
+            "the label's cap": within(v["label cap (P)"], w["label cap (P)"]),
+            "the label to the group": within(v["label ink end to group's left line"], w["label ink end to group's left line"]),
+            "the group's height": within(v["group height"], w["group height"]),
+            "P1's words from its fill's left": within(p1v["pad l"], p1w["pad l"]),
+            "P1's words from its fill's right": within(p1v["pad r"], p1w["pad r"]),
+            "P1's words centred": abs(p1w["pad l"] - p1w["pad r"]) <= TOLERANCE,
+            "the choices' cap": all(within(a_["cap"], b_["cap"]) for a_, b_ in zip(v["segments"], w["segments"])),
+            "the chosen fill and words": (p1v["fill"], p1v["ink"]) == (p1w["fill"], p1w["ink"]),
+        }
+        missed = [k for k, ok in checks.items() if not ok]
+        if missed:
+            fail("concept v26 at %s: %s differ by more than the checklist's %d px" % (size, missed, TOLERANCE))
+    v, w = wide["v26"], wide["window"]
+    p1v, p1w = v["segments"][0], w["segments"][0]
+    page_bg = w["segments"][1]["fill"]
+    if v["segments"][1]["fill"] != page_bg:
+        fail("concept v26's page and the window's differ under the unchosen choices: %s and %s" % (
+            v["segments"][1]["fill"], page_bg))
+    edge_v26, edge_win = exact(v["edge colour"], page_bg), exact(w["edge colour"], page_bg)
+    # The group's width follows its words: A's are 12 DIP to v26's 12.5 px, their cap matched (CG-T2). What the group
+    # gains or loses must be the words' own ink, to a pixel a choice.
+    def ink(segment):
+        return segment["ink lr"][1] - segment["ink lr"][0] + 1
+
+    width_less = v["group width"] - w["group width"]
+    ink_less = sum(ink(s) for s in v["segments"]) - sum(ink(s) for s in w["segments"])
+    if abs(width_less - ink_less) > TOLERANCE * len(w["segments"]):
+        fail("concept v26's group is %d px wider than A's, and its words' ink %d px: the page says the words make it" % (
+            width_less, ink_less))
+    if not edge_v26 < 3 <= edge_win:
+        fail("concept v26's edge is %.2f:1 and the window's %.2f:1; the page says v26's is under 3:1 and A's over" % (
+            edge_v26, edge_win))
+    add('<h3 id="concept">Against concept v26 (#1644)</h3><p>The owner\'s rule (#1644 -7968946962): every RebarX window '
+        "piece is like concept v26 or better before it merges. The row is the page's content, not the shell's (the "
+        "owner's split, -7970010243), so v26 is its floor, and mock A where the owner chose it (#1291 Q1 A). v26's "
+        "Cage was drawn in Edge from <code>v26.html</code>, at %s, at the same window sizes as the gallery's; each "
+        "picture below sets it beside one look's Cage. B and C are the owner's alternatives to v26's group: choosing "
+        "one is the owner judging it better (-7970010243), so only A is measured against v26.</p>" % scale)
+    for scheme, size in (("light", "1100x640"), ("dark", "1100x640"), ("light", "600x400")):
+        add("<h3>v26 beside each look, %s, %s</h3>" % ("Clay " + scheme, DRAWN.get(size, "?")))
+        add('<div class="grid g3">%s</div>' % "".join(figure(
+            concept_pic("concept-cage-%s-%s-%s.png" % (scheme, size, l)),
+            "concept v26, then %s, Clay %s, %s" % (LOOK[l], scheme, DRAWN.get(size, "?"))) for l in "abc"))
+    add("<h3>The rows, enlarged</h3>")
+    add('<div class="grid g3">%s</div>' % "".join(figure(
+        concept_pic("concept-row-%s-%s.png" % (scheme, size)), "concept v26's row and each look's, Clay %s, %s" % (
+            scheme, DRAWN.get(size, "?"))) for scheme, size in (("light", "1100x640"), ("dark", "1100x640"),
+                                                                ("light", "600x400"))))
+    add("<p>Measured from the pictures in device pixels, v26's CSS px times 1.5, to the checklist's %s either way "
+        "(-7973478070), at %s in Clay light; %s gives the same within it.</p>" % (
+            px(TOLERANCE), DRAWN.get("1100x640", "?"), DRAWN.get("600x400", "?")))
+    add('<div class="wide"><table><thead><tr><th>Rows</th><th>concept v26 (mock A where it governs)</th><th>Look A at '
+        "<code>%s</code></th><th>How it stands</th></tr></thead><tbody>" % html.escape(a.sha))
+    CONCEPT_ROWS = [
+        ("CG-T1, CG-C2: the label", "%s, <code>--fg2</code>: ink %s wide, its P's cap %s, in %s" % (
+            css_px(V26["label"]["font-size"]), px(v["label ink width"]), px(v["label cap (P)"]), v["label ink colour"]),
+         "%s: ink %s wide, cap %s, in %s" % (dip("WordsText"), px(w["label ink width"]), px(w["label cap (P)"]),
+                                              w["label ink colour"]),
+         "Matched. The colour is G1, held with Q12"),
+        ("CG-S3, CG-A4: the label to the group", "%s; centred on the group" % px(v["label ink end to group's left line"]),
+         "%s; centred" % px(w["label ink end to group's left line"]), "Matched"),
+        ("CG-B1: the group's edge", "a %s <code>border</code>, %s drawn, in %s: %s on the page" % (
+            css_px(V26["group"]["border-top-width"]), px(v["edge px at top middle"]), v["edge colour"], ratio(edge_v26)),
+         "the pack's <code>input</code>, raised to 3:1 by Oxygen 0018 and 0023, %s drawn, in %s: %s" % (
+             px(w["edge px at top middle"]), w["edge colour"], ratio(edge_win)),
+         "<strong>Better, for the owner:</strong> a control's edge at 3:1 (WCAG 2.2 1.4.11), drawn beside v26's above"),
+        ("CG-B1: the corner", "%s, %s drawn" % (css_px(V26["group"]["border-top-left-radius"]), px(v["corner run"])),
+         "%s, %s drawn" % (dip("Radius"), px(w["corner run"])), "G19, held with Q12, which asks whether Oxygen gains "
+         "radius tokens"),
+        ("CG-S4, CG-A5: the choices", "%s on each side; the group %s high, %s wide" % (
+            css_px(V26["buttons"][0]["padding-left"]), px(v["group height"]), px(v["group width"])),
+         "%s on each side; %s high, %s wide" % (dip("GroupPadding"), px(w["group height"]), px(w["group width"])),
+         "Matched in height and room. The group is %s %s, and its words' ink %s %s: the width is the words', "
+         "%s to v26's %s, their cap matched (CG-T2)" % (
+             px(abs(width_less)), "narrower" if width_less >= 0 else "wider", px(abs(ink_less)),
+             "narrower" if ink_less >= 0 else "wider", dip("ChoiceText"), css_px(V26["buttons"][0]["font-size"]))),
+        ("CG-A5: the words centred", "%s and %s from P1's fill's ends" % (px(p1v["pad l"]), px(p1v["pad r"])),
+         "%s and %s" % (px(p1w["pad l"]), px(p1w["pad r"])), "Matched"),
+        ("CG-T2: the choices' words", "%s, cap %s" % (css_px(V26["buttons"][0]["font-size"]), px(p1v["cap"])),
+         "%s, cap %s" % (dip("ChoiceText"), px(p1w["cap"])), "Matched"),
+        ("CG-C3, CG-C4, CG-X7, CG-B2: the colours", "chosen %s with %s, inside the group's edge; the rest %s" % (
+            p1v["fill"], p1v["ink"], v["segments"][1]["ink"]),
+         "chosen %s with %s, inside the edge; the rest %s, <code>mutedForeground</code>" % (
+             p1w["fill"], p1w["ink"], w["segments"][1]["ink"]), "Matched; the rest's colour is G1"),
+        ("CG-09, CG-A1: the line's place", "mock A: under the row, from the content's left, as every block of v26's",
+         "under the row, from the label's left, on each of its lines (tested, section 5)", "Matched"),
+        ("CG-09: the line's look", "v26's sub line: %s, <code>--fg2</code>" % css_px(V26["cardSubs"][0]["font-size"]),
+         "%s; each value in its kind's look (#1377 Q1 A, the owner's)" % dip("WordsText"), "Matched"),
+        ("CG-09: the line's words", "mock A: «%s»" % MOCK_A_LINE,
+         "«%s», in the words a screen reader reads (section 4)" % html.escape(CAP_LINE[0] if CAP_LINE else "?",
+                                                                          quote=False),
+         "Matched: «Ø1200», «cage 18000 mm». The separators are #1395; the «↓» is #1377 Q1 A and the mass #1378 Q2 A, "
+         "both the owner's; the count is the workbook's"),
+        ("CG-01, CG-02: the title", "v26 «%s»; mock A gives no type" % html.escape(V26["title"]), "«Cage»",
+         "As mock A. The title row is the shell's (ruling 4, #1289 -7970104138)"),
+    ]
+    for r in CONCEPT_ROWS:
+        add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % r)
+    add("</tbody></table></div>")
+add("</section>")
+
+STATES = [
+    ("twelve-types", "Twelve types", "P1 to P12 keep one line in every look, even in the narrowest window.", ROW_BAND),
+    ("forty-types", "Forty types", "P1 to P40, P1 chosen. The choices take at most %d lines, this study's own bound; past "
+     "it they scroll inside the row, beside Windows' own scrollbar (dark in a dark pack), and the tables keep the rest of "
+     "the page. In the wide window B fits the forty on two lines; A's choices have %s of room on each side, concept "
+     "v26's, and C's buttons are wider and %s apart, so A and C scroll. In the narrowest every look scrolls." % (
+         const.get("MaxLines", -1), dip("GroupPadding"), dip("Gap")), TALL_BAND),
+    ("forty-types-last-chosen", "Forty types, the last chosen", "P40 chosen: the row opens scrolled, so the chosen type "
+     "is in view.", TALL_BAND),
+    ("error", "A type the drawings leave out, chosen", "P3 is typed twice in Pile types, so the drawings leave it out "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1041-1055
+@@@ OLD
+
+WRAP = {(s, z): row_height(s, z) for s in ("three-types", "forty-types") for z in ("1100x640", "600x400")}
+for s in ("three-types", "forty-types"):
+    if not WRAP[(s, "600x400")][0] > WRAP[(s, "1100x640")][0]:
+        fail("the page says the row grows in the narrowest window, and with %s it does not" % s)
+add('<section id="states"><h2>3 · Every state</h2><p>Each state in A, B and C, in Clay light and Clay dark, at %s '
+    "and %s as drawn, unless its heading says otherwise. The three types of section 2 are the first state. In the "
+    "narrowest window the line wraps under the choices, and nothing is cut: read from A's pictures in Clay light, the "
+    "row grows from %s to %s with three types, and from %s to %s with forty.</p>" % (
+        DRAWN.get("1100x640", "?"), DRAWN.get("600x400", "?"), px_dip(WRAP[("three-types", "1100x640")]),
+        px_dip(WRAP[("three-types", "600x400")]), px_only(WRAP[("forty-types", "1100x640")]),
+        px_only(WRAP[("forty-types", "600x400")])))
+for state, title, text, band in STATES:
+    add('<h3 id="%s">%s</h3><p>%s</p>' % (state, title, text))
+    add(rows(state, "abc", ["clay-light", "clay-dark"], band))
+@@@ NEW
+
+WRAP = {(s, z): row_height(s, z) for s in ("three-types", "forty-types") for z in ("1100x640", "600x400")}
+for s in ("three-types", "forty-types"):
+    if WRAP[(s, "600x400")][0] != WRAP[(s, "1100x640")][0]:
+        fail("the page says the row is as tall in the narrowest window as in the wide one, and with %s it is not" % s)
+add('<section id="states"><h2>3 · Every state</h2><p>Each state in A, B and C, in Clay light and Clay dark, at %s '
+    "and %s as drawn, unless its heading says otherwise. The three types of section 2 are the first state. In the "
+    "narrowest window nothing is cut, and the row is as tall as in the wide one: read from A's pictures in Clay light, "
+    "%s with three types, whose line keeps one line from the label's left, and %s with forty, whose choices fill the "
+    "row's two lines at both sizes. A line too long for one line wraps at the label's left (section 5's tests).</p>" % (
+        DRAWN.get("1100x640", "?"), DRAWN.get("600x400", "?"), px_dip(WRAP[("three-types", "1100x640")]),
+        px_only(WRAP[("forty-types", "1100x640")])))
+for state, title, text, band in STATES:
+    add('<h3 id="%s">%s</h3><p>%s</p>' % (state, title, text))
+    add(rows(state, "abc", ["clay-light", "clay-dark"], band))
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1110-1116
+@@@ OLD
+           ("·", "The focus ring (the focused state)", [11]), ("·", "Many types (the forty-types states)", [12]),
+           ("·", "A long mark (the long-mark state)", [13]), ("·", "The error mark (the error states)", [18])]
+FIXES = {
+    5: "Round 1: re-cited; sentence case is <code>copywriting.mdx@86c813ec:229-232</code>.",
+    9: "Round 2: true of A only. B's hover and press change only a mark's words, muted to the text colour, as Supabase's "
+       "tabs do (<code>tabs.tsx@86c813ec:29</code>, <code>text-foreground-lighter hover:text-foreground</code>): S. "
+       "Supabase's <code>RadioGroupLargeItem</code> fills on hover (<code>radio-group.tsx@86c813ec:65</code>); B does not. "
+@@@ NEW
+           ("·", "The focus ring (the focused state)", [11]), ("·", "Many types (the forty-types states)", [12]),
+           ("·", "A long mark (the long-mark state)", [13]), ("·", "The error mark (the error states)", [18])]
+FIXES = {
+    5: "Round 1: re-cited; sentence case is <code>copywriting.mdx@86c813ec:229-232</code>. Round 8: its text is %s, "
+       "concept v26's label: M by the owner's rule that RebarX's content is like v26 or better (#1644 -7968946962)." % (
+           dip("WordsText")),
+    6: "Round 8: A's choices take %s of room on each side of their words, concept v26's: M (#1644 -7968946962); B's "
+       "and C's keep %s. The words stay %s: v26's are %s, and at %s v26's P1 has a cap %s high and A's %s, within "
+       "the checklist's %s (section 2, against concept v26)." % (
+           dip("GroupPadding"), dip("ChoicePadding"), dip("ChoiceText"), css_px(V26["buttons"][0]["font-size"]), scale,
+           px(V26_CAP["1100x640"][0]), px(V26_CAP["1100x640"][1]), px(TOLERANCE)),
+    9: "Round 2: true of A only. B's hover and press change only a mark's words, muted to the text colour, as Supabase's "
+       "tabs do (<code>tabs.tsx@86c813ec:29</code>, <code>text-foreground-lighter hover:text-foreground</code>): S. "
+       "Supabase's <code>RadioGroupLargeItem</code> fills on hover (<code>radio-group.tsx@86c813ec:65</code>); B does not. "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1132-1145
+@@@ OLD
+        "records Claude's ring as <code>1 px, offset 2</code>: the same offset; the width is #149's, the owner's "
+        "answer. Its corners are the choice's own, as Supabase's ring takes its toggle's.",
+    12: "Round 1: at most %d lines, then the choices scroll inside the row with the chosen one in view: this study's own "
+        "bound." % const.get("MaxLines", -1),
+    13: "Round 1: cut by text elements, so a letter and its marks stay whole. Round 2: the cut is not R: it is the "
+        "window's own <code>EndEllipsis</code> reused (one feature in one place); the whole mark in a tooltip is a gap "
+        "whose source is Microsoft's Windows guide (Tooltips and Infotips, «Full name infotips»): its gap row lands in "
+        "Oxygen with the build.",
+    15: "Round 1: «Ø1200 mm», «cage length 18000 mm»: the tables' own number format and header, as the two sit on one "
+        "screen. Round 5: the line ends with the type's mass per pile, from #1378 (below). Round 5's review: each value "
+        "takes its kind's look, #1377 Q1 A (below).",
+    16: "Round 2: R by the rule «one feature in one place»; the code cited is where that feature already lives. Round 5's "
+        "review: the italics are now two kinds, each in its own look (#1377 Q1 A, below): a blank Cover inherited, a "
+        "blank Pile count derived. TypeFallbacks is now <code>RebarXDerived.cs:47-76</code>, after #1562.",
+@@@ NEW
+        "records Claude's ring as <code>1 px, offset 2</code>: the same offset; the width is #149's, the owner's "
+        "answer. Its corners are the choice's own, as Supabase's ring takes its toggle's.",
+    12: "Round 1: at most %d lines, then the choices scroll inside the row with the chosen one in view: this study's own "
+        "bound. Round 8: «governs nothing» no longer holds: since the owner's rule (#1644 -7968946962) concept v26 is "
+        "the floor of RebarX's content, so v26's wrap is M." % const.get("MaxLines", -1),
+    13: "Round 1: cut by text elements, so a letter and its marks stay whole. Round 2: the cut is not R: it is the "
+        "window's own <code>EndEllipsis</code> reused (one feature in one place); the whole mark in a tooltip is a gap "
+        "whose source is Microsoft's Windows guide (Tooltips and Infotips, «Full name infotips»): its gap row lands in "
+        "Oxygen with the build.",
+    15: "Round 1: «Ø1200 mm», «cage length 18000 mm»: the tables' own number format and header, as the two sit on one "
+        "screen. Round 5: the line ends with the type's mass per pile, from #1378 (below). Round 5's review: each value "
+        "takes its kind's look, #1377 Q1 A (below). Round 8: «Ø1200» and «cage 18000 mm», mock A's words (#1291 Q1 A); "
+        "the numbers keep the tables' format, with no thousands separator (#1395). The line starts at the label's left, "
+        "as mock A starts each block's line, and a part wider than the line wraps there by its words (round 7's "
+        "review). Its text is %s, v26's sub line: M (#1644 -7968946962)." % dip("WordsText"),
+    16: "Round 2: R by the rule «one feature in one place»; the code cited is where that feature already lives. Round 5's "
+        "review: the italics are now two kinds, each in its own look (#1377 Q1 A, below): a blank Cover inherited, a "
+        "blank Pile count derived. TypeFallbacks is now <code>RebarXDerived.cs:47-76</code>, after #1562.",
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1166-1171
+@@@ OLD
+            lead, r, md(e), md(ref), md(cls), FIXES.get(r, "")))
+add("</tbody></table></div>")
+add("<h3>Decided or corrected since stage 3</h3><ul>")
+LINE = sorted(set(re.findall(r"The chosen type's line «([^»]+)»", (pathlib.Path(a.cap) / "markers.md").read_text(encoding="utf-8"))))
+# Since round 6's fix, the words a screen reader reads give, after each value nobody typed, the words its cell says of
+# it: the placeholder until #296, as the pictures' commit has it. P1 types its diameter and length, and leaves the
+@@@ NEW
+            lead, r, md(e), md(ref), md(cls), FIXES.get(r, "")))
+add("</tbody></table></div>")
+add("<h3>Decided or corrected since stage 3</h3><ul>")
+
+LINE = sorted(set(re.findall(r"The chosen type's line «([^»]+)»", (pathlib.Path(a.cap) / "markers.md").read_text(encoding="utf-8"))))
+# Since round 6's fix, the words a screen reader reads give, after each value nobody typed, the words its cell says of
+# it: the placeholder until #296, as the pictures' commit has it. P1 types its diameter and length, and leaves the
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1173-1179
+@@@ OLD
+LINE_PENDING = re.search(r'public const string Pending = "([^"]+)";',
+                         git("show", "%s:platform/mbi.platform/Window/Table/TableEditorParts.cs" % a.sha))
+LINE_SAID = ", " + re.escape(LINE_PENDING.group(1)) if LINE_PENDING else ", ?"
+if len(LINE) != 1 or not re.fullmatch(r"P1 · Ø\d+ mm · cover \d+ mm%s · cage length \d+ mm · \d+ piles%s · mass per "
+                                      r"pile \d+\.\d kg%s" % (LINE_SAID, LINE_SAID, LINE_SAID), LINE[0]):
+    fail("markers: the parts states' line is not one line, its cover, count and mass per pile each with its cell's "
+         "words: %s" % LINE)
+@@@ NEW
+LINE_PENDING = re.search(r'public const string Pending = "([^"]+)";',
+                         git("show", "%s:platform/mbi.platform/Window/Table/TableEditorParts.cs" % a.sha))
+LINE_SAID = ", " + re.escape(LINE_PENDING.group(1)) if LINE_PENDING else ", ?"
+if len(LINE) != 1 or not re.fullmatch(r"P1 · Ø\d+ · cover \d+ mm%s · cage \d+ mm · \d+ piles%s · mass per "
+                                      r"pile \d+\.\d kg%s" % (LINE_SAID, LINE_SAID, LINE_SAID), LINE[0]):
+    fail("markers: the parts states' line is not one line, its cover, count and mass per pile each with its cell's "
+         "words: %s" % LINE)
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1182-1189
+@@@ OLD
+    "placeholder today (section 5); drawn, the cover, which P1 leaves blank there, has its «↓» after it (below). Each "
+    "unit has a "
+    "space before it (Microsoft Writing Style Guide, Units of measure terms; Supabase's copywriting guide "
+    "has no rule on units). Its text is %s, as Supabase's form description (<code>form.tsx@86c813ec:144</code>, "
+    "<code>text-sm</code>), where row 15 said 12.</li>" % (html.escape(LINE[0] if LINE else "?", quote=False), dip("WordsText")))
+add("<li><strong>The error mark</strong> (row 18) is Windows' own grid error glyph (DataGridView's <code>error.bmp</code>, "
+    "the one the tables' rows show): a red circle with a white «!», the one colour on the row that is not the pack's. "
+    "C cannot show it. It marks a type the drawings leave out; where nothing can be drawn at all, no type is marked and "
+@@@ NEW
+    "placeholder today (section 5); drawn, the cover, which P1 leaves blank there, has its «↓» after it (below). Each "
+    "unit has a "
+    "space before it (Microsoft Writing Style Guide, Units of measure terms; Supabase's copywriting guide "
+    "has no rule on units). Since round 8 the words are mock A's (#1291 Q1 A): «Ø1200», with no unit, as mock A writes "
+    "it, and «cage», where rounds 1 to 7 wrote «Ø1200 mm» and «cage length», the tables' header. Its text is %s, "
+    "concept v26's secondary text, as its sub line under a block (<code>--fg2</code> at %s), where row 15 said 12 "
+    "and rounds 2 to 7 took Supabase's form description, %s (<code>form.tsx@86c813ec:144</code>, "
+    "<code>text-sm</code>): class M by the owner's rule that RebarX's content is like concept v26 or better (#1644 "
+    "-7968946962). The label «Pile type» takes the same text, as v26's label does (%s).</li>" % (
+        html.escape(LINE[0] if LINE else "?", quote=False), dip("WordsText"), css_px(V26["cardSubs"][0]["font-size"]),
+        dip_before("WordsText"), css_px(V26["label"]["font-size"])))
+add("<li><strong>The error mark</strong> (row 18) is Windows' own grid error glyph (DataGridView's <code>error.bmp</code>, "
+    "the one the tables' rows show): a red circle with a white «!», the one colour on the row that is not the pack's. "
+    "C cannot show it. It marks a type the drawings leave out; where nothing can be drawn at all, no type is marked and "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1216-1232
+@@@ OLD
+    fail("the bare ring on A's chosen fill is not under 3:1 in exactly Clay light, Clay dark and Mint dark")
+add("<li><strong>The label</strong> starts where the tables' captions start: both are inset by Windows' own text "
+    "margin, measured from the drawn text.</li>")
+add("<li><strong>Sizes:</strong> each choice %s high, %s padding, %s text, corner radius %s. Each choice is at least as "
+    "wide as it is high, %s, so a one-letter mark is still a target over WCAG 2.2's 24 by 24 (2.5.8): Supabase's toggle "
+    "sets no width. Between the label and the choices, %s: this study's own value, which concept v26 also has (the "
+    "concept governs nothing). A and B are one group, with no space between choices; C's buttons are %s apart "
+    "(<code>toggle-group.tsx@86c813ec:22</code>). B's raised choice sits %s inside its track (no record measures "
+    "Claude's), the error mark %s before its mark, and the line %s under the choices: this study's own values.</li>" % (
+        dip("ChoiceHeight"), dip("ChoicePadding"), dip("ChoiceText"), dip("Radius"), dip("MinWidth"), dip("LabelGap"),
+        dip("Gap"), dip("Inset"), dip("GlyphGap"), dip("LineGap")))
+add("<li><strong>A type retyped in another case</strong> (P2 becomes p2 in Pile types) stays chosen, spelled as the "
+    "table spells it now, as the tables match marks; before round 2 the next change of the tables threw on Excel's "
+    "thread (section 9). A test retypes it and changes the tables twice.</li>")
+add("<li><strong>The Drawing tab keeps its own type picker</strong> (#1379): this row chooses only which zones Cage's "
+    "tables show.</li>")
+add("<li><strong>The type's mass per pile ends the line.</strong> #1378's map puts it there (its row 4, -7943814720), "
+@@@ NEW
+    fail("the bare ring on A's chosen fill is not under 3:1 in exactly Clay light, Clay dark and Mint dark")
+add("<li><strong>The label</strong> starts where the tables' captions start: both are inset by Windows' own text "
+    "margin, measured from the drawn text.</li>")
+V26_P1 = V26["buttons"][0]
+if (V26_P1["padding-left"], V26_P1["padding-right"]) != ("%dpx" % const.get("GroupPadding", -1),) * 2:
+    fail("concept v26's choices are padded %s and %s, and A's GroupPadding is %s" % (
+        V26_P1["padding-left"], V26_P1["padding-right"], const.get("GroupPadding")))
+if V26["row"]["gap"] != "%dpx" % const.get("LabelGap", -1):
+    fail("concept v26's row puts %s between its label and its group, and LabelGap is %s" % (
+        V26["row"]["gap"], const.get("LabelGap")))
+add("<li><strong>Sizes:</strong> each choice %s high, %s text, corner radius %s. A's choices have %s of room on each side "
+    "of their words, concept v26's (its buttons' padding, %s), class M by the owner's rule that RebarX's content is like "
+    "v26 or better (#1644 -7968946962), where rounds 1 to 7 gave every look %s; B's and C's keep %s, "
+    "<code>LangSelector.tsx@86c813ec:68</code>'s <code>px-2</code>. In A the first and last choices centre their words "
+    "on their fill, inside the group's edge, as v26's do. Each choice is at least as wide as it is high, %s, so a "
+    "one-letter mark is still a target over WCAG 2.2's 24 by 24 (2.5.8): Supabase's toggle sets no width. Between the "
+    "label and the choices, %s: v26's own gap (%s), class M by the same rule, where rounds 1 to 7 called it this "
+    "study's own value. A and B are one group, with no space between choices; C's buttons are %s apart "
+    "(<code>toggle-group.tsx@86c813ec:22</code>). B's raised choice sits %s inside its track (no record measures "
+    "Claude's), the error mark %s before its mark, and the line %s under the choices: this study's own values. The line "
+    "starts at the label's left, where mock A starts every block's line (CG-A1), and wraps there.</li>" % (
+        dip("ChoiceHeight"), dip("ChoiceText"), dip("Radius"), dip("GroupPadding"), css_px(V26_P1["padding-left"]),
+        dip_before("ChoicePadding"), dip("ChoicePadding"), dip("MinWidth"), dip("LabelGap"), css_px(V26["row"]["gap"]),
+        dip("Gap"), dip("Inset"), dip("GlyphGap"), dip("LineGap")))
+add("<li><strong>A type retyped in another case</strong> (P2 becomes p2 in Pile types) stays chosen, spelled as the "
+    "table spells it now, as the tables match marks; before round 2 the next change of the tables threw on Excel's "
+    "thread (section 9). A test retypes it and changes the tables twice.</li>")
+# The coordinator's ruling on Cage's No. column (#1289 -7974188884), and where its alignment comes from: the shared grid,
+# read at the pictures' commit, so the text's lines hold.
+GRID = git("show", "%s:platform/mbi.platform/Window/Table/TableEditor.cs" % a.sha).splitlines()
+ALIGN_AT = [i + 1 for i, l in enumerate(GRID) if "internal static DataGridViewContentAlignment AlignmentOf(CellKind kind)" in l]
+APPLIED_AT = [i + 1 for i, l in enumerate(GRID) if "e.CellStyle.Alignment = AlignmentOf(value.Kind);" in l]
+if len(ALIGN_AT) != 1 or len(APPLIED_AT) != 1 or "MiddleRight" not in GRID[ALIGN_AT[0]]:
+    fail("the grid's alignment is not one AlignmentOf, numbers on the right, applied once to every cell")
+add("<li><strong>Cage's No. column goes on the left, as v26 and mock A draw it</strong>, and this study builds it with "
+    "Cage (the coordinator's ruling, #1289 -7974188884): the owner chose mock A, and the right alignment the window "
+    "has today is a difference from both drawings that nothing shows is better. The alignment is not Cage's to set: "
+    "the shared grid puts every number on the right (<code>TableEditor.AlignmentOf</code>, "
+    "<code>TableEditor.cs:%d-%d</code>, applied to every cell at <code>:%d</code>), and a table has no way to set a "
+    "column's own. This study's brief keeps <code>TableEditor*.cs</code> out of its reach, and the ruling says to tell "
+    "the coordinator before the grid changes, so the coordinator was told with round 7's record, with two ways: the "
+    "grid's owner (#1665) adds the seam, or the coordinator lifts the bar for this one change. The pictures show the "
+    "column as the grid draws it today, on the right; the build draws it on the left.</li>" % (
+        ALIGN_AT[0] if ALIGN_AT else 0, (ALIGN_AT[0] + 3) if ALIGN_AT else 0, APPLIED_AT[0] if APPLIED_AT else 0))
+add("<li><strong>The Drawing tab keeps its own type picker</strong> (#1379): this row chooses only which zones Cage's "
+    "tables show.</li>")
+add("<li><strong>The type's mass per pile ends the line.</strong> #1378's map puts it there (its row 4, -7943814720), "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1241-1254
+@@@ OLD
+    "colour, as Q1 A gives a missing value no kind, and as Supabase's grid shows a value it cannot give "
+    "(<code>QueryPerformanceGrid.tsx@86c813ec:255</code>, <code>text-muted</code>; #1378's row 15): for a type of no "
+    "pile, after its «0 piles» (the no-pile state, section "
+    "3); for a type the sheet leaves out, whose Errors the Issues tab lists (the filtered-to-nothing state); for a type "
+    "the core builds none of, its mark typed twice (the error states); and where no schedule can be read (the "
+    "nothing-drawn state). #1378's row 15 puts the reason in Pile types' Checks, which #1378's part 2 added (#1654) "
+    "and which counts Errors and Warnings only (#1378 Q3 A); a type of no pile is an Info there, so "
+    "its reason is the «0 piles» just before the dash. The line reads the change's one read of the tables, which Pile "
+    "types' Mass per pile column, the other result columns and the Drawing tab read too (#1654), and the sheet's own "
+    "split of its schedule, made once for each read. The line wraps part by part: where the mass does not fit, it "
+    "starts a second line under the first, and nothing is cut.</li>")
+add("<li><strong>Where Calculate prints a mass, the line shows it.</strong> Round 6's page named two cases where the "
+    "mock showed the dash and Calculate prints a mass; both went with the merge of main's #1654 (#1378's part 2), whose "
+    "one read the line reads. (a) RebarX_Parties, RebarX_Revisions or RebarX_References refused, as Excel refuses a "
+@@@ NEW
+    "colour, as Q1 A gives a missing value no kind, and as Supabase's grid shows a value it cannot give "
+    "(<code>QueryPerformanceGrid.tsx@86c813ec:255</code>, <code>text-muted</code>; #1378's row 15): for a type of no "
+    "pile, after its «0 piles» (the no-pile state, section "
+    "3); for a type the sheet leaves out, whose Errors Pile types' Checks counts (the filtered-to-nothing state); for a type "
+    "the core builds none of, its mark typed twice (the error states); and where no schedule can be read (the "
+    "nothing-drawn state). #1378's row 15 puts the reason in Pile types' Checks, which #1378's part 2 added (#1654) "
+    "and which counts Errors and Warnings only (#1378 Q3 A); a type of no pile is an Info there, so "
+    "its reason is the «0 piles» just before the dash. The line reads the change's one read of the tables, which Pile "
+    "types' Mass per pile column, the other result columns and the Drawing tab read too (#1654), and the sheet's own "
+    "split of its schedule, made once for each read. The line wraps at the label's left: a part that does not fit "
+    "starts a new line there, and a part wider than the line, such as a long «Not drawn» reason at the least page, "
+    "wraps there by its words and keeps its value after them, so nothing is cut (round 7's review; section 5).</li>")
+add("<li><strong>Where Calculate prints a mass, the line shows it.</strong> Round 6's page named two cases where the "
+    "mock showed the dash and Calculate prints a mass; both went with the merge of main's #1654 (#1378's part 2), whose "
+    "one read the line reads. (a) RebarX_Parties, RebarX_Revisions or RebarX_References refused, as Excel refuses a "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1357-1373
+@@@ OLD
+gh_main = re.search(r"merge-base with main ([0-9a-f]{8})", open_text[0]) if open_text else None
+held_main = re.search(r"replayed onto ([0-9a-f]{8})", open_text[0]) if open_text else None
+ROUND6_MAIN = "0e05b212"
+SINCE_ROUND6 = ["1606", "1620", "1605", "1607", "1653", "1654", "1662", "1597", "1668", "1671", "1626"]
+REACHES = {"1607": ["Cage's content", "the platform"], "1654": ["Cage's content", "the platform"],
+           "1626": ["the core", "the platform"]}
+later, later_words = [], ""
+if not gh_main or not held_main or held_main.group(1) != THIRD_MAIN:
+    fail("the open PRs' file does not name main as GitHub had it, or this branch's main is not %s" % THIRD_MAIN)
+else:
+    if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", THIRD_MAIN, a.sha]).returncode != 0:
+        fail("the pictures' commit does not hold main %s" % THIRD_MAIN)
+    merged, taken_back, reach = [], [], {}
+    for s in git("log", "--first-parent", "--reverse", "--format=%h %s", "%s..%s" % (ROUND6_MAIN, THIRD_MAIN)).splitlines():
+        c, subject = s.split(" ", 1)
+        pm = re.match(r"Merge pull request #(\d+) ", subject)
+        rv = re.match(r'Revert "Merge pull request #(\d+) ', subject)
+@@@ NEW
+gh_main = re.search(r"merge-base with main ([0-9a-f]{8})", open_text[0]) if open_text else None
+held_main = re.search(r"replayed onto ([0-9a-f]{8})", open_text[0]) if open_text else None
+ROUND6_MAIN = "0e05b212"
+SINCE_ROUND6 = ["1606", "1620", "1605", "1607", "1653", "1654", "1662", "1597", "1668", "1671", "1626",
+                "1674", "1673"]
+REACHES = {"1607": ["Cage's content", "the platform"], "1654": ["Cage's content", "the platform"],
+           "1626": ["the core", "the platform"]}
+later, later_words = [], ""
+if not gh_main or not held_main or held_main.group(1) != FOURTH_MAIN:
+    fail("the open PRs' file does not name main as GitHub had it, or this branch's main is not %s" % FOURTH_MAIN)
+else:
+    if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", FOURTH_MAIN, a.sha]).returncode != 0:
+        fail("the pictures' commit does not hold main %s" % FOURTH_MAIN)
+    merged, taken_back, reach = [], [], {}
+    for s in git("log", "--first-parent", "--reverse", "--format=%h %s", "%s..%s" % (ROUND6_MAIN, FOURTH_MAIN)).splitlines():
+        c, subject = s.split(" ", 1)
+        pm = re.match(r"Merge pull request #(\d+) ", subject)
+        rv = re.match(r'Revert "Merge pull request #(\d+) ', subject)
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1387-1395
+@@@ OLD
+        fail("main's merges since %s are not those the text names: %s, taken back %s" % (ROUND6_MAIN, merged, taken_back))
+    if reach != REACHES:
+        fail("main's merges that change the platform, Cage's content or the core are not those the text names: %s" % reach)
+    if gh_main.group(1) != THIRD_MAIN:
+        later = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--reverse", "--format=%s",
+                                                                 "%s..%s" % (THIRD_MAIN, gh_main.group(1))), re.M)
+        tried = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only", a.sha,
+                                gh_main.group(1)], capture_output=True, text=True, encoding="utf-8")
+        if tried.returncode != 0 or not later:
+@@@ NEW
+        fail("main's merges since %s are not those the text names: %s, taken back %s" % (ROUND6_MAIN, merged, taken_back))
+    if reach != REACHES:
+        fail("main's merges that change the platform, Cage's content or the core are not those the text names: %s" % reach)
+    if gh_main.group(1) != FOURTH_MAIN:
+        later = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--reverse", "--format=%s",
+                                                                 "%s..%s" % (FOURTH_MAIN, gh_main.group(1))), re.M)
+        tried = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only", a.sha,
+                                gh_main.group(1)], capture_output=True, text=True, encoding="utf-8")
+        if tried.returncode != 0 or not later:
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1397-1403
+@@@ OLD
+                gh_main.group(1), a.sha, tried.returncode))
+        # What GitHub's main gained after the main this branch holds: the text says it is pages and tests alone, so the
+        # builder checks that every file it changes is under docs/ or tests/, and none of them the row's tests.
+        later_files = git("diff", "--name-only", THIRD_MAIN, gh_main.group(1)).split()
+        later_code = [f for f in later_files if not f.startswith(("docs/", "tests/"))
+                      or re.match(r"tests/Platform\.Tests/Window/ChoiceRow", f) or f in ROW_READS]
+        if later_code:
+@@@ NEW
+                gh_main.group(1), a.sha, tried.returncode))
+        # What GitHub's main gained after the main this branch holds: the text says it is pages and tests alone, so the
+        # builder checks that every file it changes is under docs/ or tests/, and none of them the row's tests.
+        later_files = git("diff", "--name-only", FOURTH_MAIN, gh_main.group(1)).split()
+        later_code = [f for f in later_files if not f.startswith(("docs/", "tests/"))
+                      or re.match(r"tests/Platform\.Tests/Window/ChoiceRow", f) or f in ROW_READS]
+        if later_code:
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1417-1423
+@@@ OLD
+    head_1599 = CONFLICTS[(1599, "RebarXScenarios.cs")]
+    base_1599 = git("merge-base", gh_main.group(1), head_1599).strip()
+    tried = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only",
+                            "--merge-base=" + base_1599, THIRD_MAIN, head_1599], capture_output=True, text=True,
+                           encoding="utf-8")
+    tree = tried.stdout.splitlines()[0].strip() if tried.stdout else ""
+    lines_1599 = git("show", tree + ":tools/gallery/RebarXScenarios.cs").splitlines() if tree else []
+@@@ NEW
+    head_1599 = CONFLICTS[(1599, "RebarXScenarios.cs")]
+    base_1599 = git("merge-base", gh_main.group(1), head_1599).strip()
+    tried = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only",
+                            "--merge-base=" + base_1599, FOURTH_MAIN, head_1599], capture_output=True, text=True,
+                           encoding="utf-8")
+    tree = tried.stdout.splitlines()[0].strip() if tried.stdout else ""
+    lines_1599 = git("show", tree + ":tools/gallery/RebarXScenarios.cs").splitlines() if tree else []
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1437-1444
+@@@ OLD
+    "open edit, #1574), #1653 and #1662 (pages), #1654 (#1378's part 2: the result columns beside each zone table, and "
+    "one read of the tables, which they and the Drawing tab share, and here Cage's row too; #1607 had merged it "
+    "first, and main took it back), #1668 (the sections sheet wired in: #1597 again, which main had taken back), "
+    "#1671 (a page) and #1626 "
+    "(BS 8666's rounding, with its box in Settings). Of them, #1654 changes the platform's grid and Cage's content, and "
+    "#1626 the core's rounding and the platform's record, which draws a TRUE or FALSE column as Windows' check box; "
+    "none changes the row. Section 5 says how each merge was tested. Two open PRs change a file this branch changes, "
+    "measured with <code>gh</code> and <code>git</code> at %s: each PR's own change is laid on the main this branch "
+@@@ NEW
+    "open edit, #1574), #1653 and #1662 (pages), #1654 (#1378's part 2: the result columns beside each zone table, and "
+    "one read of the tables, which they and the Drawing tab share, and here Cage's row too; #1607 had merged it "
+    "first, and main took it back), #1668 (the sections sheet wired in: #1597 again, which main had taken back), "
+    "#1671 (a page), #1626 "
+    "(BS 8666's rounding, with its box in Settings), #1674 (a page) and #1673 (a test of the core's). Of them, #1654 "
+    "changes the platform's grid and Cage's content, and "
+    "#1626 the core's rounding and the platform's record, which draws a TRUE or FALSE column as Windows' check box; "
+    "none changes the row. Section 5 says how each merge was tested. Two open PRs change a file this branch changes, "
+    "measured with <code>gh</code> and <code>git</code> at %s: each PR's own change is laid on the main this branch "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1450-1464
+@@@ OLD
+    "draft) gives the window's grid headers with their units, number headers on the right and columns that fill the "
+    "width: it changes <code>RebarXDerived.cs</code> and <code>PageBodyTests.cs</code> in other lines than this "
+    "branch's, and the grid Cage's zone tables are drawn with, so whichever of the two merges second takes Cage's "
+    "pictures again. #328's ruling settles the order: if this page is answered before #1665 reaches its gate, this "
+    "branch is built and merged first, and #1665 merges main after. Whichever merges second merges main in and settles "
+    "where they meet. No open PR touches <code>ChoiceRow.cs</code> or its tests. The line's «cover» is the Cover column, "
+    "as its header says; Bottom cover, which #1475 added, is not on the line, as the task's line has none.</li></ul>"
+    "</section>" % (
+        THIRD_MAIN, ", as GitHub had it at the measure below" if not later else "", later_words, ROUND6_MAIN,
+        THIRD_MAIN, open_when.group(1) if open_when else "?",
+        places(1599, "WindowView.cs", 5), places(1599, "ShellHost.cs"), places(1599, "RebarXContent.cs"),
+        places(1599, "RebarXScenarios.cs"), conflict_words))
+
+# Keyboard, screen readers and edges, tested.
+KEY_TESTS = [
+@@@ NEW
+    "draft) gives the window's grid headers with their units, number headers on the right and columns that fill the "
+    "width: it changes <code>RebarXDerived.cs</code> and <code>PageBodyTests.cs</code> in other lines than this "
+    "branch's, and the grid Cage's zone tables are drawn with, so whichever of the two merges second takes Cage's "
+    "pictures again. The coordinator's start message for #1377's task 3 settles the order (#1377 -7974259966): «If "
+    "1299c's stage 6 is approved before task 3 reaches its gate, task 3 yields»: this branch is built and merged first, "
+    "and #1665 merges main after. An answer that asks for changes is no approval. Whichever merges second merges main in and settles "
+    "where they meet. No open PR touches <code>ChoiceRow.cs</code> or its tests. The line's «cover» is the Cover column, "
+    "as its header says; Bottom cover, which #1475 added, is not on the line, as the task's line has none.</li></ul>"
+    "</section>" % (
+        FOURTH_MAIN, ", as GitHub had it at the measure below" if not later else "", later_words, ROUND6_MAIN,
+        FOURTH_MAIN, open_when.group(1) if open_when else "?",
+        places(1599, "WindowView.cs", 5), places(1599, "ShellHost.cs"), places(1599, "RebarXContent.cs"),
+        places(1599, "RebarXScenarios.cs"), conflict_words))
+
+# Round 5's record gives its reviewer's numbers for the wrap at 600 x 400; the round 5 table quotes them from it.
+r5_text = (pathlib.Path(a.study).parent / "round5-record.md").read_text(encoding="utf-8") \
+    if (pathlib.Path(a.study).parent / "round5-record.md").exists() else ""
+r5_m = re.search(r"the row grows from (\d+) to (\d+) px \(", r5_text)
+if not r5_m:
+    fail("round 5's record, round5-record.md beside stage23-comment.md, does not give the wrap's numbers")
+R5_WRAP = "%s to %s px" % (r5_m.group(1), r5_m.group(2)) if r5_m else "?"
+if r5_m:
+    shown.add(r5_m.group(2) + " px")
+
+# Keyboard, screen readers and edges, tested.
+KEY_TESTS = [
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1506-1513
+@@@ OLD
+     "row, and Right and Down still move and choose. It checks that reset, not the row: with a button really down, "
+     "the row chooses nothing on an arrow, as Windows Forms' radio buttons do."),
+    ("Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place",
+     "A line made as Cage makes it, «P2 · Ø900 mm · cover 75 mm ↓ · cage length 14000 mm · 2 piles · mass per pile "
+     "512.3 kg», its cover inherited, in four packs and the contrast theme (5 cases): the mark, the words and the "
+     "separators upright in the line's colour; each typed value upright in <code>foreground</code>, the tables' text "
+     "colour (<code>TableEditorColours.Foreground</code>); the cover italic in the inherited colour, with its «↓»; the "
+     "count and the mass italic in the derived colour, each kind's look from <code>TableEditorColours.LookOf</code>."),
+@@@ NEW
+     "row, and Right and Down still move and choose. It checks that reset, not the row: with a button really down, "
+     "the row chooses nothing on an arrow, as Windows Forms' radio buttons do."),
+    ("Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place",
+     "A line of the test's own in the form Cage makes one, «P2 · Ø900 mm · cover 75 mm ↓ · cage length 14000 mm · 2 "
+     "piles · mass per pile 512.3 kg», in the words Cage gave until round 8 (the row draws the words it is given, and "
+     "the build brings the test's to Cage's, «Ø900» and «cage»), its cover inherited, in four packs and the contrast "
+     "theme (5 cases): the mark, the words and the "
+     "separators upright in the line's colour; each typed value upright in <code>foreground</code>, the tables' text "
+     "colour (<code>TableEditorColours.Foreground</code>); the cover italic in the inherited colour, with its «↓»; the "
+     "count and the mass italic in the derived colour, each kind's look from <code>TableEditorColours.LookOf</code>."),
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1531-1536
+@@@ OLD
+     "alone and the dash, which is words, neither; an inherited part with no value, neither, as a blank cell does; no "
+     "line, neither. "
+     "The row tells the legend after each line: five lines, five times."),
+]
+# Cage's line, tested through the page as the window makes it (RebarX's window tests).
+CAGE_TESTS = [
+@@@ NEW
+     "alone and the dash, which is words, neither; an inherited part with no value, neither, as a blank cell does; no "
+     "line, neither. "
+     "The row tells the legend after each line: five lines, five times."),
+    # Round 8: the row against concept v26 (#1644), ChoiceRowConceptTests.
+    ("The_label_and_the_line_are_concept_v26s_secondary_text_12_5",
+     "At 100, 150 and 200 % (3 cases): the row's text, which the label and the line take, is 12.5 DIP in pixels, "
+     "concept v26's secondary text (CG-T1, CG-09)."),
+    ("A_choice_has_its_looks_room_on_each_side_of_its_words",
+     "A and B (2 cases), at 150 %, with marks too wide to be held at the least width: each choice is its words' width "
+     "and its look's room on each side, A's 12 DIP, concept v26's (CG-S4, CG-A5), and B's 8."),
+    ("In_A_the_first_and_last_choices_centre_their_words_on_their_fill",
+     "A at 150 and 400 %, the first and then the last of three chosen (4 cases): the chosen choice's ink is as far from "
+     "its fill's left as from its right, to 1 px, as v26's are, though the group's edge lies inside the first and last "
+     "choices. At 400 % half the edge is 2 px, past the rounding."),
+    ("The_line_starts_at_the_labels_left_on_every_line_it_takes",
+     "A row too narrow for its line on one line: each line the line takes starts at the label's left, as mock A's "
+     "line and every block of v26's page start at the content's left (CG-A1)."),
+    ("A_part_wider_than_the_line_wraps_its_words_at_the_lines_left_and_shows_whole",
+     "At the least page, <code>WindowSizes.PageFloor</code> wide, at 100 and 200 % (2 cases): the reason «Not drawn: "
+     "the table RebarX_Parties could not be read (Busy)», wider than the line, takes at least three lines, and each "
+     "piece of it is as wide as its words, inside the row, upright and in the line's colour; the line still ends with "
+     "the whole reason."),
+    ("At_the_least_page_no_piece_of_the_line_is_cut_whatever_the_length_of_a_parts_words",
+     "At the least page, at 100 and 150 % (2 cases): a part of one to forty words, then its value, «512.3 kg»: every "
+     "piece is as wide as its words, inside the row, and the line ends with the words and the whole value, which is "
+     "never split."),
+]
+# Cage's line, tested through the page as the window makes it (RebarX's window tests).
+CAGE_TESTS = [
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1557-1564
+@@@ OLD
+    ("Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it",
+     "P1's Cover and Pile count blank: the line's cover and count carry the words their cells in Pile types say of "
+     "them, read from the cells' tooltips, and its mass per pile the placeholder «[words pending #296]»; the group's "
+     "description says each after its value, after a comma. P1's typed Ø1200 mm and 18000 mm say nothing more, nor do "
+     "P2's typed Cover and Pile count, and no typed part carries words."),
+    ("Cage_line_shows_a_blank_Cover_as_Settings_cover_inherited_and_a_typed_one_upright",
+     "P1's Cover blank: the line shows Settings' cover, 65 mm, inherited. P2's typed 75 mm: upright, as typed."),
+    ("Cage_line_shows_a_blank_Pile_count_as_the_piles_Piles_counts_derived_and_a_typed_one_upright",
+@@@ NEW
+    ("Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it",
+     "P1's Cover and Pile count blank: the line's cover and count carry the words their cells in Pile types say of "
+     "them, read from the cells' tooltips, and its mass per pile the placeholder «[words pending #296]»; the group's "
+     "description says each after its value, after a comma, and begins «P1 · Ø1200 · cover » with «· cage 18000 mm ·» "
+     "after, mock A's words (round 8). P1's typed diameter and cage say nothing more, nor do P2's typed Cover and Pile "
+     "count, and no typed part carries words."),
+    ("Cage_line_shows_a_blank_Cover_as_Settings_cover_inherited_and_a_typed_one_upright",
+     "P1's Cover blank: the line shows Settings' cover, 65 mm, inherited. P2's typed 75 mm: upright, as typed."),
+    ("Cage_line_shows_a_blank_Pile_count_as_the_piles_Piles_counts_derived_and_a_typed_one_upright",
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1571-1576
+@@@ OLD
+     "«Typed · Derived» for P2; after a Recognize, which makes the body again, its row and legend with it, it still "
+     "follows the choice."),
+]
+if sorted(cage_tests) != sorted(n for n, _ in CAGE_TESTS):
+    fail("Cage's line tests and the page's list differ: %s" % sorted(set(cage_tests) ^ {n for n, _ in CAGE_TESTS}))
+for name, _ in KEY_TESTS:
+@@@ NEW
+     "«Typed · Derived» for P2; after a Recognize, which makes the body again, its row and legend with it, it still "
+     "follows the choice."),
+]
+concept_src = (tests_dir / "ChoiceRowConceptTests.cs").read_text(encoding="utf-8")
+CONCEPT_SCALES = {
+    "The_label_and_the_line_are_concept_v26s_secondary_text_12_5": ([96, 144, 192], "At 100, 150 and 200 % (3 cases)"),
+    "In_A_the_first_and_last_choices_centre_their_words_on_their_fill": (
+        [144, 144, 384, 384], "A at 150 and 400 %, the first and then the last of three chosen (4 cases)"),
+    "A_part_wider_than_the_line_wraps_its_words_at_the_lines_left_and_shows_whole": ([96, 192], "at 100 and 200 % (2 cases)"),
+    "At_the_least_page_no_piece_of_the_line_is_cut_whatever_the_length_of_a_parts_words": (
+        [96, 144], "at 100 and 150 % (2 cases)"),
+}
+for name, (dpis, words) in CONCEPT_SCALES.items():
+    at = concept_src.find("public void " + name + "(")
+    attrs = concept_src[concept_src.rfind("}", 0, at) + 1:at] if at >= 0 else ""
+    found = [int(d) for d in re.findall(r"\[InlineData\((\d+)\)\]", attrs)]
+    member = re.search(r"\[MemberData\(nameof\((\w+)\)\)\]", attrs)
+    if member:
+        data = re.search(r"\b%s => new TheoryData<int, int> \{(.*?)\};" % member.group(1), concept_src)
+        named = {m.group(1): int(m.group(2)) for m in re.finditer(r"const int (\w+) = (\d+);", concept_src)}
+        found = [named.get(x, int(x) if x.isdigit() else -1)
+                 for x in re.findall(r"\{ (\w+), \d+ \}", data.group(1))] if data else []
+    if found != dpis:
+        fail("%s runs at %s DPI, the page says %s" % (name, found, dpis))
+    if words not in dict(KEY_TESTS).get(name, ""):
+        fail("the page's words for %s do not give its scales as «%s»" % (name, words))
+    for d in dpis:
+        shown.add("%d %%" % round(100 * d / 96))
+if sorted(cage_tests) != sorted(n for n, _ in CAGE_TESTS):
+    fail("Cage's line tests and the page's list differ: %s" % sorted(set(cage_tests) ^ {n for n, _ in CAGE_TESTS}))
+for name, _ in KEY_TESTS:
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1636-1646
+@@@ OLD
+        red10_at.group(1) if red10_at else "?", green10_on.group(1) if green10_on else "?",
+        red10.get(CAGE9, ("?", "?"))[1], red10.get(CAGE9, ("?", "?", "?"))[2], MERGED_MAIN,
+        green10.get(CAGE9, ("?", "?", "?"))[2], rx_sha.group(1) if rx_sha else "?"))
+# The two later merges of main: the tests' commit merges SECOND_MAIN, the pictures' commit THIRD_MAIN, whose #1626
+# adds the box the text names, with its header as the text quotes it.
+second_parents = git("rev-list", "--parents", "-n", "1", TESTS_SHA).split()[1:]
+if len(second_parents) != 2 or not second_parents[1].startswith(SECOND_MAIN):
+    fail("the row's tests' commit %s is not the merge of main %s" % (TESTS_SHA, SECOND_MAIN))
+second_brings = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--format=%s", "%s..%s" % (
+    MERGED_MAIN, SECOND_MAIN)), re.M)
+if sorted(second_brings) != ["1597", "1662", "1668", "1671"]:
+@@@ NEW
+        red10_at.group(1) if red10_at else "?", green10_on.group(1) if green10_on else "?",
+        red10.get(CAGE9, ("?", "?"))[1], red10.get(CAGE9, ("?", "?", "?"))[2], MERGED_MAIN,
+        green10.get(CAGE9, ("?", "?", "?"))[2], rx_sha.group(1) if rx_sha else "?"))
+# The later merges of main: round 7's tests' commit merges SECOND_MAIN, its pictures' commit THIRD_MAIN, whose #1626
+# adds the box the text names, with its header as the text quotes it; this round's commit merges FOURTH_MAIN.
+second_parents = git("rev-list", "--parents", "-n", "1", R7_TESTS).split()[1:]
+if len(second_parents) != 2 or not second_parents[1].startswith(SECOND_MAIN):
+    fail("round 7's tests' commit %s is not the merge of main %s" % (R7_TESTS, SECOND_MAIN))
+second_brings = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--format=%s", "%s..%s" % (
+    MERGED_MAIN, SECOND_MAIN)), re.M)
+if sorted(second_brings) != ["1597", "1662", "1668", "1671"]:
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1662-1669
+@@@ OLD
+cmp_count = re.search(r"^pictures: (\d+) and (\d+); only in A \[\]; only in B \[\]$", cap_cmp, re.M)
+cmp_same = re.search(r"^same (\d+), differ (\d+)$", cap_cmp, re.M)
+cmp_markers = re.search(r"^markers\.md: (\d+) lines differ$", cap_cmp, re.M)
+if not cmp_head or not TESTS_SHA.startswith(cmp_head.group(1)[:7]) or not cmp_head.group(2).startswith(a.sha[:7]):
+    fail("the captures compared are not those at the row's tests' commit and at the pictures' commit")
+if (not cmp_count or not cmp_same or not cmp_markers or cmp_count.group(1) != cmp_count.group(2)
+        or int(cmp_count.group(1)) != len(shots) or cmp_same.group(1) != cmp_count.group(1)
+        or cmp_same.group(2) != "0" or cmp_markers.group(1) != "0"):
+@@@ NEW
+cmp_count = re.search(r"^pictures: (\d+) and (\d+); only in A \[\]; only in B \[\]$", cap_cmp, re.M)
+cmp_same = re.search(r"^same (\d+), differ (\d+)$", cap_cmp, re.M)
+cmp_markers = re.search(r"^markers\.md: (\d+) lines differ$", cap_cmp, re.M)
+if not cmp_head or not R7_TESTS.startswith(cmp_head.group(1)[:7]) or not cmp_head.group(2).startswith(R7_PICTURES[:7]):
+    fail("the captures compared are not those at round 7's tests' commit and at its pictures' commit")
+if (not cmp_count or not cmp_same or not cmp_markers or cmp_count.group(1) != cmp_count.group(2)
+        or int(cmp_count.group(1)) != len(shots) or cmp_same.group(1) != cmp_count.group(1)
+        or cmp_same.group(2) != "0" or cmp_markers.group(1) != "0"):
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1679-1701
+@@@ OLD
+    fail("the row-mark test's commit is not in the row's tests' commit")
+if ROW_MARK_TEST not in cage_tests:
+    fail("no Cage test " + ROW_MARK_TEST)
+add("<p><strong>Main merged in twice more.</strong> With main <code>%s</code>, merged in as <code>%s</code>, at which "
+    "this section's runs ran, came #1597, the sections sheet wired into the Drawing tab, which main took back and "
+    "merged again as #1668, and two pages, #1662 and #1671, with no conflict: none of them changes the platform, "
+    "Cage's content or the core. With main <code>%s</code>, "
+    "merged in as <code>%s</code>, the pictures' commit, came #1626, BS 8666's rounding: while Settings' new box, "
+    "«%s», is ticked, as a new project and a blank cell have it, cut lengths go up to 25 mm and dimensions to 5 mm. "
+    "Cage's pictures do not change with it: those taken at <code>%s</code>, before the merge, and those this page shows "
+    "are the same, all %s of them, pixel for pixel (<code>cap_compare.py</code>). It changes none of the row's files; "
+    "of this "
+    "branch's, it changes %s, which merged as they are, and the gallery's <code>RebarXScenarios.cs</code>, where both "
+    "change the helper that opens RebarX on its tables: main to give Settings' box a value, this branch to refuse a "
+    "table, for the state where nothing is drawn. The merge keeps both. At <code>%s</code> every RebarX window test "
+    "ran again, Cage's line, legend and row-mark tests among them, and the row's own tests: %s of %s, and %s of %s, "
+    "passed.</p>" % (
+        SECOND_MAIN, html.escape(TESTS_SHA), THIRD_MAIN, html.escape(a.sha), BOX_HEADER, html.escape(TESTS_SHA),
+        cmp_same.group(1) if cmp_same else "?",
+        ", ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in MERGE_SHARED if f.startswith("tests/")) or "?",
+        html.escape(a.sha), rx.group(2) if rx else "?", rx.group(4) if rx else "?", rm.group(2) if rm else "?",
+        rm.group(4) if rm else "?"))
+if [f for f in MERGE_SHARED if not f.startswith("tests/")] != ["tools/gallery/RebarXScenarios.cs"]:
+@@@ NEW
+    fail("the row-mark test's commit is not in the row's tests' commit")
+if ROW_MARK_TEST not in cage_tests:
+    fail("no Cage test " + ROW_MARK_TEST)
+add("<p><strong>Main merged in three more times.</strong> With main <code>%s</code>, merged in as <code>%s</code>, at "
+    "which round 7's runs ran, came #1597, the sections sheet wired into the Drawing tab, which main took back and "
+    "merged again as #1668, and two pages, #1662 and #1671, with no conflict: none of them changes the platform, "
+    "Cage's content or the core. With main <code>%s</code>, "
+    "merged in as <code>%s</code>, round 7's pictures' commit, came #1626, BS 8666's rounding: while Settings' new box, "
+    "«%s», is ticked, as a new project and a blank cell have it, cut lengths go up to 25 mm and dimensions to 5 mm. "
+    "Cage's pictures do not change with it: those taken at <code>%s</code>, before the merge, and those this page shows "
+    "are the same, all %s of them, pixel for pixel (<code>cap_compare.py</code>). It changes none of the row's files; "
+    "of this "
+    "branch's, it changes %s, which merged as they are, and the gallery's <code>RebarXScenarios.cs</code>, where both "
+    "change the helper that opens RebarX on its tables: main to give Settings' box a value, this branch to refuse a "
+    "table, for the state where nothing is drawn. The merge keeps both. With main <code>%s</code>, merged in as "
+    "<code>%s</code>, at which this round's runs ran and its pictures were taken, came #1673, a core test that a "
+    "ring longer than its stock bar is still found at the whole mm when Settings' rounding box is neither ticked nor "
+    "cleared, and #1674, RebarX's progress page. Of the files, %s, none is this branch's, the platform's, Cage's "
+    "content or the core's code. At "
+    "<code>%s</code> every RebarX window test ran again, Cage's line, legend and row-mark tests among them, and the "
+    "row's own tests: %s of %s, and %s of %s, passed.</p>" % (
+        SECOND_MAIN, R7_TESTS, THIRD_MAIN, R7_PICTURES, BOX_HEADER, R7_TESTS,
+        cmp_same.group(1) if cmp_same else "?",
+        ", ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in MERGE_SHARED if f.startswith("tests/")) or "?",
+        FOURTH_MAIN, html.escape(a.sha), ", ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in HEAD_FILES),
+        html.escape(a.sha), rx.group(2) if rx else "?", rx.group(4) if rx else "?", rm.group(2) if rm else "?",
+        rm.group(4) if rm else "?"))
+if [f for f in MERGE_SHARED if not f.startswith("tests/")] != ["tools/gallery/RebarXScenarios.cs"]:
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1796-1803
+@@@ OLD
+    "fallbacks' one description, and the mass per pile's as Pile types' Mass per pile column says of it, which came "
+    "with #1378's part 2 (#1654). Each is #296's placeholder today, «" + html.escape(PENDING.group(1) if PENDING else "?")
+    + "», and is read aloud as a cell's is until #296 gives the words. A typed value says nothing more, as a typed cell "
+    "says nothing. The line's values take no tooltip of their own: the legend names each look, and the cells, where the "
+    "values are typed, keep theirs. The dash is words, the character «–» after «mass per pile», with no words of its "
+    "own, as Supabase's has none. What Narrator speaks, each value's words and the dash included, and in which order, "
+    "is heard only in Excel: it waits for the build, with the chosen look.</p>")
+add("<p><strong>Edges.</strong> In every picture of this page (%s), each edge of A and B is %s of exactly its token's "
+@@@ NEW
+    "fallbacks' one description, and the mass per pile's as Pile types' Mass per pile column says of it, which came "
+    "with #1378's part 2 (#1654). Each is #296's placeholder today, «" + html.escape(PENDING.group(1) if PENDING else "?")
+    + "», and is read aloud as a cell's is until #296 gives the words. A typed value says nothing more, as a typed cell "
+    "says nothing. The line's values take no tooltip of their own. The legend names each value's kind, its look, though "
+    "not where the value comes from, which the description gives a screen reader; the cells keep their tooltips, Mass "
+    "per pile's among them, though nobody types a mass per pile: Calculate gives it. Whether the line's values need a "
+    "tooltip is judged again once #296's words replace the placeholder, as #296 records (-7976645524). The dash is words, the character «–» after «mass per pile», with no words of its "
+    "own, as Supabase's has none. What Narrator speaks, each value's words and the dash included, and in which order, "
+    "is heard only in Excel: it waits for the build, with the chosen look.</p>")
+add("<p><strong>Edges.</strong> In every picture of this page (%s), each edge of A and B is %s of exactly its token's "
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1860-1875
+@@@ OLD
+        len(runs_m), sha_m, n_runs(len(lost_m)), len(runs_d), sha_d, n_runs(len(lost_d)), reached,
+        brk5_before.group(1) if brk5_before else "?", brk5.group(1) if brk5 else "?", brk5.group(4) if brk5 else "?",
+        len(whole_a), len(runs_a), sha_a, run_count_a))
+SET_ASIDE = "ChoiceRowLookTests.cs set aside for the run, as it tests the line's looks, which that row lacks"
+for name, text in (("third break", broken3_run), ("fourth break", broken4_run), ("first twin", twin_b)):
+    if SET_ASIDE not in text:
+        fail("the page says the look tests were set aside for the %s run, and its file does not say so" % name)
+if "held-key test" not in broken5_run or "The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down" not in tests:
+    fail("the page names the held-key test, and the fifth break run or the key tests do not")
+add("<p>Three of these runs put <code>ChoiceRow.cs</code> back as it was at an older commit: the edges' corners "
+    "(<code>%s</code>), the glyph (<code>%s</code>) and the ring's first twin run (<code>%s</code>). For those three "
+    "the line's look tests, <code>ChoiceRowLookTests.cs</code>, were set aside, as they test the line's looks, which "
+    "those rows lack; the other tests ran as they are.</p></section>" % (
+        brk3_before.group(1) if brk3_before else "?", brk4_before.group(1) if brk4_before else "?",
+        twin_typed.group(1) if twin_typed else "?"))
+
+@@@ NEW
+        len(runs_m), sha_m, n_runs(len(lost_m)), len(runs_d), sha_d, n_runs(len(lost_d)), reached,
+        brk5_before.group(1) if brk5_before else "?", brk5.group(1) if brk5 else "?", brk5.group(4) if brk5 else "?",
+        len(whole_a), len(runs_a), sha_a, run_count_a))
+# Round 8: the row against concept v26. Its tests, written first, run on round 7's code (red) and on this round's (green);
+# then its change broken nine ways (r12_break.py), seven in the row against every test of the row, two in Cage's line
+# against Cage's tests. Each break must have landed (its diff one line, in its file) and turned its tests red.
+R7_PAGE = "92f554c6"
+CONCEPT_SPEC = "tests/Platform.Tests::FullyQualifiedName~ChoiceRowConcept"
+LINE_SPEC = "tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_line"
+WORDS_TEST = "Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it"
+
+
+def spec_runs(text):
+    found = {}
+    for part in re.split(r"^=== ", text, flags=re.M)[1:]:
+        spec = part.split("\n", 1)[0].strip()
+        res = re.search(r"(Passed|Failed)!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", part)
+        failed = re.findall(r"^\s+Failed [\w.]+\.(\w+)(\([^)]*\))? \[", part, re.M)
+        found[spec] = (res.group(1), int(res.group(2)), int(res.group(5)), failed) if res else None
+    return found
+
+
+red11_run = pathlib.Path(a.red11).read_text(encoding="utf-8-sig")
+green11_run = pathlib.Path(a.green11).read_text(encoding="utf-8-sig")
+red11, green11 = spec_runs(red11_run), spec_runs(green11_run)
+red11_at = re.match(r"# round 8's tests before its change: the tests at ([0-9a-f]{8}), ChoiceRow\.cs and RebarXContent\.cs "
+                    r"as at ([0-9a-f]{8}), ", red11_run)
+green11_at = re.match(r"# round 8's tests after its change, at ([0-9a-f]{8}), ", green11_run)
+if sorted(red11) != sorted([CONCEPT_SPEC, LINE_SPEC]) or sorted(green11) != sorted([CONCEPT_SPEC, LINE_SPEC]) or \
+        None in red11.values() or None in green11.values():
+    fail("round 8's red and green runs: %s and %s, the concept tests and Cage's line tests each expected" % (
+        sorted(red11), sorted(green11)))
+else:
+    c_red, l_red = red11[CONCEPT_SPEC], red11[LINE_SPEC]
+    if c_red[0] != "Failed" or c_red[1] != c_red[2] - 1 or any(args and "look: B" in args for _, args in c_red[3]) \
+            or len(c_red[3]) != c_red[1]:
+        fail("round 8's concept tests did not fail on round 7's code all but B's room: %s" % (c_red[:3],))
+    if l_red[0] != "Failed" or [n for n, _ in l_red[3]] != [WORDS_TEST]:
+        fail("Cage's line tests did not fail on round 7's code in the words' test alone: %s" % (l_red[3],))
+    for spec in (CONCEPT_SPEC, LINE_SPEC):
+        if green11[spec][:2] != ("Passed", 0) or green11[spec][2] != red11[spec][2]:
+            fail("round 8's %s did not pass whole after its change, the same tests: %s" % (spec, green11[spec][:3]))
+if not red11_at or not red11_at.group(2).startswith(R7_PAGE) or not green11_at or not green11_at.group(1).startswith(a.sha[:8]):
+    fail("round 8's red run is not round 8's tests on round 7's code, or its green run not at the pictures' commit")
+else:
+    r8_tests = red11_at.group(1)
+    if git("diff", "--name-only", r8_tests, a.sha, "--", "tests/Platform.Tests", "tests/RebarX.UI.Tests").split():
+        fail("round 8's tests changed after its red run, at %s" % r8_tests)
+    r8_code = [f for f in git("diff", "--name-only", R7_PAGE, r8_tests).split() if not f.startswith(("tests/", "docs/"))]
+    if sorted(r8_code) != sorted([ROW_PATH, "modules/rebarx/mbi.rebarx.ui/RebarXContent.cs"]):
+        fail("round 8 changed other code than the row and Cage's content: %s" % r8_code)
+broken11_run = pathlib.Path(a.broken11).read_text(encoding="utf-8-sig")
+brk11_sha = re.search(r"^# round 8's fix broken nine ways at ([0-9a-f]{7,}),", broken11_run)
+if not brk11_sha or not a.sha.startswith(brk11_sha.group(1)):
+    fail("round 8's break run is not at the pictures' commit (%s)" % a.sha)
+BREAKS11 = []
+for part in re.split(r"^=== ", broken11_run, flags=re.M)[1:]:
+    head = re.match(r"(V\d) made: (.+?)\s+\[tests/([\w.]+)::(.+?)\]", part)
+    landed = re.search(r"^diff: (\d+)\t(\d+)\t(\S+)$", part, re.M)
+    res = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", part)
+    caught = re.findall(r"^\s+Failed [\w.]+\.(\w+Tests)\.(\w+)(?:\([^)]*\))? \[", part, re.M)
+    if not head or not landed or not res:
+        fail("round 8's break run: a part without its break, its diff or a failed run: %r" % part[:60])
+        continue
+    if (landed.group(1), landed.group(2)) != ("1", "1"):
+        fail("round 8's break %s changed %s lines for %s, one expected" % (head.group(1), landed.group(2), landed.group(1)))
+    in_row = int(head.group(1)[1:]) <= 7
+    if landed.group(3) != (ROW_PATH if in_row else "modules/rebarx/mbi.rebarx.ui/RebarXContent.cs") or \
+            head.group(3) != ("Platform.Tests" if in_row else "RebarX.UI.Tests"):
+        fail("round 8's break %s was made in %s and run against %s, which the page does not say" % (
+            head.group(1), landed.group(3), head.group(3)))
+    if res.group(1) == "0" or not caught:
+        fail("round 8's break %s turned no test red" % head.group(1))
+    # Its own name: names is the packs' names, which per_pack reads after this.
+    turned = []
+    for cls, name in caught:
+        if name not in turned:
+            turned.append(name)
+    BREAKS11.append((head.group(1), head.group(2), landed.group(3).rsplit("/", 1)[-1], res.group(1), res.group(4), turned))
+if [b[0] for b in BREAKS11] != ["V%d" % n for n in range(1, 10)]:
+    fail("round 8's break run: %s, V1 to V9 expected" % [b[0] for b in BREAKS11])
+if not re.search(r"^status after: $", broken11_run, re.M):
+    fail("round 8's break run did not leave the files as they were")
+concept_names = [n for n, f in tests.items() if f == "ChoiceRowConceptTests.cs"]
+if not all(any(n in b[5] for b in BREAKS11) for n in concept_names):
+    fail("a concept test no break turned red: %s" % [n for n in concept_names if not any(n in b[5] for b in BREAKS11)])
+if red11_at and green11_at and None not in red11.values() and None not in green11.values():
+    add("<p><strong>Round 8: the row against concept v26, tested first and broken on purpose.</strong> The six tests of "
+        "<code>ChoiceRowConceptTests.cs</code> above, and Cage's line test of mock A's words, came first, at "
+        "<code>%s</code>, and ran on the code as round 7 left it, <code>ChoiceRow.cs</code> and "
+        "<code>RebarXContent.cs</code> as at <code>%s</code>: %s of the concept tests' %s cases failed, all but B's "
+        "room, which round 8 keeps, and %s of Cage's %s line tests, <code>%s</code>. At <code>%s</code> they all "
+        "passed, %s of %s and %s of %s. Then the change was broken nine ways, each in one line, its tests run on a "
+        "hidden desktop and the file put back: seven in the row, each against every test of the row, two in Cage's "
+        "line, against Cage's tests. Each break turned its tests red, and each concept test is red under one break at "
+        "least.</p>" % (
+            red11_at.group(1), red11_at.group(2), red11[CONCEPT_SPEC][1], red11[CONCEPT_SPEC][2],
+            red11[LINE_SPEC][1], red11[LINE_SPEC][2], WORDS_TEST, green11_at.group(1),
+            green11[CONCEPT_SPEC][2], green11[CONCEPT_SPEC][2], green11[LINE_SPEC][2], green11[LINE_SPEC][2]))
+    add('<div class="wide"><table><thead><tr><th>Way</th><th>What was made</th><th>In</th><th>Tests failed</th>'
+        "<th>Which</th></tr></thead><tbody>")
+    for way, made, where, failed, total, turned in BREAKS11:
+        add("<tr><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s of %s</td><td>%s</td></tr>" % (
+            way, html.escape(made), where, failed, total, ", ".join("<code>%s</code>" % n for n in turned)))
+    add("</tbody></table></div>")
+SET_ASIDE = ("ChoiceRowLookTests.cs and ChoiceRowConceptTests.cs set aside for the run, as they test the line's looks and "
+             "the row against concept v26, which that row lacks")
+for name, text in (("third break", broken3_run), ("fourth break", broken4_run), ("first twin", twin_b)):
+    if SET_ASIDE not in text:
+        fail("the page says the look and concept tests were set aside for the %s run, and its file does not say so" % name)
+if "held-key test" not in broken5_run or "The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down" not in tests:
+    fail("the page names the held-key test, and the fifth break run or the key tests do not")
+add("<p>Three of these runs put <code>ChoiceRow.cs</code> back as it was at an older commit: the edges' corners "
+    "(<code>%s</code>), the glyph (<code>%s</code>) and the ring's first twin run (<code>%s</code>). For those three "
+    "the line's look tests, <code>ChoiceRowLookTests.cs</code>, and round 8's tests of the row against concept v26, "
+    "<code>ChoiceRowConceptTests.cs</code>, were set aside, as they test what those rows lack; the other tests ran as "
+    "they are.</p></section>" % (
+        brk3_before.group(1) if brk3_before else "?", brk4_before.group(1) if brk4_before else "?",
+        twin_typed.group(1) if twin_typed else "?"))
+
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1884-1889
+@@@ OLD
+    add("<h3>%s</h3><div class=\"wide\"><table><thead><tr><th>Pair</th>%s<th>Needs</th></tr></thead><tbody>" % (
+        title, "".join("<th>%s</th>" % c for c in cols)))
+    for label, cells, n in rows_:
+        add("<tr><td>%s</td>%s<td>%s</td></tr>" % (label, "".join(cells), need(n)))
+    add("</tbody></table></div>")
+
+@@@ NEW
+    add("<h3>%s</h3><div class=\"wide\"><table><thead><tr><th>Pair</th>%s<th>Needs</th></tr></thead><tbody>" % (
+        title, "".join("<th>%s</th>" % c for c in cols)))
+    for label, cells, n in rows_:
+        if len(cells) != len(cols):
+            fail("%s: %r has %d cells under %d headers" % (title, label, len(cells), len(cols)))
+        add("<tr><td>%s</td>%s<td>%s</td></tr>" % (label, "".join(cells), need(n)))
+    add("</tbody></table></div>")
+
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1909-1915
+@@@ OLD
+for look, pairs in (("A", [LINE, TYPED_PAIR, DERIVED_PAIR, INHERITED_PAIR] + A_PAIRS),
+                    ("B", [LINE, TYPED_PAIR, DERIVED_PAIR, INHERITED_PAIR] + B_PAIRS)):
+    table("Look %s, from the packs' colours" % look,
+          [(p, [cell(tok(pid, look, p)) for pid, _, _ in CL], tok(CL[0][0], look, p)["needs"]) for p in pairs], names)
+CT_INHERITED = "an inherited value on the line (GrayText, italic, with its mark) on Window"
+for look in ("A", "B"):
+    for p, _, _ in CL:
+@@@ NEW
+for look, pairs in (("A", [LINE, TYPED_PAIR, DERIVED_PAIR, INHERITED_PAIR] + A_PAIRS),
+                    ("B", [LINE, TYPED_PAIR, DERIVED_PAIR, INHERITED_PAIR] + B_PAIRS)):
+    table("Look %s, from the packs' colours" % look,
+          [(p, [cell(tok(pid, look, p)) for pid, _, _ in CL], tok(CL[0][0], look, p)["needs"]) for p in pairs], PACK_NAMES)
+CT_INHERITED = "an inherited value on the line (GrayText, italic, with its mark) on Window"
+for look in ("A", "B"):
+    for p, _, _ in CL:
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 1957-1968
+@@@ OLD
+    return '<td class="%s">%s%s</td>' % ("ok" if v >= n else "bad", ratio(v), note)
+
+
+table("Look C, read from the pictures", [(label, [ccell(t, k, n) for _, t, _ in CL], n) for label, k, n in C_PAIRS], names)
+COLOURS = [("the page", "ground"), ("the chosen button's fill", "chosen fill"), ("its edge", "chosen edge"),
+           ("its words", "chosen words"), ("an unchosen button's face", "unchosen face"), ("its edge", "unchosen edge"),
+           ("its words", "unchosen words")]
+add("<h3>Look C's colours, as Windows draws them</h3><div class=\"wide\"><table><thead><tr><th>Part</th>%s</tr></thead>"
+    "<tbody>" % "".join("<th>%s</th>" % n for n in names))
+for label, key in COLOURS:
+    add("<tr><td>%s</td>%s</tr>" % (label, "".join("<td><code>%s</code></td>" % cpix[t]["colours"].get(key, "?") for _, t, _ in CL)))
+add("</tbody></table></div>")
+@@@ NEW
+    return '<td class="%s">%s%s</td>' % ("ok" if v >= n else "bad", ratio(v), note)
+
+
+table("Look C, read from the pictures", [(label, [ccell(t, k, n) for _, t, _ in CL], n) for label, k, n in C_PAIRS], PACK_NAMES)
+COLOURS = [("the page", "ground"), ("the chosen button's fill", "chosen fill"), ("its edge", "chosen edge"),
+           ("its words", "chosen words"), ("an unchosen button's face", "unchosen face"), ("its edge", "unchosen edge"),
+           ("its words", "unchosen words")]
+add("<h3>Look C's colours, as Windows draws them</h3><div class=\"wide\"><table><thead><tr><th>Part</th>%s</tr></thead>"
+    "<tbody>" % "".join("<th>%s</th>" % n for n in PACK_NAMES))
+for label, key in COLOURS:
+    add("<tr><td>%s</td>%s</tr>" % (label, "".join("<td><code>%s</code></td>" % cpix[t]["colours"].get(key, "?") for _, t, _ in CL)))
+add("</tbody></table></div>")
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 2185-2195
+@@@ OLD
+    "<li>Touch: the size is tested (section 5), not tried with a finger.</li>"
+    "<li>Right-to-left and Arabic marks: Arabic work in Xadd-in waits until the owner asks for it (#1265 and #1325 are "
+    "deferred), so neither is drawn.</li>"
+    "<li>Six states drawn by no picture: the screen's scale changed while the window is open; Pile types itself refused "
+    "while a cell in it is being edited (Busy), where the pictures show only a missing Pile types and a refused Pile "
+    "caps; the chosen type deleted from "
+    "Pile types, so the first type is chosen (map row 21); the keyboard's focus kept on the chosen choice through a "
+    "re-read (row 21); and the two cases where this mock shows the dash while Calculate prints a mass (section 4).</li>"
+    "<li>In the dark pictures the page's scrollbar and the «Add zone» buttons stay light. They are not this row's: "
+    "#1483.</li></ul></section>")
+
+@@@ NEW
+    "<li>Touch: the size is tested (section 5), not tried with a finger.</li>"
+    "<li>Right-to-left and Arabic marks: Arabic work in Xadd-in waits until the owner asks for it (#1265 and #1325 are "
+    "deferred), so neither is drawn.</li>"
+    "<li>Seven states drawn by no picture: the screen's scale changed while the window is open; Pile types itself refused "
+    "while a cell in it is being edited (Busy), where the pictures show only a missing Pile types and a refused Pile "
+    "caps; the chosen type deleted from "
+    "Pile types, so the first type is chosen (map row 21); the keyboard's focus kept on the chosen choice through a "
+    "re-read (row 21); a block table refused, RebarX_Parties say, where the line shows the mass Calculate prints, no "
+    "type is marked, and the line ends «Not drawn: the table RebarX_Parties could not be read (Busy)», which a test "
+    "checks (section 5); and the Drawing tab's drawing throwing, where its body says nothing can be drawn and logs «RebarX "
+    "could not draw the pile types (…)» (<code>RebarXDrawingTab.cs:227-231</code>) while the row still marks the types "
+    "the drawings leave out, as <code>PileDrawings.LeftOutOf</code> gives them without drawing; and nothing drawn with "
+    "no table refused, where the line ends «Not drawn: RebarX could not read which pile types it draws», which no test "
+    "checks yet (section 9, round 7).</li>"
+    "<li>In the dark pictures the page's scrollbar and the «Add zone» buttons stay light. They are not this row's: "
+    "#1483.</li></ul></section>")
+
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 2356-2372
+@@@ OLD
+    ("Optional", "«What the sheet prints»: the line follows each change, while the sheet changes only at Calculate.",
+     "The page and the code say «what Calculate prints for the tables as they stand».", "4"),
+    ("Optional", "A dash where Calculate prints a mass: (a) a refused block table, which Calculate does not read; (b) "
+     "the Drawing tab open, its <code>Draw</code> throwing.", "Both listed. (a) is #1598, fixed on #1378's part 2, "
+     "whose read the build takes; (b) is gone with that read, which builds the schedule without drawing.", "4, 8"),
+    ("Optional", "The dash was italic, as a derived value.", "Upright, as Supabase's is "
+     "(<code>QueryPerformanceGrid.tsx@86c813ec:255</code>); Q1 A gives «none» no kind.", "4, 5"),
+    ("Optional", "Four slips: section 4's column; #1515 merged; «Pile types' Checks» in a comment; "
+     "<code>BbsSchedule.Of</code>'s doc.", "Section 4's column says what stage 5's rounds corrected or added; #1515 "
+     "merged as <code>09ad5958</code>; the comment says the Issues tab; the doc names Cage's line.", "4"),
+    ("Optional", "The wrap's numbers at 600 × 400 were not given.", "Given in section 3, read from this page's "
+     "pictures: the row's own height. The reviewer's %s to %s held the marker box's 2 px on each side." % (
+         px_only((WRAP[("three-types", "1100x640")][0] + 4, 0)), px_only((WRAP[("three-types", "600x400")][0] + 4, 0))),
+     "3"),
+    ("Optional", "Section 8's Narrator check did not say what is heard of the dash and the «↓».", "Said: the spoken "
+     "text carries no «↓», and the dash has no words of its own, as Supabase's has none.", "5, 8"),
+]
+@@@ NEW
+    ("Optional", "«What the sheet prints»: the line follows each change, while the sheet changes only at Calculate.",
+     "The page and the code say «what Calculate prints for the tables as they stand».", "4"),
+    ("Optional", "A dash where Calculate prints a mass: (a) a refused block table, which Calculate does not read; (b) "
+     "the Drawing tab open, its <code>Draw</code> throwing.", "Both listed then. (a) is #1598, fixed on #1378's part 2, "
+     "whose read the build takes; (b) is gone with that read, which builds the schedule without drawing. Since round 7 "
+     "neither shows the dash: section 8 lists the two states that took their place (round 7's review).", "4, 8"),
+    ("Optional", "The dash was italic, as a derived value.", "Upright, as Supabase's is "
+     "(<code>QueryPerformanceGrid.tsx@86c813ec:255</code>); Q1 A gives «none» no kind.", "4, 5"),
+    ("Optional", "Four slips: section 4's column; #1515 merged; «Pile types' Checks» in a comment; "
+     "<code>BbsSchedule.Of</code>'s doc.", "Section 4's column says what stage 5's rounds corrected or added; #1515 "
+     "merged as <code>09ad5958</code>; the comment says the Issues tab; the doc names Cage's line.", "4"),
+    ("Optional", "The wrap's numbers at 600 × 400 were not given.", "Given in section 3, read from this page's "
+     "pictures: the row's own height. The reviewer's %s, as round 5's record gives them, held the marker box's 2 px "
+     "on each side. Since round 8 the line keeps one line in the narrowest window, so the row no longer grows there."
+     % R5_WRAP, "3"),
+    ("Optional", "Section 8's Narrator check did not say what is heard of the dash and the «↓».", "Said: the spoken "
+     "text carries no «↓», and the dash has no words of its own, as Supabase's has none.", "5, 8"),
+]
+@@@ END
+@@@ EDIT round 8, build-r7.py lines 2409-2416
+@@@ OLD
+counts6 = tuple(sum(1 for k, _, _, _ in ROUND6 if k == kind) for kind in ("Must fix", "Should fix", "Optional"))
+if counts6 != (0, 3, 1):
+    fail("round 6: %d must, %d should and %d optional listed; 0, 3 and 1 found" % counts6)
+review = pathlib.Path(a.review).read_text(encoding="utf-8").strip() if a.review else None
+add("<p><strong>Round 7:</strong></p>%s</section>" % (
+    "\n".join("<p>%s</p>" % md(p) for p in review.split("\n\n")) if review else "<p>Pending.</p>"))
+add("</main>")
+
+@@@ NEW
+counts6 = tuple(sum(1 for k, _, _, _ in ROUND6 if k == kind) for kind in ("Must fix", "Should fix", "Optional"))
+if counts6 != (0, 3, 1):
+    fail("round 6: %d must, %d should and %d optional listed; 0, 3 and 1 found" % counts6)
+ROUND7 = [
+    ("Should fix", "Section 8 still counted two cases where the mock shows the dash while Calculate prints a mass, which "
+     "went with the merge of #1654, and left out the states that took their place.", "Section 8 lists them: a refused "
+     "block table, which shows the mass and says why nothing is drawn, and the Drawing tab's drawing throwing, where the "
+     "row still marks the types left out. Round 5's row below says the dashes are gone.", "8, 9"),
+    ("Should fix", "The merge order was credited to #328's ruling, which has no such rule.", "It cites the "
+     "coordinator's start message for #1377's task 3 (#1377 -7974259966), word for word; an answer that asks for "
+     "changes is no approval.", "4"),
+    ("Should fix", "At the least page a «Not drawn» reason was cut with an ellipsis, and nothing showed it whole: the "
+     "line broke only between parts.", "A part wider than the line wraps at the label's left by its words and keeps its "
+     "value after them; a test lays out a part of every length at the least page and checks that every piece shows "
+     "whole.", "3, 4, 5"),
+    ("Optional", "The page and a comment named an Issues tab the window does not have.", "«whose Errors Pile types' "
+     "Checks counts», on the page and in the comment.", "4"),
+    ("Optional", "The comment on the nothing-drawn line said the log says the same, which holds in one case of three.",
+     "The comment says which case logs what. Its test waits for the build: the rig can make neither the core's read "
+     "fail nor <code>LeftOutOf</code> throw, and reaches the same words only through a host that gives no hasher, which "
+     "Excel always gives. That test comes with the build (stage 7).", "8"),
+    ("Optional", "The coordinator's ruling on Cage's No. column (#1289 -7974188884) was missing.", "Section 4 records "
+     "it, and that the column's alignment is the shared grid's: the coordinator was told before the grid changes.",
+     "4"),
+    ("Optional", "The README's list of <code>record/</code> was wrong.", "It lists what the folder holds.",
+     "the folder's README"),
+    ("Optional", "The reason the line's values take no tooltip was half right: the legend names a value's kind, not "
+     "its source, and nobody types a mass per pile.", "Said, and #296 records (-7976645524) that the choice is judged again once its "
+     "words replace the placeholder.", "5"),
+    ("Optional", "Section 8's list was stale.", "The same point as the first, answered there.", "8"),
+]
+add("<p><strong>Round 7</strong> (#1299 -7975079537): two reviewers, given the page, its sheet, the design skill, the "
+    "profile and every measured file, found 0 must-fix, 3 should-fix and 6 optional points, and the owner's rule of "
+    "the same day, that every RebarX window piece is like concept v26 or better (#1644 -7968946962), measured the row "
+    "against v26 (section 2). Each, and where this page answers it:</p>")
+add('<div class="wide"><table><thead><tr><th>Kind</th><th>Finding</th><th>What changed</th><th>Section</th></tr></thead><tbody>')
+for kind, finding, change, where in ROUND7:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (kind, finding, change, where))
+add("</tbody></table></div>")
+counts7 = tuple(sum(1 for k, _, _, _ in ROUND7 if k == kind) for kind in ("Must fix", "Should fix", "Optional"))
+if counts7 != (0, 3, 6):
+    fail("round 7: %d must, %d should and %d optional listed; 0, 3 and 6 found" % counts7)
+review = pathlib.Path(a.review).read_text(encoding="utf-8").strip() if a.review else None
+add("<p><strong>Round 8:</strong></p>%s</section>" % (
+    "\n".join("<p>%s</p>" % md(p) for p in review.split("\n\n")) if review else "<p>Pending.</p>"))
+add("</main>")
+
+@@@ END

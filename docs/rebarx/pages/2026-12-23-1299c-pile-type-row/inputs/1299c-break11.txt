@@ -1,0 +1,57 @@
+# round 8's fix broken nine ways at 0980c1f6, 2026-12-23T02:14Z
+=== V1 made: the label and the line at text-sm 14 again  [tests/Platform.Tests::FullyQualifiedName~ChoiceRow]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.The_label_and_the_line_are_concept_v26s_secondary_text_12_5(dpi: 144) [21 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.The_label_and_the_line_are_concept_v26s_secondary_text_12_5(dpi: 96) [11 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.The_label_and_the_line_are_concept_v26s_secondary_text_12_5(dpi: 192) [10 ms]
+Failed!  - Failed:     3, Passed:    68, Skipped:     0, Total:    71, Duration: 42 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-af9f600b
+=== V2 made: the line starts under the choices again  [tests/Platform.Tests::FullyQualifiedName~ChoiceRow]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.The_line_starts_at_the_labels_left_on_every_line_it_takes [16 ms]
+Failed!  - Failed:     1, Passed:    70, Skipped:     0, Total:    71, Duration: 42 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-c948e4e1
+=== V3 made: a part wider than the line placed whole again, past the row's edge  [tests/Platform.Tests::FullyQualifiedName~ChoiceRow]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.At_the_least_page_no_piece_of_the_line_is_cut_whatever_the_length_of_a_parts_words(dpi: 144) [1 s]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.At_the_least_page_no_piece_of_the_line_is_cut_whatever_the_length_of_a_parts_words(dpi: 96) [273 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.A_part_wider_than_the_line_wraps_its_words_at_the_lines_left_and_shows_whole(dpi: 96) [30 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.A_part_wider_than_the_line_wraps_its_words_at_the_lines_left_and_shows_whole(dpi: 192) [16 ms]
+Failed!  - Failed:     4, Passed:    67, Skipped:     0, Total:    71, Duration: 40 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-76d3e5b5
+=== V4 made: A's choices given B's padding  [tests/Platform.Tests::FullyQualifiedName~ChoiceRow]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.A_choice_has_its_looks_room_on_each_side_of_its_words(look: A, room: 12) [14 ms]
+Failed!  - Failed:     1, Passed:    70, Skipped:     0, Total:    71, Duration: 42 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-cda72f84
+=== V5 made: A's first and last choices' words centred on the whole choice again  [tests/Platform.Tests::FullyQualifiedName~ChoiceRow]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.In_A_the_first_and_last_choices_centre_their_words_on_their_fill(dpi: 384, chosen: 2) [15 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.In_A_the_first_and_last_choices_centre_their_words_on_their_fill(dpi: 144, chosen: 0) [10 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.In_A_the_first_and_last_choices_centre_their_words_on_their_fill(dpi: 144, chosen: 2) [8 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.In_A_the_first_and_last_choices_centre_their_words_on_their_fill(dpi: 384, chosen: 0) [11 ms]
+Failed!  - Failed:     4, Passed:    67, Skipped:     0, Total:    71, Duration: 42 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-f550d7cd
+=== V6 made: the pieces of wrapped words drawn as a typed value  [tests/Platform.Tests::FullyQualifiedName~ChoiceRow]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.A_part_wider_than_the_line_wraps_its_words_at_the_lines_left_and_shows_whole(dpi: 96) [25 ms]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.A_part_wider_than_the_line_wraps_its_words_at_the_lines_left_and_shows_whole(dpi: 192) [16 ms]
+Failed!  - Failed:     2, Passed:    69, Skipped:     0, Total:    71, Duration: 42 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-4870e031
+=== V7 made: a value that does not fit after its words left there, cut  [tests/Platform.Tests::FullyQualifiedName~ChoiceRow]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.At_the_least_page_no_piece_of_the_line_is_cut_whatever_the_length_of_a_parts_words(dpi: 144) [1 s]
+  Failed Platform.Tests.Window.ChoiceRowConceptTests.At_the_least_page_no_piece_of_the_line_is_cut_whatever_the_length_of_a_parts_words(dpi: 96) [234 ms]
+Failed!  - Failed:     2, Passed:    69, Skipped:     0, Total:    71, Duration: 42 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-1a73cbb1
+=== V8 made: the diameter given its unit again  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [105 ms]
+Failed!  - Failed:     1, Passed:    31, Skipped:     0, Total:    32, Duration: 8 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-f384ed5d
+=== V9 made: the cage length called cage length again  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [102 ms]
+Failed!  - Failed:     1, Passed:    31, Skipped:     0, Total:    32, Duration: 8 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-46bffb67
+status after: 

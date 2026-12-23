@@ -1,31 +1,35 @@
 #!/bin/sh
-# Round 7's page build: build-r7.py (build.py with the r6 and then the r7 edit files applied by apply_edits.py, in the
-# order README.md gives) run with every input. It runs from its own folder, where build-r7.py, page.html and check.js are.
-# Usage: sh build-r7.sh <capture folder> <c-contrast json> <edges json> <runs-after file> <sha> <out folder> <tests sha>
+# Round 8's page build: build-r8.py (build.py with the r6, r7 and then the r8 edit files applied by apply_edits.py, in
+# the order README.md gives) run with every input. It runs from its own folder, where build-r8.py, page.html and
+# check.js are.
+# Usage: sh build-r8.sh <capture folder> <c-contrast json> <edges json> <runs-after file> <sha> <out folder> <tests sha>
 #   <capture folder> and <out folder>: paths, or names in this folder; the json and runs files: names in IN.
 #   <sha> is the pictures' commit, where every RebarX window test and the row's own tests ran again; <tests sha> the
-#   commit the row's tests, breaks, twins and runs ran at, which <sha> merges main into.
-# Three folders, each an environment variable, default to this page's folder on GitHub:
+#   commit the row's tests, breaks, twins and runs ran at: since round 8 the same commit.
+# Four folders, each an environment variable, default to this page's folder on GitHub:
 #   IN   the measured files: ../inputs (in the study's session, its notes folder);
 #   REC  the record: stage23-comment.md, which the page quotes, and review.md, the latest review round's record, which
 #        section 9 ends with when it is there: ../record (in the study's session, its scratch folder);
+#   V26  concept v26 against look A: v26-cage-row.json and measured-row-r8.json, and the pictures compose_v26.py makes
+#        there: $IN/v26;
 #   W    a checkout of <sha>: the checkout this folder is in, five folders up, which is that commit only on the
 #        study's branch; elsewhere, a worktree of it. The files read from it are as <tests sha> has them, which
-#        build-r7.py checks.
+#        build-r8.py checks.
 cd "$(dirname "$0")" || exit 2
 IN="${IN:-../inputs}"
 REC="${REC:-../record}"
+V26="${V26:-$IN/v26}"
 W="${W:-../../../../..}"
 REVIEW=""
 if [ -f "$REC/review.md" ]; then REVIEW="--review $REC/review.md"; fi
-python -I build-r7.py \
+python -I build-r8.py \
   --cap "$1" \
   --contrast "$IN/1299c-row-contrast-r7.json" \
   --c "$IN/$2" \
   --edges "$IN/$3" \
-  --cost "$IN/1299c-cost12.txt" \
+  --cost "$IN/1299c-cost13.txt" \
   --cost-ab "$IN/1299c-cost8-ab.txt" \
-  --open-prs "$IN/1299c-open-prs-r11.txt" \
+  --open-prs "$IN/1299c-open-prs-r12.txt" \
   --cost-before "$IN/1299c-cost8.txt" \
   --keys "$IN/1299c-keys.txt" \
   --broken "$IN/1299c-break.txt" \
@@ -38,15 +42,19 @@ python -I build-r7.py \
   --broken8 "$IN/1299c-break8.txt" \
   --broken9 "$IN/1299c-break9.txt" \
   --broken10 "$IN/1299c-break10.txt" \
+  --broken11 "$IN/1299c-break11.txt" \
   --red9 "$IN/1299c-red9.txt" \
   --green9 "$IN/1299c-green9.txt" \
   --red10 "$IN/1299c-red10.txt" \
   --green10 "$IN/1299c-green10.txt" \
+  --red11 "$IN/1299c-red11.txt" \
+  --green11 "$IN/1299c-green11.txt" \
+  --v26 "$V26" \
   --q1a "$IN/1299c-1377-q1a.md" \
   --sizes "$W/platform/mbi.window.core/WindowSizes.cs" \
   --cage-tests "$W/tests/RebarX.UI.Tests/RebarXEditingTests.CageLine.cs" \
-  --rebarx-run "$IN/1299c-rebarx-r10.txt" \
-  --row-merge "$IN/1299c-row-merge.txt" \
+  --rebarx-run "$IN/1299c-rebarx-r12.txt" \
+  --row-merge "$IN/1299c-keys.txt" \
   --cap-compare "$IN/1299c-cap19-cap20.txt" \
   --tests "$W/tests/Platform.Tests/Window" \
   --row "$W/platform/mbi.platform/Window/ChoiceRow.cs" \

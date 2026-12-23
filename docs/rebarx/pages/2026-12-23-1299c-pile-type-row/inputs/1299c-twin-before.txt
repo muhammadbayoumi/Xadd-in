@@ -1,7 +1,7 @@
-# #1299c twin run 1: DrawingCanvas.cs line 66, FocusRingDip and FocusHaloDip 2f made 3f, and ChoiceRow.cs as at cf26eb88 (the row's own typed 2s), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.The_keyboards_ring, at e0dae5d1 but for those two files, 2026-12-23T00:18Z; both put back after; ChoiceRowLookTests.cs set aside for the run, as it tests the line's looks, which that row lacks
+# #1299c twin run 1: DrawingCanvas.cs line 66, FocusRingDip and FocusHaloDip 2f made 3f, and ChoiceRow.cs as at cf26eb88 (the row's own typed 2s), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.The_keyboards_ring, at 0980c1f6 but for those two files, 2026-12-23T02:44Z; both put back after; ChoiceRowLookTests.cs and ChoiceRowConceptTests.cs set aside for the run, as they test the line's looks and the row against concept v26, which that row lacks
   Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.light", dpi: 96) [1 s]
    P2 focused, 2 px in from its top side: #FDFDFD, not #0A844E
-  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.light", dpi: 144) [27 ms]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: B, pack: "supabase.light", dpi: 144) [28 ms]
    P2 focused, 3 px in from its top side: #FDFDFD, not #0A844E
   Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_has_the_canvas_halo_of_the_page_colour_inside_it(look: A, pack: "clay.dark", dpi: 96) [2 s]
    P2 focused, 2 px in from its top side: #262624, not #BBBAB7
@@ -39,5 +39,5 @@
    P2's ring at its square corner {X=28,Y=0}: #FAF9F5, not #595856
   Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "clay.dark") [2 s]
    P2's ring at its square corner {X=28,Y=0}: #262624, not #BBBAB7
-Failed!  - Failed:    20, Passed:     0, Skipped:     0, Total:    20, Duration: 37 s - Platform.Tests.dll (net48)
-exit=1 desktop=mbi-capture-cec3e09c
+Failed!  - Failed:    20, Passed:     0, Skipped:     0, Total:    20, Duration: 38 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-ec312dc2
