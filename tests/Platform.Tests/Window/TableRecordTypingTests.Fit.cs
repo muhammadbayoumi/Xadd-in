@@ -157,6 +157,21 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Where_the_three_columns_do_not_fit_Unit_narrows_and_its_lists_wrap_on()
+        {
+            int[] fits = null;
+            With(340, (store, table) => fits = Widths(table));
+            With(fits.Sum() - 10, (store, table) =>
+            {
+                int[] widths = Widths(table);
+                string all = string.Join(" ", widths) + " against " + string.Join(" ", fits);
+                Assert.True(widths[1] >= Grid(table).Rows[Stock].Cells[TableRecord.ValueName].PreferredSize.Width, all);
+                Assert.True(widths[2] < fits[2], all);
+                Assert.True(widths.Sum() <= table.Record.ClientSize.Width, all);
+            });
+        }
+
+        [Fact]
         public void A_sentence_in_a_number_s_cell_leaves_every_column_in_view()
         {
             With(1000, (store, table) => Assert.True(Widths(table).Sum() < table.Record.ClientSize.Width, string.Join(" ", Widths(table))), (Stock, Sentence));

@@ -54,6 +54,8 @@ namespace mbi.gallery
         private static readonly ScenarioSize[] SettingsSizes =
         {
             ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
+            // The narrowest page beside the tree (#1504): its numbers are whole.
+            ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo + 1, 480),
         };
 
         // The box beside the code (#1556) at the window's default size and its smallest (WindowSizes), where its row is still
