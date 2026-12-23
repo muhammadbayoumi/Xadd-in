@@ -1,0 +1,53 @@
+# cap_compare.py: round 6's capture (cap17, at b8ca0f4c) against round 7's (cap20, at 647069a1), picture by picture, 2026-12-23T01:05Z
+pictures: 175 and 175; only in A []; only in B []
+same 0, differ 175
+  RebarX-clay-dark-row-a-error-1100x640.png: 21782 px in (686, 177, 1348, 686)
+  RebarX-clay-dark-row-a-error-600x400.png: 15280 px in (206, 177, 868, 580)
+  RebarX-clay-dark-row-a-error-not-chosen-1100x640.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-error-not-chosen-600x400.png: 16667 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-a-filtered-to-nothing-1100x640.png: 20360 px in (687, 177, 1372, 806)
+  RebarX-clay-dark-row-a-filtered-to-nothing-600x400.png: 9930 px in (207, 177, 892, 580)
+  RebarX-clay-dark-row-a-focused-1100x640.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-focused-600x400.png: 16667 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-a-forty-types-1100x640.png: 28008 px in (687, 225, 1261, 902)
+  RebarX-clay-dark-row-a-forty-types-600x400.png: 6673 px in (207, 225, 673, 544)
+  RebarX-clay-dark-row-a-forty-types-last-chosen-1100x640.png: 28008 px in (698, 225, 1261, 902)
+  RebarX-clay-dark-row-a-forty-types-last-chosen-600x400.png: 6673 px in (218, 225, 684, 544)
+  RebarX-clay-dark-row-a-hover.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-kept-after-recognize-again-1100x640.png: 26342 px in (686, 177, 1235, 812)
+  RebarX-clay-dark-row-a-kept-after-recognize-again-600x400.png: 16614 px in (206, 177, 755, 580)
+  RebarX-clay-dark-row-a-long-mark-1100x640.png: 27883 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-long-mark-600x400.png: 16542 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-a-no-piles-1100x640.png: 26758 px in (686, 176, 1364, 812)
+  RebarX-clay-dark-row-a-no-piles-600x400.png: 19017 px in (206, 176, 884, 580)
+  RebarX-clay-dark-row-a-nothing-drawn-1100x640.png: 22309 px in (687, 177, 1372, 882)
+  RebarX-clay-dark-row-a-nothing-drawn-600x400.png: 14051 px in (207, 177, 892, 580)
+  RebarX-clay-dark-row-a-one-type-1100x640.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-one-type-600x400.png: 16667 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-a-pressed.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-three-types-1100x640.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-three-types-600x400.png: 16667 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-a-twelve-types-1100x640.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-a-twelve-types-600x400.png: 16667 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-a-typed-count-differs-1100x640.png: 26744 px in (686, 176, 1235, 812)
+  RebarX-clay-dark-row-a-typed-count-differs-600x400.png: 17016 px in (206, 176, 755, 580)
+  RebarX-clay-dark-row-a-types-not-read-1100x640.png: 20913 px in (995, 266, 1201, 940)
+  RebarX-clay-dark-row-a-types-not-read-600x400.png: 5561 px in (535, 266, 645, 560)
+  RebarX-clay-dark-row-b-error-1100x640.png: 21782 px in (686, 177, 1348, 686)
+  RebarX-clay-dark-row-b-error-600x400.png: 15280 px in (206, 177, 868, 580)
+  RebarX-clay-dark-row-b-error-not-chosen-1100x640.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-b-error-not-chosen-600x400.png: 16667 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-b-focused-1100x640.png: 28008 px in (687, 177, 1261, 854)
+  RebarX-clay-dark-row-b-focused-600x400.png: 16667 px in (207, 177, 781, 580)
+  RebarX-clay-dark-row-b-forty-types-1100x640.png: 28008 px in (687, 225, 1261, 902)
+  RebarX-clay-dark-row-b-forty-types-600x400.png: 6673 px in (207, 225, 673, 544)
+markers.md: 6 lines differ
+  -| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm · cage length 18000 mm · 2 piles · mass per pile 1728.3 kg» | ChoiceRow |
+  +| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm, [words pending #296] · cage length 18000 mm · 2 piles, [words pending #296] · mass per pile 1728.3 kg, [words pending #296]» | ChoiceRow |
+  -| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm · cage length 18000 mm · 2 piles · mass per pile 1728.3 kg» | ChoiceRow |
+  +| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm, [words pending #296] · cage length 18000 mm · 2 piles, [words pending #296] · mass per pile 1728.3 kg, [words pending #296]» | ChoiceRow |
+  -| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm · cage length 18000 mm · 2 piles · mass per pile 1728.3 kg» | ChoiceRow |
+  +| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm, [words pending #296] · cage length 18000 mm · 2 piles, [words pending #296] · mass per pile 1728.3 kg, [words pending #296]» | ChoiceRow |
+capture.json: 2 lines differ
+  -  "capturedAtUtc": "2026-12-22T22:00:14Z",
+  +  "capturedAtUtc": "2026-12-23T00:52:25Z",

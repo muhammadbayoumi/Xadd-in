@@ -1,0 +1,16 @@
+@@@ EDIT section 8: the two dash cases and the legend's «↓», drawn by no picture
+@@@ OLD
+    "<li>Four states drawn by no picture: the screen's scale changed while the window is open; Pile types itself refused "
+    "while a cell in it is being edited (Busy), where the pictures show only a missing Pile types and a refused Pile "
+    "caps; the chosen type deleted from "
+    "Pile types, so the first type is chosen (map row 21); and the keyboard's focus kept on the chosen choice through a "
+    "re-read (row 21).</li>"
+@@@ NEW
+    "<li>Six states drawn by no picture: the screen's scale changed while the window is open; Pile types itself refused "
+    "while a cell in it is being edited (Busy), where the pictures show only a missing Pile types and a refused Pile "
+    "caps; the chosen type deleted from "
+    "Pile types, so the first type is chosen (map row 21); the keyboard's focus kept on the chosen choice through a "
+    "re-read (row 21); and the two cases where this mock shows the dash while Calculate prints a mass (section 4).</li>"
+    "<li>Cage's legend naming «Inherited ↓» beside the line's cover: it waits for #1596's fix, #1630, and the build "
+    "(section 4).</li>"
+@@@ END

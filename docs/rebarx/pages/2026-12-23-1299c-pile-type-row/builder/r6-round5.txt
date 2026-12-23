@@ -1,0 +1,48 @@
+@@@ EDIT round 5 as a table, round 6 from review.md
+@@@ OLD
+review = pathlib.Path(a.review).read_text(encoding="utf-8").strip() if a.review else None
+add("<p><strong>Round 5:</strong></p>%s</section>" % (
+    "\n".join("<p>%s</p>" % md(p) for p in review.split("\n\n")) if review else "<p>Pending.</p>"))
+@@@ NEW
+ROUND5 = [
+    ("Should fix", "The line drew its cover, count and mass in one derived look, while #1377 Q1 A (-7954919905) gives "
+     "each kind its own: typed upright, derived italic in <code>muted-foreground</code>, inherited italic in "
+     "<code>tertiary-foreground</code> with «↓».", "Each value on the line now takes its kind's look from the tables' "
+     "one place, <code>TableEditorColours.LookOf</code> (#1519, merged): a blank Cover shows Settings' cover, inherited; "
+     "a blank Pile count, counted on Piles, and the mass per pile are derived; a typed value is upright. The legend "
+     "names only the grids' kinds, so Cage's misses the line's «↓»: filed as #1596.", "3, 4, 5, 6"),
+    ("Should fix", "No state showed a typed Pile count that differs from the piles Piles names with the type, beside a "
+     "mass per pile worked out from the counted piles.", "The owner's #1377 Q1 A answers it: the row keeps the typed "
+     "count, upright, while its masses use the counted one, and only P-06's warning on the cell says so. The line "
+     "follows the table; the gallery draws the state, and a test pins it.", "3, 5"),
+    ("Optional", "«What the sheet prints»: the line follows each change, while the sheet changes only at Calculate.",
+     "The page and the code say «what Calculate prints for the tables as they stand».", "4"),
+    ("Optional", "A dash where Calculate prints a mass: (a) a refused block table, which Calculate does not read; (b) "
+     "the Drawing tab open, its <code>Draw</code> throwing.", "Both listed. (a) is #1598, fixed on #1378's part 2, "
+     "whose read the build takes; (b) is gone with that read, which builds the schedule without drawing.", "4, 8"),
+    ("Optional", "The dash was italic, as a derived value.", "Upright, as Supabase's is "
+     "(<code>QueryPerformanceGrid.tsx@86c813ec:255</code>); Q1 A gives «none» no kind.", "4, 5"),
+    ("Optional", "Four slips: section 4's column; #1515 merged; «Pile types' Checks» in a comment; "
+     "<code>BbsSchedule.Of</code>'s doc.", "Section 4's column says what stage 5's rounds corrected or added; #1515 "
+     "merged as <code>09ad5958</code>; the comment says the Issues tab; the doc names Cage's line.", "4"),
+    ("Optional", "The wrap's numbers at 600 × 400 were not given.", "Given in section 3, read from this page's "
+     "pictures: the row's own height. The reviewer's %s to %s held the marker box's 2 px on each side." % (
+         px_only((WRAP[("three-types", "1100x640")][0] + 4, 0)), px_only((WRAP[("three-types", "600x400")][0] + 4, 0))),
+     "3"),
+    ("Optional", "Section 8's Narrator check did not say what is heard of the dash and the «↓».", "Said: the spoken "
+     "text carries no «↓», and the dash has no words of its own, as Supabase's has none.", "5, 8"),
+]
+add("<p><strong>Round 5</strong> (#1299 -7965373214): two reviewers, given the page, its sheet, the design skill, the "
+    "profile and every measured file, found 0 must-fix, 2 should-fix and 6 optional points. Each, and where this page "
+    "answers it:</p>")
+add('<div class="wide"><table><thead><tr><th>Kind</th><th>Finding</th><th>What changed</th><th>Section</th></tr></thead><tbody>')
+for kind, finding, change, where in ROUND5:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (kind, finding, change, where))
+add("</tbody></table></div>")
+counts5 = tuple(sum(1 for k, _, _, _ in ROUND5 if k == kind) for kind in ("Must fix", "Should fix", "Optional"))
+if counts5 != (0, 2, 6):
+    fail("round 5: %d must, %d should and %d optional listed; 0, 2 and 6 found" % counts5)
+review = pathlib.Path(a.review).read_text(encoding="utf-8").strip() if a.review else None
+add("<p><strong>Round 6:</strong></p>%s</section>" % (
+    "\n".join("<p>%s</p>" % md(p) for p in review.split("\n\n")) if review else "<p>Pending.</p>"))
+@@@ END

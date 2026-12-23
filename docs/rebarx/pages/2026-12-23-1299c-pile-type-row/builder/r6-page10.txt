@@ -1,0 +1,86 @@
+@@@ EDIT the docstring names the open PRs' file
+@@@ OLD
+  --rebarx-run  1299c-rebarx-r6.txt: every RebarX window test, Cage's line tests among them, as reported
+@@@ NEW
+  --rebarx-run  1299c-rebarx-r6.txt: every RebarX window test, Cage's line tests among them, as reported
+  --open-prs  1299c-open-prs-r6.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ END
+@@@ EDIT the open PRs' argument
+@@@ OLD
+ap.add_argument("--cost-ab", required=True)
+@@@ NEW
+ap.add_argument("--cost-ab", required=True)
+ap.add_argument("--open-prs", required=True)
+@@@ END
+@@@ EDIT other work on the same files: every open PR on this branch's files, from the measured file
+@@@ FROM
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>33c58b82</code>, "
+@@@ THROUGH
+    "the line, as the task's line has none.</li></ul></section>")
+@@@ NEW
+# The open PRs that change a file this branch changes, and where each meets its lines, as measured (1299c-open-prs-r6.txt).
+open_text = pathlib.Path(a.open_prs).read_text(encoding="utf-8").splitlines()
+open_when = re.search(r"at (\d{4}-\d\d-\d\dT\d\d:\d\dZ);", open_text[0]) if open_text else None
+if not open_when:
+    fail("the open PRs' file does not say when it was measured")
+OPEN = {}
+for line in open_text[1:]:
+    m = re.match(r"#(\d+) draft=(true|false) head=[0-9a-f]{8} .* :: (.*)$", line)
+    if not m:
+        fail("an open PR's line is not as measured: " + line[:80])
+        continue
+    files = {}
+    for part in m.group(3).split("; "):
+        f = re.match(r"(\S+) (?:meets (\d+)|apart)$", part)
+        if not f:
+            fail("an open PR's file is not as measured: " + part)
+            continue
+        files[f.group(1)] = int(f.group(2) or 0)
+    OPEN[int(m.group(1))] = (m.group(2) == "true", files)
+if sorted(OPEN) != [1597, 1599, 1605, 1607, 1626]:
+    fail("the open PRs on this branch's files are not those the text names: %s" % sorted(OPEN))
+for pr, draft in ((1597, False), (1599, True), (1605, True), (1607, False), (1626, True)):
+    if pr in OPEN and OPEN[pr][0] != draft:
+        fail("#%d is %s a draft, not as the text says" % (pr, "now" if OPEN[pr][0] else "no longer"))
+NUMBER_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+def places(pr, name, said=None):
+    """Where an open PR meets this branch in a file, in words; said is the count the text's own words describe."""
+    n = OPEN.get(pr, (False, {}))[1].get(name)
+    if n is None:
+        fail("#%d does not change %s" % (pr, name))
+        return "?"
+    if said is not None and n != said:
+        fail("#%d meets %s at %d places, the text describes %d" % (pr, name, n, said))
+    word = NUMBER_WORDS[n] if n < 10 else str(n)
+    return word + (" place" if n == 1 else " places")
+
+
+for pr in (1605,):
+    if any(OPEN.get(pr, (False, {}))[1].values()):
+        fail("#%d now meets this branch, the text says it does not" % pr)
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>33c58b82</code>, "
+    "with #1519 (the tables' value looks, <code>258718ad</code>) and #1562 (the legend line, Cage's one From–to column, "
+    "and Pile count derived, <code>33c58b82</code>), after #1545, #1535, #1534, #1515 (<code>09ad5958</code>), #1448, "
+    "#1475 and #1484. Five open PRs change a file this branch changes, measured with <code>gh</code> and <code>git</code> "
+    "at %s: a PR meets this branch where one of its changes, with its three lines of context, reaches a line this "
+    "branch changes. #1607 (#1378's part 2) gives the tables and the Drawing tab one shared read of the core's results, "
+    "with #1598's fix, so a block table the reading refuses no longer counts as read; the build takes that read for the "
+    "line's mass and the drawings' left-out list, and this study's own read goes, with the %s where #1607 meets it in "
+    "<code>RebarXDrawingTab.cs</code>. In <code>RebarXContent.cs</code> they meet at %s: after the Drawing tab's "
+    "refill on every change, each adds a call (#1607 its results, this branch its row). #1597 (the sections sheet) meets "
+    "this branch at %s in <code>RebarXDrawingTab.cs</code>, the fields of this study's own read, which go with it. #1599 "
+    "(the Issues tab, a draft) adds its list of findings to the window as this branch adds its rows: in "
+    "<code>WindowView.cs</code> they meet at the same %s (the list, the method that makes one, and the theme, DPI and "
+    "<code>Dispose</code> passes); it also meets this branch at %s in <code>ShellHost.cs</code>, %s in "
+    "<code>RebarXContent.cs</code> and %s in the gallery's <code>RebarXScenarios.cs</code>. #1626 (a draft) meets it at "
+    "%s in the gallery's file. #1605 (a draft) meets it nowhere. The rest of these PRs' changes to this branch's files "
+    "are in other lines. #1630 is above. Whichever merges second merges main in and settles where they meet. No open PR "
+    "touches <code>ChoiceRow.cs</code> or its tests. The line's «cover» is the Cover column, as its header says; Bottom "
+    "cover, which #1475 added, is not on the line, as the task's line has none.</li></ul></section>" % (
+        open_when.group(1) if open_when else "?",
+        places(1607, "RebarXDrawingTab.cs", 1), places(1607, "RebarXContent.cs", 1),
+        places(1597, "RebarXDrawingTab.cs", 1), places(1599, "WindowView.cs", 5), places(1599, "ShellHost.cs"),
+        places(1599, "RebarXContent.cs"), places(1599, "RebarXScenarios.cs"), places(1626, "RebarXScenarios.cs")))
+@@@ END

@@ -1,0 +1,63 @@
+@@@ EDIT the line's words: the marker names the spoken line, the picture draws the cover's «↓»
+@@@ OLD
+add("<li><strong>The line's words</strong> (row 15): «%s», as the parts pictures show it, "
+    "with a space before each unit (Microsoft Writing Style Guide, Units of measure terms; Supabase's copywriting guide "
+@@@ NEW
+add("<li><strong>The line's words</strong> (row 15): «%s», as the parts pictures' marker 5 names it, in the words a "
+    "screen reader reads; drawn, the cover, which P1 leaves blank there, has its «↓» after it (below). Each unit has a "
+    "space before it (Microsoft Writing Style Guide, Units of measure terms; Supabase's copywriting guide "
+@@@ END
+@@@ EDIT row 16's note: Q1 A's kinds, and where TypeFallbacks is now
+@@@ OLD
+    16: "Round 2: R by the rule «one feature in one place»; the code cited is where that feature already lives.",
+@@@ NEW
+    16: "Round 2: R by the rule «one feature in one place»; the code cited is where that feature already lives. Round 5's "
+        "review: the italics are now two kinds, each in its own look (#1377 Q1 A, below): a blank Cover inherited, a "
+        "blank Pile count derived. TypeFallbacks is now <code>RebarXDerived.cs:47-76</code>, after #1562.",
+@@@ END
+@@@ EDIT screen readers: name the tests, as the tables above now hold many
+@@@ OLD
+add("<p><strong>Screen readers.</strong> The test above reads what the row hands Windows, not what a screen reader then "
+@@@ NEW
+def named(test):
+    """A test the page names in its text: it must be one of the test files' own."""
+    if test not in tests:
+        fail("a test named in the text is not in the tests: " + test)
+    return "<code>%s</code>" % test
+
+
+SPOKEN = named("A_screen_reader_reads_the_names_and_hears_a_new_line_while_on_a_choice")
+UNMARKED = named("A_screen_reader_hears_each_value_without_its_mark")
+EDGE = named("Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent")
+CORNERS = (named("In_A_the_chosen_fill_stays_inside_the_groups_edge_at_the_lines_ends"),
+           named("In_B_the_band_hides_the_raised_choices_edge_at_its_corners"))
+add("<p><strong>Screen readers.</strong> The screen reader's test in the first table above (" + SPOKEN + ") reads what "
+    "the row hands Windows, not what a screen reader then "
+@@@ END
+@@@ EDIT screen readers: the unmarked test by name
+@@@ OLD
+    "line, which the code does and no test checks. The description gives each value without its «↓» (tested above), "
+@@@ NEW
+    "line, which the code does and no test checks. The description gives each value without its «↓» (" + UNMARKED + "), "
+@@@ END
+@@@ EDIT edges: the edge test by name, as a format argument
+@@@ FROM
+add("<p><strong>Edges.</strong> In every picture of this page (%s), each edge of A and B is %s of exactly its token's "
+@@@ THROUGH
+        brk.group(4) if brk else "?"))
+@@@ NEW
+add("<p><strong>Edges.</strong> In every picture of this page (%s), each edge of A and B is %s of exactly its token's "
+    "colour, in all four packs, so its contrast is the token's (section 6). At 100 %% the edge test above (%s) checks "
+    "that each is one whole pixel. Before round 1's fix an edge at 100 %% was spread over two rows of pixels, under %s. "
+    "The fix was taken out on purpose (<code>PixelOffsetMode.Half</code> made <code>Default</code>, at <code>%s</code>): "
+    "%s of the edge test's %s cases failed, and the fix was put back.</p>" % (
+        scale, edge_px, EDGE, need(3), brk_sha.group(1) if brk_sha else "?", brk.group(1) if brk else "?",
+        brk.group(4) if brk else "?"))
+@@@ END
+@@@ EDIT the edges' corners: the two tests by name
+@@@ OLD
+    "edge. The two tests above hold this at 150 %%, the pictures' scale. Run on the code before the fix "
+@@@ NEW
+    "edge. The two tests above, " + CORNERS[0] + " and " + CORNERS[1] + ", hold this at 150 %%, the pictures' scale. "
+    "Run on the code before the fix "
+@@@ END

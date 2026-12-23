@@ -1,0 +1,41 @@
+@@@ EDIT round 6's tests red first, and its fix broken on purpose
+@@@ OLD
+        "<code>ChoiceRowLookTests</code>" if project == "Platform.Tests" else "Cage's legend tests", failed, total))
+add("</tbody></table></div>")
+@@@ NEW
+        "<code>ChoiceRowLookTests</code>" if project == "Platform.Tests" else "Cage's legend tests", failed, total))
+add("</tbody></table></div>")
+# The placeholder a cell says of a value until #296 gives the words, at the tests' commit.
+PENDING = re.search(r'public const string Pending = "([^"]+)";',
+                    git("show", "%s:platform/mbi.platform/Window/Table/TableEditorParts.cs" % TESTS_SHA))
+if not PENDING:
+    fail("TableEditorParts.cs holds no Pending placeholder at %s" % TESTS_SHA)
+RED9_CAGE = sorted({n for n, _ in RED9_FAILED if n.startswith("Cage_")})
+if RED9_CAGE != sorted(["Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile",
+                        "Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out",
+                        "Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of",
+                        "Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it"]):
+    fail("round 6's red run: Cage's failed tests are %s, the three dash tests and the new one expected" % RED9_CAGE)
+add("<p><strong>Round 6's fix, tested first.</strong> Its tests were written before it, and run first on the code before "
+    "it, <code>%s</code>'s, with only the fix's new argument added to <code>ChoiceRowRun</code> and nothing using it: "
+    "%s of the look tests' %s cases failed, as each typed value was drawn in the line's colour and the description "
+    "carried no words; the contrast theme's case passed, as there the line's colour is already the tables' text colour, "
+    "<code>WindowText</code>. %s of Cage's %s line tests failed: the three dash tests, as the dash was still a value, "
+    "and the new one, as the line's cover carried no words where its cell says «%s». After the fix, at <code>%s</code>, "
+    "all %s and all %s passed.</p>" % (
+        red9_code.group(1) if red9_code else "?", red9.get(LOOKS9, ("?", "?"))[1], red9.get(LOOKS9, ("?", "?", "?"))[2],
+        red9.get(CAGE9, ("?", "?"))[1], red9.get(CAGE9, ("?", "?", "?"))[2],
+        html.escape(PENDING.group(1)) if PENDING else "?", green9_sha.group(1) if green9_sha else "?",
+        green9.get(LOOKS9, ("?", "?", "?"))[2], green9.get(CAGE9, ("?", "?", "?"))[2]))
+add("<p><strong>Round 6's fix, broken on purpose.</strong> At <code>%s</code>, the same way: five ways in the row, each "
+    "run against <code>ChoiceRowLookTests</code> and the one that drops the description also against Cage's line "
+    "tests, and five in Cage's line, run against Cage's line tests. Each break turned its tests red.</p>" % (
+        brk9_sha.group(1) if brk9_sha else "?"))
+add('<div class="wide"><table><thead><tr><th>Way</th><th>What was made</th><th>In</th><th>Run against</th>'
+    "<th>Tests failed</th></tr></thead><tbody>")
+for way, made, project, path, failed, total in BREAKS9:
+    add("<tr><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s</td><td>%s of %s</td></tr>" % (
+        way, html.escape(made), html.escape(path.rsplit("/", 1)[-1]),
+        "<code>ChoiceRowLookTests</code>" if project == "Platform.Tests" else "Cage's line tests", failed, total))
+add("</tbody></table></div>")
+@@@ END

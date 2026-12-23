@@ -1,0 +1,5 @@
+# the merge's test before the merge, at b8fc3086 with the test in the working tree, 2026-12-22T23:29Z
+=== tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_line
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_mass_Calculate_prints_while_a_block_table_is_refused_and_says_why_nothing_is_drawn [80 ms]
+Failed!  - Failed:     1, Passed:     8, Skipped:     0, Total:     9, Duration: 4 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-ff77ffe7
