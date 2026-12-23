@@ -126,14 +126,48 @@ namespace Platform.Tests.Window
                 using (var italic = new Font(row.Font, FontStyle.Italic))
                 {
                     IReadOnlyList<ChoiceRowPiece> pieces = row.LinePieces;
+                    // Every piece is words, no value: each keeps the line's look, upright and in its colour, wrapped or not.
+                    Color words = WindowTheme.From(PackRegistry.ClayLight).Choice.Words;
                     Assert.All(pieces, p =>
                     {
                         int needs = Measure(p.Text, p.Italic ? italic : row.Font);
                         Assert.True(p.Box.Width >= needs, "'" + p.Text + "' has " + p.Box.Width + " px of the " + needs + " it needs");
                         Assert.True(p.Box.Left >= 0 && p.Box.Right <= width, "'" + p.Text + "' lies at " + p.Box + " in a row " + width + " wide");
+                        Assert.False(p.Italic, "'" + p.Text + "' is italic");
+                        Assert.True(Same(words, p.Colour), "'" + p.Text + "' is drawn in " + p.Colour + ", not the line's " + words);
                     });
                     Assert.EndsWith(why, string.Concat(pieces.Select(p => p.Text)));
                     Assert.True(pieces.Select(p => p.Box.Top).Distinct().Count() >= 3, "the reason takes one line");
+                }
+            });
+        }
+
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void At_the_least_page_no_piece_of_the_line_is_cut_whatever_the_length_of_a_parts_words(int dpi)
+        {
+            // A part's value follows its words, and where it does not fit after the last of them it starts the next line
+            // whole: a value is never split or cut. Every length of words from one word to four lines of them is laid out,
+            // so that some leave the last of their lines too full for the value after it.
+            Sta.Run(() =>
+            {
+                int width = DpiScale.ToPixels(WindowSizes.PageFloor, dpi);
+                for (int n = 1; n <= 40; n++)
+                {
+                    string words = string.Concat(Enumerable.Repeat("words ", n));
+                    var line = new[] { new ChoiceRowRun("P1"), new ChoiceRowRun(words, "512.3 kg", FallbackKind.Derived, "(the mass's words)") };
+                    using (ChoiceRow row = Row(ChoiceRowLook.A, dpi, width, line))
+                    using (var italic = new Font(row.Font, FontStyle.Italic))
+                    {
+                        foreach (ChoiceRowPiece p in row.LinePieces)
+                        {
+                            int needs = Measure(p.Text, p.Italic ? italic : row.Font);
+                            Assert.True(p.Box.Left >= 0 && p.Box.Width >= needs && p.Box.Right <= width,
+                                n + " words: '" + p.Text + "' lies at " + p.Box + ", " + needs + " px wide, in a row " + width + " wide");
+                        }
+                        Assert.EndsWith(words + "512.3 kg", string.Concat(row.LinePieces.Select(p => p.Text)));
+                    }
                 }
             });
         }
