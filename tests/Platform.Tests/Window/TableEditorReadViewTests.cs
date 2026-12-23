@@ -647,6 +647,23 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void A_press_anywhere_on_the_drawn_delete_button_is_on_its_content(int dpi)
+        {
+            // #1705's gate: Windows asks for the delete only on the cell's content, which the values' padding narrowed, while
+            // the lit button is drawn from the whole cell. A press near its side lit it and did nothing.
+            With(Piles, editor =>
+            {
+                editor.ApplyDpi(dpi);
+                editor.Bind(PilesRead());
+                Rectangle content = editor.Rows[0].Cells[editor.DeleteColumn.Index].ContentBounds;
+                Assert.InRange(content.Left, 0, DpiScale.ToPixels(1, dpi));
+                Assert.InRange(content.Right, editor.DeleteColumn.Width - DpiScale.ToPixels(3, dpi), editor.DeleteColumn.Width);
+            });
+        }
+
         [Fact]
         public void The_same_DPI_twice_leaves_the_grid_and_its_menu_a_font_they_can_draw_with()
         {

@@ -1136,9 +1136,10 @@ namespace mbi.platform.window
             var sides = new Padding(Side, 0, Side, 0);
             DefaultCellStyle.Padding = sides;
             ColumnHeadersDefaultCellStyle.Padding = sides;
-            // A row header takes the grid's padding while its own is empty, and has no room left for Windows' glyph then: 1 px is
-            // the least that counts as its own.
+            // A row header and the × take the grid's padding while their own is empty: Windows' glyph then has no room, and a
+            // press near the ×'s side asks for no delete. 1 px is the least that counts as their own.
             RowHeadersDefaultCellStyle.Padding = Side > 0 ? new Padding(0, 0, 1, 0) : Padding.Empty;
+            Columns[DeleteColumnName].DefaultCellStyle.Padding = Side > 0 ? new Padding(0, 0, 0, 1) : Padding.Empty;
         }
 
         private void ApplySizes()

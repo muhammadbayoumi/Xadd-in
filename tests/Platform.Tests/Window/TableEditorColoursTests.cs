@@ -322,6 +322,9 @@ namespace Platform.Tests.Window
                     }
                     Assert.Equal(4, drawn);
                     Assert.Equal(2, left);
+                    // The rows' ground starts under the headers, which stay in sight (#1698).
+                    Rectangle first = editor.GetColumnDisplayRectangle(0, true);
+                    Assert.Equal(colours.HeaderBack.Value.ToArgb(), at(first.X + first.Width / 2, 3));
                 }
             }
         }
