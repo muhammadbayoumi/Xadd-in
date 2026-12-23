@@ -329,7 +329,7 @@ namespace mbi.rebarx.ui.drawing
         {
             double room = DetailParts.Width(pieces[j].Words) / 2 + 1;
             double high = j > 0 ? Math.Max(pieces[j].From, pieces[j - 1].To) : pieces[j].From;
-            double low = pieces[j].To;
+            double low = j + 1 < pieces.Count ? Math.Min(pieces[j].To, pieces[j + 1].From) : pieces[j].To;
             return (high + room, low - room);
         }
 

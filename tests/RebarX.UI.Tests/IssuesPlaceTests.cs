@@ -45,7 +45,7 @@ namespace RebarX.UI.Tests
             Assert.Null(Of(Example.Workbook(Example.Settings(Sheet.Row(0, 60, 60, 60, 25))), PileRules.ValueImpossible));
             Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones)), PileRules.NoZones));
             Assert.Equal("Reported; the outputs are still made", Of(Example.Workbook(Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1"))), PileRules.TypedCountDiffers));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"))), PileRules.TypedCountDiffers));
             Assert.Equal("For information", Of(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
                                                                 Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
         }

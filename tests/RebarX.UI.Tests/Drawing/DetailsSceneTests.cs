@@ -143,7 +143,7 @@ namespace RebarX.UI.Tests.Drawing
         public void A_ring_details_lap_writes_its_B_then_the_lap_settings_ask_for(double bar, bool roundAsCode, double b, string words)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 48, 100, roundAsCode: roundAsCode, cover: 75),
+                new PilePreferences(12000, 60, 60, 48, 100, roundAsCode: roundAsCode, cover: 75, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },
@@ -205,6 +205,21 @@ namespace RebarX.UI.Tests.Drawing
             At(97.6 * Mm, centre.Y, a.To);
             Near(0, a.Offset);
             Assert.Equal("A = 976", a.Text);
+        }
+
+        /// <summary>A pile of two cages has four spiral marks (#1222): the title names them as a range, and a label each stays below.</summary>
+        [Fact]
+        public void The_spiral_details_title_stays_short_in_a_pile_of_two_cages()
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75), new[] { new PileTypeRow(0, "P1", 600, 75, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 8, 20) }, new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },
+                new RingZoneRow[0], new PileRow[0]);
+            PileTypeSchedule type = PileSchedule.Build(project).Types[0];
+            string[] texts = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>()
+                                 .Select(l => l.Text).ToArray();
+            Assert.Equal("SPIRAL 03\u201306   1:10", texts[0]);
+            Assert.Equal(5, texts.Length);
         }
 
         [Fact]

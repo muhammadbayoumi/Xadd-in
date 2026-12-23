@@ -108,7 +108,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("Pile B is on rows 6, 7 of Piles. | Correct Pile in Piles, or delete the extra rows.",
                          Of(TableRuleIds.DuplicateKey, Piles(Pile("A1"), unknown, unknown)));
             Assert.EndsWith(" | Correct Cap in Piles, or add the cap to Pile caps.",
-                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, "PC9"))));
+                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, null, "PC9"))));
             Assert.EndsWith(" | Only the first row counts, and its Thickness can't be used. Correct Cap in Pile caps, or delete the extra rows.",
                             Of(TableRuleIds.DuplicateKey, Caps(Sheet.Row("PC1", null), Sheet.Row("PC1", 1800))));
         }
@@ -148,6 +148,22 @@ namespace RebarX.UI.Tests
             Assert.Equal("P1's main bars change size at 10,000 mm, where they are in bundles."
                          + " | P1's main bars and rings are left out. Use one Bar size above and below, or single bars in both zones.",
                          Of(PileRules.BundleChange, Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 20, 20, 2))));
+        }
+
+        [Theory]
+        [InlineData(18000, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 8,500 mm long.",
+                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral.")]
+        [InlineData(11500, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 2,000 mm long.",
+                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. The last one is mostly lap:"
+                    + " one cage in place of the last two would be 12,500 mm long.")]
+        [InlineData(9000, 8000, PileRules.CageOverLimit, "P1 has a cage 10,000 mm long, more than the crane lifts, 8,000 mm.",
+                    "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
+                    + " or for shorter bars Stock length in Settings.")]
+        public void The_cages_a_pile_is_made_in_are_told_in_words(double length, double lifted, string rule, string title, string detail)
+        {
+            Issue issue = PileSchedule.Build(Cage(length, lifted)).Issues.Single(i => i.RuleId == rule);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string saysTitle, out string saysDetail));
+            Assert.Equal((title, detail), (saysTitle, saysDetail));
         }
 
         /// <summary>
@@ -202,6 +218,8 @@ namespace RebarX.UI.Tests
                 new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]),
             [PileRules.ClearSpacing] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 40)),
+            [PileRules.CageSplitByStock] = () => Cage(18000, double.NaN),
+            [PileRules.CageOverLimit] = () => Cage(9000, 8000),
             [PileRules.PileMarkRepeated] = () => With(Piles(Pile("A1"), Pile("A1"))),
             [PileRules.PileWithoutMark] = () => With(Piles(Pile(null))),
             [PileRules.TypeWithoutPiles] = () => With(Types(0), Piles()),
@@ -214,6 +232,12 @@ namespace RebarX.UI.Tests
             [PileRules.UnknownCap] = () => With(Piles(Pile("A1", cap: "PC9"))),
             [PileRules.CapThicknessesDiffer] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800)), Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"))),
         };
+
+        // An 18 m, 11.5 m or other cage of 12 H25 that project 40 bar diameters, with the crane's limit or blank (#1222).
+        private static PileProject Cage(double length, double lifted)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted),
+                               new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
 
         private static PileProject Grades(string steel, string concrete)
             => new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),
@@ -238,6 +262,6 @@ namespace RebarX.UI.Tests
 
         private static KeyValuePair<string, object[][]> Piles(params object[][] rows) => Table(PileTables.Piles, rows);
 
-        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, cap);
+        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, null, cap);
     }
 }
