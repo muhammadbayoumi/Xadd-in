@@ -16,7 +16,8 @@ namespace mbi.rebarx.ui.results
     /// core gives one (<see cref="Suggestion"/>). K-07 to K-09, on the project's steel and concrete grades, have words too
     /// (#1527, #1800), and so has K-10, on a bundle of three's lap (#1580). Z-01, the zones that do not cover their cage, has
     /// the owner's sentence (#1769 -7989192499), the one concept v26 shows. So have the rules that warn and let the drawing go
-    /// on, or stop it where bars run into each other (#1839; <see cref="FindingWords"/>). Every other issue keeps its rule id
+    /// on, or stop it where bars run into each other (#1839; <see cref="FindingWords"/>), and those on piles,
+    /// caps and bundles (#1851; <see cref="PileWords"/>). An issue whose words fail keeps its rule id
     /// and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
@@ -24,9 +25,10 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// The issue's title and line, when its rule has words. An issue whose data lacks a value the words need, or holds a
         /// number that does not read, has none, and keeps its rule id and data. Z-01's words need the project the issue is of.
+        /// <paramref name="drawn"/> tells whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.
         /// </summary>
         internal static bool TryWord(Issue issue, BarShapeReference reference, out string title, out string detail,
-                                     PileProject project = null)
+                                     PileProject project = null, Func<string, bool> drawn = null)
         {
             title = null;
             detail = null;
@@ -119,7 +121,7 @@ namespace mbi.rebarx.ui.results
                     break;
                 }
                 default:
-                    if (!FindingWords.TryWord(issue, data, out title, out detail)) return false;
+                    if (!FindingWords.TryWord(issue, data, out title, out detail) && !PileWords.TryWord(issue, data, project, drawn ?? (type => true), out title, out detail)) return false;
                     break;
             }
             if (data.Failed)

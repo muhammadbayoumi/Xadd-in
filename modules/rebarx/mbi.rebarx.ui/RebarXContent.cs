@@ -1181,6 +1181,8 @@ namespace mbi.rebarx.ui
             string pageId = _noticePage;
             _noticePage = null;
             if (pageId != null) Content.Page(pageId)?.Close(RebarXWords.UndoNoticeId);
+            // The way on to Cage, whose place the notice took, comes back at once.
+            if (pageId == PileTypesPage) LeadToCage(Content.Page(pageId));
             _context?.Redraw();
         }
 
