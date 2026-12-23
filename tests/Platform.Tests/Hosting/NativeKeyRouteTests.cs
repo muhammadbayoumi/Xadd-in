@@ -24,7 +24,10 @@ namespace Platform.Tests.Hosting
     /// that loop: it dispatches every message but the keys, which it keeps. A window on it gets its keys only through
     /// <see cref="NativeKeyRoute"/>, which the shell window holds while it is active. Keys are posted to the thread's
     /// focused window, as Windows posts a typed key, and a typed key is WM_KEYDOWN: its WM_CHAR is TranslateMessage's.
+    /// They run alone (<see cref="ActiveWindowTests"/>): a key sent after another test's window took the activation goes to
+    /// Excel's loop, by design (#1632).
     /// </summary>
+    [Collection(ActiveWindowTests.Name)]
     public class NativeKeyRouteTests
     {
         private const int WM_KEYDOWN = 0x0100;
