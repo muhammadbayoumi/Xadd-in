@@ -59,6 +59,8 @@ namespace mbi.platform.window
         private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
         // The modules' lists of findings it made (CreateFindingsList, #1438), redrawn the same way.
         private readonly List<FindingsList> _lists = new List<FindingsList>();
+        // The modules' choice rows it made (CreateChoiceRow; #1299 part c), redrawn the same way.
+        private readonly List<ChoiceRow> _choiceRows = new List<ChoiceRow>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
         // The confirm card open over the window, if any: an Office theme change rethemes it at once (#994).
@@ -332,6 +334,23 @@ namespace mbi.platform.window
 
         private void OnListDisposed(object sender, EventArgs e) => _lists.Remove((FindingsList)sender);
 
+        /// <inheritdoc/>
+        public ChoiceRow CreateChoiceRow(string label)
+        {
+            if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("A choice row has a label.", nameof(label));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            // The row takes the tables' seam, so that Windows draws its own parts in the pack's theme (#1299 stage 5, must fix 1).
+            var row = new ChoiceRow(label, _theme, _dpi) { ThemeApi = _controlTheme };
+            _choiceRows.Add(row);
+            row.Disposed += OnChoiceRowDisposed;
+            return row;
+        }
+
+        /// <summary>The choice rows the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
+        internal IReadOnlyList<ChoiceRow> ChoiceRows => _choiceRows.AsReadOnly();
+
+        private void OnChoiceRowDisposed(object sender, EventArgs e) => _choiceRows.Remove((ChoiceRow)sender);
+
         /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
         internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
 
@@ -365,6 +384,8 @@ namespace mbi.platform.window
             // And the modules' drawing canvases, wherever they wait (T6a, #1167).
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Palette = theme.Drawing;
             foreach (FindingsList list in _lists.ToList()) list.ApplyTheme(theme);
+            // And the modules' choice rows (#1299 part c).
+            foreach (ChoiceRow row in _choiceRows.ToList()) row.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -391,6 +412,8 @@ namespace mbi.platform.window
             _canvases.Clear();
             foreach (FindingsList list in _lists.ToList()) list.Dispose();
             _lists.Clear();
+            foreach (ChoiceRow row in _choiceRows.ToList()) row.Dispose();
+            _choiceRows.Clear();
             _root.Dispose();
         }
 
@@ -727,6 +750,7 @@ namespace mbi.platform.window
             foreach (TableView table in _tables.ToList()) table.ApplyDpi(_dpi);
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.ApplyDpi(_dpi);
             foreach (FindingsList list in _lists.ToList()) list.ApplyDpi(_dpi);
+            foreach (ChoiceRow row in _choiceRows.ToList()) row.ApplyDpi(_dpi);
             _top.ApplyDpi(dpi);
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);

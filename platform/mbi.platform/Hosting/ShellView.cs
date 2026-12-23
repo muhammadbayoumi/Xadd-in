@@ -54,6 +54,15 @@ namespace mbi.platform.hosting
         DrawingCanvas CreateCanvas(string caption);
 
         /// <summary>
+        /// Makes a module's choice row in the window's colours and at its DPI, and draws it again whenever they change, until
+        /// it is disposed (<see cref="IShellContext.CreateChoiceRow"/>; #1299 part c). The caller puts it in a body, which the
+        /// view owns.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="label"/> is null, empty or white space.</exception>
+        /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
+        ChoiceRow CreateChoiceRow(string label);
+
+        /// <summary>
         /// Opens the side pane on a tab of the content (<see cref="IShellTabs.ShowTab"/>, #1287). A tab the content does not
         /// hold, or one that is inactive, opens nothing.
         /// </summary>

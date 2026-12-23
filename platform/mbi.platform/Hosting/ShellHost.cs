@@ -500,6 +500,13 @@ namespace mbi.platform.hosting
                 if (View == null) throw new InvalidOperationException("The window has no view to draw a list in: ask from a page's or a tab's body.");
                 return View.CreateFindingsList(findings, place, options);
             }
+
+            public ChoiceRow CreateChoiceRow(string label)
+            {
+                if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("A choice row has a label.", nameof(label));
+                if (View == null) throw new InvalidOperationException("The window has no view to draw a choice row in: ask from a page's or a tab's body.");
+                return View.CreateChoiceRow(label);
+            }
         }
     }
 }

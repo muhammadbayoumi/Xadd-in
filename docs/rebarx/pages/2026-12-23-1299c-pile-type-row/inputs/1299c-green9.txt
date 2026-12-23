@@ -1,0 +1,7 @@
+# #1299c round 6's stage 4: the same tests after the change, in the working tree committed as b8fc3086, on hidden desktops (r9-green.ps1)
+=== tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook
+Passed!  - Failed:     0, Passed:    10, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-a6b76bf0
+=== tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_line
+Passed!  - Failed:     0, Passed:     8, Skipped:     0, Total:     8, Duration: 3 s - RebarX.UI.Tests.dll (net48)
+exit=0 desktop=mbi-capture-2bb83991

@@ -23,6 +23,7 @@ namespace RebarX.UI.Tests
             public void Redraw() { }
             public TableView CreateTable(mbi.platform.editing.TableSchema schema) => throw new NotSupportedException();
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => throw new NotSupportedException();
+            public ChoiceRow CreateChoiceRow(string label) => throw new NotSupportedException();
         }
 
         private sealed class NoFindings : IFindingsView
@@ -63,6 +64,7 @@ namespace RebarX.UI.Tests
             public void Redraw() { }
             public TableView CreateTable(mbi.platform.editing.TableSchema schema) => throw new NotSupportedException();
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => throw new NotSupportedException();
+            public ChoiceRow CreateChoiceRow(string label) => throw new NotSupportedException();
 
             public FindingsListOptions Options;
 

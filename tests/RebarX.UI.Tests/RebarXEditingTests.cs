@@ -49,13 +49,21 @@ namespace RebarX.UI.Tests
             // Cage's body is the Pile types table and not its zone tables (#1299 part b). Pile types' own empty state is
             // Cage_NoTypes_ShowsPileTypesEmpty's (RebarXEditingTests.Cage.cs). Settings keeps its row.
             var store = new Store(Keyed.Where(k => k.Table != PileTables.Types).Select(k => k.Table).ToArray());
+            // Cage shows the example's first type, P1, and a zone table that shows one type's zones names the type, as the table
+            // may hold other types' zones (#1299 stage 5).
+            var forP1 = new Dictionary<string, string>
+            {
+                [PileTables.Longitudinal] = "No longitudinal zones for P1 yet.",
+                [PileTables.Spiral] = "No spiral zones for P1 yet.",
+                [PileTables.Rings] = "No ring zones for P1 yet.",
+            };
             With(store, rig =>
             {
                 foreach ((string page, string table, string empty, string add) in Keyed.Where(k => k.Table != PileTables.Types))
                 {
                     TableView view = rig.Open(page).Single(v => Grid(v).Schema.TableId == table);
                     Assert.True(view.ShowsEmpty, table);
-                    Assert.Contains(empty, Descendants(view).OfType<Label>().Select(l => l.Text));
+                    Assert.Contains(forP1.TryGetValue(table, out string named) ? named : empty, Descendants(view).OfType<Label>().Select(l => l.Text));
                     // The Add above the grid, and the empty state's own, both say the table's words.
                     Button[] buttons = Descendants(view).OfType<Button>().Where(b => b.Text == add).ToArray();
                     Assert.Equal(2, buttons.Length);
@@ -667,6 +675,15 @@ namespace RebarX.UI.Tests
                 return new Watch(this, changed);
             }
 
+            /// <summary>Puts a table back in, holding these rows as typed into the sheet, as the user adds its sheet again.</summary>
+            public void Put(string tableId, object[][] rows)
+            {
+                TableSchema schema = RebarXTables.All.Single(s => s.TableId == tableId);
+                Tables.Add(schema.TableId, schema.DefaultName, Sheet.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
+                           rows.Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, schema.Columns.Count)
+                                                                                .Select(i => Cell(i < r.Length ? r[i] : null)).ToArray()));
+            }
+
             /// <summary>The host's signal after a burst of changes, as Excel's thread gives it.</summary>
             public void Changed(string tableId)
             {
@@ -715,10 +732,13 @@ namespace RebarX.UI.Tests
                 return _reads.TryGetValue(tableId, out reads) ? reads : 0;
             }
 
+            /// <summary>The tables every read of which is refused, as Excel refuses a table while a cell in it is being edited.</summary>
+            public HashSet<string> Refused { get; } = new HashSet<string>(StringComparer.Ordinal);
+
             public ReadResult Read(TableSchema schema)
             {
                 _reads[schema.TableId] = ReadsOf(schema.TableId) + 1;
-                return _store.Read(schema);
+                return Refused.Contains(schema.TableId) ? ReadResult.Fail(WriteOutcome.Busy, "editing") : _store.Read(schema);
             }
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);
@@ -805,6 +825,9 @@ namespace RebarX.UI.Tests
         public TableView CreateTable(TableSchema schema) =>
             _view != null ? _view.CreateTable(schema) : throw new InvalidOperationException("No window here.");
 
+        public ChoiceRow CreateChoiceRow(string label) =>
+            _view != null ? _view.CreateChoiceRow(label) : throw new InvalidOperationException("No window here.");
+
         public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption)
         {
             Canvases++;
@@ -829,6 +852,14 @@ namespace RebarX.UI.Tests
 
         public bool IsUiThread => true;
         public void Post(Action action) => _posted.Add(action);
+
+        /// <summary>Runs the first action posted, as one turn of the window's message loop does.</summary>
+        public void RunOnePosted()
+        {
+            Action next = _posted[0];
+            _posted.RemoveAt(0);
+            next();
+        }
 
         /// <summary>Runs what was posted, as the window's message loop does, until nothing is left.</summary>
         public void RunPosted()

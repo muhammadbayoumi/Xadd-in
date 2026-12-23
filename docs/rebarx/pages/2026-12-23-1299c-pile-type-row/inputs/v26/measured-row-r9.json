@@ -1,0 +1,602 @@
+{
+ "1100x640": {
+  "v26": {
+   "label ink": [
+    379,
+    446,
+    104,
+    121
+   ],
+   "label ink width": 68,
+   "label cap (P)": 13,
+   "label ink colour": "#5E5D59",
+   "label mid (cap) y": 111.0,
+   "group box": [
+    462,
+    89,
+    634,
+    130
+   ],
+   "group height": 42,
+   "group width": 173,
+   "group mid y": 109.5,
+   "edge colour": "#DAD8D4",
+   "edge px at top middle": 2,
+   "corner run": 12,
+   "label ink end to group's left line": 15,
+   "segments": [
+    {
+     "text": "P1",
+     "box": [
+      464,
+      519
+     ],
+     "width": 56,
+     "fill": "#141413",
+     "ink": "#FAF9F5",
+     "ink lr": [
+      484,
+      499
+     ],
+     "pad l": 20,
+     "pad r": 20,
+     "ink tb": [
+      105,
+      117
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P2",
+     "box": [
+      520,
+      576
+     ],
+     "width": 57,
+     "fill": "#FAF9F5",
+     "ink": "#5E5D59",
+     "ink lr": [
+      541,
+      558
+     ],
+     "pad l": 21,
+     "pad r": 18,
+     "ink tb": [
+      105,
+      117
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P3",
+     "box": [
+      577,
+      633
+     ],
+     "width": 57,
+     "fill": "#FAF9F5",
+     "ink": "#5E5D59",
+     "ink lr": [
+      597,
+      614
+     ],
+     "pad l": 20,
+     "pad r": 19,
+     "ink tb": [
+      105,
+      117
+     ],
+     "cap": 13
+    }
+   ]
+  },
+  "window": {
+   "label ink": [
+    538,
+    606,
+    134,
+    151
+   ],
+   "label ink width": 69,
+   "label cap (P)": 13,
+   "label ink colour": "#3D3D3A",
+   "label mid (cap) y": 141.0,
+   "group box": [
+    623,
+    120,
+    790,
+    161
+   ],
+   "group height": 42,
+   "group width": 168,
+   "group mid y": 140.5,
+   "edge colour": "#8C8B89",
+   "edge px at top middle": 2,
+   "corner run": 9,
+   "label ink end to group's left line": 16,
+   "segments": [
+    {
+     "text": "P1",
+     "box": [
+      625,
+      678
+     ],
+     "width": 54,
+     "fill": "#141413",
+     "ink": "#FAF9F5",
+     "ink lr": [
+      644,
+      658
+     ],
+     "pad l": 19,
+     "pad r": 20,
+     "ink tb": [
+      135,
+      147
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P2",
+     "box": [
+      679,
+      734
+     ],
+     "width": 56,
+     "fill": "#FAF9F5",
+     "ink": "#3D3D3A",
+     "ink lr": [
+      699,
+      715
+     ],
+     "pad l": 20,
+     "pad r": 19,
+     "ink tb": [
+      135,
+      147
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P3",
+     "box": [
+      735,
+      788
+     ],
+     "width": 54,
+     "fill": "#FAF9F5",
+     "ink": "#3D3D3A",
+     "ink lr": [
+      754,
+      770
+     ],
+     "pad l": 19,
+     "pad r": 18,
+     "ink tb": [
+      135,
+      147
+     ],
+     "cap": 13
+    }
+   ]
+  },
+  "v26 css": {
+   "label": {
+    "x": 251,
+    "y": 64,
+    "w": 47.19,
+    "h": 18.13,
+    "text": "Pile type",
+    "textBox": {
+     "x": 251,
+     "y": 65,
+     "w": 47.19,
+     "h": 16
+    },
+    "color": "rgb(94, 93, 89)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+    "line-height": "18.125px"
+   },
+   "group": {
+    "x": 308.19,
+    "y": 59,
+    "w": 115.25,
+    "h": 28.13,
+    "border-top-width": "1px",
+    "border-top-color": "rgba(31, 30, 29, 0.15)",
+    "border-top-left-radius": "8px",
+    "background-color": "rgba(0, 0, 0, 0)"
+   },
+   "buttons": [
+    {
+     "x": 309.19,
+     "y": 60,
+     "w": 37.75,
+     "h": 26.13,
+     "text": "P1",
+     "pressed": "true",
+     "color": "rgb(250, 249, 245)",
+     "background-color": "rgb(20, 20, 19)",
+     "font-size": "12.5px",
+     "font-weight": "400",
+     "padding-left": "12px",
+     "padding-right": "12px",
+     "padding-top": "4px",
+     "padding-bottom": "4px",
+     "line-height": "18.125px"
+    },
+    {
+     "x": 346.94,
+     "y": 60,
+     "w": 37.75,
+     "h": 26.13,
+     "text": "P2",
+     "pressed": "false",
+     "color": "rgb(94, 93, 89)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "font-size": "12.5px",
+     "font-weight": "400",
+     "padding-left": "12px",
+     "padding-right": "12px",
+     "padding-top": "4px",
+     "padding-bottom": "4px",
+     "line-height": "18.125px"
+    },
+    {
+     "x": 384.69,
+     "y": 60,
+     "w": 37.75,
+     "h": 26.13,
+     "text": "P3",
+     "pressed": "false",
+     "color": "rgb(94, 93, 89)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "font-size": "12.5px",
+     "font-weight": "400",
+     "padding-left": "12px",
+     "padding-right": "12px",
+     "padding-top": "4px",
+     "padding-bottom": "4px",
+     "line-height": "18.125px"
+    }
+   ],
+   "row": {
+    "x": 251,
+    "y": 59,
+    "w": 414,
+    "h": 28.13,
+    "gap": "10px",
+    "align-items": "center",
+    "flex-wrap": "wrap",
+    "margin-bottom": "0px"
+   },
+   "winStyle": {
+    "font-size": "14px",
+    "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+    "line-height": "20.3px"
+   },
+   "title": "Cage · P1 Ø1200",
+   "next": {
+    "x": 251,
+    "y": 101.13,
+    "w": 414,
+    "h": 63.25,
+    "cls": "tchip",
+    "text": "Inputwrites RebarX_PileTypes · RebarX_LongitudinalZones · RebarX_SpiralZones · R"
+   },
+   "cardSubs": [
+    {
+     "x": 266,
+     "y": 236.27,
+     "w": 384,
+     "h": 36.25,
+     "text": "Each bar type has its own zones, measured down from the top of the cage. Select a zone to see its numbers in the side pa",
+     "color": "rgb(94, 93, 89)",
+     "font-size": "12.5px"
+    }
+   ]
+  }
+ },
+ "600x400": {
+  "v26": {
+   "label ink": [
+    25,
+    92,
+    104,
+    121
+   ],
+   "label ink width": 68,
+   "label cap (P)": 13,
+   "label ink colour": "#5E5D59",
+   "label mid (cap) y": 111.0,
+   "group box": [
+    108,
+    89,
+    280,
+    130
+   ],
+   "group height": 42,
+   "group width": 173,
+   "group mid y": 109.5,
+   "edge colour": "#DAD8D4",
+   "edge px at top middle": 2,
+   "corner run": 12,
+   "label ink end to group's left line": 15,
+   "segments": [
+    {
+     "text": "P1",
+     "box": [
+      110,
+      165
+     ],
+     "width": 56,
+     "fill": "#141413",
+     "ink": "#FAF9F5",
+     "ink lr": [
+      130,
+      145
+     ],
+     "pad l": 20,
+     "pad r": 20,
+     "ink tb": [
+      105,
+      117
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P2",
+     "box": [
+      166,
+      222
+     ],
+     "width": 57,
+     "fill": "#FAF9F5",
+     "ink": "#5E5D59",
+     "ink lr": [
+      187,
+      204
+     ],
+     "pad l": 21,
+     "pad r": 18,
+     "ink tb": [
+      105,
+      117
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P3",
+     "box": [
+      223,
+      279
+     ],
+     "width": 57,
+     "fill": "#FAF9F5",
+     "ink": "#5E5D59",
+     "ink lr": [
+      243,
+      260
+     ],
+     "pad l": 20,
+     "pad r": 19,
+     "ink tb": [
+      105,
+      117
+     ],
+     "cap": 13
+    }
+   ]
+  },
+  "window": {
+   "label ink": [
+    58,
+    126,
+    134,
+    151
+   ],
+   "label ink width": 69,
+   "label cap (P)": 13,
+   "label ink colour": "#3D3D3A",
+   "label mid (cap) y": 141.0,
+   "group box": [
+    143,
+    120,
+    310,
+    161
+   ],
+   "group height": 42,
+   "group width": 168,
+   "group mid y": 140.5,
+   "edge colour": "#8C8B89",
+   "edge px at top middle": 2,
+   "corner run": 9,
+   "label ink end to group's left line": 16,
+   "segments": [
+    {
+     "text": "P1",
+     "box": [
+      145,
+      198
+     ],
+     "width": 54,
+     "fill": "#141413",
+     "ink": "#FAF9F5",
+     "ink lr": [
+      164,
+      178
+     ],
+     "pad l": 19,
+     "pad r": 20,
+     "ink tb": [
+      135,
+      147
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P2",
+     "box": [
+      199,
+      254
+     ],
+     "width": 56,
+     "fill": "#FAF9F5",
+     "ink": "#3D3D3A",
+     "ink lr": [
+      219,
+      235
+     ],
+     "pad l": 20,
+     "pad r": 19,
+     "ink tb": [
+      135,
+      147
+     ],
+     "cap": 13
+    },
+    {
+     "text": "P3",
+     "box": [
+      255,
+      308
+     ],
+     "width": 54,
+     "fill": "#FAF9F5",
+     "ink": "#3D3D3A",
+     "ink lr": [
+      274,
+      290
+     ],
+     "pad l": 19,
+     "pad r": 18,
+     "ink tb": [
+      135,
+      147
+     ],
+     "cap": 13
+    }
+   ]
+  },
+  "v26 css": {
+   "label": {
+    "x": 15,
+    "y": 64,
+    "w": 47.19,
+    "h": 18.13,
+    "text": "Pile type",
+    "textBox": {
+     "x": 15,
+     "y": 65,
+     "w": 47.19,
+     "h": 16
+    },
+    "color": "rgb(94, 93, 89)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+    "line-height": "18.125px"
+   },
+   "group": {
+    "x": 72.19,
+    "y": 59,
+    "w": 115.25,
+    "h": 28.13,
+    "border-top-width": "1px",
+    "border-top-color": "rgba(31, 30, 29, 0.15)",
+    "border-top-left-radius": "8px",
+    "background-color": "rgba(0, 0, 0, 0)"
+   },
+   "buttons": [
+    {
+     "x": 73.19,
+     "y": 60,
+     "w": 37.75,
+     "h": 26.13,
+     "text": "P1",
+     "pressed": "true",
+     "color": "rgb(250, 249, 245)",
+     "background-color": "rgb(20, 20, 19)",
+     "font-size": "12.5px",
+     "font-weight": "400",
+     "padding-left": "12px",
+     "padding-right": "12px",
+     "padding-top": "4px",
+     "padding-bottom": "4px",
+     "line-height": "18.125px"
+    },
+    {
+     "x": 110.94,
+     "y": 60,
+     "w": 37.75,
+     "h": 26.13,
+     "text": "P2",
+     "pressed": "false",
+     "color": "rgb(94, 93, 89)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "font-size": "12.5px",
+     "font-weight": "400",
+     "padding-left": "12px",
+     "padding-right": "12px",
+     "padding-top": "4px",
+     "padding-bottom": "4px",
+     "line-height": "18.125px"
+    },
+    {
+     "x": 148.69,
+     "y": 60,
+     "w": 37.75,
+     "h": 26.13,
+     "text": "P3",
+     "pressed": "false",
+     "color": "rgb(94, 93, 89)",
+     "background-color": "rgba(0, 0, 0, 0)",
+     "font-size": "12.5px",
+     "font-weight": "400",
+     "padding-left": "12px",
+     "padding-right": "12px",
+     "padding-top": "4px",
+     "padding-bottom": "4px",
+     "line-height": "18.125px"
+    }
+   ],
+   "row": {
+    "x": 15,
+    "y": 59,
+    "w": 570,
+    "h": 28.13,
+    "gap": "10px",
+    "align-items": "center",
+    "flex-wrap": "wrap",
+    "margin-bottom": "0px"
+   },
+   "winStyle": {
+    "font-size": "14px",
+    "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+    "line-height": "20.3px"
+   },
+   "title": "Cage · P1 Ø1200",
+   "next": {
+    "x": 15,
+    "y": 101.13,
+    "w": 570,
+    "h": 42.25,
+    "cls": "tchip",
+    "text": "Inputwrites RebarX_PileTypes · RebarX_LongitudinalZones · RebarX_SpiralZones · R"
+   },
+   "cardSubs": [
+    {
+     "x": 30,
+     "y": 215.27,
+     "w": 540,
+     "h": 36.25,
+     "text": "Each bar type has its own zones, measured down from the top of the cage. Select a zone to see its numbers in the side pa",
+     "color": "rgb(94, 93, 89)",
+     "font-size": "12.5px"
+    }
+   ]
+  }
+ }
+}
