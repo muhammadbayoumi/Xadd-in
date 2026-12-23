@@ -613,6 +613,21 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Rows_too_many_under_a_total_row_go_from_the_gap_and_never_the_total_row()
+        {
+            // RebarX_MassBySize 29-32 with its total on 32, then two blank rows too many: RebarX_MassByType 37-41.
+            ExistingSheet found = new ExistingSheet("RebarX BBS", StampValue2(Stamp(), resultsLastRow: 41), new[]
+            {
+                new ExistingTable("RebarX_BBS", 16, 1, Headers, 26),
+                new ExistingTable("RebarX_MassBySize", 29, 1, Headers, 32, true),
+                new ExistingTable("RebarX_MassByType", 37, 1, Headers, 41, true),
+            }, 41);
+
+            Assert.Equal(new[] { RowChange.Delete(33, 2), RowChange.Insert(32, 1) }, PlanWith(BbsSheet(2, 10, 3, 3), found).Plan.RowChanges);
+            Assert.Equal(new[] { RowChange.Delete(33, 2), RowChange.Delete(31, 1) }, PlanWith(BbsSheet(2, 10, 1, 3), found).Plan.RowChanges);
+        }
+
+        [Fact]
         public void A_table_whose_total_row_the_user_turned_off_is_resized()
         {
             ResultSheetPlan plan = PlanWith(BbsSheet(2, 10, 2, 1), NoTotal(Written(BbsSheet(2, 10, 2, 3)), "RebarX_MassByType")).Plan;
