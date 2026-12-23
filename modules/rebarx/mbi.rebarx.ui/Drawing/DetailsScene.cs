@@ -212,7 +212,7 @@ namespace mbi.rebarx.ui.drawing
 
             // s2:714: the title, the marks' numbers and the scale.
             texts.Add(new Label(pile, paper.P(0, top - TitleDownMm),
-                                "SPIRAL " + string.Join(", ", bars.Select(x => BarLabels.Number(x.Mark))) + paper.Scale,
+                                "SPIRAL " + BarLabels.Numbers(bars.Select(x => x.Mark)) + paper.Scale,
                                 TitleMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
 
             // s2:715: the faint lines at the helix's two edges.

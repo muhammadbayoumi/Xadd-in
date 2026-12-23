@@ -1643,7 +1643,8 @@ namespace mbi.rebarx.core
         /// the whole stock bars of <paramref name="first"/>, the bar line that stands in every zone, while their feet are within
         /// the limit of its top, the projection counted. So a joint is a lap that is there anyway, from the lower bar's top to the
         /// upper bar's foot, and one bar longer than the limit is still a cage. Where the bar size changes, the next bar can start
-        /// above the last piece of the run before it: the two are one cage, from the higher top. None where a zone bundles its bars.
+        /// above the last piece of the run before it: the two are one cage, from the higher top. A bar of a zone shorter than its
+        /// lap can end above the bar before it: it is in that bar's cage, whose foot stays. None where a zone bundles its bars.
         /// </summary>
         private List<Piece> Cages(List<PileZoneRow> zones, Line first)
         {
@@ -1652,8 +1653,9 @@ namespace mbi.rebarx.core
             foreach (Piece bar in first.Runs.SelectMany(run => StockPieces(run)))
             {
                 int last = cages.Count - 1;
-                if (last >= 0 && (bar.From < cages[last].From || bar.To - cages[last].From <= _preferences.CageLimit + Tol))
-                    cages[last] = new Piece(Math.Min(cages[last].From, bar.From), bar.To, cages[last].Bar);
+                if (last >= 0 && (bar.From < cages[last].From || bar.To <= cages[last].To + Tol
+                                  || bar.To - cages[last].From <= _preferences.CageLimit + Tol))
+                    cages[last] = new Piece(Math.Min(cages[last].From, bar.From), Math.Max(cages[last].To, bar.To), cages[last].Bar);
                 else
                     cages.Add(bar);
             }

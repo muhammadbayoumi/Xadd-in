@@ -243,6 +243,8 @@ namespace RebarX.Core.Tests
                 { "cages-lap-and-closing-turns", 174 },
                 { "cages-size-short-piece", 224 },
                 { "cages-added-larger", 271 },
+                { "cages-short-zone", 222 },
+                { "cages-short-zone-low-limit", 190 },
                 { "warned-thin-spiral", 94 },
             };
 

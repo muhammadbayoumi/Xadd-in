@@ -55,7 +55,7 @@ namespace RebarX.Core.Tests
 
         /// <summary>
         /// The joint's other two choices: 1.5 closing turns on each spiral, with the lap or in its place. A turn is
-        /// √((π × 1012)² + 150²) = 3,182.8 mm, so the two take 9,548 mm more than none.
+        /// √((π × 988)² + 150²) = 3,107.5 mm, so the two take 9,322 mm more than none.
         /// </summary>
         [Theory]
         [InlineData(SpiralAtCageJoint.Lap, 0, 1)]
@@ -130,6 +130,61 @@ namespace RebarX.Core.Tests
             Assert.Equal(("2", "10000", "22000"), (split.Data["cages"], split.Data["from2"], split.Data["to2"]));
         }
 
+        /// <summary>
+        /// The same pile where that top decides where the next cage starts: at 22,300 the second cage, 12 m from its H32's top,
+        /// takes no more; with 8,000 typed both are over the limit, and the H16's piece is still in the second.
+        /// </summary>
+        [Theory]
+        [InlineData(22300, double.NaN, new double[] { -640, 11360, 10000, 22000, 20080, 22300 })]
+        [InlineData(22000, 8000, new double[] { -640, 11360, 10000, 22000 })]
+        public void The_highest_bar_of_a_cage_decides_what_it_holds(double cage, double lifted, double[] cages)
+        {
+            Input input = Pile(cage, zones: new double[] { 0, 10000, 12, 16, 10000, cage, 12, 32 });
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, BarPastSizeChange.Smaller, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: lifted);
+            Assert.Equal(cages, input.Build().Types[0].Cages.SelectMany(c => new[] { c.From, c.To }));
+        }
+
+        /// <summary>
+        /// H32 to 6,000, H20 to 6,500, then H16: the 500 zone is shorter than what the H32's lap is longer than the H20's, so the
+        /// H20s end at 7,700, above the H32s' foot, 7,920. They are in the H32s' cage, whose foot stays, and no H32 is cut.
+        /// </summary>
+        [Fact]
+        public void A_zone_shorter_than_a_lap_leaves_the_cages_foot_where_it_is()
+        {
+            PileTypeSchedule type = Pile(18000, double.NaN, AddedBarsStart.OneLapAbove, 0, 6000, 12, 32, 6000, 6500, 12, 20, 6500, 18000, 12, 16)
+                                        .Build().Types[0];
+            Assert.Equal(9200, Assert.Single(type.Bars, b => b.Role == BarRole.Longitudinal && b.Bar == 32).Length);
+            Assert.Equal(7920, type.Cages[0].To);
+            Assert.Equal(2, type.Cages.Count);
+        }
+
+        /// <summary>A zone in two cages gives its spiral lap, 48 x 12, though its part in the lower cage is one bar short of a full one.</summary>
+        [Fact]
+        public void A_spiral_zone_in_two_cages_gives_its_lap()
+        {
+            var input = new Input
+            {
+                Preferences = new PilePreferences(12000, 60, 48, 48, 100, maxLiftedCageLength: 13500),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 100, 14500, 1) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 12500, 12, 150), new SpiralZoneRow(1, "P1", 12500, 14500, 12, 150) },
+                Rings = new List<RingZoneRow>(), Piles = new List<PileRow>(),
+            };
+            CageZone zone = input.WithLongitudinal(0, 14500, 16, 20).Build().Types[0].Zones.First(z => z.Table == PileTables.Spiral);
+            Assert.Equal(576.0, zone.SpiralLap);
+        }
+
+        /// <summary>K-04 suggests a higher lap only where no cage is then longer than the crane lifts.</summary>
+        [Theory]
+        [InlineData(12000, true)]
+        [InlineData(8500, false)]
+        public void A_raised_lap_never_makes_a_cage_too_long_to_lift(double lifted, bool rises)
+        {
+            Input input = Pile(14000, zones: new double[] { 0, 11500, 12, 20, 11500, 14000, 12, 25 });
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, BarPastSizeChange.Smaller, maxLiftedCageLength: lifted);
+            Assert.Equal(rises, Of(input.Build(), PileRules.LastBarHalfLap).Any(i => i.Data.ContainsKey("rise")));
+        }
+
         /// <summary>A cage over a typed limit warns, and is made as it was; one just as long says nothing.</summary>
         [Theory]
         [InlineData(8000, true)]
@@ -169,6 +224,14 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = Pile(18000, lifted, AddedBarsStart.OneLapAbove, 0, 9000, 12, 25, 10000, 18000, 12, 25).Build();
             Assert.Equal(stops, schedule.Types[0].Blocked.Contains(BarRole.Spiral));
             Assert.Contains(BarRole.Longitudinal, schedule.Types[0].Blocked);
+        }
+
+        /// <summary>The bars above the cut-off count: 11.5 m and 1,000 of projection is over a 12 m stock bar.</summary>
+        [Fact]
+        public void The_projection_counts_where_the_main_bars_are_stopped()
+        {
+            PileSchedule schedule = Pile(11500, double.NaN, AddedBarsStart.OneLapAbove, 0, 5000, 12, 25, 6000, 11500, 12, 25).Build();
+            Assert.Contains(BarRole.Spiral, schedule.Types[0].Blocked);
         }
     }
 }

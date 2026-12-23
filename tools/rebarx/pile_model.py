@@ -751,7 +751,8 @@ def cages_of(zones, chain, s, stock):
     bar line, which stands in every zone. The crane's limit alone decides: a cage gathers that line's whole stock bars while
     their feet are within the limit of its top, the projection counted. So a joint is a lap that is there anyway, from the
     lower bar's top to the upper bar's foot. One bar longer than the limit is still a cage. Where the bar size changes, the next
-    bar can start above the last piece of the run before it: the two are one cage, from the higher top. None where a zone bundles its bars:
+    bar can start above the last piece of the run before it: the two are one cage, from the higher top. A bar of a zone
+    shorter than its lap can end above the bar before it: it is in that bar's cage, whose foot stays. None where a zone bundles its bars:
     their laps at a joint are the next part's."""
     if any(bundle_of(z) > 1 for z in zones):
         return []
@@ -759,8 +760,9 @@ def cages_of(zones, chain, s, stock):
     line = [p for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
     cages = [list(line[0])]
     for a, b in line[1:]:
-        if a < cages[-1][0] or b - cages[-1][0] <= limit + TOL:
-            cages[-1] = [min(a, cages[-1][0]), b]
+        top, foot = cages[-1]
+        if a < top or b <= foot + TOL or b - top <= limit + TOL:
+            cages[-1] = [min(a, top), max(b, foot)]
         else:
             cages.append([a, b])
     return [tuple(c) for c in cages]
@@ -2746,6 +2748,11 @@ def cage_cases():
             ("added-larger", "H16 to H32 at 11,800, and 4 H32 added a lap above: they start inside their own lap to the joint, so they "
              "are the lower cage's, whole, and it is that much longer.",
              zoned(28200.0, (0.0, 11800.0, 8, 16.0), (11800.0, 28200.0, 12, 32.0), past_size="Smaller")),
+            ("short-zone", "26 m, H32 to 8,200, H20 to 9,800 and H25 below: the H20s end above the H32s' foot, 1,600 being less than a "
+             "lap, so they are in the H32s' cage and no H32 is cut.",
+             zoned(26000.0, (0.0, 8200.0, 12, 32.0), (8200.0, 9800.0, 12, 20.0), (9800.0, 26000.0, 12, 25.0))),
+            ("short-zone-low-limit", "A zone of 100 mm and 8,000 typed: the joints go down in order, and each cage's spiral has a length.",
+             zoned(18000.0, (0.0, 7700.0, 16, 32.0), (7700.0, 7800.0, 12, 25.0), (7800.0, 18000.0, 12, 20.0), lifted=8000.0)),
             ("spiral-sizes", "The spiral grows from H12 to H16 at 11,000, the joint's foot: the upper one runs on by the H16's lap.",
              zoned(18000.0, (0.0, 18000.0, 12, 25.0), spiral=[(0.0, 11000.0, 12.0, 150.0), (11000.0, 18000.0, 16.0, 150.0)],
                    past_size="Smaller")),
