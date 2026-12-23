@@ -1,0 +1,211 @@
+@@@ EDIT the inputs round 6 adds
+@@@ OLD
+  --broken6   1299c-break6.txt: the band's test run with the band put back to its old width, as reported
+@@@ NEW
+  --broken6   1299c-break6.txt: the band's test run with the band put back to its old width, as reported
+  --broken7   1299c-break7.txt: the line's value looks broken eleven ways, each run against its tests, as reported
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line tests, which the page names
+  --rebarx-run  1299c-rebarx-run.txt: every RebarX window test, Cage's line tests among them, as reported
+  --q1a       1299c-1377-q1a.md: #1377's answer Q1 A and its task 2, which the page quotes word for word
+  --sizes     WindowSizes.cs: the window's least size, for the least page
+@@@ END
+@@@ EDIT the tests folder holds the look tests too
+@@@ OLD
+  --tests     the folder of ChoiceRowKeyTests.cs, ChoiceRowEdgeTests.cs and ChoiceRowGlyphTests.cs, whose tests the
+              page names
+@@@ NEW
+  --tests     the folder of ChoiceRowKeyTests.cs, ChoiceRowEdgeTests.cs, ChoiceRowGlyphTests.cs and
+              ChoiceRowLookTests.cs, whose tests the page names
+@@@ END
+@@@ EDIT the arguments
+@@@ OLD
+for name in ("cap", "contrast", "c", "edges", "cost", "keys", "broken", "broken2", "broken3", "broken4", "broken5", "broken6", "tests", "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+@@@ NEW
+for name in ("cap", "contrast", "c", "edges", "cost", "keys", "broken", "broken2", "broken3", "broken4", "broken5", "broken6",
+             "broken7", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+ap.add_argument("--cage-tests", required=True)
+ap.add_argument("--rebarx-run", required=True)
+@@@ END
+@@@ EDIT the look tests are named too, and Cage's line tests
+@@@ OLD
+for f in ("ChoiceRowKeyTests.cs", "ChoiceRowEdgeTests.cs", "ChoiceRowGlyphTests.cs"):
+    src = (tests_dir / f).read_text(encoding="utf-8")
+    for m in re.finditer(r"\[(Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (\w+)\(", src):
+        tests[m.group(2)] = f
+@@@ NEW
+for f in ("ChoiceRowKeyTests.cs", "ChoiceRowEdgeTests.cs", "ChoiceRowGlyphTests.cs", "ChoiceRowLookTests.cs"):
+    src = (tests_dir / f).read_text(encoding="utf-8")
+    for m in re.finditer(r"\[(Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (\w+)\(", src):
+        tests[m.group(2)] = f
+# Cage's line tests, among RebarX's window tests: their names from the source, their result from the run of them all.
+cage_src = pathlib.Path(a.cage_tests).read_text(encoding="utf-8")
+cage_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (Cage_line_\w+)\(", cage_src)
+rebarx_run = pathlib.Path(a.rebarx_run).read_text(encoding="utf-8-sig")
+rx = re.search(r"Passed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", rebarx_run)
+rx_sha = re.search(r"at ([0-9a-f]{7,}),", rebarx_run)
+if not rx or rx.group(1) != "0" or rx.group(2) != rx.group(4) or "exit=0" not in rebarx_run:
+    fail("RebarX's window tests did not pass whole: %s" % (rx.group(0) if rx else "no result line"))
+@@@ END
+@@@ EDIT the seventh break run: the line's looks broken eleven ways
+@@@ OLD
+brk6_sha = re.search(r"at ([0-9a-f]{7,}) plus that one change", broken6_run)
+@@@ NEW
+brk6_sha = re.search(r"at ([0-9a-f]{7,}) plus that one change", broken6_run)
+# The seventh (stage 5 round 5's return to stage 4): the line's value looks broken eleven ways, six in the row and five in
+# Cage's line, each run against its tests. Each break must have landed (its diff one line) and turned its tests red.
+broken7_run = pathlib.Path(a.broken7).read_text(encoding="utf-8-sig")
+brk7_sha = re.search(r"broken eleven ways at ([0-9a-f]{7,}),", broken7_run)
+BREAKS7 = []
+for part in re.split(r"^=== ", broken7_run, flags=re.M)[1:]:
+    head = re.match(r"([KL]\d) made: (.+?)\s+\[tests/([\w.]+)::FullyQualifiedName~(\w+)\]", part)
+    landed = re.search(r"^diff: (\d+)\t(\d+)\t(\S+)$", part, re.M)
+    res = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", part)
+    if not head or not landed or not res:
+        fail("the line's break run: a part without its break, its diff or a failed run: %r" % part[:60])
+        continue
+    if (landed.group(1), landed.group(2)) != ("1", "1"):
+        fail("the line's break %s changed %s lines for %s, one expected" % (head.group(1), landed.group(2), landed.group(1)))
+    row_way = head.group(1).startswith("K")
+    if (head.group(4), landed.group(3).rsplit("/", 1)[-1]) != (("ChoiceRowLook", "ChoiceRow.cs") if row_way
+                                                             else ("Cage_line", "RebarXContent.cs")):
+        fail("the line's break %s: %s made in %s, which the page does not say" % (
+            head.group(1), head.group(4), landed.group(3)))
+    if res.group(1) == "0":
+        fail("the line's break %s turned no test red" % head.group(1))
+    BREAKS7.append((head.group(1), head.group(2), head.group(4), landed.group(3), res.group(1), res.group(4)))
+if [b[0] for b in BREAKS7] != ["K1", "K2", "K3", "K4", "K5", "K6", "L1", "L2", "L3", "L4", "L5"]:
+    fail("the line's break run: %s, K1 to K6 and L1 to L5 expected" % [b[0] for b in BREAKS7])
+@@@ END
+@@@ EDIT the window's least size, and #1377's Q1 A to quote
+@@@ OLD
+const["MinWidth"] = const.get("ChoiceHeight", -1)
+@@@ NEW
+const["MinWidth"] = const.get("ChoiceHeight", -1)
+SIZES = {m.group(1): int(m.group(2)) for m in re.finditer(r"public const int (\w+) = (\d+);",
+                                                          pathlib.Path(a.sizes).read_text(encoding="utf-8"))}
+q1a_src = pathlib.Path(a.q1a).read_text(encoding="utf-8")
+@@@ END
+@@@ EDIT a quote from #1377's Q1 A is checked against it
+@@@ OLD
+def md(text):
+@@@ NEW
+def quote_q1a(text):
+    if text not in q1a_src:
+        fail("not in #1377's Q1 A, word for word: " + text)
+    return "<blockquote>" + md(text) + "</blockquote>"
+
+
+def md(text):
+@@@ END
+@@@ EDIT the state of a typed count the piles do not match
+@@@ OLD
+add(rows("no-piles", "a", ["clay-light", "clay-dark"], ROW_BAND))
+add(windows("no-piles", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("no-piles", "a", ["clay-light", "clay-dark"], "600x400"))
+@@@ NEW
+add(rows("no-piles", "a", ["clay-light", "clay-dark"], ROW_BAND))
+add(windows("no-piles", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("no-piles", "a", ["clay-light", "clay-dark"], "600x400"))
+add('<h3 id="typed-count-differs">A typed Pile count the piles do not match (in A: the state is the line\'s count)</h3>'
+    "<p>P2 chosen, its Pile count typed 4 while Piles names P2 twice. The core counts the rows, so the drawings and the "
+    "sheet take 2 piles for P2. #1377's task 2, as the owner's answer Q1 A (-7954919905) sets it:</p>")
+add(quote_q1a("A typed count feeds only check P-06, and the cell shows it upright, as today. If it differs from the "
+              "counted one, the row keeps it while its masses use the counted one, and only P-06's warning on the cell "
+              "says so."))
+add("<p>The line follows the table: «4 piles», upright, as typed. Its mass per pile is the one the sheet prints for P2, "
+    "which the sheet works out from the 2 piles it counts; a test checks both (section 5). The line says nothing of P-06: "
+    "Q1 A gives that to the cell alone.</p>")
+add(rows("typed-count-differs", "a", ["clay-light", "clay-dark"], ROW_BAND))
+add(windows("typed-count-differs", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("typed-count-differs", "a", ["clay-light", "clay-dark"], "600x400"))
+@@@ END
+@@@ EDIT the sheet's intro: every round, not four
+@@@ OLD
+    "Each part's rows are quoted from the study's map (#1299, stage 2), word for word; the last column says what stage 5's "
+    "four rounds corrected.</p>")
+@@@ NEW
+    "Each part's rows are quoted from the study's map (#1299, stage 2), word for word; the last column says what stage 5's "
+    "rounds corrected or added.</p>")
+@@@ END
+@@@ EDIT row 15's note: the looks
+@@@ OLD
+    15: "Round 1: «Ø1200 mm», «cage length 18000 mm»: the tables' own number format and header, as the two sit on one "
+        "screen. Round 5: the line ends with the type's mass per pile, from #1378 (below).",
+@@@ NEW
+    15: "Round 1: «Ø1200 mm», «cage length 18000 mm»: the tables' own number format and header, as the two sit on one "
+        "screen. Round 5: the line ends with the type's mass per pile, from #1378 (below). Round 5's review: each value "
+        "takes its kind's look, #1377 Q1 A (below).",
+@@@ END
+@@@ EDIT the mass: the derived look, and the dash upright
+@@@ OLD
+    "never worked out again (#1449 A, -7957299383), in the column's own format, one decimal, and in italics as a value "
+    "the reading derives (#986). Where the sheet prints none, the line shows (–) in its own muted colour, as "
+    "Supabase's grid shows a value it cannot give (<code>QueryPerformanceGrid.tsx@86c813ec:255</code>, "
+    "<code>text-muted</code>; #1378's row 15): for a type of no pile, after its «0 piles» (the no-pile state, section "
+@@@ NEW
+    "never worked out again (#1449 A, -7957299383), in the column's own format, one decimal, in the derived look (#1377 "
+    "Q1 A, below). Where the sheet prints none, the line shows a dash, «–», upright in the line's colour, as Q1 A gives "
+    "a missing value no kind, and as Supabase's grid shows a value it cannot give "
+    "(<code>QueryPerformanceGrid.tsx@86c813ec:255</code>, <code>text-muted</code>; #1378's row 15): for a type of no "
+    "pile, after its «0 piles» (the no-pile state, section "
+@@@ END
+@@@ EDIT the line's looks, the legend, and the other work
+@@@ FROM
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch with #1545 (the gallery draws "
+@@@ THROUGH
+    "which #1475 added, is not on the line, as the task's line has none.</li></ul></section>")
+@@@ NEW
+LINE_PAIR = "label, note and line (muted-foreground) on the ground"
+DERIVED_PAIR = "a derived value on the line (muted-foreground, italic) on the ground"
+INHERITED_PAIR = "an inherited value on the line (tertiary-foreground, italic, with its mark) on the ground"
+for p, _, _ in CL:
+    if tok(p, "A", LINE_PAIR)["fg"] != tok(p, "A", DERIVED_PAIR)["fg"]:
+        fail("the page says a derived value on the line is in the line's colour, and in %s it is not" % p)
+add("<li><strong>Each value on the line takes its kind's look</strong>, as the tables draw the same value (#1377 Q1 A, "
+    "-7954919905). The look comes from the tables' one place for it, <code>TableEditorColours.LookOf</code> (#1519, "
+    "merged), so the line decides none of its own:</li></ul>")
+add('<div class="wide"><table><thead><tr><th>Part of the line</th><th>Kind</th><th>Look</th><th>Where its value comes '
+    "from</th></tr></thead><tbody>"
+    "<tr><td>The type's mark, the words before each value, the separators</td><td>none</td><td>upright, the line's "
+    "colour</td><td>row 15</td></tr>"
+    "<tr><td>A typed Diameter, Cover, Cage length or Pile count</td><td>typed</td><td>upright, the line's colour</td>"
+    "<td>the type's row in Pile types</td></tr>"
+    "<tr><td>A blank Cover</td><td>inherited</td><td>italic, <code>tertiary-foreground</code>, «↓» after it</td>"
+    "<td>Settings' cover, taken as it is, as Pile types shows it in the blank cell</td></tr>"
+    "<tr><td>A blank Pile count</td><td>derived</td><td>italic, <code>muted-foreground</code></td><td>the piles that "
+    "name the type in Piles, as the core counts them and Pile types shows them in the blank cell</td></tr>"
+    "<tr><td>Mass per pile</td><td>derived</td><td>italic, <code>muted-foreground</code></td><td>what the sheet "
+    "prints for the type (<code>BbsMasses.KgPerPile</code>)</td></tr>"
+    "<tr><td>No mass per pile: the dash</td><td>none</td><td>upright, the line's colour</td><td>none</td></tr>"
+    "</tbody></table></div>")
+add("<p>Q1 A sets the tables' looks, a typed value upright in <code>foreground</code>; #1519 builds that as no colour "
+    "of its own, so a typed value keeps the colour of what it sits in: <code>foreground</code> in a table, and here the "
+    "line's <code>muted-foreground</code>, as row 15 makes the line a muted description under the choices. That is a "
+    "derived value's colour too, so on the line a typed value and a derived one differ by their italics alone. #1377's "
+    "task 2 asks that no two kinds differ by colour alone: the italics or the «↓» set each pair apart. A blank Diameter "
+    "or Cage length has nothing to fall back on, so the line leaves it out. Each colour's contrast is in section 6.</p>"
+    "<ul>")
+least_h = SIZES.get("MinimumHeight", -1) - SIZES.get("TopRowHeight", 0) - SIZES.get("StatusLineHeight", 0)
+shown.add("%d DIP" % least_h)
+add("<li><strong>The page's legend line</strong> (#1562, merged) names the kinds of value a page's tables show, above "
+    "its first table. On Cage it sits under this row, directly above the first table, as #1562 places it on every "
+    "page: the row is docked first, the legend under it, and the tables scroll under both. At the window's least page, "
+    "%d × %d DIP, Cage's first zone row still shows under the two (<code>PageBodyTests</code>). The legend counts only "
+    "its tables' kinds, «Typed · Derived» on Cage, so the line's inherited «↓» has no key there yet: #1596. Its fix, "
+    "#1630 (a draft), lets the legend count the kinds a page's other parts show; the build makes the row's line report "
+    "its kinds, so Cage's legend names «Inherited ↓» while the line shows it.</li>" % (SIZES.get("PageFloor", -1), least_h))
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>33c58b82</code>, "
+    "with #1519 (the tables' value looks, <code>258718ad</code>) and #1562 (the legend line, Cage's one From–to column, "
+    "and Pile count derived, <code>33c58b82</code>), after #1545, #1535, #1534, #1515, #1448, #1475 and #1484. Open "
+    "PRs on the same files: #1607 (#1378's part 2) gives the tables and the Drawing tab one shared read of the core's "
+    "results, with #1598's fix, so a block table the reading refuses no longer counts as read; the build takes that "
+    "read for the line's mass and the drawings' left-out list, and this study's own read goes. It changes "
+    "<code>RebarXContent.cs</code>, <code>BbsSchedule.cs</code> and <code>PageBodyTests.cs</code>, in other lines "
+    "than this study's. #1599 (the Issues tab, a draft) changes <code>RebarXContent.cs</code> and the gallery's "
+    "<code>RebarXScenarios.cs</code>; #1626 (a draft) changes <code>PageBodyTests.cs</code> and the gallery's file; "
+    "#1630 is above. Whichever merges second merges main in. No open PR touches <code>ChoiceRow.cs</code> or its "
+    "tests. The line's «cover» is the Cover column, as its header says; Bottom cover, which #1475 added, is not on "
+    "the line, as the task's line has none.</li></ul></section>")
+@@@ END

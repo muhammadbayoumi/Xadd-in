@@ -1,0 +1,376 @@
+@@@ EDIT docstring: the capture at the merge of main 2cbdb4b7
+@@@ OLD
+  --c         1299c-c-contrast-cap19.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges19.json: A's and B's edges, read from the pictures' pixels
+@@@ NEW
+  --c         1299c-c-contrast-cap20.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges20.json: A's and B's edges, read from the pictures' pixels
+@@@ END
+@@@ EDIT docstring: the row's marks' breaks, and the runs at the pictures' commit
+@@@ OLD
+  --green10   1299c-green10.txt: the same tests after the merge, as reported
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line and legend tests, which the page names
+  --rebarx-run  1299c-rebarx-r9.txt: every RebarX window test, Cage's line and legend tests among them, as reported
+  --open-prs  1299c-open-prs-r10.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ NEW
+  --green10   1299c-green10.txt: the same tests after the merge, as reported
+  --broken10  1299c-break10.txt: the row's marks broken three ways, each run against Cage's tests, as reported
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line, legend and row-mark tests, which the page names
+  --rebarx-run  1299c-rebarx-r10.txt: every RebarX window test, Cage's line, legend and row-mark tests among them, at the
+                pictures' commit, as reported
+  --row-merge 1299c-row-merge.txt: the row's own tests run again at the pictures' commit, as reported
+  --open-prs  1299c-open-prs-r11.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ END
+@@@ EDIT docstring: the two commits
+@@@ OLD
+  --sha       the commit the pictures were taken from
+  --tests-sha the commit the row's tests, breaks, twins and runs ran at
+@@@ NEW
+  --sha       the commit the pictures were taken from, where every RebarX window test and the row's own tests ran again
+  --tests-sha the commit the row's tests, breaks, twins and runs ran at; the pictures' commit merges main into it, and
+              changes no file of the row's, of the window's or of the row's tests, as the page checks
+@@@ END
+@@@ EDIT arguments: broken10 and row-merge
+@@@ OLD
+             "broken7", "broken8", "broken9", "red9", "green9", "red10", "green10", "q1a", "sizes", "tests", "row",
+             "study", "sha", "out"):
+@@@ NEW
+             "broken7", "broken8", "broken9", "broken10", "red9", "green9", "red10", "green10", "q1a", "sizes", "tests",
+             "row", "study", "sha", "out"):
+@@@ END
+@@@ EDIT arguments: the row's own tests at the pictures' commit
+@@@ OLD
+ap.add_argument("--rebarx-run", required=True)
+@@@ NEW
+ap.add_argument("--rebarx-run", required=True)
+ap.add_argument("--row-merge", required=True)
+@@@ END
+@@@ EDIT Cage's tests: the row-mark test among them
+@@@ OLD
+# Cage's line tests, among RebarX's window tests: their names from the source, their result from the run of them all.
+cage_src = pathlib.Path(a.cage_tests).read_text(encoding="utf-8")
+cage_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (Cage_(?:line|legend)_\w+)\(", cage_src)
+@@@ NEW
+# Cage's line, legend and row-mark tests, among RebarX's window tests: their names from the source, their result from the
+# run of them all.
+cage_src = pathlib.Path(a.cage_tests).read_text(encoding="utf-8")
+cage_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (Cage_(?:line|legend|row)_\w+)\(",
+                        cage_src)
+@@@ END
+@@@ EDIT RebarX's run at the pictures' commit, and the row's own tests there
+@@@ OLD
+if not rx_sha or (not TESTS_SHA.startswith(rx_sha.group(1)) and not rx_sha.group(1).startswith(TESTS_SHA)):
+    fail("RebarX's window tests ran at %s, not at the row's tests' commit (%s)" % (
+        rx_sha.group(1) if rx_sha else "no commit", TESTS_SHA))
+@@@ NEW
+if not rx_sha or (not a.sha.startswith(rx_sha.group(1)) and not rx_sha.group(1).startswith(a.sha)):
+    fail("RebarX's window tests ran at %s, not at the pictures' commit (%s)" % (
+        rx_sha.group(1) if rx_sha else "no commit", a.sha))
+# The row's own tests, run again at the pictures' commit, after main was merged in: the same tests as the row's run.
+row_merge_run = pathlib.Path(a.row_merge).read_text(encoding="utf-8-sig")
+rm = re.search(r"Passed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", row_merge_run)
+rm_sha = re.search(r"at ([0-9a-f]{7,}),", row_merge_run)
+if not rm or rm.group(1) != "0" or rm.group(2) != rm.group(4) or "exit=0" not in row_merge_run:
+    fail("the row's own tests did not pass whole at the pictures' commit: %s" % (rm.group(0) if rm else "no result line"))
+if not rm_sha or (not a.sha.startswith(rm_sha.group(1)) and not rm_sha.group(1).startswith(a.sha)):
+    fail("the row's own tests ran again at %s, not at the pictures' commit (%s)" % (
+        rm_sha.group(1) if rm_sha else "no commit", a.sha))
+if "-Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRow," not in row_merge_run.splitlines()[0]:
+    fail("the row's own tests at the pictures' commit are not the row's run's tests")
+@@@ END
+@@@ EDIT the pictures' commit: main merged into the tests' own
+@@@ FROM
+# Where the pictures were taken at a later commit than the row's tests, the page says that commit adds only the gallery's
+@@@ THROUGH
+        fail("RebarXContent.cs changes more than comments between the row's tests and the pictures: %s" % content_lines)
+@@@ NEW
+# Where the pictures were taken at a later commit than the row's tests, that commit merges main into the tests' own, and
+# the page says what it brings: main's files alone, none of them the code this branch changes (the row's and the
+# window's), a file this page reads, or the row's own tests.
+ROW_READS = ("platform/mbi.platform/Drawing/DrawingCanvas.cs", "platform/mbi.window.core/WindowSizes.cs",
+             "tests/RebarX.UI.Tests/RebarXEditingTests.Cage.cs", "tests/RebarX.UI.Tests/RebarXEditingTests.CageLine.cs")
+MERGE_BRINGS, MERGE_SHARED = [], []
+# Main as the row's tests' commit merged it in, and as the pictures' commit did.
+SECOND_MAIN, THIRD_MAIN = "699381c1", "2cbdb4b7"
+if rm and run and rm.group(4) != run.group(4):
+    fail("the row's own tests at the pictures' commit are %s, the row's run %s" % (rm.group(4), run.group(4)))
+if TESTS_SHA != a.sha:
+    parents = git("rev-list", "--parents", "-n", "1", a.sha).split()[1:]
+    if len(parents) != 2 or not parents[0].startswith(TESTS_SHA):
+        fail("the pictures' commit %s is not a merge into the row's tests' commit (%s)" % (a.sha, TESTS_SHA))
+    else:
+        base = git("merge-base", TESTS_SHA, parents[1]).strip()
+        MERGE_BRINGS = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--format=%s",
+                                                                        "%s..%s" % (base, parents[1])), re.M)
+        between = git("diff", "--name-only", TESTS_SHA, a.sha).split()
+        mains = set(git("diff", "--name-only", base, parents[1]).split())
+        own = set(git("diff", "--name-only", base, TESTS_SHA).split())
+        if not between or any(f not in mains for f in between):
+            fail("the merge into the row's tests' commit brings more than main's files: %s" % sorted(set(between) - mains))
+        touched = [f for f in between if f in ROW_READS or (f.startswith(("platform/", "modules/")) and f in own)
+                   or re.match(r"tests/Platform\.Tests/Window/ChoiceRow\w*Tests\.cs$", f)]
+        if touched:
+            fail("main's merge changes a file of the row's, of the window's, or one this page reads: %s" % touched)
+        MERGE_SHARED = sorted(f for f in between if f in own)
+@@@ END
+@@@ EDIT the meta line: the pictures' commit merges main in
+@@@ OLD
+        "Section 5's tests of the row ran at <code>%s</code>, but for the runs it names on older code; the pictures' "
+        "commit adds to it only the gallery's state of a type of no pile and comment lines, as git checks each time "
+        "this page is built." % html.escape(TESTS_SHA)), len(shots)))
+@@@ NEW
+        "Section 5's tests of the row ran at <code>%s</code>, but for the runs it names on older code. The pictures' "
+        "commit merges main's %s into it, which changes no file of the row's, of the window's or of the row's tests, "
+        "as git checks each time this page is built; there every RebarX window test and the row's own tests ran again, "
+        "and passed: %s of %s, and %s of %s." % (
+            html.escape(TESTS_SHA), " and ".join("#" + n for n in MERGE_BRINGS) or "?", rx.group(2) if rx else "?",
+            rx.group(4) if rx else "?", rm.group(2) if rm else "?", rm.group(4) if rm else "?")), len(shots)))
+@@@ END
+@@@ EDIT the row's marks broken three ways
+@@@ OLD
+if not re.search(r"^status after: $", broken9_run, re.M):
+    fail("round 6's break run did not leave the files as they were")
+@@@ NEW
+if not re.search(r"^status after: $", broken9_run, re.M):
+    fail("round 6's break run did not leave the files as they were")
+# The tenth (round 7, after the merge of main's #1654): the row's marks broken three ways in RebarXContent.cs, each run
+# against Cage's tests. Each break must have landed (its diff one line, in that file) and turned its tests red, each
+# failure named: the first two the row-mark test among them, the third the merge's own test.
+ROW_MARK_TEST = "Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn"
+REFUSED_TEST = "Cage_line_shows_the_mass_Calculate_prints_while_a_block_table_is_refused_and_says_why_nothing_is_drawn"
+broken10_run = pathlib.Path(a.broken10).read_text(encoding="utf-8-sig")
+brk10_sha = re.search(r"broken three ways at ([0-9a-f]{7,}),", broken10_run)
+if not brk10_sha or (not TESTS_SHA.startswith(brk10_sha.group(1)) and not brk10_sha.group(1).startswith(TESTS_SHA)):
+    fail("the row's marks' break run is not at the row's tests' commit (%s)" % TESTS_SHA)
+BREAKS10 = []
+for part in re.split(r"^=== ", broken10_run, flags=re.M)[1:]:
+    head = re.match(r"(R\d) made: (.+?)\s+\[tests/([\w.]+)::(.+?)\]", part)
+    landed = re.search(r"^diff: (\d+)\t(\d+)\t(\S+)$", part, re.M)
+    res = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", part)
+    caught = re.findall(r"^\s+Failed RebarX\.UI\.Tests\.RebarXEditingTests\.(\w+) \[", part, re.M)
+    if not head or not landed or not res:
+        fail("the row's marks' break run: a part without its break, its diff or a failed run: %r" % part[:60])
+        continue
+    if (landed.group(1), landed.group(2), landed.group(3)) != ("1", "1", "modules/rebarx/mbi.rebarx.ui/RebarXContent.cs"):
+        fail("the row's marks' break %s changed %s lines for %s in %s, one line of RebarXContent.cs expected" % (
+            head.group(1), landed.group(2), landed.group(1), landed.group(3)))
+    if res.group(1) == "0" or int(res.group(1)) != len(caught):
+        fail("the row's marks' break %s: %s tests failed, %d named" % (head.group(1), res.group(1), len(caught)))
+    BREAKS10.append((head.group(1), head.group(2), caught, res.group(1), res.group(4)))
+if [b[0] for b in BREAKS10] != ["R1", "R2", "R3"]:
+    fail("the row's marks' break run: %s, R1 to R3 expected" % [b[0] for b in BREAKS10])
+for way, made, caught, failed, total in BREAKS10:
+    if (REFUSED_TEST if way == "R3" else ROW_MARK_TEST) not in caught:
+        fail("the row's marks' break %s did not turn the test the page names red: %s" % (way, caught))
+if not re.search(r"^status after: $", broken10_run, re.M):
+    fail("the row's marks' break run did not leave the files as they were")
+@@@ END
+@@@ EDIT Cage's tests: the row-mark test
+@@@ OLD
+     "line's end says once that nothing is drawn and why (#1598)."),
+@@@ NEW
+     "line's end says once that nothing is drawn and why (#1598)."),
+    ("Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn",
+     "P2's spiral has no bar size, so the Drawing tab leaves P2 out, with an error, and draws P1: the row marks P2 "
+     "«Not drawn (Error)» and P1 nothing, and P2's line ends so while P2 is chosen. P2's spiral then given its 10 mm "
+     "bar: the Drawing tab leaves nothing out, the row takes P2's mark off, P2 stays chosen, and its line no longer "
+     "says it is not drawn."),
+@@@ END
+@@@ EDIT Cage's tests: their paragraph names the row's marks
+@@@ OLD
+add("<p><strong>Cage's line and its legend</strong> are tested through the page, as the window makes it, among RebarX's "
+    "window tests (<code>RebarXEditingTests.CageLine.cs</code>). Their run: %s of %s passed, at <code>%s</code>.</p>" % (
+@@@ NEW
+add("<p><strong>Cage's line, its legend and the row's marks</strong> are tested through the page, as the window makes "
+    "it, among RebarX's window tests (<code>RebarXEditingTests.CageLine.cs</code>). Their run: %s of %s passed, at "
+    "<code>%s</code>.</p>" % (
+@@@ END
+@@@ EDIT section 5: main merged in twice more, and the row's marks broken
+@@@ OLD
+        green10.get(CAGE9, ("?", "?", "?"))[2], rx_sha.group(1) if rx_sha else "?"))
+@@@ NEW
+        green10.get(CAGE9, ("?", "?", "?"))[2], rx_sha.group(1) if rx_sha else "?"))
+# The two later merges of main: the tests' commit merges SECOND_MAIN, the pictures' commit THIRD_MAIN, whose #1626
+# adds the box the text names, with its header as the text quotes it.
+second_parents = git("rev-list", "--parents", "-n", "1", TESTS_SHA).split()[1:]
+if len(second_parents) != 2 or not second_parents[1].startswith(SECOND_MAIN):
+    fail("the row's tests' commit %s is not the merge of main %s" % (TESTS_SHA, SECOND_MAIN))
+second_brings = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--format=%s", "%s..%s" % (
+    MERGED_MAIN, SECOND_MAIN)), re.M)
+if sorted(second_brings) != ["1597", "1662", "1668", "1671"]:
+    fail("main %s brought other merges than the text names: %s" % (SECOND_MAIN, second_brings))
+second_files = git("diff", "--name-only", MERGED_MAIN, SECOND_MAIN).split()
+if any(f.startswith(("platform/", "modules/rebarx/mbi.rebarx.core/")) or f.endswith(("RebarXContent.cs", "ChoiceRow.cs"))
+       for f in second_files):
+    fail("main %s changes the platform, Cage's content or the core" % SECOND_MAIN)
+if MERGE_BRINGS != ["1626"]:
+    fail("the pictures' commit merges other merges of main than #1626: %s" % MERGE_BRINGS)
+BOX_HEADER = "Round as the code says"
+if '("%s", null)' % BOX_HEADER not in git("show", "%s:modules/rebarx/mbi.rebarx.ui/RebarXTables.cs" % a.sha):
+    fail("Settings has no column headed «%s» at the pictures' commit" % BOX_HEADER)
+ROW_MARK_COMMIT = "36399af4"
+mark_files = git("diff", "--name-only", ROW_MARK_COMMIT + "^", ROW_MARK_COMMIT).split()
+if mark_files != ["tests/RebarX.UI.Tests/RebarXEditingTests.CageLine.cs"] or ROW_MARK_TEST not in git(
+        "show", "%s:%s" % (ROW_MARK_COMMIT, mark_files[0])) or ROW_MARK_TEST in git(
+        "show", "%s^:%s" % (ROW_MARK_COMMIT, mark_files[0])):
+    fail("the row-mark test did not come in %s alone, in Cage's line tests" % ROW_MARK_COMMIT)
+if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", ROW_MARK_COMMIT, TESTS_SHA]).returncode != 0:
+    fail("the row-mark test's commit is not in the row's tests' commit")
+if ROW_MARK_TEST not in cage_tests:
+    fail("no Cage test " + ROW_MARK_TEST)
+add("<p><strong>Main merged in twice more.</strong> With main <code>%s</code>, merged in as <code>%s</code>, at which "
+    "this section's runs ran, came #1597, the sections sheet wired into the Drawing tab, which main took back and "
+    "merged again as #1668, and two pages, #1662 and #1671, with no conflict: none of them changes the platform, "
+    "Cage's content or the core. With main <code>%s</code>, "
+    "merged in as <code>%s</code>, the pictures' commit, came #1626, BS 8666's rounding: while Settings' new box, "
+    "«%s», is ticked, as a new project and a blank cell have it, cut lengths go up to 25 mm and dimensions to 5 mm, so "
+    "Cage's tables and its line show the numbers as #1626 rounds them. It changes none of the row's files; of this "
+    "branch's, it changes %s, which merged as they are, and the gallery's <code>RebarXScenarios.cs</code>, where both "
+    "change the helper that opens RebarX on its tables: main to give Settings' box a value, this branch to refuse a "
+    "table, for the state where nothing is drawn. The merge keeps both. At <code>%s</code> every RebarX window test "
+    "ran again, Cage's line, legend and row-mark tests among them, and the row's own tests: %s of %s, and %s of %s, "
+    "passed.</p>" % (
+        SECOND_MAIN, html.escape(TESTS_SHA), THIRD_MAIN, html.escape(a.sha), BOX_HEADER,
+        ", ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in MERGE_SHARED if f.startswith("tests/")) or "?",
+        html.escape(a.sha), rx.group(2) if rx else "?", rx.group(4) if rx else "?", rm.group(2) if rm else "?",
+        rm.group(4) if rm else "?"))
+if [f for f in MERGE_SHARED if not f.startswith("tests/")] != ["tools/gallery/RebarXScenarios.cs"]:
+    fail("main's #1626 changes other files of this branch than its tests and the gallery's: %s" % MERGE_SHARED)
+add("<p><strong>The row's marks, tested and broken on purpose.</strong> With #1654 merged in, the row works out the "
+    "types the Drawing tab leaves out from the content's one read, which the tab shares, and no test had checked a "
+    "mark the row gives. <code>%s</code>, above, came for it after the merge, in <code>%s</code>, which changes tests "
+    "alone. At <code>%s</code>, the marks were broken three ways, each in one line of <code>RebarXContent.cs</code>, "
+    "and Cage's tests run against each on a hidden desktop, the file put back after. Each break turned its tests red: "
+    "the first two the row-mark test, the third the test of a refused block table above.</p>" % (
+        ROW_MARK_TEST, ROW_MARK_COMMIT, brk10_sha.group(1) if brk10_sha else "?"))
+add('<div class="wide"><table><thead><tr><th>Way</th><th>What was made</th><th>Tests failed</th><th>Which</th></tr>'
+    "</thead><tbody>")
+for way, made, caught, failed, total in BREAKS10:
+    add("<tr><td>%s</td><td>%s</td><td>%s of %s</td><td>%s</td></tr>" % (
+        way, html.escape(made), failed, total, ", ".join("<code>%s</code>" % c for c in caught)))
+add("</tbody></table></div>")
+@@@ END
+@@@ EDIT the open PRs and main, measured at the pictures' commit
+@@@ FROM
+# The open PRs that change a file this branch changes, and where each meets its lines, as measured (1299c-open-prs-r8.txt).
+@@@ THROUGH
+        places(1626, "RebarXScenarios.cs")))
+@@@ NEW
+# The open PRs that change a file this branch changes, and where each meets its lines, as measured (1299c-open-prs-r11.txt).
+open_text = pathlib.Path(a.open_prs).read_text(encoding="utf-8").splitlines()
+open_when = re.search(r"at (\d{4}-\d\d-\d\dT\d\d:\d\dZ);", open_text[0]) if open_text else None
+if not open_when:
+    fail("the open PRs' file does not say when it was measured")
+OPEN = {}
+for line in open_text[1:]:
+    m = re.match(r"#(\d+) draft=(true|false) head=[0-9a-f]{8} .* :: (.*)$", line)
+    if not m:
+        fail("an open PR's line is not as measured: " + line[:80])
+        continue
+    files = {}
+    for part in m.group(3).split("; "):
+        f = re.match(r"(\S+) (?:meets (\d+)|apart)$", part)
+        if not f:
+            fail("an open PR's file is not as measured: " + part)
+            continue
+        files[f.group(1)] = int(f.group(2) or 0)
+    OPEN[int(m.group(1))] = (m.group(2) == "true", files)
+if sorted(OPEN) != [1599, 1665]:
+    fail("the open PRs on this branch's files are not those the text names: %s" % sorted(OPEN))
+for pr in (1599, 1665):
+    if pr in OPEN and not OPEN[pr][0]:
+        fail("#%d is no longer a draft, as the text says it is" % pr)
+if 1665 in OPEN and (sorted(OPEN[1665][1]) != ["PageBodyTests.cs", "RebarXDerived.cs"] or any(OPEN[1665][1].values())):
+    fail("#1665 changes other files of this branch, or meets its lines, not as the text says: %s" % OPEN[1665][1])
+NUMBER_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+def places(pr, name, said=None):
+    """Where an open PR meets this branch in a file, in words; said is the count the text's own words describe."""
+    n = OPEN.get(pr, (False, {}))[1].get(name)
+    if n is None:
+        fail("#%d does not change %s" % (pr, name))
+        return "?"
+    if said is not None and n != said:
+        fail("#%d meets %s at %d places, the text describes %d" % (pr, name, n, said))
+    word = NUMBER_WORDS[n] if n < 10 else str(n)
+    return word + (" place" if n == 1 else " places")
+
+
+# Main as GitHub had it at the measure, and the main this branch holds: the text names main's merges since round 6's
+# main, and the two it took back; says which of them change the platform, Cage's content or the core, and that none
+# changes the row; and names what GitHub's main gained after the main this branch holds, if anything, with no conflict.
+gh_main = re.search(r"merge-base with main ([0-9a-f]{8})", open_text[0]) if open_text else None
+held_main = re.search(r"replayed onto ([0-9a-f]{8})", open_text[0]) if open_text else None
+ROUND6_MAIN = "0e05b212"
+SINCE_ROUND6 = ["1606", "1620", "1605", "1607", "1653", "1654", "1662", "1597", "1668", "1671", "1626"]
+REACHES = {"1607": ["Cage's content", "the platform"], "1654": ["Cage's content", "the platform"],
+           "1626": ["the core", "the platform"]}
+later, later_words = [], ""
+if not gh_main or not held_main or held_main.group(1) != THIRD_MAIN:
+    fail("the open PRs' file does not name main as GitHub had it, or this branch's main is not %s" % THIRD_MAIN)
+else:
+    if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", THIRD_MAIN, a.sha]).returncode != 0:
+        fail("the pictures' commit does not hold main %s" % THIRD_MAIN)
+    merged, taken_back, reach = [], [], {}
+    for s in git("log", "--first-parent", "--reverse", "--format=%h %s", "%s..%s" % (ROUND6_MAIN, THIRD_MAIN)).splitlines():
+        c, subject = s.split(" ", 1)
+        pm = re.match(r"Merge pull request #(\d+) ", subject)
+        rv = re.match(r'Revert "Merge pull request #(\d+) ', subject)
+        if not pm and not rv:
+            fail("main has a commit since %s that is no merge and no taking back of one: %s" % (ROUND6_MAIN, s))
+            continue
+        (merged if pm else taken_back).append((pm or rv).group(1))
+        files = git("diff", "--name-only", c + "^1", c).split()
+        if any(f.endswith("ChoiceRow.cs") or f.startswith("tests/Platform.Tests/Window/ChoiceRow") for f in files):
+            fail("main's %s changes the row" % s)
+        hit = sorted({"the platform" if f.startswith("platform/") else "the core"
+                      if f.startswith("modules/rebarx/mbi.rebarx.core/") else "Cage's content" for f in files
+                      if f.startswith(("platform/", "modules/rebarx/mbi.rebarx.core/")) or f.endswith("RebarXContent.cs")})
+        if hit:
+            reach[(pm or rv).group(1)] = hit
+    if merged != SINCE_ROUND6 or taken_back != ["1607", "1597"]:
+        fail("main's merges since %s are not those the text names: %s, taken back %s" % (ROUND6_MAIN, merged, taken_back))
+    if reach != REACHES:
+        fail("main's merges that change the platform, Cage's content or the core are not those the text names: %s" % reach)
+    if gh_main.group(1) != THIRD_MAIN:
+        later = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--reverse", "--format=%s",
+                                                                 "%s..%s" % (THIRD_MAIN, gh_main.group(1))), re.M)
+        tried = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only", a.sha,
+                                gh_main.group(1)], capture_output=True, text=True, encoding="utf-8")
+        if tried.returncode != 0 or not later:
+            fail("GitHub's main %s does not merge into %s with no conflict: exit %d" % (
+                gh_main.group(1), a.sha, tried.returncode))
+        later_words = (" GitHub's main has since gained %s (main <code>%s</code>), which merges into this branch with no "
+                       "conflict; the build merges it." % (", ".join("#" + n for n in later), gh_main.group(1)))
+for pr, (draft, files) in sorted(OPEN.items()):
+    if any(f.startswith("ChoiceRow") for f in files):
+        fail("#%d changes the row's own files, the text says no open PR does" % pr)
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>%s</code>, as "
+    "GitHub had it at the measure below.%s Since round 6's main, <code>%s</code>, that brought #1606 (#788's schedule "
+    "pages), #1620 (the sections sheet's builder, not wired in), #1605 (one press on the Drawing pane's lists after an "
+    "open edit, #1574), #1653 and #1662 (pages), #1654 (#1378's part 2: the result columns beside each zone table, and "
+    "one read of the tables, which they and the Drawing tab share, and here Cage's row too; #1607 had merged it "
+    "first, and main took it back), #1668 (the sections sheet wired in: #1597 again, which main had taken back), "
+    "#1671 (a page) and #1626 "
+    "(BS 8666's rounding, with its box in Settings). Of them, #1654 changes the platform's grid and Cage's content, and "
+    "#1626 the core's rounding and the platform's record, which draws a TRUE or FALSE column as Windows' check box; "
+    "none changes the row. Section 5 says how each merge was tested. Two open PRs change a file this branch changes, "
+    "measured with <code>gh</code> and <code>git</code> at %s: each PR's own change is laid on the main this branch "
+    "holds, and it meets this branch where one of its changes, with its three lines of context, reaches a line this "
+    "branch changes. #1599 (the Issues tab, a draft) adds its list of findings to the window as this branch adds its "
+    "rows: in <code>WindowView.cs</code> they meet at the same %s (the list, the method that makes one, and the theme, "
+    "DPI and <code>Dispose</code> passes); it also meets this branch at %s in <code>ShellHost.cs</code>, %s in "
+    "<code>RebarXContent.cs</code> and %s in the gallery's <code>RebarXScenarios.cs</code>. #1665 (#1377's task 3, a "
+    "draft) gives the window's grid headers with their units, number headers on the right and columns that fill the "
+    "width: it changes <code>RebarXDerived.cs</code> and <code>PageBodyTests.cs</code> in other lines than this "
+    "branch's, and the grid Cage's zone tables are drawn with, so whichever of the two merges second takes Cage's "
+    "pictures again. #328's ruling settles the order: if this page is answered before #1665 reaches its gate, this "
+    "branch is built and merged first, and #1665 merges main after. Whichever merges second merges main in and settles "
+    "where they meet. No open PR touches <code>ChoiceRow.cs</code> or its tests. The line's «cover» is the Cover column, "
+    "as its header says; Bottom cover, which #1475 added, is not on the line, as the task's line has none.</li></ul>"
+    "</section>" % (
+        THIRD_MAIN, later_words, ROUND6_MAIN, open_when.group(1) if open_when else "?",
+        places(1599, "WindowView.cs", 5), places(1599, "ShellHost.cs"), places(1599, "RebarXContent.cs"),
+        places(1599, "RebarXScenarios.cs")))
+@@@ END

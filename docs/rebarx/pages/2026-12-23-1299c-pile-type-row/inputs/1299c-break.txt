@@ -1,0 +1,11 @@
+# #1299c break run: ChoiceRow.cs line 1044, PixelOffsetMode.Half made Default, then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.Each_edge, at 256a3729 plus that one change, 2026-12-23T04:10Z; the file put back after
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: A, pack: "clay.dark") [1 s]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: B, pack: "clay.light") [36 ms]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: B, pack: "clay.dark") [18 ms]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: A, pack: "supabase.dark") [16 ms]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: B, pack: "supabase.dark") [13 ms]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: B, pack: "supabase.light") [11 ms]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: A, pack: "supabase.light") [16 ms]
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.Each_edge_is_one_whole_pixel_in_its_own_colour_at_100_percent(look: A, pack: "clay.light") [13 ms]
+Failed!  - Failed:     8, Passed:     0, Skipped:     0, Total:     8, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-347cc27b

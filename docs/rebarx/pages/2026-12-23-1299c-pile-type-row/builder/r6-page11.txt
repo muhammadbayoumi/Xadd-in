@@ -1,0 +1,76 @@
+@@@ EDIT the docstring names round 5's own cost run
+@@@ OLD
+  --open-prs  1299c-open-prs-r6.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ NEW
+  --open-prs  1299c-open-prs-r6.txt: the open PRs that change a file this branch changes, and where each meets its lines
+  --cost-before 1299c-cost8.txt: round 5's own cost run, before the line's kinds, for a choice's time then and now
+@@@ END
+@@@ EDIT round 5's cost run as an argument
+@@@ OLD
+ap.add_argument("--open-prs", required=True)
+@@@ NEW
+ap.add_argument("--open-prs", required=True)
+ap.add_argument("--cost-before", required=True)
+@@@ END
+@@@ EDIT a choice then and now, after round 5's alternating runs
+@@@ OLD
+add("<p>These sizes are this study's own; the largest real list is not on record.</p></section>")
+@@@ NEW
+# A choice then and now: round 5's own run (1299c-cost8.txt), the same probe before the line's kinds.
+BEFORE = re.compile(r"^types=(\d+) piles=(\d+) drawn=\d+ leftOut=\d+: choice median ([\d.]+) ms, min [\d.]+, max [\d.]+", re.M)
+before_text = pathlib.Path(a.cost_before).read_text(encoding="utf-8")
+before_sha = re.search(r"at ([0-9a-f]{7,})", before_text)
+before = {int(t): (int(p), med) for t, p, med in BEFORE.findall(before_text)}
+now = {int(c[0]): c for c in cost}
+cost_at = cost_sha.group(1) if cost_sha else "HEAD"
+if "Release build, median of 9 runs" not in before_text or not before_sha:
+    fail("cost before: the file does not say it was a Release build, median of 9 runs, or names no commit")
+else:
+    try:
+        git("merge-base", "--is-ancestor", before_sha.group(1), cost_at)
+    except subprocess.CalledProcessError:
+        fail("cost before: its commit %s is not before the cost's %s" % (before_sha.group(1), cost_at))
+    if ab_sha and before_sha.group(1) != ab_sha.group(1):
+        fail("cost before: its commit %s is not round 5's alternating runs' %s" % (before_sha.group(1), ab_sha.group(1)))
+if sorted(before) != sorted(now) or any(before[t][0] != int(now[t][1]) for t in before if t in now):
+    fail("cost before: not the cost's sizes")
+
+
+def code_line(path, text, after):
+    """The line of text in path at the cost's commit, the first within 30 lines after the line holding after; -1 if none."""
+    try:
+        lines = git("show", "%s:%s" % (cost_at, path)).splitlines()
+    except subprocess.CalledProcessError:
+        fail("%s is not at %s" % (path, cost_at))
+        return -1
+    start = next((i for i, l in enumerate(lines) if after in l), None)
+    n = None if start is None else next((i for i in range(start, min(start + 30, len(lines))) if text in lines[i]), None)
+    if n is None:
+        fail("%s no longer holds %s within 30 lines after %s" % (path, text, after))
+        return -1
+    return n + 1
+
+
+TABLE_VIEW = "platform/mbi.platform/Window/TableView.cs"
+rebind = code_line(TABLE_VIEW, "Bind(_snapshot);", "public void ShowOnly(")
+retold = code_line(TABLE_VIEW, "LegendChanged();", "public void Bind(TableSnapshot snapshot)")
+relaid = code_line("platform/mbi.platform/Window/ChoiceRow.cs", "Lay();", "public void SetLine(")
+sizes = sorted(t for t in now if t in before)
+if sizes:
+    moves = ["%s to %s at %d" % (ms(before[t][1]), ms(now[t][4]), t) for t in sizes]
+    parts = [ms("%.1f" % (float(now[t][7]) + float(now[t][10]))) for t in sizes]
+    runs5 = with_ms + without_ms
+    then_now = float(now[largest][4])
+    where = "above all of" if then_now > max(runs5) else "below all of" if then_now < min(runs5) else "within"
+    add("<p>Against round 5's own run at <code>%s</code>, before the line's kinds, a choice's middle time went from %s "
+        "types; at %d types it is %s round 5's six runs above (%s to %s). Since then a choice's line gives each value its "
+        "kind (#1377 Q1 A), and each table's <code>ShowOnly</code> binds its table again (<code>TableView.cs:%d</code>), which now "
+        "makes the page's legend again too (<code>TableView.cs:%d</code>, #1562's code). Together, its two parts timed "
+        "alone take %s at those sizes. The line alone grows with the types, from %s at %d to %s at %d, as laying it out "
+        "again lays out the whole row, its choices with it (<code>ChoiceRow.cs:%d</code>). Load moves a run's middle time "
+        "both ways, as above, so these runs cannot say how much of the difference each change makes.</p>" % (
+            before_sha.group(1) if before_sha else "?", ", ".join(moves[:-1]) + " and " + moves[-1], largest, where,
+            ms("%.1f" % min(runs5)), ms("%.1f" % max(runs5)), rebind, retold, ", ".join(parts[:-1]) + " and " + parts[-1],
+            ms(now[sizes[0]][10]), sizes[0], ms(now[sizes[-1]][10]), sizes[-1], relaid))
+add("<p>These sizes are this study's own; the largest real list is not on record.</p></section>")
+@@@ END

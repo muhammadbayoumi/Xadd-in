@@ -1,0 +1,66 @@
+# round 9's change broken ten ways at 256a3729, 2026-12-23T05:06Z
+=== W1 made: Cage makes its row where Pile types was not read again  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesRefused_SaysSoInTheWarning_AndRecognizeAgainBringsTheRowBack [77 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningClosedByItsX_StaysClosedUntilPileTypesIsReadAgain [259 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesGoes_TheRowIsHiddenUntilCageIsMadeAgain_AndTheWarningSaysWhy [484 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesNotInTheWorkbook_DrawsNoRow_AndItsPageSaysWhyInAWarning [150 ms]
+Failed!  - Failed:     4, Passed:    37, Skipped:     0, Total:    41, Duration: 10 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-e46a57cc
+=== W2 made: the row left shown when its last type goes  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 0	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_LastTypeGoes_TheRowIsHiddenUntilCageShowsPileTypes_AndNoBannerRepeatsItsEmptyState [204 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesGoes_TheRowIsHiddenUntilCageIsMadeAgain_AndTheWarningSaysWhy [176 ms]
+Failed!  - Failed:     2, Passed:    39, Skipped:     0, Total:    41, Duration: 9 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-c78197dc
+=== W3 made: Cage's page made with no Warning  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesComesBack_TheWarningGoes_AndTheRowShowsItsTypes [87 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesRefused_SaysSoInTheWarning_AndRecognizeAgainBringsTheRowBack [73 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningClosedByItsX_StaysClosedUntilPileTypesIsReadAgain [79 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningThenTheUndoNotice_KeepTheirOrder_AcrossRecognizeAgain [142 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_UndoNoticeThenTheWarning_KeepTheirOrder_AcrossRecognizeAgain [392 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesNotInTheWorkbook_DrawsNoRow_AndItsPageSaysWhyInAWarning [109 ms]
+Failed!  - Failed:     6, Passed:    35, Skipped:     0, Total:    41, Duration: 10 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-b358685e
+=== W4 made: the banners shown in the code's order  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_UndoNoticeThenTheWarning_KeepTheirOrder_AcrossRecognizeAgain [614 ms]
+Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 13 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-20c7be15
+=== W5 made: the Warning left as it was when Pile types changes  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 0	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesComesBack_TheWarningGoes_AndTheRowShowsItsTypes [204 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningClosedByItsX_StaysClosedUntilPileTypesIsReadAgain [343 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesGoes_TheRowIsHiddenUntilCageIsMadeAgain_AndTheWarningSaysWhy [221 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_UndoNoticeThenTheWarning_KeepTheirOrder_AcrossRecognizeAgain [282 ms]
+Failed!  - Failed:     4, Passed:    37, Skipped:     0, Total:    41, Duration: 11 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-7224e369
+=== W6 made: a Warning closed by the window's x not counted as closed  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningClosedByItsX_StaysClosedUntilPileTypesIsReadAgain [183 ms]
+Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 13 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-056b6eaa
+=== W7 made: the Warning shown as an Info banner  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesRefused_SaysSoInTheWarning_AndRecognizeAgainBringsTheRowBack [86 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningThenTheUndoNotice_KeepTheirOrder_AcrossRecognizeAgain [105 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesNotInTheWorkbook_DrawsNoRow_AndItsPageSaysWhyInAWarning [85 ms]
+Failed!  - Failed:     3, Passed:    38, Skipped:     0, Total:    41, Duration: 11 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-5871db1e
+=== W8 made: the Warning shown where Pile types holds no type too  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_NoTypes_ShowsPileTypesEmpty [43 ms]
+Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 16 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-cc1900b3
+=== W9 made: a x on the Warning kept after Pile types is read again  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningClosedByItsX_StaysClosedUntilPileTypesIsReadAgain [338 ms]
+Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 13 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-30ea8b20
+=== W10 made: the line's words where RebarX could not read which types it draws changed  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_RebarX_could_not_read_which_types_it_draws_where_the_host_gives_no_hasher [101 ms]
+Failed!  - Failed:     1, Passed:    40, Skipped:     0, Total:    41, Duration: 12 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-0f0e0456
+status after: 
