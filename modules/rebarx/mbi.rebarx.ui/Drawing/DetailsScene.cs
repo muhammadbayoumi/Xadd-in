@@ -98,7 +98,8 @@ namespace mbi.rebarx.ui.drawing
         private const double TitleDownMm = 4.5, BodyTopMm = 9;
 
         // The splice's row over the turns, and its words' line over the first turn, mm; the piece beside, in bars from middle to middle
-        // (a bar's width between them, so the two print as two). The session's own.
+        // (a bar's width between them, so the two print as two). Over a thick bar the words rise
+        // until they stand SpliceClearMm over it, reckoned at SpliceWordsHalfMm beside the middle. The session's own.
         private const double SpliceRowMm = 5.5, SpliceWordsMm = 2.5, SpliceApart = 2, SpliceClearMm = 0.8, SpliceWordsHalfMm = 14;
 
         // s2:715: the faint lines at the helix's edges, 1 mm past its top and its foot, 0.18 mm.

@@ -124,7 +124,8 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// The spiral's stretches between two depths, mm, as true helixes about x = 0 with the cut-off at y = 0
         /// (<see cref="Helix"/>): each half turn that ends inside, its front at the bar's width at the scale and its back
-        /// dashed; and each stretch's callout, its dots where a front half ends.
+        /// dashed; and each stretch's callout, its dots where a front half ends. With <paramref name="turns"/>, a callout also names
+        /// the extra turns drawn in its stretch.
         /// </summary>
         internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to, bool turns = false)
         {
