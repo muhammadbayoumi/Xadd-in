@@ -75,7 +75,13 @@ namespace Platform.Tests.Window
             public void TrackNonClientLeave(IntPtr hwnd) => TrackAsked++;
             // Each call: "off", "light" or "dark".
             public readonly List<string> ExplorerLooks = new List<string>();
-            public void SetExplorerLook(IntPtr hwnd, bool on, bool dark) => ExplorerLooks.Add(!on ? "off" : dark ? "dark" : "light");
+            // The last look each window was given.
+            public readonly Dictionary<IntPtr, string> ExplorerLookOf = new Dictionary<IntPtr, string>();
+            public void SetExplorerLook(IntPtr hwnd, bool on, bool dark)
+            {
+                ExplorerLooks.Add(!on ? "off" : dark ? "dark" : "light");
+                ExplorerLookOf[hwnd] = ExplorerLooks[ExplorerLooks.Count - 1];
+            }
             // Windows' «Animation effects»: off in the tests, so nothing moves unless a test turns it on.
             public bool Animates;
             public bool AnimatesClientArea() => Animates;

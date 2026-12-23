@@ -199,7 +199,7 @@ namespace Platform.Tests.Window
                 // The height a page gives the table follows the rows shown.
                 int rows = rig.Editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
                 int shown = rig.View.GetPreferredSize(new Size(4000, 0)).Height;
-                Assert.Equal(rig.Editor.ColumnHeadersHeight + rows, shown);
+                Assert.Equal(1 + rig.Editor.ColumnHeadersHeight + rows, shown); // 1: the card's edge above them (#1698)
                 Assert.True(shown < four);
             }, attach: false);
         }
