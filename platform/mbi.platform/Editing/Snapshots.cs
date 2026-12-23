@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using mbi.platform.hosting;
@@ -92,25 +91,6 @@ namespace mbi.platform.editing
 
         /// <summary>The rows in sheet order. A fully blank row is skipped without a finding (design 4.2.3).</summary>
         public IReadOnlyList<RowSnapshot> Rows { get; }
-
-        /// <summary>
-        /// The row a reference to a row or a cell names (<see cref="TableEntities"/>), or <c>null</c> where the table holds none:
-        /// the first with the key. Rows whose key is blank share one name, "", so of those it is the one with a problem in the
-        /// column the reference names, or with any where it names none; else the first of them (#1599's gate).
-        /// </summary>
-        /// <param name="key">The row's key, "" for a blank one.</param>
-        /// <param name="header">The column's header, or <c>null</c> for a reference to the row.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
-        public RowSnapshot RowNamed(string key, string header)
-        {
-            if (key == null) throw new ArgumentNullException(nameof(key));
-            List<RowSnapshot> named = Rows.Where(r => TableReading.KeyComparer.Equals(r.Key, key)).ToList();
-            if (key.Length > 0 || named.Count < 2) return named.FirstOrDefault();
-            string column = TableHeaders.Normalize(header);
-            TableProblem problem = Problems.FirstOrDefault(p => p.Key != null && p.Key.Length == 0
-                && (column == null || TableHeaders.Comparer.Equals(TableHeaders.Normalize(p.Header), column)));
-            return named.FirstOrDefault(r => problem != null && r.SheetRow == problem.SheetRow) ?? named[0];
-        }
 
         /// <summary>What is wrong: the table's own problems first, then each row's, in sheet order.</summary>
         public IReadOnlyList<TableProblem> Problems { get; }
