@@ -6,6 +6,7 @@ using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using Xunit;
 
@@ -148,6 +149,40 @@ namespace RebarX.UI.Tests
                 Assert.Equal("Not drawn: the table " + RebarXTables.Parties.DefaultName + " could not be read (Busy)",
                              row.Line.Last().Words);
                 Assert.All(row.Items, item => Assert.Null(item.Error));
+            });
+        }
+
+        [Fact]
+        public void Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn()
+        {
+            // P2's spiral has no size: a V-01 stops its spiral, so the Drawing tab leaves P2 out, with an Error, and draws P1
+            // (PileDrawings.Draw, #310 -7736065657). The row marks P2 with the tab's reason and P1 with none, and P2's line ends
+            // with it (#1299 part c, reference map row 18; stage 5, no silent failure). The row works it out from the content's
+            // one read of the tables, the one the tab draws from (RebarXResults.ReadOf, #1654): a size typed into P2's spiral,
+            // the page left open, takes the mark off, as the tab then draws P2.
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Spiral] = new[] { rows[PileTables.Spiral][0], Sheet.Row("P2", 1, 12000, 0, 150) };
+            var store = new Store(rows);
+            PileLeftOut left = Assert.Single(DrawingsOf(store).LeftOut);
+            Assert.Equal(("P2", PileLeftOutReason.Error), (left.Mark, left.Reason));
+            With(store, rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+                Assert.Equal(new[] { ("P1", (string)null), ("P2", "Not drawn (Error)") }, row.Items.Select(i => (i.Text, i.Error)));
+                rig.Content.ChooseCageType("P2");
+                Assert.Equal("Not drawn (Error)", row.Line.Last().Words);
+
+                store.Tables.SetCell(PileTables.Spiral, Sheet.HeaderRow + 2, RebarXTables.HeaderOf(PileTables.Spiral, PileTables.Bar),
+                                     CellValue.FromNumber(10));
+                store.Changed(PileTables.Spiral);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                Assert.Empty(DrawingsOf(store).LeftOut);
+                Assert.Equal(new[] { ("P1", (string)null), ("P2", (string)null) }, row.Items.Select(i => (i.Text, i.Error)));
+                Assert.Equal("P2", row.Chosen);
+                Assert.DoesNotContain(row.Line, p => p.Words.StartsWith("Not drawn", System.StringComparison.Ordinal));
             });
         }
 
@@ -370,6 +405,13 @@ namespace RebarX.UI.Tests
             int column = BbsMasses.ByTypeColumns.ToList().FindIndex(c => c.Header == header);
             Assert.True(column >= 0, header);
             return byType.Rows.Single(r => r[0].Text == mark)[column];
+        }
+
+        // What the Drawing tab draws of the store's tables, and what it leaves out, as the tab draws them (PileDrawings.Draw).
+        private static PileDrawings DrawingsOf(Store store)
+        {
+            WorkbookSnapshot workbook = WorkbookOf(store);
+            return PileDrawings.Draw(PileSchedule.Build(PileInput.Read(workbook).Project), workbook.Fingerprint);
         }
 
         // The number format of the sheet's Mass per pile.
