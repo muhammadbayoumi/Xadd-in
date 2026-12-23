@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using mbi.platform.drawing;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui.drawing
+{
+    /// <summary>
+    /// A pile type's sections as sheet 2's builders lay them out, at a scale (#1521): each section's unit, its spiral and ring
+    /// details beside it, and the gaps between them. Sheet 2's middle column (<see cref="RebarXSheet2"/>) and the sections
+    /// sheet (<see cref="RebarXSheet3"/>) both place them so.
+    /// <para>
+    /// A unit is sized as s2:524-531 (units()) sizes it from s3:124-181 (unit()), placed at x0 = EDGE = 3 (s2:528, s3:46): the
+    /// pile's radius R = D / 2 at the scale (s3:127); its axis at x0 + left + R across and EDGE + 10 + R down (s3:131, left = 9
+    /// with dimensions); the unit w + 2 EDGE wide (s2:530), w = left + 2R + LEAD + the widest call-out (s3:166, LEAD = 6 at
+    /// s3:47), and ty + 1.5 H + EDGE tall (s3:181, s2:530), ty = cy + R + 9 (s3:167, H = 3.5 at s3:45; the call-outs, beside
+    /// the circle, end above it). P1 (R = 60 at 1:10): 167.04 by 150.25, the axis at (72, 73). "s2" is
+    /// docs/rebarx/pages/2026-12-21-sheet-2-content/build.py and "s3" docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py,
+    /// as <see cref="RebarXSheet2"/> cites them.
+    /// </para>
+    /// <para>
+    /// Only what is drawn follows the scale: the pile's circle and the details' bars. The rest is room for texts and gaps,
+    /// in millimetres of paper at any scale, as the owner's page placed the sections at 1:20 (#1521, kept in #1549).
+    /// </para>
+    /// </summary>
+    internal static class SectionUnits
+    {
+        // s3:46, s3:131, s3:47, s3:167: the unit's edge, the room left of the circle, above it, the lead to the call-outs and
+        // the room under the circle to the title's line.
+        private const double Edge = 3, Left = 9, Top = 10, Lead = 6, Under = 9;
+
+        // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
+        // room kept is P1's, 167.04 - 141 = 26.04 mm.
+        private const double CallOutRoom = 26.04;
+
+        /// <summary>
+        /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
+        /// coordinator's ruling on its Q2). Sheet 2's middle column and the sections sheet both step down them.
+        /// </summary>
+        internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio };
+
+        /// <summary>A scale as the sheets write it, "1:20", in a detail's title or a refusal's words.</summary>
+        internal static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
+
+        /// <summary>Two units, or the head/toe row and a unit, stand 2 mm apart down a column (s2:591, s2:604).</summary>
+        internal const double GapMm = 2;
+
+        /// <summary>The details stand 6 mm right of their unit (s2:593); so do two columns of units on the sections sheet.</summary>
+        internal const double DetailsGapMm = 6;
+
+        // The details' box: as wide as the largest A of a spiral or a ring at the scale and 20 mm (s2:606).
+        private const double DetailsMore = 20;
+
+        // The room a unit keeps above and below its details where they make it grow (#1373, the owner's answer 2): the
+        // unit's own edge (s3:46, EDGE = 3), as RebarXSheet2 chose it.
+        private const double DetailsRoom = Edge;
+
+        /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
+        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + Left + 2 * Radius(type, ratio) + Lead + CallOutRoom;
+
+        /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
+        internal static double Height(PileTypeSchedule type, double ratio)
+            => Edge + Top + 2 * Radius(type, ratio) + Under + 1.5 * RebarXSheet2.TextMm + Edge;
+
+        /// <summary>Where the section's axis stands in its unit's box, at 1:<paramref name="ratio"/>.</summary>
+        internal static Point2 Axis(Bounds unit, PileTypeSchedule type, double ratio)
+        {
+            double r = Radius(type, ratio);
+            return new Point2(unit.MinX + Edge + Left + r, unit.MaxY - (Edge + Top + r));
+        }
+
+        /// <summary>
+        /// The details' box's width, mm of paper, at 1:<paramref name="ratio"/>: the largest A of the type's spiral and ring
+        /// bars at the scale, and 20 mm (s2:606).
+        /// </summary>
+        internal static double DetailsWidth(PileTypeSchedule type, double ratio)
+        {
+            double largest = type.Bars.Where(b => b.Role != BarRole.Longitudinal && b.A.HasValue).Select(b => b.A.Value).DefaultIfEmpty(0).Max();
+            return largest / ratio + DetailsMore;
+        }
+
+        /// <summary>
+        /// A unit's height with its details beside it, at 1:<paramref name="ratio"/>: the section's own, or its details' with
+        /// 3 mm above and below where they need more (#1373, the owner's answer 2).
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A detail's zone has no bar to draw, as <see cref="DetailsScene.Height"/> refuses it.</exception>
+        internal static double HeightWith(PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
+            => details.Count == 0 ? Height(type, ratio) : Math.Max(Height(type, ratio), DetailsScene.Height(type, details, ratio) + 2 * DetailsRoom);
+
+        /// <summary>
+        /// The point the details' scene's origin falls on in their box: the box's left, the details centred in its height, as
+        /// s2:855 centres them.
+        /// </summary>
+        internal static Point2 DetailsOrigin(Bounds box, PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
+            => new Point2(box.MinX, box.MaxY - (box.Height - DetailsScene.Height(type, details, ratio)) / 2);
+
+        // The pile's radius at the scale, mm of paper (s3:127).
+        private static double Radius(PileTypeSchedule type, double ratio) => type.Row.Diameter / 2 / ratio;
+    }
+
+    /// <summary>
+    /// A pile type's sections laid out on a sheet at one scale (#1521): in the cuts' order, each cut's unit and its details'
+    /// box, with the details drawn there, none where they are left out (#1406) or the cut has none. The sections and their
+    /// details are drawn at the same scale, the owner's answer on #1521: «التفاصيل يجب ان تكون بنفس scale».
+    /// </summary>
+    internal sealed class SectionsLayout
+    {
+        private readonly List<Unit> _units = new List<Unit>();
+
+        /// <summary>Starts an empty layout at 1:<paramref name="ratio"/>, on the type's sheet of the number given.</summary>
+        internal SectionsLayout(double ratio, int sheet)
+        {
+            Ratio = ratio;
+            Sheet = sheet;
+        }
+
+        /// <summary>The scale the sections and their details are drawn at, as 1:this.</summary>
+        internal double Ratio { get; }
+
+        /// <summary>The number of the type's sheet the sections are on: 2, or the sections sheet's 3.</summary>
+        internal int Sheet { get; }
+
+        /// <summary>Each cut's place, in the cuts' order.</summary>
+        internal IReadOnlyList<Unit> Units => _units;
+
+        /// <summary>Adds a cut's unit and its details' box, with the details drawn in it: none to keep the box empty, a slot.</summary>
+        internal void Add(SectionCut cut, Bounds unit, IReadOnlyList<DetailItem> details, Bounds detailsBox)
+            => _units.Add(new Unit(cut, unit, details, detailsBox));
+
+        /// <summary>
+        /// The boxes the layout draws in, each named as its viewport: every section's (<see cref="RebarXSheet2.SectionId"/>), then
+        /// every drawn details box (<see cref="RebarXSheet2.DetailsSlotId"/>). An empty details box is a slot (<see cref="Slots"/>).
+        /// </summary>
+        internal IEnumerable<(string Id, Bounds Paper)> Drawn()
+            => _units.Select(u => (RebarXSheet2.SectionId(u.Cut), u.Section))
+                     .Concat(_units.Where(u => u.Details.Count > 0).Select(u => (RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox)));
+
+        /// <summary>The details box of each cut that draws no detail there, reserved and empty, in the cuts' order.</summary>
+        internal IEnumerable<SheetSlot> Slots()
+            => _units.Where(u => u.Details.Count == 0).Select(u => new SheetSlot(RebarXSheet2.DetailsSlotId(u.Cut), u.DetailsBox));
+
+        /// <summary>
+        /// The viewports: each section, drawn by <see cref="SectionScene"/> with its axis at its unit's place, and after it its
+        /// details, drawn by <see cref="DetailsScene"/> at the same scale. Each holds its drawing (<see cref="RebarXSheet2.Holding"/>).
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A drawing passes its box, or a detail's zone has no bar to draw.</exception>
+        internal IEnumerable<Viewport> Viewports(PileTypeSchedule type, string version)
+        {
+            foreach (Unit u in _units)
+            {
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.SectionId(u.Cut), SectionScene.Draw(type, u.Cut, version),
+                                                               RebarXSheet2.Placed(u.Section, Ratio, 1, SectionUnits.Axis(u.Section, type, Ratio))),
+                                                  Sheet);
+                if (u.Details.Count == 0) continue;
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), DetailsScene.Draw(type, u.Details, Ratio, version),
+                                                               RebarXSheet2.Placed(u.DetailsBox, Ratio, 1,
+                                                                                   SectionUnits.DetailsOrigin(u.DetailsBox, type, u.Details, Ratio))),
+                                                  Sheet);
+            }
+        }
+
+        /// <summary>One cut's place: its section's unit, and beside it its details' box with the details drawn there.</summary>
+        internal sealed class Unit
+        {
+            internal Unit(SectionCut cut, Bounds section, IReadOnlyList<DetailItem> details, Bounds detailsBox)
+            {
+                Cut = cut;
+                Section = section;
+                Details = details;
+                DetailsBox = detailsBox;
+            }
+
+            /// <summary>The cut.</summary>
+            internal SectionCut Cut { get; }
+
+            /// <summary>The section's unit, on paper.</summary>
+            internal Bounds Section { get; }
+
+            /// <summary>The details drawn beside it, top first: none where its box is a slot.</summary>
+            internal IReadOnlyList<DetailItem> Details { get; }
+
+            /// <summary>Its details' box, on paper: the unit's full height.</summary>
+            internal Bounds DetailsBox { get; }
+        }
+    }
+}

@@ -35,7 +35,12 @@ namespace mbi.rebarx.ui
     /// </summary>
     public static class RebarXTables
     {
-        private const string Millimetres = "mm";
+        /// <summary>
+        /// The unit of the tables' lengths and dimensions, and of the core's: the window shows it after a header's words, and a
+        /// zone's results take it for their lengths (#1377 task 3).
+        /// </summary>
+        internal const string Millimetres = "mm";
+
         private const string BarDiameters = "Ø";
         private const string Metres = "m";
 
@@ -127,6 +132,8 @@ namespace mbi.rebarx.ui
                 [PileTables.Toe] = ("Toe", Metres),
                 [PileTables.Embedment] = ("Embedment", Millimetres),
                 [PileTables.BarsPastZoneChangeLength] = ("Length past zone change", Millimetres),
+                // The box beside the code (#1556, the owner's «check box يعمل round طبقا للكود», -7964274316).
+                [PileTables.RoundAsCode] = ("Round as the code says", null),
                 [PileTables.Cap] = ("Cap", null),
                 [PileTables.Thickness] = ("Thickness", Millimetres),
                 [ProjectName] = ("Project", null),
@@ -182,7 +189,9 @@ namespace mbi.rebarx.ui
                 Option<LapClearSpacing>(PileTables.LapClearSpacing),
                 Option<RingDistribution>(PileTables.RingDistribution),
                 Option<SpiralEndTurns>(PileTables.SpiralEndTurns),
-                Option<CutLengthRounding>(PileTables.CutLengthRounding),
+                // Ticked in a new project (#1556, the owner's «مُعلَّمة (مُوصى به)», -7964322326): the core's one decider, which a
+                // blank box reads as too (PileInput).
+                Flag(PileTables.RoundAsCode, PilePreferences.DefaultRoundAsCode),
                 Option<BarShapeReference>(PileTables.BarShapeReference, BarShapes.Name),
                 Option<KeyPlanPiles>(PileTables.KeyPlanPiles),
                 // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»
@@ -370,10 +379,12 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Each option of a table by its header, with the choice a blank cell takes: the one numbered 0, as the reading gives
-        /// it the core (<see cref="PileInput"/>, #278 item 11), and as creation writes it.
+        /// it the core (<see cref="PileInput"/>, #278 item 11), and as creation writes it. A TRUE or FALSE column is an option
+        /// too, its blank taking what creation writes (#1556).
         /// </summary>
         internal static IReadOnlyList<KeyValuePair<string, CellValue>> BlankChoices(string table) =>
-            Get(table).Columns.Where(c => c.Choices != null).Select(c => new KeyValuePair<string, CellValue>(c.Spec.Header, c.Start)).ToList();
+            Get(table).Columns.Where(c => c.Choices != null || c.Spec.Type == ColumnType.Boolean)
+                      .Select(c => new KeyValuePair<string, CellValue>(c.Spec.Header, c.Start)).ToList();
 
         /// <summary>The core's number of the choice an option cell holds, or null when the cell holds none of its choices.</summary>
         internal static int? ChoiceNumber(string table, string column, CellValue cell)
@@ -504,6 +515,13 @@ namespace mbi.rebarx.ui
             }
             return entry.Length > 0 && size >= PileTables.MinBar && size <= PileTables.MaxBar;
         }
+
+        /// <summary>
+        /// A TRUE or FALSE column (#1556), optional: creation writes <paramref name="start"/>, and a blank cell takes it too
+        /// (<see cref="PileInput"/>), so a blank is no finding.
+        /// </summary>
+        private static Column Flag(string core, bool start)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Boolean, required: false), CellValue.FromBoolean(start));
 
         /// <summary>
         /// An option: its header the core's name in words, its choices the core's names of its values in words, in the

@@ -71,7 +71,7 @@ namespace RebarX.UI.Tests
                     "Lap clear spacing | Choice | optional |  | Pair as one bar; Each bar alone",
                     "Ring distribution | Choice | optional |  | From top with bottom ring; Even with both ends; From top",
                     "Spiral end turns | Choice | optional |  | One and a half; None",
-                    "Cut length rounding | Choice | optional |  | Twenty five mm; One mm",
+                    "Round as the code says | Boolean | optional | ",
                     "Bar shape reference | Choice | optional |  | BS 8666:2020; BS 8666:2005",
                     "Key plan piles | Choice | optional |  | Type; Project; Chosen piles",
                     "Bar projection | Number | optional | Ø",
@@ -296,7 +296,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing), CellValue.FromNumber(PilePreferences.DefaultCover), CellValue.FromText("Larger"), CellValue.FromText("Upper bars run down"),
                 CellValue.FromText("One lap above"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
                 CellValue.FromText("One and a half"),
-                CellValue.FromText("Twenty five mm"),     // a new project rounds cut lengths up to 25 mm (#670)
+                CellValue.FromBoolean(true),              // a new project rounds as the code says (#1556, «مُعلَّمة (مُوصى به)»)
                 CellValue.FromText("BS 8666:2020"),       // a new project's bar-shapes reference (#669; #1555 -7963703376)
                 CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
                 CellValue.FromNumber(PilePreferences.DefaultProjection),     // 40 bar diameters into the cap (#788, #660)

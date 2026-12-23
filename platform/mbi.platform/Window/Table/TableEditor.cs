@@ -37,6 +37,19 @@ namespace mbi.platform.window
         private const int GlyphColumnWidth = 32;
 
         /// <summary>
+        /// The least width of a table's column, whatever its header and values, in pixels at every DPI (W-S7 part 1b; #1471
+        /// would scale it).
+        /// </summary>
+        private const int LeastWidth = 40;
+
+        /// <summary>
+        /// The most a column weighs when the columns share the grid's width (<see cref="FitColumn"/>). Windows refuses weights
+        /// that add up to more than 65,535 over all the columns (DataGridViewColumnCollection.Add's documented exceptions); at
+        /// 1,000 at most, 65 columns stay within it. The number is this session's own (#1377 task 3).
+        /// </summary>
+        private const float MostWeight = 1000f;
+
+        /// <summary>
         /// The width of the row headers, in logical pixels. Windows keeps a strip for the current-row arrow and draws the
         /// row's error glyph (the owner's mark for an error or a warning, #147 -7748702806) only when the rest holds it:
         /// measured at 96 dpi, 39 with the light pack's raised header and 35 with the dark pack's single border (#984).
@@ -221,6 +234,7 @@ namespace mbi.platform.window
             if (after == null) throw new ArgumentException("The table has no column '" + derived.After + "'.", nameof(derived));
 
             DataGridViewTextBoxColumn column = TextColumn(derived.Header);
+            ShowHeader(column, derived.Unit, derived.Numeric);
             column.ReadOnly = true;
             column.ToolTipText = derived.Tip?.Text ?? string.Empty;
             int before = _derived.Values.Count(d => TableHeaders.Comparer.Equals(d.After, derived.After));
@@ -271,6 +285,12 @@ namespace mbi.platform.window
                 if (_bound) throw new InvalidOperationException("The column '" + spec.Header + "' becomes a list column before the first read only.");
                 DataGridViewColumn old = Columns[spec.Header];
                 column = ChoiceColumn(spec.Header);
+                ShowHeader(column, spec);
+                // Its least width and its share of the grid's width before its width, which Windows keeps at least as wide
+                // (FitColumn).
+                column.MinimumWidth = old.MinimumWidth;
+                column.FillWeight = old.FillWeight;
+                column.AutoSizeMode = old.AutoSizeMode;
                 column.Width = old.Width;
                 column.ReadOnly = old.ReadOnly;
                 column.Visible = old.Visible;
@@ -446,6 +466,13 @@ namespace mbi.platform.window
         /// </summary>
         public const string GeneralNumberFormat = "0.##########";
 
+        /// <summary>
+        /// The format of a whole number a module gives its column, such as a length in mm: no decimals, and no grouping, as
+        /// <see cref="GeneralNumberFormat"/> (#1395). A module that writes such numbers into text writes them in it, so the
+        /// text reads as the cells beside it do.
+        /// </summary>
+        public const string WholeNumberFormat = "0";
+
         /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
         public string Shown(CellValue value, string numberFormat)
         {
@@ -552,15 +579,34 @@ namespace mbi.platform.window
         internal ValueKind ValueKindAt(int columnIndex, int rowIndex) => KindAt(columnIndex, rowIndex, out _);
 
         /// <summary><see cref="ValueKindAt"/>, with the fallback whose value the cell shows, or <c>null</c>.</summary>
-        private ValueKind KindAt(int columnIndex, int rowIndex, out BlankFallback shown)
+        private ValueKind KindAt(int columnIndex, int rowIndex, out BlankFallback shown) =>
+            ValueShownAt(columnIndex, rowIndex, out shown, out _);
+
+        /// <summary>
+        /// The value the cell at <paramref name="columnIndex"/>, <paramref name="rowIndex"/> shows, as the one decider finds it
+        /// (<see cref="KindOf"/>): what it holds, or the value of the fallback that fills its blank; empty outside the table's
+        /// cells. A record's box reads its kind from it (#1556), never the words the value is drawn as.
+        /// </summary>
+        internal CellValue ShownValueAt(int columnIndex, int rowIndex)
+        {
+            ValueShownAt(columnIndex, rowIndex, out _, out CellValue value);
+            return value;
+        }
+
+        /// <summary>
+        /// The value a cell shows (<see cref="ShownValueAt"/>), with where it comes from (<see cref="ValueKindAt"/>) and the
+        /// fallback whose value it is, or <c>null</c>.
+        /// </summary>
+        private ValueKind ValueShownAt(int columnIndex, int rowIndex, out BlankFallback shown, out CellValue value)
         {
             shown = null;
+            value = CellValue.Empty;
             if (rowIndex < 0 || columnIndex < 0 || rowIndex >= Rows.Count || columnIndex >= Columns.Count) return ValueKind.Typed;
             DataGridViewColumn column = Columns[columnIndex];
             TableEditorRow row = TableRowAt(rowIndex);
             if (row == null || column.Name == DeleteColumnName) return ValueKind.Typed;
             object raw = Rows[rowIndex].Cells[columnIndex].Value;
-            CellValue value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
+            value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
             return KindOf(column.Name, row, ref value, out shown);
         }
 
@@ -809,6 +855,24 @@ namespace mbi.platform.window
             if (IsHandleCreated) FitColumns();
         }
 
+        /// <summary>
+        /// Shares the grid's new width among its filling columns by their weights, as <see cref="FitColumn"/> sets them.
+        /// Windows shares a change of width by the shares it used last. After a layout too narrow for the columns, which leaves
+        /// each at its least width, it gives every column the same pixels of the wider grid that follows: its fill divides the
+        /// gain by each column's weight over the weight it used last, and that is 1 for every column here. A weight set anew
+        /// makes it share the whole width by weight again (DataGridView.AdjustFillingColumns; #1665's gate, the UI lane's read).
+        /// </summary>
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            DataGridViewColumn filling = Columns.Cast<DataGridViewColumn>()
+                                                .FirstOrDefault(c => c.Visible && c.InheritedAutoSizeMode == DataGridViewAutoSizeColumnMode.Fill);
+            if (filling == null) return;
+            float weight = filling.FillWeight;
+            filling.FillWeight = weight / 2;
+            filling.FillWeight = weight;
+        }
+
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
@@ -1051,10 +1115,42 @@ namespace mbi.platform.window
         /// <summary>A column of the table: a drop-down for a choice column (#147 item 10; map row 7), else a text column.</summary>
         private static DataGridViewColumn DataColumn(ColumnSpec spec)
         {
-            if (spec.Type != ColumnType.Choice) return TextColumn(spec.Header);
-            DataGridViewComboBoxColumn column = ChoiceColumn(spec.Header);
-            column.Items.AddRange(spec.Choices.Cast<object>().ToArray());
+            DataGridViewColumn column;
+            if (spec.Type == ColumnType.Choice)
+            {
+                DataGridViewComboBoxColumn choice = ChoiceColumn(spec.Header);
+                choice.Items.AddRange(spec.Choices.Cast<object>().ToArray());
+                column = choice;
+            }
+            else column = TextColumn(spec.Header);
+            ShowHeader(column, spec);
             return column;
+        }
+
+        /// <summary>
+        /// A table column's header (<see cref="ShowHeader(DataGridViewColumn, string, bool)"/>): a number column's, and a whole
+        /// number column's, on the right.
+        /// </summary>
+        private static void ShowHeader(DataGridViewColumn column, ColumnSpec spec) => ShowHeader(column, spec.Unit, HoldsNumbers(spec));
+
+        /// <summary>
+        /// Whether a column holds numbers, whole or not: its header stands on the right (record row 9), and its blank cell's
+        /// editor lines its text up there (#147 O3).
+        /// </summary>
+        private static bool HoldsNumbers(ColumnSpec spec) => spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer;
+
+        /// <summary>
+        /// A column's header (#1377 task 3; record rows 8 and 9): its words, then its unit in brackets, "Length (mm)", and a
+        /// number column's on the right over its values, as Supabase's table sets its Amount header
+        /// (apps/design-system/registry/default/example/table-demo.tsx@86c813ec:76). The unit is the schema's
+        /// (<see cref="ColumnSpec.Unit"/>) or the derived column's, never read from the words (#310 answer 2). Only the window
+        /// shows it: the column keeps its words as its name, and Excel's own headers stay words, so no workbook column is
+        /// renamed.
+        /// </summary>
+        private static void ShowHeader(DataGridViewColumn column, string unit, bool number)
+        {
+            column.HeaderText = string.IsNullOrWhiteSpace(unit) ? column.Name : column.Name + " (" + unit + ")";
+            column.HeaderCell.Style.Alignment = number ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.NotSet;
         }
 
         /// <summary>Windows' drop-down column, its list empty: a choice column's, or a list column's (<see cref="SetList"/>).</summary>
@@ -1073,7 +1169,7 @@ namespace mbi.platform.window
                 DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox,
                 DisplayStyleForCurrentCellOnly = true,
                 FlatStyle = FlatStyle.Standard,
-                MinimumWidth = 40,
+                MinimumWidth = LeastWidth,
             };
         }
 
@@ -1087,7 +1183,7 @@ namespace mbi.platform.window
                 HeaderText = header,
                 ValueType = typeof(object),
                 SortMode = DataGridViewColumnSortMode.NotSortable,
-                MinimumWidth = 40,
+                MinimumWidth = LeastWidth,
             };
         }
 
@@ -1207,19 +1303,79 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Each column as wide as its header and its widest value; the delete column stays narrow. A column's glyph room is
-        /// laid out again first, a room kept for a glyph gone taken back (#147 round 7); then a cell with a glyph gets its
-        /// room again (#147 S2): Windows' own sizing does not count the glyph's padding.
+        /// Computes every derived column again from the rows as the window holds them, and fits those columns alone to their new values:
+        /// for a column whose values follow something outside its table, which changed while the table did not (#1378 part 2,
+        /// the study's row 18). A change to the table itself binds it again, which computes them already. Does nothing before
+        /// the first <see cref="Bind"/>, while the skeleton covers the grid (<see cref="BeginLoading"/>), or with no derived
+        /// column.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A derived column gave no value for each row.</exception>
+        public void RecomputeDerived()
+        {
+            if (!_bound || _loading || _derived.Count == 0) return;
+            Recompute();
+            if (!IsHandleCreated) return;
+            // Only the derived columns took new values, so only they are fitted again: one fitted to narrower values would cut
+            // the new ones, such as «1 error · 1 warning» where the cell was empty. Every other column keeps its weight, one a
+            // drag gave it included, as FitColumn leaves the fill while a column widens; and a large table is not measured
+            // whole at each change (#1607's gate).
+            List<DataGridViewColumn> derived = _derived.Values.Select(d => Columns[d.Header]).ToList();
+            foreach (DataGridViewColumn column in derived) FitColumn(column);
+            foreach (DataGridViewCell cell in GlyphCells().Where(c => derived.Contains(c.OwningColumn))) RefreshCell(cell);
+        }
+
+        /// <summary>
+        /// Lays every column out (<see cref="FitColumn"/>); then a cell with a glyph gets its room again (#147 S2): Windows'
+        /// own sizing does not count the glyph's padding.
         /// </summary>
         private void FitColumns()
         {
+            foreach (DataGridViewColumn column in Columns) FitColumn(column);
+            foreach (DataGridViewCell cell in GlyphCells()) RefreshCell(cell);
+        }
+
+        /// <summary>
+        /// Lays a column out: its glyph room again, a room kept for a glyph gone taken back (#147 round 7), then its width (#1377
+        /// task 3, record row 13). Its least width is its header's and its widest value's. A column the grid scrolls fills the
+        /// grid's width with the others, as Supabase's table does (`w-full`, packages/ui/src/components/shadcn/ui/table.tsx@86c813ec:18):
+        /// each takes a share of the room in proportion to its least width, as the approved mock does (#1377 stage 4, round 2),
+        /// and never less than that width; the grid scrolls instead. A frozen column, a key's, keeps its least width, and the ×
+        /// its own. The column leaves the fill while it is laid out: a filling column given a least width wider than it is
+        /// takes the room from the filling columns after it, as a drag does, and Windows lowers their weights for good, so a
+        /// recompute that fits the derived columns alone would leave the others narrower each time (#1665's gate).
+        /// </summary>
+        private void FitColumn(DataGridViewColumn column)
+        {
+            if (column.Name == DeleteColumnName) return;
+            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+            RoomForColumn(column, takeBack: true);
+            DataGridViewAutoSizeColumnMode measured = _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells;
+            int least = Math.Max(LeastWidth, column.GetPreferredWidth(measured, true));
+            if (column.Frozen)
+            {
+                // Windows fills no frozen column.
+                column.MinimumWidth = LeastWidth;
+                column.Width = least;
+                return;
+            }
+            column.MinimumWidth = least;
+            column.FillWeight = Math.Min(least, MostWeight);
+            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        }
+
+        /// <summary>
+        /// The width the grid needs to show its columns without scrolling (#1377 task 3): each filling column's least width
+        /// (<see cref="FitColumn"/>), each other column's width, and the row headers'.
+        /// </summary>
+        internal int ColumnsNeed()
+        {
+            int need = RowHeadersVisible ? RowHeadersWidth : 0;
             foreach (DataGridViewColumn column in Columns)
             {
-                if (column.Name == DeleteColumnName) continue;
-                RoomForColumn(column, takeBack: true);
-                AutoResizeColumn(column.Index, _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells);
+                if (!column.Visible) continue;
+                need += column.InheritedAutoSizeMode == DataGridViewAutoSizeColumnMode.Fill ? column.MinimumWidth : column.Width;
             }
-            foreach (DataGridViewCell cell in GlyphCells()) RefreshCell(cell);
+            return need;
         }
 
         /// <summary>

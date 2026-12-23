@@ -113,6 +113,102 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_shows_each_zones_results_after_its_last_column()
+        {
+            // #1378 part 2: the core's own numbers for the example's P1 (ResultColumnsTests pins each against the core).
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: TextHasher.Instance), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView[] views = CageTables(body);
+                var results = new[]
+                {
+                    (PileTables.Longitudinal, new[] { RebarXResults.ClearSpacing }),
+                    (PileTables.Spiral, new[] { RebarXResults.Turns, RebarXResults.SpiralLength, RebarXResults.Bars }),
+                    (PileTables.Rings, new[] { RebarXResults.Rings, RebarXResults.CutLength }),
+                };
+                for (int t = 0; t < 3; t++)
+                {
+                    DataGridView grid = Grid(views[t]);
+                    int last = grid.Columns[RebarXTables.Find(results[t].Item1).Columns.Last().Header].Index;
+                    Assert.Equal(Enumerable.Range(last + 1, results[t].Item2.Length), results[t].Item2.Select(header => grid.Columns[header].Index));
+                }
+
+                DataGridView longitudinal = Grid(views[0]), spiral = Grid(views[1]), rings = Grid(views[2]);
+                Assert.Equal(new[] { "132", "284" }, longitudinal.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.ClearSpacing].FormattedValue));
+                Assert.Equal(new[] { CellValue.FromNumber(31.5), CellValue.FromNumber(101.5) },
+                             spiral.Rows.Cast<DataGridViewRow>().Select(r => (CellValue)r.Cells[RebarXResults.Turns].Value));
+                Assert.Equal(new[] { "102769", "331339" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
+                Assert.Equal(new[] { "10 (last 1250)", "30 (last 4225)" },
+                             spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.Bars].FormattedValue));
+                Assert.Equal("10", rings.Rows[0].Cells[RebarXResults.Rings].FormattedValue);
+                Assert.Equal("4225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);
+            });
+        }
+
+        [Fact]
+        public void Pile_types_shows_each_types_masses_and_Checks_right_after_Pile_count()
+        {
+            // #1378 part 2 (#1377 task 5's rows 16-17): the example's P1, its 24 piles' masses as the sheet prints them (#1449).
+            WorkbookSnapshot book = Example.Workbook();
+            var reads = RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId]));
+            PileTypeSchedule type = RebarXRead.Of(reads, TextHasher.Instance).Schedule.Types.Single();
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: TextHasher.Instance), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PileTypesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                DataGridView grid = Grid(Child<TableView>(body));
+                string[] results = { RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks };
+                // Right after Pile count, as the study's map places them (row 11, #1378 -7943814720) and concept v26 draws them.
+                int count = grid.Columns[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].Index;
+                Assert.Equal(Enumerable.Range(count + 1, results.Length), results.Select(header => grid.Columns[header].Index));
+
+                DataGridViewRow p1 = grid.Rows[0];
+                Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
+                Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type)), p1.Cells[RebarXResults.Mass].Value);
+                Assert.Equal(CellValue.Empty, p1.Cells[RebarXResults.Checks].Value);
+            });
+        }
+
+        [Fact]
+        public void The_Drawing_tab_draws_from_the_read_the_result_columns_made()
+        {
+            // #1377 task 5's «one schedule per change, shared with the Drawing tab», moved to #1378 part 2 (-7961871097): the
+            // tab builds no snapshot of its own once the columns have read the tables, so the hasher every snapshot is
+            // fingerprinted with is not asked again.
+            var hasher = new CountingHasher();
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: hasher), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PileTypesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                Assert.Equal(CellValue.Empty, Grid(Child<TableView>(body)).Rows[0].Cells[RebarXResults.Checks].Value);
+                int once = hasher.Calls;
+                Assert.True(once > 0, "The columns read the tables through a snapshot.");
+
+                using (var tab = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+                    Assert.Equal(new[] { "P1" }, tab.Controls.OfType<ComboBox>().Single().Items.Cast<string>());
+                Assert.Equal(once, hasher.Calls);
+            });
+        }
+
+        private sealed class CountingHasher : IContentHasher
+        {
+            internal int Calls;
+
+            public string Sha256Hex(string text)
+            {
+                Calls++;
+                return TextHasher.Instance.Sha256Hex(text);
+            }
+        }
+
+        [Fact]
         public void A_pages_legend_sits_above_its_first_table_and_names_the_kinds_its_tables_show()
         {
             // #1377 Q1 A: a blank Cover and Bottom cover show Settings' values as they are (inherited); a blank Pile count is
@@ -423,7 +519,7 @@ namespace RebarX.UI.Tests
                 // (#1024), then the code's minimum lap, then the engineer's columns.
                 Assert.Equal(new[]
                 {
-                    RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
+                    RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.RoundAsCode), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
                     H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength),
@@ -431,7 +527,7 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.CutLengthRounding), H(PileTables.SizeChangeLapBar),
+                    H(PileTables.StockLength), H(PileTables.SizeChangeLapBar),
                     H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                 }, Column(sections[1]));
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
@@ -513,6 +609,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm" },
                     { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48Ø" },
                     { H(PileTables.LapRing), "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld" },
+                    { H(PileTables.RoundAsCode), "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
@@ -579,13 +676,18 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapClearSpacing), "Pair as one bar" },
                     { H(PileTables.RingDistribution), "From top with bottom ring" },
                     { H(PileTables.SpiralEndTurns), "One and a half" },
-                    { H(PileTables.CutLengthRounding), "Twenty five mm" },
                     { H(PileTables.BarShapeReference), "BS 8666:2020" },     // a new project's (#1555 -7963703376)
                     { H(PileTables.KeyPlanPiles), "Type" },
                     { H(PileTables.BarsPastZoneChange), "None" },
                 };
-                Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal),
+                // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
+                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
+                DataGridViewCell box = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
+                                               .Single(r => string.Equals(r.Cells["Column"].Value as string, H(PileTables.RoundAsCode), StringComparison.Ordinal))
+                                               .Cells["Value"];
+                Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(box);
+                Assert.Equal(true, box.Value);
                 foreach (KeyValuePair<string, string> option in expected)
                 {
                     DataGridViewRow row = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
@@ -803,6 +905,75 @@ namespace RebarX.UI.Tests
             });
         }
 
+        // #1377 task 3 (Q2 A; the sheet's rows 8, 9 and 21): in the window, each header shows its unit after its words, and a
+        // number column's header stands on the right over its numbers. A unit is the schema's (RebarXTables), From–to's is its
+        // Length's, and a result's is the owner's answer on #1378 (-7945365417): masses in kg, a zone's lengths in mm. A list
+        // column (SetList) keeps its unit. Each column keeps its words as its name, as Excel's headers do.
+        [Fact]
+        public void Each_tables_headers_show_their_units_and_a_number_columns_header_stands_on_the_right()
+        {
+            WithWindow(Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId))), (content, form) =>
+            {
+                DataGridView piles = Grid(Open(content, form, RebarXContent.PilesPage));
+                EveryUnit(piles);
+                Heads(piles, new[] { "Pile", "Type" },
+                      "Easting (m)", "Northing (m)", "Cut-off (m)", "Toe (m)");
+                Assert.IsType<DataGridViewComboBoxColumn>(piles.Columns["Type"]);
+                form.Controls.Clear();
+
+                DataGridView types = Grid(Open(content, form, RebarXContent.PileTypesPage));
+                EveryUnit(types);
+                Heads(types, new[] { "Type", RebarXResults.Checks },
+                      "Diameter (mm)", "Cover (mm)", "Cage length (mm)", "Pile count", "Bottom cover (mm)",
+                      "Mass per pile (kg)", "Mass (kg)");
+                form.Controls.Clear();
+
+                Panel cage = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(cage);
+                IntPtr made = form.Handle;
+                Dictionary<string, DataGridView> zones = CageTables(cage).Select(Grid)
+                    .ToDictionary(g => ((TableEditor)g).Schema.TableId, StringComparer.Ordinal);
+                foreach (DataGridView zone in zones.Values)
+                {
+                    EveryUnit(zone);
+                    Heads(zone, new[] { "Type" }, "No.", "Length (mm)", RebarXDerived.SpanHeader + " (mm)", "Bar (mm)");
+                    Assert.IsType<DataGridViewComboBoxColumn>(zone.Columns["Bar"]);
+                }
+                Heads(zones[PileTables.Longitudinal], new string[0], "Count", "Clear spacing (mm)");
+                Heads(zones[PileTables.Spiral], new string[0], "Pitch (mm)", "Turns", "Spiral length (mm)", "Bars");
+                Heads(zones[PileTables.Rings], new string[0], "Spacing (mm)", "Rings", "Cut length (mm)");
+            });
+        }
+
+        // Each named column's header in the grid, found by its name, the header's own words: the words alone and on the left
+        // for the names in left; for each of right's, the header shown, its unit after its words, on the right.
+        private static void Heads(DataGridView grid, string[] left, params string[] right)
+        {
+            foreach (string words in left)
+            {
+                DataGridViewColumn column = grid.Columns[words];
+                Assert.True(column != null, words);
+                Assert.Equal(words, column.HeaderText);
+                Assert.Equal(DataGridViewContentAlignment.MiddleLeft, column.HeaderCell.InheritedStyle.Alignment);
+            }
+            foreach (string shown in right)
+            {
+                int unit = shown.EndsWith(")", StringComparison.Ordinal) ? shown.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+                string words = unit < 0 ? shown : shown.Substring(0, unit);
+                DataGridViewColumn column = grid.Columns[words];
+                Assert.True(column != null, words);
+                Assert.Equal(shown, column.HeaderText);
+                Assert.Equal(DataGridViewContentAlignment.MiddleRight, column.HeaderCell.InheritedStyle.Alignment);
+            }
+        }
+
+        // Every column of the grid's table shows its own unit after its words, and only that (ColumnSpec.Unit, #310 answer 2).
+        private static void EveryUnit(DataGridView grid)
+        {
+            foreach (ColumnSpec spec in ((TableEditor)grid).Schema.Columns)
+                Assert.Equal(spec.Unit == null ? spec.Header : spec.Header + " (" + spec.Unit + ")", grid.Columns[spec.Header].HeaderText);
+        }
+
         // The editing rig's store, which holds the example's ten tables, with the example's schedule as Calculate wrote it.
         private static RebarXEditingTests.Store StoreWithSchedule()
         {
@@ -859,7 +1030,13 @@ namespace RebarX.UI.Tests
             Assert.Equal(columns.OrderBy(h => h, StringComparer.Ordinal),
                          rows.Where(r => columns.Contains(r, StringComparer.OrdinalIgnoreCase)).OrderBy(h => h, StringComparer.Ordinal));
             foreach (string header in columns)
-                Assert.Equal(table.Rows[0].Cells[header].FormattedValue as string ?? string.Empty, Row(sections, header).Cells["Value"].Value);
+            {
+                string shown = table.Rows[0].Cells[header].FormattedValue as string ?? string.Empty;
+                object value = Row(sections, header).Cells["Value"].Value;
+                // A TRUE or FALSE column is a box (#1556): ticked for the table's TRUE.
+                if (value is bool ticked) Assert.Equal(shown, ticked ? "TRUE" : "FALSE");
+                else Assert.Equal(shown, value);
+            }
         }
 
         private static DataGridView Grid(TableView view) => view.Controls.OfType<DataGridView>().Single();

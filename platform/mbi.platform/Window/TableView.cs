@@ -124,6 +124,20 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The table has a column of that header, or lacks the one it follows.</exception>
         public void AddDerived(DerivedColumn derived) => _editor.AddDerived(derived);
 
+        /// <summary>
+        /// Computes the derived columns again and fits them, for values that follow something outside the table
+        /// (<see cref="TableEditor.RecomputeDerived"/>), and tells the page as a read does (<see cref="Bind"/>).
+        /// </summary>
+        public void RecomputeDerived()
+        {
+            _editor.RecomputeDerived();
+            // A value can bring a kind the legend names, and a column fitted wider can bring the grid's scroll bar into the
+            // view's height, which a page that stacks its tables gives it only when laid out again (#1607's gate). A record
+            // shows only the schema's columns (TableRecord.Fill), so a derived value changes nothing it shows.
+            LegendChanged();
+            Parent?.PerformLayout();
+        }
+
         /// <summary>Sets the italic value a blank cell of a column shows (<see cref="TableEditor.SetFallback"/>).</summary>
         /// <exception cref="ArgumentNullException"><paramref name="fallback"/> is null.</exception>
         /// <exception cref="ArgumentException">The table has no such column.</exception>
@@ -390,9 +404,9 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The height that shows the whole table at the width proposed: its heading, its column headers, every row, and the
-        /// horizontal scroll bar when the columns are wider; with no row, room for the empty state. A page that stacks tables
-        /// gives each this height, so that none runs into the next one's heading and none leaves empty room (RebarX's Cage, the
-        /// owner's fix on #310 -7881554240).
+        /// horizontal scroll bar when the columns need more than that width; with no row, room for the empty state. A page that
+        /// stacks tables gives each this height, so that none runs into the next one's heading and none leaves empty room
+        /// (RebarX's Cage, the owner's fix on #310 -7881554240).
         /// </summary>
         public override Size GetPreferredSize(Size proposedSize)
         {
@@ -408,9 +422,8 @@ namespace mbi.platform.window
             int rows = _editor.RowsOtherThanNewRowLine > 0 ? _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible) : 0;
             height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
             int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
-            int columns = _editor.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)
-                          + (_editor.RowHeadersVisible ? _editor.RowHeadersWidth : 0);
-            if (columns > width) height += SystemInformation.HorizontalScrollBarHeight;
+            // The columns that fill the grid shrink to their least widths first, and the grid scrolls only past those (#1377 task 3).
+            if (_editor.ColumnsNeed() > width) height += SystemInformation.HorizontalScrollBarHeight;
             // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.
             height += FrameHeight(_editor.BorderStyle);
             return new Size(width, height);

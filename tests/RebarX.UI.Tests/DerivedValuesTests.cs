@@ -48,6 +48,9 @@ namespace RebarX.UI.Tests
             Assert.Equal(RebarXDerived.SpanHeader, span.Header);
             Assert.Equal(RebarXTables.HeaderOf(table, RebarXTables.Length), span.After);
             Assert.True(span.Numeric);
+            // A span of lengths, in its Length's unit, which the window's header shows after its words (#1377 Q2 A).
+            Assert.Equal("mm", span.Unit);
+            Assert.Equal(schema.FindColumn(span.After).Unit, span.Unit);
 
             IReadOnlyList<CellValue> spans = span.Values(Rows(schema, read));
             for (int i = 0; i < Mixed.Length; i++)
