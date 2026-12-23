@@ -1,4 +1,4 @@
-# 20-zones-too-long: printed by RebarX at `958a2488`
+# 20-zones-too-long: printed by RebarX at `5566d11d`
 
 **Against expected.json: 2 differences**
 

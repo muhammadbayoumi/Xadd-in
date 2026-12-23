@@ -192,11 +192,15 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void TheToe_KeepsItsScale_WhereThreeRunsOfBarsLeaveItLittleFreeRoom()
+        public void TheToe_KeepsItsScale_WhereTheMainBarsLeaveItNoFreeRoom()
         {
-            // The elevation is 1:22.7, 2,000 mm on 88 mm of paper, so the detail is 1:20, in the slot's own 170.12 mm and the 3.4 mm the main bars leave (#1772).
-            Viewport view = Toe(PileBottomTests.Type(new double?[] { 100 }, 2000, runs: Runs()));
-            Assert.InRange(view.Paper.Width, 170.12, 174);
+            // The elevation is 1:22.7, 2,000 mm on 88 mm of paper, so the detail is 1:20, in the slot's own 170.12 mm.
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { 100 }, 2000, runs: new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 2500, 24, 32), new LongitudinalZoneRow(1, "P1", 2500, 3000, 24, 25), new LongitudinalZoneRow(2, "P1", 3000, 3500, 20, 25),
+                new LongitudinalZoneRow(3, "P1", 3500, 6000, 16, 25), new LongitudinalZoneRow(4, "P1", 6000, 9000, 12, 25),
+            }));
+            Assert.Equal(170.12, view.Paper.Width, 6);
             Assert.Equal(20, view.Transform.Ratio);
             Assert.Contains("CAGE BOTTOM\n\u221211.000", Labels(view));
         }
