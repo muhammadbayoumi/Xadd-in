@@ -188,7 +188,7 @@ namespace mbi.rebarx.ui
                            new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
-                // A blank lap takes the code's (#1368, the owner's ruling of 2026-12-21; PilePreferences.DefaultLap*), so the
+                // A blank lap takes the code's (#1368, the owner's ruling of 2026-12-21; LapGrades.LapInBars), so the
                 // laps are optional, as the projection and the embedment are: a blank one is no finding.
                 Number(PileTables.LapLongitudinal, required: false),
                 Number(PileTables.LapSpiral, required: false),

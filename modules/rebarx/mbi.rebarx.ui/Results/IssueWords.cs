@@ -13,7 +13,8 @@ namespace mbi.rebarx.ui.results
     /// (the owner's «Build as proposed (Rec.)», issuecomment-7950120655), taken out of the paused messages plan (#296) as
     /// #706 took its parts. Each has a title and a line under it. Lengths read in mm with a thousands separator, and a bar
     /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). K-04's line goes on with its suggestion, where the
-    /// core gives one (<see cref="Suggestion"/>). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
+    /// core gives one (<see cref="Suggestion"/>). K-07 to K-09, on the project's steel and concrete grades, have words too
+    /// (#1527, #1800), and so has K-10, on a bundle of three's lap (#1580). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
     {
@@ -67,6 +68,41 @@ namespace mbi.rebarx.ui.results
                                  + first + " and " + last + " " + where[laps - 1] + " mm.";
                     detail = Run(data, reference);
                     break;
+                case PileRules.SteelGradeUnknown:
+                    title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
+                    detail = "The blank laps are those of fy " + data.Strength(GradeKeys.Steel) + ". Type the laps, or a grade such as "
+                             + PilePreferences.DefaultSteelGrade + ".";
+                    break;
+                case PileRules.ConcreteGradeUnusable:
+                    if (data.Text(GradeKeys.Problem) == GradeKeys.Unread)
+                    {
+                        title = "RebarX cannot read concrete grade " + data.Text(GradeKeys.Grade) + ".";
+                        detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
+                                 + " MPa. Type the laps, or a grade such as C30/37.";
+                        break;
+                    }
+                    title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is f'c " + data.Strength(GradeKeys.Concrete) + " MPa, under ACI 318-25's least, "
+                            + data.Strength(GradeKeys.Least) + ".";
+                    detail = "The blank laps are worked out for it." + (data.Text(GradeKeys.Cube) == "true"
+                             ? " One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's." : "");
+                    break;
+                case PileRules.ConcreteGradeAsCube:
+                    title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is read as a cube's strength.";
+                    detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
+                             + " MPa. Type a pair, such as C30/37, to give the cylinder's.";
+                    break;
+                case PileRules.BundleLapShort:
+                {
+                    double bar = data.Number(BundleLapKeys.Bar);
+                    // Up to two places, never down: the number is one to type.
+                    string asked = (Math.Ceiling(data.Number(BundleLapKeys.Asked) / bar * 100 - 1e-6) / 100).ToString("0.##", CultureInfo.InvariantCulture);
+                    title = "The lap in " + data.Text(BundleLapKeys.Type) + "'s bundles of three is shorter than ACI 318-25 asks.";
+                    detail = BarShapes.TypeAndSize(bar, reference) + " laps " + data.Mm(BundleLapKeys.Lap) + " mm; ACI asks for "
+                             + data.Mm(BundleLapKeys.Asked) + " mm" + (data.Text(BundleLapKeys.Fits) == "true"
+                                 ? ". Type " + asked + " bar diameters as the Longitudinal lap, or leave it blank."
+                                 : ", too long to stagger in " + data.Mm(BundleLapKeys.Stock) + " mm stock bars. Use longer stock, smaller bars or pairs.");
+                    break;
+                }
                 default:
                     return false;
             }
@@ -197,6 +233,13 @@ namespace mbi.rebarx.ui.results
                 return Failed ? "" : value.ToString("#,0.#", CultureInfo.InvariantCulture);
             }
 
+            /// <summary>A strength, MPa, to two places: a cube of 21.2 is f'c 16.96, not 17.</summary>
+            internal string Strength(string key)
+            {
+                double value = Number(key);
+                return Failed ? "" : value.ToString("0.##", CultureInfo.InvariantCulture);
+            }
+
             /// <summary>
             /// A change in kg to a tenth, with its sign: a minus sign (U+2212) where it is negative, as ElevationScene writes
             /// a level, and a plus where it is positive. One that rounds to nought is 0.0.
@@ -223,7 +266,7 @@ namespace mbi.rebarx.ui.results
                 return Failed ? 0 : (int)value;
             }
 
-            private double Number(string key)
+            internal double Number(string key)
             {
                 double value;
                 if (double.TryParse(Text(key), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
