@@ -336,6 +336,168 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Sheet3_OfATypeWithMoreThanThreeCuts_IsAViewOfItsOwn_AndTheExportWritesItBesideSheet2()
+        {
+            // #1521: P5 has four cuts, so its sections and their details are on its sections sheet, its sheet 3 of 4. The tab
+            // shows that sheet as a view of its own while P5 is chosen, and the export writes it as its own file beside the
+            // chosen one, as the DXF beside the DWG (the coordinator's ruling on #1521's Q5).
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (var content = Content(context, FourCuts()))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                Assert.Equal(new[] { "P1", "P5" }, picker.Items.Cast<string>());
+                Control views = body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View");
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, views.Controls.OfType<RadioButton>().Select(c => c.Text));
+
+                picker.SelectedIndex = 1;
+                RadioButton[] choices = views.Controls.OfType<RadioButton>().ToArray();
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2", "Sheet 3" }, choices.Select(c => c.Text));
+                choices[2].Checked = true;
+                Assert.Equal(new[] { false, false, true }, choices.Select(c => c.Checked));
+                DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5");
+                Assert.Contains("PILE TYPE P5: SECTIONS", Texts(sheet.Scene));
+                Assert.Contains("3 OF 4", Texts(sheet.Scene));
+
+                // The export writes both sheets: sheet 2 where the user chose, sheet 3 beside it.
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Equal("Bridge - P5 - Sheet 2.pdf", Assert.Single(context.Asked).FileName);
+                string two = Path.Combine(_folder, "Bridge - P5 - Sheet 2.pdf"), three = Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf");
+                Assert.Equal(new[] { two, three }, Directory.GetFiles(_folder).OrderBy(p => p));
+                Assert.Contains(Squeezed("SECTIONS A TO D: SEE SHEET 3"), PdfText(two));
+                Assert.Contains(Squeezed("2 OF 4"), PdfText(two));
+                Assert.Contains(Squeezed("PILE TYPE P5: SECTIONS"), PdfText(three));
+                Assert.Contains(Squeezed("3 OF 4"), PdfText(three));
+
+                // Its CAD: a DWG and a DXF of each sheet.
+                Assert.True(Slot(Export(content).Alternatives.Single()).Press());
+                Assert.Empty(context.Errors);
+                Assert.Equal(6, Directory.GetFiles(_folder).Length);
+                Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 3.dwg")));
+                Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P5 - Sheet 3.dxf")));
+                // Each sheet's CAD holds that sheet: sheet 2 its number and the line that sends the reader on, sheet 3 its own
+                // number (#1597's tests review, SHOULD-5).
+                foreach (string kind in new[] { ".dwg", ".dxf" })
+                {
+                    string[] second = CadTexts(Path.Combine(_folder, "Bridge - P5 - Sheet 2" + kind));
+                    string[] third = CadTexts(Path.Combine(_folder, "Bridge - P5 - Sheet 3" + kind));
+                    Assert.Contains("2 OF 4", second);
+                    Assert.Contains("SECTIONS A TO D: SEE SHEET 3", second);
+                    Assert.DoesNotContain("3 OF 4", second);
+                    Assert.Contains("3 OF 4", third);
+                    Assert.DoesNotContain("2 OF 4", third);
+                }
+
+                // Back to P1, which has no sections sheet: its view goes, and Sheet 2 is shown in its place.
+                picker.SelectedIndex = 0;
+                choices = views.Controls.OfType<RadioButton>().ToArray();
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, choices.Select(c => c.Text));
+                Assert.True(choices[1].Checked);
+                Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P1");
+            }
+        }
+
+        [Fact]
+        public void LeavingATypeWithASectionsSheet_KeepsTheView_WhereSheet3WasNotTheOneShown()
+        {
+            // Sheet 2 takes Sheet 3's place only where Sheet 3 was the view shown: a user on P5's elevation who picks P1 stays
+            // on the elevation (#1521; #1597's tests review, SHOULD-2).
+            using (var content = Content(new Context(), FourCuts()))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                picker.SelectedItem = "P5";
+                Choices(body)[0].Checked = true;
+                Assert.Equal(new[] { true, false, false }, Choices(body).Select(c => c.Checked));
+
+                picker.SelectedItem = "P1";
+                Assert.Equal(new[] { "Elevation and sections", "Sheet 2" }, Choices(body).Select(c => c.Text));
+                Assert.Equal(new[] { true, false }, Choices(body).Select(c => c.Checked));
+                Assert.Contains(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Elevation, P1");
+            }
+        }
+
+        [Fact]
+        public void Export_OfATypeWhoseSectionsSheetIsRefused_CannotAct()
+        {
+            // The export writes both sheets or neither (#1521). At Ø2700, P5's sheet 2 composes and its sections sheet does
+            // not, its first section passing the frame: the export is off for P5, as for a type with no sheet (#1597's tests
+            // review, SHOULD-3).
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (var content = Content(context, FourCuts(2700)))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
+                PageAction export = Export(content);
+                Assert.Equal(ButtonState.Inactive, Slot(export).State);
+                Assert.Equal(ButtonState.Inactive, Slot(export.Alternatives.Single()).State);
+                Assert.False(Slot(export).Press());
+                Assert.Empty(context.Asked);
+                Assert.Empty(Directory.GetFiles(_folder));
+
+                // P1 has no sections sheet, and its export acts.
+                body.Controls.OfType<ComboBox>().Single().SelectedItem = "P1";
+                Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
+            }
+        }
+
+        [Fact]
+        public void Export_AfterRecognize_WritesTheNewSectionsSheet()
+        {
+            // The sections sheet made of the tables read before is not kept past a Recognize, as sheet 2 is not
+            // (Export_AfterRecognize_WritesTheNewTables): the drafter typed after it is in sheet 3's title block (#1597's
+            // tests review, SHOULD-4).
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            Reader reader = FourCuts();
+            using (var content = Content(context, reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
+                Assert.True(Slot(Export(content)).Press());
+                string third = Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf");
+                Assert.DoesNotContain(Squeezed("Sami Second"), PdfText(third));
+
+                reader.Add(new[] { Example.Settings(Example.SettingsRow().Concat(new object[] { "Bridge", "Sami Second" }).ToArray()) });
+                PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
+                                              .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
+                Assert.True(Slot(recognize).Press());
+                Assert.Equal("P5", body.Controls.OfType<ComboBox>().Single().SelectedItem);
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Contains(Squeezed("Sami Second"), PdfText(third));
+            }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void TheTabsBodyAskedForAgain_ShowsSheet3_WhereTheTypeItShowsHasOne_ElseSheet2(bool p5First)
+        {
+            // Views made again, for a body the window asks for again, show the sections sheet again where the type the body
+            // shows, the first, has one, and else its sheet 2 (#1521 with #1574's kept views; #1597's tests review, SHOULD-8).
+            using (var content = Content(new Context(), FourCuts(p5First: p5First)))
+            using (var first = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                first.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
+                Choices(first)[2].Checked = true;
+                using (var again = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+                {
+                    string shown = p5First ? "P5" : "P1";
+                    Assert.Equal(shown, again.Controls.OfType<ComboBox>().Single().SelectedItem);
+                    Assert.Equal(p5First ? new[] { false, false, true } : new[] { false, true }, Choices(again).Select(c => c.Checked));
+                    Assert.Single(again.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == (p5First ? "Sheet 3, P5" : "Sheet 2, P1"));
+                }
+            }
+        }
+
+        [Fact]
+        public void SectionsSheetPath_IsBesideTheChosenFile()
+        {
+            Assert.Equal(Path.Combine(_folder, "Bridge - P5 - Sheet 3.pdf"),
+                         RebarXDrawingTab.SectionsSheetPath(Path.Combine(_folder, "Bridge - P5 - Sheet 2.pdf")));
+            Assert.Equal(Path.Combine(_folder, "mine - Sheet 3.dwg"), RebarXDrawingTab.SectionsSheetPath(Path.Combine(_folder, "mine.dwg")));
+        }
+
+        [Fact]
         public void Export_WritesTheChosenType_AndTheSheetViewFollowsIt()
         {
             // Rule 1 with more than one type: the export writes the type the tab shows, not the first.
@@ -583,8 +745,8 @@ namespace RebarX.UI.Tests
         }
 
         // The example with two more types: P2, 1000 mm across with a 12000 mm cage, which has a sheet 2; and P3, P1's cage on
-        // a 1500 mm pile, which the tab draws and sheet 2 refuses, as its three sections do not fit the middle column
-        // (RebarXSheet2Tests' Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox). Each has two piles of its own.
+        // a 2500 mm pile, which the tab draws and sheet 2 refuses, as its three sections do not fit the middle column even at
+        // 1:20 (RebarXSheet2Tests' Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox). Each has two piles of its own.
         private static Reader ThreeTypes()
         {
             Dictionary<string, object[][]> rows = Example.Rows();
@@ -593,7 +755,7 @@ namespace RebarX.UI.Tests
             {
                 Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[]
                 {
-                    Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 1500, 75, 18000, null),
+                    Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 2500, 75, 18000, null),
                 }).ToArray()),
                 Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[]
                 {
@@ -644,6 +806,36 @@ namespace RebarX.UI.Tests
             return reader;
         }
 
+        // The example with P5: P1's pile and main bars, and its spiral at 100 for 3 m at the top and the toe and at 150 between,
+        // with no cap. Its four cuts, A to D, put its sections on its sections sheet (#1521). Its diameter is 1200 mm unless a
+        // test gives its own; its type comes after the example's, or first where p5First says so.
+        private static Reader FourCuts(int diameter = 1200, bool p5First = false)
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            Reader reader = Reader.Example();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, p5First
+                    ? new[] { Sheet.Row("P5", diameter, 75, 18000, null) }.Concat(rows[PileTables.Types]).ToArray()
+                    : rows[PileTables.Types].Concat(new[] { Sheet.Row("P5", diameter, 75, 18000, null) }).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[]
+                {
+                    Sheet.Row("P5", 1, 10000, 20, 25), Sheet.Row("P5", 2, 8000, 10, 25),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[]
+                {
+                    Sheet.Row("P5", 1, 3000, 12, 100), Sheet.Row("P5", 2, 12000, 12, 150), Sheet.Row("P5", 3, 3000, 12, 100),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P5", 1, 18000, 20, 2000) }).ToArray()),
+                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
+                {
+                    Sheet.Row("T1", "P5", 1400, 2400, -2.5, -20.5, null, null),
+                    Sheet.Row("T2", "P5", 1410, 2400, -2.5, -20.5, null, null),
+                }).ToArray()),
+            });
+            return reader;
+        }
+
         // The words of a PDF's one page, and the words looked for in them, with no white space: the PDF places each word, and
         // its spaces are not kept as characters.
         private static string PdfText(string path)
@@ -656,6 +848,15 @@ namespace RebarX.UI.Tests
         // Every label's text in a sheet's scenes.
         private static IEnumerable<string> Texts(Scene scene) =>
             scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
+
+        // The view choices of a body, in their order: the elevation, Sheet 2, and Sheet 3 where the type shown has one.
+        private static RadioButton[] Choices(Control body)
+            => body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().ToArray();
+
+        // The words of a DWG or DXF the export wrote: its multiline texts.
+        private static string[] CadTexts(string path)
+            => (path.EndsWith(".dwg", StringComparison.Ordinal) ? DwgReader.Read(path, null) : DxfReader.Read(path, null))
+               .Entities.OfType<MText>().Select(t => t.Value).ToArray();
 
         private static PageAction Export(RebarXContent content) => content.Content.Page(RebarXContent.PilesPage).Export;
 
