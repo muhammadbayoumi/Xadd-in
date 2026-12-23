@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -40,12 +41,23 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     public static class PileSections
     {
-        /// <summary>A pile type's cuts, from its cage's length and its three kinds of zone rows.</summary>
+        /// <summary>
+        /// A pile type's cuts, from its cage's length and its three kinds of zone rows, less each spiral or ring zone that made
+        /// no bar, such as one that ends above the first ring's level (#1561): it has nothing to cut or to detail.
+        /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <returns>The cuts, in order down the cage; empty when no level is kept.</returns>
         internal static IReadOnlyList<SectionCut> CutsOf(PileTypeSchedule type)
         {
-            return Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones);
+            return Cuts(type.Row.CageLength, type.LongitudinalZones,
+                        type.SpiralZones.Where(zone => !Empty(type, PileTables.Spiral, zone)),
+                        type.RingZones.Where(zone => !Empty(type, PileTables.Rings, zone)));
+        }
+
+        /// <summary>Whether the core placed no bar in a zone whose bar type no Error stopped (<see cref="CageZone.Marks"/>).</summary>
+        private static bool Empty(PileTypeSchedule type, string table, PileZoneRow zone)
+        {
+            return type.Zones.Any(z => z.Table == table && z.From == zone.From && z.To == zone.To && z.Marks != null && z.Marks.Count == 0);
         }
 
         /// <summary>Cuts a pile type's cross-sections along its cage and letters them in order.</summary>

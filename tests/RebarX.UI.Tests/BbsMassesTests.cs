@@ -103,9 +103,9 @@ namespace RebarX.UI.Tests
         // One pile: Mass per pile reads the Mass itself.
         [InlineData(1, 16, 16, 12)]
         // Two piles: the Mass over 2 is half a tenth here, and prints half up.
-        [InlineData(2, 16, 25, 10)]
+        [InlineData(2, 12, 25, 10)]
         // Three piles: the Mass over 3, as printed, need not multiply back to the Mass; the owner's answer A takes that (#1449).
-        [InlineData(3, 12, 20, 10)]
+        [InlineData(3, 12, 25, 10)]
         public void Mass_per_pile_is_the_type_s_mass_over_its_pile_count_as_printed(int piles, int bars, double size, double spiral)
         {
             // P1, piles of 1000 mm: one longitudinal, one spiral and one ring zone. In each case the unrounded mass of one pile
@@ -279,20 +279,20 @@ namespace RebarX.UI.Tests
         public void Every_total_is_the_sum_of_its_rows_as_printed()
         {
             // The model's example P1 (tools/rebarx/pile_model.py, example-p1, 24 piles), lengths up to 25 mm (#670), the bars
-            // that stop ending at their zone (#1500). Summed unrounded, H12 reads 9832.9 and the total 39615.4, while the
-            // schedule's printed Mass column adds to 39615.3, as #670 found (issuecomment-7800459860).
+            // that stop ending at their zone (#1500). Summed unrounded, H12 reads 9765.8, while the
+            // schedule's printed Mass column adds to 9765.7, as #670 found of it and the total (issuecomment-7800459860).
             PileSchedule schedule = PileSchedule.Build(Example.InCode());
             Assert.Equal(Example.ModelKgTotal, schedule.KgTotal, 6);
             BbsSchedule bbs = BbsSchedule.Of(schedule);
             BbsMasses masses = BbsMasses.Of(bbs);
 
             decimal column = bbs.Table.Rows.Sum(r => (decimal)r[11].Number);
-            Assert.Equal(39615.3m, column);
-            Assert.Equal(new[] { "H12 9832.8", "H20 2500.7", "H25 27281.8" },
+            Assert.Equal(39548.2m, column);
+            Assert.Equal(new[] { "H12 9765.7", "H20 2500.7", "H25 27281.8" },
                          masses.BySize.Rows.Select(r => r[0].Text + " " + ((decimal)r[1].Number).ToString(CultureInfo.InvariantCulture)));
-            Assert.Equal(39615.3, masses.BySize.TotalRow[1].Number);
-            Assert.Equal(39615.3, masses.ByType.Rows.Single()[3].Number);
-            Assert.Equal(39615.3, masses.ByType.TotalRow[3].Number);
+            Assert.Equal(39548.2, masses.BySize.TotalRow[1].Number);
+            Assert.Equal(39548.2, masses.ByType.Rows.Single()[3].Number);
+            Assert.Equal(39548.2, masses.ByType.TotalRow[3].Number);
         }
 
         [Fact]
@@ -351,27 +351,27 @@ namespace RebarX.UI.Tests
         public void The_masses_the_A1_sheet_prints_for_CS_09_type_C_are_the_page_s()
         {
             // The figures are those the owner agreed on #788's
-            // page, rev 4, which ran before #1500: the bars that stop run one lap past their zone. Summed unrounded, H12 for 8 piles
-            // reads 3637.6 and the total 15788.3.
+            // page, rev 4, which ran before #1500: the bars that stop run one lap past their zone; C-06 and the sums
+            // are since #1561, whose first turn sits 75 mm below the head. Summed unrounded, H12 for 8 piles reads 3620.2.
             PileTypeSchedule type = Cs09C(BarsPastZoneChange.OneLap);
 
             Assert.Equal(new[]
             {
                 "C-01 46.24 554.9", "C-02 40.46 485.5", "C-03 46.24 277.4", "C-04 15.41 92.5", "C-05 10.65 117.2",
-                "C-06 8.66 8.7", "C-07 10.65 319.6", "C-08 9.23 9.2", "C-09 9.86 108.5",
+                "C-06 6.48 6.5", "C-07 10.65 319.6", "C-08 9.23 9.2", "C-09 9.86 108.5",
             }, type.Bars.Select(b => b.Mark + " " + Text(BbsMasses.BarKg(b)) + " " + Text(BbsMasses.BarsKgPerPile(b))));
-            Assert.Equal(new[] { "H12 454.7 3637.5", "H20 108.5 868.1", "H25 1410.3 11282.6", "Total 1973.5 15788.2" }, Summary(type));
+            Assert.Equal(new[] { "H12 452.5 3620.1", "H20 108.5 868.1", "H25 1410.3 11282.6", "Total 1971.3 15770.8" }, Summary(type));
         }
 
         [Fact]
         public void The_summary_s_mass_per_pile_is_the_printed_rows_sum_and_not_the_unrounded_mass()
         {
             // CS-09's type C with the bars that stop ending at their zone, today's default: C-04 is shorter. The nine printed rows add
-            // to 1938.8, while one pile's unrounded mass, and the type's Mass over its 8 piles, print 1938.9.
+            // to 1936.6, while one pile's unrounded mass, and the type's Mass over its 8 piles, print 1936.7.
             PileTypeSchedule type = Cs09C(BarsPastZoneChange.None);
-            Assert.Equal(new double?[] { 1938.9, 1938.9 }, new[] { BbsSchedule.Kg(type.KgPerPile), BbsMasses.KgPerPile(type) });
+            Assert.Equal(new double?[] { 1936.7, 1936.7 }, new[] { BbsSchedule.Kg(type.KgPerPile), BbsMasses.KgPerPile(type) });
 
-            Assert.Equal(new[] { "H12 454.7 3637.5", "H20 108.5 868.1", "H25 1375.6 11005.2", "Total 1938.8 15510.8" }, Summary(type));
+            Assert.Equal(new[] { "H12 452.5 3620.1", "H20 108.5 868.1", "H25 1375.6 11005.2", "Total 1936.6 15493.4" }, Summary(type));
         }
 
         [Fact]
