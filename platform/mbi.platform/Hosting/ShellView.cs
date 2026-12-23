@@ -83,6 +83,14 @@ namespace mbi.platform.hosting
         /// <exception cref="ArgumentNullException"><paramref name="findings"/> is null.</exception>
         /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
         FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options);
+
+        /// <summary>
+        /// Makes a link in the window's colours, and draws it again whenever they change, until it is disposed
+        /// (<see cref="IShellLinks.CreateLink"/>, #1439). The caller puts it in a body, which the view owns.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="text"/> is null, empty or white space.</exception>
+        /// <exception cref="ObjectDisposedException">The view is disposed.</exception>
+        LinkLine CreateLink(string text);
     }
 
     /// <summary>

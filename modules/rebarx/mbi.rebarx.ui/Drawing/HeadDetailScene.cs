@@ -155,9 +155,11 @@ namespace mbi.rebarx.ui.drawing
             {
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
                 notes.Add(Dim(pile, paper, -half, top, soffit, ThicknessOutMm, type.Cap.Thickness));
-                // PILE CAP over the bars, or beside them where they leave it no room.
+                // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
                 double over = top - projection / sc;
-                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, (top + soffit) / 2), over >= 8 ? "PILE CAP" : "PILE\nCAP",
+                bool thin = top - soffit < 10;
+                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, thin ? top + 3 : (top + soffit) / 2),
+                                    over >= 8 || thin ? "PILE CAP" : "PILE\nCAP",
                                     RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation));
             }
             if (projection > 0)

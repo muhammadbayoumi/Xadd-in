@@ -9,6 +9,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 
 namespace mbi.rebarx.ui
@@ -103,6 +104,7 @@ namespace mbi.rebarx.ui
         private readonly Action _checkAgain;
         private readonly Func<bool> _cageShowsTypes;
         private readonly EditService _edits;
+        private readonly Func<IReadOnlyList<string>> _notRead;
         private FindingsList _list;
         private bool _disposed;
 
@@ -115,9 +117,11 @@ namespace mbi.rebarx.ui
         /// <param name="checkAgain">Runs RebarX's checks again, the list's Check again.</param>
         /// <param name="cageShowsTypes">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
         /// <param name="edits">The service that reads the tables, whose first read the checks wait for; null: they were read.</param>
+        /// <param name="notRead">The ids of the tables the checks ran without (#1805), asked at each count; null: none.</param>
         internal RebarXIssuesTab(IShellContext context, IFindingsView findings, Func<string, string> pageOf, Func<string, string> titleOf,
                                  Func<string, string> captionOf, Func<EntityRef, TableGoTo> goTo, Action checkAgain,
-                                 Func<bool> cageShowsTypes = null, EditService edits = null)
+                                 Func<bool> cageShowsTypes = null, EditService edits = null,
+                                 Func<IReadOnlyList<string>> notRead = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -128,6 +132,7 @@ namespace mbi.rebarx.ui
             _checkAgain = checkAgain;
             _cageShowsTypes = cageShowsTypes ?? (() => false);
             _edits = edits;
+            _notRead = notRead ?? (() => new string[0]);
             if (Unread) _edits.ModelChanged += OnTablesRead;
             Tab = new SideTab(TabId, TabTitle);
             Item = new StatusItem(TabId, CheckingText, StatusTone.Neutral, opensTab: TabId);
@@ -146,7 +151,7 @@ namespace mbi.rebarx.ui
         {
             var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log,
                                                   _edits == null ? (Func<bool>)null : () => !Unread, ListWords,
-                                                  finding => new[] { IfItStands(finding) });
+                                                  finding => new[] { IfItStands(finding) }, NothingFoundText);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null)
             {
@@ -154,6 +159,19 @@ namespace mbi.rebarx.ui
                 _list = list;
             }
             return list;
+        }
+
+        /// <summary>
+        /// Opens the tab on the first Error that stops a pile type's bars, for the Drawing tab's "Not drawn" line (#1439): its
+        /// row is current, in view and focused, as Supabase's home opens its advisor on the item pressed
+        /// (AdvisorSection.tsx@86c813ec:78-81). Where the list holds none, such as before the checks answer, the tab opens as
+        /// its button opens it.
+        /// </summary>
+        internal void ShowWhatStops(string mark)
+        {
+            _context.ShowTab(TabId);
+            FindingsList list = _list;
+            if (list != null && !list.IsDisposed) list.MoveTo(finding => RebarXFindings.StopsBarsOf(finding, mark));
         }
 
         /// <summary>
@@ -322,6 +340,13 @@ namespace mbi.rebarx.ui
                     text = ChecksFailedText;
                     tone = StatusTone.Error;
                 }
+                else if (errors == 0 && warnings == 0 && _notRead() is IReadOnlyList<string> notRead && notRead.Count > 0)
+                {
+                    // Nothing was found, but the checks ran without a table, which its own page says (#1805): the words name it, with
+                    // no sign, as concept v26 gives a workbook with no RebarX tables its quiet dot (v26.html:406).
+                    text = NotChecked(notRead);
+                    tone = StatusTone.Neutral;
+                }
                 else
                 {
                     string words = Words(errors, warnings);
@@ -360,6 +385,28 @@ namespace mbi.rebarx.ui
                 words = GoToFailedText;
             }
             if (words != null) list.Say(words);
+        }
+
+        // The one table by its name, "Rings not checked", or how many there are.
+        private string NotChecked(IReadOnlyList<string> tableIds) =>
+            (tableIds.Count == 1 ? TableName(tableIds[0]) : tableIds.Count + " tables") + " not checked";
+
+        // The list's words where nothing was found but the checks ran without a table (#1823): the status item's, then where to
+        // look, as that page says why. Null where every table was read.
+        private string NothingFoundText()
+        {
+            IReadOnlyList<string> tables = _notRead();
+            if (tables == null || tables.Count == 0) return null;
+            bool pagesSayWhy = tables.All(PageSaysWhy);
+            if (tables.Count > 1) return "Not checked: " + string.Join(", ", tables.Select(TableName)) + "." + (pagesSayWhy ? " Each table's page says why." : string.Empty);
+            return NotChecked(tables) + "." + (pagesSayWhy ? " The " + _titleOf(_pageOf(tables[0])) + " page says why." : string.Empty);
+        }
+
+        // A table no page shows has none to say it, and Cage shows Pile types in place of its tables while there is no type.
+        private bool PageSaysWhy(string tableId)
+        {
+            string page = _pageOf(tableId);
+            return page != null && !(_cageShowsTypes() && string.Equals(page, RebarXContent.CagePage, StringComparison.Ordinal));
         }
 
         // A table as the words name it: its caption on its page, else its page's title.

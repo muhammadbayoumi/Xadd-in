@@ -86,7 +86,7 @@ internal static class Program
                  "inputs", O("types", project.Types.Select(t => O("mark", t.Mark, "diameter", t.Diameter, "cover", t.Cover,
                                                                      "cage", t.CageLength, "piles", t.Piles,
                                                                      "bottom_cover", t.BottomCover, "csl", t.CslTubes,
-                                                                     "test", t.TestPile)).ToList(),
+                                                                     "test", t.TestPile == TestPile.Yes)).ToList(),
                              "longitudinal", project.Longitudinal.Select(z => O("type", z.Type, "from", z.From, "to", z.To, "count", z.Count, "bar", z.Bar)).ToList(),
                              "spiral", project.Spiral.Select(z => O("type", z.Type, "from", z.From, "to", z.To, "bar", z.Bar, "pitch", z.Pitch)).ToList(),
                              "rings", project.Rings.Select(z => O("type", z.Type, "from", z.From, "to", z.To, "bar", z.Bar, "spacing", z.Spacing)).ToList(),
@@ -154,7 +154,7 @@ internal static class Program
         catch (Exception ex) { spacers = O("error", ex.Message); }
 
         return O("mark", type.Mark, "diameter", type.Row.Diameter, "cover", type.Cover, "cage", type.Row.CageLength,
-                 "piles", type.Piles, "test", type.Row.TestPile, "blocked", type.Blocked.Select(r => r.ToString()).ToList(),
+                 "piles", type.Piles, "test", type.Row.TestPile == TestPile.Yes, "blocked", type.Blocked.Select(r => r.ToString()).ToList(),
                  "spiral_inside", type.SpiralInsideDiameter, "kg_per_pile", type.KgPerPile, "kg_total", type.KgTotal,
                  "cap", type.Cap == null ? null : O("thickness", type.Cap.Thickness, "embedment", type.Cap.Embedment, "cut_off", type.CutOff),
                  "bars", type.Bars.Select(b => O("mark", b.Mark, "role", b.Role.ToString(), "shape", b.ShapeCode, "type", b.Type,
@@ -391,7 +391,7 @@ internal static class Cases
             Id = "cs08", Title = "Test pile (instrumented, full-length cage)",
             Purpose = "D 1200 test pile, cage 25 m, 16 H25 full length, CSL tubes by rule, platform 0.0, no cap.",
             Project = new PileProject(Prefs(projection: Blank, embedment: Blank),
-                new[] { new PileTypeRow(0, "TP", 1200, 75, 25000, null, testPile: true) },
+                new[] { new PileTypeRow(0, "TP", 1200, 75, 25000, null, testPile: TestPile.Yes) },
                 new[] { new LongitudinalZoneRow(0, "TP", 0, 25000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "TP", 0, 25000, 12, 150) },
                 new[] { new RingZoneRow(0, "TP", 0, 25000, 20, 3000) },

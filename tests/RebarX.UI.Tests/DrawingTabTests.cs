@@ -231,11 +231,11 @@ namespace RebarX.UI.Tests
             using (var content = Content(new Context(), Reader.Of(tables)))
             using (Panel body = Body(content))
             {
-                Label list = Assert.IsType<Label>(Shown(body)[0]);
-                Assert.Equal("Not drawn: P1 (Error)" + Environment.NewLine + "Not drawn: P2 (Error)", list.Text);
-                // Tall enough for both lines: none is cut off.
-                Assert.True(list.PreferredHeight >= 2 * list.Font.Height, "preferred " + list.PreferredHeight);
-                Assert.True(list.Height >= list.PreferredHeight, "height " + list.Height + " < preferred " + list.PreferredHeight);
+                // One line for each type (#1439), in the types' order, each tall enough for its words.
+                Label[] lines = Shown(body).Take(2).Cast<Label>().ToArray();
+                Assert.Equal(new[] { "Not drawn: P1 (Error)", "Not drawn: P2 (Error)" }, lines.Select(l => l.Text));
+                Assert.All(lines, line => Assert.True(line.Height >= line.PreferredHeight, "height " + line.Height + " < preferred " + line.PreferredHeight));
+                Assert.True(lines[1].Top >= lines[0].Bottom);
             }
         }
 
