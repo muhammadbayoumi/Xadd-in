@@ -209,6 +209,7 @@ namespace mbi.rebarx.ui
                 [PileTables.CslAboveCutOff] = ("CSL tube projection", Millimetres),
                 [PileTables.SpacerFewest] = ("Minimum spacers per level", null),
                 [PileTables.SpacerSpacing] = ("Maximum spacer level spacing", Millimetres),
+                [PileTables.MaxLiftedCageLength] = ("Maximum lifted cage length", Millimetres),
                 [PileTables.OverCasting] = ("Over-casting", Millimetres),
                 [PileTables.PositionTolerance] = ("Position tolerance", Millimetres),
                 [PileTables.VerticalityTolerance] = ("Verticality tolerance", OneIn),
@@ -251,6 +252,8 @@ namespace mbi.rebarx.ui
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
                                                       + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
+                                                      + " A pile longer than the " + Header(PileTables.MaxLiftedCageLength) + ", or where that is blank the "
+                                                      + Header(PileTables.StockLength) + ", is made in more than one cage."
                                                       + (!ShowsUnreadInputs ? string.Empty :
                                                          " The CSL tubes run " + Header(PileTables.CslAboveCutOff) + " above the cut-off, and the concrete is cast "
                                                          + Header(PileTables.OverCasting) + " above it. A blank " + Header(PileTables.CslTubeDiameter) + ", "
@@ -325,6 +328,10 @@ namespace mbi.rebarx.ui
                 Option<TestPileTitle>(PileTables.TestPileTitle, TestPileTitleName),
                 Option<SettingOutPiles>(PileTables.SettingOutPiles, header: "Setting-out piles"),
                 Option<CoordinateGrid>(PileTables.CoordinateGrid, CoordinateGrids.Name),
+                // The longest cage the crane lifts, blank to start, which the core reads as the stock length, and what joins two
+                // cages' spirals (#1222, the words of -7992574843). Appended last, so every column before them keeps its place.
+                Number(PileTables.MaxLiftedCageLength, required: false),
+                Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint"),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

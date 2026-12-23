@@ -172,6 +172,9 @@ namespace mbi.rebarx.ui
             // The detailer's and the supplier's.
             new RecordSection(DetailingTitle, DetailingLine, Shown(
                 Row(PileTables.StockLength, "The supplier"),
+                // The cages a long pile is made in, after the stock length a blank limit takes (#1222 -7992574843).
+                Row(PileTables.MaxLiftedCageLength, "The crane; blank = the stock length"),
+                Row(PileTables.SpiralAtCageJoint),
                 Row(PileTables.BarPastSizeChange, BarPastSizeChangeSource),
                 Row(PileTables.AddedBarsStart),
                 Row(PileTables.RingDistribution),

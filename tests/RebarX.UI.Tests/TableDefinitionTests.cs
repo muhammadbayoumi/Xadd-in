@@ -101,6 +101,8 @@ namespace RebarX.UI.Tests
                     "Test pile title | Choice | optional |  | TEST PILE TYPE <type>; PILE TYPE <type> (TEST PILE)",
                     "Setting-out piles | Choice | optional |  | Key plan piles; Project; Type",
                     "Coordinate grid | Choice | optional |  | WGS 84 / UTM zone 38N",
+                    "Maximum lifted cage length | Number | optional | mm",
+                    "Spiral at a cage joint | Choice | optional |  | Lap; Closing turns; Lap and closing turns",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -224,7 +226,8 @@ namespace RebarX.UI.Tests
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)
-                    + " prints as one note under the sheet's own notes. The CSL tubes run CSL tube projection above the cut-off, and the "
+                    + " prints as one note under the sheet's own notes. A pile longer than the Maximum lifted cage length, or where that is "
+                    + "blank the Stock length, is made in more than one cage. The CSL tubes run CSL tube projection above the cut-off, and the "
                     + "concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, "
                     + "Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project "
                     + "starts with. Units: millimetres; laps and the projection in bar diameters (d); 1:N for the verticality tolerance, "
@@ -289,14 +292,9 @@ namespace RebarX.UI.Tests
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
                 .Except(new[] { PileTables.From, PileTables.To })
-                .Except(NotReadYet)
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }
-
-        // #1222's two inputs the core holds before the workbook gives them: their Settings rows come in a PR of its own, which
-        // takes this list away.
-        private static readonly string[] NotReadYet = { PileTables.SpiralAtCageJoint, PileTables.MaxLiftedCageLength };
 
         [Fact]
         public void A_header_is_found_from_the_cores_names_and_nothing_else()
@@ -361,6 +359,7 @@ namespace RebarX.UI.Tests
                 // The concrete, its slump, the method and the tests, blank; then the steel and the sheet's three choices.
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("B500B"),
                 CellValue.FromText("TEST PILE TYPE <type>"), CellValue.FromText("Key plan piles"), CellValue.FromText("WGS 84 / UTM zone 38N"),
+                CellValue.Empty, CellValue.FromText("Lap"),     // the crane's limit, blank for the stock length, and a cage joint's spiral (#1222)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

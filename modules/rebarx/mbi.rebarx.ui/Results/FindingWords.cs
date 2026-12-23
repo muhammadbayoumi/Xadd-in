@@ -25,8 +25,7 @@ namespace mbi.rebarx.ui.results
 
         private static readonly string LongerStock = Cell(PileTables.Settings, PileTables.StockLength);
 
-        // The setting's own words; the window has no row for it yet (#1222).
-        private const string MaxLifted = "Maximum lifted cage length in Settings";
+        private static readonly string MaxLifted = Cell(PileTables.Settings, PileTables.MaxLiftedCageLength);
 
         // The table of a bar type's zones, and the Settings column of its lap, by the core's name of the bar type.
         private static string ZonesOf(string role) => role == "longitudinal" ? PileTables.Longitudinal : role == "spiral" ? PileTables.Spiral : PileTables.Rings;
@@ -122,18 +121,26 @@ namespace mbi.rebarx.ui.results
                     int cages = data.Count(CageKeys.Cages);
                     List<string> lengths = Enumerable.Range(1, cages).Select(i =>
                         Number(data.Number(CageKeys.To + i.ToString(CultureInfo.InvariantCulture)) - data.Number(CageKeys.From + i.ToString(CultureInfo.InvariantCulture)))).ToList();
-                    title = data.Text(CageKeys.Type) + "'s cage is made in " + data.Text(CageKeys.Cages) + ", " + IssueWords.And(lengths) + " mm long.";
-                    detail = "One cage is taken as no longer than a stock bar, " + data.Mm(CageKeys.Limit) + " mm, and each has its own spiral."
+                    title = data.Text(CageKeys.Type) + " is made in " + data.Text(CageKeys.Cages) + " cages, " + IssueWords.And(lengths) + " mm long.";
+                    detail = MaxLifted + " is blank, so a cage is taken as no longer than a stock bar, " + data.Mm(CageKeys.Limit)
+                             + " mm, and each has its own spiral."
                              + (data.Has(CageKeys.Whole) ? " The last one is mostly lap: one cage in place of the last two would be "
-                                                           + data.Mm(CageKeys.Whole) + " mm long." : "");
+                                                           + data.Mm(CageKeys.Whole) + " mm long." : "")
+                             + " If the crane lifts a longer or a shorter one, type its length there.";
                     return true;
                 }
                 case PileRules.CageOverLimit:
-                    title = data.Text(CageKeys.Type) + " has a cage " + data.Mm(CageKeys.Length) + " mm long, more than the crane lifts, "
-                            + data.Mm(CageKeys.Limit) + " mm.";
-                    detail = "It is still made and drawn, as no bar is cut short to suit a cage. Correct " + MaxLifted
-                             + ", or for shorter bars " + LongerStock + ".";
+                {
+                    // Which cage, as two can be as long. A blank limit is the stock length, which nobody typed as the crane's.
+                    bool typed = issue.Cells.Any(c => c.Table == PileTables.Settings && c.Column == PileTables.MaxLiftedCageLength);
+                    title = data.Text(CageKeys.Type) + "'s cage from " + Number(data.Number(CageKeys.From)) + " to " + Number(data.Number(CageKeys.To))
+                            + " mm is " + data.Mm(CageKeys.Length) + " mm long, longer than the " + data.Mm(CageKeys.Limit)
+                            + (typed ? " mm the crane lifts." : " mm stock bar.");
+                    detail = "It is still made and drawn, as no bar is cut short to suit a cage. "
+                             + (typed ? "Correct " + MaxLifted + ", or for shorter bars " + LongerStock + "."
+                                      : "If the crane lifts it, type its length: " + MaxLifted + ". For shorter bars, correct " + LongerStock + ".");
                     return true;
+                }
                 case PileRules.RingLongerThanStock:
                     title = data.Text("type") + "'s ring is " + data.Mm("length") + " mm long, longer than the " + data.Mm("stock") + " mm stock bar.";
                     detail = "It is drawn and listed at that length, but can't be cut in one piece. Correct " + LongerStock + ", or make the ring by other means.";

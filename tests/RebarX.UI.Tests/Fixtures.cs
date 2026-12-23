@@ -195,6 +195,7 @@ namespace RebarX.UI.Tests
             [PileTables.TestPileTitle] = typeof(TestPileTitle),
             [PileTables.SettingOutPiles] = typeof(SettingOutPiles),
             [PileTables.CoordinateGrid] = typeof(CoordinateGrid),
+            [PileTables.SpiralAtCageJoint] = typeof(SpiralAtCageJoint),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>

@@ -151,12 +151,14 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(18000, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 8,500 mm long.",
-                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral.")]
-        [InlineData(11500, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 2,000 mm long.",
-                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. The last one is mostly lap:"
-                    + " one cage in place of the last two would be 12,500 mm long.")]
-        [InlineData(9000, 8000, PileRules.CageOverLimit, "P1 has a cage 10,000 mm long, more than the crane lifts, 8,000 mm.",
+        [InlineData(18000, double.NaN, PileRules.CageSplitByStock, "P1 is made in 2 cages, 12,000 and 8,500 mm long.",
+                    "Maximum lifted cage length in Settings is blank, so a cage is taken as no longer than a stock bar, 12,000 mm, and each has"
+                    + " its own spiral. If the crane lifts a longer or a shorter one, type its length there.")]
+        [InlineData(11500, double.NaN, PileRules.CageSplitByStock, "P1 is made in 2 cages, 12,000 and 2,000 mm long.",
+                    "Maximum lifted cage length in Settings is blank, so a cage is taken as no longer than a stock bar, 12,000 mm, and each has"
+                    + " its own spiral. The last one is mostly lap: one cage in place of the last two would be 12,500 mm long."
+                    + " If the crane lifts a longer or a shorter one, type its length there.")]
+        [InlineData(9000, 8000, PileRules.CageOverLimit, "P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 8,000 mm the crane lifts.",
                     "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
                     + " or for shorter bars Stock length in Settings.")]
         public void The_cages_a_pile_is_made_in_are_told_in_words(double length, double lifted, string rule, string title, string detail)
