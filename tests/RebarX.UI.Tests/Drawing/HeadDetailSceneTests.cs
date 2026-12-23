@@ -95,14 +95,19 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1200.0, 9000.0, 300.0, 75.0, 25.0)]
         [InlineData(1200.0, 6000.0, 300.0, 75.0, 40.0)]
         [InlineData(1000.0, 6000.0, null, 0.0, 50.0)]
-        public void Bars_that_stand_far_over_the_cap_or_the_cut_off_print(double diameter, double cage, double? cap, double embedment, double bar)
+        [InlineData(1200.0, 6000.0, 300.0, 75.0, 40.0, 3000.0)]      // two runs, whose heading always stands over their bars
+        public void Bars_that_stand_far_over_the_cap_or_the_cut_off_print(double diameter, double cage, double? cap, double embedment, double bar, double first = 0)
         {
-            PileTypeSchedule type = Other(diameter, cage, cap, embedment, bar);
+            PileTypeSchedule type = Other(diameter, cage, cap, embedment, bar, first: first);
             PlatformSheet sheet = Sheet(type);
             Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
             double top = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).Max(p => p.Bounds.MaxY);
             Near(40 * bar / 1000, top);
             Assert.True(RebarXSheet2.CageHeight(type) * 40 * bar / cage <= RebarXSheet2.AboveCutOffMm(type) - 8 + 1e-6, "8 mm over the bars");
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Viewport mainBars = sheet.Find(RebarXSheet2.MainBarsSlot);
+            foreach (Label words in mainBars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text == "MAIN BARS" || l.Text.StartsWith("LENGTHS", StringComparison.Ordinal)))
+                Assert.True(mainBars.Paper.Contains(RebarXSheet2Tests.OnPaper(mainBars, words, font)), words.Text + " inside the frame");
             AssertNamedInside(elevation);
             Viewport detail = sheet.Find(RebarXSheet2.HeadDetailSlot);
             AssertStandsInside(detail);

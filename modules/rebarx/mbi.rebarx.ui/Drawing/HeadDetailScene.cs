@@ -213,7 +213,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>How far the bars at the cut-off stand up over it, mm: the furthest one's start, as the core cut it.</summary>
-        internal static double Projection(PileTypeSchedule type) => Math.Max(0, -DetailParts.BarsAt(type, 0).Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
+        private static double Projection(PileTypeSchedule type) => Math.Max(0, -DetailParts.BarsAt(type, 0).Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
 
         // The cap's top over the cut-off, mm.
         private static double CapTop(PileTypeSchedule type) => type.Cap.Thickness - type.Cap.Embedment;

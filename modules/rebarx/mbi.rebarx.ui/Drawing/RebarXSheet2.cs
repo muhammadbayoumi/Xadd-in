@@ -144,7 +144,8 @@ namespace mbi.rebarx.ui.drawing
         // without a cap is drawn as step 11 draws it: the cage 485.56 mm tall, the cut-off 68.44 mm down (s2:138, EL_TOP).
         private const double TypedCapThickness = 1500, TypedEmbedment = 75;
 
-        // The room kept over main bars that stand out of the cap, mm (#1813): the pile head's box and its name go there.
+        // The room kept over main bars that stand out of the cap, mm (#1813): the pile head's box and its name go there. Two runs
+        // and more keep the main bars' heading there too, which only one run's can leave (MainBarsScene).
         private const double OverBarsMm = 8;
 
         /// <summary>
@@ -155,8 +156,9 @@ namespace mbi.rebarx.ui.drawing
         internal static double CageHeight(PileTypeSchedule type)
         {
             double above = type.Cap == null ? TypedCapThickness - TypedEmbedment : type.Cap.Thickness - type.Cap.Embedment;
-            return Math.Min(Room / (1 + above / type.Row.CageLength),
-                            (RoomTop + Room - OverBarsMm) / (1 + HeadDetailScene.Projection(type) / type.Row.CageLength));
+            double bars = type.Lines.SelectMany(line => line.Bars).Select(bar => -bar.From).DefaultIfEmpty(0).Max();
+            double over = MainBarsScene.Runs(type).Count > 1 ? MainBarsScene.HeadingRoomMm : OverBarsMm;
+            return Math.Min(Room / (1 + above / type.Row.CageLength), (RoomTop + Room - over) / (1 + Math.Max(0, bars) / type.Row.CageLength));
         }
 
         /// <summary>How far the frame's top stands over the cut-off on sheet 2, mm: the 30 mm over the cap, and the cap's share of the room.</summary>
