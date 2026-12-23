@@ -55,7 +55,6 @@ namespace RebarX.Core.Tests
         [Theory]
         [InlineData(BarRole.Longitudinal, PileTables.LapLongitudinal)]
         [InlineData(BarRole.Spiral, PileTables.LapSpiral)]
-        [InlineData(BarRole.Ring, PileTables.LapRing)]
         public void A_lap_over_its_range_is_used_as_typed_by_its_own_bar_type_alone(BarRole role, string column)
         {
             PileSchedule schedule = LapOf(role, 250), inRange = LapOf(role, 200);
@@ -66,6 +65,26 @@ namespace RebarX.Core.Tests
             Assert.Equal(LessLaps(inRange, role, 200), LessLaps(schedule, role, 250), 0);
             foreach (BarRole other in Roles.Where(r => r != role))
                 Assert.Equal(Lengths(inRange, other), Lengths(schedule, other));
+        }
+
+        // No rule holds a ring's lap against the stock bar as K-01 does the others', so one over its range is a blank's.
+        [Fact]
+        public void A_ring_lap_over_its_range_is_read_as_blank()
+        {
+            PileSchedule schedule = LapOf(BarRole.Ring, 1e9);
+
+            Expect.Replaced(schedule, PileTables.LapRing, "1000000000", "blank");
+            Expect.BuiltAs(LapOf(BarRole.Ring, double.NaN), schedule);
+        }
+
+        // V-01 and K-01 say the same of a lap no bar can be cut with: a blank's is used.
+        [Fact]
+        public void A_lap_over_its_range_that_no_bar_can_be_cut_with_is_read_as_blank()
+        {
+            PileSchedule schedule = LapOf(BarRole.Longitudinal, 600);
+
+            Expect.Replaced(schedule, PileTables.LapLongitudinal, "600", "blank");
+            Assert.Equal(Lengths(LapOf(BarRole.Longitudinal, double.NaN), BarRole.Longitudinal), Lengths(schedule, BarRole.Longitudinal));
         }
 
         /// <summary>The sample pile with an 18 m cage and one bar type's lap typed, its cut lengths to the whole mm.</summary>
@@ -287,7 +306,7 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void An_impossible_spiral_bar_stops_the_spiral_and_the_rings_and_the_spacing_check()
+        public void An_impossible_spiral_bar_leaves_out_the_spiral_and_the_rest_stands_as_if_it_were_0()
         {
             var input = new Input();
             input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 12000, 0, 150);
@@ -297,11 +316,11 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Cell(issue.Cells.Single(), PileTables.Spiral, 0, PileTables.Bar);
-            Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"));
-            Expect.Only(schedule, PileRules.ValueImpossible);
+            Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
+            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.ClearSpacing);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Null(p1.SpiralInsideDiameter);
-            Assert.Equal(new[] { BarRole.Longitudinal }, p1.Bars.Select(b => b.Role).Distinct());
+            Assert.Equal(850, p1.SpiralInsideDiameter);     // 1000 less two covers
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, p1.Bars.Select(b => b.Role).Distinct());
         }
 
         [Fact]
@@ -324,7 +343,7 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_pitch_no_wider_than_its_bar_is_impossible_and_stops_the_spiral_alone()
+        public void A_pitch_no_wider_than_its_bar_is_an_Error_and_its_bars_stay_listed()
         {
             var input = new Input();
             input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 12000, 10, 10);
@@ -335,7 +354,9 @@ namespace RebarX.Core.Tests
             Expect.Cell(issue.Cells.Single(), PileTables.Spiral, 0, PileTables.Pitch);
             Assert.Equal(10.0, Number(issue, "min"));
             Assert.Equal("true", issue.Data["above"]);
-            Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
+            Assert.Equal(IssueSeverity.Error, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral));
             Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring));
         }
 
@@ -1091,15 +1112,11 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_bar_size_refused_is_not_a_size_the_bars_change_to()
         {
-            // T25, then a T70 that V-01 refuses: the bars have one valid size, so the option on where they change feeds nothing.
-            var input = new Input { Preferences = Input.With(pastSize: (BarPastSizeChange)2) }
-                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 70);
+            // T25, then a T70 that V-01 refuses: the bars have one valid size, so the rings all sit inside the T25.
+            PileSchedule schedule = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 70).Build();
 
-            PileSchedule schedule = input.Build();
-
-            Issue option = schedule.Issues.Single(i => i.RuleId == PileRules.ValueImpossible
-                                                       && i.Data["field"] == PileTables.BarPastSizeChange);
-            Assert.Empty(option.Blocks);
+            Assert.All(Rings(schedule), ring => Assert.Equal(RingLength(25), ring.Item4));
+            Assert.NotEmpty(Rings(schedule));
         }
 
         [Fact]

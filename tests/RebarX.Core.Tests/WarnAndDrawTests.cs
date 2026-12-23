@@ -157,10 +157,14 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_spiral_bar_left_blank_leaves_out_the_spiral_and_what_sits_inside_it()
+        public void A_spiral_bar_left_blank_leaves_out_the_spiral_alone()
         {
             PileSchedule schedule = new Pile { SpiralBar = Blank }.Build();
-            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.ValueImpossible).Severity);
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
+            Assert.False(schedule.Types[0].DrawingStops);
+            Assert.Equal(6, Expect.Bars(schedule.Types[0], BarRole.Ring).Sum(b => b.PerPile));     // each 2,000 of 9,000, and the bottom
             Assert.Empty(Expect.Bars(schedule.Types[0], BarRole.Spiral));
             Assert.Equal(12, Expect.Bars(schedule.Types[0], BarRole.Longitudinal).Sum(b => b.PerPile));
         }
@@ -320,6 +324,51 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = new Pile { NoMain = true }.Build();
             Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.NoZones).Severity);
             Assert.Equal(new[] { BarRole.Spiral }, schedule.Types[0].Bars.Select(b => b.Role).Distinct());
+        }
+
+        /// <summary>A pitch or a ring spacing no more than its bar: the turns run into each other. The drawing stops; the bars stay listed.</summary>
+        [Theory]
+        [InlineData(10, 2000, PileTables.Pitch)]
+        [InlineData(150, 20, PileTables.Spacing)]
+        public void Turns_that_run_into_each_other_stop_the_drawing_and_stay_in_the_schedule(double pitch, double spacing, string column)
+        {
+            PileSchedule schedule = new Pile { Pitch = pitch, Spacing = spacing }.Build();
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal((IssueSeverity.Error, column), (issue.Severity, issue.Data["field"]));
+            Assert.Empty(issue.Blocks);
+            Assert.True(schedule.Types[0].BarsCollide);
+            Assert.True(schedule.Types[0].DrawingStops);
+            Assert.False(schedule.IsComplete);
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, schedule.Types[0].Bars.Select(b => b.Role).Distinct());
+        }
+
+        /// <summary>A spacing under 1 mm would lay rings without end: no rings, and the rest is made.</summary>
+        [Fact]
+        public void A_spacing_under_1_mm_leaves_out_the_rings()
+        {
+            PileSchedule schedule = new Pile { Spacing = 0.0001 }.Build();
+            Expect.Blocks(Expect.Single(schedule, PileRules.ValueImpossible), (OutputKind.RingBars, "P1"));
+            Assert.True(schedule.Types[0].DrawingStops);
+            Assert.Empty(Expect.Bars(schedule.Types[0], BarRole.Ring));
+        }
+
+        /// <summary>A zone wholly past the cage's end is dropped whole: Z-01 says so, and nothing in it is judged.</summary>
+        [Fact]
+        public void A_zone_past_the_cages_end_is_dropped_whatever_it_holds()
+        {
+            Input input = new Input().WithLongitudinal(0, 12000, 16, 20, 13000, 14000, 7.5, Blank);
+            PileSchedule schedule = input.Build();
+            Expect.Only(schedule, PileRules.ZonesDoNotCover);
+            Assert.Equal(new Input().WithLongitudinal(0, 12000, 16, 20).Build().KgTotal, schedule.KgTotal);
+        }
+
+        /// <summary>One main bar size left blank: the rings sit inside the other, which is known.</summary>
+        [Fact]
+        public void One_main_bar_of_two_left_blank_keeps_the_rings()
+        {
+            PileTypeSchedule type = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, Blank).Build().Types[0];
+            Assert.Equal(new[] { BarRole.Longitudinal }, type.Blocked);
+            Assert.NotEmpty(Expect.Bars(type, BarRole.Ring));
         }
 
         [Fact]

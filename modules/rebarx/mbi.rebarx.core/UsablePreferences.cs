@@ -21,8 +21,9 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>The settings to schedule with; each one replaced adds its V-01 to <paramref name="issues"/>.</summary>
-        internal static PilePreferences Read(PilePreferences typed, List<Issue> issues)
+        internal static PilePreferences Read(PileProject project, List<Issue> issues)
         {
+            PilePreferences typed = project.Preferences;
             var read = new UsablePreferences(issues);
             PilePreferences used = typed.Copy();
             used.BarShapeReference = read.Option(PileTables.BarShapeReference, typed.BarShapeReference, BarShapeReference.Bs8666Of2020);
@@ -32,9 +33,9 @@ namespace mbi.rebarx.core
                 read.Refuse(PileTables.RoundAsCode, -1, 0, 1, PilePreferences.DefaultRoundAsCode ? 1 : 0, whole: true);
             }
             used.StockLength = read.Stock(typed.StockLength, used.CutLengthStep);
-            used.LapLongitudinal = read.Lap(PileTables.LapLongitudinal, typed.LapLongitudinal);
-            used.LapSpiral = read.Lap(PileTables.LapSpiral, typed.LapSpiral);
-            used.LapRing = read.Lap(PileTables.LapRing, typed.LapRing);
+            used.LapLongitudinal = read.Lap(PileTables.LapLongitudinal, typed.LapLongitudinal, project.Longitudinal, used);
+            used.LapSpiral = read.Lap(PileTables.LapSpiral, typed.LapSpiral, project.Spiral, used);
+            used.LapRing = read.Lap(PileTables.LapRing, typed.LapRing, null, used);
             used.MinClearSpacing = read.Number(PileTables.MinClearSpacing, typed.MinClearSpacing, PileScheduleBuilder.MaxMinSpacing,
                                                PilePreferences.DefaultMinClearSpacing);
             used.Projection = read.Blankable(PileTables.Projection, typed.Projection, PileScheduleBuilder.MaxProjection);
@@ -74,13 +75,22 @@ namespace mbi.rebarx.core
             return used;
         }
 
-        /// <summary>A lap: blank, or no length at all, is the code's; one over its range can still be worked with, and is kept.</summary>
-        private double Lap(string column, double typed)
+        /// <summary>
+        /// A lap: blank, or no length at all, is the code's. One over its range is kept where K-01 judges it, against the stock
+        /// bar: for the main bars and the spiral. Where none of their bars can be cut by it, K-01 takes a blank's in its place,
+        /// so V-01 says blank too. A ring's lap no rule judges, so one over its range is read as blank.
+        /// </summary>
+        /// <param name="column">The setting.</param>
+        /// <param name="typed">The lap typed, in bar diameters.</param>
+        /// <param name="zones">The zones whose bars take the lap; null for the rings.</param>
+        /// <param name="cut">The settings that say what a stock bar can take (<see cref="PilePreferences.Cuts"/>).</param>
+        private double Lap(string column, double typed, IEnumerable<PileZoneRow> zones, PilePreferences cut)
         {
             const double max = PileScheduleBuilder.MaxLap;
             if (double.IsNaN(typed) || (typed >= 0 && typed <= max)) return typed;
-            bool kept = typed > max && !double.IsInfinity(typed);
-            Refuse(column, typed, 0, max, kept ? typed : double.NaN);
+            bool kept = zones != null && typed > max && !double.IsInfinity(typed);
+            double[] bars = kept ? zones.Select(z => z.Bar).Where(b => b > 0).ToArray() : new double[0];
+            Refuse(column, typed, 0, max, kept && (bars.Length == 0 || bars.Any(b => cut.Cuts(typed * b))) ? typed : double.NaN);
             return kept ? typed : double.NaN;
         }
 

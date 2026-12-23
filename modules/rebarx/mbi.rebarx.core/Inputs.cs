@@ -932,7 +932,7 @@ namespace mbi.rebarx.core
         /// </summary>
         internal bool Cuts(double lap)
         {
-            return BarCutting.RoundDown(StockLength - lap, CutLengthStep) >= CutLengthStep;
+            return lap < StockLength && BarCutting.RoundDown(StockLength - lap, CutLengthStep) >= CutLengthStep;
         }
 
         /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>

@@ -408,10 +408,14 @@ def usable(case):
     elif abs(stock / step - round(stock / step)) * step > TOL:
         s["stockLength"] = float(math.floor(stock / step) * step)
         found.append(issue("V-01", "Warning", field="StockLength", value=stock, step=step, used=s["stockLength"]))
-    for name in ("lapLongitudinal", "lapSpiral", "lapRing"):
+    for name, role in (("lapLongitudinal", "longitudinal"), ("lapSpiral", "spiral"), ("lapRing", None)):
         lap = s[name]
         if lap is not None and not 0.0 <= lap <= 200.0:
-            s[name] = took(lap, lap if lap > 200.0 else None, 0.0, 200.0, field=name[0].upper() + name[1:])
+            # Over the range, K-01 judges the main bars' and the spiral's against the stock; a ring's is read as blank.
+            keep = role is not None and lap > 200.0
+            works = keep and (not case[role] or any(cuts(s, lap * z["bar"]) for z in case[role]))
+            took(lap, lap if works else None, 0.0, 200.0, field=name[0].upper() + name[1:])
+            s[name] = lap if keep else None
     if not 0.0 <= s["minClearSpacing"] <= 1000.0:
         s["minClearSpacing"] = took(s["minClearSpacing"], 100.0, 0.0, 1000.0, field="MinClearSpacing")
     for name, hi in (("projection", 200.0), ("embedment", 1000.0)):
@@ -433,23 +437,24 @@ def usable(case):
         out[role] = []
         for z in case[role]:
             z, mark = dict(z), z["type"].strip()
-            if 0.0 < z["bar"] < 4.0:
-                took(z["bar"], z["bar"], 4.0, 60.0, type=mark, field="Bar")
-            if role == "longitudinal":
-                if z["count"] != math.ceil(z["count"]):
-                    z["count"] = took(z["count"], math.ceil(z["count"]), 1.0, 1000.0, whole=True, type=mark, field="Count")
-                bundle = z.get("bundle")
-                if bundle is not None and bundle not in (1, 2, 3):
-                    z["bundle"] = took(bundle, 1, 1.0, 3.0, whole=True, type=mark, field="BarsPerBundle")
-                elif bundle is not None and z["count"] % bundle:
-                    found.append(issue("V-01", "Warning", type=mark, field="Count", value=z["count"], bundle=bundle, used=1))
-                    z["bundle"] = 1
             cage = cages.get(key(z["type"]))
             if cage is not None and z["to"] > cage + TOL:
                 found.append(issue("Z-01", "Warning", type=mark, role=role, problem="beyond", **{"from": max(z["from"], cage), "to": z["to"]}))
                 if z["from"] >= cage - TOL:
                     continue
                 z["to"] = cage
+            if 0.0 < z["bar"] < 4.0:
+                took(z["bar"], z["bar"], 4.0, 60.0, type=mark, field="Bar")
+            if role == "longitudinal":
+                count = z["count"]
+                if z["count"] != math.ceil(z["count"]):
+                    z["count"] = took(z["count"], math.ceil(z["count"]), 1.0, 1000.0, whole=True, type=mark, field="Count")
+                bundle = z.get("bundle")
+                if bundle is not None and bundle not in (1, 2, 3):
+                    z["bundle"] = took(bundle, 1, 1.0, 3.0, whole=True, type=mark, field="BarsPerBundle")
+                elif bundle is not None and z["count"] % bundle:
+                    found.append(issue("V-01", "Warning", type=mark, field="Count", value=count, bundle=bundle, used=1))
+                    z["bundle"] = 1
             out[role].append(z)
     return out, found
 

@@ -282,7 +282,7 @@ namespace RebarX.Core.Tests
             // A spiral pitched under its bar stops the spiral alone; the type is still refused. So is a type with no spiral.
             Input underPitched = ExampleP1();
             underPitched.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 12, 10) };
-            Assert.Contains(BarRole.Spiral, Refused(underPitched).Blocked);
+            Assert.True(Refused(underPitched).BarsCollide);
 
             Input noSpiral = ExampleP1();
             noSpiral.Spiral.Clear();
@@ -312,7 +312,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
                                                                        input.Rings, input.Piles, input.Caps));
             PileTypeSchedule type = Expect.Type(schedule, "P1");
-            Assert.NotEmpty(type.Blocked);
+            Assert.True(type.DrawingStops);
             Assert.Equal("type", Assert.Throws<ArgumentException>(() => SheetNotes.Lines(type, input.Preferences, None)).ParamName);
             return type;
         }
