@@ -410,14 +410,15 @@ namespace mbi.rebarx.ui
             ShowView();
         }
 
-        // The type chosen in the list, drawn. When the export can act on one type and not on the other, the window redraws,
-        // so the split follows the type: it acts only on a type with a sheet.
+        // The type chosen in the list, drawn. When the export can act on one type and not on the other, or is off for another
+        // reason (#1748), the window redraws, so the split follows the type: it acts only on a type with a sheet.
         private void Choose()
         {
             if (_drawings == null || _picker == null || _picker.SelectedIndex < 0) return;
             bool hadSheet = Exportable(_shownMark);
+            string was = WhyNoExport(_shownMark);
             Show(_drawings.Types[_picker.SelectedIndex]);
-            if (HasSheet() != hadSheet) _context?.Redraw();
+            if (HasSheet() != hadSheet || WhyNoExport() != was) _context?.Redraw();
         }
 
         // The view chosen: the elevation and the sections, or in their place the chosen type's sheet 2, or its sections sheet,
@@ -563,9 +564,10 @@ namespace mbi.rebarx.ui
 
         // Why the export is off for the chosen type: the reason of the first of its sheets that does not compose, as it writes
         // them together or not at all. Null, the window's own words, where no type is chosen or the reads are not usable.
-        private string WhyNoExport()
+        private string WhyNoExport() => WhyNoExport(ChosenMark());
+
+        private string WhyNoExport(string mark)
         {
-            string mark = ChosenMark();
             if (mark == null || Current(ReadsShown()) == null) return null;
             if (SheetOf(mark) == null) return _noSheet;
             return NeedsSectionsSheet(mark) && SectionsSheetOf(mark) == null ? _noSectionsSheet : null;

@@ -488,6 +488,29 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void ChoosingAnotherTypeWithNoSheet_RedrawsTheWindow_SoTheExportsReasonNamesIt()
+        {
+            // The export stays off from P1 to P5, and its reason changes (#1748).
+            var context = new Context();
+            Reader reader = FourCuts(2700);
+            object[][] types = Example.Rows()[PileTables.Types];
+            types[0] = (object[])types[0].Clone();
+            types[0][1] = 700;
+            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, types.Concat(new[] { Sheet.Row("P5", 2700, 75, 18000, null) }).ToArray()) });
+            using (var content = Content(context, reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                Assert.Equal("P1", picker.SelectedItem);
+                Assert.StartsWith("P1 has no Sheet 2", Slot(Export(content)).ReasonText);
+                int redraws = context.Redraws;
+                picker.SelectedItem = "P5";
+                Assert.StartsWith("P5 has no Sheet 3", Slot(Export(content)).ReasonText);
+                Assert.Equal(redraws + 1, context.Redraws);
+            }
+        }
+
+        [Fact]
         public void NoSheetWords_SayOnlyWhatIsKnown()
         {
             PileTypeSchedule type = PileSchedule.Build(PileInput.Read(Example.Workbook()).Project).Types.First();
