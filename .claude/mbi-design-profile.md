@@ -211,6 +211,12 @@ short:
     because the owner found Windows' highlight on a selected row «سى جدا» and the tree
     unlike the places above it. Selection, focus, folding, the keyboard and UI Automation
     stay the native tree's; only the drawing is the window's.
+  - **the grid's surface** (#1698, 2026-12-23): a `DataGridView` still draws it, through its own
+    styles and borders. It takes concept v26's look, which the owner asked for («شكل جداول الادخال فى
+    اللوحة سئ جدا اريد تقديمه كاولوية»): Segoe UI 13 px, rows of 34 px, lines between rows only, and a
+    flat header band in 12 px Semibold. The colours are the pack's Oxygen roles, never v26's hex
+    («اللالوان حسب mint ام clay ويتاخدوا من oxygen», #1698 issuecomment-7980693728; the roles are in
+    issuecomment-7980782972). A contrast theme keeps Windows' own colours and lines.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.
