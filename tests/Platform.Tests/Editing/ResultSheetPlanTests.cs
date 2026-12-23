@@ -80,7 +80,7 @@ namespace Platform.Tests.Editing
                                            IReadOnlyList<string> headers = null) =>
             new ExistingSheet(written.Name, written.StampValue2,
                               written.Tables.Select(t => t.Name != name ? t
-                                  : new ExistingTable(t.Name, headerRow, firstColumn, headers ?? t.Headers, lastRow)).ToList(),
+                                  : new ExistingTable(t.Name, headerRow, firstColumn, headers ?? t.Headers, lastRow, t.ShowsTotalRow)).ToList(),
                               Math.Max(written.LastUsedRow, lastRow));
 
         // The same, with every table from the one named <paramref name="from"/> on <paramref name="rows"/> lower.
@@ -90,9 +90,15 @@ namespace Platform.Tests.Editing
             return new ExistingSheet(written.Name, written.StampValue2, written.Tables.Select(t =>
             {
                 reached |= t.Name == from;
-                return reached ? new ExistingTable(t.Name, t.HeaderRow + rows, t.FirstColumn, t.Headers, t.LastRow + rows) : t;
+                return reached ? new ExistingTable(t.Name, t.HeaderRow + rows, t.FirstColumn, t.Headers, t.LastRow + rows, t.ShowsTotalRow) : t;
             }).ToList(), written.LastUsedRow);
         }
+
+        // The same sheet with the total row of the table named <paramref name="name"/> off.
+        private static ExistingSheet NoTotal(ExistingSheet written, string name) =>
+            new ExistingSheet(written.Name, written.StampValue2,
+                              written.Tables.Select(t => t.Name != name ? t : new ExistingTable(t.Name, t.HeaderRow, t.FirstColumn, t.Headers, t.LastRow)).ToList(),
+                              written.LastUsedRow);
 
         // The same sheet under another stamp.
         private static ExistingSheet Stamped(ExistingSheet sheet, object[,] stampValue2) =>
@@ -552,30 +558,67 @@ namespace Platform.Tests.Editing
             // Two more summary lines, three fewer schedule rows, one more mass by bar size.
             ResultSheetPlan plan = PlanWith(BbsSheet(4, 7, 3, 3), Written(BbsSheet(2, 10, 2, 3))).Plan;
 
-            Assert.Equal(new[] { RowChange.Insert(33, 1), RowChange.Delete(24, 3), RowChange.Insert(8, 2) }, plan.RowChanges);
+            Assert.Equal(new[] { RowChange.Insert(32, 1), RowChange.Delete(24, 3), RowChange.Insert(8, 2) }, plan.RowChanges);
             Assert.Equal(new[] { 18, 28, 35 }, plan.Layout.Blocks.Skip(1).Select(b => b.HeaderRow));
             Assert.Equal(new[] { 18, 28, 35 }, new[] { 16, 29, 35 }.Select(row => Follow(row, plan.RowChanges)));
-            Assert.Equal("insert 1 at 33", plan.RowChanges[0].ToString());
+            Assert.Equal("insert 1 at 32", plan.RowChanges[0].ToString());
             Assert.Equal("delete 3 at 24", plan.RowChanges[1].ToString());
         }
 
         [Fact]
         public void Rows_under_the_results_move_with_them_only_when_something_lies_there()
         {
-            // Six more rows of mass by pile type, at the very end.
-            Assert.Empty(PlanWith(BbsSheet(2, 10, 2, 9), Written(BbsSheet(2, 10, 2, 3))).Plan.RowChanges);
+            // Six more rows of mass by pile type, at the very end, with the total row off: only the rows under them move.
+            ExistingSheet NoTotal(int below) => ResultSheetPlanTests.NoTotal(Written(BbsSheet(2, 10, 2, 3), below: below), "RebarX_MassByType");
+            Assert.Empty(PlanWith(BbsSheet(2, 10, 2, 9), NoTotal(0)).Plan.RowChanges);
+            Assert.Equal(new[] { RowChange.Insert(40, 6) }, PlanWith(BbsSheet(2, 10, 2, 9), NoTotal(5)).Plan.RowChanges);
 
+            // With the total row on, they go right above it, whatever lies under.
+            Assert.Equal(new[] { RowChange.Insert(39, 6) }, PlanWith(BbsSheet(2, 10, 2, 9), Written(BbsSheet(2, 10, 2, 3))).Plan.RowChanges);
             ResultSheetPlan moved = PlanWith(BbsSheet(2, 10, 2, 9), Written(BbsSheet(2, 10, 2, 3), below: 5)).Plan;
-            Assert.Equal(new[] { RowChange.Insert(40, 6) }, moved.RowChanges);
+            Assert.Equal(new[] { RowChange.Insert(39, 6) }, moved.RowChanges);
             Assert.Equal(46, Follow(40, moved.RowChanges));
 
-            // Two fewer: the old last rows go, and whatever lay under them moves up to right under the results.
+            // Two fewer: the last body rows go, and whatever lay under them moves up to right under the results.
             ResultSheetPlan shrunk = PlanWith(BbsSheet(2, 10, 2, 1), Written(BbsSheet(2, 10, 2, 3), below: 5)).Plan;
-            Assert.Equal(new[] { RowChange.Delete(38, 2) }, shrunk.RowChanges);
+            Assert.Equal(new[] { RowChange.Delete(37, 2) }, shrunk.RowChanges);
             Assert.Equal(38, Follow(40, shrunk.RowChanges));
 
             // With nothing under them, the rows a shrunk last table leaves behind still go.
-            Assert.Equal(new[] { RowChange.Delete(38, 2) }, PlanWith(BbsSheet(2, 10, 2, 1), Written(BbsSheet(2, 10, 2, 3))).Plan.RowChanges);
+            Assert.Equal(new[] { RowChange.Delete(37, 2) }, PlanWith(BbsSheet(2, 10, 2, 1), Written(BbsSheet(2, 10, 2, 3))).Plan.RowChanges);
+        }
+
+        // A formula elsewhere that reads a total, and a note right under the results, follow the write (#1767).
+        [Fact]
+        public void Every_total_row_kept_and_the_row_under_the_results_land_on_their_new_places()
+        {
+            int[] sizes = { 1, 2, 5 };
+            var shapes = (from lines in new[] { 1, 4 } from schedule in sizes from bySize in sizes from byType in sizes
+                          select (lines, schedule, bySize, byType)).ToList();
+            foreach (var a in shapes)
+                foreach (var b in shapes)
+                {
+                    ResultSheet old = BbsSheet(a.lines, a.schedule, a.bySize, a.byType);
+                    ResultSheetPlan plan = PlanWith(BbsSheet(b.lines, b.schedule, b.bySize, b.byType), Written(old, below: 1)).Plan;
+                    ResultSheetLayout from = ResultSheetLayout.Of(Stamp(), old);
+                    string said = a + " to " + b + ": " + string.Join(", ", plan.RowChanges);
+                    Assert.Equal(new[] { false, true, true }, plan.KeptTables.Select(t => t.KeepsTotalRow));
+                    Assert.All(plan.KeptTables.Skip(1), t => Assert.False(t.ResizeBeforeRowChanges));
+                    for (int i = 1; i < 4; i++)
+                        Assert.True(plan.Layout.Blocks[i].HeaderRow == Follow(from.Blocks[i].HeaderRow, plan.RowChanges), said);
+                    for (int i = 2; i < 4; i++)
+                        Assert.True(plan.Layout.Blocks[i].TotalRow == Follow(from.Blocks[i].TotalRow, plan.RowChanges), said);
+                    Assert.True(plan.Layout.LastRow + 1 == Follow(from.LastRow + 1, plan.RowChanges), said);
+                }
+        }
+
+        [Fact]
+        public void A_table_whose_total_row_the_user_turned_off_is_resized()
+        {
+            ResultSheetPlan plan = PlanWith(BbsSheet(2, 10, 2, 1), NoTotal(Written(BbsSheet(2, 10, 2, 3)), "RebarX_MassByType")).Plan;
+
+            Assert.Equal(new[] { false, true, false }, plan.KeptTables.Select(t => t.KeepsTotalRow));
+            Assert.True(plan.KeptTables[2].ResizeBeforeRowChanges);
         }
 
         [Fact]

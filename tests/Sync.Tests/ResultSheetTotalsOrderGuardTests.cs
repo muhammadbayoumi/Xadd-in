@@ -36,5 +36,18 @@ namespace Sync.Tests
             Assert.Contains("table.ShowTotals=true;WorksheetRenderer.WriteDataBlock(sheet,write.TotalRow,write.TotalValues);",
                             SourceTextGuard.Body(content, "privatestaticvoidShowTotals("));
         }
+
+        // Turning a total row off moves the cells under it, and Excel leaves on, with no error, one that a formula refers to: a
+        // table that keeps its total row is neither turned off nor resized (probed 2026-12-23, #1767).
+        [Fact]
+        public void ATableThatKeepsItsTotalRowIsNeverTurnedOffNorResized()
+        {
+            string Dense(string file) => SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "PlatformBridge", file));
+            string prepare = SourceTextGuard.Body(Dense("ExcelResultSheetSteps.cs"), "publicstaticvoidPrepare(");
+            Assert.Contains("foreach(KeptTablekeptinplan.KeptTables.Where(k=>!k.KeepsTotalRow))WithTable(sheet,kept.Name,table=>TotalRowOff(sheet,table));", prepare);
+            Assert.Contains("foreach(KeptTablekeptinplan.KeptTables.Where(k=>!k.ResizeBeforeRowChanges&&!k.KeepsTotalRow))Resize(", prepare);
+            Assert.DoesNotContain("ShowTotals", prepare);
+            Assert.Contains("firstRow+rows-1,listObject.ShowTotals));", Dense("ExcelResultSheetReader.cs"));
+        }
     }
 }
