@@ -457,6 +457,15 @@ namespace RebarX.UI.Tests
             return (Issue)make.Invoke(new object[] { PileRules.LastBarHalfLap, IssueSeverity.Info, null, null, data });
         }
 
+        /// <summary>In a pile made in more than one cage the joint moves with the lap K-04 would raise: its words give the cages then (#1222).</summary>
+        [Fact]
+        public void A_raised_lap_gives_the_cages_it_would_make()
+        {
+            Assert.True(IssueWords.TryWord(HalfLap(CuttingKeys.Cages, "2", CuttingKeys.Cage(1), "12000", CuttingKeys.Cage(2), "8500"),
+                                           BarShapeReference.Bs8666Of2005, out _, out string detail));
+            Assert.EndsWith("(−99.8 kg a pile). The cages' joint moves with it: they are then 12,000 and 8,500 mm long.", detail);
+        }
+
         /// <summary>
         /// Z-01 in the owner's words (#1769 -7989192499, concept v26's sentence): what the type's zones of that kind cover, of
         /// its cage, in metres to the millimetre. The first case is the owner's own.

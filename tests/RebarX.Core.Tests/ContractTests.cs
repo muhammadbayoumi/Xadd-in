@@ -133,6 +133,8 @@ namespace RebarX.Core.Tests
                 { "BundleLapShort", "K-10" },
                 { "CageSplitByStock", "K-11" },
                 { "CageOverLimit", "K-12" },
+                { "BundleLapsLevel", "K-13" },
+                { "SpiralLapPastJoint", "K-14" },
                 { "CageShorterThanDiameter", "V-06" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },

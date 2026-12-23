@@ -940,7 +940,7 @@ namespace mbi.rebarx.core
             if (!type.IsBlocked(BarRole.Longitudinal))
                 bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
             if (!type.IsBlocked(BarRole.Spiral))
-                bars.AddRange(SpiralBars(spiralZones, inner, helices, arrangement == null ? new List<Piece>() : arrangement.Cages));
+                bars.AddRange(SpiralBars(type, spiralZones, inner, helices, arrangement == null ? new List<Piece>() : arrangement.Cages));
             if (!type.IsBlocked(BarRole.Ring))
                 bars.AddRange(RingBars(ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList(), rings, inner, sizes));
 
@@ -964,6 +964,7 @@ namespace mbi.rebarx.core
                 cageLines = CageLines(arrangement, barsOf, RunsOf(bars));
                 CuttingNotices(type, arrangement, bars, barsOf, longZones, schedule.Sum(b => b.KgEach * b.PerPile));
                 CageFindings(type, arrangement.Cages);
+                LevelBundles(type, arrangement, longZones);
             }
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLap>()
@@ -1031,6 +1032,47 @@ namespace mbi.rebarx.core
                     new[] { IssueText.Pair(CageKeys.Type, type.Mark), IssueText.Pair(CageKeys.Length, over.To - over.From),
                             IssueText.Pair(CageKeys.Limit, limit), IssueText.Pair(CageKeys.From, over.From),
                             IssueText.Pair(CageKeys.To, over.To) });
+        }
+
+        /// <summary>
+        /// K-13 (#1222): the bars of a bundle lap level at a cage joint, where two or more of one place go on past it (the
+        /// owner: at one place, with a warning). A bundle whose other bars end at the joint has one lap there, and no K-13.
+        /// </summary>
+        private void LevelBundles(TypeState type, Arrangement arrangement, List<PileZoneRow> zones)
+        {
+            var joints = new List<(int Bars, double From, double To)>();
+            foreach (Piece cage in arrangement.Cages.Take(arrangement.Cages.Count - 1))
+            {
+                double foot = cage.To;
+                var places = new Dictionary<int, List<double>>();       // the tops of the bars that go on, at each place
+                foreach (Line line in arrangement.Lines)
+                {
+                    List<(Piece Bar, int Place)> cut = Enumerable.Range(0, line.Runs.Count)
+                        .SelectMany(r => PiecesOf(line, r).Select(bar => (bar, line.Places[r]))).ToList();
+                    List<(Piece Bar, int Place)> ending = cut.Where(x => Math.Abs(x.Bar.To - foot) <= Tol).ToList();
+                    List<double> on = cut.Where(x => x.Bar.From < foot - Tol && x.Bar.To > foot + Tol).Select(x => x.Bar.From).ToList();
+                    if (ending.Count == 0 || on.Count == 0) continue;
+                    if (!places.TryGetValue(ending[0].Place, out List<double> tops)) places.Add(ending[0].Place, tops = new List<double>());
+                    tops.Add(on.Min());
+                }
+                List<List<double>> level = places.Values.Where(tops => tops.Count > 1).ToList();
+                if (level.Count > 0) joints.Add((level.Max(tops => tops.Count), level.Min(tops => tops.Min()), foot));
+            }
+            if (joints.Count == 0) return;
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair(CageKeys.Type, type.Mark), IssueText.Pair(CageKeys.Bundle, (long)joints.Max(j => j.Bars)),
+                IssueText.Pair(CageKeys.Joints, (long)joints.Count),
+            };
+            for (int i = 0; i < joints.Count; i++)
+            {
+                string n = (i + 1).ToString(CultureInfo.InvariantCulture);
+                data.Add(IssueText.Pair(CageKeys.From + n, joints[i].From));
+                data.Add(IssueText.Pair(CageKeys.To + n, joints[i].To));
+            }
+            Add(PileRules.BundleLapsLevel, IssueSeverity.Warning,
+                Cells(zones.Where(z => BarsPerBundle((LongitudinalZoneRow)z) > 1).Select(z => Cell(z.Table, z.Row, PileTables.BarsPerBundle)).ToArray()),
+                null, data);
         }
 
         /// <summary>
@@ -2356,6 +2398,12 @@ namespace mbi.rebarx.core
                 data.Add(IssueText.Pair(CuttingKeys.LongerHeld(j), (long)l.Held));
                 data.Add(IssueText.Pair(CuttingKeys.LongerBars(j), (long)l.Bars));
             }
+            // The joint moves with the lap (#1222).
+            if (now.Cages.Count > 1)
+            {
+                data.Add(IssueText.Pair(CuttingKeys.Cages, (long)now.Cages.Count));
+                for (int j = 1; j <= now.Cages.Count; j++) data.Add(IssueText.Pair(CuttingKeys.Cage(j), now.Cages[j - 1].To - now.Cages[j - 1].From));
+            }
             return data;
         }
 
@@ -2399,7 +2447,7 @@ namespace mbi.rebarx.core
         /// cage's starts there. Neither has closing turns there («تداخل 60Ø فقط») unless Settings asks for them, with the lap or
         /// in its place (<see cref="mbi.rebarx.core.SpiralAtCageJoint"/>).
         /// </summary>
-        private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
+        private IEnumerable<Pending> SpiralBars(TypeState type, List<PileZoneRow> zones, double inner,
                                                 Dictionary<PileZoneRow, SpiralHelix> results, List<Piece> cages)
         {
             double stock = _preferences.StockLength;
@@ -2424,13 +2472,8 @@ namespace mbi.rebarx.core
             {
                 (PileZoneRow zone, double from, double to) = parts[i];
                 double ds = zone.Bar;
-                // The pitch is checked only to be more than the bar, so one within a step of it would round down onto the bar,
-                // or to nothing: it stays as given there.
-                double given = ((SpiralZoneRow)zone).Pitch;
-                double pitch = DimensionDown(given);
-                if (pitch <= ds) pitch = given;
-                double outside = DimensionUp(inner + 2 * ds);
-                double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
+                if (i > 0) LapPastJoint(type, parts[i - 1], parts[i], joints, inner);
+                (double outside, double pitch, double perTurn) = Turn(zone, inner);
                 double turns = (to - from) / pitch + (i == 0 ? extra : 0) + (i == parts.Count - 1 ? extra : 0)
                                + _preferences.SpiralJointTurns * ((i > 0 && AtJoint(joints, from) ? 1 : 0) + (AtJoint(joints, to) ? 1 : 0))
                                + laps[i] / perTurn;
@@ -2458,6 +2501,35 @@ namespace mbi.rebarx.core
                                      outside, pitch, cut.LastLength / perTurn, from, to) { Zone = zone });
             }
             return bars;
+        }
+
+        /// <summary>A turn of a spiral zone as it is made: its outside diameter, its pitch and its length along the bar, mm (#1556).</summary>
+        private (double Outside, double Pitch, double Length) Turn(PileZoneRow zone, double inner)
+        {
+            // The pitch is checked only to be more than the bar, so one within a step of it would round down onto the bar,
+            // or to nothing: it stays as given there.
+            double ds = zone.Bar, given = ((SpiralZoneRow)zone).Pitch, pitch = DimensionDown(given);
+            if (pitch <= ds) pitch = given;
+            double outside = DimensionUp(inner + 2 * ds);
+            return (outside, pitch, BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch));
+        }
+
+        /// <summary>
+        /// K-14 (#1222): the spiral's bar size changes inside a cage, so near its joint that the lap of the two sizes
+        /// (<see cref="SpiralLaps"/>), as deep as its turns stand, reaches past the joint.
+        /// </summary>
+        private void LapPastJoint(TypeState type, (PileZoneRow Zone, double From, double To) above, (PileZoneRow Zone, double From, double To) below,
+                                  List<double> joints, double inner)
+        {
+            double at = below.From, larger = Math.Max(above.Zone.Bar, below.Zone.Bar);
+            if (above.Zone.Bar == below.Zone.Bar || AtJoint(joints, at)) return;
+            bool down = UpperRunsOn(above.Zone.Bar, below.Zone.Bar);
+            (double _, double pitch, double perTurn) = Turn(down ? above.Zone : below.Zone, inner);
+            double deep = LapLength(BarRole.Spiral, larger) / perTurn * pitch, from = down ? at : at - deep;
+            foreach (double joint in joints.Where(j => from + Tol < j && j < from + deep - Tol).Take(1))
+                Add(PileRules.SpiralLapPastJoint, IssueSeverity.Warning,
+                    Cells(Cell(above.Zone.Table, above.Zone.Row, PileTables.To), Cell(below.Zone.Table, below.Zone.Row, PileTables.From)), null,
+                    new[] { IssueText.Pair(CageKeys.Type, type.Mark), IssueText.Pair(CageKeys.At, at), IssueText.Pair(CageKeys.Joint, joint) });
         }
 
         /// <summary>

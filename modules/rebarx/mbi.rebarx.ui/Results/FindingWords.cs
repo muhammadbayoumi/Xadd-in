@@ -134,6 +134,22 @@ namespace mbi.rebarx.ui.results
                     detail = "It is still made and drawn, as no bar is cut short to suit a cage. Correct " + MaxLifted
                              + ", or for shorter bars " + LongerStock + ".";
                     return true;
+                case PileRules.BundleLapsLevel:
+                {
+                    List<string> laps = Enumerable.Range(1, data.Count(CageKeys.Joints)).Select(i =>
+                        data.Mm(CageKeys.From + i.ToString(CultureInfo.InvariantCulture)) + " to " + data.Mm(CageKeys.To + i.ToString(CultureInfo.InvariantCulture))).ToList();
+                    title = data.Text(CageKeys.Type) + "'s bundled bars lap at one place where two cages meet, from " + IssueWords.And(laps) + " mm.";
+                    detail = "Each cage is made alone, so " + (data.Count(CageKeys.Bundle) == 2 ? "both" : "all " + data.Text(CageKeys.Bundle)) + " bars of a bundle end level at its joint. The codes ask that laps in a "
+                             + "bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct "
+                             + Cell(PileTables.Longitudinal, PileTables.BarsPerBundle) + ", or for fewer joints " + MaxLifted + ".";
+                    return true;
+                }
+                case PileRules.SpiralLapPastJoint:
+                    title = data.Text(CageKeys.Type) + "'s spiral changes size at " + data.Mm(CageKeys.At) + " mm, and its lap there reaches past the joint of two cages at "
+                            + data.Mm(CageKeys.Joint) + " mm.";
+                    detail = "It is cut with its whole lap, but each cage has its own spiral, so the lap belongs inside one cage. Move the change of size away from the joint: correct "
+                             + RebarXTables.HeaderOf(PileTables.Spiral, PileTables.From) + " and " + Cell(PileTables.Spiral, PileTables.To) + ".";
+                    return true;
                 case PileRules.RingLongerThanStock:
                     title = data.Text("type") + "'s ring is " + data.Mm("length") + " mm long, longer than the " + data.Mm("stock") + " mm stock bar.";
                     detail = "It is drawn and listed at that length, but can't be cut in one piece. Correct " + LongerStock + ", or make the ring by other means.";

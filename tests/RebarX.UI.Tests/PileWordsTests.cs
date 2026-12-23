@@ -166,6 +166,27 @@ namespace RebarX.UI.Tests
             Assert.Equal((title, detail), (saysTitle, saysDetail));
         }
 
+        /// <summary>The two warnings at a cage joint (#1222): what stands there, why, and the cells to correct.</summary>
+        [Fact]
+        public void The_laps_at_a_cage_joint_are_told_in_words()
+        {
+            (string, string) Says(PileProject project, string rule)
+            {
+                Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == rule);
+                Assert.Equal(IssueSeverity.Warning, issue.Severity);
+                Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+                return (title, detail);
+            }
+
+            Assert.Equal(("P1's bundled bars lap at one place where two cages meet, from 9,500 to 11,000 and 20,000 to 21,500 mm.",
+                          "Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not"
+                          + " overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones,"
+                          + " or for fewer joints Maximum lifted cage length in Settings."), Says(Bundled(), PileRules.BundleLapsLevel));
+            Assert.Equal(("P1's spiral changes size at 10,980 mm, and its lap there reaches past the joint of two cages at 11,000 mm.",
+                          "It is cut with its whole lap, but each cage has its own spiral, so the lap belongs inside one cage. Move the change of size"
+                          + " away from the joint: correct From (mm) and To (mm) in Spiral zones."), Says(SpiralSizes(), PileRules.SpiralLapPastJoint));
+        }
+
         /// <summary>
         /// Every rule of the core, each with a project that raises it. A rule with none here fails, so a new one gets its words
         /// and its place in this list together.
@@ -220,6 +241,8 @@ namespace RebarX.UI.Tests
             [PileRules.ClearSpacing] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 40)),
             [PileRules.CageSplitByStock] = () => Cage(18000, double.NaN),
             [PileRules.CageOverLimit] = () => Cage(9000, 8000),
+            [PileRules.BundleLapsLevel] = () => Bundled(),
+            [PileRules.SpiralLapPastJoint] = () => SpiralSizes(),
             [PileRules.PileMarkRepeated] = () => With(Piles(Pile("A1"), Pile("A1"))),
             [PileRules.PileWithoutMark] = () => With(Piles(Pile(null))),
             [PileRules.TypeWithoutPiles] = () => With(Types(0), Piles()),
@@ -238,6 +261,18 @@ namespace RebarX.UI.Tests
             => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+
+        // 30 m of paired H25: three cages, and both bars of each pair go on past both joints (#1222).
+        private static PileProject Bundled() => Caged(30000, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 24, 25, 2) },
+                                                      new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) });
+
+        // 18 m whose spiral changes from H16 to H12 20 mm above the joint, so the H16's lap runs on past it (#1222).
+        private static PileProject SpiralSizes() => Caged(18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, 25) },
+            new[] { new SpiralZoneRow(0, "P1", 0, 10980, 16, 150), new SpiralZoneRow(1, "P1", 10980, 18000, 12, 150) });
+
+        private static PileProject Caged(double length, LongitudinalZoneRow[] main, SpiralZoneRow[] spiral)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75),
+                               new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) }, main, spiral, new RingZoneRow[0], new PileRow[0]);
 
         private static PileProject Grades(string steel, string concrete)
             => new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),

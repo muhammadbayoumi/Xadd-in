@@ -127,7 +127,7 @@ namespace RebarX.Core.Tests
                 { "bundle-of-three-added-25-mm", 204 },
                 { "bundle-of-three-longest-first", 204 },     // #1624: two first bars clear, the longer is cut
                 { "bundle-of-three-nothing-clears", 221 },     // #1624: no first bar clears both: the place on the grid
-                { "bundle-refused", 40 },     // #1501: Z-03, places for D1000 and size for E1000
+                { "bundle-refused", 160 },     // #1501: Z-03, places for D1000 and size for E1000
                 { "bundle-first-bar-whole", 172 },     // #1624: a plain cut just a stagger clear, all whole bars
                 { "bundle-first-bar-whole-25-mm", 172 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
                 { "bundle-first-bar-whole-then-last", 169 },     // with no whole bar after it, it keeps its own mark
@@ -217,7 +217,7 @@ namespace RebarX.Core.Tests
                 { "warned-cage-75", 54 },
                 { "warned-lap-three", 193 },
                 { "warned-lap-none-cuts", 61 },
-                { "warned-lap-rise", 306 },
+                { "warned-lap-rise", 209 },
                 { "warned-stock-0", 143 },
                 { "warned-stock-off-step", 143 },
                 { "cages-added", 174 },
@@ -245,6 +245,14 @@ namespace RebarX.Core.Tests
                 { "cages-added-larger", 271 },
                 { "cages-short-zone", 222 },
                 { "cages-short-zone-low-limit", 190 },
+                { "cages-spiral-lap-crosses", 167 },
+                { "cages-spiral-lap-crosses-up", 167 },
+                { "cages-lap-rise", 175 },
+                { "cages-pairs", 175 },
+                { "cages-pairs-added", 224 },
+                { "cages-pairs-end-at-joint", 158 },
+                { "cages-pairs-two-bars", 257 },
+                { "cages-threes-two-bars", 340 },
                 { "warned-thin-spiral", 94 },
             };
 
