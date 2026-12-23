@@ -1224,30 +1224,30 @@ namespace mbi.rebarx.ui
 
         // The tables that went from the workbook, or are there again (#1831), each made again on its page as at the open: one that
         // went takes its rows with it and says so under its headers (Unread), one that is back shows its rows and takes data.
-        // From the next turn of the message loop, as RefillCageSoon.
-        private void RemakeTablesSoon(IReadOnlyList<TableSchema> tables) => _context?.Dispatcher?.Post(() =>
+        // From the next turn of the message loop, as RefillCageSoon; Cage where its body is, or was, the Pile types table is
+        // RefillCageSoon's. Nothing where no page the window asked for holds one.
+        private void RemakeTablesSoon(IReadOnlyList<TableSchema> tables)
         {
-            if (_disposed) return;
-            foreach (TableSchema schema in tables)
+            List<(string PageId, TableSchema Schema)> shown = tables
+                .SelectMany(schema => _bodies.Keys.Where(id => PageTables[id].Any(t => t.Schema == schema)).Select(id => (id, schema))).ToList();
+            if (shown.Count == 0) return;
+            _context?.Dispatcher?.Post(() =>
             {
-                foreach (string pageId in _bodies.Keys.ToList())
+                if (_disposed) return;
+                foreach ((string pageId, TableSchema schema) in shown)
                 {
-                    // Cage where its body is, or was, the Pile types table is RefillCageSoon's.
-                    if (pageId == CagePage && schema == RebarXTables.PileTypes) continue;
-                    IReadOnlyList<(TableSchema Schema, string Caption)> held = BodyTables(pageId);
-                    if (held.All(t => t.Schema != schema)) continue;
-                    if (held.Count == 1) Refill(pageId);
+                    if (PageTables[pageId].Count == 1) Refill(pageId);
                     else RemakeTable(pageId, schema);
                 }
-            }
-        });
+            });
+        }
 
         // One of the tables a page stacks, made again in its place. The page's other tables stay as they are, with a value being
         // typed in one of them. The page's legend line is made again too, as it names the kinds of the tables now shown.
         private void RemakeTable(string pageId, TableSchema schema)
         {
-            Panel container = _bodies[pageId];
-            if (container.IsDisposed) return;
+            Panel container;
+            if (!_bodies.TryGetValue(pageId, out container) || container.IsDisposed) return;
             TableView old = _views.FirstOrDefault(v => v.Schema == schema && container.Contains(v.View)).View;
             var stack = old?.Parent as TableLayoutPanel;
             if (stack == null) return;
