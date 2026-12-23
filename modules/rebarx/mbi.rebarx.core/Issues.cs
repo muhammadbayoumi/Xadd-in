@@ -239,6 +239,27 @@ namespace mbi.rebarx.core
         public const string RunOverStock = "K-06";
 
         /// <summary>
+        /// K-07, Warning: a lap is blank and RebarX has no laps for the project's steel grade, so the blank laps are those of
+        /// 420 steel (data: grade, as typed; steel, the yield strength used, MPa; #1527).
+        /// </summary>
+        public const string SteelGradeUnknown = "K-07";
+
+        /// <summary>
+        /// K-08, Warning: a lap is blank and the project's concrete grade cannot be used as it is (data: grade, as typed;
+        /// problem; concrete, the cylinder strength used, MPa). "unread": it gives no strength, or one over 100 MPa, so
+        /// the laps are those of 30 MPa. "low": it is under <see cref="LapGrades.LeastConcrete"/>, ACI 318-25's least (data
+        /// also: least, that least; cube, whether one number was read as a cube's strength), and is used as read (#1800).
+        /// </summary>
+        public const string ConcreteGradeUnusable = "K-08";
+
+        /// <summary>
+        /// K-09, Info: a lap is blank and the concrete grade is one number, which does not say whether it is a cylinder's or a
+        /// cube's strength: it is read as a cube's, the lower (data: grade, as typed; concrete, the cylinder strength used,
+        /// MPa; the owner's answer on #1800).
+        /// </summary>
+        public const string ConcreteGradeAsCube = "K-09";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:
         /// bundle, where the zone bundles its bars; #1501); or at a lap, with every bar there (data: lap = pairs, the bars
@@ -327,6 +348,34 @@ namespace mbi.rebarx.core
         /// the order of their rows, then those of thickness2, and so on.
         /// </summary>
         public const string CapThicknessesDiffer = "C-04";
+    }
+
+    /// <summary>The data keys and problems of K-07 to K-09, which the core writes and the window's words read.</summary>
+    public static class GradeKeys
+    {
+        /// <summary>The grade as typed.</summary>
+        public const string Grade = "grade";
+
+        /// <summary>K-07: the yield strength the laps are worked out for, MPa.</summary>
+        public const string Steel = "steel";
+
+        /// <summary>K-08 and K-09: the cylinder strength the laps are worked out for, MPa.</summary>
+        public const string Concrete = "concrete";
+
+        /// <summary>K-08: <see cref="Unread"/> or <see cref="Low"/>.</summary>
+        public const string Problem = "problem";
+
+        /// <summary>K-08's problem: the grade gives no strength, or one over 100 MPa.</summary>
+        public const string Unread = "unread";
+
+        /// <summary>K-08's problem: the strength is under ACI 318-25's least.</summary>
+        public const string Low = "low";
+
+        /// <summary>K-08, low: that least, MPa.</summary>
+        public const string Least = "least";
+
+        /// <summary>K-08, low: "true" where one number was read as a cube's strength.</summary>
+        public const string Cube = "cube";
     }
 
     /// <summary>

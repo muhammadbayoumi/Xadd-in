@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/20): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/21): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/20";
+        private const string Schema = "rebarx-pile-vectors/21";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -181,6 +181,12 @@ namespace RebarX.Core.Tests
                 { "round-as-code-not-ticked", 110 },
                 { "size-change-larger-runs-on", 655 },     // #1558: the larger bar runs on, down or up; both kinds of bar
                 { "size-change-smaller-runs-on", 655 },
+                { "blank-laps-none", 178 },     // #1527, #1800: every lap blank, over the steel and concrete grades
+                { "blank-laps-b500b-c25", 178 },
+                { "blank-laps-b500c-c40-cube", 179 },
+                { "blank-laps-unknown", 180 },
+                { "blank-laps-low", 179 },
+                { "blank-laps-strong", 178 },
                 { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
             };
 
@@ -232,8 +238,8 @@ namespace RebarX.Core.Tests
         internal static PileProject ReadInput(JObject input)
         {
             var s = (JObject)input["preferences"];
-            var preferences = new PilePreferences((double)s["stockLength"], (double)s["lapLongitudinal"], (double)s["lapSpiral"],
-                                            (double)s["lapRing"], (double)s["minClearSpacing"],
+            var preferences = new PilePreferences((double)s["stockLength"], Number(s, "lapLongitudinal"), Number(s, "lapSpiral"),
+                                            Number(s, "lapRing"), (double)s["minClearSpacing"],
                                             Option<BarPastSizeChange>(s, "barPastSizeChange"),
                                             Option<AddedBarsStart>(s, "addedBarsStart"),
                                             Option<LapClearSpacing>(s, "lapClearSpacing"),

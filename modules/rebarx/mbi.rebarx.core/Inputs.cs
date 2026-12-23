@@ -612,33 +612,30 @@ namespace mbi.rebarx.core
         public const double FirstTransverseBelowHead = 75;
 
         /// <summary>
-        /// The longitudinal lap a blank cell takes for a bar under <see cref="LargeBarFrom"/>, in bar diameters (#1368, the
-        /// owner's ruling of 2026-12-21): ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where
-        /// ℓd = fy / (2.1 √f'c) = 36.5Ø for f'c 30 MPa and fy 420 MPa, uncoated deformed bars in normal-weight concrete.
-        /// </summary>
-        public const double DefaultLapLongitudinalSmall = 48;
-
-        /// <summary>
-        /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters (#1368):
-        /// ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where ℓd = fy / (1.7 √f'c) = 45.1Ø for f'c 30 MPa
-        /// and fy 420 MPa, uncoated deformed bars in normal-weight concrete.
+        /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420
+        /// steel and f'c 30: the owner's own rounding (#1368) of ACI 318-25's Class B splice, 58.6Ø
+        /// (<see cref="LapGrades.LapInBars"/> gives every other).
         /// </summary>
         public const double DefaultLapLongitudinalLarge = 60;
 
         /// <summary>
-        /// The smallest bar, mm, that takes <see cref="DefaultLapLongitudinalLarge"/>: ACI 318-19 §25.4.2.3 parts its
-        /// development lengths between No. 6 (19 mm) and No. 7 (22 mm) bars; the owner's table puts 20 mm with the larger.
+        /// The lap a blank cell takes for a spiral bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420 steel
+        /// and f'c 30: the longitudinal bar's, since a wound bar is a tie spliced as Class B (ACI 318-25 §13.4.4.1.1(e)). The
+        /// owner's table of #1368 has 48 here; the change is put to them on #1800. This constant alone holds the number.
+        /// </summary>
+        public const double DefaultLapSpiralLarge = 60;
+
+        /// <summary>
+        /// The smallest bar, mm, that takes the longer lap: ACI 318-25 §25.4.2.3 parts its development lengths between
+        /// No. 6 (19 mm) and No. 7 (22 mm) bars; the owner's table puts 20 mm with the larger.
         /// </summary>
         public const double LargeBarFrom = 20;
 
-        /// <summary>The spiral lap a blank cell takes, in bar diameters: ACI 318-19 §25.7.3.6, 48Ø (#1368).</summary>
-        public const double DefaultLapSpiral = 48;
-
         /// <summary>
-        /// The ring lap a blank cell takes, in bar diameters: not from the code, the spiral's 48Ø by the owner's choice
-        /// (#1368, «A ولكن وضح انها مش طبقاا للكود»). Like a typed ring lap, it has no minimum.
+        /// The shortest lap a blank cell takes for a spiral, and for a ring, in bar diameters: ACI 318-25 §25.7.3.6, 48Ø. For
+        /// a ring it is not from the code, but the spiral's by the owner's choice (#1368, «A ولكن وضح انها مش طبقاا للكود»).
         /// </summary>
-        public const double DefaultLapRing = 48;
+        public const double LeastLapSpiral = 48;
 
         /// <summary>
         /// The projection into the pile cap a new project starts with, in bar diameters: the example the owner approved
@@ -658,16 +655,16 @@ namespace mbi.rebarx.core
         /// <param name="stockLength">The length of a stock bar, mm.</param>
         /// <param name="lapLongitudinal">
         /// The lap of the longitudinal bars, in bar diameters; shorter than 300 mm with one of a type's bars, it is refused
-        /// for that type (K-03). NaN when blank: each bar takes <see cref="DefaultLapLongitudinalSmall"/> or
-        /// <see cref="DefaultLapLongitudinalLarge"/>, raised to 300 mm.
+        /// for that type (K-03). NaN when blank: each bar takes the code's (<see cref="LapGrades.LapInBars"/>), raised to
+        /// 300 mm.
         /// </param>
         /// <param name="lapSpiral">
-        /// The lap of the spiral bars, in bar diameters; under 300 mm, refused as that lap is. NaN when blank:
-        /// <see cref="DefaultLapSpiral"/>, raised to 300 mm.
+        /// The lap of the spiral bars, in bar diameters; under 300 mm, refused as that lap is. NaN when blank: the
+        /// code's (<see cref="LapGrades.LapInBars"/>), raised to 300 mm.
         /// </param>
         /// <param name="lapRing">
         /// The lap that closes a ring, in bar diameters; a welded ring takes its weld length, so it has no minimum. NaN when
-        /// blank: <see cref="DefaultLapRing"/>.
+        /// blank: the spiral's of a small bar (<see cref="LapGrades.LapInBars"/>).
         /// </param>
         /// <param name="minClearSpacing">The minimum clear spacing of the longitudinal bars, mm.</param>
         /// <param name="barPastSizeChange">Which bar runs on where the bar size changes.</param>
@@ -775,6 +772,7 @@ namespace mbi.rebarx.core
             ConcreteMethod = Text(concreteMethod);
             ConcreteTests = Text(concreteTests);
             SteelGrade = Text(steelGrade);
+            LapGrades = new LapGrades(SteelGrade, ConcreteGrade);
             TestPileTitle = testPileTitle;
             SettingOutPiles = settingOutPiles;
             CoordinateGrid = coordinateGrid;
@@ -796,7 +794,7 @@ namespace mbi.rebarx.core
         /// <summary>The lap of the spiral bars, in bar diameters; NaN when blank, which takes the code's lap.</summary>
         public double LapSpiral { get; }
 
-        /// <summary>The lap that closes a ring, in bar diameters; NaN when blank, which takes 48Ø.</summary>
+        /// <summary>The lap that closes a ring, in bar diameters; NaN when blank, which takes the spiral's of a small bar.</summary>
         public double LapRing { get; }
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
@@ -870,9 +868,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// A bar type's lap for a bar, in bar diameters: its typed preference, or where that is blank the code's for the bar
-        /// (#1368): <see cref="DefaultLapLongitudinalSmall"/> under <see cref="LargeBarFrom"/> and
-        /// <see cref="DefaultLapLongitudinalLarge"/> from it for a longitudinal bar, <see cref="DefaultLapSpiral"/> for a
-        /// spiral, and <see cref="DefaultLapRing"/> for a ring.
+        /// and the project's steel and concrete (<see cref="LapGrades.LapInBars"/>; #1368, #1527, #1800).
         /// </summary>
         /// <param name="role">The bar type.</param>
         /// <param name="bar">The bar diameter, mm.</param>
@@ -880,16 +876,7 @@ namespace mbi.rebarx.core
         public double LapInBars(BarRole role, double bar)
         {
             double typed = TypedLap(role);
-            if (!double.IsNaN(typed)) return typed;
-            switch (role)
-            {
-                case BarRole.Longitudinal:
-                    return bar < LargeBarFrom ? DefaultLapLongitudinalSmall : DefaultLapLongitudinalLarge;
-                case BarRole.Spiral:
-                    return DefaultLapSpiral;
-                default:
-                    return DefaultLapRing;
-            }
+            return double.IsNaN(typed) ? LapGrades.LapInBars(role, bar) : typed;
         }
 
         /// <summary>
@@ -1014,6 +1001,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The steel grade, trimmed; empty when not given (a new project starts with <see cref="DefaultSteelGrade"/>).</summary>
         public string SteelGrade { get; }
+
+        /// <summary>The two grades as the blank laps read them (#1527, #1800).</summary>
+        public LapGrades LapGrades { get; }
 
         /// <summary>How a test pile type's sheet is titled; a value outside the enum is refused.</summary>
         public TestPileTitle TestPileTitle { get; }

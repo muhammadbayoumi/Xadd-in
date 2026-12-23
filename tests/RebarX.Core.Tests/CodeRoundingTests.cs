@@ -63,7 +63,7 @@ namespace RebarX.Core.Tests
         [Theory]
         [InlineData(48.0, true, 48.0, 770.0)]
         [InlineData(48.0, false, 48.0, 768.0)]
-        [InlineData(double.NaN, true, PilePreferences.DefaultLapRing, 770.0)]
+        [InlineData(double.NaN, true, PilePreferences.LeastLapSpiral, 770.0)]
         [InlineData(43.75, true, 43.75, 700.0)]
         public void A_type_carries_the_rings_lap_settings_ask_for_which_its_B_meets(double typed, bool roundAsCode, double asked, double b)
         {

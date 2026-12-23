@@ -13,7 +13,8 @@ namespace mbi.rebarx.ui.results
     /// (the owner's «Build as proposed (Rec.)», issuecomment-7950120655), taken out of the paused messages plan (#296) as
     /// #706 took its parts. Each has a title and a line under it. Lengths read in mm with a thousands separator, and a bar
     /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). K-04's line goes on with its suggestion, where the
-    /// core gives one (<see cref="Suggestion"/>). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
+    /// core gives one (<see cref="Suggestion"/>). K-07 to K-09, on the project's steel and concrete grades, have words too
+    /// (#1527, #1800). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
     {
@@ -66,6 +67,29 @@ namespace mbi.rebarx.ui.results
                     else title = "Bars " + first + " lap each other " + And(where.Take(laps - 1).ToList()) + " mm, and bars "
                                  + first + " and " + last + " " + where[laps - 1] + " mm.";
                     detail = Run(data, reference);
+                    break;
+                case PileRules.SteelGradeUnknown:
+                    title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
+                    detail = "The blank laps are those of fy " + data.Strength(GradeKeys.Steel) + ". Type the laps, or a grade such as "
+                             + PilePreferences.DefaultSteelGrade + ".";
+                    break;
+                case PileRules.ConcreteGradeUnusable:
+                    if (data.Text(GradeKeys.Problem) == GradeKeys.Unread)
+                    {
+                        title = "RebarX cannot read concrete grade " + data.Text(GradeKeys.Grade) + ".";
+                        detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
+                                 + " MPa. Type the laps, or a grade such as C30/37.";
+                        break;
+                    }
+                    title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is f'c " + data.Strength(GradeKeys.Concrete) + " MPa, under ACI 318-25's least, "
+                            + data.Strength(GradeKeys.Least) + ".";
+                    detail = "The blank laps are worked out for it." + (data.Text(GradeKeys.Cube) == "true"
+                             ? " One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's." : "");
+                    break;
+                case PileRules.ConcreteGradeAsCube:
+                    title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is read as a cube's strength.";
+                    detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
+                             + " MPa. Type a pair, such as C30/37, to give the cylinder's.";
                     break;
                 default:
                     return false;
@@ -195,6 +219,13 @@ namespace mbi.rebarx.ui.results
             {
                 double value = Number(key);
                 return Failed ? "" : value.ToString("#,0.#", CultureInfo.InvariantCulture);
+            }
+
+            /// <summary>A strength, MPa, to two places: a cube of 21.2 is f'c 16.96, not 17.</summary>
+            internal string Strength(string key)
+            {
+                double value = Number(key);
+                return Failed ? "" : value.ToString("0.##", CultureInfo.InvariantCulture);
             }
 
             /// <summary>
