@@ -457,6 +457,104 @@ namespace RebarX.UI.Tests
             return (Issue)make.Invoke(new object[] { PileRules.LastBarHalfLap, IssueSeverity.Info, null, null, data });
         }
 
+        /// <summary>
+        /// Z-01 in the owner's words (#1769 -7989192499, concept v26's sentence): what the type's zones of that kind cover, of
+        /// its cage, in metres to the millimetre. The first case is the owner's own.
+        /// </summary>
+        [Theory]
+        [InlineData(PileTables.Longitudinal, 32000, 21700, "Longitudinal zones cover 21.7 m of the 32 m cage.")]
+        [InlineData(PileTables.Longitudinal, 21705, 21700, "Longitudinal zones cover 21.7 m of the 21.705 m cage.")]
+        [InlineData(PileTables.Longitudinal, 18000, 20000, "Longitudinal zones cover 20 m of the 18 m cage.")]
+        [InlineData(PileTables.Spiral, 18000, 3000, "Spiral zones cover 3 m of the 18 m cage.")]
+        [InlineData(PileTables.Rings, 18000, 17500, "Ring zones cover 17.5 m of the 18 m cage.")]
+        public void Zones_that_do_not_cover_the_cage_say_what_they_cover(string table, double cage, double length, string title)
+        {
+            Finding finding = Single(Covering(cage, table, length), PileRules.ZonesDoNotCover, title.Substring(0, 5));
+
+            Assert.Equal(title, finding.Title);
+            // Zones past the cage are cut at its end and warn; zones that fall short of it are still an Error (#1839).
+            bool past = length > cage;
+            Assert.Equal(past ? "What is past the cage is left out." : "", finding.Detail ?? "");
+            Assert.Equal(past ? Severity.Warning : Severity.Error, finding.Severity);
+            // The words do not name the rule, so the Issues list's place line does.
+            Assert.Equal("Z-01", RebarXIssuesTab.RuleShown(finding));
+        }
+
+        [Fact]
+        public void Each_zone_past_the_cage_says_all_the_zones_cover()
+        {
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 9000, 20, 25), Sheet.Row("P1", 3, 1000, 20, 25));
+
+            Assert.Equal(new[] { "Longitudinal zones cover 20 m of the 18 m cage.", "Longitudinal zones cover 20 m of the 18 m cage." },
+                         RebarXFindings.Of(Example.Workbook(zones), CancellationToken.None).Findings
+                                       .Where(f => f.RuleId == PileRules.ZonesDoNotCover).Select(f => f.Title));
+        }
+
+        [Fact]
+        public void Each_types_zones_are_counted_alone()
+        {
+            var sheet = Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 32000, null), Sheet.Row("P2", 1200, 75, 40000, null)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 21700, 20, 25), Sheet.Row("P2", 1, 30000, 20, 25)));
+
+            Assert.Equal(new[] { "Longitudinal zones cover 21.7 m of the 32 m cage.", "Longitudinal zones cover 30 m of the 40 m cage." },
+                         RebarXFindings.Of(sheet, CancellationToken.None).Findings
+                                       .Where(f => f.RuleId == PileRules.ZonesDoNotCover && f.Title.StartsWith("Long")).Select(f => f.Title));
+        }
+
+        [Fact]
+        public void Two_zones_of_one_number_past_the_cage_say_the_sentence_once()
+        {
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 17500, 20, 25), Sheet.Row("P1", 2, 2000, 20, 25), Sheet.Row("P1", 2, 1000, 20, 25));
+
+            Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
+
+            Assert.Equal("Longitudinal zones cover 20.5 m of the 18 m cage.", finding.Title);
+            Assert.Equal("What is past the cage is left out.", finding.Detail);
+        }
+
+        [Fact]
+        public void Zones_the_words_cannot_tell_keep_the_rule_id_and_data()
+        {
+            PileProject project = PileInput.Read(Covering(18000, PileTables.Longitudinal, 17000)).Project;
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.ZonesDoNotCover);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out _, out _, project));
+
+            // No project to read the cage from, and one that does not hold the type.
+            Assert.False(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out string title, out _));
+            Assert.Null(title);
+            PileProject other = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.PileTypes))).Project;
+            Assert.False(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out title, out _, other));
+            Assert.Null(title);
+            // A gap or an overlap between two zones, which the window's Lengths cannot type: the sentence would say the whole
+            // cage is covered.
+            foreach (string[] wrong in new[] { new[] { "problem", "overlap" }, new[] { "to", "9000" }, new[] { "role", "other" } })
+            {
+                Assert.False(IssueWords.TryWord(With(issue, wrong[0], wrong[1]), BarShapeReference.Bs8666Of2005, out title, out _, project), wrong[0]);
+                Assert.Null(title);
+            }
+        }
+
+        // The example with P1's cage and one zone of the table in place of its own.
+        private static WorkbookSnapshot Covering(double cage, string table, double length)
+        {
+            object[] zone = table == PileTables.Longitudinal ? Sheet.Row("P1", 1, length, 20, 25)
+                          : table == PileTables.Spiral ? Sheet.Row("P1", 1, length, 12, 100)
+                          : Sheet.Row("P1", 1, length, 20, 2000);
+            return Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, cage, null)), Sheet.Read(RebarXTables.All.Single(t => t.TableId == table), zone));
+        }
+
+        // The issue with one value of its data in place of its own.
+        private static Issue With(Issue issue, string key, string value)
+        {
+            var data = issue.Data.ToDictionary(d => d.Key, d => d.Value);
+            data[key] = value;
+            ConstructorInfo make = typeof(Issue).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+            return (Issue)make.Invoke(new object[] { issue.RuleId, issue.Severity, null, null, data });
+        }
+
         [Fact]
         public void Every_other_issue_keeps_its_rule_id_and_data()
         {

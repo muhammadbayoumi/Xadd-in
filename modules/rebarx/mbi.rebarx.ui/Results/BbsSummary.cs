@@ -50,7 +50,7 @@ namespace mbi.rebarx.ui.results
                           + string.Join(", then ", type.LongitudinalZones.Select(z => BarLabels.Zone(z, reference))) + ".");
             foreach (CellFindings group in BbsFindings.Group(input, issues))
                 lines.Add(Where(group.Cell) + ": " + string.Join("; ", group.Problems.Select(p => p.Message.TrimEnd('.'))
-                                                                     .Concat(group.Issues.Select(i => Item(i, reference)))));
+                                                                     .Concat(group.Issues.Select(i => Item(i, reference, input.Project)))));
             return lines.AsReadOnly();
         }
 
@@ -94,10 +94,14 @@ namespace mbi.rebarx.ui.results
         /// more cells it cites. The BBS sheet's lines and the window's findings (<see cref="RebarXFindings"/>) both word an
         /// issue here. Like the platform's messages on a line, it ends without a full stop.
         /// </summary>
-        internal static string Item(Issue issue, BarShapeReference reference)
+        internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null)
         {
-            string title, detail;
-            if (IssueWords.TryWord(issue, reference, out title, out detail)) return (title + " " + detail).TrimEnd('.');
+            string title, detail, type;
+            if (IssueWords.TryWord(issue, reference, out title, out detail, project))
+                // A type left out is told by its rules' ids ("P1 is not written: Z-01."), so an Error's words name the type and
+                // the rule here.
+                return (issue.Severity == IssueSeverity.Error ? (issue.Data.TryGetValue("type", out type) ? type + " " : "") + issue.RuleId + ": " : "")
+                       + (detail == null ? title : title + " " + detail).TrimEnd('.');
             string item = issue.RuleId + " " + issue.Severity;
             if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Quoted(Value(d.Value)))) + ")";
             int others = issue.Cells.Count - 1;

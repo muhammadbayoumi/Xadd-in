@@ -27,9 +27,9 @@ namespace Platform.Tests.Drawing.Pdf
         private const string MeasuredSegoeUI = "704eada12961a27fd271f7d3b09e2066520e758390c1776744eff430fee30f6e";
 
         // The SHA-256 of the Latin sheet's file as the shaping pass (#1265) leaves it, with a dimension's text standing
-        // beside its line and written before the line (#1335, #1328 part a1): the hash of the #1335 gate's run on
-        // 2026-12-21, on a machine whose Segoe UI is the measured font (MeasuredSegoeUI).
-        private const string LatinSheetBefore = "a72715a1a466115ee6f6e99db67ac5d5cd1a86c6465ff2262b58735241e220e0";
+        // beside its line and written before the line (#1335, #1328 part a1) and a size the capitals' height (#1261): measured on
+        // 2026-12-23, on a machine whose Segoe UI is the measured font (MeasuredSegoeUI).
+        private const string LatinSheetBefore = "f25786e1c3e4299a4cb49a684cd112d69c9e46bb64802eb43f2154c0537eaaaa";
 
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 

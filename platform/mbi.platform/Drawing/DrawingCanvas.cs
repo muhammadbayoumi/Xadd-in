@@ -863,7 +863,7 @@ namespace mbi.platform.drawing
             {
                 foreach (Label label in scene.Layers.SelectMany(layer => layer.Primitives).OfType<Label>())
                 {
-                    double em = at.DeviceLength(label.Size, label.Unit);
+                    double em = at.DeviceLength(label.Em, label.Unit);
                     if (!SceneRenderer.LabelDrawn(em, at.Dpi)) continue;
                     SizeF box = renderer.Measure(label, em);
                     (double across, double down) = Label.BoxOffset(label.Alignment);

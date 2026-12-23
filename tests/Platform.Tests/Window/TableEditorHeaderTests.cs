@@ -478,12 +478,14 @@ namespace Platform.Tests.Window
                     table.Width = 1200;
                     table.Bind(PilesRead());
                     TableEditor editor = table.Editor;
-                    int least = editor.RowHeadersWidth
+                    // The card's edge takes a pixel at each side (#1698).
+                    int least = 2 + editor.RowHeadersWidth
                                 + editor.Columns.Cast<DataGridViewColumn>().Sum(c => c == editor.DeleteColumn ? c.Width : Least(c));
                     int fits = table.GetPreferredSize(new Size(1200, 0)).Height;
                     // Narrower than the columns are at 1,200 px, but as wide as their least widths: they shrink, and no scroll bar shows.
                     Assert.Equal(fits, table.GetPreferredSize(new Size(least, 0)).Height);
-                    Assert.Equal(fits + SystemInformation.HorizontalScrollBarHeight, table.GetPreferredSize(new Size(least - 1, 0)).Height);
+                    // Under the scroll bar the edge is its own line; under a row it lies on the row's.
+                    Assert.Equal(fits + SystemInformation.HorizontalScrollBarHeight + 1, table.GetPreferredSize(new Size(least - 1, 0)).Height);
                     // Laid out at that width, the grid takes it whole.
                     table.Width = least;
                     Assert.Equal(editor.ClientSize.Width, Taken(editor));

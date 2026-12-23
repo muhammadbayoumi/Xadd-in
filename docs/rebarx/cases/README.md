@@ -21,6 +21,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,785 apart and labelled @2000 (#1746) |
 | [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, the laps in a pair staggered | **Fails:** one bar has two marks (#1459). The rest of the schedule is right; the elevation does not show the pairs (#1808), and no note gives the stagger (#1809) |
 | [17-larger-bars-below](17-larger-bars-below/README.md) | Two longitudinal zones, larger bars below: they run up past the change (#1558) | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
+| [18-all-in-metres](18-all-in-metres/README.md) | Case 13 with the zones typed in metres too | **Fails:** no finding, and the spiral and rings are left out without a word (#1839) |
 
 ## What a case holds
 

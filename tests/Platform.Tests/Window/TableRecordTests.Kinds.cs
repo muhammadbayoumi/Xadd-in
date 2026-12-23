@@ -293,7 +293,8 @@ namespace Platform.Tests.Window
                 Assert.True(after[0].Font.Height > height);
                 Assert.True(after[2].Font.Italic);
                 Assert.Throws<ArgumentException>(() => italic.GetHeight());
-                Assert.Equal(12, legend.Padding.Top);
+                // The page gives the room above it (PageArea.BodyInset); under it stand the 14 px between two blocks.
+                Assert.Equal(new Padding(0, 0, 0, 21), legend.Padding);
 
                 piles.Dispose();
                 Assert.True(legend.IsDisposed);

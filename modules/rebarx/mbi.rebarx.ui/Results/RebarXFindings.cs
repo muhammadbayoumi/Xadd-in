@@ -34,22 +34,27 @@ namespace mbi.rebarx.ui.results
             cancellation.ThrowIfCancellationRequested();
             PileSchedule schedule = PileSchedule.Build(input.Project);
             cancellation.ThrowIfCancellationRequested();
+            // The core counts no passed checks, and the validator puts the snapshot's fingerprint on the set it shows.
+            return new FindingSet(Of(input, schedule).Select(f => f.Finding).ToList(), 0, "");
+        }
 
-            var findings = new List<Finding>();
+        /// <summary>The same findings from an input already read and its schedule, each with the first issue it was made of.</summary>
+        internal static IReadOnlyList<(Finding Finding, Issue Issue)> Of(PileInput input, PileSchedule schedule)
+        {
+            var findings = new List<(Finding Finding, Issue Issue)>();
             var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (Issue issue in schedule.Issues)
             {
                 Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
-                    findings[at] = Merged(findings[at], finding, worded);
+                    findings[at] = (Merged(findings[at].Finding, finding, worded), findings[at].Issue);
                     continue;
                 }
                 byKey.Add(finding.Key, findings.Count);
-                findings.Add(finding);
+                findings.Add((finding, issue));
             }
-            // The core counts no passed checks, and the validator puts the snapshot's fingerprint on the set it shows.
-            return new FindingSet(findings, 0, "");
+            return findings;
         }
 
         // The issue as a finding; worded when IssueWords words its rule.
@@ -68,7 +73,7 @@ namespace mbi.rebarx.ui.results
                 if (Collisions.Contains(issue.RuleId) && issue.Data.TryGetValue("type", out type)) blocks.Add(DrawingOf(type));
             }
             string title, detail;
-            worded = IssueWords.TryWord(issue, reference, out title, out detail);
+            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project);
             if (!worded) title = BbsSummary.Item(issue, reference);
             return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
         }
@@ -80,6 +85,8 @@ namespace mbi.rebarx.ui.results
         {
             if (second.Severity > first.Severity) (first, second) = (second, first);
             List<string> blocks = first.Blocks.Concat(second.Blocks).Distinct(StringComparer.Ordinal).ToList();
+            // Two of Z-01 say one sentence, which is said once.
+            if (worded && second.Title == first.Title && (second.Detail == null || second.Detail == first.Detail)) worded = false;
             string detail = worded
                 ? string.Join(" ", new[] { first.Detail, second.Title, second.Detail }.Where(words => !string.IsNullOrEmpty(words)))
                 : first.Detail;

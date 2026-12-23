@@ -144,6 +144,116 @@ namespace RebarX.UI.Tests
             });
         }
 
+        /// <summary>
+        /// #1831: a table deleted in Excel while its page is open takes its rows off the page, which says so in the words of
+        /// the open; the table back, its rows are there again. No Recognize in either.
+        /// </summary>
+        [Theory]
+        [InlineData(PileTables.Types, RebarXContent.PileTypesPage)]
+        [InlineData(PileTables.Longitudinal, RebarXContent.CagePage)]
+        [InlineData(PileTables.Spiral, RebarXContent.CagePage)]
+        [InlineData(PileTables.Rings, RebarXContent.CagePage)]
+        [InlineData(PileTables.Piles, RebarXContent.PilesPage)]
+        [InlineData(PileTables.Caps, RebarXContent.PileCapsPage)]
+        [InlineData(PileTables.Settings, RebarXContent.SettingsPage)]
+        public void A_table_that_goes_while_its_page_is_open_takes_its_rows_off_it_and_the_page_says_so(string tableId, string page)
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                rig.Open(page);
+                TableView View() => Assert.Single(Descendants(rig.Form).OfType<TableView>(), v => Grid(v).Schema.TableId == tableId);
+                void Read()
+                {
+                    store.Changed(tableId);
+                    rig.Context.RunPosted();
+                    rig.Context.RunPosted();
+                    Application.DoEvents();
+                }
+                string gone = "The table " + RebarXTables.Find(tableId).DefaultName + " is not in this workbook.";
+                int rows = Grid(View()).EditorRows.Count(r => !r.IsNew);
+                Assert.True(rows > 0);
+
+                store.Tables.Remove(tableId);
+                Read();
+
+                Assert.True(View().ShowsEmpty);
+                Assert.Contains(gone, Descendants(View()).OfType<Label>().Select(l => l.Text));
+                Assert.Equal(0, Grid(View()).EditorRows.Count(r => !r.IsNew));
+
+                object[][] typed;
+                store.Put(tableId, TwoTypesRows().TryGetValue(tableId, out typed) ? typed : Example.Rows()[tableId]);
+                Read();
+
+                Assert.False(View().ShowsEmpty);
+                Assert.Equal(rows, Grid(View()).EditorRows.Count(r => !r.IsNew));
+            });
+        }
+
+        /// <summary>
+        /// #1831: where one of Cage's three tables goes, the other two stay as they are, with a value being typed in one, and
+        /// the page keeps its order: the tables, the Tab order, and the legend line and the pile type row above them. A table
+        /// that is back takes data again.
+        /// </summary>
+        [Fact]
+        public void Cage_OneTableGoes_TheOthersKeepWhatIsBeingTyped_AndTheOneBackTakesData()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] before = rig.Open(RebarXContent.CagePage);
+                TableView[] Now() => Descendants(rig.Form).OfType<TableView>().OrderBy(v => v.Top).ToArray();
+                string[] Ids() => Now().Select(v => Grid(v).Schema.TableId).ToArray();
+                Control body = rig.Form.Controls.Cast<Control>().Single();
+                string[] Parts() => body.Controls.Cast<Control>().Select(c => c.GetType().Name).ToArray();
+                void Read()
+                {
+                    store.Changed(PileTables.Longitudinal);
+                    rig.Context.RunPosted();
+                    rig.Context.RunPosted();
+                    Application.DoEvents();
+                }
+                TableView Longitudinal() => Now().Single(v => Grid(v).Schema.TableId == PileTables.Longitudinal);
+                bool HasAdd() => Descendants(Longitudinal()).OfType<Button>().Any(b => b.Name == "table.add");
+                Assert.True(HasAdd());
+                string heading = Longitudinal().Caption;
+                Assert.False(string.IsNullOrEmpty(heading));
+                string[] ids = Ids();
+                string[] parts = Parts();
+                int[] tabs = Now().Select(v => v.TabIndex).ToArray();
+                TableView rings = before.Single(v => Grid(v).Schema.TableId == PileTables.Rings);
+                TableEditor grid = Grid(rings);
+                grid.CurrentCell = grid.Rows[0].Cells.Cast<DataGridViewCell>().First(c => c.Visible && !c.ReadOnly && c is DataGridViewTextBoxCell);
+                Assert.True(grid.BeginEdit(false));
+                grid.EditingControl.Text = "77";
+
+                store.Tables.Remove(PileTables.Longitudinal);
+                Read();
+
+                Assert.Equal(ids, Ids());
+                Assert.Equal(tabs, Now().Select(v => v.TabIndex));
+                Assert.Equal(parts, Parts());
+                Assert.False(rings.IsDisposed);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.Equal("77", grid.EditingControl.Text);
+                Assert.True(Longitudinal().ShowsEmpty);
+                Assert.False(HasAdd());
+                Assert.Equal(heading, Longitudinal().Caption);
+
+                store.Put(PileTables.Longitudinal, TwoTypesRows()[PileTables.Longitudinal]);
+                Read();
+
+                Assert.Equal(ids, Ids());
+                Assert.Equal(parts, Parts());
+                Assert.False(Longitudinal().ShowsEmpty);
+                Assert.True(HasAdd());
+                Assert.Equal(heading, Longitudinal().Caption);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Type(Grid(Longitudinal()), 0, LengthHeader, "9123");
+                Assert.Contains(store.Tables.Read(RebarXTables.LongitudinalZones).Snapshot.Rows, r => r[LengthHeader].Number == 9123);
+            });
+        }
+
         [Fact]
         public void Cage_LastTypeGoes_TheRowIsHiddenUntilCageShowsPileTypes_AndNoBannerRepeatsItsEmptyState()
         {

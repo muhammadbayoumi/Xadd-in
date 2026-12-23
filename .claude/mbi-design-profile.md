@@ -242,7 +242,9 @@ short:
     اللوحة سئ جدا اريد تقديمه كاولوية»): Segoe UI 13 px, rows of 34 px, lines between rows only, and a
     flat header band in 12 px Semibold. The colours are the pack's Oxygen roles, never v26's hex
     («اللالوان حسب mint ام clay ويتاخدوا من oxygen», #1698 issuecomment-7980693728; the roles are in
-    issuecomment-7980782972). A contrast theme keeps Windows' own colours and lines.
+    issuecomment-7980782972). Each table stands in a card our code draws round the grid: a 1 px edge, corners
+    of 12, ending at its last row, 14 px in from the page's sides (v26.html:53; #1644 -7968946962). A
+    contrast theme keeps Windows' own colours and lines, and draws no card.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.

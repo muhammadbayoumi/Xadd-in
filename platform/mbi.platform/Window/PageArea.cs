@@ -251,6 +251,17 @@ namespace mbi.platform.window
                     ? _state : new EmptyState(_theme, _colours, page, _font, _dpi);
             else wanted = body;
 
+            // A page's body stands clear of the page's sides (#1698); its empty state and its skeleton have the whole of it.
+            // A body of parts takes that room itself, as a part that scrolls reaches the page's edge.
+            int inset = DpiScale.ToPixels(BodyInset, _dpi);
+            var parts = wanted as PageBody;
+            if (parts != null)
+            {
+                parts.Inset = inset;
+                WindowTheme theme = _theme;
+                parts.TakeLook(scroll => Api?.SetExplorerLook(scroll, !theme.IsContrast, theme.IsDark));
+            }
+            _content.Padding = parts == null && wanted != null && ReferenceEquals(wanted, body) ? new Padding(inset) : Padding.Empty;
             ((wanted as Skeleton))?.SetTop(_banners.HasBanners);
             for (int i = _content.Controls.Count - 1; i >= 0; i--)
             {
@@ -327,6 +338,9 @@ namespace mbi.platform.window
             _banners.ApplyTheme(theme);
             Show(_page, _body, true);
         }
+
+        /// <summary>The room around a page's body at 96 DPI, and between the tables it stacks: concept v26's (<c>.main</c>, v26.html:53).</summary>
+        internal const int BodyInset = 14;
 
         // The page's padding: Supabase PageContainer's px-6 (layout.mdx@86c813ec), 24.
         internal const int Gap = 24;

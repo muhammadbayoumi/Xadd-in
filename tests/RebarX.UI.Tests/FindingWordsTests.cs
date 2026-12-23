@@ -100,8 +100,8 @@ namespace RebarX.UI.Tests
                             Of(PileRules.NoZones, Put(PileTables.Rings, 0, RebarXTables.Length, 50)));
 
         [Fact]
-        public void Zones_past_the_cage_name_both_lengths()
-            => Assert.Equal(new[] { Warning("P1's spiral zones run to 19,000 mm, but its cage ends by 18,000 mm.", "What is past the cage is left out.") },
+        public void Zones_past_the_cage_say_the_owners_sentence_and_what_is_left_out()
+            => Assert.Equal(new[] { Warning("Spiral zones cover 19 m of the 18 m cage.", "What is past the cage is left out.") },
                             Of(PileRules.ZonesDoNotCover, Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)));
 
         [Fact]

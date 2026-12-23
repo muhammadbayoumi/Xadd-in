@@ -55,7 +55,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>Whether the core placed no bar in a zone whose bar type is not left out (<see cref="CageZone.Marks"/>).</summary>
-        private static bool Empty(PileTypeSchedule type, string table, PileZoneRow zone)
+        internal static bool Empty(PileTypeSchedule type, string table, PileZoneRow zone)
         {
             return type.Zones.Any(z => z.Table == table && z.From == zone.From && z.To == zone.To && z.Marks != null && z.Marks.Count == 0);
         }
