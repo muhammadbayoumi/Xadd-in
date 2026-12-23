@@ -497,10 +497,13 @@ namespace RebarX.UI.Tests
             Assert.Equal(detail, under);
         }
 
-        [Fact]
-        public void A_bundle_of_three_s_short_lap_has_words_with_the_number_to_type()
+        [Theory]
+        [InlineData(null, "H32 laps 1,280 mm; ACI asks for 2,304 mm. Type 72 bar diameters as the Longitudinal lap, or leave it blank.")]
+        [InlineData("B500B", "H32 laps 1,280 mm; ACI asks for 3,110.4 mm, too long to stagger in 12,000 mm stock bars. "
+                             + "Use longer stock, smaller bars or pairs.")]
+        public void A_bundle_of_three_s_short_lap_has_words_with_what_to_do(string steel, string expected)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap),
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel),
                                           new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) },
                                           new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
                                           new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
@@ -508,7 +511,7 @@ namespace RebarX.UI.Tests
 
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string said, out string under));
             Assert.Equal("The lap in P1's bundles of three is shorter than ACI 318-25 asks.", said);
-            Assert.Equal("A 32 mm bar laps 1,280 mm; ACI asks for 2,304 mm. Type 72, or leave the lap blank.", under);
+            Assert.Equal(expected, under);
         }
 
         [Theory]

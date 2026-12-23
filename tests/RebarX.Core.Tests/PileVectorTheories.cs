@@ -192,6 +192,9 @@ namespace RebarX.Core.Tests
                 { "bundle-lap-blank-to-pairs", 183 },
                 { "bundle-lap-blank-added", 199 },
                 { "bundle-lap-blank-one-two-three", 177 },
+                { "bundle-lap-blank-second-pass", 177 },
+                { "bundle-lap-blank-three-two-three", 192 },
+                { "bundle-lap-blank-upper-shorter", 144 },
                 { "bundle-lap-typed", 213 },
                 { "bundle-lap-typed-enough", 212 },
                 { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone

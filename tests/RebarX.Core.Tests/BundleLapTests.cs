@@ -81,19 +81,21 @@ namespace RebarX.Core.Tests
             Assert.Equal(12000 + 2304, added.To, 6);
         }
 
-        /// <summary>B500 at f'c 30 laps an H40 81d, 3,240, which an 8 m stock bar takes; in a bundle of three 3,888 leaves no
-        /// room for the stagger.</summary>
+        /// <summary>B500 at f'c 30 laps an H40 81d, 3,240, under half a 7 m stock bar; in a bundle of three 3,888 is over it, which
+        /// is refused by the lap alone, before the stagger is read.</summary>
         [Theory]
         [InlineData(1, false)]
         [InlineData(3, true)]
         public void K01_reads_the_longer_lap(int bundle, bool refused)
         {
             Input input = Pile(Blank, BundleLapStagger.OneLap, 0, 20000, 8 * bundle, 40, bundle);
-            input.Preferences = Input.With(stock: 8000, lapLong: Blank, stagger: BundleLapStagger.OneLap, steel: "B500B");
+            input.Preferences = Input.With(stock: 7000, lapLong: Blank, stagger: BundleLapStagger.OneLap, steel: "B500B");
             List<Issue> found = input.Build().Issues.Where(i => i.RuleId == PileRules.LapTooLong).ToList();
 
             Assert.Equal(refused, found.Count == 1);
-            if (refused) Assert.Equal("3888", found[0].Data["lap"]);
+            if (!refused) return;
+            Assert.Equal("3888", found[0].Data["lap"]);
+            Assert.False(found[0].Data.ContainsKey("stagger"));
         }
 
         [Theory]
@@ -117,6 +119,21 @@ namespace RebarX.Core.Tests
             Assert.Equal("2304", found[0].Data[BundleLapKeys.Asked]);
             Assert.Equal(new[] { PileTables.LapLongitudinal, PileTables.BundleLapStagger, PileTables.BarsPerBundle },
                          found[0].Cells.Select(c => c.Column));
+        }
+
+        /// <summary>B500's H32 asks for 97.2 bars, 3,110.4: three such laps, 9,331, do not fit a 12 m bar less a lap, 8,889.6.</summary>
+        [Theory]
+        [InlineData(null, 12000, "true")]
+        [InlineData("B500B", 12000, "false")]
+        [InlineData("B500B", 13000, "true")]
+        public void K10_says_whether_the_stock_bars_can_take_the_lap_ACI_asks(string steel, double stock, string fits)
+        {
+            Input input = Pile(40, BundleLapStagger.OneLap, 0, 30000, 24, 32, 3);
+            input.Preferences = Input.With(stock: stock, lapLong: 40, stagger: BundleLapStagger.OneLap, steel: steel);
+            Assert.Equal(fits, Expect.Single(input.Build(), PileRules.BundleLapShort).Data[BundleLapKeys.Fits]);
+
+            input.Preferences = Input.With(stock: stock, lapLong: Blank, stagger: BundleLapStagger.OneLap, steel: steel);
+            Assert.Equal(fits == "false", input.Build().Issues.Any(i => i.RuleId == PileRules.LapTooLong));     // K-01 says the same
         }
 
         [Fact]

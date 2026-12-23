@@ -1104,10 +1104,15 @@ namespace mbi.rebarx.core
         private bool StaggerCuts(double bundle, double bar)
         {
             if (!_staggerOk || !BundleRange.Contains(bundle) || bundle < 2) return true;
-            double lap = LapLength(BarRole.Longitudinal, bar) * _preferences.BundleLapFactor(bundle);
-            double room = FirstStockBar((int)bundle - 1, lap) - lap;
-            return !(room < Stagger(lap) - Tol);        // a NaN refuses nothing, as K-01 read it before
+            return StaggerFits((int)bundle, LapLength(BarRole.Longitudinal, bar) * _preferences.BundleLapFactor(bundle));
 
+        }
+
+        /// <summary>Whether a bundle's laps of <paramref name="lap"/> mm fit a stock bar, staggered (<see cref="StaggerCuts"/>).</summary>
+        private bool StaggerFits(int bundle, double lap)
+        {
+            double room = FirstStockBar(bundle - 1, lap) - lap;
+            return !(room < Stagger(lap) - Tol);        // a NaN refuses nothing, as K-01 read it before
         }
 
         /// <summary>The zones with a valid bar whose bundles <see cref="StaggerCuts"/> refuses (#1501).</summary>
@@ -1226,7 +1231,9 @@ namespace mbi.rebarx.core
             Add(PileRules.BundleLapShort, IssueSeverity.Warning, cells, null,
                 new[] { IssueText.Pair(BundleLapKeys.Type, type.Mark), IssueText.Pair(BundleLapKeys.Bar, worst),
                         IssueText.Pair(BundleLapKeys.Lap, LapLength(BarRole.Longitudinal, worst)),
-                        IssueText.Pair(BundleLapKeys.Asked, asked(worst)) });
+                        IssueText.Pair(BundleLapKeys.Asked, asked(worst)), IssueText.Pair(BundleLapKeys.Stock, _preferences.StockLength),
+                        IssueText.Pair(BundleLapKeys.Fits, !(asked(worst) >= _preferences.StockLength / 2) && StaggerFits(3, asked(worst))
+                                                               ? "true" : "false") });
         }
 
         /// <summary>
@@ -1691,6 +1698,13 @@ namespace mbi.rebarx.core
             double[] lengths = { single, single * PilePreferences.BundleOfThreeLap };
             var firsts = new HashSet<double>();
             var tried = new Stack<LaidLap>(others.SelectMany(y => lengths.Select(own => new LaidLap(y.Top - Apart(own, y.Length), own))));
+            foreach (KeyValuePair<double, double> three in _threes)
+            {
+                // Where the length jumps, a lap just a stagger off can fall in the gap: the last that touches a bundle of three
+                // from below, and the last that ends above one.
+                tried.Push(new LaidLap(three.Value - _step, lengths[1]));
+                tried.Push(new LaidLap(three.Key - lengths[0], lengths[0]));
+            }
             while (tried.Count > 0)
             {
                 LaidLap lap = tried.Pop();

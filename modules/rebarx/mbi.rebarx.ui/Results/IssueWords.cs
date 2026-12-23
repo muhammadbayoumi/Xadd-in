@@ -97,8 +97,10 @@ namespace mbi.rebarx.ui.results
                     // Up to two places, never down: the number is one to type.
                     string asked = (Math.Ceiling(data.Number(BundleLapKeys.Asked) / bar * 100 - 1e-6) / 100).ToString("0.##", CultureInfo.InvariantCulture);
                     title = "The lap in " + data.Text(BundleLapKeys.Type) + "'s bundles of three is shorter than ACI 318-25 asks.";
-                    detail = "A " + data.Strength(BundleLapKeys.Bar) + " mm bar laps " + data.Mm(BundleLapKeys.Lap) + " mm; ACI asks for "
-                             + data.Mm(BundleLapKeys.Asked) + " mm. Type " + asked + ", or leave the lap blank.";
+                    detail = BarShapes.TypeAndSize(bar, reference) + " laps " + data.Mm(BundleLapKeys.Lap) + " mm; ACI asks for "
+                             + data.Mm(BundleLapKeys.Asked) + " mm" + (data.Text(BundleLapKeys.Fits) == "true"
+                                 ? ". Type " + asked + " bar diameters as the Longitudinal lap, or leave it blank."
+                                 : ", too long to stagger in " + data.Mm(BundleLapKeys.Stock) + " mm stock bars. Use longer stock, smaller bars or pairs.");
                     break;
                 }
                 default:
@@ -264,7 +266,7 @@ namespace mbi.rebarx.ui.results
                 return Failed ? 0 : (int)value;
             }
 
-            private double Number(string key)
+            internal double Number(string key)
             {
                 double value;
                 if (double.TryParse(Text(key), NumberStyles.Float, CultureInfo.InvariantCulture, out value)

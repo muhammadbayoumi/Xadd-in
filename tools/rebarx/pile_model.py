@@ -263,6 +263,7 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True):
                 # The longest that clears has a lap just a stagger above one of theirs.
                 if callable(lap):       # back up the run from that lap, each lap as long as it is where it stands (#1580)
                     near, tried = set(), [(y - apart(own, other), own) for y, other in others for own in lap.lengths]
+                    tried += lap.jumps(step)
                     while tried:
                         top, own = tried.pop()
                         end = top + own
@@ -533,6 +534,12 @@ class MainLaps:
             return self(bar)
         def lap(level):
             return self.ending(bar, level)
+        def jumps(step):
+            """The laps at the levels where the length jumps, as (top, length): the last that touches a bundle of three from
+            below, and the last that ends above one. A lap just a stagger off can fall in the gap between the two."""
+            single, longer = lap.lengths
+            return [found for a, b in self.threes for found in ((b - step, longer), (a - single, single))]
+        lap.jumps = jumps
         lap.lengths = (self(bar), 1.2 * self(bar))
         lap.longest = 1.2 * self(bar)
         return lap
@@ -549,7 +556,11 @@ def bundle_lap_issues(s, zones, mark):
     if not short:
         return []
     _, bar, asked = max(short)
-    return [issue("K-10", "Warning", type=mark, bar=bar, lap=s["lapLongitudinal"] * bar, asked=asked)]
+    stock, step = s["stockLength"], steps(s)[0]     # the third bar's first piece: two laps shorter, each down to the step
+    third = floor_mm(floor_mm(stock - asked, step) - asked, step)
+    fits = asked < stock / 2 and third - asked >= asked - TOL
+    return [issue("K-10", "Warning", type=mark, bar=bar, lap=s["lapLongitudinal"] * bar, asked=asked, stock=stock,
+                  fits=str(fits).lower())]
 
 
 def grade_issues(s):
@@ -2103,7 +2114,8 @@ def bundle_lap_cases():
     def pile(zones, lap=None, **changed):
         inp, cage = bundled(d1000_count_drop(), zones), zones[-1][1]
         inp = dict(inp, types=[dict(inp["types"][0], cageLength=cage)],
-                   spiral=[inp["spiral"][0], dict(inp["spiral"][1], to=cage)],
+                   spiral=([inp["spiral"][0], dict(inp["spiral"][1], to=cage)] if cage > 20900.0 else
+                           [dict(inp["spiral"][0], to=cage)]),
                    piles=[dict(inp["piles"][0], toe=-(cage + 100.0) / 1000.0)])
         return dict(inp, preferences=dict(inp["preferences"], lapLongitudinal=lap, **changed))
 
@@ -2119,6 +2131,13 @@ def bundle_lap_cases():
             ("blank-one-two-three", "One bar, two and three to a bundle down the cage, whose laps differ in length: cut plainly, the "
              "second bars leave the third no room, so the place is cut again from the grid.",
              pile([(0.0, 17700.0, 8, 32.0, 1), (17700.0, 21400.0, 16, 32.0, 2), (21400.0, 32200.0, 24, 32.0, 3)], projection=40.0)),
+            ("blank-second-pass", "One, two and three to a bundle in a short cage: only the second pass finds bars whose laps "
+             "clear each other.", pile([(0.0, 7000.0, 8, 32.0, 1), (7000.0, 11500.0, 16, 32.0, 2), (11500.0, 23000.0, 24, 32.0, 3)])),
+            ("blank-three-two-three", "Three, two and three to a bundle: a lap just a stagger off falls where the length jumps, so "
+             "the bar is cut by the last lap before the jump.",
+             pile([(0.0, 6500.0, 24, 32.0, 3), (6500.0, 14000.0, 16, 32.0, 2), (14000.0, 22000.0, 24, 32.0, 3)])),
+            ("blank-upper-shorter", "One, two and three to a bundle: a 1,920 lap above a 2,304 one is held 0.3 of the longer clear.",
+             pile([(0.0, 4900.0, 8, 32.0, 1), (4900.0, 16000.0, 16, 32.0, 2), (16000.0, 19800.0, 24, 32.0, 3)], projection=None)),
             ("typed", "The lap typed at 60 with One lap: 1,920 everywhere, and K-10 asks for 2,304.", pile(three, 60.0, bundleLapStagger="OneLap")),
             ("typed-enough", "The lap typed at 72, ACI's: nothing said.", pile(three, 72.0, bundleLapStagger="OneLap"))):
         yield dict(id="bundle-lap-" + name, note="#1580: " + note, input=inp)

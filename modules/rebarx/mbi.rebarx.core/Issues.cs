@@ -263,7 +263,7 @@ namespace mbi.rebarx.core
         /// K-10, Warning: the longitudinal lap is typed, a type bundles its bars in threes with
         /// <see cref="BundleLapStagger.OneLap"/>, ACI's stagger, and the typed lap is shorter than ACI asks of such a bundle: its
         /// blank lap for the project's grades and 20 % more (data: type; bar, the one that asks most in diameters; lap, as
-        /// typed, mm; asked, mm). The typed lap stays (the coordinator's ruling on #1580).
+        /// typed, mm; asked, mm; stock, mm; fits, whether the stock bars can take the lap asked). The typed lap stays (the coordinator's ruling on #1580).
         /// </summary>
         public const string BundleLapShort = "K-10";
 
@@ -372,6 +372,12 @@ namespace mbi.rebarx.core
 
         /// <summary>The lap ACI asks for it in a bundle of three, mm.</summary>
         public const string Asked = "asked";
+
+        /// <summary>The stock bar's length, mm.</summary>
+        public const string Stock = "stock";
+
+        /// <summary>"true" where three bars with that lap can be cut from the stock bars, "false" where K-01 would refuse it.</summary>
+        public const string Fits = "fits";
     }
 
     /// <summary>The data keys and problems of K-07 to K-09, which the core writes and the window's words read.</summary>
