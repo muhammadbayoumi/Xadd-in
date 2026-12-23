@@ -35,8 +35,13 @@ namespace mbi.rebarx.ui
     /// </summary>
     public static class RebarXTables
     {
-        private const string Millimetres = "mm";
-        private const string BarDiameters = "Ø";
+        /// <summary>
+        /// The unit of the tables' lengths and dimensions, and of the core's: the window shows it after a header's words, and a
+        /// zone's results take it for their lengths (#1377 task 3).
+        /// </summary>
+        internal const string Millimetres = "mm";
+
+        private const string BarDiameters = "d";
         private const string Metres = "m";
 
         /// <summary>
@@ -153,7 +158,7 @@ namespace mbi.rebarx.ui
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [Millimetres] = "millimetres",
-            [BarDiameters] = "laps and the projection in bar diameters (Ø)",
+            [BarDiameters] = "laps and the projection in bar diameters (d)",
             [Metres] = "metres",
         };
 

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>K-04's lap rise: two questions from the review</title>
+<style>
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--steel2:#0f7b6c;--measure:#b42318;--accent:#1f4fd1;--lap:rgba(31,79,209,.14)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--steel2:#5fd3bd;--measure:#ff8a80;--accent:#8fb0ff;--lap:rgba(143,176,255,.18)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1240px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,32px);line-height:1.2;margin:0 0 8px}
+h2{font-size:20px;line-height:1.3;margin:28px 0 8px}
+h3{font-size:16px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead,.mute,cite{color:var(--mute)}
+cite{font-style:normal}
+table.words{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:14px}
+table.words th,table.words td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:start}
+table.words th{background:var(--panel)}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.measure,svg text.measure{color:var(--measure);fill:var(--measure);font-weight:700}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin:12px 0}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+figure{margin:0;border:1px solid var(--line);border-radius:6px;padding:8px;background:var(--panel)}
+figcaption{margin:0 0 4px}
+svg{display:block;width:100%;max-width:360px;height:auto;margin-inline:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.cap{fill:none;stroke:var(--line);stroke-dasharray:3 3}
+.lapband{fill:var(--lap)}
+.level{stroke:var(--line);stroke-dasharray:4 3}
+.bar{fill:var(--steel)}
+.bar.small{fill:var(--steel2)}
+.bar.short{fill:var(--measure)}
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+
+<header>
+<h1>K-04's lap rise: two questions from the review</h1>
+<p class="lead">The review of K-04's lap rise <cite>(#1595, for #1447)</cite> found two things that need your word before
+it merges. The first is the words for runs of two stock bars or more, which you have not seen. The second is a rise that
+solves one run but cuts another run's whole stock bar shorter. Each question has its recommended option first.</p>
+</header>
+<main>
+<section id="q1">
+<h2>First question: the words for runs of two stock bars or more</h2>
+<p>You confirmed K-04's sentences for a run that the rise cuts as one bar <cite>(#1447 -7965998991)</cite>. Since then the
+rise also works on runs of three stock bars or more, and it can make a run below it take one more stock bar than before.
+The round wrote two new forms for that. The second form is not always true. On bundled bars, the rise moves the
+staggered first bar, so a run can need one more stock bar without getting any longer.</p>
+<table class="words"><thead><tr><th>Case</th><th>Today's words</th><th>Proposed words</th></tr></thead>
+<tbody><tr><td><code>lap-rise-three-bars</code><br><span class="mute">a run cut from three stock bars, which the rise cuts as two</span></td><td>Bar <code>p-02</code> adds only 1,000 mm: 1,500 of its 2,500 mm is lap. The H25 bars run 23,500 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H20 bars by 1,000 mm, so that it runs from 20,000 to 21,500 mm (−143.2 kg a pile).</td><td>Bar <code>p-02</code> adds only 1,000 mm: 1,500 of its 2,500 mm is lap. The H25 bars run 23,500 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H20 bars by 1,000 mm, so that it runs from 20,000 to 21,500 mm (−143.2 kg a pile).</td></tr><tr><td><code>lap-rise-two-to-three</code><br><span class="mute">the rise cuts a run below from three stock bars where two held it</span></td><td>Bar <code>p-02</code> adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the 10 lines that change size at zone 2's end run 23,100 mm, <b>longer than two lapped stock bars</b>.</td><td>Bar <code>p-02</code> adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the 10 lines that change size at zone 2's end run 23,100 mm, <b>cut from three stock bars instead of two</b>.<p class="note">Two lapped 12,000 mm H20 stock bars cover 22,800 mm, so a run of 23,100 mm is longer; the run is now cut from three stock bars.</p></td></tr><tr><td><code>lap-rise-bundle-stagger</code><br><span class="mute">the same, on bundled bars: the rise moves the staggered first bar</span></td><td>Bar <code>p-02</code> adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−35.0 kg a pile). Then the H20 bars on the 10 lines that reach the bottom of the cage run 16,200 mm, <b>longer than two lapped stock bars</b>.</td><td>Bar <code>p-02</code> adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−35.0 kg a pile). Then the H20 bars on the 10 lines that reach the bottom of the cage run 16,200 mm, <b>cut from three stock bars instead of two</b>.<p class="note">Two lapped 12,000 mm H20 stock bars cover 22,800 mm, so a run of 16,200 mm is <span class="measure">not longer</span>; the run is now cut from three stock bars.</p></td></tr></tbody></table>
+<div class="options">
+<div class="option recommended" id="q1a"><span class="badge">Recommended</span><h3>A · Build the proposed words</h3>
+<p>"To cut them as two bars", and for a run that two stock bars or more held: "cut from three stock bars instead of
+two". The sentences for one bar stay as you confirmed them.</p>
+<p class="why">It is true on every pile: it gives the stock bars the cutter uses, before and after. The wording is the
+session's own <cite>(the code-quality and requirements re-reviews on #1595)</cite>.</p></div>
+<div class="option" id="q1b"><h3>B · Keep today's words</h3>
+<p>"Longer than two lapped stock bars" stays. On the third case it is false: two lapped stock bars cover more than the
+run's length. <cite>(The code-quality re-review counted it false on 257 of 433 named runs over 10,192 bundled piles.)</cite></p></div>
+</div>
+</section>
+<section id="q2">
+<h2>Second question: a rise that cuts another run's whole stock bar shorter</h2>
+<p>On this pile, two H25 runs end at the same lap above the H20 bars. The 10 lines on the left run from the top, cut as
+12,000 + 12,000 + 2,700 (K-04 on <code>p-02</code>). The 10 lines on the right are added in zone 2, cut as 12,000 + 2,000 (K-04 on <code>p-04</code>).
+Each K-04 suggests its own rise. One rise moves the lap for both runs.</p>
+<p>The pile: 0 to 11,700 mm 10 H25, 11,700 to 21,200 mm 20 H25, 21,200 to 30,000 mm 20 H20; 12,000 mm stock bars, laps 60 diameters, the upper bars
+running down past the size change. The H20 bars below each run are drawn too.</p>
+<div class="figs"><figure class="pilefig"><figcaption><b>Today</b></figcaption><svg viewBox="0 0 300 640" role="img" aria-label="Today"><rect class="cap" x="60" y="52.0" width="220" height="26.2"/><rect class="concrete" x="60" y="78.2" width="220" height="523.4"/><rect class="lapband" x="60" y="448.0" width="220" height="26.2"/><line class="level" x1="60" x2="280" y1="78.2" y2="78.2"/><text x="56" y="78.2" text-anchor="end" dominant-baseline="middle">0</text><line class="level" x1="60" x2="280" y1="282.3" y2="282.3"/><text x="56" y="282.3" text-anchor="end" dominant-baseline="middle">11,700</text><line class="level" x1="60" x2="280" y1="448.0" y2="448.0"/><text x="56" y="448.0" text-anchor="end" dominant-baseline="middle">21,200</text><line class="level" x1="60" x2="280" y1="601.5" y2="601.5"/><text x="56" y="601.5" text-anchor="end" dominant-baseline="middle">30,000</text><text x="108" y="30" text-anchor="start">10 lines</text><rect class="bar" x="112" y="60.7" width="4" height="209.3"/><text x="128" y="165.4" dominant-baseline="middle">12,000</text><rect class="bar" x="119" y="243.9" width="4" height="209.3"/><text x="128" y="348.6" dominant-baseline="middle">12,000</text><rect class="bar" x="112" y="427.1" width="4" height="47.1"/><text x="128" y="450.6" dominant-baseline="middle">2,700</text><rect class="bar small" x="119" y="448.0" width="4" height="153.5"/><text x="128" y="524.8" dominant-baseline="middle">8,800</text><text x="200" y="30" text-anchor="start">10 lines</text><rect class="bar" x="204" y="256.1" width="4" height="209.3"/><text x="220" y="360.8" dominant-baseline="middle">12,000</text><rect class="bar" x="211" y="439.3" width="4" height="34.9"/><text x="220" y="456.7" dominant-baseline="middle">2,000</text><rect class="bar small" x="204" y="448.0" width="4" height="153.5"/><text x="220" y="524.8" dominant-baseline="middle">8,800</text></svg><p class="note">Lap with the H20 bars from 21,200 to 22,700. 3,702.1 kg a pile. Left: 12,000 + 12,000 + 2,700. Right: 12,000 + 2,000.</p></figure><figure class="pilefig"><figcaption><b><code>p-04</code>'s suggestion: rise 500 mm</b></figcaption><svg viewBox="0 0 300 640" role="img" aria-label="p-04&#x27;s suggestion: rise 500 mm"><rect class="cap" x="60" y="52.0" width="220" height="26.2"/><rect class="concrete" x="60" y="78.2" width="220" height="523.4"/><rect class="lapband" x="60" y="439.3" width="220" height="26.2"/><line class="level" x1="60" x2="280" y1="78.2" y2="78.2"/><text x="56" y="78.2" text-anchor="end" dominant-baseline="middle">0</text><line class="level" x1="60" x2="280" y1="282.3" y2="282.3"/><text x="56" y="282.3" text-anchor="end" dominant-baseline="middle">11,700</text><line class="level" x1="60" x2="280" y1="448.0" y2="448.0"/><text x="56" y="448.0" text-anchor="end" dominant-baseline="middle">21,200</text><line class="level" x1="60" x2="280" y1="601.5" y2="601.5"/><text x="56" y="601.5" text-anchor="end" dominant-baseline="middle">30,000</text><text x="108" y="30" text-anchor="start">10 lines</text><rect class="bar" x="112" y="60.7" width="4" height="209.3"/><text x="128" y="165.4" dominant-baseline="middle">12,000</text><rect class="bar" x="119" y="243.9" width="4" height="209.3"/><text x="128" y="348.6" dominant-baseline="middle">12,000</text><rect class="bar" x="112" y="427.1" width="4" height="38.4"/><text x="128" y="446.3" dominant-baseline="middle">2,200</text><rect class="bar small" x="119" y="439.3" width="4" height="162.2"/><text x="128" y="520.4" dominant-baseline="middle">9,300</text><text x="200" y="30" text-anchor="start">10 lines</text><rect class="bar" x="204" y="256.1" width="4" height="209.3"/><text x="220" y="360.8" dominant-baseline="middle">12,000</text><rect class="bar small" x="211" y="439.3" width="4" height="162.2"/><text x="220" y="520.4" dominant-baseline="middle">9,300</text></svg><p class="note">Lap with the H20 bars from 20,700 to 22,200. −71.6 kg a pile. Left: 12,000 + 12,000 + 2,200. Right: 12,000, a whole stock bar.</p></figure><figure class="pilefig"><figcaption><b><code>p-02</code>'s suggestion: rise 1,200 mm</b></figcaption><svg viewBox="0 0 300 640" role="img" aria-label="p-02&#x27;s suggestion: rise 1,200 mm"><rect class="cap" x="60" y="52.0" width="220" height="26.2"/><rect class="concrete" x="60" y="78.2" width="220" height="523.4"/><rect class="lapband" x="60" y="427.1" width="220" height="26.2"/><line class="level" x1="60" x2="280" y1="78.2" y2="78.2"/><text x="56" y="78.2" text-anchor="end" dominant-baseline="middle">0</text><line class="level" x1="60" x2="280" y1="282.3" y2="282.3"/><text x="56" y="282.3" text-anchor="end" dominant-baseline="middle">11,700</text><line class="level" x1="60" x2="280" y1="448.0" y2="448.0"/><text x="56" y="448.0" text-anchor="end" dominant-baseline="middle">21,200</text><line class="level" x1="60" x2="280" y1="601.5" y2="601.5"/><text x="56" y="601.5" text-anchor="end" dominant-baseline="middle">30,000</text><text x="108" y="30" text-anchor="start">10 lines</text><rect class="bar" x="112" y="60.7" width="4" height="209.3"/><text x="128" y="165.4" dominant-baseline="middle">12,000</text><rect class="bar" x="119" y="243.9" width="4" height="209.3"/><text x="128" y="348.6" dominant-baseline="middle">12,000</text><rect class="bar small" x="112" y="427.1" width="4" height="174.5"/><text x="128" y="514.3" dominant-baseline="middle">10,000</text><text x="200" y="30" text-anchor="start">10 lines</text><rect class="bar short" x="204" y="256.1" width="4" height="197.1"/><text class="measure" x="220" y="354.7" dominant-baseline="middle">11,300</text><rect class="bar small" x="211" y="427.1" width="4" height="174.5"/><text x="220" y="514.3" dominant-baseline="middle">10,000</text></svg><p class="note">Lap with the H20 bars from 20,000 to 21,500. −148.8 kg a pile. Left: 12,000 + 12,000. Right: <span class="measure">11,300, a 12,000 mm stock bar cut 700 mm short</span>.</p></figure></div>
+<div class="options">
+<div class="option recommended" id="q2a"><span class="badge">Recommended</span>
+<h3>A · No suggestion where the rise cuts another run's whole stock bar shorter</h3>
+<p>Here <code>p-02</code>'s K-04 stays, with no suggestion. <code>p-04</code>'s still suggests 500 mm (−71.6 kg a pile): both
+runs keep whole 12,000 mm bars.</p>
+<p class="why">Your words: «مش عاوز اقلل من السيخ العلوى علشان مهدرش حديد» <cite>(#1447 -7965792946)</cite>. A rise that cuts the other run's 12,000 mm bar to 11,300 mm
+leaves 700 mm offcuts on 10 lines, 27.0 kg a pile bought and not used. <cite>(The requirements re-review found this on 5 of
+519 suggestions over 6,000 random piles.)</cite></p></div>
+<div class="option" id="q2b"><h3>B · Give it, and add a sentence on the other run</h3>
+<p><code>p-02</code> suggests 1,200 mm (−148.8 kg a pile) and adds, in the session's own words, for example: "Then the H25 bars on
+the other 10 lines run 11,300 mm, a 12,000 mm stock bar cut 700 mm short." <code>p-04</code> still suggests 500 mm.</p></div>
+<div class="option" id="q2c"><h3>C · As built today</h3>
+<p><code>p-02</code> suggests 1,200 mm (−148.8 kg a pile) and says nothing of the other run. <code>p-04</code> suggests 500 mm.</p></div>
+</div>
+</section>
+</main>
+
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+
+</script>
+</body>
+</html>

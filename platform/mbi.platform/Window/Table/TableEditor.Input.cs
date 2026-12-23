@@ -385,12 +385,13 @@ namespace mbi.platform.window
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
             if (e.Control is ComboBox choice) AskForNativeField(choice);
-            // The editor lines its text up as the cell shows the value: a number column's to the right (#147 O3). Windows
-            // reuses one editor for every cell and applies this style to it after this event, so each cell sets it here.
+            // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
+            // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
+            // event, so each cell sets it here.
             if (!(e.Control is TextBox) || CurrentCell == null) return;
             ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
-            bool blankNumber = _editBefore.IsBlank && spec != null && (spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer);
-            e.CellStyle.Alignment = AlignmentOf(blankNumber ? CellKind.Number : _editBefore.Kind);
+            bool blankNumber = _editBefore.IsBlank && spec != null && HoldsNumbers(spec);
+            e.CellStyle.Alignment = AlignmentOf(spec, blankNumber ? CellKind.Number : _editBefore.Kind);
         }
 
         /// <summary>
@@ -841,11 +842,7 @@ namespace mbi.platform.window
             int kept = ColumnRoom(column);
             if (kept == room || (kept > room && !takeBack)) return;
             column.DefaultCellStyle.Padding = room > 0 ? new Padding(0, 0, room, 0) : Padding.Empty;
-            if (room > kept && IsHandleCreated)
-            {
-                int wanted = column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true);
-                if (column.Width < wanted) column.Width = wanted;
-            }
+            if (room > kept && IsHandleCreated) Widen(column, column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
             foreach (DataGridViewCell framed in _pending.Where(c => c.DataGridView == this && c.OwningColumn == column).ToList()) PadCell(framed);
         }
 
@@ -855,9 +852,27 @@ namespace mbi.platform.window
         /// </summary>
         private void RoomForGlyph(DataGridViewCell cell)
         {
-            if (!IsHandleCreated) return;
-            int wanted = cell.PreferredSize.Width;
-            if (cell.OwningColumn.Width < wanted) cell.OwningColumn.Width = wanted;
+            if (IsHandleCreated) Widen(cell.OwningColumn, cell.PreferredSize.Width);
+        }
+
+        /// <summary>
+        /// Widens a column to <paramref name="wanted"/> at least. A column that fills the grid's width (<see cref="FitColumn"/>)
+        /// takes it as its least width: a width set on it is only a share of the grid's, which a narrower grid takes back, while
+        /// Windows keeps every filling column at its least width or wider (#1377 task 3). It takes it out of the fill, so the
+        /// filling columns after it keep their weights (<see cref="FitColumn"/>; #1665's gate).
+        /// </summary>
+        private static void Widen(DataGridViewColumn column, int wanted)
+        {
+            if (column.InheritedAutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
+            {
+                if (column.Width < wanted) column.Width = wanted;
+                return;
+            }
+            if (column.MinimumWidth >= wanted) return;
+            DataGridViewAutoSizeColumnMode own = column.AutoSizeMode;
+            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+            column.MinimumWidth = wanted;
+            column.AutoSizeMode = own;
         }
 
         /// <summary>

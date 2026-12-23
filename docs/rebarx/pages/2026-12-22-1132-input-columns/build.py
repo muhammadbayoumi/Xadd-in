@@ -7,7 +7,7 @@ study settled, to confirm, and Q3 (whether a row copied from Excel pastes across
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r14.md (-7978386464), dispositions-r1.md
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r15.md (-7981167302), dispositions-r1.md
 (-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), dispositions-r12.md (-7976075921), dispositions-r13.md (-7977118443), dispositions-r14.md (-7978361277), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
@@ -27,13 +27,14 @@ import json
 import pathlib
 import re
 import sys
+import textwrap
 from html.parser import HTMLParser
 
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r14.md": "#1132 -7978386464",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "dispositions-r12.md": "#1132 -7976075921", "dispositions-r13.md": "#1132 -7977118443", "dispositions-r14.md": "#1132 -7978361277", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r15.md": "#1132 -7981167302",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "dispositions-r12.md": "#1132 -7976075921", "dispositions-r13.md": "#1132 -7977118443", "dispositions-r14.md": "#1132 -7978361277", "dispositions-r15.md": "#1132 -7981118821", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -46,7 +47,7 @@ STATES = {
     "settings-problems-design": "Settings with mistakes and the longest text: Design and code",
     "settings-problems-detailing": "Settings with mistakes: Detailing and fabrication",
     "settings-problems-sheet": "Settings with mistakes: Drawing sheet",
-    "pile-types": "Pile types as it opens; at the minimum size, CSL tube count is cut and Test pile is out of view",
+    "pile-types": "Pile types as it opens; at the minimum size CSL tube count and Test pile are out of view, and at the larger one Test pile is",
     "pile-types-problems": "Pile types with mistakes, scrolled to Test pile",
     "piles": "Piles",
     "old-top": "A workbook made before #1132: Settings' warnings",
@@ -106,6 +107,9 @@ def render(block: str, src: str) -> str:
     lines = [l for l in block.splitlines() if not l.startswith("#")]
     if not lines:
         return ""
+    # A block after a blank line inside an item keeps its form: its own indent is taken off first (R15-5).
+    if lines[0].startswith("  "):
+        lines = textwrap.dedent("\n".join(lines)).splitlines()
     first_item = next((i for i, l in enumerate(lines) if l.startswith("- ")), None)
     if first_item:
         return render("\n".join(lines[:first_item]), src) + render("\n".join(lines[first_item:]), src)
@@ -120,7 +124,9 @@ def render(block: str, src: str) -> str:
         for l in lines:
             m = re.match(r"^( *)- (.*)$", l)
             # A line under an item, indented as deep as the item's words, goes on with that item (round 14's review).
-            if not m and depth and l.strip() and len(l) - len(l.lstrip(" ")) >= 2 * depth:
+            # One that starts another form (a table, a fence, an ordered item, a quote, a heading) still stops the build (R15-4).
+            if (not m and depth and l.strip() and len(l) - len(l.lstrip(" ")) >= 2 * depth
+                    and not re.match(r"\s*(\||```|\d+\. |>|\* |\+ |#)", l)):
                 out.append("<br>%s" % quoted(l.strip(), src))
                 continue
             if not m or len(m.group(1)) % 2:
@@ -619,8 +625,8 @@ def build(args) -> tuple[str, dict]:
         "whenever Pile types is read and holds a type, the page fills %s and %s and closes them to a paste. #1658 "
         "reads a whole row as refused at From–to: that is where no type is chosen, which is only while Pile types is "
         "not in the workbook or could not be read. While Pile types is read and holds no type, Cage shows the Pile "
-        "types table and no zone table. Where no type is chosen, "
-        "From–to after the inputs would take all %d. Excel's zone table has no From–to at all. Where a type is "
+        "types table and no zone table. Where no type is chosen and a zone table is read, "
+        "From–to after the inputs would take all %d; while Excel is busy no table is read, and none takes a paste. Excel's zone table has no From–to at all. Where a type is "
         "chosen, the last column moves From–to after the inputs only to show that it would not be enough: "
         "a whole row would still be refused, at %s.</p><p>As drawn, the zone tables take %d of these %d pastes and "
         "refuse %d, whether a type is chosen or not; with From–to after the inputs, they would take %d where a type "
@@ -739,10 +745,10 @@ def build(args) -> tuple[str, dict]:
           + page.quote("Unit needs about 236 px (Ring distribution) to 241 px (Test pile title). Today it is 167 (964–1130), so it would grow by about 70.", "v26-check-1132.md")
           + " " + page.quote("At 600 × 400 those 70 px come out of Source, which is 273 wide (652–924). That leaves about 203.", "v26-check-1132.md")
           + " " + page.quote("The longest new Source, \"The engineer; blank = 75, for 1:75\", has 235 px of ink (656–890), so it would be cut.", "v26-check-1132.md"))),
-        ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them. v26 also draws the grid on white, in its own type sizes and cell insets, on taller rows.",
-         "#1377 holds the units in the headers and much of the grid's look, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289. No issue held the white ground, the type size, the header's type or the cell inset: #1644's checklist asks you about the first three, and not about the inset. All four are filed on #1289 now. The row height is your answer on #147; the checklist asks you again whether v26's taller rows should replace it. #1377's task 3 is #1665, a draft: units in the headers, number headers on the right, and columns that fill the width."),
+        ("The grids' look", "v26 separates thousands, draws a true minus and groups a coordinate's digits; main shows the numbers as Windows writes them. Units in the headers, as v26 has them, are main's since #1665. v26 also draws the grid on white, in its own type sizes and cell insets, on taller rows.",
+         "#1377 holds much of the grid's look, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289. No issue held the white ground, the type size, the header's type or the cell inset: #1644's checklist asks you about the first three, and not about the inset. All four are filed on #1289 now. The row height is your answer on #147; the checklist asks you again whether v26's taller rows should replace it. #1705, a draft, brings v26's font, header band, row lines and taller rows to these tables. Once it merges, the window will look different from these pictures, and each size will cut the columns elsewhere; no question here changes."),
         ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
-         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, CSL tube count is cut and Test pile is out of view, as the Pile types comparison below shows; a scroll brings them in. #1665's units in the headers would push them further out."),
+         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, both are out of view, as the Pile types comparison below shows; at " + wide + " CSL tube count is whole and only Test pile's edge shows. A scroll brings them in."),
     ]
     v26_cite = {"Long values": "#1132 -7974516739, miss 1 of the check against RebarX UI quality's checklist (#1644 -7973478070)",
                 "The grids' look": "#1132 -7974516739, note 1; #1289 -7974525279, the gaps filed now; #1644 -7973465530, "
@@ -775,8 +781,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a fourteenth time, after the review's fourteenth round, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r14.md") for b in blocks(record["stage4-r14.md"])))
+                "a fifteenth time, after the review's fifteenth round, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r15.md") for b in blocks(record["stage4-r15.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))

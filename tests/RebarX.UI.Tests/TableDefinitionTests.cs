@@ -60,9 +60,9 @@ namespace RebarX.UI.Tests
                 [PileTables.Settings] = new[]
                 {
                     "Stock length | Number | required | mm",
-                    "Longitudinal lap | Number | optional | Ø",
-                    "Spiral lap | Number | optional | Ø",
-                    "Ring lap | Number | optional | Ø",
+                    "Longitudinal lap | Number | optional | d",
+                    "Spiral lap | Number | optional | d",
+                    "Ring lap | Number | optional | d",
                     "Minimum clear spacing | Number | required | mm",
                     "Cover | Number | optional | mm",
                     "Size change lap bar | Choice | optional |  | Larger; Smaller",
@@ -74,7 +74,7 @@ namespace RebarX.UI.Tests
                     "Round as the code says | Boolean | optional | ",
                     "Bar shape reference | Choice | optional |  | BS 8666:2020; BS 8666:2005",
                     "Key plan piles | Choice | optional |  | Type; Project; Chosen piles",
-                    "Bar projection | Number | optional | Ø",
+                    "Bar projection | Number | optional | d",
                     "Embedment | Number | optional | mm",
                     "Project | Text | optional | ",
                     "Drawn by | Text | optional | ",
@@ -177,7 +177,7 @@ namespace RebarX.UI.Tests
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)
-                    + " prints as one note under the sheet's own notes. Units: millimetres; laps and the projection in bar diameters (Ø).",
+                    + " prints as one note under the sheet's own notes. Units: millimetres; laps and the projection in bar diameters (d).",
                 "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
                     + " or " + RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)

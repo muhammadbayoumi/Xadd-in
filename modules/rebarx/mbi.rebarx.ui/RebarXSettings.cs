@@ -41,9 +41,9 @@ namespace mbi.rebarx.ui
         // The laps' Sources: the code's lap a blank cell takes (#1368, the owner's ruling of 2026-12-21), with its clause. The
         // ring's is not from the code, and says so («وضح انها مش طبقاا للكود»).
         internal const string LapLongitudinalSource =
-            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm";
-        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48Ø";
-        internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
+            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm";
+        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48d";
+        internal const string LapRingSource = "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld";
         // The box's Source (#1556): what each state gives, as the code's clause and the owner's answer say
         // (-7964274316, -7964322326). It names no edition: the row above it does.
         internal const string RoundAsCodeSource =

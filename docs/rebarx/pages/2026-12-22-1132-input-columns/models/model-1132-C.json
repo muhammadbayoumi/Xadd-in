@@ -3,7 +3,7 @@
   "tables": [
     {
       "id": "Settings",
-      "description": "The project's values, one row. A pile type takes its Cover and Bottom cover unless it gives its own; a blank Bottom cover is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run Bar projection above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the Embedment; a blank one by none. The drawing sheets' title block prints Project, Drawn by, Checked by and Approved by. Each line of Project notes prints as one note under the sheet's own notes. The CSL tubes run CSL tube projection above the cut-off, and the concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project starts with. Units: millimetres; laps and the projection in bar diameters (Ø); 1:N for the verticality tolerance, typed as N: 75 for 1:75.",
+      "description": "The project's values, one row. A pile type takes its Cover and Bottom cover unless it gives its own; a blank Bottom cover is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run Bar projection above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the Embedment; a blank one by none. The drawing sheets' title block prints Project, Drawn by, Checked by and Approved by. Each line of Project notes prints as one note under the sheet's own notes. The CSL tubes run CSL tube projection above the cut-off, and the concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project starts with. Units: millimetres; laps and the projection in bar diameters (d); 1:N for the verticality tolerance, typed as N: 75 for 1:75.",
       "columns": [
         {
           "header": "Stock length",
@@ -17,7 +17,7 @@
         {
           "header": "Longitudinal lap",
           "type": "Number",
-          "unit": "Ø",
+          "unit": "d",
           "required": false,
           "choices": [],
           "format": null,
@@ -26,7 +26,7 @@
         {
           "header": "Spiral lap",
           "type": "Number",
-          "unit": "Ø",
+          "unit": "d",
           "required": false,
           "choices": [],
           "format": null,
@@ -35,7 +35,7 @@
         {
           "header": "Ring lap",
           "type": "Number",
-          "unit": "Ø",
+          "unit": "d",
           "required": false,
           "choices": [],
           "format": null,
@@ -169,7 +169,7 @@
         {
           "header": "Bar projection",
           "type": "Number",
-          "unit": "Ø",
+          "unit": "d",
           "required": false,
           "choices": [],
           "format": null,
@@ -665,21 +665,21 @@
           "header": "Longitudinal lap",
           "value": null,
           "unit": null,
-          "source": "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm"
+          "source": "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm"
         },
         {
           "label": null,
           "header": "Spiral lap",
           "value": null,
           "unit": null,
-          "source": "ACI 318-19 §25.7.3.6: blank = 48Ø"
+          "source": "ACI 318-19 §25.7.3.6: blank = 48d"
         },
         {
           "label": null,
           "header": "Ring lap",
           "value": null,
           "unit": null,
-          "source": "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld"
+          "source": "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld"
         },
         {
           "label": null,
