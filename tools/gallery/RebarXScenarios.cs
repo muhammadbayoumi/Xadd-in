@@ -263,6 +263,12 @@ namespace mbi.gallery
             // D8 A in Q1 A's rows: concept v26's phrase on every row (round 8; the owner's note 6, IS-15/-20; round 9).
             yield return new Scenario(Surface, pack + "-issues-d8-line", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.EffectLine = true), Checked, Markers, OpenIssues);
+            // D8 A at an Error that stops no output: the project's minimum clear spacing typed out of its range, a V-01 on
+            // Settings that blocks nothing (Issues.cs:122-125, PileScheduleBuilder.cs:129-130), so the line says "Stops no
+            // output" (round 9: the phrase drawn where it shows, review A optional 2).
+            yield return new Scenario(Surface, pack + "-issues-d8-none", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: true, minClearSpacing: 1500), Checks.Run, () => MockLook.EffectLine = true),
+                Checked, Markers, OpenIssues);
             // D9 A in Q1 A's rows: D8 A's line, then the rule's source as v26 writes it (round 8, review B should 5).
             yield return new Scenario(Surface, pack + "-issues-d9-source", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.EffectLine = MockLook.SourceLine = true), Checked, Markers, OpenIssues);
@@ -297,6 +303,10 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.ErrorsOnly = true), Checked, Counted, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3c-fixed", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.ErrorsOnly = true), AfterChange(form => { }, FixShortPile), Counted, OpenIssues);
+            // D3 A with Warnings alone: the status's Warning sign, amber, and "2 warnings", where v26's dot is red for any
+            // finding (v26.html:362; IS-35, the UI lane's v26 delta #1599 -7978295356; round 9).
+            yield return new Scenario(Surface, pack + "-issues-warnings", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: true, zonelessType: false, stock: 20000), Checks.Run), Checked, Counted, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3c-stock", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: true, zonelessType: false, stock: 20000), Checks.Run, () => MockLook.ErrorsOnly = true),
                 Checked, Counted, OpenIssues);
@@ -978,7 +988,8 @@ namespace mbi.gallery
         /// change: the longest words a finding has.
         /// </param>
         private static InMemoryTableStore CheckedTables(bool issues, double? stock = null, bool runsEndInOneZone = false,
-                                                        int shortPiles = 0, int typesWithoutZones = 0, int blankMarks = 0, bool zonelessType = true)
+                                                        int shortPiles = 0, int typesWithoutZones = 0, int blankMarks = 0, bool zonelessType = true,
+                                                        double? minClearSpacing = null)
         {
             var piles = new List<CellValue[]>
             {
@@ -1004,6 +1015,9 @@ namespace mbi.gallery
             IReadOnlyList<CellValue[]> zones = SampleRows(RebarXTables.LongitudinalZones);
             CellValue[] settings = SampleRows(RebarXTables.Settings).Single().ToArray();
             if (stock.HasValue) settings[SettingsColumn("Stock length")] = CellValue.FromNumber(stock.Value);
+            // MOCK ONLY (#1438 round 9): the minimum clear spacing typed out of its range (0 to 1,000 mm), for D8 A's "Stops no output".
+            if (minClearSpacing.HasValue)
+                settings[SettingsColumn(RebarXTables.Words(PileTables.MinClearSpacing))] = CellValue.FromNumber(minClearSpacing.Value);
             if (runsEndInOneZone)
             {
                 zones = new[] { Row("P1", 1, 3000, 20, 25), Row("P1", 2, 12500, 20, 20), Row("P1", 3, 2500, 10, 16) }

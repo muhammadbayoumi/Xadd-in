@@ -79,6 +79,8 @@ STATES = {
     "q6c": "Q6 C, the Advisor panel's three bars",
     "d8-tip": "D8 B, the first row's sign with its tooltip open", "d8-line": "D8 A, concept v26's phrase on every row",
     "d9-source": "D9 A, D8 A's line and the rule's source on every row",
+    "d8-none": "D8 A at an Error that stops no output (the minimum clear spacing typed out of its range)",
+    "warnings": "D3 A with Warnings alone: the status's Warning sign and its words",
     "d11a": "D11 A, Fluent's success colour", "d11b": "D11 B, v26's own green", "d11c": "D11 C, Clay's info sign",
     "marked": "the list, marked", "empty-marked": "no issues, marked", "checking-marked": "while the checks run, marked",
     "failed-marked": "the checks failed, marked",
@@ -116,7 +118,7 @@ DIFFS = ["3", "11", "8", "9", "10"]
 DIFF_TITLES = {"3": "The status line's count", "11": "v26's green", "8": "If it stands", "9": "Source", "10": "The row's action"}
 DIFF_HEADERS = {"3": "D3 Status", "11": "D11 Green", "8": "D8 Stands", "9": "D9 Source", "10": "D10 Action"}
 # The Clay light pictures a difference's option is drawn on, where the concept pairs above don't draw it in the rows' form.
-DIFF_PICTURES = {("8", "A"): ["d8-line"], ("8", "B"): ["d8-tip"], ("9", "A"): ["d9-source"],
+DIFF_PICTURES = {("3", "A"): ["warnings"], ("8", "A"): ["d8-line", "d8-none"], ("8", "B"): ["d8-tip"], ("9", "A"): ["d9-source"],
                  ("11", "A"): ["d11a"], ("11", "B"): ["d11b"], ("11", "C"): ["d11c"], ("11", "D"): ["empty"]}
 
 
