@@ -1,1 +1,221 @@
+# Release notes
+
+The release workflow reads the **topmost `##` section** of this file and copies it, verbatim, into the
+`notes` field of `version.json`. That text is shown to end users in the update prompt — so write it for
+them, not for developers. No commit hashes, no file paths, no internal names.
+
+Keep the newest release at the top. If the top section is empty, the workflow keeps whatever notes were
+previously published rather than shipping a blank prompt.
+
+**Every PR that changes what users see adds its line under `## Unreleased`** (rule R3, #358), and adds
+that heading at the top if it is not there. The release session renames it to the version when the owner
+asks for a release. A release fails when its top heading is not its version. The steps are in
+`docs/RELEASE-AUTOMATION.md`, "Cut a release".
+
+---
+
+## Unreleased
+
 - In RebarX, a sheet exported to CAD now plots as its PDF does: the bars show through the concrete. Before, a DWG or DXF plotted with its own settings filled the pile, the cap and the sections solid black and hid the bars. If you turn off Plot transparency when you plot, the concrete still prints black.
+- In RebarX's window, when a pile type has no Sheet 2 or Sheet 3, the Drawing pane now says so and why, such as P1 has no Sheet 2: its drawings don't fit on the sheet. Before, the sheet's view was blank. Export PDF, which is then off, gives the same reason. When the lists beside the drawings are too long for the sheet, it names the one to shorten: the References table, or Project notes in Settings.
+- In RebarX's window, the side pane now has an Issues tab beside Drawing. It lists every problem RebarX finds in your tables, errors first, each with where it is. Where RebarX knows what happens if you leave it, the issue says so, such as Stops the outputs it feeds. Click an issue, or press Enter on it, to go to its cell. The line at the window's foot counts the errors and warnings, and opens the tab.
+- In RebarX, sheet 2's main bars no longer have a circled bar mark beside them: the words along each bar already give it. Every bar's words now write the mark in brackets, for example (01) · 12 H25 · L = 10,000, beside the main bars, in the elevation and under the spiral and ring details. The PDF, the DWG and the DXF show the same.
+- In RebarX's window, the tables have a new look: the values are in the same font as the rest of the window, the rows are taller, the values stand clear of each other, and light lines part the rows only, no longer the columns. The column names stand on a quiet band above the rows, in smaller, softer words. In a Windows contrast theme the tables keep Windows' own colours and lines.
+- In RebarX, a new workbook's Embedment, how far each pile's head enters its cap, now starts at 100 mm instead of 75, after the CRSI Design Guide for Pile Caps' 4 in. for concrete piles. Settings shows its source beside it, and the IBC 2018 minimum of 75 mm. A workbook you already have keeps its value.
+- In RebarX's window, a table's column names now show their units, such as Length (mm) and Easting (m), and the name of a number column stands on the right, over its numbers. The columns now share the table's whole width, each in proportion to what it holds, and none becomes narrower than its name or its values: in a narrow window the table scrolls. Excel's own column names are unchanged.
+- In RebarX, a pile type with more than three sections now has a sections sheet, its sheet 3: every section with its spiral and ring details beside it, at 1:10, or at 1:20 where 1:10 does not fit. Its sheet 2 keeps the elevation and the main bars and sends you to sheet 3. A type with three sections or fewer stays on sheet 2, which now draws them, with their details, at 1:20 where 1:10 does not fit, so long and wide piles that sheet 2 used to refuse get their drawings. The Drawing tab shows Sheet 3 for such a type, and Export writes it as its own file beside sheet 2.
+- In RebarX's window, after you type a new value in a table without pressing Enter, one click on the Drawing pane's view (Elevation and sections, or Sheet 2) now switches the view, and one click on its Pile type list opens the list. Before, that first click only took the value you typed, and it took a second click.
+- Messages and confirmations from the ribbon now show in the same card style as the mbi window. On these cards Cancel is the default button, so pressing Enter never confirms by accident, and they no longer shake or beep when you click outside them. Yes/No questions now show in Windows' own box until each gets buttons that name its action.
+- In RebarX, Settings' Bar shape reference now offers BS 8666:2020 beside BS 8666:2005, and a new workbook starts on BS 8666:2020, as does a blank cell. Under 2020 each ring is cut 25 mm longer, as its shape 75 asks; the sheet's notes name BS 8666:2020, and the H note gives grade B500A, B500B or B500C up to 12 mm and B500B or B500C above it. A workbook that names BS 8666:2005 is scheduled and drawn as before.
+- In the window's tables, a value you did not type now shows where it comes from. A value taken from elsewhere, such as a pile type's blank Cover showing Settings' cover, is in a fainter grey with ↓ after it. A value the window works out or fills in itself is in grey. Both stay in italics. Copying a cell leaves the ↓ out. The current cell is highlighted only while the table has the focus or its row menu is open.
+- In RebarX's window, a line above a page's first table now names the kinds of value the page shows, each in its own look: Typed, Inherited ↓ and Derived. It is hidden while the page shows only values you typed. In Cage, each zone's From and To are now one From–to column, such as 0–10000.
+- In RebarX's window, Pile types and the Cage tables now show RebarX's results beside what you type, and update as you edit: a pile type's Mass per pile and Mass in kg, as the BBS sheet prints them, and its Checks, such as 1 error · 1 warning; a longitudinal zone's Clear spacing; a spiral zone's Turns, Spiral length and Bars, such as 10 (last 1250); and a ring zone's Rings and Cut length. Lengths are in mm. A dash shows where there is no result, such as for a type the BBS sheet leaves out.
+- RebarX now tells you how each run of main bars is cut from stock bars: where a run longer than a stock bar laps, when the run's last bar is mostly lap and adds little length, and when that bar's lap overlaps another bar's lap. These notes appear on the BBS sheet's summary and in the window's Issues tab. They never stop a calculation.
+- In RebarX, a length in a finding now reads as your levels give it, such as 14100, where it could read 14100.000000000002. This covers the findings on a pile's length and its cage. A length that really has decimals keeps them.
+- In RebarX, when the last bar of a run of main bars is mostly lap and the run ends where the bar size changes, its note now suggests how far to raise the lap there, and where the lap would then run, so that the run is cut from one stock bar fewer, with the kg a pile this saves or adds, and names each other run of bars that would then need more stock bars. It suggests no lap that would start above the cut-off, or that would leave another run that ends at that lap with fewer whole stock bars. Your zone lengths stay as you typed them, and RebarX keeps the lap where Settings put it.
+- In RebarX, the spiral in the elevation is now drawn as it really is, a helix seen from the side, in the window and on sheet 2: each turn's front half solid and its back half dashed. The window draws it at the bar's width. On sheet 2 the elevation is named under the pile, for example ELEVATION P1 · NTS, in place of the two lines that named the type and its rings and gave the drawing's proportion.
+- In RebarX, main bars that stop where a zone has fewer bars now end where that zone starts, at the end of the zone above, where the design drawing ends them. Before, they ran one lap past it. To keep that, choose One lap in Settings' new Bars past zone change. To run them past it by another length, choose Typed length and type the length in Length past zone change, from 0 to 5,000 mm.
+- In RebarX, sheet 2's elevation now names its bars as the approved sheet does: each main bar, spiral, ring zone and lap has a callout right of the pile, a dot on what it names and a line out to its words, for example (01) · 10 H25, (05, 06) · H12 @100, (09) · 10 H20 @2000, and LAP 1500 mm (60d) over its top's level, or, on a type whose piles share no cut-off, over its depth below the cut-off. Every ring zone that holds a ring is named, also on a sheet 2 drawn without its spiral and ring details. A lap where a bar line changes size is not named yet. The window keeps its short zone texts.
+- In RebarX's window, RebarX's checks now mark the cell, row or column they are about, as Excel's own problems are marked: a pile type with no zones, for one, shows on its row in Pile types. Where two meet on one place, the graver shows and both are listed.
+- In RebarX, Settings and Pile types have a Bottom cover: the clear cover from the bottom of the cage to the pile's toe, 75 mm when left blank. A pile whose cage and bottom cover do not fit between its cut-off and toe is warned, and the warning names the Bottom cover cell. A pile type may give its own; a blank one shows Settings' value in italics.
+- In RebarX's window tables, when Excel takes only part of a paste, only the cells and rows it refused are marked. Before, a cell it had written showed the refusal too, and kept it. A cell you type into again while a paste waits for Excel now keeps "Waiting for Excel" until what you typed is written. Before, it showed the paste's result instead.
+- In RebarX, sheet 2 now draws wide piles under a pile cap, which it used to refuse. When a pile drawn at 1:20 would look wider than its cap is thick, the elevation and the main bars beside it are drawn at a smaller scale across, so the pile is drawn no wider than the cap is thick. A cap wider than the elevation's space stops at its edges, between break lines.
+- In RebarX's window, a pile's Type and Cap and a zone's Bar now pick from lists: the pile types in Pile types, the pile caps in Pile caps, and the bar sizes in Settings. A value typed in Excel that the list does not hold stays as typed and is marked with a warning.
+- RebarX uses the ACI 318-19 laps when a lap in Settings is left blank: 48 bar diameters for main bars up to 19 mm, 60 from 20 mm, and 48 for the spiral; a ring takes 48, which is not from the code. A new workbook now draws on its first Calculate.
+- In RebarX's window, the Output heading now has Bar schedule: the bar bending schedule Calculate wrote to the RebarX BBS sheet.
+- In RebarX's window tables, Tab now moves only between cells you can type in: it passes over × and the worked-out columns such as From–to.
+- In RebarX, sheet 2 now draws the spiral and ring details beside the sections at 1:10: the spiral as a true helix with its diameter and pitch, the ring with its diameter and its lap, and each bar's label. A sheet with a single section grows that section's row to hold both details.
+- In RebarX, sheet 2 now prints the spiral lighter in the elevation and at the bar's own width in the details. In the elevation, which is not drawn to scale, each turn's front and back halves print at 0.35 mm, lighter than the main bars. In the spiral details at 1:10, the spiral prints as wide as the bar is at that scale: an H12 is 1.2 mm in front and 0.84 mm behind. This holds in the PDF and in the window's view of sheet 2; the DWG and DXF files hold the nearest standard lineweights, 1.20 and 0.80 mm. In the PDF, the dashes of a dashed line now end square, so a wide dashed line keeps its gaps.
+- In RebarX's window, Settings has a Bar sizes list: the bar sizes the project uses, separated by commas, starting with 8, 10, 12, 16, 20, 25, 32 and 40 mm. An entry that is not a whole number of millimetres from 4 to 60 is marked.
+- In RebarX's Drawing pane, when no pile type can be drawn, each type left out is now listed with its reason above "Nothing to draw yet.", as it already was when other types are drawn.
+- In RebarX, sheet 2 now draws the main bars beside the elevation: each bar at the elevation's scale with its mark, count, size and length, and each lap with its length.
+- In RebarX, sheet 2 now prints the main bars' heading, MAIN BARS, and the note under it in full for a pile type whose main bars are one run. Before, both were cut off after a few letters. Where the bars reach near the top of the sheet, as they do through a thin cap, the heading stands under them. The elevation and the sections stand up to 11 mm further right on such a sheet. Its sections keep their scale up to a 1,800 mm pile; a few sizes just above that are now drawn at 1:20, not 1:10. On a pile of about 3,600 mm, which has no room for it, the heading is left out.
+- In RebarX's window, the section headings on the Cage page (Longitudinal, Spiral, Rings) now show their names instead of red boxes with an X.
+- In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
+- In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.
+- A menu built from the data, such as Sika Egypt, can show an image on each item and on its "export all" items.
+- RebarX's Settings has a box beside the bar shape code, "Round as the code says", ticked in a new project. Ticked, cut lengths go up to 25 mm and shape dimensions to 5 mm, and the schedule says it complies with BS 8666; cleared, cut lengths go up to the whole mm, and the schedule names BS 8666 for its shape codes only. It replaces "Cut length rounding". On sheet 2, a ring's detail writes the lap it is bent with and the lap Settings asks for, as in "LAP 770 mm (48d)".
+- RebarX now writes a lap or a projection counted in bar diameters with d in place of Ø, as in LAP 1500 mm (60d): on the sheets, in the window's drawings and in Settings.
+- In RebarX's window, Cage now has a Pile type row at the top: press P1, P2 or P3, or move along them with the arrow keys, and the tables show that type's zones only. A line under the row gives the chosen type's diameter, cover, cage length, number of piles and mass per pile. A type that is not drawn has a red mark on its button, and its tooltip says why. The zones' No. column now stands on the left. If Excel is busy with the Pile types table when Cage reads it, Cage says so; press Recognize again, and it returns to the type you were on.
+
+## 1.0.1.90
+
+- In the RebarX window, what you type into a table cell now goes into the cell. Before, the keys went to the Excel cell behind the window.
+- In RebarX's window, the Settings page now takes typing: click a value, type, and press Enter, and the value is written to the Settings sheet. A value the sheet would refuse stays in the window with the reason on its tooltip.
+- Arabic names now print correctly in exported PDF sheets: their letters are joined and read right to left, with Latin marks and numbers on the same line kept in order.
+- In RebarX, Choose element › Pile now also creates three empty tables for the drawing sheet's blocks: Parties, Revisions and References.
+- In RebarX, the Pile types, Cage and Piles pages can now export the chosen pile type's sheet 2: Export PDF writes it as a PDF, and Export CAD writes a DWG with a DXF beside it. The Drawing tab can also show the sheet itself.
+- In RebarX's Drawing tab, the mouse wheel now scrolls the side pane and Ctrl+wheel zooms a drawing about the pointer. Clicking a drawing no longer makes the pane jump. Zooming out stops when the whole drawing fits.
+- The SBC button in Codes & Standards now shows a map of Saudi Arabia in place of the Saudi flag.
+- In the Module tab, the RebarX button now shows RebarX's icon: reinforcing bars over broken concrete, the same mark as in the RebarX window.
+- In RebarX's pile drawings, the cross-section now shows its concrete in the same light wash as the elevation, on screen and on paper, so the bars inside it stay visible.
+- In the mbi window, the top row no longer shows an unused Share button. Its place is kept for a page's Export button.
+
+## 1.0.1.89
+
+- Repository › Codes & Standards has three new buttons after SBC: **SHC** (Saudi Highway Code 2024, 25 parts in English), **Saudi Civil Defense** (25 fire-protection regulations and 3 guides, in Arabic) and **RICS** (NRM 1 and NRM 2, 2022, with NRM 2 2021 under Superseded). Each shows its issuer's logo. A fourth button, **Guides & Books**, starts with a guide to asphalt compaction.
+- In the mbi window, the list of pages no longer flickers when you open or close a group such as RebarX or This workbook.
+- Where the add-in shows a table's type, it now uses one of four names: PRICE_LIST, CONVERSION, DOCUMENT_LIBRARY or REFERENCE.
+- In the Codes Library menus, each book now ends with its latest published edition, and says when that edition is not in the library yet. The publisher's name stays at the foot of the menu.
+- If the add-in cannot download its menu settings on the first start after an update, the menus now keep what they showed before, instead of staying empty until the next successful download.
+
+## 1.0.1.88
+
+- When a settings row is repeated by mistake, the add-in now uses the first copy every time, whether Excel starts online or offline. An export view repeated this way no longer shows twice in its menu.
+- A data source listed twice by mistake under one name is now downloaded once, from its first row, and the add-in uses that same row online and offline. Data the second row downloaded before stays on your device. The mistake is written to the log as an error, so it can be fixed in the settings sheet.
+- The Repository tab has a new SBC button after AASHTO, with the Saudi flag. It holds the Saudi Building Code (the 2024 and 2018 editions) and the building requirements and guides of the Ministry of Municipalities and Housing.
+- The Eurocode button in the Repository tab is now named "Eurocode", the same as in the settings sheet, so it no longer shows "Eurocodes" for a moment while Excel starts.
+- The Repository tab group that holds Eurocode, AASHTO and SBC is now named "Codes & Standards", since it also holds specifications, requirements and guides.
+- Diesel's click and History now show only the country chosen in Region on the RateX tab, and Global shows every country. When that country has no row, the sheet says so.
+
+## 1.0.1.87
+
+- Hovering over a document in the Codes menus now shows its tooltip on separate lines: its title, its edition, its status and who issued it, instead of one long line.
+- The Region list on the RateX tab can offer every Arab country, in the order set in the add-in's settings, with each country's name, and its Arabic name when you hover over it.
+- The Codes menus (Eurocode, AASHTO) can now take their button name from the library's settings, and show where their documents come from and their latest edition under the document count, with a note when that edition is not yet in the library.
+- The add-in's message boxes now show their coloured border all the way round, including beside the buttons.
+- Hovering over the AASHTO button now shows the full name of the body that issues the code: American Association of State Highway and Transportation Officials.
+- The Repository tab has a new AASHTO button beside Eurocodes, with the AASHTO LRFD Bridge Design Specifications: the 2024, 2020 and 2007 editions.
+- Every library menu now ends with a line saying how many documents and folders it holds, for example "3 documents in 1 folder". Small menus used to show nothing.
+- If a library download brings back a web page instead of the file, the add-in now says so and keeps nothing. A library file saved broken before this release is downloaded again the next time you open it.
+- A library file larger than about 100 MB on Google Drive now downloads as the file itself, instead of a Google warning page saved under its name. Library files you opened before download once more the next time you open them.
+- Excel no longer records a false start-up error in the add-in's log, and start-up does a little less work.
+- A settings row with a serious error is now left out every time, whether Excel starts online or offline. Before, it showed up online and disappeared offline.
+- A table whose data has not arrived yet now says so on its sheet, and how to get it, instead of opening empty.
+- Diesel on the RateX tab is now a split button: a click opens each country's latest price, and its arrow lists the table's other views, starting with History.
+
+## 1.0.1.86
+
+- Nothing you use changes in this update.
+
+## 1.0.1.85
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.84
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.83
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.82
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.81
+
+- More groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.80
+
+- Groundwork for the engineering tools coming to the add-in. Nothing you use changes in this update.
+
+## 1.0.1.79
+
+- A first start that shows what it is doing. After you install, a "Setup" group on the ribbon shows a
+  progress bar while the icons and data download, and says how long it waited. If the setup cannot
+  finish, it checks the connection again by itself, quietly, and carries on once the connection answers.
+- A slow connection no longer fails a download that is still moving. A request is given up only after a
+  full minute with nothing received. Cancelling while it connects is now a cancel, not an error that gets
+  retried.
+- The add-in stops flickering between online and offline. It lets the connection settle before it
+  decides, and the first check to answer decides.
+- The status bar at the bottom of Excel always ends on the latest message. Earlier messages no longer
+  overwrite it.
+- Dialogs no longer make a sound as they close.
+- A button you clicked while offline no longer tells you to wait before you can click it again.
+- The ribbon's dialogs open more reliably.
+- If your licence arrives late, for example on a slow connection, the add-in now fetches the current data
+  instead of using a remembered copy.
+
+## 1.0.1.78
+
+- Subscribe shows the real plans again. That window had been saying "No plans available" on every
+  computer since March. It now asks the server each time it opens, so the plans and prices in front of
+  you are the current ones and never a remembered copy — and it opens straight away, filling the list in
+  as the answer arrives instead of making you wait for it first.
+- Updates no longer leave anything behind. Every update so far kept its download and its unpacked files
+  on your computer, tens of megabytes at a time, with nothing ever clearing them up. They are cleaned up
+  from now on.
+- A server that is busy for a moment no longer becomes an error. It used to be asked three times inside
+  the same instant and then given up on, which is what was behind the occasional red "the asset manifest
+  is unavailable" box. The add-in now waits a moment and asks again — and waiting no longer makes it
+  report itself offline while it does.
+- A button no longer refuses to work for hours after the computer's clock moves backwards. An automatic
+  time correction or the end of daylight saving was enough to cause it.
+
+## 1.0.1.77
+
+- The very first launch after installing now shows a single button with a progress bar while the icons
+  are downloaded, instead of a ribbon full of blank squares. It happens once, and it says so.
+- Icons appear far sooner on every launch after that: they are prepared once and kept ready on your
+  computer instead of being rebuilt each time Excel opens.
+- Fixed a start that could leave the large buttons with no icons at all until Excel was restarted.
+- Notifications now has its own place on the ribbon, and the Fuel menu has an icon.
+- The unfinished buttons that sat under "Coming soon" have been taken off the ribbon until they do
+  something.
+
+## 1.0.1.76
+
+- Nothing changes in day-to-day use. This release adds a way to build category menus directly from your
+  data, so a menu can no longer fall behind the table it lists.
+- Menus that download documents: an item whose action was never configured is now shown greyed out
+  rather than quietly behaving as a download.
+
+## 1.0.1.75
+
+- The Schema Reference guide was showing an old configuration format the add-in no longer reads. Its
+  examples now match what actually works.
+- The screen shown when an update is mandatory has been rebuilt. It now tells you which version you
+  have alongside the one on offer, and installs directly instead of sending you to the ribbon. You
+  will not see this screen in normal use.
+
+## 1.0.1.74
+
+- First release built by the automated pipeline. No functional changes.
+
+## 1.0.1.73
+
+- The Egypt and Gulf ribbon tabs are hidden for now.
+- Two data-button states that were showing the wrong icon now have their own: "Up to Date" and "Deferred".
+- Icon preloading accepts a whole folder, not only single files.
+
+## 1.0.1.72
+
+- Internal change only: the add-in now fetches its updates, icons and plan list from the new mbiX hub.
+- No change to how anything works. If you notice icons or the update check behaving differently, please
+  report it.
+
+## 1.0.1.71
+
+• Test release — checking that the update reaches a machine that already has the add-in installed.
+• Includes this cycle's fixes: data sources whose header sits below a title block, a sync that imports no
+  valid rows no longer reported as success, and clearer messages when a server returns a web page.
+
+## 1.0.1.70
+
+• Fixed data sources whose header row sits below a title block — the affected table was importing zero rows.
+• A sync that imports no valid rows is now reported as a failure instead of success.
+• Clearer message when a data source or the licence server returns a web page instead of data.
