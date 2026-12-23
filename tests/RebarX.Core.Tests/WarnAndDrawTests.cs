@@ -386,6 +386,25 @@ namespace RebarX.Core.Tests
             Assert.Equal((12, 1025), (bar.PerPile, bar.Length));     // 9 and the 40 bars above the cut-off, up to 25 mm
         }
 
+        /// <summary>A cage shorter than the pile is wide was likely typed in metres: a Warning, whatever its zones say, and nothing left out.</summary>
+        [Theory]
+        [InlineData(9, 9000, true)]
+        [InlineData(9, 9, true)]
+        [InlineData(1199, 1199, true)]
+        [InlineData(1200, 1200, false)]
+        [InlineData(9000, 9000, false)]
+        public void A_cage_shorter_than_the_diameter_warns(double cage, double to, bool warns)
+        {
+            PileSchedule schedule = new Pile { Cage = cage, To = to }.Build();
+            List<Issue> found = schedule.Issues.Where(i => i.RuleId == PileRules.CageShorterThanDiameter).ToList();
+            Assert.Equal(warns ? 1 : 0, found.Count);
+            if (!warns) return;
+            Assert.Equal(IssueSeverity.Warning, found[0].Severity);
+            Assert.Equal((cage.ToString(System.Globalization.CultureInfo.InvariantCulture), "1200"), (found[0].Data["cage"], found[0].Data["diameter"]));
+            Assert.Empty(found[0].Blocks);
+            Expect.Cell(found[0].Cells[0], PileTables.Types, 0, PileTables.CageLength);
+        }
+
         [Fact]
         public void A_mark_given_twice_is_the_first_rows()
         {

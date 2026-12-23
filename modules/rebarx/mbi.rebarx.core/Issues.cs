@@ -166,6 +166,13 @@ namespace mbi.rebarx.core
         public const string TypeMarkTooLong = "V-05";
 
         /// <summary>
+        /// V-06, Warning: a pile type's cage is shorter than the pile is wide, so its length was likely typed in metres (data:
+        /// cage, diameter). It leaves nothing out. The limit is the session's own: no code gives one (#1839, the coordinator's
+        /// ruling on case 13).
+        /// </summary>
+        public const string CageShorterThanDiameter = "V-06";
+
+        /// <summary>
         /// Z-01, Error: a bar type's zones leave part of the cage uncovered or overlap, until the owner answers (#1839);
         /// a Warning where they run past the cage bottom, and are cut there (data:
         /// problem = uncovered, overlap or beyond; from; to). One of the two checks the v0.1 draft lists (#231,

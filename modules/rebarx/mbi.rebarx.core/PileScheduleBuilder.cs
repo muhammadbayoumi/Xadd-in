@@ -279,6 +279,12 @@ namespace mbi.rebarx.core
                 type.CountOk = countOk;
                 if (!(type.SectionOk && type.CageOk)) type.Blocked.UnionWith(AllRoles);
                 if (!cageOk) type.ArrangementStopped = true;     // the runs end at the cage bottom
+                if (cageOk && diameterOk && row.CageLength < row.Diameter - Tol)
+                {
+                    Add(PileRules.CageShorterThanDiameter, IssueSeverity.Warning,
+                        Cells(Cell(PileTables.Types, row.Row, PileTables.CageLength), Cell(PileTables.Types, row.Row, PileTables.Diameter)), null,
+                        new[] { IssueText.Pair("type", mark), IssueText.Pair("cage", row.CageLength), IssueText.Pair("diameter", row.Diameter) });
+                }
                 types.Add(type);
             }
 

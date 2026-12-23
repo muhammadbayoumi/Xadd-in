@@ -141,7 +141,17 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "V-06",
+      "severity": "Warning",
+      "data": {
+       "type": "W",
+       "cage": 1000.0,
+       "diameter": 1200.0
+      }
+     }
+    ],
     "kgTotal": 57.04540885517954
    }
   },
@@ -46311,6 +46321,15 @@
     ],
     "issues": [
      {
+      "rule": "V-06",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "cage": 9.0,
+       "diameter": 1200.0
+      }
+     },
+     {
       "rule": "Z-02",
       "severity": "Warning",
       "data": {
@@ -46454,6 +46473,15 @@
      }
     ],
     "issues": [
+     {
+      "rule": "V-06",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "cage": 75.0,
+       "diameter": 1200.0
+      }
+     },
      {
       "rule": "Z-02",
       "severity": "Warning",

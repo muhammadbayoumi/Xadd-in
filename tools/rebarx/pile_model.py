@@ -1343,6 +1343,8 @@ def schedule(case, suggest=True, rise=None):
         counted = rows.get(key(mark), 0)
         typed = t.get("piles")
         piles = counted if counted else int(typed)
+        if cage < D - TOL:              # V-06: likely typed in metres; the session's own limit (#1839)
+            issues.append(issue("V-06", "Warning", type=mark, cage=cage, diameter=D))
         if piles == 0:
             issues.append(issue("P-03", "Info", type=mark))
         n_coordinates = coordinates.get(key(mark), 0)

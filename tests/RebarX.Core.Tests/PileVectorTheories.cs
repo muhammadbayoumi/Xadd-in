@@ -90,7 +90,7 @@ namespace RebarX.Core.Tests
             // #1544 moved the shared cut-off from the cap to the type: one comparison more for each type without a cap.
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                { "workbook-spiral", 62 },
+                { "workbook-spiral", 63 },
                 { "example-p1", 143 },
                 { "example-p1-one-lap", 143 },     // #1500: the study example as before #1494, #670's case
                 { "example-p1-whole-mm", 143 },
@@ -211,8 +211,8 @@ namespace RebarX.Core.Tests
                 { "warned-one-level", 96 },
                 { "warned-past-the-end", 79 },
                 { "warned-pile", 78 },
-                { "warned-cage-in-metres", 32 },
-                { "warned-cage-75", 47 },
+                { "warned-cage-in-metres", 33 },
+                { "warned-cage-75", 48 },
                 { "warned-lap-three", 179 },
                 { "warned-lap-none-cuts", 47 },
                 { "warned-lap-rise", 195 },
