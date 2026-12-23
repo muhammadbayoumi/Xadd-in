@@ -1,4 +1,4 @@
-# 09-diameter-700: printed by RebarX at `096abd5f`
+# 09-diameter-700: printed by RebarX at `4bcc6add`
 
 **Against expected.json: 1 differences**
 
@@ -6,7 +6,7 @@
 
 ## Sheets
 
-- P1 - Sheet 2: refused, InvalidOperationException: The box "details-A" (382.42, 163.68)-(452.42, 314.08) does not hold its drawing (381.98, 165.68)-(434.92, 303.08): the pile type does not fit sheet 2.
+- P1 - Sheet 2: refused, InvalidOperationException: The box "details-A" (371.72, 155.18)-(441.72, 322.58) does not hold its drawing (371.28, 167.08)-(424.22, 311.58): the pile type does not fit sheet 2.
 
 ## RebarX's findings
 
