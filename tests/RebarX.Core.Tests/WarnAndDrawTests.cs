@@ -326,6 +326,27 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { BarRole.Spiral }, schedule.Types[0].Bars.Select(b => b.Role).Distinct());
         }
 
+        /// <summary>#1886: a type with no zones in any table is not finished, not wrong; one zone, even a ring's, makes the rest missing.</summary>
+        [Theory]
+        [InlineData(false, IssueSeverity.Info)]
+        [InlineData(true, IssueSeverity.Warning)]
+        public void A_type_with_no_zones_at_all_is_information_and_with_one_a_warning(bool ring, IssueSeverity severity)
+        {
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Spiral.Clear();
+            if (!ring) input.Rings.Clear();
+
+            PileSchedule schedule = input.Build();
+
+            List<Issue> none = schedule.Issues.Where(i => i.RuleId == PileRules.NoZones).ToList();
+            Assert.Equal(new[] { ("longitudinal", severity), ("spiral", severity) }, none.Select(i => (i.Data["role"], i.Severity)));
+            // The bars stay blocked, as before.
+            Expect.Blocks(none[0], (OutputKind.LongitudinalBars, "P1"), (OutputKind.RingBars, "P1"));
+            Expect.Blocks(none[1], (OutputKind.SpiralBars, "P1"));
+            Assert.Empty(Expect.Type(schedule, "P1").Bars);
+        }
+
         /// <summary>A pitch or a ring spacing no more than its bar: the turns run into each other. The drawing stops; the bars stay listed.</summary>
         [Theory]
         [InlineData(10, 2000, PileTables.Pitch)]

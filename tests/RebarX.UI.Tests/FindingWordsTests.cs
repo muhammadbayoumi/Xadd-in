@@ -64,7 +64,7 @@ namespace RebarX.UI.Tests
             string[] close = Of(PileRules.ClearSpacing, Put(PileTables.Longitudinal, 0, PileTables.Count, 40));
             Assert.NotEmpty(close);
             Assert.All(close, words => Assert.StartsWith("Warning: P1's main bars are ", words));
-            Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are drawn as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
+            Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are made as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
                                                        words.Replace(" at the lap", "").Replace("from 8,500 to 10,000", "from 0 to 10,000")));
         }
 
@@ -85,9 +85,7 @@ namespace RebarX.UI.Tests
             => Assert.Equal(new[]
             {
                 Warning("P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down.",
-                        "The cage is too short to hold one. Correct Cage length in Pile types."
-                        + " P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down."
-                        + " The cage is too short to hold one. Correct Cage length in Pile types."),
+                        "P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down. Correct Cage length in Pile types."),
             }, Of(PileRules.NoZones, Put(PileTables.Types, 0, PileTables.CageLength, 9)));
 
         [Fact]
@@ -97,7 +95,7 @@ namespace RebarX.UI.Tests
 
         [Fact]
         public void Ring_zones_that_end_before_the_first_ring_of_a_long_cage_do_not_blame_the_cage()
-            => Assert.Equal(new[] { Warning("P1 has no rings: its ring zones end before the first ring, 75 mm down.", "They are too short to hold one. Correct Length in Ring zones.") },
+            => Assert.Equal(new[] { Warning("P1 has no rings: its ring zones end before the first ring, 75 mm down.", "Correct Length in Ring zones.") },
                             Of(PileRules.NoZones, Put(PileTables.Rings, 0, RebarXTables.Length, 50)));
 
         [Fact]
@@ -117,7 +115,7 @@ namespace RebarX.UI.Tests
             object[] row = Example.Rows()[PileTables.Types][0];
             object[] blank = (object[])row.Clone();
             blank[0] = null;
-            Assert.Equal(new[] { Warning("A row of Pile types has no Type.", "The row is left out, as no zone can name it. Type its mark: Type in Pile types.") },
+            Assert.Equal(new[] { Warning("A row of Pile types has no Type.", "A row with no Type is left out, as no zone can name it. Type its mark: Type in Pile types.") },
                          Of(PileRules.TypeWithoutMark, new KeyValuePair<string, object[][]>(PileTables.Types, new[] { row, blank })));
             Assert.Equal(new[] { Warning("Type P1 is on 2 rows of Pile types.", "Its first row is used and the others are left out, as a mark names one type. Change the mark on the other rows.") },
                          Of(PileRules.TypeMarkRepeated, new KeyValuePair<string, object[][]>(PileTables.Types, new[] { row, row })));

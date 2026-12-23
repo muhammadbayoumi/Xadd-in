@@ -106,7 +106,9 @@ namespace mbi.rebarx.ui.results
             List<string> blocks = first.Blocks.Concat(second.Blocks).Distinct(StringComparer.Ordinal).ToList();
             // Two that say one sentence say it once.
             if (worded && second.Title == first.Title && (second.Detail == null || second.Detail == first.Detail)) worded = false;
-            string detail = worded
+            // One cell to correct for both, as a cage too short for a turn and for a ring, is said once, at the end.
+            string detail = worded && first.RuleId == PileRules.NoZones && first.Detail == second.Detail ? second.Title + " " + second.Detail
+                : worded
                 ? string.Join(" ", new[] { first.Detail, second.Title, second.Detail }.Where(words => !string.IsNullOrEmpty(words)))
                 : first.Detail;
             return new Finding(first.RuleId, first.Severity, first.Title, detail, first.SectionId, first.Subjects, first.Fixes, blocks);

@@ -59,7 +59,7 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.TypeWithoutMark:
                     title = "A row of Pile types has no Type.";
-                    detail = "The row is left out, as no zone can name it. Type its mark: " + Cell(PileTables.Types, PileTables.Type) + ".";
+                    detail = "A row with no Type is left out, as no zone can name it. Type its mark: " + Cell(PileTables.Types, PileTables.Type) + ".";
                     return true;
                 case PileRules.TypeMarkRepeated:
                     title = "Type " + data.Text("type") + " is on " + data.Text("count") + " rows of Pile types.";
@@ -98,8 +98,8 @@ namespace mbi.rebarx.ui.results
                     if (data.Has("cage"))
                     {
                         title = NoneFits(data);
-                        detail = data.Number("cage") > data.Number("first") ? "They are too short to hold one." + Correct(ZonesOf(data.Text("role")), RebarXTables.Length)
-                                                                            : "The cage is too short to hold one." + Correct(PileTables.Types, PileTables.CageLength);
+                        detail = (data.Number("cage") > data.Number("first") ? Correct(ZonesOf(data.Text("role")), RebarXTables.Length)
+                                                                            : Correct(PileTables.Types, PileTables.CageLength)).TrimStart();
                         return true;
                     }
                     title = data.Text("type") + " has no " + Zones(data.Text("role")) + ".";
@@ -161,7 +161,7 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             title = type + "'s " + bars + " are " + data.Mm("clear") + " mm apart" + where + ", under the least, " + data.Mm("minimum") + " mm.";
-            detail = "They are drawn as typed, but concrete may not flow between them. Correct "
+            detail = "They are made as typed, but concrete may not flow between them. Correct "
                      + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or " + Cell(PileTables.Longitudinal, PileTables.Bar) + ", or "
                      + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";
         }

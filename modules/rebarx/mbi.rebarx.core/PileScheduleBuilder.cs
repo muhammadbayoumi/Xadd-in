@@ -769,7 +769,9 @@ namespace mbi.rebarx.core
                     {
                         // With no spiral the main bars stand as if its bar were 0, and the rings with them (#1839).
                         bool main = role == BarRole.Longitudinal;
-                        Add(PileRules.NoZones, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                        // A type with no zones in any table is not finished yet, not wrong (#1886).
+                        bool started = AllRoles.Any(r => type.Zones(r).Count > 0);
+                        Add(PileRules.NoZones, started ? IssueSeverity.Warning : IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
                             main ? Keys(type.Mark, role, BarRole.Ring) : Keys(type.Mark, role),
                             new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)) });
                         type.Blocked.Add(role);

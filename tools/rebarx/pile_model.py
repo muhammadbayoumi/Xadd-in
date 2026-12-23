@@ -1369,7 +1369,7 @@ def schedule(case, suggest=True, rise=None):
         for role in ROLES:
             if not zones[role]:
                 if role != "ring":
-                    issues.append(issue("Z-02", "Warning", type=mark, role=role))
+                    issues.append(issue("Z-02", "Warning" if any(zones.values()) else "Info", type=mark, role=role))
                     blocked |= {role, "ring"} if role == "longitudinal" else {role}
             elif coverage(zones[role], cage, mark, role, issues):
                 blocked.add(role)
@@ -2553,6 +2553,9 @@ def warned_cases():
         if name == "cover-negative":
             pile["preferences"]["cover"] = 100.0
         yield dict(id="warned-" + name, note="#1839: " + note, input=pile)
+    empty = warned_pile(spacing=None)
+    empty["longitudinal"], empty["spiral"] = [], []
+    yield dict(id="warned-no-zones", note="#1886: a type with no zones in any table is not finished yet: Z-02 is an Info.", input=empty)
     yield dict(id="warned-lap-three", note="#1839: main laps of 480Ø, 12,000, on bundles of three: the blank's 60Ø and 20 % more, "
                "as a blank lap, 1,800 (#1580); K-10 has nothing to say.",
                input=warned_pile(cage=18000.0, count=24, bundle=3, laps=(480.0, 48.0, 48.0), stagger="OneLap"))

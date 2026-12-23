@@ -14,7 +14,9 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.window;
+using mbi.platform.validation;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using mbi.window.core;
@@ -673,6 +675,33 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void WarningsPage_SaysWhyATypeWithNoZonesHasNoBars_ThoughItOnlyInforms()
+        {
+            // P2 is typed and has no zones yet (#1886): neither an error nor a warning, and still named beside the drawings.
+            WorkbookSnapshot book = Example.Workbook(Sheet.Read(RebarXTables.PileTypes,
+                Sheet.Row("P1", 1200, 75, 18000, null), Sheet.Row("P2", 1200, 75, 18000, 4)));
+            RebarXRead read = RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
+            ProjectWarnings page = ProjectWarnings.Of(read, new PileLeftOut[0]);
+
+            Assert.Equal((0, 0), (page.Errors, page.Warnings));
+            TypeWarnings p2 = Assert.Single(page.Types);
+            Assert.Equal("P2", p2.Mark);
+            Finding why = Assert.Single(p2.Findings);
+            Assert.Equal((Severity.Info, "P2 has no main bar zones."), (why.Severity, why.Title));
+            Assert.Contains("P2 has no spiral zones.", why.Detail);
+
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            var reader = Reader.Example();
+            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, null), Sheet.Row("P2", 1200, 75, 18000, 4)) });
+            using (RebarXContent content = Content(context, reader))
+            {
+                Slot(Export(content)).Press();
+                Assert.Contains(Squeezed("P2's main bars and rings are left out."), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
+                Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("Bridge - Warnings.pdf (1 pile type with no zones).", StringComparison.Ordinal));
+            }
+        }
+
+        [Fact]
         public void WarningsPage_ListsATypeWithNoSheet_ThatHasNoFinding()
         {
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
@@ -952,18 +981,19 @@ namespace RebarX.UI.Tests
                 // P3 has no finding, and is there because its drawings don't fit on a sheet (#1858).
                 int p3 = text.IndexOf(Squeezed("Pile type P3"), StringComparison.Ordinal);
                 Assert.True(p4 < p3 && p3 < p1, text);
-                // Where it is, and an Info left to the Issues tab.
+                // Where it is, and an Info left to the Issues tab, save that P4 has no zones yet (#1886).
                 Assert.Contains(Squeezed("Piles · Q1"), text);
-                Assert.DoesNotContain("Info", text);
+                Assert.DoesNotContain("Info", text.Substring(p3));
+                Assert.Contains(Squeezed("Info P4 has no main bar zones."), text.Substring(p4, p3 - p4));
 
                 // The message counts what the page numbers, and names the page.
                 StatusItem saved = Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
                 Match counted = Regex.Match(saved.Text, @"^Saved " + Regex.Escape(sheets[0]) + @" and Bridge - Warnings\.pdf \((.+)\)\.$");
                 Assert.True(counted.Success, saved.Text);
-                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 5 warnings", counted.Groups[1].Value);
+                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 4 warnings", counted.Groups[1].Value);
                 Assert.Contains(Squeezed(counted.Groups[1].Value), text);
                 Assert.Equal(1, Regex.Matches(text, @"(?<!-\d)\dError").Count);
-                Assert.Equal(5, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
+                Assert.Equal(4, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
 
                 // Nothing of it on the sheet.
                 string sheet = cad ? Squeezed(string.Concat(CadTexts(Path.Combine(_folder, sheets[0])))) : PdfText(Path.Combine(_folder, sheets[0]));
