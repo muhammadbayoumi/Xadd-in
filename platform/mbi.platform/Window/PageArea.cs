@@ -995,12 +995,10 @@ namespace mbi.platform.window
         private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
         private int _top;
 
-        // Tailwind's pulse: 2 seconds a round. A frame each 50 ms, 20 a second, is the session's own value: between two
-        // frames the bars' opacity changes by 2.5 % of full on average, and by 4.2 % at most, where the curve is steepest.
-        // The Issues list's bars take this frame and Shade, so the window has one pulse (#1438 round 6, review A should 1;
-        // #941 plans one home for the rest of the skeleton's look).
+        // Tailwind's pulse: 2 seconds a round. A frame each 50 ms, 20 a second, is the session's own value: the change
+        // between two frames stays under 2 % of the bars' opacity.
         private const int RoundMs = 2000;
-        internal const int FrameMs = 50;
+        private const int FrameMs = 50;
 
         internal Skeleton(PageColours colours, int dpi, string title, bool animate)
         {
@@ -1045,13 +1043,6 @@ namespace mbi.platform.window
             return t < 0.5 ? 1 - 0.5 * eased : 0.5 + 0.5 * eased;
         }
 
-        /// <summary>
-        /// The bars' colour at <paramref name="ms"/> into the pulse: <paramref name="bars"/> at <see cref="Opacity"/>, laid
-        /// over <paramref name="back"/>, as a CSS opacity is drawn.
-        /// </summary>
-        internal static Color Shade(Color bars, Color back, long ms) =>
-            PackColours.Over(back, Color.FromArgb((int)Math.Round(255 * Opacity(ms)), bars));
-
         // cubic-bezier(0.4, 0, 0.6, 1): the curve's y where its x is x, found by bisection on x(u).
         private static double Ease(double x)
         {
@@ -1079,7 +1070,11 @@ namespace mbi.platform.window
             int pad = DpiScale.ToPixels(PageArea.Gap, _dpi), top = DpiScale.ToPixels(_top, _dpi), h = DpiScale.ToPixels(16, _dpi);
             int step = h + DpiScale.ToPixels(8, _dpi), r = DpiScale.ToPixels(6, _dpi), full = Width - 2 * pad;
             Color bars = _colours.Skeleton;
-            if (Pulses) bars = Shade(bars, back, _clock.ElapsedMilliseconds);
+            if (Pulses)
+            {
+                int alpha = (int)Math.Round(255 * Opacity(_clock.ElapsedMilliseconds));
+                bars = PackColours.Over(back, Color.FromArgb(alpha, bars));
+            }
             using (var brush = new SolidBrush(bars))
             {
                 for (int i = 0; i < Widths.Length; i++)
