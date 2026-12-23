@@ -95,7 +95,7 @@ namespace RebarX.UI.Tests
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
-                                                          "Twenty five mm", "BS 8666:2005", "Type", null, null);
+                                                          true, "BS 8666:2005", "Type", null, null);
 
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()
@@ -184,7 +184,6 @@ namespace RebarX.UI.Tests
             [PileTables.LapClearSpacing] = typeof(LapClearSpacing),
             [PileTables.RingDistribution] = typeof(RingDistribution),
             [PileTables.SpiralEndTurns] = typeof(SpiralEndTurns),
-            [PileTables.CutLengthRounding] = typeof(CutLengthRounding),
             [PileTables.BarShapeReference] = typeof(BarShapeReference),
             [PileTables.KeyPlanPiles] = typeof(KeyPlanPiles),
             [PileTables.BarsPastZoneChange] = typeof(BarsPastZoneChange),

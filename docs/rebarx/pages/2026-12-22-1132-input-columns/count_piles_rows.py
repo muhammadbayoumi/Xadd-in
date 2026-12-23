@@ -88,7 +88,12 @@ for f in files:
         spans.append((m.start(), src.index(";", m.end())))
     # Rows given to a table by name, as a dictionary's entry: rows[PileTables.Piles] = new[] { Sheet.Row(...), ... }.
     for m in re.finditer(r"\[\s*(?:PileTables|RebarXTables)\.Piles\s*\]\s*=", src):
+        # Only a brace that opens this entry's own value: one past a comma or a semicolon is the next entry's, as in
+        # [PileTables.Piles] = PileCells().ToArray(), whose rows PileCells' own span counts (round 8's review, R8-10).
         brace = src.index("{", m.end())
+        stops = [i for i in (src.find(",", m.end()), src.find(";", m.end())) if i >= 0]
+        if stops and min(stops) < brace:
+            continue
         spans.append((m.start(), close_of(src, brace)))
     for a, b in spans:
         for r in re.finditer(r"Sheet\.Row\(", src[a:b]):

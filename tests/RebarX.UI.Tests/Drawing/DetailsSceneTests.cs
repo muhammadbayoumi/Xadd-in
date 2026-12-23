@@ -115,6 +115,31 @@ namespace RebarX.UI.Tests.Drawing
             });
         }
 
+        // #1556: the ring detail writes B, the lap the ring is bent with, then the lap Settings asks for, which B meets (the
+        // owner's «LAP 770 mm (48Ø)» on #1556, 2026-12-23). Rounded as the code says, 48 H12s, 576, go up to 580, and 48 H16s,
+        // 768, to 770; not rounded, B is the lap asked for.
+        [Theory]
+        [InlineData(12.0, true, 580.0, "LAP 580 mm (48\u00D8)")]
+        [InlineData(16.0, true, 770.0, "LAP 770 mm (48\u00D8)")]
+        [InlineData(12.0, false, 576.0, "LAP 576 mm (48\u00D8)")]
+        [InlineData(16.0, false, 768.0, "LAP 768 mm (48\u00D8)")]
+        public void A_ring_details_lap_writes_its_B_then_the_lap_settings_ask_for(double bar, bool roundAsCode, double b, string words)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 48, 100, roundAsCode: roundAsCode, cover: 75),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, bar, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2.5, -20.5) });
+            PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
+            Assert.Equal(48, type.RingLapInBars);
+            Assert.Equal(b, type.Bars.Single(r => r.Role == BarRole.Ring).B);
+
+            Scene scene = DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1");
+            Assert.Equal(words, Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<ArcDimension>()).Text);
+        }
+
         [Fact]
         public void A_ring_details_lap_is_an_arc_dimension_outside_the_arc()
         {

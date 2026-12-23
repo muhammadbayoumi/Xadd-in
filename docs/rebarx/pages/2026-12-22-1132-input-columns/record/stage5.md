@@ -1442,7 +1442,7 @@ Round 6's review is -7969841129. It found no must fix and no should fix, so the 
   - #1607 adds result columns after Pile types' last column.
   - Where they sit beside CSL tube count and Test pile follows the coordinator's single rule for results and later inputs, which #1607's concept check raised as its point 10.
   - Main has no result columns yet, so the mock draws the same row under either rule.
-  - *Corrected 2026-12-23, after round 7's review (R7-1, -7971248995): these lines were stale when posted. #1607 had already moved its results to right after Pile count (`e2d2559d`), and the coordinator then ruled that a new input with no place in v26 goes after Checks (-7970605970). Round 8 draws that: the mock holds #1607, and CSL tube count and Test pile follow Bottom cover, after Checks.*
+  - *Corrected 2026-12-23, after round 7's review (R7-1, -7971248995), and narrowed after round 8's (R8-9, -7972543149): the first of these lines was stale when posted, as #1607 had already moved its results to right after Pile count (`e2d2559d`); the last held until #1607 merged at 22:56Z. The coordinator then ruled that a new input with no place in v26 goes after Checks (-7970605970). Round 8 draws that: the mock holds #1607, and CSL tube count and Test pile follow Bottom cover, after Checks.*
 - **R6-4, done.** Row 5 now cites `Inputs.cs:934-979`, found in the file by their text.
 - **R6-5, done.**
   - Marker 1 names CSL tube count's header, with Test pile's beside it.
@@ -1788,3 +1788,510 @@ Round 7's review is -7971248995. It found no must fix, one should fix (R7-1) and
 - **#1607** merged as `11ae363e`, and was reverted as `8e3f7bae` when main's tests failed on the merge commit. #1378 part 2 comes back as a new PR that reverts the revert.
 - **The mock** merged today's main (`ff542c42`), then reverted the revert (`987809a9`), so it still holds #1607's columns, as that PR will.
 - **The captures stand.** The mock's code at `24a0fd53` is the same as at `413f0f4c`, where every state was captured, except for the one comment (`git diff 413f0f4c 24a0fd53 -- modules platform tools tests`).
+
+*Overtaken three minutes after posting (round 8's review, R8-8, -7972543149): main reapplied #1607 as #1654 (`4f2c125b`), and the mock merged main as `0e8f6afc`, which changed none of its code.*
+
+**Round 8** (-7972543149), word for word:
+
+## #1132 step 3, stage 5 round 8: independent review of round 8's change at `0e8f6afc`
+
+I did not draw this mock-up. This review covers only what round 8 changed:
+- the six commits from `9952c953` to `0e8f6afc`;
+- the captures and pictures that changed;
+- the page's changed words;
+- the record: `stage4-r8.md`, `dispositions-r7.md`, the R6-3 correction and `stage5.md`;
+- the row counter.
+
+I read the brief, stage 5 of the `mbi-design` skill and `.claude/mbi-design-profile.md`. I used git and gh as the brief allows, and Python on the captures in the scratchpad to compare pixels and measure columns. I ran no build, no test and no gallery, and posted nothing. Two `git fetch` calls went beyond the brief's list: I used them to see main's and #1665's new heads. They changed no branch and no file, and I deleted the one ref they made.
+
+**Verdict: no must fix, three should fix, nine optional.** The code, the runs and the drawn order hold. The three should-fix findings are about what the page and the sheet say, and about a collision that opened after the sheet was posted.
+
+### What holds
+
+**The code**
+- `git diff 413f0f4c 0e8f6afc -- modules platform tools tests` changes one line: the comment at `modules/rebarx/mbi.rebarx.ui/RebarXTables.cs:307`.
+- `git diff 24a0fd53 0e8f6afc` is empty, so the two trees are identical.
+- `413f0f4c`'s scroll (`tools/gallery/RebarXScenarios.cs:138-141`) is the same call as the one in `pile-types` (`:124-125`), `pile-types-problems` (`:126-131`) and `marked-pile-types` (`:217-218`). The call is `ShowColumn(form, RebarXTables.HeaderOf(PileTables.Types, PileTables.TestPile))`.
+  - It scrolls only when Test pile is not wholly in view (`:342`).
+  - `old-pile-types` at 1100 × 640 is pixel-equal in `cap8` and `cap8b`.
+- `987809a9` is the exact inverse of `8e3f7bae`: its diff equals `git diff 8e3f7bae 11ae363e`.
+- #1654 (`23c2a26b`) equals #1607's last head, `1caf0a4a`, on all 13 of #1607's code files. `git diff 9f3293a9 1caf0a4a` is empty on those files.
+- `86b5a718` differs from #1654 on five files: `RebarXDrawingTab.cs`, `TableView.cs`, `TableRecordTests.Kinds.cs`, `DrawingTabTests.cs` and `PageBodyTests.cs`.
+  - Each difference is main's own: #1605, #1630 and #1602, which reached #1607 through `ee298ae9`.
+  - The mock already held all of them.
+- `413f0f4c` differs from `4f2c125b` only in the mock's 12 files, so the captures ran on exactly #1654's code.
+- #1607's 27 files share none of the mock's 12.
+
+**The ruling, drawn.** I read -7970605970 and looked at all 8 changed pictures.
+- At 1100 × 640, every Pile types picture, light and dark, reads: Type, ×, Diameter, Cover, Cage length, Pile count, Mass per pile, Mass, Checks, Bottom cover, CSL tube count, Test pile.
+  - The results sit right after Pile count, and both new inputs sit after Checks.
+  - #1607's own record of its order, -7969865190, reads the same.
+- #1607 adds results to Pile types and to the zone tables only.
+  - The mock adds no input to a zone table, and Piles has no results.
+  - So no new #1132 input stands before #1607's results anywhere.
+- Platform follows Toe (`RebarXTables.cs:308`).
+- Tab passes over the three results (`platform/mbi.platform/Window/Table/TableEditor.Input.cs:530-566`). The order therefore adds no key press between Pile count and Bottom cover.
+
+**The pictures and the runs**
+- Captures, `cap7b` against `cap8b`, compared on all four channels: 174 compared, 160 equal and 14 different.
+  - The 14 are exactly the seven Pile types states, each at both sizes.
+  - Alpha differs nowhere.
+- `cap8` against `cap8b`: only `old-pile-types` at 600 × 400 differs, light and dark.
+- Every run in `cap7b`, `cap8` and `cap8b` is version 1.0.1.90, at 144 DPI and PerMonitorV2, and every scenario was captured and settled: A 118, B 20, C 20, Abefore 16.
+  - `cap8b` ran from 22:55:43Z to 22:57:08Z, after `413f0f4c` and before `aaa2d602`.
+  - `markers.md` and `model-1132.json` are byte-equal to round 7's in every run, and `models/` equals `cap8b`'s.
+- Pictures, `shots-r7` against `shots`: 79 of 87 are equal and 8 differ, as claimed.
+  - The eighth is v26's Pile types comparison.
+  - Its concept half moved by at most 27 levels, with no pixel over 32: that is re-encoding.
+- `measure-r8.json` equals `measure.json`.
+- `docs-1132` equals the built page. #1631 at `b5f8f49c` holds the same 125 files; nine text files differ only in line endings.
+
+**The page's words**
+- The intro matches how each item settles.
+  - Two items are matched in the mock: 3, Platform, and 7, the two inputs.
+  - The others are filed on #1289, #1377 or #1395, or settled by an answer (#1291).
+- The mapping row names v26's columns as they are drawn in `docs/rebarx/pages/2026-12-16-piles-module-concept-v26/v26.html`.
+  - That file's Pile types table has Mark, Diameter, Cover, Cage, Piles, Steel per pile, Total and Checks.
+  - #344's later inputs come after Checks.
+  - v26 has no Bottom cover.
+- The page says nothing reads CSL tube count or Test pile yet. That holds: in `modules`, nothing reads `PileTypeRow.CslTubes` or `.TestPile` beyond V-01 (`PileScheduleBuilder.cs:244-247`).
+- The paste rule is where the page says it is, `TableEditor.Input.cs:137-176`. How far it reaches is in R8-4.
+
+**The record**
+- Every claim on `stage4-r8.md`'s changed lines holds at `0e8f6afc`, except where a finding below says otherwise. The changed lines are 1, 3, 5, 11-12, 14-25, 32, 50, 51, 57, 134, 174-175, 184 and 186.
+- The posted comments equal their files, apart from a trailing newline. They are -7971294513 (edited at 23:20:30Z), -7971276235 and -7969940328.
+- `stage5.md` carries round 7's review word for word.
+
+**The counter**
+- It reproduces every claimed count:
+  - 21 rows in 7 files at `0e8f6afc`;
+  - 23 in 7 at `ce826907`, and also at #1597's last head, `c3a4ad61`;
+  - 23 in 8 at #1651's `b8fc3086`;
+  - 25 in 8 on the merge `bbdb6d02`.
+- My own search found no positional Piles row that it misses:
+  - **Tests:** `Sheet.Read`, `ReadNamed` and `ReadUnder`, `Store` dictionaries, `object[]` literals and index writes.
+  - **The gallery:** `TableEditorSamples.Pile()` fills Platform by name, and `RebarXScenarios.cs:510-511` index Pile types, not Piles.
+  - **Production:** `PileInput` reads Piles by name and writes none.
+  - **The core's tests:** they read JObjects by name, and `PileRow`'s `platform` is its last optional parameter (`Inputs.cs:1241-1242`).
+- The docs pages' measuring programs have 8-value rows, but no project builds them, as round 7 found.
+
+**The other axes, on round 8's changes**
+- **Values and contrast:** round 8 types no value and adds no colour. The results' derived look is main's (#1562, #1607).
+- **Native-first and Excel's thread:** nothing new is drawn.
+- **Cost:** no request is added. The scroll runs in the gallery only.
+- **Smallest size:** Type stays frozen at 600 × 400 in every picture, so nothing that identifies a row is cut. R8-1 covers what else that size hides.
+
+### Findings
+
+**R8-1, should fix: the page names one cost of the ruling. At the minimum size there is a second, and no picture shows it any more.**
+- The ruling itself is not in question; the page's account of its cost is. Item 7 says "The rule has one cost", meaning the paste.
+- **Round 7.** Every Pile types picture at 600 × 400 showed the table as it opens. CSL tube count and Test pile were in view.
+  - The rows' lines end at x = 836 in `cap7b`, where the last column ends.
+  - The view runs to x = 950: the lines run that far in `cap8`.
+- **Round 8, before the scroll.** With the three results in front of them, the inputs open past the edge. The capture is `cap8/A/RebarX-clay-light-1132-old-pile-types-600x400.png` in the scratchpad, taken at `9f3293a9`.
+  - Bottom cover ends at x = 872.
+  - CSL tube count is 126 px wide and shows 78 px: its header is cut, and its right-aligned values are out of view.
+  - Test pile, 74 px wide at x = 998-1072, is wholly out of view.
+  - `stage4-r8.md:17` records this, but as the reason for the scroll, not as a cost.
+- **Round 8, after the scroll.** In round 7, `ShowColumn` did nothing at 600, because Test pile always fit. It now scrolls all four Pile types states, and `413f0f4c` added the fourth.
+  - No picture shows how Pile types opens at the minimum size.
+  - In v26's comparison, v26's table appears as it opens, beside the mock's table scrolled: Diameter is out of view and Cover is cut to 14 px (x = 207-221).
+- Q3 asks the owner to confirm "the placements … as drawn".
+- **Fix:**
+  - Name the second cost in item 7. At 600 × 400 the two new inputs open past the edge and need a scroll. Placed before the results, they would end at x = 836, as round 7's captures show: 114 px inside the view.
+  - Let one picture show the table as it opens. `cap8`'s capture is already taken.
+- Axes 5, 7 and 8.
+
+**R8-2, should fix: #1665 is not on the collisions line. It changes how every grid in the mock is drawn, and it shares three of the mock's files.**
+- #1665 is a draft for #1377's task 3.
+  - It opened at 23:35:55Z, after the sheet's last edit at 23:20:30Z.
+  - Its RebarX part was committed at 23:47:48Z, as `728bcb5b`.
+- The three files it shares with the mock:
+  - `platform/mbi.platform/Window/Table/TableEditor.Input.cs`: its `Widen`, near `:841-870`, away from the paste rule;
+  - `modules/rebarx/mbi.rebarx.ui/RebarXTables.cs`: `Millimetres` becomes internal;
+  - `modules/rebarx/mbi.rebarx.ui/RebarXDerived.cs`: From–to's unit.
+- `git merge-tree` of `0e8f6afc` with `728bcb5b` is clean.
+- What it changes in every picture:
+  - a header shows its unit;
+  - a number header stands on the right;
+  - the columns fill the width.
+- In Pile types, six headers before CSL tube count gain a unit:
+  - Diameter, Cover, Cage length and Bottom cover take "mm" (`RebarXTables.cs:112-115`);
+  - the two masses take "kg" (#1665's `RebarXResults.cs`).
+  - The wider headers push the two inputs further past the 600 × 400 view (R8-1).
+- Item 6 on the page leaves units in the headers to #1377, and #1665 is that work, in flight.
+- **Fix:**
+  - Add #1665 to the collisions line: which lands second, and what each then draws again.
+  - Link it from item 6.
+- Axis 10.
+
+**R8-3, should fix: in `pile-types-problems`, P3's Checks is drawn blank, but the build will count «1 error» there.**
+- `stage4-r8.md:51` lists Checks on P1, P2, P4 and P5, and says nothing of P3. P3's Test pile is "Yse", and the cell is marked.
+- The mock passes Test pile to the core as Yes or No:
+  - `PileInput.cs:203` compares the option with Yes;
+  - `Inputs.cs:1045` takes a `bool testPile`.
+- So the core never sees "Yse". Checks counts only the core's issues that name the type (`RebarXResults.cs:406-426`).
+- Stage 3 settled otherwise (`stage123.md`, Stage 3, point 1): the core takes a `TestPile` option, and V-01 refuses a value outside it.
+  - V-01's issue names the type (`PileScheduleBuilder.cs:1971`).
+  - So under the core PR, P3 shows «1 error», just as P2 does for its CSL tube count of 20.
+- Round 8 is the first round to draw Checks, so it is the first time the mock's stand-in for the core shows in a picture.
+- **Fix, either of:**
+  - one sentence on line 51: P3's Checks is blank because the mock passes Test pile as Yes or No, and the core PR makes it «1 error»;
+  - make the mock pass the option, and capture again.
+- Axis 5.
+
+**R8-4, optional: the page states the paste cost more narrowly than the probe found it. It never states it more widely.**
+- Item 7 leaves out what the refusal says: «Error: [words pending #296]». So the window does not say why, which is the probe's own point (#1643 -7970715628).
+- Item 7 says "a block pasted from Excel". The rule refuses any pasted tab-separated block, wherever it was copied from (`TableEditor.Input.cs:137-176`).
+- Item 7 says a block that "spans the results". A block that only reaches into them is refused too. The probe's `30⇥80` at P1's Pile count is refused at Mass per pile.
+
+**R8-5, optional: the dash sentence in `stage4-r8.md:51` blames P4's and P5's diameters, which are not the whole cause.**
+- P4 and P5 are made with only a Diameter and a Cage length (`RebarXScenarios.cs:513-519`), as `pile-types`' P4 is (`:294-302`).
+- That P4 shows the dash with a valid Ø1500 (`stage4-r8.md:50`).
+- Only P1's dash is its diameter's doing.
+
+**R8-6, optional: the record gives the wrong reason for the revert.**
+- It is worded three ways:
+  - "when its tests failed on main" (`stage4-r8.md:5`);
+  - "when main's tests failed" (`:174`);
+  - "when main's tests failed on the merge commit" (`dispositions-r7.md:28`).
+- `23c2a26b`'s message says main's run "had crashed in Platform.Tests' x86 test host (#1622's flake)". The same tree had passed as the PR's own run.
+- "Its tests failed" blames #1607's tests.
+
+**R8-7, optional: the footer names the wrong commit for the captures.**
+- It says the pictures are captures of the mock "at 0e8f6afc, which holds today's main".
+- They were taken at `413f0f4c`, as `stage4-r8.md:57` says: the same code apart from one comment.
+- Main is now `fc858ea8`.
+
+**R8-8, optional: `dispositions-r7.md:28-29` went out of date three minutes after it was posted.**
+- Posted at 23:09:31Z, it says two things:
+  - #1378 part 2 "comes back as a new PR";
+  - the mock "merged today's main (`ff542c42`)".
+- #1654 merged at 23:12:38Z.
+- The page embeds those lines word for word with no dated note. The R6-3 correction does carry one.
+
+**R8-9, optional: the R6-3 correction says too much.**
+- `dispositions-r6.md:18` says "these lines were stale when posted".
+- Line 15 was: `e2d2559d` moved #1607's results at 22:17:00Z, before the post at 22:22:11Z.
+- Line 17, "Main has no result columns yet", stayed true until #1607 merged at 22:56:51Z.
+
+**R8-10, optional: when a Piles entry has no braces, the counter's dictionary form reads the next entry.**
+- `docs/rebarx/pages/2026-12-22-1132-input-columns/count_piles_rows.py:91` (on #1631) takes the first "{" after `[PileTables.Piles] =`, wherever it is.
+- At `tests/RebarX.UI.Tests/Fixtures.cs:110`, the entry is `[PileTables.Piles] = PileCells().ToArray(),`, so the brace it takes is Caps' entry, on `:111`.
+- No count changes today.
+
+**R8-11, optional: "if they merge first", at `stage4-r8.md:174`, no longer holds for #1597.**
+- #1597 merged at 23:39:07Z as `fc858ea8`, whose tree is its head `c3a4ad61`'s.
+- Main now holds 23 positional Piles rows in 7 files, and will hold 25 in 8 if #1651 lands before the UI PR.
+- Main still shares no file with the mock, and `git merge-tree` of `0e8f6afc` with `fc858ea8` is clean.
+
+**R8-12, optional: row 1's class does not say who decided.**
+- `stage4-r8.md:134` keeps the class "N (owner)", but the row now cites two coordinator's rulings: round 7's on Platform, and this round's on Pile types (-7970605970).
+- Neither is the owner's answer.
+- "N (owner; the coordinator's rulings)" would say who decided.
+
+### Not checked
+- How #1665's grids would look on these pages: nothing draws them yet.
+- What only a live window shows, such as a tooltip or a scroll made with the keyboard. I read these from the code only.
+
+### Summary
+- Must fix: 0.
+- Should fix: 3 (R8-1, R8-2, R8-3).
+- Optional: 9 (R8-4 to R8-12).
+
+**What was done with round 8's findings** (-7972702364), word for word:
+
+## #1132 step 3, stage 5 round 8: what was done with each finding
+
+Round 8's review is -7972543149: no must fix, three should fix (R8-1 to R8-3) and nine optional (R8-4 to R8-12). Each is answered in round 9. Round 9 also adds the page's Q3, the paste question, by the coordinator's ruling (-7971711132; #1658). Stage 5's ninth round reviews Q3 alone, and its tenth reviews this.
+
+**Should fix**
+- **R8-1, done.** One picture now shows Pile types as it opens.
+  - `pile-types` opens as the window does, unscrolled (`tools/gallery/RebarXScenarios.cs:126`, at `614cb499`). At 600 × 400, CSL tube count is cut and Test pile is out of view.
+  - The other three Pile types states still scroll to Test pile.
+  - v26's comparison takes `pile-types`, so it now sets both tables as they open.
+  - The concept section's Pile types item names this as the order's second cost, beside the paste.
+  - Every state was captured again at `614cb499`. Only `pile-types`' two captures at 600 × 400 changed, compared on RGB. The page's pictures that changed are the two of `pile-types` and v26's Pile types comparison.
+- **R8-2, done.** #1665 (#1377 task 3, a draft) is on the collisions line:
+  - it shares three of the mock's files;
+  - `git merge-tree` finds no conflict outside `RELEASE_NOTES.md`;
+  - its units in the headers push the two inputs further out at 600 × 400.
+
+  The concept section's grids item names it too.
+- **R8-3, done.** The `pile-types-problems` row now says why P3's Checks is blank: the mock passes Test pile to the core as Yes or No (`PileInput.cs:203`). The core PR gives the core the option and V-01 to refuse a value outside it (stage 3, point 1), so there P3 shows «1 error», as P2 does. The mock does not change for it: that is the core PR's work.
+
+**Optional**
+- **R8-4, done.** The concept item says a block pasted across the results is refused "from Excel or not". Q3's option A quotes the refusal's placeholder words.
+- **R8-5, done.** The dash sentence gives each cause: P1's refused diameter, and P4's and P5's being made with only a Diameter and a Cage length, as `pile-types`' P4 is.
+- **R8-6, done.** The sheet says #1607 was reverted when main's run crashed in Platform.Tests' x86 test host (#1622's flake). The page gives no cause.
+- **R8-7, done.** The runs are at `614cb499`, the head the page and the sheet name.
+- **R8-8, done.** Round 7's dispositions (-7971276235) carry a dated note that #1654 overtook them three minutes after posting.
+- **R8-9, done.** Round 6's R6-3 correction (-7969940328) now says that only the first of its three lines was stale when posted. The last held until #1607 merged at 22:56Z.
+- **R8-10, done.** `count_piles_rows.py` takes a brace only when it opens the entry's own value. No count changes.
+- **R8-11, done.** The counts are given at the new head:
+  - 23 rows in 7 files at `614cb499`, which holds #1597 through #1668;
+  - 25 in 8 with #1651.
+- **R8-12, done.** Row 1's class reads "N (owner; the coordinator's rulings under #1644)".
+
+**The mock** is at `614cb499`. It holds main `30e64033` and the scenario change; nothing else changed.
+
+**Round 9** (-7973125756), word for word:
+
+## #1132 step 3, stage 5 round 9: independent review of the page's Q3 (pasting from Excel across Pile types' results)
+
+I did not write this page. This review covers only Q3 and what it changed:
+- the diff from round 8's builder, `page-1132/build.py` in the scratchpad, to `page-1132-r9/build.py`: Q3, the lead, the title, the v26 item's new sentence and question.json's fourth question;
+- the page and the questions it writes, `dry1132r9/index.html` and `dry1132r9/question.json` in the scratchpad.
+
+The rest of round 8's change is the other reviewer's. Below, `build.py` is `page-1132-r9/build.py` and `question.json` is `dry1132r9/question.json`, both in the scratchpad.
+
+I read the brief, the `mbi-ask` skill, stage 5 of the `mbi-design` skill and `.claude/mbi-design-profile.md`. I used git and gh as the brief allows. I ran the builder once, on a copy of `page-1132-r9/` in a folder of my own outside the repository; the folder is now deleted. I ran no build, no test and no gallery, and posted nothing.
+
+**Verdict: no must fix, five should fix, seven optional.** The ten outcomes, the counts and the four probes hold, and nothing about pasting is built. The should-fix findings are about what Q3 tells the owner:
+- who decided the rule;
+- which ways out it offers;
+- the numbers its options carry;
+- what else the rule reaches.
+
+### What holds
+
+**The outcomes.** I applied `PasteText` (`platform/mbi.platform/Window/Table/TableEditor.Input.cs:148-224`) by hand to each of the ten pastes, in both orders.
+- As drawn, 5 are taken and 5 are refused. With the results after the inputs, all 10 are taken. Each cell of the table, the counts in Q3's text and #1643's four probes (-7970715628) agree.
+- Every refusal falls on Mass per pile, the first read-only column the block reaches (`:167-176`). It shows in the block's first line, before the past-the-last-column check (`:177-181`). "Where Bottom cover's value would land" is right in all five.
+- No case runs past the last column. The builder's `paste()` checks the two in the code's order (`build.py:484-489`).
+- The paste skips the × (`:163-164`), so it changes no outcome.
+- Pile types has no hidden column and no filled one. Only the zone tables call `SetFilled` (`modules/rebarx/mbi.rebarx.ui/RebarXContent.cs:977-985`).
+- On the new row, the block's first line fills the «*» row and later lines become inserted rows (`:188-189`, `:213-219`). So three rows pasted there are taken, with the results after the inputs.
+- A's second paste goes into a new type whose insert may still wait. It is kept and sent when the insert ends (`platform/mbi.platform/Window/TableEdits.cs:188`, `:376-418`).
+- In a release build under Q2's A, the two new inputs are absent. A whole row is then the older workbook's 6 values, and every outcome stays the same.
+- A's cost is true. The refusal reads «Error: [words pending #296]», word for word as #1643's probe found it. That is `ErrorPrefix` and `PasteOverDerived`, which is `Pending` (`platform/mbi.platform/Window/Table/TableEditorParts.cs:15`, `:18`, `:33`; `TableProblemWords.cs:21`). RebarX gives its results no refusal of their own (`modules/rebarx/mbi.rebarx.ui/RebarXResults.cs:173`).
+
+**The ruling's other points.**
+- The set of pastes is a row copied whole, the common partial blocks, and whole rows of several types. The row copied whole has 8 values, or 6 from an older workbook. None of the ten is a block nobody would copy.
+- "Both answers to To confirm keep this one order" is true. Neither "As drawn" nor "Keep today's two lines" touches Pile types' order (question.json's third question). R9-2 is about what the sentence leaves unsaid.
+- A comes first and is marked recommended, on the page and in question.json, and the builder checks this.
+  - A names its reason and its sources.
+  - It marks as the session's own the weighing of a second paste against a study.
+- B promises no design: the study "decides how such a block lands".
+- The place is right:
+  - Q3 follows To confirm in the nav (Q1, Q2, To confirm, Q3, Against v26, …), in the sections, and in question.json (Q1, Q2, The rest, Q3).
+  - To confirm is the only question that holds Pile types' columns: their words, and the look of a blank CSL tube count.
+- Nothing about pasting is built. The mock's only change to `TableEditor.Input.cs` makes `ReadClipboard` internal, for the record's editor (`git diff 4f2c125b 0e8f6afc`).
+
+**The rest of the page.**
+- The lead and the title say three questions.
+- The v26 item's new sentence points at Q3 and agrees with it.
+- No other text duplicates Q3. The page's other sentences on pasting are about the record's own editor, in the reference sheet and the review record.
+
+**The builder.**
+- Built from a copy, it writes a page and a question.json that are byte for byte the same as `dry1132r9`'s, and its checks pass.
+- Q3's digits come from the model's Pile types columns (`build.py:470`) and from the cases' own rows (`:492-515`).
+- A typed 7 or 11 in Q3 stops the build. A typed 4 would not, because the model allows 4 elsewhere. The code writes every count in Q3, so none is wrong today.
+
+**Collisions.**
+- Open PRs on the grid's files:
+  - #1665 changes `TableEditor.Input.cs` only in `RoomForColumn`, in two hunks from line 841.
+  - #1626 changes `TableEditor.cs` and `TableRecord.cs`.
+  - #1599 changes `TableView.cs`.
+  - None of them changes the paste rule.
+- Open issues on pasting:
+  - #1658 is Q3's own record.
+  - #1664 is R9-5.
+  - #1610 is on the page's list of filed issues.
+  - #1441 and #1442 are about batches that wait. #1441 says no page reaches its case today.
+
+**The other axes, on Q3.** Q3 draws nothing. So values, contrast, Native-first, Excel's thread and the smallest size do not arise. A costs nothing to build. B's cost is the subject of R9-3.
+
+### Findings
+
+**R9-1, should fix: Q3 tells the owner that he chose A on #147's row 28. The record shows that the study answered row 28 from the sources, and that he reviewed the answer.**
+- Q3 says "your A on #147's row 28" twice: in its first paragraph and in A's source (`build.py:550`, `:524`). It also says "Your two decisions meet here" (`:555`).
+- What the record on #147 holds:
+  - **Stage 2's map** (-7747853481) gives row 28 class N, with options A and B, and says "Recommend A". That is the session's recommendation.
+  - **Stage 3's answers** (-7748702806) hold three choices by the owner: the row mark, the row height and the loading state. The map's other N rows, 28 among them, "are answered from the sources".
+  - **-7761004514** answers row 28 as class R, from design 3.6.4 step 1, 3.9 and SP-E2, and says "The owner reviews these answers".
+  - **Stage 6** (-7768873517) records the owner's three choices: the row marks, the ×'s place and the ×'s look. Paste is not among them. The stage-6 page drew "paste refused over From" (`docs/platform/pages/2026-12-16-ws7-stage6/SHEET.md:16`).
+- The label began in #1643 -7970715628, as "#147's stage 3 row 28 (the owner's A)". From there it went into:
+  - the coordinator's ruling (-7971711132);
+  - #1658;
+  - #1378's merge note (-7971580293);
+  - this round's brief.
+- `mbi-ask` cites each recommendation's source as it is, and a source and an earlier answer are not the same thing. Told that he chose it, the owner weighs as his own a choice he did not make.
+- **Fix:**
+  - Cite the rule as it is. For example: "#147's row 28, which W-S7's study settled from the sources (design 3.6.4 and 3.9) and you reviewed with its pictures (#147 -7768873517)".
+  - Write "Two settled rules meet here" in place of "Your two decisions meet here".
+  - Tell the coordinator, so that #1658 says the same.
+- Axes 1 and 5.
+
+**R9-2, should fix: Q3 asks which rule gives way, and shows Pile types' order giving way, with its numbers. Yet it offers no option for that, and does not say why.**
+- Q3 says "No source says which gives way" (`build.py:556`).
+  - A keeps both rules. B changes the paste rule.
+  - Moving the results is shown in the table's last column ("10 of the 10 would be taken"). No option offers it.
+- "Both answers to To confirm keep this one order" (`:547-548`) is true. But it points at a question that never names Pile types' order: "The rest" asks about "the placements, the words, the two section lines, the derived CSL count and the long-text wrap".
+- The ruling speaks of "each column order it offers" and of "the order question" (-7971711132). The page has one order and no question on order. The owner meets the other order only as a column to compare.
+- **Fix, either of:**
+  - **Say why the order is not on offer,** in place of the To confirm sentence. The order is the coordinator's ruling, from v26 (#1132 -7970605970). The last column shows #1607's first order only for comparison.
+  - **Or, with the coordinator's word, offer it as C:** the results after the inputs, and all 10 pastes taken. Its cost:
+    - a departure from v26's order, which the owner judges under #1644;
+    - one anchor in `RebarXResults.cs:169-171`, which places all three results;
+    - the Pile types pictures, drawn again.
+
+    At 600 × 400 the eight inputs would then open in view and the results would need the scroll. Round 8's R8-1 measured the inputs ending at x = 836 with nothing after them, 114 px inside the view.
+- Axes 5 and 6.
+
+**R9-3, should fix: option B gives no number, and the options in question.json give none of the table's counts.**
+- By `mbi-ask`, each option says with numbers what the output becomes, and the options in the question tool carry their numbers.
+- On the page, B (`build.py:528-533`) says what a study does and what it costs, but it gives no count.
+- In question.json (`:684-687`):
+  - A says "two pastes", but not that 5 of the 10 are refused.
+  - B says nothing that can be counted.
+  - Q1's options carry their numbers; Q1's B, for example, gives "28 px".
+- **Fix:**
+  - A: "5 of the 10 pastes in the table are refused. A type, or many, goes in as two copies and two pastes."
+  - B: "Once the study lands, all 10 are taken. Until then, as A." Also name what B reaches (R9-4).
+- Axis 7, and `mbi-ask`.
+
+**R9-4, should fix: the zone tables are left out. Their rows are already refused in the same way, and B would change them too.**
+- Each zone table's From–to sits after Length (`modules/rebarx/mbi.rebarx.ui/RebarXDerived.cs:25`, `:42`). That puts it between Length and the table's last two inputs (`RebarXTables.cs:488-490`).
+- Where a type is chosen (#1299 part b), Type and No. are "read-only and closed to a paste" (`RebarXContent.cs:977-985`).
+- So all three zone tables already refuse a zone row copied whole from Excel.
+- #1643 -7970715628 gives this as a reason that A breaks no source: "the zone tables already work this way around From–to". #1378's merge note says the same.
+- Q3 narrows the rule to "a paste over a result" (`build.py:555`). The code refuses a paste at any read-only column (`TableEditor.Input.cs:169-176`).
+- B says the rule "changes for every page" (`build.py:530`), without saying which pages.
+- **Fix:**
+  - In Q3, one sentence: the zone tables already refuse a zone row copied whole, at From–to.
+  - The same fact beside A's source, as its precedent.
+  - B's reach: Pile types and the three zone tables, including Type and No. where a type is chosen.
+- Axes 5 and 10.
+
+**R9-5, should fix: A's cost leaves out the window's own copy. Once #1664 lands, a row copied in the window cannot be pasted back whole.**
+- #1664 (open, filed 2026-12-22 23:35Z) is done when "A copy of whole rows holds only the table's own columns, in Excel's order". It says it did not check what the window's own paste does with that copy.
+- Under A, that copy pasted back on Pile types' new row is the "whole row" case, refused at Mass per pile.
+- On a zone table it is refused at From–to, or at Type where a type is chosen.
+- Today's copy is refused too. It begins with a blank field, and holds the ×'s text and the results' values.
+- So under A, starting a new type from a copy of another takes two pastes, as one from another workbook does. With the results after the inputs, or after B's study, the copy would paste back whole.
+- **Fix:** one sentence in A's cost, and #1664 named on the page as a collision.
+- Axes 9 and 10.
+
+**R9-6, optional: two details of the table.**
+- **The ×.** The order sentence leaves out the × after Type (`TableEditor.cs:1157-1168`). The paste skips it (`TableEditor.Input.cs:163-164`). Saying so would stop a reader asking whether the × breaks a paste too.
+- **A type's values without its name.** That row reads "Diameter to Bottom cover" (`build.py:499`), which is an older workbook's block, as probed on #1643. In a #1132 workbook, a type's values without its name are Diameter to Test pile, 7 values. The outcome is the same.
+
+**R9-7, optional: what "Taken" rests on.**
+- "Taken" means that the block reaches no read-only column. But:
+  - each value is still checked against its column (`TableEditor.Input.cs:194-203`);
+  - a new row's Type is judged with the whole batch (#555).
+
+  One clause would say so.
+- The window's order is typed (`build.py:474`), and the outcomes come from a Python copy of `PasteText` (`:479-490`).
+  - Six of the ten pastes were never run in the window.
+  - #1643's probe ran at #1607's head, which had six inputs.
+  - I checked all ten by hand, and they agree.
+- The gallery could dump the window's column order with the model, as it dumps the Excel columns. The table would then rest on the code.
+
+**R9-8, optional: the builder does not check Q3's quoted words or its probe.**
+- These are typed: «Error: [words pending #296]» and "Each did as the table says" (`build.py:526-527`, `:553-554`).
+- #1643 is not in `RECORD` (`:35-36`), so no `page.quote` checks either one.
+- The probe's count, "four", is written as a word, which the number check cannot see.
+- The footer says two things that do not hold for Q3 (`:644-650`):
+  - that the page's words are read from the code or quoted from the record;
+  - that build.py checks every quote.
+
+  Q3's words are right today (see What holds).
+- **Fix:** read the prefix and `Pending` from `TableEditorParts.cs` at the mock, or copy #1643's comment into `record/` and quote it.
+
+**R9-9, optional: words, against Supabase's copywriting guide (`apps/design-system/content/docs/copywriting.mdx@86c813ec`).**
+- **"Both answers to To confirm"** uses a section's name as a noun. R9-2's fix replaces the sentence.
+- **"10 of the 10 would be taken"** reads better as "all 10 would be taken".
+- **"3 values, one a row"** (`build.py:513`) reads better as "3 rows of 1 value", as the row "3 rows of 8" does.
+- **"#1643 probed four of them … Pile count and Bottom cover, and one value"** reads as five items. Write "Pile count to Bottom cover".
+- **"on the cell where it stopped"** is vague. Write "on Mass per pile, in the paste's first row".
+- **"outside the four lanes"** is not explained, and the guide's Voice and tone asks that a precise term be explained when needed. Say what it means for the owner: another session builds it, beside step 3.
+- **"#1631 and the UI PR"**, in B's cost: #1631 is this page's docs PR. Q2 calls the two builds "the core PR" and "the UI PR".
+- **The count sentence breaks at 1:** "1 of these 10 pastes … are taken". No case reaches it today, but axis 7 asks for 0, 1 and many.
+- **The active voice** reads more plainly, as the guide prefers: "As drawn, the window takes 5 of these 10 pastes and refuses 5."
+
+**R9-10, optional: A's cost could name three more facts.**
+- The refusal says nothing to a screen reader. #1610, already on the page's list of filed issues, covers a pasted value.
+- #296, whose words would say why a paste is refused, is paused by the owner (#1658). So "Until #296's words land" has no date.
+- No picture shows the refusal on Pile types. W-S7's stage 6 drew one over From, and the gallery could draw this one too.
+
+**R9-11, optional: some text around Q3 is out of date.**
+- The page's `claude:search` description (`build.py:652-655`) does not mention Q3.
+- The builder's docstring (`:1-2`) and the title of `page-1132-r9/README.md` in the scratchpad ("two questions and what to confirm") predate Q3. They go to the repository with the page.
+
+**R9-12, optional: one sentence outside Q3 now contradicts it.**
+- To confirm's CSL item says that a blank CSL tube count shows its count "as Pile count's beside it" (`build.py:404`).
+- In Q3's order, Mass per pile, Mass, Checks and Bottom cover sit between Pile count and CSL tube count.
+- The sentence predates round 9, so it belongs to the other reviewer. It is named here because Q3 now states the order outright.
+
+### Not checked
+- Whether a read that binds A's new row between its two pastes could drop the second one: the case #1441 describes. #1441 says no page reaches that case today, and I did not trace it further.
+- What Excel itself does with a block pasted across a table's calculated column, which B's study would weigh. I did not open Excel.
+- Anything outside Q3 and what it changed.
+
+### Summary
+- Must fix: 0.
+- Should fix: 5 (R9-1 to R9-5).
+- Optional: 7 (R9-6 to R9-12).
+
+**What was done with round 9's findings** (-7973127462), word for word:
+
+## #1132 step 3, stage 5 round 9: what was done with each finding on Q3
+
+Round 9's review of Q3 is -7973125756: no must fix, five should fix (R9-1 to R9-5) and seven optional (R9-6 to R9-12). The review confirmed Q3's ten outcomes by hand. Each finding is answered below; ten are done, one in part, and one is declined in part. The page's builder takes them as `patch_build_r9d.py`, after r9 (Q3), r9b (round 8's concept items) and r9c (the record's ids). Stage 5's tenth round reviews round 9's change and these answers.
+
+**Should fix**
+- **R9-1, done.** Q3 no longer says the owner chose A on #147's row 28. The record says otherwise:
+  - stage 3's answers name row 28 among the N rows "answered from the sources" (#147 -7748702806);
+  - -7761004514 settles it as class R;
+  - the owner reviewed that answer with the stage-6 pictures, and his three choices there are elsewhere (-7768873517).
+
+  So Q3 cites it as it is: "#147's row 28, which the grid's study settled from the sources and you reviewed with its pictures (#147 -7761004514, -7768873517)". "Two settled rules meet here" replaces "Your two decisions meet here".
+
+  The label began in #1643 -7970715628, and went into the coordinator's ruling (-7971711132), #1658, #1378's merge note (-7971580293) and round 9's brief. A comment on #1658 says so (-7973126641), and the coordinator is told with the page.
+- **R9-2, done the first way.** Q3 now says why the order is not on offer: "This order is not asked here: the coordinator ruled it, to match v26 under your rule (#1644; #1132 -7970605970)." The table's last column "shows that order only to compare". The sentence about To confirm's two answers is gone.
+
+  Offering the other order as C needs the coordinator's word. The ruling (-7971711132) sets Q3's question as whether such a paste should be taken, so the page does not add C. The message that sends the page offers C to the coordinator.
+- **R9-3, done.** Each option carries its counts, on the page and in question.json, which takes the same words:
+  - A: "As today, 5 of the table's 10 pastes are refused, each whole, with nothing written";
+  - B: "Once the study lands, the window takes all 10 of the table's pastes, each value still checked against its column; until then, as A".
+
+  Both counts are computed from the cases.
+- **R9-4, done.**
+  - Q3's first paragraph says the zone tables already refuse a zone row copied whole, at From–to, after Length.
+  - A's source gives them as its precedent (#1643 -7970715628).
+  - B names its reach: Pile types and the three zone tables, for the longitudinal bars, the spiral and the rings; their From–to, and their Type and No. where a type is chosen.
+  - The rule reads "a column that takes no input, such as a result", as the code refuses any read-only column.
+- **R9-5, done.** A's cost names the window's own copy. Today's copy starts with a blank field and holds the × and the results (#1664, open). Once #1664 lands, the copy holds Excel's columns in Excel's order, so under A it too goes back in two pastes.
+
+**Optional**
+- **R9-6, done.**
+  - The × gets one sentence: it takes no value, and a paste passes over it.
+  - The seventh row is now "A type's values without its name, from a workbook made before #1132". It keeps Diameter to Bottom cover, the block #1643 probed, so each of the probe's four maps onto one row. In a #1132 workbook the block runs to Test pile, and the outcome is the same.
+- **R9-7, done in part.**
+  - Q3 says what Taken rests on: "Taken means the block reaches no column that takes no input: each value is still checked against its column, as a typed one is."
+  - It says the table applies the grid's paste rule to the order the Pile types pictures draw.
+  - It says #1643 ran 4 of the 10 in the window, at #1607's head, before #1132's two inputs.
+  - Not done: a gallery dump of the window's column order. It would cost a mock change and a fifth capture run, and change no outcome. The review's own check of all ten, by hand against `PasteText`, agrees with the table.
+- **R9-8, done.**
+  - #1643's comment is in the page's record, as `probe-1643.md` (#1643 -7970715628). The refusal's words, «Error: [words pending #296]», are a quote the builder checks word for word against it.
+  - The builder checks the four probed cases against what the probe saw, and writes no page if one differs.
+  - The probe's count is a digit now, so the number check sees it.
+  - The footer says "quoted from the record".
+- **R9-9, done.** Every wording point is taken:
+  - "all 10";
+  - "3 rows of 1 value", beside "3 rows of 8 values";
+  - "Pile count to Bottom cover";
+  - "on Mass per pile, in the paste's first row";
+  - B's place explained: "in the platform's grid, which every module's tables share: its own piece of work, outside RebarX's four tracks";
+  - "the core PR and the UI PR";
+  - the count sentence in the active voice, "As drawn, the window takes 5 of these 10 pastes from Excel and refuses 5", which reads at 0, 1 and many.
+- **R9-10, done in part.**
+  - Done: A's cost says that #296 is paused, so its words have no date (#1658).
+  - Declined: that the refusal says nothing to a screen reader. #1610 itself says the grid's own refusals are announced. A refused paste goes through `RefusePaste` to `ShowRefusal` (`platform/mbi.platform/Window/Table/TableEditor.Input.cs`, at the mock), and that is the announced path #1610 names. #1610 is about the record's refused value.
+  - Declined: a picture of the refusal. It would need a gallery state and another capture run, for words Q3 quotes and the builder checks. W-S7's stage-6 page drew the same refusal over From (`docs/platform/pages/2026-12-16-ws7-stage6/SHEET.md:16`).
+- **R9-11, done.** The builder's docstring and the page's search line name Q3. The README's title says three questions.
+- **R9-12, done.** To confirm's CSL item reads "as Pile count's (#1562)", without "beside it".
+
+**The page** builds clean at 429 KB, with 87 pictures and 7 checked quotes. The layout check is clean at 1024, 720 and 375 px. At 375 px, Q3's table scrolls inside its box. Q3 was looked at once as drawn.

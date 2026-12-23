@@ -15,7 +15,7 @@ Round 6's review is -7969841129. It found no must fix and no should fix, so the 
   - #1607 adds result columns after Pile types' last column.
   - Where they sit beside CSL tube count and Test pile follows the coordinator's single rule for results and later inputs, which #1607's concept check raised as its point 10.
   - Main has no result columns yet, so the mock draws the same row under either rule.
-  - *Corrected 2026-12-23, after round 7's review (R7-1, -7971248995): these lines were stale when posted. #1607 had already moved its results to right after Pile count (`e2d2559d`), and the coordinator then ruled that a new input with no place in v26 goes after Checks (-7970605970). Round 8 draws that: the mock holds #1607, and CSL tube count and Test pile follow Bottom cover, after Checks.*
+  - *Corrected 2026-12-23, after round 7's review (R7-1, -7971248995), and narrowed after round 8's (R8-9, -7972543149): the first of these lines was stale when posted, as #1607 had already moved its results to right after Pile count (`e2d2559d`); the last held until #1607 merged at 22:56Z. The coordinator then ruled that a new input with no place in v26 goes after Checks (-7970605970). Round 8 draws that: the mock holds #1607, and CSL tube count and Test pile follow Bottom cover, after Checks.*
 - **R6-4, done.** Row 5 now cites `Inputs.cs:934-979`, found in the file by their text.
 - **R6-5, done.**
   - Marker 1 names CSL tube count's header, with Test pile's beside it.

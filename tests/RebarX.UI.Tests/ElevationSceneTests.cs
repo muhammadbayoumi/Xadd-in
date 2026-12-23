@@ -1450,8 +1450,10 @@ namespace RebarX.UI.Tests
                                              double pastLength = double.NaN)
         {
             string cap = capThickness.HasValue ? "PC1" : null;
+            // Not rounded (#1556): the scene draws the schedule's numbers as they come, and these tests work them out unrounded;
+            // the rounding is the core's, tested there (CodeRoundingTests).
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition,
-                                                              projection: projection, embedment: embedment,
+                                                              roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
                                                               ringDistribution: ringDistribution), new[] { type },
                                           longitudinal, spiral, rings,

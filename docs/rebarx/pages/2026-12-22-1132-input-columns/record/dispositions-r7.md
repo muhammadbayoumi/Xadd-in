@@ -28,3 +28,5 @@ Round 7's review is -7971248995. It found no must fix, one should fix (R7-1) and
 - **#1607** merged as `11ae363e`, and was reverted as `8e3f7bae` when main's tests failed on the merge commit. #1378 part 2 comes back as a new PR that reverts the revert.
 - **The mock** merged today's main (`ff542c42`), then reverted the revert (`987809a9`), so it still holds #1607's columns, as that PR will.
 - **The captures stand.** The mock's code at `24a0fd53` is the same as at `413f0f4c`, where every state was captured, except for the one comment (`git diff 413f0f4c 24a0fd53 -- modules platform tools tests`).
+
+*Overtaken three minutes after posting (round 8's review, R8-8, -7972543149): main reapplied #1607 as #1654 (`4f2c125b`), and the mock merged main as `0e8f6afc`, which changed none of its code.*

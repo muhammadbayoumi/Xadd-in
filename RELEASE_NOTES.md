@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, a pile type with more than three sections now has a sections sheet, its sheet 3: every section with its spiral and ring details beside it, at 1:10, or at 1:20 where 1:10 does not fit. Its sheet 2 keeps the elevation and the main bars and sends you to sheet 3. A type with three sections or fewer stays on sheet 2, which now draws them, with their details, at 1:20 where 1:10 does not fit, so long and wide piles that sheet 2 used to refuse get their drawings. The Drawing tab shows Sheet 3 for such a type, and Export writes it as its own file beside sheet 2.
 - In RebarX's window, after you type a new value in a table without pressing Enter, one click on the Drawing pane's view (Elevation and sections, or Sheet 2) now switches the view, and one click on its Pile type list opens the list. Before, that first click only took the value you typed, and it took a second click.
 - Messages and confirmations from the ribbon now show in the same card style as the mbi window. On these cards Cancel is the default button, so pressing Enter never confirms by accident, and they no longer shake or beep when you click outside them. Yes/No questions now show in Windows' own box until each gets buttons that name its action.
 - In RebarX, Settings' Bar shape reference now offers BS 8666:2020 beside BS 8666:2005, and a new workbook starts on BS 8666:2020, as does a blank cell. Under 2020 each ring is cut 25 mm longer, as its shape 75 asks; the sheet's notes name BS 8666:2020, and the H note gives grade B500A, B500B or B500C up to 12 mm and B500B or B500C above it. A workbook that names BS 8666:2005 is scheduled and drawn as before.
@@ -43,6 +44,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
 - In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.
 - A menu built from the data, such as Sika Egypt, can show an image on each item and on its "export all" items.
+- RebarX's Settings has a box beside the bar shape code, "Round as the code says", ticked in a new project. Ticked, cut lengths go up to 25 mm and shape dimensions to 5 mm, and the schedule says it complies with BS 8666; cleared, cut lengths go up to the whole mm, and the schedule names BS 8666 for its shape codes only. It replaces "Cut length rounding". On sheet 2, a ring's detail writes the lap it is bent with and the lap Settings asks for, as in "LAP 770 mm (48Ø)".
 
 ## 1.0.1.90
 
