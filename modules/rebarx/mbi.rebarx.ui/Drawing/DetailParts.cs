@@ -18,7 +18,8 @@ namespace mbi.rebarx.ui.drawing
 
         // s2:148-149, :290-297: a level's text ends 2.4 mm before its mark's point, and stands over its line; the mark is
         // 3.2 mm wide and 2.24 mm tall, 2 mm past the longest text. A text's box is a line of Segoe UI, ascent and descent.
-        private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, Past = 2, OffLine = 0.3, Line = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * TextMm;
+        internal const double Past = 2;
+        private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, OffLine = 0.3, Line = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * TextMm;
 
         // s2:274: levels nearer than this have their texts apart: the lowest one's hangs under its line.
         private const double Close = TextMm + 2.5;
@@ -36,7 +37,7 @@ namespace mbi.rebarx.ui.drawing
         internal static double Width(string text) => 0.55 * TextMm / Label.CapHeightPerEm * text.Split('\n').Max(line => line.Length);
 
         /// <summary>How far a column of levels reaches past the edge its lines start at, mm of paper.</summary>
-        internal static double LevelsWidth(IEnumerable<LevelText> levels) => Past + levels.Max(l => Width(l.Text)) + GapMark + HalfMark;
+        internal static double LevelsWidth(IEnumerable<LevelText> levels, double past = Past) => past + levels.Max(l => Width(l.Text)) + GapMark + HalfMark;
 
         /// <summary>How far under its line the lowest level's text hangs, mm of paper; 0 where it stands over it.</summary>
         internal static double Hangs(IReadOnlyList<LevelText> levels)
@@ -56,8 +57,9 @@ namespace mbi.rebarx.ui.drawing
             return foot;
         }
 
-        // Whether the lowest of the levels, highest first, hangs under its line: the one over it is close.
-        private static bool Hung(IReadOnlyList<LevelText> down) => down.Count > 1 && down[down.Count - 2].Y - down[down.Count - 1].Y < Close;
+        // Whether the lowest of the levels, highest first, hangs under its line: the one over it is close, by a line more for each more line it has.
+        private static bool Hung(IReadOnlyList<LevelText> down)
+            => down.Count > 1 && down[down.Count - 2].Y - down[down.Count - 1].Y < Close + Tall(down[down.Count - 1].Text) - Line;
 
         // How tall a text's box is, mm of paper.
         private static double Tall(string text) => Line * text.Split('\n').Length;
@@ -69,12 +71,13 @@ namespace mbi.rebarx.ui.drawing
         /// The levels, in one column right of <paramref name="edge"/> (the owner's round 2, note 2, #1230 -7905370459; s2:290):
         /// each filled mark's point on its own level and only the texts moved. A text stands over its line; the lowest hangs
         /// under its own where the level over it is close, and a text that would meet the one under it moves up. A hung
-        /// level's mark, where the two lines are nearer than a mark is tall, points up from under its line.
+        /// level's mark, where the two lines are nearer than a mark is tall, points up from under its line. The longest text
+        /// starts <paramref name="past"/> mm past the edge.
         /// </summary>
-        internal static IEnumerable<Primitive> Levels(EntityRef entity, Paper paper, double edge, IEnumerable<LevelText> levels)
+        internal static IEnumerable<Primitive> Levels(EntityRef entity, Paper paper, double edge, IEnumerable<LevelText> levels, double past = Past)
         {
             List<LevelText> down = levels.OrderByDescending(l => l.Y).ToList();
-            double mark = edge + LevelsWidth(down) - HalfMark;
+            double mark = edge + LevelsWidth(down, past) - HalfMark;
             int last = down.Count - 1;
             bool hung = Hung(down);
             bool under = hung && down[last - 1].Y - down[last].Y < MarkTall + OffLine;
@@ -96,7 +99,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The callouts, one under the other from <paramref name="first"/> down, their texts at <paramref name="text"/> (s2:438-456).
-        /// Each leader runs level where its dot can stand at its text's height, and else slopes from the nearest place for it.
+        /// Each leader runs level where its dot can stand at its text's height, and else slopes from the nearest place for it. Words
+        /// on two lines have it at their first.
         /// </summary>
         internal static IEnumerable<Primitive> Callouts(Paper paper, double text, double first, IEnumerable<DetailCallout> callouts)
         {
@@ -109,8 +113,11 @@ namespace mbi.rebarx.ui.drawing
                 yield return new Polyline(callout.Entity, Math.Abs(dot - row) < 1e-9
                                               ? new[] { paper.P(callout.X, row), paper.P(text - LeaderShort, row) }
                                               : new[] { paper.P(callout.X, dot), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }, false, Leader);
-                yield return new Label(callout.Entity, paper.P(text, row), callout.Words, TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation);
-                row -= RowMm;
+                foreach (string line in callout.Words.Split('\n'))
+                {
+                    yield return new Label(callout.Entity, paper.P(text, row), line, TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation);
+                    row -= RowMm;
+                }
             }
         }
 

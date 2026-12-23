@@ -31,7 +31,7 @@ namespace mbi.rebarx.ui.drawing
                              PitchMm = 1.45 * RebarXSheet2.TextMm;
 
         // What these words, all capitals, may take over DetailParts.Width's estimate, mm: «CAGE BOTTOM −8.000» takes 0.5 (the code review of #1913).
-        private const double CapitalsMm = 1;
+        internal const double CapitalsMm = 1;
 
         /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
         internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom - Tol;
