@@ -1198,8 +1198,8 @@ namespace mbi.rebarx.ui
             {
                 AddLength(runs, "\u00d8", row, PileTables.Diameter, string.Empty);
                 AddLength(runs, "cover ", row, PileTables.Cover, Millimetres,
-                          RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)), FallbackKind.Inherited,
-                          RebarXDerived.CoverDescription);
+                          RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)),
+                          FallbackKind.Inherited, RebarXDerived.CoverDescription);
                 AddLength(runs, "cage ", row, PileTables.CageLength, Millimetres);
                 CellValue typed = row[TypeHeader(PileTables.PileCount)];
                 bool counted = IsBlank(typed);
