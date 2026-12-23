@@ -172,6 +172,10 @@ namespace mbi.rebarx.ui
         private bool _wrote;
         // The page that shows the undo notice, or null while none does.
         private string _noticePage;
+        // Whether Cage's page shows the Warning that Pile types was not read, as the content showed it (#1299 part c, ruling
+        // 6); and whether the window's × closed it while Pile types was not read: it stays closed until Pile types is read.
+        private bool _typesWarned;
+        private bool _typesWarningClosed;
         // What the service's store last gave for each table, kept by KeptReads: a table it could not read keeps its outcome
         // here, as Current does not hold it. Null where there is no service.
         private readonly KeptReads _kept;
@@ -226,8 +230,9 @@ namespace mbi.rebarx.ui
             // It draws from the results' own read of the tables: one schedule for each change (#1377 task 5, -7961871097).
             _drawing = new RebarXDrawingTab(context, _results.ReadOf, () => _reads, () =>
             {
-                // The pages are made again, so an undo notice closed by the window's × stays closed (rule 9), as at Recognize.
+                // The pages are made again, so a banner closed by the window's × stays closed (rule 9), as at Recognize.
                 ForgetClosedNotice();
+                ForgetClosedWarning();
                 BuildContent();
                 _context?.Redraw();
             });
@@ -328,6 +333,9 @@ namespace mbi.rebarx.ui
         // would not give now (a cell being edited, say) still opens the tree, whose page says so.
         private void BuildContent()
         {
+            // Pile types read forgets a × on Cage's Warning (WarnOfTypes); the pages made now say whether the Warning shows.
+            if (_reads[RebarXTables.PileTypes].Found) _typesWarningClosed = false;
+            _typesWarned = false;
             Content = _reads.Values.All(r => r.Outcome == WriteOutcome.Missing) ? NoElement() : Tree();
         }
 
@@ -360,14 +368,17 @@ namespace mbi.rebarx.ui
 
         // What a page's body holds: its tables, then the page's legend line (#1377 Q1 A), which names the kinds of value the
         // tables show and hides while they show typed ones alone (TableView.MakeLegend). Added last, the line is docked first:
-        // at the top, above the first table, where it stays while Cage's tables scroll under it. Where Cage shows zones, its
-        // row of pile types comes after the line (#1299 part c), so it is docked before it: at the very top, the line under it.
-        // The row is made first, as the line names the kinds the row's own line shows too (#1596): a blank Cover's inherited.
+        // at the top, above the first table, where it stays while Cage's tables scroll under it. Where Pile types holds a type
+        // to choose, Cage's row of pile types comes after the line (#1299 part c), so it is docked before it: at the very top,
+        // the line under it. The row is made first, as the line names the kinds the row's own line shows too (#1596): a blank
+        // Cover's inherited. With no type to choose, Cage draws no row (ruling 6, #1644 -7973764542): its body is the Pile
+        // types table where that was read and holds none (BodyTables), and its page says why in a Warning where it was not
+        // read (TypesWarning).
         private Control[] MakeBody(string pageId)
         {
             var views = new List<TableView>();
             Control made = MakeTables(BodyTables(pageId), views);
-            if (pageId != CagePage || CageShowsTypes()) return new[] { made, views[0].MakeLegend(views) };
+            if (pageId != CagePage || CageTypes().Count == 0) return new[] { made, views[0].MakeLegend(views) };
             ChoiceRow row = CageRow(made);
             return new Control[] { made, views[0].MakeLegend(views, row), row };
         }
@@ -437,6 +448,7 @@ namespace mbi.rebarx.ui
         private void Recognize()
         {
             ForgetClosedNotice();
+            ForgetClosedWarning();
             if (_edits != null)
             {
                 _recognizing = true;
@@ -753,6 +765,7 @@ namespace mbi.rebarx.ui
             {
                 if (KeepCageType()) ShowChosenType();
                 if (CageShowsTypes() != showedTypes || (_cageType == null) != choseNone) RefillCageSoon();
+                WarnOfTypes();
             }
             // Pile types' italic Cover and Pile count come from Settings and Piles: set again when either changed.
             if (change.Tables.Any(id => id == RebarXTables.Settings.TableId || id == RebarXTables.Piles.TableId))
@@ -859,6 +872,51 @@ namespace mbi.rebarx.ui
             if (_noticePage == null) return;
             WindowPage page = Content?.Page(_noticePage);
             if (page == null || !page.Banners.Any(b => b.Id == RebarXWords.UndoNoticeId)) _noticePage = null;
+        }
+
+        // Where Pile types was not read, Cage draws no row of pile types (MakeBody), and its page says why in a Warning, in the
+        // words Pile types' own page says it with under its headers (Unread): ruling 6 gives a table never read to the shell's
+        // shared components (#1644 -7973764542), as the coordinator ruled it for Cage's row (#1299 part c, stage 4 round 9).
+        // It has no action: Recognize again, in the page's ⋯ More, reads again (#992). Where Pile types holds no type, Cage's
+        // body is the table itself, whose empty state says so and adds the first (#1299 part b): no banner repeats it.
+        private PageBanner TypesWarning() =>
+            new PageBanner(RebarXWords.TypesUnreadId, Unread(RebarXTables.PileTypes, ReadOf(RebarXTables.PileTypes)), BannerKind.Warning);
+
+        // Cage's Warning follows Pile types as the service reads it: shown where it is not read, unless the window's × closed
+        // it since it was last read; closed, and a × forgotten, once it is read. Shown again, it takes the read's words in its
+        // place (WindowPage.Show); shown anew, it comes after the banners already there.
+        private void WarnOfTypes()
+        {
+            ForgetClosedWarning();
+            WindowPage page = Content?.Page(CagePage);
+            if (ReadOf(RebarXTables.PileTypes).Found)
+            {
+                _typesWarningClosed = false;
+                if (_typesWarned) page?.Close(RebarXWords.TypesUnreadId);
+                _typesWarned = false;
+            }
+            else if (page != null && !_typesWarningClosed)
+            {
+                page.Show(TypesWarning());
+                _typesWarned = true;
+            }
+        }
+
+        // The window's × closes the Warning without the content (PageArea.CloseBanner): one no longer on Cage's page counts as
+        // seen, as the undo notice does (rule 9), and stays closed until Pile types is read again.
+        private void ForgetClosedWarning()
+        {
+            if (!_typesWarned) return;
+            WindowPage page = Content?.Page(CagePage);
+            _typesWarned = page != null && page.Banners.Any(b => b.Id == RebarXWords.TypesUnreadId);
+            if (!_typesWarned && page != null) _typesWarningClosed = true;
+        }
+
+        // A banner's place on a page as it was made before, or past the last where that page did not hold it.
+        private static int PlaceOn(WindowPage page, string id)
+        {
+            int place = page == null ? -1 : page.Banners.Select(b => b.Id).ToList().IndexOf(id);
+            return place < 0 ? int.MaxValue : place;
         }
 
         // Pile types' italic values from Settings and Piles as read now.
@@ -1097,19 +1155,20 @@ namespace mbi.rebarx.ui
         }
 
         // The row shows Pile types' types, the chosen one chosen, each the drawings leave out marked with why, and the chosen
-        // one's line under it; or, where Pile types was not read, why there is no type to choose, in the words a table that was
-        // not read says it (reference map rows 15 to 21). Choices already shown take their new words in place.
+        // one's line under it (reference map rows 15 to 21). Choices already shown take their new words in place. A change that
+        // leaves no type to choose, the last one gone or Pile types no longer read, makes Cage's body again with no row
+        // (RefillCageSoon, MakeBody) from the next turn of the message loop: until then the row is hidden, so it is never drawn
+        // with no choice in it, and a press on a type Pile types no longer holds never reaches it.
         private void ShowTypeRow()
         {
             if (_typeRow == null || _typeRow.IsDisposed) return;
-            ReadResult read = ReadOf(RebarXTables.PileTypes);
             IReadOnlyList<string> types = CageTypes();
-            if (!read.Found || types.Count == 0)
+            if (types.Count == 0)
             {
-                _typeRow.SetNote(read.Found ? RebarXWords.Of(RebarXTables.PileTypes.TableId).Empty : Unread(RebarXTables.PileTypes, read));
-                _typeRow.SetLine(null);
+                _typeRow.Visible = false;
                 return;
             }
+            _typeRow.Visible = true;
             // The bound: one read of the schedule for each change of the tables, the content's one read, which the result
             // columns and the Drawing tab share (RebarXResults.ReadOf), and its left-out list worked out once for each read,
             // with no scene drawn (LeftOut, PileDrawings.LeftOutOf); a choice reads nothing again, as the read is the same
@@ -1333,8 +1392,15 @@ namespace mbi.rebarx.ui
                 opensWithTab: opensWithTab, section: section,
                 // A page that opens with the Drawing tab exports the sheet of the type it shows (#1315).
                 export: opensWithTab == RebarXDrawingTab.TabId ? _drawing.Export : null);
-            // The undo notice stays on its page when a Recognize makes the pages again, until Got it.
-            if (_noticePage == id) page.Show(UndoNotice());
+            // The page's banners, in the order they were first shown, which PageArea draws them in, kept when a Recognize makes
+            // the pages again: Cage's Warning that Pile types was not read is shown as the page is made, before the undo notice,
+            // which stays on its page until Got it. A banner the page did not hold before comes after those it held.
+            WindowPage before = Content?.Page(id);
+            var banners = new List<PageBanner>();
+            if (id == CagePage && !ReadOf(RebarXTables.PileTypes).Found && !_typesWarningClosed) banners.Add(TypesWarning());
+            if (_noticePage == id) banners.Add(UndoNotice());
+            foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);
+            if (id == CagePage) _typesWarned = banners.Any(b => b.Id == RebarXWords.TypesUnreadId);
             if (tables.Count == 1 && id != SettingsPage)
             {
                 ReadResult read = ReadOf(tables[0].Schema);

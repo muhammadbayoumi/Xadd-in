@@ -117,7 +117,7 @@ namespace Platform.Tests.Window
             // At the window's least page, WindowSizes.PageFloor wide (WCAG 2.2's reflow width), Cage's row is the page's width,
             // and the reason its line ends with while Excel edits a cell of RebarX_Parties is wider than the line: 358 px at
             // 96 DPI. It was cut with an ellipsis, and the part cut was the one that says why (#1299 stage 5 round 7,
-            // reviewer 2's S1). Its words wrap at the line's left, as the note's do, and each piece shows whole.
+            // reviewer 2's S1). Its words wrap at the line's left, word by word, and each piece shows whole.
             const string why = "Not drawn: the table RebarX_Parties could not be read (Busy)";
             Sta.Run(() =>
             {

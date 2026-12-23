@@ -75,5 +75,11 @@ namespace mbi.rebarx.ui
         internal const string UndoNoticeCloseId = "rebarx.undo-notice.got-it";
 
         internal const string UndoNoticeCloseText = "Got it";
+
+        /// <summary>
+        /// The Warning on Cage's page where Pile types was not read, which says why Cage draws no row of pile types (#1299 part
+        /// c, ruling 6). Its words are those Pile types' own page says it with under its headers (RebarXContent.Unread).
+        /// </summary>
+        internal const string TypesUnreadId = "rebarx.pile-types-unread";
     }
 }

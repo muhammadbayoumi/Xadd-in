@@ -239,9 +239,9 @@ namespace mbi.platform.window
     /// native <see cref="RadioButton"/> (<see cref="Appearance.Button"/>), so Tab enters on the chosen one, the arrows move
     /// the choice and choose it, wrapping at the ends, and UI Automation reads a group named by the label holding radio
     /// buttons named by their words. The window makes it (<see cref="IShellContext.CreateChoiceRow"/>) and draws it again at
-    /// each theme and DPI; the module docks it and fills it. With no choice to make, it says why in place of the choices
-    /// (<see cref="SetNote"/>). It tells the page's legend line which kinds of value its line shows
-    /// (<see cref="IShowsValueKinds"/>, #1596). UI thread only.
+    /// each theme and DPI; the module docks it and fills it. It always holds a choice: a product with none to offer draws no
+    /// row, and says why on its page (#1299 part c, ruling 6). It tells the page's legend line which kinds of value its line
+    /// shows (<see cref="IShowsValueKinds"/>, #1596). UI thread only.
     /// </summary>
     public sealed class ChoiceRow : Control, IShowsValueKinds
     {
@@ -306,9 +306,6 @@ namespace mbi.platform.window
         private const TextFormatFlags OneLine =
             TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
 
-        private const TextFormatFlags Wrap =
-            TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding;
-
         // Windows' error glyph, the one the tables mark a row with (DataGridView's, #147 item 4, the owner's «دائرة Windows»).
         private static readonly Lazy<Bitmap> ErrorGlyph = new Lazy<Bitmap>(LoadErrorGlyph);
         private static readonly object ErrorGlyphLock = new object();
@@ -334,7 +331,6 @@ namespace mbi.platform.window
         private readonly ToolTip _tips = new ToolTip();
         private readonly List<Placed> _placed = new List<Placed>();
         private IReadOnlyList<ChoiceRowRun> _line = new ChoiceRowRun[0];
-        private string _note;
         private ChoiceRowLook _look = ChoiceRowLook.A;
         private ChoiceRowColours _colours;
         // The looks of the line's values, the tables' own (#1377 Q1 A): the row decides none of its own.
@@ -350,7 +346,6 @@ namespace mbi.platform.window
         private readonly Bitmap _measureSurface = new Bitmap(1, 1);
         private readonly Graphics _measuring;
         private Rectangle _labelBox;
-        private Rectangle _noteBox;
         // Choices and the chosen one set by the module, not chosen by the user: no Chose for them.
         private bool _updating;
 
@@ -426,14 +421,11 @@ namespace mbi.platform.window
             }
         }
 
-        /// <summary>The choices now shown, in their order; none while the row shows a note.</summary>
+        /// <summary>The choices now shown, in their order; none before the first <see cref="SetChoices"/>.</summary>
         public IReadOnlyList<ChoiceRowItem> Items => _segments.Select(s => s.Item).ToList();
 
         /// <summary>The chosen choice's words, or null where none is chosen.</summary>
         public string Chosen => _segments.FirstOrDefault(s => s.Checked)?.Item.Text;
-
-        /// <summary>Why there is no choice to make, as the row says it in place of the choices; null while it shows choices.</summary>
-        public string Note => _note;
 
         /// <summary>The line under the choices, part by part; empty where there is none.</summary>
         public IReadOnlyList<ChoiceRowRun> Line => _line;
@@ -475,12 +467,12 @@ namespace mbi.platform.window
         public void SetChoices(IReadOnlyList<ChoiceRowItem> items, string chosen)
         {
             if (items == null || items.Any(i => i == null)) throw new ArgumentNullException(nameof(items));
-            if (items.Count == 0) throw new ArgumentException("A choice row shows at least one choice; SetNote says why it has none.", nameof(items));
+            if (items.Count == 0) throw new ArgumentException("A choice row shows at least one choice: with none to offer, it is not drawn.", nameof(items));
             if (chosen != null && !items.Any(i => string.Equals(i.Text, chosen, StringComparison.Ordinal)))
                 throw new ArgumentException("The chosen one is not among the choices.", nameof(chosen));
             // The same choices again change nothing, the focus included: what the user just chose comes back this way, from
             // inside the radio button's own Enter while an arrow moves the focus.
-            if (_note == null && Shows(items, chosen)) return;
+            if (Shows(items, chosen)) return;
             bool hadFocus = ContainsFocus;
             _updating = true;
             try
@@ -506,7 +498,6 @@ namespace mbi.platform.window
                     _segments.RemoveAt(_segments.Count - 1);
                     gone.Dispose();
                 }
-                _note = null;
             }
             finally
             {
@@ -531,34 +522,6 @@ namespace mbi.platform.window
                     || _segments[i].Checked != string.Equals(items[i].Text, chosen, StringComparison.Ordinal)) return false;
             }
             return true;
-        }
-
-        /// <summary>
-        /// Shows why there is no choice to make, beside the label in place of the choices, such as a table that could not be
-        /// read. The choices go.
-        /// </summary>
-        /// <exception cref="ArgumentException"><paramref name="note"/> is null, empty or white space.</exception>
-        public void SetNote(string note)
-        {
-            if (string.IsNullOrWhiteSpace(note)) throw new ArgumentException("A note says why there is no choice.", nameof(note));
-            // The focus leaves for what follows the row before the choice it is on goes, so it is not lost with the choice.
-            if (ContainsFocus) Parent?.SelectNextControl(this, true, true, true, true);
-            _updating = true;
-            try
-            {
-                foreach (Segment segment in _segments) segment.Dispose();
-                _segments.Clear();
-            }
-            finally
-            {
-                _updating = false;
-            }
-            _note = note;
-            _scrollTop = 0;
-            _reveal = -1;
-            Describe();
-            Lay();
-            Invalidate(true);
         }
 
         /// <summary>
@@ -590,10 +553,9 @@ namespace mbi.platform.window
             KindsChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        // A screen reader reads the line as the group's description, as aria-describedby would give it. While the row shows a
-        // note and no line, it reads the note there (stage 5's should fix: a line set to none had wiped the note).
+        // A screen reader reads the line as the group's description, as aria-describedby would give it.
         private void Describe() =>
-            AccessibleDescription = _line.Count > 0 ? string.Join(Separator, _line.Select(r => r.ToString())) : _note;
+            AccessibleDescription = _line.Count > 0 ? string.Join(Separator, _line.Select(r => r.ToString())) : null;
 
         /// <summary>Draws the row in <paramref name="theme"/>'s colours.</summary>
         internal void ApplyTheme(WindowTheme theme)
@@ -701,7 +663,6 @@ namespace mbi.platform.window
             Graphics graphics = e.Graphics;
             TextRenderer.DrawText(graphics, Label, _words, _labelBox, _colours.Words,
                 OneLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            if (_note != null) TextRenderer.DrawText(graphics, _note, _words, _noteBox, _colours.Words, Wrap | TextFormatFlags.Left);
             foreach (Placed piece in _placed)
                 TextRenderer.DrawText(graphics, piece.Text, FontOf(piece.Kind), piece.Box, ColourOf(piece.Kind),
                     OneLine | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
@@ -742,7 +703,7 @@ namespace mbi.platform.window
             base.Dispose(disposing);
         }
 
-        // Lays the label, the choices or the note, and the line out at the row's width, and takes the height they need.
+        // Lays the label, the choices and the line out at the row's width, and takes the height they need.
         private void Lay()
         {
             if (_words == null) return;
@@ -781,18 +742,7 @@ namespace mbi.platform.window
                 if (place) PlaceChoices(flow, new Rectangle(x0, top, room, shown), bar);
                 bottom = top + shown;
             }
-            else
-            {
-                if (place) HideChoices();
-                if (_note != null)
-                {
-                    int room = Math.Max(1, width - x0);
-                    Size size = TextRenderer.MeasureText(_measuring, _note, _words, new Size(room, int.MaxValue), Wrap);
-                    int noteTop = top + Math.Max(0, (choiceHeight - _words.Height) / 2);
-                    if (place) _noteBox = new Rectangle(x0, noteTop, room, size.Height);
-                    bottom = Math.Max(bottom, noteTop + size.Height);
-                }
-            }
+            else if (place) HideChoices();
 
             if (place) _placed.Clear();
             if (_line.Count > 0)
@@ -830,7 +780,7 @@ namespace mbi.platform.window
                         else
                         {
                             // A part wider than a whole line, such as why nothing is drawn at the window's least page, takes
-                            // its words onto the lines after it, a word at a time, as the note's words wrap: it was cut, and
+                            // its words onto the lines after it, a word at a time, as Windows wraps words: it was cut, and
                             // the part cut was why (#1299 stage 5 round 7, reviewer 2's S1). A word keeps the spaces after
                             // it, measured with them, so each piece fits whole; one word wider than a line alone is cut.
                             string piece = string.Empty;
