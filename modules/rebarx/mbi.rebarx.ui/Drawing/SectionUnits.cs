@@ -29,7 +29,13 @@ namespace mbi.rebarx.ui.drawing
     {
         // s3:46, s3:131, s3:47, s3:167: the unit's edge, the room left of the circle, above it, the lead to the call-outs and
         // the room under the circle to the title's line.
-        private const double Edge = 3, Left = 9, Top = 10, Lead = 6, Under = 9;
+        private const double Edge = 3, LeastLeft = 9, Top = 10, Lead = 6, Under = 9;
+
+        /// <summary>How far over the circle the diameter's line stands, mm of paper (s3:147), in the room the unit keeps there.</summary>
+        internal const double DiameterOver = 5;
+
+        /// <summary>How far left of the circle the cover's figure ends, mm of paper (s3:155).</summary>
+        internal const double CoverOut = 1;
 
         // The scale's line under the title's (s3:180, 1.5 H).
         private const double ScaleUnder = 1.5 * RebarXSheet2.TextMm;
@@ -64,7 +70,7 @@ namespace mbi.rebarx.ui.drawing
         private const double DetailsRoom = Edge;
 
         /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
-        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + Left + 2 * Radius(type, ratio) + Lead + CallOutRoom;
+        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + CallOutRoom;
 
         /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
         internal static double Height(PileTypeSchedule type, double ratio)
@@ -78,14 +84,14 @@ namespace mbi.rebarx.ui.drawing
         internal static (double X, double Line, double ScaleLine) TitlePlace(PileTypeSchedule type, double ratio, string title)
         {
             double r = Radius(type, ratio), half = TitleEms * RebarXSheet2.TitleMm / Label.CapHeightPerEm * title.Length / 2;
-            return (Math.Max(0, half - (Edge + Left + r)), -(r + Under), -(r + Under + ScaleUnder));
+            return (Math.Max(0, half - (Edge + Left(type) + r)), -(r + Under), -(r + Under + ScaleUnder));
         }
 
         /// <summary>Where the section's axis stands in its unit's box, at 1:<paramref name="ratio"/>.</summary>
         internal static Point2 Axis(Bounds unit, PileTypeSchedule type, double ratio)
         {
             double r = Radius(type, ratio);
-            return new Point2(unit.MinX + Edge + Left + r, unit.MaxY - (Edge + Top + r));
+            return new Point2(unit.MinX + Edge + Left(type) + r, unit.MaxY - (Edge + Top + r));
         }
 
         /// <summary>
@@ -112,6 +118,12 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static Point2 DetailsOrigin(Bounds box, PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
             => new Point2(box.MinX, box.MaxY - (box.Height - DetailsScene.Height(type, details, ratio)) / 2);
+
+        // The room left of the circle, mm of paper: rev 7's, or more where the cover's figure is longer than that and the edge
+        // hold (112.5 lost its first digit at the edge, #1877's gate). The more comes out of the call-outs' room on the right,
+        // empty today, and the unit keeps its width: a wider one had sheet 3 refuse piles of 2650 and 2700 mm.
+        private static double Left(PileTypeSchedule type)
+            => type.Cover > 0 ? Math.Max(LeastLeft, CoverOut + DetailParts.Width(DetailParts.Length(type.Cover)) - Edge) : LeastLeft;
 
         // The pile's radius at the scale, mm of paper (s3:127).
         private static double Radius(PileTypeSchedule type, double ratio) => type.Row.Diameter / 2 / ratio;
