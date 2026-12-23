@@ -18,7 +18,7 @@ namespace Platform.Tests.Window
     /// drawn again when either changes, and showing the shell's empty state under its headers while it holds no row (#915).
     /// No window is shown: handles are made, and nothing is drawn on screen.
     /// </summary>
-    public class TableViewTests
+    public partial class TableViewTests
     {
         private static readonly WindowTheme Light = WindowTheme.From(PackRegistry.ClayLight);
         private static readonly WindowTheme Dark = WindowTheme.From(PackRegistry.ClayDark);
@@ -73,9 +73,10 @@ namespace Platform.Tests.Window
                 Assert.IsType<EmptyState>(empty);
                 Assert.Equal(0, table.Controls.GetChildIndex(empty));
                 // The headers stay (#915): the empty state starts under them and covers the rest.
-                Assert.Equal(table.Editor.ColumnHeadersHeight, empty.Top);
-                Assert.Equal(table.ClientSize.Height, empty.Bottom);
-                Assert.Equal(table.ClientSize.Width, empty.Width);
+                Assert.Equal(table.Editor.Top + table.Editor.ColumnHeadersHeight, empty.Top);
+                // Inside the card's edge and over its rounded corners (#1698).
+                Assert.Equal(table.ClientSize.Height - 12, empty.Bottom);
+                Assert.Equal(table.ClientSize.Width - 2, empty.Width);
                 Assert.Equal(TableEditorWords.Pending, WordsOf(empty));
                 Assert.Contains(table, view.Tables);
             });
@@ -184,7 +185,7 @@ namespace Platform.Tests.Window
                     {
                         Assert.Equal(PackRegistry.ClayLight.Id, table.Editor.Colours.Name);
                         Assert.Equal(Light.Background, table.BackColor);
-                        Assert.Equal(Light.Background, table.EmptyStateControl.BackColor);
+                        Assert.Equal(TableEditorColours.For(Light).Background, table.EmptyStateControl.BackColor);
                     }
                     // The empty state is made anew in the new colours, and the old one is gone.
                     Assert.NotSame(before, shown.EmptyStateControl);
@@ -213,11 +214,11 @@ namespace Platform.Tests.Window
                 Label caption = table.CaptionControl;
                 Assert.Equal("Spiral", table.Caption);
                 Assert.Equal(0, caption.Top);
-                Assert.Equal(caption.Bottom, table.Editor.Top);
+                Assert.Equal(caption.Bottom + 1, table.Editor.Top); // the card's edge
                 Assert.Equal((Light.Foreground, Light.Background), (caption.ForeColor, caption.BackColor));
                 Assert.True(caption.Font.Bold);
                 Assert.Equal(table.Editor.Top + table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
-                Assert.Equal(table.ClientSize.Height, table.EmptyStateControl.Bottom);
+                Assert.Equal(table.ClientSize.Height - 12, table.EmptyStateControl.Bottom);
 
                 view.ApplyTheme(Dark);
                 Assert.Equal((Dark.Foreground, Dark.Background), (caption.ForeColor, caption.BackColor));
@@ -225,7 +226,7 @@ namespace Platform.Tests.Window
                 ChangeDpi(window, 144);
                 Assert.Equal(at96 * 1.5f, caption.Font.Size, 1);
                 table.PerformLayout();
-                Assert.Equal(caption.Bottom, table.Editor.Top);
+                Assert.Equal(caption.Bottom + 1, table.Editor.Top);
 
                 // Cleared, the heading takes no room: the grid moves up to the top, and the height a page gives the table drops by
                 // the heading's (Visible itself reads false on a window never shown, so it proves nothing here).
@@ -234,7 +235,7 @@ namespace Platform.Tests.Window
                 table.Caption = "";
                 Assert.Null(table.Caption);
                 table.PerformLayout();
-                Assert.Equal(0, table.Editor.Top);
+                Assert.Equal(1, table.Editor.Top);
                 Assert.Equal(headed - caption.Height, table.GetPreferredSize(wide).Height);
             });
         }
@@ -253,7 +254,8 @@ namespace Platform.Tests.Window
                 int two = table.GetPreferredSize(wide).Height;
                 int rows = table.Editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
                 Assert.True(rows > 0);
-                Assert.Equal(table.Editor.ColumnHeadersHeight + rows + TableView.FrameHeight(table.Editor.BorderStyle), two);
+                // The card's edge above them; under them it lies on the last row's line (#1698).
+                Assert.Equal(1 + table.Editor.ColumnHeadersHeight + rows + TableView.FrameHeight(table.Editor.BorderStyle), two);
                 Assert.Equal(2, TableView.FrameHeight(BorderStyle.FixedSingle));
                 Assert.Equal(0, TableView.FrameHeight(BorderStyle.None));
 
@@ -276,8 +278,8 @@ namespace Platform.Tests.Window
                     Assert.True(stacked.Height >= table.Editor.ColumnHeadersHeight + rows);
                 }
 
-                // Narrower than its columns: the horizontal scroll bar is counted too.
-                Assert.Equal(two + table.CaptionControl.Height + SystemInformation.HorizontalScrollBarHeight,
+                // Narrower than its columns: the horizontal scroll bar is counted too, and the edge under it.
+                Assert.Equal(two + table.CaptionControl.Height + SystemInformation.HorizontalScrollBarHeight + 1,
                              table.GetPreferredSize(new Size(10, 0)).Height);
             });
         }
@@ -410,7 +412,7 @@ namespace Platform.Tests.Window
 
                 Assert.Equal(wordsAt96 * 1.5f, table.EmptyStateControl.Font.Size, 1);
                 Assert.Equal(DpiScale.ToPixels((int)gridAt96, 144), table.Editor.Font.Size, 1);
-                Assert.Equal(table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
+                Assert.Equal(table.Editor.Top + table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
 
                 // A table made after the change takes the window's DPI at once.
                 using (TableView later = view.CreateTable(Piles))
