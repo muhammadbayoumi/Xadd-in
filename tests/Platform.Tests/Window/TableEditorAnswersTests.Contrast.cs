@@ -176,7 +176,7 @@ namespace Platform.Tests.Window
                 DataGridViewCell length = editor.Cell("A-02", "Length");
                 Rectangle at = Place(editor, length);
                 int middle = at.Top + at.Height / 2;
-                int frame = editor.SelectionFrame().ToArgb();
+                int frame = editor.Colours.SelectionRing.ToArgb();
                 int fill;
                 using (Bitmap drawn = Drawn(editor))
                 {

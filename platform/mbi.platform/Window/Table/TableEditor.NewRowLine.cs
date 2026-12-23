@@ -129,7 +129,7 @@ namespace mbi.platform.window
             if (delete || string.IsNullOrEmpty(words) || first == null) return;
             if (NewRowWordsCut(e.RowIndex, first, words)) words = RowHeadersVisible ? string.Empty : NewRowMark;
             if (words.Length == 0 || (IsCurrentCellInEditMode && CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex))) return;
-            bool selected = (e.State & DataGridViewElementStates.Selected) != 0 && !SelectionHiddenAt(e.RowIndex, e.ColumnIndex);
+            bool selected = SelectionFillsAt(e.RowIndex, e.ColumnIndex);
             int left = GetColumnDisplayRectangle(first.Index, false).Left + Side;
             var all = new Rectangle(left, e.CellBounds.Y, System.Math.Max(0, ClientSize.Width - left), e.CellBounds.Height - 1);
             GraphicsState before = e.Graphics.Save();

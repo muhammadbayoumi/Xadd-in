@@ -966,6 +966,11 @@ namespace mbi.platform.window
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
             var choice = cell as TableChoiceCell;
             bool arrow = choice != null && choice.ShowsDropDown(e.RowIndex);
+            if (!HighContrast)
+            {
+                PaintGlyphInPack(e, cell, arrow);
+                return;
+            }
             if (!arrow) e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ErrorIcon);
             Padding padding = e.CellStyle.Padding;
             e.CellStyle.Padding = GlyphPadding(padding);
@@ -977,6 +982,23 @@ namespace mbi.platform.window
             {
                 e.CellStyle.Padding = padding;
             }
+            e.Handled = true;
+        }
+
+        // The same layout with the kind's own sign: the cell without Windows' icon, then the sign where that icon would be.
+        private void PaintGlyphInPack(DataGridViewCellPaintingEventArgs e, DataGridViewCell cell, bool arrow)
+        {
+            Padding padding = e.CellStyle.Padding;
+            if (arrow) e.CellStyle.Padding = GlyphPadding(padding);
+            try
+            {
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ErrorIcon);
+            }
+            finally
+            {
+                e.CellStyle.Padding = padding;
+            }
+            PaintSign(e, cell);
             e.Handled = true;
         }
 

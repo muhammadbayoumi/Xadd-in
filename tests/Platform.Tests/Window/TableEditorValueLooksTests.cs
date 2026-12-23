@@ -272,8 +272,19 @@ namespace Platform.Tests.Window
             });
         }
 
+        // The colour at the right side of the first row's Pile, where its ring runs.
+        private static int RingAt(Editor editor)
+        {
+            Rectangle at = editor.GetCellDisplayRectangle(editor.Columns["Pile"].Index, 0, false);
+            using (var picture = new Bitmap(editor.Width, editor.Height))
+            {
+                editor.DrawToBitmap(picture, new Rectangle(Point.Empty, editor.Size));
+                return picture.GetPixel(at.Right - 1, at.Top + at.Height / 2).ToArgb();
+            }
+        }
+
         [Fact]
-        public void The_current_cell_s_selection_is_drawn_with_the_focus()
+        public void The_current_cell_takes_no_fill_with_the_focus_either_and_its_ring_shows_it()
         {
             With(editor =>
             {
@@ -282,7 +293,9 @@ namespace Platform.Tests.Window
                 editor.Focus();
                 Assert.True(editor.SelectionShown);
                 DataGridViewCellStyle focused = editor.Style(0, "Pile");
-                Assert.NotEqual(focused.BackColor, focused.SelectionBackColor);
+                Assert.Equal(focused.BackColor, focused.SelectionBackColor);
+                Assert.Equal(focused.ForeColor, focused.SelectionForeColor);
+                Assert.Equal(editor.Colours.SelectionRing.ToArgb(), RingAt(editor));
             }, show: true);
         }
 
@@ -318,7 +331,7 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void The_current_cell_s_selection_is_drawn_while_its_row_menu_is_open_without_the_focus()
+        public void The_current_cell_s_ring_is_drawn_while_its_row_menu_is_open_without_the_focus()
         {
             With(editor =>
             {
@@ -332,16 +345,14 @@ namespace Platform.Tests.Window
                     Assert.True(editor.RowMenu.Visible);
                     Assert.False(editor.ContainsFocus);
                     Assert.True(editor.SelectionShown);
-                    DataGridViewCellStyle open = editor.Style(0, "Pile");
-                    Assert.NotEqual(open.BackColor, open.SelectionBackColor);
+                    Assert.Equal(editor.Colours.SelectionRing.ToArgb(), RingAt(editor));
                 }
                 finally
                 {
                     editor.RowMenu.Close();
                 }
                 Assert.False(editor.SelectionShown);
-                DataGridViewCellStyle closed = editor.Style(0, "Pile");
-                Assert.Equal(closed.BackColor, closed.SelectionBackColor);
+                Assert.NotEqual(editor.Colours.SelectionRing.ToArgb(), RingAt(editor));
             }, show: true);
         }
 

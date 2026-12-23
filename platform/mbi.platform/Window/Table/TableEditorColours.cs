@@ -118,7 +118,11 @@ namespace mbi.platform.window
                 // takes muted-foreground there: in Clay tertiary-foreground is under 4.5:1 on that ground.
                 CurrentRow = current,
                 CurrentRowBar = Over(current, t.BrandLink),
-                CurrentRowInherited = Over(current, t.MutedForeground)
+                CurrentRowInherited = Over(current, t.MutedForeground),
+                // The selection (#1887): the window's ring, at 3.7:1 or more on every ground a cell takes, and a fill one step
+                // over the current row's, so that a range shows on that row too.
+                SelectionRing = Over(card, t.Ring),
+                SelectionFill = Over(current, t.Tertiary)
             };
         }
 
@@ -179,6 +183,12 @@ namespace mbi.platform.window
 
         /// <summary><c>muted-foreground</c>: an inherited value on the current row.</summary>
         public Color CurrentRowInherited { get; private set; }
+
+        /// <summary><c>ring</c>: the line round the selected cells, the window's keyboard focus colour (#1887).</summary>
+        public Color SelectionRing { get; private set; }
+
+        /// <summary><c>tertiary</c> over the current row: the selected cells' fill; <c>null</c> in a contrast theme, which keeps Windows' highlight.</summary>
+        public Color? SelectionFill { get; private set; }
 
         /// <summary><c>foreground</c>: the cells' text.</summary>
         public Color Foreground { get; }
@@ -264,8 +274,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Colours a grid as the table's grid is coloured (#1022's review, S7: one helper, no copy): the cells in the pack's
-        /// colours; selection in Windows' highlight in every theme, as Clay defines no role for it and D16 keeps selection
-        /// and focus native (class T, #147 N3); the column headers a flat band in the pack's colours, and the row headers in
+        /// colours; selection in the pack's too, as the owner asked (#1887, which ends D16's Windows highlight here); the column headers a flat band in the pack's colours, and the row headers in
         /// the rows' own; one line between rows and none beside a cell, as concept v26 draws them (#1698). Under a contrast
         /// theme, Windows' own colours (#147 N4) and a line on every side. The header edge is drawn by
         /// <see cref="PaintHeaderEdge"/>.
@@ -278,8 +287,8 @@ namespace mbi.platform.window
             grid.GridColor = GridLine;
             grid.DefaultCellStyle.BackColor = Background;
             grid.DefaultCellStyle.ForeColor = Foreground;
-            grid.DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
-            grid.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
+            grid.DefaultCellStyle.SelectionBackColor = SelectionFill ?? SystemColors.Highlight;
+            grid.DefaultCellStyle.SelectionForeColor = IsContrast ? SystemColors.HighlightText : Foreground;
             grid.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
             grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
             grid.RowsDefaultCellStyle.BackColor = Background;
