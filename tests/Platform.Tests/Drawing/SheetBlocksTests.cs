@@ -811,6 +811,23 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void IsoTitleBlock_ValuesOnTheirRowsBaselines()
+        {
+            TrueTypeFont font = SegoeUi();
+            IReadOnlyList<Primitive> drawn = Iso(IsoBox);
+
+            // 2 mm over a 10 mm row's foot, 3.5 over the last row's; the title 9.7 and the supplementary title 13.4 under their row's top.
+            var expected = new[]
+            {
+                ("[CONTRACTOR]", 152.0), ("REINFORCEMENT SHOP DRAWING", 152), ("PILE TYPE P1", 140.3),
+                ("24 PILES · DIAMETER 1,200 · ELEVATION AND SECTIONS", 136.6), ("[AB]", 126), ("[CD]", 126), ("[EF]", 126),
+                ("AS SHOWN", 116), ("A1", 116), ("mm / m", 116), ("2 OF 3", 116), ("RX-CS-P1-02", 103.5), ("0", 103.5), ("2026-12-22", 103.5),
+            };
+            foreach ((string text, double baseline) in expected)
+                Assert.Equal(baseline, Ink(Text(drawn, text), font).Baseline, Digits);
+        }
+
+        [Fact]
         public void IsoTitleBlock_NoTextTouchesARuleOrAnother()
         {
             TrueTypeFont font = SegoeUi();
@@ -829,9 +846,6 @@ namespace Platform.Tests.Drawing
                 for (int i = 1; i < inks.Count; i++)
                     Assert.True(inks[i - 1].Ink.Baseline - inks[i].Ink.CapTop >= 1, inks[i].Cell.Text + " is on the text over it");
             }
-
-            // The last row's three values stand on one line.
-            Assert.Single(new[] { "RX-CS-P1-02", "0", "2026-12-22" }.Select(v => Math.Round(Ink(Text(drawn, v), font).Baseline, 9)).Distinct());
         }
 
         [Fact]
@@ -847,7 +861,8 @@ namespace Platform.Tests.Drawing
             Assert.Equal(IsoTexts.Length - 1, Labels(Iso(IsoBox, null)).Count);
 
             // A taller box keeps the block at its top; a lower one is refused.
-            Assert.Equal(asked.Anchor.Y + 5, Text(Iso(new Bounds(600, 100, 750, 165)), "[CONTRACTOR]").Anchor.Y, Digits);
+            IReadOnlyList<Primitive> taller = Iso(new Bounds(600, 100, 750, 165));
+            Assert.All(Labels(Iso(IsoBox)), l => Assert.Equal(l.Anchor.Y + 5, Text(taller, l.Text).Anchor.Y, Digits));
             Assert.Throws<ArgumentException>(() => Iso(new Bounds(600, 100, 750, 159.9)));
             Assert.Throws<ArgumentException>(() => Iso(Bounds.Empty));
         }
