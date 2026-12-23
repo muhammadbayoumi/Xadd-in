@@ -138,5 +138,14 @@ namespace RebarX.UI.Tests
                 Assert.Equal(RebarXIssuesTab.CheckingText, tab.Item.Text);
             }
         }
+
+        [Fact]
+        public void The_status_words_for_a_wait_end_in_concept_v26_s_ellipsis()
+        {
+            // Ruling 6 gives the content v26's voice, and v26 writes the ellipsis ("Copy zones from…", v26.html:501), not
+            // three dots (#1438 round 8, from the UI lane's read, #1599 -7975100398).
+            Assert.Equal("Checking for issues…", RebarXIssuesTab.CheckingText);
+            Assert.Equal("Waiting to read the tables…", RebarXIssuesTab.WaitingText);
+        }
     }
 }

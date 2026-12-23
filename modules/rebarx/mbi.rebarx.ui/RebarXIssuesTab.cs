@@ -14,8 +14,10 @@ namespace mbi.rebarx.ui
 {
     /// <summary>
     /// RebarX's Issues tab (#1438; #870 part 5): the side pane's list of the findings RebarX's checks hold
-    /// (<see cref="RebarXContent.Findings"/>), the window's <see cref="FindingsList"/>, after the Drawing tab as concept v26
-    /// puts it (v26.html 636-658). Its title carries the count of Errors and Warnings, and so does its item in the status
+    /// (<see cref="RebarXContent.Findings"/>), the window's <see cref="FindingsList"/>, after the Drawing tab in the side pane
+    /// the owner chose (#870 -7918982260), whose tabs are the shell's (IS-02, #1644). Its rows are content, held to concept
+    /// v26's (v26.html:648 for the tab; 695-698 and 903-908 for the rows). Its title carries the count of Errors and Warnings,
+    /// and so does its item in the status
     /// line, which opens it (#870 -7918982260, Q2). Choosing a row goes to the cell of the finding's first subject
     /// (<see cref="RebarXContent.GoTo"/>), and says so in the list where the cell cannot be reached. Made only where RebarX's
     /// tables are checked: a content with no findings has no tab and no item, as a control is never drawn without its
@@ -27,10 +29,11 @@ namespace mbi.rebarx.ui
         internal const string TabTitle = "Issues";
 
         /// <summary>
-        /// The status item's words before the first run, when nothing has been checked yet: what is happening, with the
-        /// writing guide's dots (copywriting.mdx@86c813ec:174-184, "Creating table...").
+        /// The status item's words before the first run, when nothing has been checked yet: what is happening
+        /// (copywriting.mdx@86c813ec:174-184), ending in concept v26's ellipsis ("Copy zones from…", v26.html:501), as
+        /// ruling 6 gives the content v26's voice (#1644 -7973764542; #1438 round 8, from the UI lane's read).
         /// </summary>
-        internal const string CheckingText = "Checking for issues...";
+        internal const string CheckingText = "Checking for issues…";
 
         /// <summary>
         /// The status item's words while the tables were never read, so no check has started: at the open Excel refused every
@@ -38,7 +41,7 @@ namespace mbi.rebarx.ui
         /// (<see cref="FindingsList.UnreadText"/>), and the item says <see cref="CheckingText"/> once the tables are read
         /// (#1438 round 4).
         /// </summary>
-        internal const string WaitingText = "Waiting to read the tables...";
+        internal const string WaitingText = "Waiting to read the tables…";
 
         /// <summary>The status item's words once checked, where nothing is an Error or a Warning (#1438 round 4).</summary>
         internal const string NoErrorsText = "No errors or warnings";
