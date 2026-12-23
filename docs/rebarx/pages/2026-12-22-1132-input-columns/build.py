@@ -2,13 +2,13 @@
 study settled, to confirm, and Q3 (whether a row copied from Excel pastes across Pile types' results).
 
     python -I build.py --shots shots --model <cap-A>/model-1132.json --model-b <cap-B>/model-1132.json
-                       --model-c <cap-C>/model-1132.json --record record --mock <sha> --out index.html
+                       --model-c <cap-C>/model-1132.json --record record --mock <sha> --main <sha> --out index.html
 
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r10.md (-7974188828), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r11.md (-7975283389), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r10.md": "#1132 -7974188828",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r11.md": "#1132 -7975283389",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -338,7 +338,9 @@ def build(args) -> tuple[str, dict]:
         "<p>Nothing reads them yet: the core keeps them for outputs still to come, the schedule's CSL line and the sheet's "
         "title, table and notes. Whenever they show, a workbook made before #1132 has none of their columns: Settings then "
         "lists a warning for each of its %d (the first picture; their words are filed as #1548), and Pile types and Piles "
-        "show their new columns with no mark (the second and the fourth; filed as #1531). Nothing in the add-in adds the "
+        "show their new columns with no mark (the second and the fourth; filed as #1531). A workbook made before #1626, as "
+        "yours are, also lacks its Round as the code says, which main already lists: one warning more. Nothing in the "
+        "add-in adds the "
         "columns to an old workbook. Your Excel runs the Developer build, where options A and B look the same; they "
         "differ only in what a release build shows.</p>"
         '%s<div class="gallery">%s</div></section>'
@@ -712,7 +714,7 @@ def build(args) -> tuple[str, dict]:
         ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them. v26 also draws the grid on white, in its own type sizes and cell insets, on taller rows.",
          "#1377 holds the units in the headers and much of the grid's look, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289. The white ground, the type sizes and the cell inset were held by no record: they are filed on #1289 now. The row height is your answer on #147, as the checklist says. #1377's task 3 is #1665, a draft: units in the headers, number headers on the right, and columns that fill the width."),
         ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
-         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, CSL tube count is cut and Test pile is out of view, as the Pile types picture shows; a scroll brings them in. #1665's units in the headers would push them further out."),
+         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, CSL tube count is cut and Test pile is out of view, as the Pile types comparison below shows; a scroll brings them in. #1665's units in the headers would push them further out."),
     ]
     v26_cite = {"Long values": "#1132 -7974516739, miss 1 of the check against RebarX UI quality's checklist (#1644 -7973478070)",
                 "The grids' look": "#1132 -7974516739, note 1; #1289 -7974525279, the gaps filed now",
@@ -744,8 +746,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a tenth time, after the review's ninth and tenth rounds and main's #1626, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r10.md") for b in blocks(record["stage4-r10.md"])))
+                "an eleventh time, after the review's eleventh round, the check against v26 and the zone tables' pastes, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r11.md") for b in blocks(record["stage4-r11.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
@@ -770,12 +772,13 @@ def build(args) -> tuple[str, dict]:
             "built before your answers.</p>"
             % (counts["all"], counts["settings"], counts["types"], counts["piles"], esc(wide), esc(narrow), scale))
     footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
-              "<code>mock/1132-step3-columns</code> at <code>%s</code>, which holds main at <code>2cbdb4b7</code>, with "
+              "<code>mock/1132-step3-columns</code> at <code>%s</code>, which holds main at <code>%s</code>, with "
               "#1607's result columns (#1654) and #1626's box; its words are read from that code or quoted from "
               "the record (%s). <code>build.py</code> checks every quote against the record and every number against "
               "what it read, and writes no page while one fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so "
               "the page follows the skill's own defaults.</p>"
-              % (esc(args.mock), "; ".join("<cite>%s: %s</cite>" % (esc(k), esc(v)) for k, v in RECORD.items())))
+              % (esc(args.mock), esc(args.main),
+                 "; ".join("<cite>%s: %s</cite>" % (esc(k), esc(v)) for k, v in RECORD.items())))
     title = "RebarX: #1132's new inputs, three questions and what to confirm"
     search = ("A decision page for RebarX's #1132 inputs: the Test pile title list's words as three drawn options, when "
               "the new inputs show, and whether a row copied from Excel pastes across Pile types' results, the "
@@ -815,7 +818,7 @@ def build(args) -> tuple[str, dict]:
          "options": [{"label": "%s%s" % (q3[k][0], " (Recommended)" if k == "A" else ""),
                       "description": "%s Cost: %s" % (q3[k][1], q3[k][3])} for k in ("A", "B")]},
     ]}
-    allowed = numbers(json.dumps(models, ensure_ascii=False)) | numbers(json.dumps(shots)) | numbers(args.mock)
+    allowed = numbers(json.dumps(models, ensure_ascii=False)) | numbers(json.dumps(shots)) | numbers(args.mock) | numbers(args.main)
     allowed |= {str(v) for v in counts.values()} | {str(v) for v in per_section.values()} | {str(c) for c in every_counts}
     allowed |= {str(n) for k in lengths for n in lengths[k]}
     allowed |= {str(len(t["description"])) for t in model["tables"]}
@@ -893,7 +896,7 @@ def check(page_html: str, built: dict) -> int:
 
 def main(argv):
     parser = argparse.ArgumentParser()
-    for name in ("--shots", "--model", "--model-b", "--model-c", "--measure", "--record", "--mock", "--out"):
+    for name in ("--shots", "--model", "--model-b", "--model-c", "--measure", "--record", "--mock", "--main", "--out"):
         parser.add_argument(name, required=True)
     args = parser.parse_args(argv)
     page_html, built = build(args)
