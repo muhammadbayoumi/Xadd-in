@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -99,6 +100,22 @@ namespace RebarX.UI.Tests
             Assert.Equal(0, Missed(With(Sheet.Row("A1", "P9")), 5));
             Assert.Equal(1, Missed(With(Sheet.Row("A1")), 0));
             Assert.Equal(1, Missed(With(Sheet.Row("A1", "P9"), Sheet.Row("A2")), 6));
+        }
+
+        // #1915: with a pile in Piles, the type being typed is not missed yet, with sizes or without; another type is.
+        [Fact]
+        public void The_type_being_typed_does_not_warn_of_its_own_pile_count()
+        {
+            var piles = new KeyValuePair<string, object[][]>(PileTables.Piles, new[] { Sheet.Row("A1", "P9") });
+            string[] Missed(object[] second, TypedRow typed) =>
+                Shown(FindingWordsTests.Workbook(piles, new KeyValuePair<string, object[][]>(PileTables.Types, new[] { Sheet.Row("P1", 1200, 75, 18000), second })), typed)
+                    .Where(f => f.Severity == Severity.Warning && f.Title.EndsWith("so it has no totals.", StringComparison.Ordinal)).Select(f => f.Title.Substring(0, 2)).ToArray();
+
+            foreach (object[] second in new[] { Sheet.Row("P2"), Sheet.Row("P2", 900, 75, 12000) })
+            {
+                Assert.Equal(new[] { "P1", "P2" }, Missed(second, null));
+                Assert.Equal(new[] { "P1" }, Missed(second, Typed(Second)));
+            }
         }
 
         private static TypedRow Typed(int row) => new TypedRow(PileTables.Types, row);

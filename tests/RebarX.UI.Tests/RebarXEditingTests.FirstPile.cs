@@ -291,8 +291,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(RebarXResults.NoCageYet, ChecksOf(types, 0));
 
                     // Tab past Cage length, left blank, and the others, to the next new row.
-                    TypeRow(rig, null, null, null, null);
-                    Assert.Equal(1, types.CurrentCellAddress.Y);
+                    TabToTheNextRow(rig, types);
                     Assert.Empty(Marks(types));
                     Checked(rig, clock);
                     Assert.Equal((1, 0), Counts(rig));
@@ -346,8 +345,8 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     TableEditor types = AddFirstType(rig);
-                    TypeRow(rig, "101", null, null, null, null, null);
-                    Assert.Equal(1, types.CurrentCellAddress.Y);
+                    TypeRow(rig, "101");
+                    TabToTheNextRow(rig, types);
                     TypeRow(rig, "101");
                     Assert.Contains("Type 101 is already on row 5 of Pile types. Type another name.", types.Rows[1].Cells[0].ErrorText);
                     Assert.DoesNotContain("key", types.Rows[1].Cells[0].ErrorText);
@@ -385,9 +384,9 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     TableEditor types = AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000");
+                    TabToTheNextRow(rig, types);
                     Checked(rig, clock);
-                    Assert.Equal(1, types.CurrentCellAddress.Y);
 
                     rig.Content.EndTypedRow();
                     Pump(rig);
@@ -511,6 +510,14 @@ namespace RebarX.UI.Tests
                 // The row being typed in shows, not Pile types' own empty state over it.
                 Assert.False(((TableView)grid.Parent).ShowsEmpty);
                 return grid;
+            }
+
+            // Tab, over however many columns the table has, to the first cell of the row below.
+            private static void TabToTheNextRow(Rig rig, TableEditor grid)
+            {
+                int row = grid.CurrentCellAddress.Y;
+                for (int i = 0; i < grid.Columns.Count && grid.CurrentCellAddress.Y == row; i++) Press(rig, Keys.Tab);
+                Assert.Equal(new System.Drawing.Point(0, row + 1), grid.CurrentCellAddress);
             }
 
             // Types a row's values from the cell the cursor is in, each followed by Tab; null leaves a cell blank.

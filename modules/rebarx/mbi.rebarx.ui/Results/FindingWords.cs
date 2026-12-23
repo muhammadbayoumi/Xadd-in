@@ -284,7 +284,7 @@ namespace mbi.rebarx.ui.results
             {
                 title = header + typed + "; it must be " + range + ".";
                 detail = (issue.Blocks.Count > 0 ? LeftOut(issue)
-                       : field == PileTables.PileCount ? data.Text("type") + " takes its number of piles from Piles; if no pile names it, it has no totals."
+                       : field == PileTables.PileCount ? CountedFromPiles(data)
                        : "The value is not used.") + correct;
                 return;
             }
@@ -336,11 +336,16 @@ namespace mbi.rebarx.ui.results
             }
             else
             {
-                title = cause + (field == PileTables.PileCount ? ", so " + data.Text("type") + " has no totals." : ".");
-                if (!blank && line != null) detail = line;
+                title = cause + ".";
+                // A type that Piles names keeps its totals, whatever is typed for its count, so what is lost is told with its condition.
+                if (field == PileTables.PileCount) detail = CountedFromPiles(data) + Correct(table, field);
+                else if (!blank && line != null) detail = line;
             }
             return !data.Failed;
         }
+
+        private static string CountedFromPiles(IssueWords.Reader data)
+            => data.Text("type") + " takes its number of piles from Piles; if no pile names it, it has no totals.";
 
         // What is used where a refused value leaves its cell as a blank one.
         private static string NoneOf(string field)

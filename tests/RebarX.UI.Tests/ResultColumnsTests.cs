@@ -222,6 +222,19 @@ namespace RebarX.UI.Tests
             Assert.Equal(0, Warnings(other).NoTotals);
         }
 
+        // Text in the count of a type that Piles names loses no total, so nothing says that it did (#1915).
+        [Fact]
+        public void Text_in_a_pile_count_does_not_say_a_total_is_lost_where_Piles_names_the_type()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, "24 nos")),
+                                                                       Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1")));
+            Assert.Equal(1, Schedule(reads).Types.Single().Piles);
+
+            Finding told = Assert.Single(Warnings(reads).Types.SelectMany(t => t.Findings), f => f.Title.StartsWith("Pile count", StringComparison.Ordinal));
+            Assert.Equal(("Pile count needs a number, not the text '24 nos'.",
+                          "P1 takes its number of piles from Piles; if no pile names it, it has no totals. Correct Pile count in Pile types."), (told.Title, told.Detail));
+        }
+
         [Fact]
         public void A_type_with_longitudinal_zones_only_has_one_warning_everywhere()
         {
