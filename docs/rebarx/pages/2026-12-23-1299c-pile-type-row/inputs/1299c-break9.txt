@@ -1,0 +1,71 @@
+# round 6's fix broken ten ways at 256a3729, 2026-12-23T04:23Z
+=== T1 made: a typed value drawn in the line's colour  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [37 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [24 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [26 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [20 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [27 ms]
+Failed!  - Failed:     5, Passed:     5, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-39d8d0f2
+=== T2 made: the words before each value drawn as typed values  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [36 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [127 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [30 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [85 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [31 ms]
+Failed!  - Failed:     5, Passed:     5, Skipped:     0, Total:    10, Duration: 2 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-11aef0a3
+=== T3 made: the separators drawn as typed values  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [48 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [16 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [18 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [17 ms]
+Failed!  - Failed:     4, Passed:     6, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-e7f6ccfb
+=== T4 made: the line says no description  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_screen_reader_hears_each_value_without_its_mark_then_what_its_cell_says_of_it [28 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-bd011462
+=== T4 made: the line says no description  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [202 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 10 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-035a39e1
+=== T5 made: a description kept on a part with no value  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
+diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_part_s_description_needs_its_value [7 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-a6a680a1
+=== T6 made: a blank Cover's description dropped  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [546 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 12 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-4a03e32f
+=== T7 made: a counted Pile count's description dropped  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [385 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 9 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-0ce2c1f6
+=== T8 made: the Mass per pile's description dropped  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [329 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 9 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-afbc505c
+=== T9 made: a typed Cover given its fallback's description  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [347 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 8 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-0f79c8b2
+=== T10 made: the dash a typed value again  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_line]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out [5 s]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_RebarX_could_not_read_which_types_it_draws_where_the_host_gives_no_hasher [257 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of [317 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile [307 ms]
+Failed!  - Failed:     4, Passed:     6, Skipped:     0, Total:    10, Duration: 8 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-e0bde4a7
+status after: 

@@ -192,7 +192,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Label[] spiral = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 05, 06   1:10", "05 \u00B7 9 H12 \u00B7 L = 12,000", "06 \u00B7 1 H12 \u00B7 L = 1,249" },
+            Assert.Equal(new[] { "SPIRAL 05, 06   1:10", "(05) \u00B7 9 H12 \u00B7 L = 12,000", "(06) \u00B7 1 H12 \u00B7 L = 1,249" },
                          spiral.Select(l => l.Text));
             // s2:730-732: the first label 9.5 mm under A's line, the next 5.2 mm under it, each at x = 0.
             At(0, -4.5 * Mm, spiral[0].Anchor);
@@ -201,7 +201,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new EntityRef(PileEntities.Bar, "P1-06"), spiral[2].Entity);
 
             Label[] ring = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "RING 09   1:10", "09 \u00B7 10 H20 @2000 \u00B7 L = 4,204" }, ring.Select(l => l.Text));
+            Assert.Equal(new[] { "RING 09   1:10", "(09) \u00B7 10 H20 @2000 \u00B7 L = 4,204" }, ring.Select(l => l.Text));
             At(0, -(9 + 97.6 + 6.5) * Mm, ring[1].Anchor);                    // s2:771: 6.5 mm under the ring's foot
 
             Assert.All(spiral.Concat(ring), l =>
@@ -300,7 +300,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(dims, d => Near(3.5, d.Size));
 
             Label[] texts = LayerOf(spiral, "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 05, 06   1:20", "05 \u00B7 9 H12 \u00B7 L = 12,000", "06 \u00B7 1 H12 \u00B7 L = 1,249" },
+            Assert.Equal(new[] { "SPIRAL 05, 06   1:20", "(05) \u00B7 9 H12 \u00B7 L = 12,000", "(06) \u00B7 1 H12 \u00B7 L = 1,249" },
                          texts.Select(l => l.Text));
             At(0, -4.5 * Mm20, texts[0].Anchor);
             At(0, -(24 + 7 + 9.5) * Mm20, texts[1].Anchor);

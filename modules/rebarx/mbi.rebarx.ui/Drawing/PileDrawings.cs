@@ -130,25 +130,40 @@ namespace mbi.rebarx.ui.drawing
                 throw new ArgumentException("The version is null, empty or white space.", nameof(version));
 
             var types = new List<PileTypeDrawing>();
-            var leftOut = new List<PileLeftOut>();
-            // One pass over the types; each drawn type costs its elevation and one section per cut.
+            // One pass over the types; each drawn type costs its elevation and one section per cut. A type is drawn where
+            // LeftOutOf leaves it in, by the one rule both ask (PileScenes.Refusal).
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                PileLeftOutReason? refusal = PileScenes.Refusal(type);
-                if (refusal != null)
-                {
-                    leftOut.Add(new PileLeftOut(type.Mark, refusal.Value, type.Row.CageLength));
-                    continue;
-                }
-
+                if (PileScenes.Refusal(type) != null) continue;
                 var sections = new List<PileSectionDrawing>();
                 foreach (SectionCut cut in PileSections.CutsOf(type))
                     sections.Add(new PileSectionDrawing(cut, SectionScene.Draw(type, cut, version)));
                 types.Add(new PileTypeDrawing(type.Mark, ElevationScene.Draw(type, version), sections));
             }
+            return new PileDrawings(types, new List<PileLeftOut>(LeftOutOf(schedule)));
+        }
+
+        /// <summary>
+        /// The pile types the drawings of a schedule leave out, each with its reason, with no scene drawn: the list
+        /// <see cref="Draw"/> gives as <see cref="LeftOut"/>, by the same rules and in the same order. Cage's row of pile types
+        /// marks each type in it at every change, where the Drawing tab may not be open, so it does not pay for the drawings
+        /// (#1299 stage 5, cost): one pass over the types, each asked only whether it is drawn.
+        /// </summary>
+        /// <param name="schedule">The project's schedule, as the core computed it.</param>
+        /// <returns>The types left out: those of the schedule in its order, then each repeated mark in the order of its issue.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="schedule"/> is null.</exception>
+        public static IReadOnlyList<PileLeftOut> LeftOutOf(PileSchedule schedule)
+        {
+            if (schedule == null) throw new ArgumentNullException(nameof(schedule));
+            var leftOut = new List<PileLeftOut>();
+            foreach (PileTypeSchedule type in schedule.Types)
+            {
+                PileLeftOutReason? refusal = PileScenes.Refusal(type);
+                if (refusal != null) leftOut.Add(new PileLeftOut(type.Mark, refusal.Value, type.Row.CageLength));
+            }
             foreach (string mark in RepeatedMarks.Of(schedule))
                 leftOut.Add(new PileLeftOut(mark, PileLeftOutReason.Error, null));
-            return new PileDrawings(types, leftOut);
+            return new ReadOnlyCollection<PileLeftOut>(leftOut);
         }
     }
 }

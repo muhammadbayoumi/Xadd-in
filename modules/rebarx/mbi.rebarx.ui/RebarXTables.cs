@@ -471,7 +471,13 @@ namespace mbi.rebarx.ui
 
         private static Column[] ZoneColumns(Column first, Column second)
         {
-            return new[] { Mark(PileTables.Type), Number(Zone), Number(Length), first, second };
+            return new[]
+            {
+                Mark(PileTables.Type),
+                // No. names a zone and is no quantity, so it stands on the left, as concept v26 has it (#1694).
+                new Column(Zone, new ColumnSpec(Header(Zone), ColumnType.Number, required: true, Named[Zone].Unit, side: ColumnSide.Left)),
+                Number(Length), first, second,
+            };
         }
 
         /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>

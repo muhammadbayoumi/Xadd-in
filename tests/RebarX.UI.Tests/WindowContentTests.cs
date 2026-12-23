@@ -470,6 +470,7 @@ namespace RebarX.UI.Tests
             public void Redraw() { Redraws++; Redrawn?.Invoke(); }
             public mbi.platform.window.TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window.");
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => throw new InvalidOperationException("No window.");
+            public mbi.platform.window.ChoiceRow CreateChoiceRow(string label) => throw new InvalidOperationException("No window.");
 
             public void Info(string message) { }
             public void Warning(string message) => Warnings.Add(message);

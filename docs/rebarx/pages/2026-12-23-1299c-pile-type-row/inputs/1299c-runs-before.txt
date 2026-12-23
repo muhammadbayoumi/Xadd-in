@@ -1,0 +1,31 @@
+# tests/Platform.Tests::FullyQualifiedName~ChoiceRow run 6 times at 19274b51, 2026-12-22T14:40Z
+=== run 1
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.A_choice_is_never_narrower_than_it_is_high(look: C) [869 ms]
+   System.InvalidOperationException : Object is currently in use elsewhere.
+Failed!  - Failed:     1, Passed:    27, Skipped:     0, Total:    28, Duration: 11 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-6cbd6cdd
+=== run 2
+Passed!  - Failed:     0, Passed:    28, Skipped:     0, Total:    28, Duration: 12 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-5172b93f
+=== run 3
+Passed!  - Failed:     0, Passed:    28, Skipped:     0, Total:    28, Duration: 15 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-87bc8548
+=== run 4
+  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_move_among_the_choices_and_choose_as_they_move [808 ms]
+   System.InvalidOperationException : Object is currently in use elsewhere.
+Failed!  - Failed:     1, Passed:    27, Skipped:     0, Total:    28, Duration: 13 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-438ad41b
+=== run 5
+  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_move_among_the_choices_and_choose_as_they_move [531 ms]
+   System.InvalidOperationException : Object is currently in use elsewhere.
+  Failed Platform.Tests.Window.ChoiceRowKeyTests.An_arrow_wraps_at_the_ends_and_brings_a_choice_out_of_sight_into_view [2 s]
+   Assert.Equal() Failure: Strings differ
+            ↓ (pos 1)
+Expected: "P40"
+Actual:   "P1"
+            ↑ (pos 1)
+Failed!  - Failed:     2, Passed:    26, Skipped:     0, Total:    28, Duration: 15 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-4e248df1
+=== run 6
+Passed!  - Failed:     0, Passed:    28, Skipped:     0, Total:    28, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-48394f5c

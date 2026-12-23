@@ -1,0 +1,7 @@
+# cap_compare.py: the capture at e0dae5d1 (cap19, before main's #1626 was merged in) against the capture at 647069a1 (cap20, the merge), picture by picture, 2026-12-23T00:55Z
+pictures: 175 and 175; only in A []; only in B []
+same 175, differ 0
+markers.md: 0 lines differ
+capture.json: 2 lines differ
+  -  "capturedAtUtc": "2026-12-23T00:31:30Z",
+  +  "capturedAtUtc": "2026-12-23T00:52:25Z",

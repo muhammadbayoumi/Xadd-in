@@ -1,0 +1,55 @@
+# tests/Platform.Tests::FullyQualifiedName~ChoiceRow run 18 times at 256a3729, 2026-12-23T05:15Z
+=== run 1
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 42 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-5c4a5da8
+=== run 2
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 46 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-dd9f308a
+=== run 3
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 45 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-77eb774f
+=== run 4
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 43 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-6bb63410
+=== run 5
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 55 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-b157cec6
+=== run 6
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 47 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-21eb8db2
+=== run 7
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 47 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-b4d76b19
+=== run 8
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 48 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-81c9fdfd
+=== run 9
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 47 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-8a296ba9
+=== run 10
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 48 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-ae4c5b23
+=== run 11
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 50 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-9b5eb5b3
+=== run 12
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 49 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-716916fa
+=== run 13
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 50 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-c89bc93f
+=== run 14
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 45 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-160aae2d
+=== run 15
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 45 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-ddfff956
+=== run 16
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 49 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-1e7817ab
+=== run 17
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 48 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-0441340a
+=== run 18
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 49 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-8ff55ad2
