@@ -5,6 +5,12 @@ The window's contrast theme takes Windows' colours (WindowTheme.Contrast): Backg
 Hover and Pressed Highlight, HoverForeground HighlightText, InactiveForeground GrayText, and every sign WindowText."""
 import configparser, json, pathlib, sys
 
+
+def cut(ratio, places):
+    """A ratio cut to its places: never rounded up across 3.0, 4.5 or 7.0."""
+    scale = 10 ** places
+    return ('%.' + str(places) + 'f') % (int(ratio * scale) / scale)
+
 THEMES = [('hc1.theme', 'Dusk'), ('hc2.theme', 'Night sky'), ('hcblack.theme', 'Aquatic'), ('hcwhite.theme', 'Desert')]
 FOLDER = pathlib.Path(r'C:/Windows/Resources/Ease of Access Themes')
 STAND_IN = {'Window': (255, 255, 255), 'WindowText': (0, 0, 0), 'Hilight': (0, 120, 215), 'HilightText': (255, 255, 255),
@@ -35,8 +41,18 @@ def ratio(a, b):
 PAIRS = [
     ('A row\'s title', 4.5, 'WindowText', 'Window'),
     ('The count on the open tab', 4.5, 'HilightText', 'Hilight'),
-    ('Q2 C\'s words on the open tab (they take the hover foreground there)', 4.5, 'HilightText', 'Hilight'),
-    ('Q2 C\'s words on another tab', 4.5, 'GrayText', 'Window'),
+    # Round 9: Q2 D is the count in words (it was C), and Q2 C is Fluent's Critical InfoBadge, whose fill in high contrast is
+    # WindowText (SystemFillColorCriticalBrush, Common_themeresources_any.xaml@1e1fac1a:511) under the window's colour.
+    ('Q2 D\'s words on the open tab (they take the hover foreground there)', 4.5, 'HilightText', 'Hilight'),
+    ('Q2 D\'s words on another tab', 4.5, 'GrayText', 'Window'),
+    ('Q2 C\'s badge: its value on its fill (Window on WindowText)', 4.5, 'Window', 'WindowText'),
+    ('Q2 C\'s badge on the page (WindowText on Window)', 3.0, 'WindowText', 'Window'),
+    # Round 9: a row's lines and its chevron take WindowText in a contrast theme (LinesInk, ChevronInk), and a hovered row's
+    # take HighlightText, as its title does.
+    ('A row\'s lines and its chevron (WindowText on Window)', 4.5, 'WindowText', 'Window'),
+    ('A hovered row\'s lines and chevron (HighlightText on Highlight)', 4.5, 'HilightText', 'Hilight'),
+    # D11: whichever mark the owner picks, a contrast theme draws it in WindowText on the status line's Window.
+    ('D11\'s mark in a contrast theme (WindowText on Window)', 3.0, 'WindowText', 'Window'),
     ('A hovered row\'s title, and Q5 B\'s selected words', 4.5, 'HilightText', 'Hilight'),
     ('A sign or the ring on a hovered row, before the Ink rule (WindowText on Highlight)', 3.0, 'WindowText', 'Hilight'),
     ('Q5 B\'s chevron on the selected row (GrayText on Highlight)', 3.0, 'GrayText', 'Hilight'),
@@ -59,4 +75,5 @@ head = '| What | ' + ' | '.join(n for n, _ in looks) + ' | Needs |'
 print(head)
 print('|' + '---|' * (len(looks) + 2))
 for o in out:
-    print('| ' + o['row'] + ' | ' + ' | '.join(('%.2f' % c['ratio'] if c['passes'] else '**%.4f**' % c['ratio']) for c in o['cells']) + ' | %g |' % o['needs'])
+    # Cut, never rounded, so no ratio reads above its value: Desert's 6.9988 reads 6.99, not 7.00 (round 8, review A optional 4).
+    print('| ' + o['row'] + ' | ' + ' | '.join((cut(c['ratio'], 2) if c['passes'] else '**%s**' % cut(c['ratio'], 4)) for c in o['cells']) + ' | %g |' % o['needs'])

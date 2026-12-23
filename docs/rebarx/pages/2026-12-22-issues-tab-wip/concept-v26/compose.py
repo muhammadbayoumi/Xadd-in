@@ -18,10 +18,14 @@ PAIRS = [
     ('concept-issues-light-1100x640', 'v26-issues-light-1100x640.png', 'light', 'RebarX-clay-light-issues-1100x640.png', '1100 × 640'),
     ('concept-issues-light-600x400', 'v26-issues-light-600x400.png', 'light', 'RebarX-clay-light-issues-600x400.png', '600 × 400'),
     ('concept-issues-dark-1100x640', 'v26-issues-dark-1100x640.png', 'dark', 'RebarX-clay-dark-issues-1100x640.png', '1100 × 640'),
+    # v26 with no checks found beside #1599's empty list, for D3 and D11 (round 8, review A should 4).
+    ('concept-empty-light-1100x640', 'v26-empty-light-1100x640.png', 'light', 'RebarX-clay-light-issues-empty-1100x640.png', '1100 × 640'),
 ]
-LEFT = 'Concept v26 (v26.html), Clay {scheme}, {size} at 150 %: the Issues tab open on Pile types'
+LEFT = 'Concept v26 (v26.html), Clay {scheme}, {size} at 150 %: the Issues tab open on Pile types{none}'
 SOURCE = '#1599 at 2da8bc2c (mock-up e3ab9f27)'
-RIGHT = '{source}, Clay {scheme}, {size} at 150 %: Q1 A, Q2 A, Q3 A as recommended'
+# The right half is the list as #1599 builds it: Q1 A, Q2 B (its count in the sidebar's sign) and Q3 A (round 9: Q2's
+# recommendation is now A, no count, which q2a draws).
+RIGHT = '{source}, Clay {scheme}, {size} at 150 %: as #1599 builds it{none}'
 
 
 def labelled(picture, words):
@@ -37,8 +41,10 @@ def main():
     source = sys.argv[5] if len(sys.argv) > 5 else SOURCE
     out.mkdir(parents=True, exist_ok=True)
     for name, concept, scheme, mine, size in PAIRS:
-        a = labelled(Image.open(v26 / concept).convert('RGB'), LEFT.format(scheme=scheme, size=size))
-        b = labelled(Image.open((light if scheme == 'light' else dark) / mine).convert('RGB'), RIGHT.format(source=source, scheme=scheme, size=size))
+        none = ', no issues' if '-empty-' in name else ''
+        a = labelled(Image.open(v26 / concept).convert('RGB'), LEFT.format(scheme=scheme, size=size, none=none))
+        b = labelled(Image.open((light if scheme == 'light' else dark) / mine).convert('RGB'),
+                     RIGHT.format(source=source, scheme=scheme, size=size, none=none))
         gap = 48
         c = Image.new('RGB', (a.width + gap + b.width, max(a.height, b.height)), (222, 222, 222))
         c.paste(a, (0, 0))

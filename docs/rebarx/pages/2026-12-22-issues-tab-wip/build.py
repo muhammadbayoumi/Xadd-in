@@ -49,7 +49,7 @@ THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark"), ("mint-light
 # Each composed state, as its caption names it. The option states name the question and the option's letter as the
 # record gives them (OPTION_PICTURES below), so a caption and its section agree.
 STATES = {
-    "list": "the list, as recommended", "empty": "no issues", "long": "the longest text",
+    "list": "the list, as #1599 builds it", "empty": "no issues", "long": "the longest text",
     "checking": "while the checks run (Q6 A)", "failed": "the checks failed",
     "failed-values": "the checks failed, over a finding of the tables' own checks",
     "failed-none": "the checks failed, nothing listed", "today-failed": "today, when the checks fail (to compare)",
@@ -70,13 +70,16 @@ STATES = {
     "keys-check-again": "Check again from the keys",
     "q1b": "Q1 B, Supabase's rows", "q1b-detail": "Q1 B, a row's detail open",
     "q1c": "Q1 C, the concept's table", "q1c-wide": "Q1 C, in the widened pane",
-    "q2b": "Q2 B, the concept's red pill", "q2c": "Q2 C, the count in Supabase's words",
-    "q2d": "Q2 D, the count in the button's own text",
+    "q2a": "Q2 A, no count: Claude's tabs", "q2c": "Q2 C, Fluent's InfoBadge, in red",
+    "q2d": "Q2 D, the count in Supabase's words",
     "q3b": "Q3 B, the counts with Info", "q3b-counts": "Q3 B, its longest status",
     "q3c": "Q3 C, errors only", "q3c-stock": "Q3 C, warnings alone give no count",
     "q4b": "Q4 B, words written for the window", "native": "Q5 B, the grid's own drawing",
     "native-focused": "Q5 B, focused, with the focus cues shown", "q6b": "Q6 B, Windows' own progress bar",
-    "d8a": "D8 A, the first row's sign with its tooltip open", "d8b": "D8 B, the kind's phrase on every row",
+    "q6c": "Q6 C, the Advisor panel's three bars",
+    "d8-tip": "D8 B, the first row's sign with its tooltip open", "d8-line": "D8 A, concept v26's phrase on every row",
+    "d9-source": "D9 A, D8 A's line and the rule's source on every row",
+    "d11a": "D11 A, Fluent's success colour", "d11b": "D11 B, v26's own green", "d11c": "D11 C, Clay's info sign",
     "marked": "the list, marked", "empty-marked": "no issues, marked", "checking-marked": "while the checks run, marked",
     "failed-marked": "the checks failed, marked",
 }
@@ -86,11 +89,11 @@ HEADERS = {"1": "Q1 Rows", "2": "Q2 Count", "3": "Q3 Counts", "4": "Q4 Words", "
 # The Clay light pictures each option is drawn on (the option's letter as the record gives it).
 OPTION_PICTURES = {
     ("1", "A"): ["list", "long"], ("1", "B"): ["q1b", "q1b-detail"], ("1", "C"): ["q1c", "q1c-wide"],
-    ("2", "A"): ["list"], ("2", "B"): ["q2b"], ("2", "C"): ["q2c"], ("2", "D"): ["q2d"],
+    ("2", "A"): ["q2a"], ("2", "B"): ["list"], ("2", "C"): ["q2c"], ("2", "D"): ["q2d"],
     ("3", "A"): ["list", "counts"], ("3", "B"): ["q3b", "q3b-counts"], ("3", "C"): ["q3c", "q3c-stock"],
     ("4", "A"): ["list"], ("4", "B"): ["q4b"],
     ("5", "A"): ["list", "hover"], ("5", "B"): ["native", "native-focused"],
-    ("6", "A"): ["checking"], ("6", "B"): ["q6b"],
+    ("6", "A"): ["checking"], ("6", "B"): ["q6b"], ("6", "C"): ["q6c"],
 }
 # Rows shown for review, each with the states it is seen in.
 REVIEW = [("11", ["empty"]), ("13", ["failed-none"]), ("17", ["long"]), ("18", ["list"]), ("24", ["no-answer"]),
@@ -101,19 +104,20 @@ MARKED = ["marked", "empty-marked", "checking-marked", "failed-marked"]
 CLOSE_UPS = {
     "5": [("q5-crop.png", "Q5 at the capture's own pixels, Z-02's row focused: A's ring on the left, B's dotted "
                           "rectangle on the right")],
-    "6": [("q6-supabase.png", "Q6 side by side: Supabase's Advisor bars as they shimmer, drawn from its CSS in Clay "
-                              "light's colours, then A and B as captured")],
+    "6": [("q6-supabase.png", "Q6 C side by side: Supabase's Advisor bars as they shimmer, drawn from its CSS in Clay "
+                              "light's colours, then C as captured")],
 }
 # The concept check's pictures (#1644): v26 on the left, #1599 on the right, at the same size and scale.
 CONCEPT = [("concept-issues-light-1100x640.webp", "Clay light", "big"),
            ("concept-issues-light-600x400.webp", "Clay light", "small"),
            ("concept-issues-dark-1100x640.webp", "Clay dark", "big")]
 CONCEPT_HEADING = "## Concept v26's differences"
-DIFFS = ["3", "8", "9", "10"]
-DIFF_TITLES = {"3": "The status line's count", "8": "If it stands", "9": "Source", "10": "The row's action"}
-DIFF_HEADERS = {"3": "D3 Status", "8": "D8 Stands", "9": "D9 Source", "10": "D10 Action"}
+DIFFS = ["3", "11", "8", "9", "10"]
+DIFF_TITLES = {"3": "The status line's count", "11": "v26's green", "8": "If it stands", "9": "Source", "10": "The row's action"}
+DIFF_HEADERS = {"3": "D3 Status", "11": "D11 Green", "8": "D8 Stands", "9": "D9 Source", "10": "D10 Action"}
 # The Clay light pictures a difference's option is drawn on, where the concept pairs above don't draw it in the rows' form.
-DIFF_PICTURES = {("8", "A"): ["d8a"], ("8", "B"): ["d8b"]}
+DIFF_PICTURES = {("8", "A"): ["d8-line"], ("8", "B"): ["d8-tip"], ("9", "A"): ["d9-source"],
+                 ("11", "A"): ["d11a"], ("11", "B"): ["d11b"], ("11", "C"): ["d11c"], ("11", "D"): ["empty"]}
 
 
 def squeeze(text: str) -> str:
@@ -416,6 +420,14 @@ def build(args) -> str:
                 raise SystemExit("no pictures for Q%s %s" % (q["n"], o["key"]))
     clay = lambda state: shots.figure("clay-light", state)
     ds = differences(record["stage5"])
+    # A picture whose caption names an option sits under that option and no other (round 8, review A should 1 and B
+    # should 3: D8's pictures stood under each other's letters).
+    for kind, table in (("Q", OPTION_PICTURES), ("D", DIFF_PICTURES)):
+        for (n, key), states in table.items():
+            for state in states:
+                named = re.match(r"([QD])(\d+) ([A-D])\b", STATES[state])
+                if named and named.groups() != (kind, n, key):
+                    raise SystemExit("%s%s %s shows %s, whose caption names %s" % (kind, n, key, state, " ".join(named.groups())))
     nav = [("q%s" % q["n"], "Q%s · %s" % (q["n"], TITLES[q["n"]])) for q in qs]
     nav += [("concept", "Concept v26"), ("review", "For review"), ("sheet", "The reference sheet"), ("contrast", "Contrast"), ("cost", "The cost"),
             ("findings", "The review"), ("every", "Every picture")]
@@ -432,7 +444,8 @@ def build(args) -> str:
         body.append("".join(part) + points(q["notes"]) + "</section>")
     # Concept v26's differences the owner judges (#1644): the record's words before them, the pairs once, then each.
     intro = [b for b in section_blocks(record["stage5"], CONCEPT_HEADING) if not b.startswith("- **D")]
-    part = ['<section id="concept"><h2>Concept v26: four more choices</h2>'] + [render(b, "stage5") for b in intro]
+    count = {3: "three", 4: "four", 5: "five", 6: "six"}[len(ds)]
+    part = ['<section id="concept"><h2>Concept v26: %s more choices</h2>' % count] + [render(b, "stage5") for b in intro]
     pairs = []
     for name, scheme, size in CONCEPT:
         words = "Concept v26 on the left, #1599 on the right: %s, " % scheme

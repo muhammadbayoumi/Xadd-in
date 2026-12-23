@@ -11,12 +11,17 @@ and a measuring:
   R rows measured at P px in T ticks, the longest L ms (the last one gave every row its height), A ms in all, over C ms on the clock,
   the longest wait between two ticks G ms
 
+Round 9 (round 8, review B should 2): a rerun's log, the seven 1,007-row states alone (14 lines), is read into their cells,
+and its first open, the capture's first and so cold (stage 1 runs only there), is given apart in a row of its own. A fill
+runs inside the validator's run only when the list's handler took at least as long as the fill: a cold open's handler
+takes about a millisecond while its fill, at the show, takes fifteen.
+
 Usage: python -I costs.py <out.md> <log> [<log> ...]   (prints the table and the summary, writes them to out.md)
 """
 import re
 import sys
 
-LINE = re.compile(r"the list's last fill drew (\d+) rows in ([\d.]+) ms \(it (.*?)\); stage 1 took [\d.]+ ms; the whole Finish ([\d.]+) ms "
+LINE = re.compile(r"the list's last fill drew (\d+) rows in ([\d.]+) ms \(it (.*?)\); stage 1 took ([\d.]+) ms; the whole Finish ([\d.]+) ms "
                   r"\((.*?)\); posted measures: (.*)$")
 MEASURE = re.compile(r"(\d+) rows measured at (\d+) px in (\d+) ticks, the longest ([\d.]+) ms \(the last one gave every row its height\), "
                      r"([\d.]+) ms in all, over ([\d.]+) ms on the clock, the longest wait between two ticks ([\d.]+) ms")
@@ -33,6 +38,10 @@ STATES = [
     ('thousand-wide', 'The pane widened at 1,007 rows', lambda r: r['rows'] == 1007 and r['measures'] and r['measures'][-1]['px'] > 600),
     ('thousand-native', "Q5 B's open, 1,007 rows (the grid sizes each row)", lambda r: r['rows'] == 1007 and r['way'].startswith('filled every cell')),
 ]
+# A rerun's states, in the gallery's order, and the row its first open, cold, is given in.
+THOUSANDS = [s for s in STATES if s[0].startswith('thousand')]
+COLD = ('cold', "The open, 1,007 rows, as a capture's first: cold (each rerun's first state)",
+        lambda r: r['rows'] == 1007 and r['way'] == 'made the rows again')
 
 
 def parse(path):
@@ -41,14 +50,15 @@ def parse(path):
         m = LINE.search(line)
         if not m:
             continue
-        parts = dict(p.rsplit(' ', 1) for p in m.group(5).split(', '))
-        tail = m.group(6).strip()
+        parts = dict(p.rsplit(' ', 1) for p in m.group(6).split(', '))
+        tail = m.group(7).strip()
         measures = [dict(rows=int(x[0]), px=int(x[1]), ticks=int(x[2]), longest=float(x[3]), all=float(x[4]), clock=float(x[5]),
                          wait=float(x[6])) for x in MEASURE.findall(tail)]
         assert tail == 'none' or len(measures) == tail.count(' rows measured at '), 'a measuring the pattern does not read: ' + tail
-        runs.append(dict(rows=int(m.group(1)), fill=float(m.group(2)), way=m.group(3), finish=float(m.group(4)),
+        fill, handler = float(m.group(2)), float(parts['FindingsList.OnChanged'])
+        runs.append(dict(rows=int(m.group(1)), fill=fill, way=m.group(3), stage1=float(m.group(4)), finish=float(m.group(5)),
                          marks=float(parts['TableView.OnFindingsChanged']), tab=float(parts['RebarXIssuesTab.OnChanged']),
-                         inside=float(parts['FindingsList.OnChanged']) > 0.0, measures=measures))
+                         inside=handler > 0.0 and handler + 0.1 >= fill, measures=measures))
     return runs
 
 
@@ -69,9 +79,10 @@ def span(values):
 
 def main():
     out, logs = sys.argv[1], sys.argv[2:]
-    by_state = {name: [] for name, _, _ in STATES}
+    by_state = {name: [] for name, _, _ in STATES + [COLD]}
     packs = 0
     many_only = 0
+    reruns = []
     for log in logs:
         runs = parse(log)
         assert runs and len(runs) % 2 == 0, '%s: %d timed lines' % (log, len(runs))
@@ -79,6 +90,16 @@ def main():
             # A capture of the other packs times only the 307-row open, two sizes a pack.
             many_only += len(runs) // 2
             by_state['many'].extend(runs)
+            continue
+        if len(runs) == 2 * len(THOUSANDS):
+            # A rerun of the 1,007-row states. Its first open is the capture's first, so it is cold: stage 1 runs there.
+            reruns.append(log)
+            assert runs[0]['stage1'] > 1.0, '%s: its first open is not cold (stage 1 %.1f ms)' % (log, runs[0]['stage1'])
+            for i, (name, _, test) in enumerate(THOUSANDS):
+                for j, run in enumerate(runs[2 * i:2 * i + 2]):
+                    target, check = (COLD[0], COLD[2]) if i == 0 and j == 0 else (name, test)
+                    assert check(run), '%s: %s does not read as %s (%d rows, %r)' % (log, target, target, run['rows'], run['way'])
+                    by_state[target].append(run)
             continue
         assert len(runs) % 18 == 0, '%s: %d timed lines, not 18 a pack' % (log, len(runs))
         for start in range(0, len(runs), 18):
@@ -93,9 +114,16 @@ def main():
             '|---|---|---|---|---|---|---|---|---|']
     longest_fill = longest_tick = 0.0
     where_fill = where_tick = ''
-    for name, words, _ in STATES:
+    def expected(name):
+        if name == COLD[0]:
+            return len(reruns)
+        n = 2 * packs + (2 * many_only if name == 'many' else 0)
+        if name.startswith('thousand'):
+            n += 2 * len(reruns) - (len(reruns) if name == 'thousand' else 0)
+        return n
+    for name, words, _ in STATES + [COLD]:
         runs = by_state[name]
-        assert len(runs) == 2 * (packs + (many_only if name == 'many' else 0))
+        assert len(runs) == expected(name), '%s: %d runs, not %d' % (name, len(runs), expected(name))
         ways = sorted(set(r['way'] for r in runs))
         native = name == 'thousand-native'
         # The measuring after the set: a set that touched only its rows measured them in its own task, so the last
@@ -129,7 +157,7 @@ def main():
         rows.append('| {} | {} | {} ms, {} | {} | {} | {} | {} | {} ms | {} ms |'.format(
             words, span([r['rows'] for r in runs]).replace('.0', ''), span([r['fill'] for r in runs]), ' or '.join(where),
             '; '.join(ways), measuring, wait, tab, span([r['finish'] for r in runs]), span([r['marks'] for r in runs])))
-        if not native:
+        if not native and name != COLD[0]:
             f = max(r['fill'] for r in runs)
             if f > longest_fill:
                 longest_fill, where_fill = f, words
@@ -148,12 +176,19 @@ def main():
         tables.append('a call queued on a `TableView` after an edit, up to {:,.1f} ms'.format(max(table)))
     tables.append('the validator\'s posted run, up to {:,.1f} ms, in which the table\'s marks take up to {:,.1f} ms (#1575)'.format(
         max(validator), marks))
-    summary = ('Across all {} timed runs (Clay light in all nine states, and the 307-row open in the other {} packs, two sizes each, '
-               'from {}):\n- The longest tasks are the tables\': {}.\n- The list\'s longest task of its own is a tick of its '
-               'measuring, {:,.1f} ms ({}).\n- Its longest fill is {:,.1f} ms ({}). A set\'s fill runs inside the validator\'s run.\n'
-               '- Q5 B\'s fill reaches {:,.1f} ms.').format(
-                   sum(len(v) for v in by_state.values()), many_only, ', '.join(l.replace('\\', '/').split('/')[-1] for l in logs),
-                   ', and '.join(tables), longest_tick, lower(where_tick), longest_fill, lower(where_fill), native_fill)
+    cold = by_state[COLD[0]]
+    cold_ticks = [m['longest'] for r in cold for m in r['measures']]
+    summary = ('Across all {} timed runs (Clay light in all nine states, its seven 1,007-row states in {} more captures, and the '
+               '307-row open in the other {} packs, two sizes each, from {}):\n- The longest tasks are the tables\': {}.\n- The '
+               'list\'s longest task of its own is a tick of its measuring, {:,.1f} ms ({}).\n- Its longest fill is {:,.1f} ms ({}). '
+               'A set\'s fill runs inside the validator\'s run.\n- Q5 B\'s fill reaches {:,.1f} ms.\n- Apart: each more capture\'s '
+               'first open, cold, as the product\'s first open is. Its fill takes {} ms at the show, stage 1 {} ms, its longest tick '
+               '{} ms, and the whole posted run {} ms.').format(
+                   sum(len(v) for v in by_state.values()), len(reruns), many_only,
+                   ', '.join(l.replace('\\', '/').split('/')[-1] for l in logs), ', and '.join(tables), longest_tick,
+                   lower(where_tick), longest_fill, lower(where_fill), native_fill,
+                   span([r['fill'] for r in cold]), span([r['stage1'] for r in cold]),
+                   span(cold_ticks) if cold_ticks else 'none', span([r['finish'] for r in cold]))
     text = '\n'.join(rows) + '\n\n' + summary + '\n'
     open(out, 'w', encoding='utf-8').write(text)
     # The values the sheet's questions quote, each from the same runs as the table.
@@ -170,6 +205,9 @@ def main():
         'W_ROWS': span([m['rows'] for m in after('thousand-wide')]).replace('.0', ''),
         'N_FILL': span([r['fill'] for r in by_state['thousand-native']]),
         'VALIDATOR': span(validator), 'TABLEPOST': span(table) if table else 'none',
+        'RERUNS': len(reruns), 'COLD_FILL': span([r['fill'] for r in cold]), 'COLD_STAGE1': span([r['stage1'] for r in cold]),
+        'COLD_FINISH': span([r['finish'] for r in cold]), 'COLD_TICK': span(cold_ticks) if cold_ticks else 'none',
+        'VALIDATOR_MAX': '{:,.1f}'.format(max(validator)), 'TABLEPOST_MAX': '{:,.1f}'.format(max(table)) if table else 'none',
     }
     open(out.rsplit('.', 1)[0] + '.json', 'w', encoding='utf-8').write(json.dumps(values, indent=1, ensure_ascii=False))
     print(text)

@@ -1,5 +1,6 @@
-"""Q6 side by side: Supabase's Advisor bars as its shimmer draws them, beside A and B (round 6, review A should 3;
-round 7, review A should 2: the corners and the band's pace).
+"""Q6 C side by side: Supabase's Advisor bars as its shimmer draws them, beside C as the mock-up draws them (round 6,
+review A should 3; round 7, review A should 2: the corners and the band's pace; round 9: A is the pages' own skeleton, whose
+six bars are shown whole in their own capture, so the close-up compares C with its source alone).
 
     python -I q6_supabase.py <capture e> <out.png>
 
@@ -10,14 +11,13 @@ round 7, review A should 2: the corners and the band's pace).
   once a second. At the pin, border-default is --border and background-surface-200 is --muted
   (`packages/ui/build/css/source/compat.css@86c813ec:30`, `:42`). So the frame is drawn in Clay light's own border and
   muted (OxygenTokens.g.cs: border 0x261F1E1D, muted 0x0D1F1E1D, over background 0xFFFAF9F5): Supabase's bars are the
-  border colour, 1.35:1 on the background, and the band lightens them to muted, A's own bars' colour, 1.10:1. Its corners
+  border colour, 1.35:1 on the background, and the band lightens them to muted, C's own bars' colour, 1.10:1. Its corners
   are rounded-sm, 4 px: the pin builds with Tailwind ^4.2.4 (`packages/config/package.json@86c813ec:15`), whose
-  --radius-sm is 0.25rem (`packages/tailwindcss/theme.css@v4.2.4:398`); A's are 6 px. It is one frame, 1 s into the 2 s:
+  --radius-sm is 0.25rem (`packages/tailwindcss/theme.css@v4.2.4:398`); C's are 6 px. It is one frame, 1 s into the 2 s:
   the tile's position is 0.
-- **A:** the same part of the checking capture, whose bars round 7's mock-up holds at full colour.
-- **B:** the same part of the q6b capture: Windows' progress bar in its marquee style.
+- **C:** the same part of the q6c capture, whose bars the mock-up holds at full colour.
 
-The bars' places are read from A's capture: Supabase's geometry is A's (16 px in, 24 px tall, 8 px apart, full, 3/4
+The bars' places are read from C's capture: Supabase's geometry is C's (16 px in, 24 px tall, 8 px apart, full, 3/4
 and 1/2 wide), so only the corners and the fill differ.
 """
 import json
@@ -37,7 +37,7 @@ def over(back, argb):
 
 BACK = (0xFA, 0xF9, 0xF5)
 BORDER = over(BACK, 0x261F1E1D)   # #D9D8D5
-MUTED = over(BACK, 0x0D1F1E1D)    # #EFEEEA: A's bars, as the capture shows them
+MUTED = over(BACK, 0x0D1F1E1D)    # #EFEEEA: C's bars, as the capture shows them
 
 
 def shot(folder, state):
@@ -86,7 +86,7 @@ def shimmer(css_x):
 
 def main():
     folder, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-    a, b = shot(folder, 'checking'), shot(folder, 'q6b')
+    a = shot(folder, 'q6c')
     boxes = bars_of(a)
     # The gallery's marker around the table runs down the pane's left edge (x 1222-1224 device px): the crop starts past it,
     # 21 device px left of the bars, not 24.
@@ -109,8 +109,7 @@ def main():
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, bar.size[0] - 1, bar.size[1] - 1), radius=int(4 * SCALE), fill=255)
         s.paste(bar, box[:2], mask)
     panels = [(["Supabase's Advisor bars: one frame of their shimmer,", "1 s into its 2 s, in Clay light's border and muted"], s),
-              (["A: the pages' skeleton look, its pulse held at full", "colour for the picture (checking)"], a.crop(region)),
-              (["B: Windows' progress bar, marquee style (q6b)", ""], b.crop(region))]
+              (["C: the Advisor panel's three bars as the mock-up draws", "them, in the pages' colour and pulse, held (q6c)"], a.crop(region))]
     font = ImageFont.truetype('segoeui.ttf', 18)
     pad, label = 12, 54
     pw, ph = s.size
