@@ -54,6 +54,12 @@ namespace Platform.Tests.Window
             new[] { T("A-01"), N(12000), N(4), T("P1"), N(16), T("Bored") },
             new[] { T("A-02"), N(14500), N(6), T("P2"), N(20), T("Driven") });
 
+        // A-01's type is the widest value of its column, so a glyph beside it needs more than the column's least width. On
+        // Count the header is wider than the values and leaves the glyph its room (#1665's gate, the tests' review).
+        private static TableSnapshot WideTypeRead() => Read(
+            new[] { T("A-01"), N(12000), N(4), T("Precast square 450"), N(16), T("Bored") },
+            new[] { T("A-02"), N(14500), N(6), T("P2"), N(20), T("Driven") });
+
         private static DerivedColumn Span() =>
             new DerivedColumn("Span", "Length", rows => rows.Select(r => N(500)).ToList(), numeric: true, unit: "mm");
 
@@ -61,7 +67,7 @@ namespace Platform.Tests.Window
         /// An editor docked in a form <paramref name="width"/> px wide, on an STA thread for the combo box's editor. The form's
         /// handle and the grid's are made and the form is never shown, so the grid lays its columns out as a shown one does.
         /// </summary>
-        private static void With(Action<Form, Editor> act, Action<Editor> beforeBind = null, int width = 900)
+        private static void With(Action<Form, Editor> act, Action<Editor> beforeBind = null, int width = 900, TableSnapshot read = null)
         {
             Sta.Run(() =>
             {
@@ -72,7 +78,7 @@ namespace Platform.Tests.Window
                     IntPtr unused = form.Handle;
                     IntPtr own = editor.Handle;
                     beforeBind?.Invoke(editor);
-                    editor.Bind(PilesRead());
+                    editor.Bind(read ?? PilesRead());
                     act(form, editor);
                     Assert.Empty(editor.DataErrors);
                 }
@@ -112,6 +118,19 @@ namespace Platform.Tests.Window
         {
             Assert.Equal(editor.ClientSize.Width, Taken(editor));
             Whole(editor);
+        }
+
+        // The scrolled columns share the room the key, the × and the row headers leave, in proportion to what each needs, as the
+        // approved mock (#1377 stage 4, round 2) and concept v26 do.
+        private static void Shares(TableEditor editor)
+        {
+            int room = editor.ClientSize.Width - editor.RowHeadersWidth - editor.Columns["Pile"].Width - editor.DeleteColumn.Width;
+            int needs = Scrolled.Sum(c => Least(editor.Columns[c]));
+            foreach (string name in Scrolled)
+            {
+                double share = (double)room * Least(editor.Columns[name]) / needs;
+                Assert.InRange(editor.Columns[name].Width, share - 1, share + 1);
+            }
         }
 
         private static void Whole(TableEditor editor)
@@ -257,15 +276,26 @@ namespace Platform.Tests.Window
                 Fills(editor);
                 // The key and the × as wide as they need, and no wider.
                 Assert.Equal(Least(editor.Columns["Pile"]), editor.Columns["Pile"].Width);
-                // The rest share the room in proportion to what each needs, as the approved mock (#1377 stage 4, round 2).
-                int room = editor.ClientSize.Width - editor.RowHeadersWidth - editor.Columns["Pile"].Width - editor.DeleteColumn.Width;
-                int needs = Scrolled.Sum(c => Least(editor.Columns[c]));
-                foreach (string name in Scrolled)
-                {
-                    double share = (double)room * Least(editor.Columns[name]) / needs;
-                    Assert.InRange(editor.Columns[name].Width, share - 1, share + 1);
-                }
+                Shares(editor);
             });
+        }
+
+        [Fact]
+        public void A_grid_first_laid_out_narrower_than_its_columns_shares_a_wider_width_in_proportion()
+        {
+            // The UI lane's read of #1665: a window opened small and then sized. After a layout too narrow for the columns,
+            // Windows gave every column the same pixels of the wider grid that followed.
+            With((form, editor) =>
+            {
+                Assert.True(Taken(editor) > editor.ClientSize.Width, "The first layout fits the columns, so nothing is tested.");
+                form.Width = 1100;
+                Fills(editor);
+                Shares(editor);
+                form.Width = 300;
+                form.Width = 1300;
+                Fills(editor);
+                Shares(editor);
+            }, width: 300);
         }
 
         [Fact]
@@ -296,13 +326,86 @@ namespace Platform.Tests.Window
         {
             With((form, editor) =>
             {
-                Assert.True(editor.SetFinding(editor.FindRow("A-01"), "Count", Severity.Error, "Too few."));
-                DataGridViewCell cell = editor.Cell("A-01", "Count");
-                Assert.True(editor.Columns["Count"].Width >= cell.PreferredSize.Width, "The glyph has no room.");
+                int least = editor.Columns["Type"].MinimumWidth;
+                Assert.True(editor.SetFinding(editor.FindRow("A-01"), "Type", Severity.Error, "Unknown type."));
+                DataGridViewCell cell = editor.Cell("A-01", "Type");
+                Assert.True(least < cell.PreferredSize.Width, "The column's least width already holds the glyph, so nothing is tested.");
+                Assert.True(editor.Columns["Type"].Width >= cell.PreferredSize.Width, "The glyph has no room.");
                 Fills(editor);
                 form.Width = 200;
-                Assert.True(editor.Columns["Count"].Width >= cell.PreferredSize.Width, "Narrowed, the column lost the glyph's room.");
-            });
+                Assert.True(editor.Columns["Type"].Width >= cell.PreferredSize.Width, "Narrowed, the column lost the glyph's room.");
+            }, read: WideTypeRead());
+        }
+
+        [Fact]
+        public void A_glyph_that_widens_a_filled_column_takes_no_weight_from_the_columns()
+        {
+            // #1665's gate (code quality MUST-1): a filling column given a least width wider than its share took the room
+            // from the filling columns after it, as a drag does, and Windows lowered their weights for good.
+            With((form, editor) =>
+            {
+                // The glyph's room, measured on Count, whose header is wider than its values and their glyph. A glyph on a type would
+                // give every cell of Type its room, A-01's too, and leave nothing to widen.
+                DataGridViewCell six = editor.Cell("A-02", "Count");
+                int plain = six.PreferredSize.Width, count = editor.Columns["Count"].MinimumWidth;
+                Assert.True(editor.SetFinding(editor.FindRow("A-02"), "Count", Severity.Warning, "Check the count."));
+                int glyph = six.PreferredSize.Width - plain;
+                Assert.True(glyph > 1 && editor.Columns["Count"].MinimumWidth == count, "Count's glyph widened Count, so its room is not measured.");
+                // Room for the glyph beside the widest type and one pixel more, of which Type takes only a share: the grid is narrowed
+                // first, so every column stands at its least width, then widened. Windows takes weights only while the columns fit;
+                // a grid that scrolls leaves each at its least width.
+                int fixedPart = editor.RowHeadersWidth + editor.Columns["Pile"].Width + editor.DeleteColumn.Width;
+                int needs = Scrolled.Sum(c => Least(editor.Columns[c]));
+                form.Width = 200;
+                form.Width += fixedPart + needs + glyph + 1 - editor.ClientSize.Width;
+                Dictionary<string, float> weights = Scrolled.ToDictionary(c => c, c => editor.Columns[c].FillWeight);
+                int before = editor.Columns["Type"].Width, least = editor.Columns["Type"].MinimumWidth;
+
+                Assert.True(editor.SetFinding(editor.FindRow("A-01"), "Type", Severity.Error, "Unknown type."));
+                DataGridViewCell cell = editor.Cell("A-01", "Type");
+                Assert.True(cell.PreferredSize.Width > before,
+                            $"The glyph fits Type's share, so nothing is tested: Type was {before} px over a least width of {least}; the glyph "
+                            + $"takes {glyph} px, and the cell wants {cell.PreferredSize.Width}.");
+                Assert.True(editor.Columns["Type"].Width >= cell.PreferredSize.Width, "The glyph has no room.");
+                Assert.True(Taken(editor) <= editor.ClientSize.Width, "The grid scrolls, so no weight could change and nothing is tested.");
+                foreach (string name in Scrolled)
+                    Assert.True(weights[name] == editor.Columns[name].FillWeight,
+                                $"{name} weighs {editor.Columns[name].FillWeight} after Type's glyph; it weighed {weights[name]}.");
+            }, read: WideTypeRead());
+        }
+
+        [Fact]
+        public void A_recompute_that_widens_a_derived_column_takes_no_weight_from_the_columns_after_it()
+        {
+            // #1665's gate (code quality MUST-1): a recompute fits the derived columns alone, and each widening left the columns
+            // after them narrower, until the grid scrolled at a width where every column fits.
+            bool wide = false;
+            var span = new DerivedColumn("Span", "Length",
+                                         rows => rows.Select(r => wide ? T("A value wider than this column's share of the grid") : N(500)).ToList(),
+                                         numeric: true, unit: "mm");
+            With((form, editor) =>
+            {
+                string[] others = { "Length", "Count", "Type", "Bar", "Kind" };
+                Dictionary<string, float> weights = others.ToDictionary(c => c, c => editor.Columns[c].FillWeight);
+                Dictionary<string, int> widths = others.ToDictionary(c => c, c => editor.Columns[c].Width);
+                int narrow = editor.Columns["Span"].Width;
+                for (int i = 1; i <= 8; i++)
+                {
+                    wide = true;
+                    editor.RecomputeDerived();
+                    if (i == 1) Assert.True(Least(editor.Columns["Span"]) > narrow, "The wide value fits Span's share, so nothing is tested.");
+                    Whole(editor);
+                    wide = false;
+                    editor.RecomputeDerived();
+                    foreach (string name in others)
+                        Assert.True(weights[name] == editor.Columns[name].FillWeight,
+                                    $"{name} weighs {editor.Columns[name].FillWeight} after {i} widenings of Span; it weighed {weights[name]}.");
+                }
+                // Back to its narrow values, every column stands where it stood, and a wider grid fills to its edge.
+                foreach (string name in others) Assert.Equal(widths[name], editor.Columns[name].Width);
+                form.Width += 300;
+                Fills(editor);
+            }, e => e.AddDerived(span));
         }
 
         [Fact]
