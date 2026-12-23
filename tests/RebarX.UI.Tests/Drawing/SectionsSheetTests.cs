@@ -597,6 +597,21 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        [Fact]
+        public void TheElevationsCover_StandsClearOfACutsLevel()
+        {
+            // The bars change at 4.5 m, so a cut runs 750 mm over the foot, where the cover would else stand.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(600, 6000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 4500, 12, 25), new LongitudinalZoneRow(1, "P1", 4500, 6000, 6, 25) },
+                new[] { Spiral(0, 0, 1200, 100), Spiral(1, 1200, 6000, 150) }, null);
+            Assert.Contains(PileSections.CutsOf(type), cut => Math.Abs(cut.At - 5250) < 1e-6);
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            Label cover = Assert.Single(ElevationScene.Draw(type, "v1", exaggeration, null, ratio).Layers.SelectMany(l => l.Primitives).OfType<Label>(),
+                                        l => l.Text.StartsWith("COVER ", StringComparison.Ordinal));
+            Assert.All(PileSections.CutsOf(type), cut =>
+                Assert.True(Math.Abs(-cover.Anchor.Y * 1000 - cut.At) * exaggeration / ratio >= 1.45 * 3.5 - 1e-6, "The cover stands on cut " + cut.Letter + "."));
+        }
+
         [Theory]
         // The third bar zone's bars stand just clear of the figure over the head; a fourth's would run through it. Sheet 2 refuses
         // four zones today (#1655), so the elevation is drawn on its own, at its scale across.
@@ -621,6 +636,7 @@ namespace RebarX.UI.Tests.Drawing
             Primitive[] drawn = ElevationScene.Draw(type, "v1", exaggeration, null, ratio).Layers.SelectMany(l => l.Primitives).ToArray();
             Dimension width = Assert.Single(drawn.OfType<Dimension>());
             Assert.False(width.Halo);
+            Assert.Equal(DimensionTextSide.Above, width.TextSide);
             Label name = Assert.Single(drawn.OfType<Label>(), l => l.Text == "ELEVATION P1 \u00B7 NTS");
             Near(under ? -cage / 1000 : 0, width.From.Y);
             Near(under ? -7 : 8, width.Offset * down);
