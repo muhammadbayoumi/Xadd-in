@@ -1161,8 +1161,11 @@ namespace mbi.rebarx.ui
 
         // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words
         // its own page says that with (Unread), «Not drawn: the table RebarX_PileCaps could not be read (Busy)», where
-        // Recognize again reads it again (#992); else that RebarX could not read which types it draws, as the log says it
-        // with the cause's type (LeftOut).
+        // Recognize again reads it again (#992); else that RebarX could not read which types it draws. That is where working
+        // out the types the drawings leave out failed, which LeftOut logs in those words with the cause's type; where the core
+        // failed on the tables, which RebarXResults.ReadOf logs («RebarX could not work out the results»); and where the host
+        // gives no hasher, which nothing logs, as Calculate cannot run there either (RebarXModule) (#1299 stage 5 round 7,
+        // reviewer 1's O2).
         private string NothingDrawn()
         {
             TableSchema refused = RebarXTables.All.FirstOrDefault(s =>
@@ -1173,8 +1176,10 @@ namespace mbi.rebarx.ui
         }
 
         // The chosen type's line (reference map rows 15 to 18): its mark, then Diameter, Cover, Cage length and Pile count from
-        // its row in Pile types, each length with its header's unit, mm. Each value takes its kind's look, as the table draws
-        // the same value (#1377 Q1 A, -7954919905):
+        // its row in Pile types, in mock A's words, «P1 · Ø1200 · cover 75 mm · cage 18000 mm» (#1644 CG-09; #1299 stage 5
+        // round 7): the diameter after Ø alone, as a drawing writes one, and the other lengths with their headers' unit, mm,
+        // in the separators the cells show numbers in (#1395). Each value takes its kind's look, as the table draws the same
+        // value (#1377 Q1 A, -7954919905):
         // - a typed value is upright;
         // - a blank Cover shows the table's fallback for it, Settings' cover taken as it is, inherited;
         // - a blank Pile count shows the piles Piles names the type with, worked out, derived.
@@ -1191,10 +1196,11 @@ namespace mbi.rebarx.ui
             RowSnapshot row = PileTypeRow(type);
             if (row != null)
             {
-                AddLength(runs, "\u00d8", row, PileTables.Diameter);
-                AddLength(runs, "cover ", row, PileTables.Cover, RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)),
-                          FallbackKind.Inherited, RebarXDerived.CoverDescription);
-                AddLength(runs, "cage length ", row, PileTables.CageLength);
+                AddLength(runs, "\u00d8", row, PileTables.Diameter, string.Empty);
+                AddLength(runs, "cover ", row, PileTables.Cover, Millimetres,
+                          RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)), FallbackKind.Inherited,
+                          RebarXDerived.CoverDescription);
+                AddLength(runs, "cage ", row, PileTables.CageLength, Millimetres);
                 CellValue typed = row[TypeHeader(PileTables.PileCount)];
                 bool counted = IsBlank(typed);
                 CellValue count = counted ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
@@ -1222,7 +1228,7 @@ namespace mbi.rebarx.ui
         // Q2), and derived (#1377 Q1 A). The dash stands where Calculate prints none (#1449 A; the study's row 15). It is no
         // value, so it is words, in the line's colour (#1299 stage 5 round 5, reviewer 1's O3; round 6, reviewer 1's N1):
         // - a type of no pile, as the pile count before it shows;
-        // - a type the sheet leaves out, whose Errors the Issues tab shows;
+        // - a type the sheet leaves out, whose Errors Pile types' Checks column counts;
         // - a type the core builds none of;
         // - and where no schedule could be read, as the line's end says.
         private ChoiceRowRun MassPerPile(string type)
@@ -1248,19 +1254,22 @@ namespace mbi.rebarx.ui
         }
 
         // One length of the line with no fallback: the typed value, else nothing.
-        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column) =>
-            AddLength(runs, words, row, column, CellValue.Empty, FallbackKind.Inherited, null);
+        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, string unit) =>
+            AddLength(runs, words, row, column, unit, CellValue.Empty, FallbackKind.Inherited, null);
+
+        // The unit after a length on the line, its header's.
+        private const string Millimetres = " mm";
 
         // One length of the line: the typed value, upright; else the fallback, in its kind's look (#1377 Q1 A), saying what its
-        // cell says of it; else nothing.
-        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, CellValue fallback,
-                                      FallbackKind fallbackKind, string fallbackDescription)
+        // cell says of it; else nothing. A number takes the unit given after it; a value that is not one, none.
+        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, string unit,
+                                      CellValue fallback, FallbackKind fallbackKind, string fallbackDescription)
         {
             CellValue typed = row[TypeHeader(column)];
             bool blank = IsBlank(typed);
             CellValue shown = blank ? fallback : typed;
             if (IsBlank(shown)) return;
-            runs.Add(new ChoiceRowRun(words, shown.Kind == CellKind.Number ? Number(shown.Number) + " mm" : shown.ToString(),
+            runs.Add(new ChoiceRowRun(words, shown.Kind == CellKind.Number ? Number(shown.Number) + unit : shown.ToString(),
                                       blank ? fallbackKind : (FallbackKind?)null, blank ? fallbackDescription : null));
         }
 

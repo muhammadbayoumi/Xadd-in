@@ -245,22 +245,29 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class ChoiceRow : Control, IShowsValueKinds
     {
-        // The sizes, in DIP, each from the reference map of #1299 (stage 2) unless said otherwise.
+        // The sizes, in DIP, each from the reference map of #1299 (stage 2) unless said otherwise. Concept v26 is the floor of
+        // RebarX's content (the owner, #1644 -7968946962 and -7970010243): where its row measures otherwise, the row takes
+        // v26's, row by row of #1644's checklist (CG rows; #1299 stage 5 round 7, -7975079537).
         // A choice is 28 high, with 8 on each side of its words, which are 12 (row 6: LangSelector.tsx@86c813ec:68,
-        // h-7 px-2 text-xs; Claude's 28, measured).
+        // h-7 px-2 text-xs; Claude's 28, measured). Concept v26's group is 28 too, its buttons 26 inside its edge, and its
+        // words 12.5, within a pixel of 12 at 150 % (#1644 CG-S4, CG-T2).
         private const int ChoiceHeight = 28;
         // A choice is never narrower than it is high. WCAG 2.2's 2.5.8 asks a target of 24 by 24 at least, and A's and B's
         // choices touch, so no spacing makes up for a narrow one: a one-letter mark made a choice 19 to 23 wide (stage 5
         // round 2, should fix 2). The study's own value; Supabase's toggle sets no width.
         private const int MinWidth = ChoiceHeight;
         private const int ChoicePadding = 8;
+        // A's choices have concept v26's 12 on each side of their words, its group's buttons' padding 4 / 12 (#1644 CG-S4,
+        // CG-A5). B and C keep the 8 above.
+        private const int GroupPadding = 12;
         private const int ChoiceText = 12;
         // The corners: rounded-md (row 7: toggle.tsx@86c813ec:10).
         private const int Radius = 6;
-        // The label and the line: text-sm (FormLabel and FormDescription, form.tsx@86c813ec:103 and 144).
-        private const int WordsText = 14;
-        // Between the label and the choices: the study's own value. It is taken from concept v26's row, gap 10
-        // (review-v26.html line 25), but the concept governs nothing (stage 5).
+        // The label and the line: concept v26's secondary text, 12.5, the row's label (.sub) and the card's sub line under it
+        // (#1644 CG-T1, CG-09). They were text-sm, 14 (FormLabel and FormDescription, form.tsx@86c813ec:103 and 144). A font
+        // takes a part of a pixel, and Windows draws it at the whole pixel above: 13 px at 100 %, 19 at 150 %.
+        private const float WordsText = 12.5f;
+        // Between the label and the choices: concept v26's row, gap 10 (review-v26.html line 25; #1644 CG-S3).
         private const int LabelGap = 10;
         // Between wrapped lines of choices, and between C's buttons: the toggle group's gap-1 (toggle-group.tsx@86c813ec:22).
         private const int Gap = 4;
@@ -638,8 +645,8 @@ namespace mbi.platform.window
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             Font words = _words, italic = _italic, choice = _choiceFont;
-            _words = new Font(SceneRenderer.LabelTypeface, Px(WordsText), FontStyle.Regular, GraphicsUnit.Pixel);
-            _italic = new Font(SceneRenderer.LabelTypeface, Px(WordsText), FontStyle.Italic, GraphicsUnit.Pixel);
+            _words = new Font(SceneRenderer.LabelTypeface, FontPx(WordsText), FontStyle.Regular, GraphicsUnit.Pixel);
+            _italic = new Font(SceneRenderer.LabelTypeface, FontPx(WordsText), FontStyle.Italic, GraphicsUnit.Pixel);
             _choiceFont = new Font(SceneRenderer.LabelTypeface, Px(ChoiceText), FontStyle.Regular, GraphicsUnit.Pixel);
             Font = _words;
             foreach (Segment segment in _segments) segment.Font = _choiceFont;
@@ -752,7 +759,7 @@ namespace mbi.platform.window
             int labelWidth = label.Width;
             // The label's words start where a table's caption's do under it: a Label draws its words after Windows' left
             // text padding, which the row's words are drawn without. WinForms' GlyphOverhangPadding puts it at ceil(h / 6)
-            // for a line h high: 4, 5 and 7 px at 14, 21 and 28 px, measured from the ink.
+            // for a line h high: 3 px for the label's 17 at 100 %.
             int inset = (int)Math.Ceiling(label.Height / 6.0);
             int x0 = inset + labelWidth + Px(LabelGap);
             int bottom = top + choiceHeight;
@@ -791,7 +798,9 @@ namespace mbi.platform.window
             if (_line.Count > 0)
             {
                 int lineHeight = _words.Height;
-                int x = x0, y = bottom + Px(LineGap);
+                // The line starts where the label does, at the content's left, and so does each line it takes: mock A's line
+                // and every block of concept v26's page start there (#1644 CG-A1, CG-09). It started under the choices.
+                int left = inset, x = left, y = bottom + Px(LineGap);
                 for (int i = 0; i < _line.Count; i++)
                 {
                     ChoiceRowRun run = _line[i];
@@ -805,19 +814,51 @@ namespace mbi.platform.window
                     // A part that does not fit starts the next line, without its separator.
                     if (i > 0 && x + separator + words + value > width)
                     {
-                        x = x0;
+                        x = left;
                         y += lineHeight;
                         separator = 0;
                     }
-                    if (place)
+                    if (place && separator > 0) _placed.Add(new Placed(Separator, null, new Rectangle(x, y, separator, lineHeight)));
+                    x += separator;
+                    if (words > 0)
                     {
-                        if (separator > 0) _placed.Add(new Placed(Separator, null, new Rectangle(x, y, separator, lineHeight)));
-                        int at = x + separator;
-                        if (words > 0) _placed.Add(new Placed(run.Words, null, new Rectangle(at, y, Math.Min(words, Math.Max(1, width - at)), lineHeight)));
-                        at += words;
-                        if (value > 0) _placed.Add(new Placed(shown, kind, new Rectangle(at, y, Math.Min(value, Math.Max(1, width - at)), lineHeight)));
+                        if (x + words + value <= width)
+                        {
+                            if (place) _placed.Add(new Placed(run.Words, null, new Rectangle(x, y, words, lineHeight)));
+                            x += words;
+                        }
+                        else
+                        {
+                            // A part wider than a whole line, such as why nothing is drawn at the window's least page, takes
+                            // its words onto the lines after it, a word at a time, as the note's words wrap: it was cut, and
+                            // the part cut was why (#1299 stage 5 round 7, reviewer 2's S1). A word keeps the spaces after
+                            // it, measured with them, so each piece fits whole; one word wider than a line alone is cut.
+                            string piece = string.Empty;
+                            foreach (string word in Breaks(run.Words))
+                            {
+                                if (piece.Length > 0 && x + Measure(piece + word, _words) > width)
+                                {
+                                    PlaceWords(piece, x, y, width, place);
+                                    x = left;
+                                    y += lineHeight;
+                                    piece = word;
+                                }
+                                else piece += word;
+                            }
+                            x = PlaceWords(piece, x, y, width, place);
+                        }
                     }
-                    x += separator + words + value;
+                    if (value > 0)
+                    {
+                        // The value is never split: where it does not fit after its words, it starts the next line.
+                        if (x > left && x + value > width)
+                        {
+                            x = left;
+                            y += lineHeight;
+                        }
+                        if (place) _placed.Add(new Placed(shown, kind, new Rectangle(x, y, Math.Min(value, Math.Max(1, width - x)), lineHeight)));
+                        x += value;
+                    }
                 }
                 bottom = y + lineHeight;
             }
@@ -955,7 +996,7 @@ namespace mbi.platform.window
         // button adds its own edge.
         private int NaturalWidth(Segment segment)
         {
-            int width = Measure(segment.Item.Text, _choiceFont) + 2 * Px(ChoicePadding);
+            int width = Measure(segment.Item.Text, _choiceFont) + 2 * PaddingPx;
             if (segment.Item.Error != null && _look != ChoiceRowLook.C) width += _glyph.Width + Px(GlyphGap);
             if (_look == ChoiceRowLook.C) width += 2 * Px(Gap);
             return Math.Max(width, Px(MinWidth));
@@ -970,7 +1011,7 @@ namespace mbi.platform.window
                 if (segment.Item == null) continue;
                 string shown = segment.Item.Text;
                 if (_look == ChoiceRowLook.C && segment.Cut)
-                    shown = Ellipsis(segment.Item.Text, _choiceFont, Math.Max(1, segment.Width - 2 * Px(ChoicePadding) - 2 * Px(Gap)));
+                    shown = Ellipsis(segment.Item.Text, _choiceFont, Math.Max(1, segment.Width - 2 * PaddingPx - 2 * Px(Gap)));
                 if (!string.Equals(segment.Text, shown, StringComparison.Ordinal)) segment.Text = shown;
                 var tip = new List<string>();
                 if (segment.Cut) tip.Add(segment.Item.Text);
@@ -996,7 +1037,36 @@ namespace mbi.platform.window
         private int Measure(string text, Font font) =>
             string.IsNullOrEmpty(text) ? 0 : TextRenderer.MeasureText(_measuring, text, font, Size.Empty, OneLine).Width;
 
+        // Where a line may end in a part's words: after a space, so each word keeps the spaces after it. A no-break space
+        // holds.
+        private static IEnumerable<string> Breaks(string words)
+        {
+            int start = 0;
+            for (int i = 1; i < words.Length; i++)
+            {
+                if (words[i - 1] != ' ' || words[i] == ' ') continue;
+                yield return words.Substring(start, i - start);
+                start = i;
+            }
+            yield return words.Substring(start);
+        }
+
+        // Places a piece of a part's words at x on the line at y, at most to the row's width; where it ends.
+        private int PlaceWords(string piece, int x, int y, int width, bool place)
+        {
+            int measured = Measure(piece, _words);
+            if (place && measured > 0)
+                _placed.Add(new Placed(piece, null, new Rectangle(x, y, Math.Min(measured, Math.Max(1, width - x)), _words.Height)));
+            return x + measured;
+        }
+
         private int Px(int logical) => DpiScale.ToPixels(logical, _dpi);
+
+        // A font's size in pixels at the row's DPI, which may be a part of one (WordsText).
+        private float FontPx(float logical) => logical * _dpi / DpiScale.Default;
+
+        // The space on each side of a choice's words: A's is concept v26's (GroupPadding).
+        private int PaddingPx => Px(_look == ChoiceRowLook.A ? GroupPadding : ChoicePadding);
 
         // Draws a choice of look A or B: its part of the group, its glyph and words, and the keyboard's ring.
         private void PaintSegment(Segment segment, Graphics graphics)
@@ -1011,6 +1081,10 @@ namespace mbi.platform.window
             var group = new Rectangle(segment.GroupLeft, 0, Math.Max(1, segment.GroupRight - segment.GroupLeft), box.Height);
             int radius = Px(Radius);
             int edge = Math.Max(1, Px(1));
+            // A's choices, and the contrast theme's, are one group with one edge, which lies inside the line's first and last
+            // choices: the first starts where the group does, the last ends where it does.
+            bool grouped = _look == ChoiceRowLook.A || c.IsContrast;
+            bool first = !grouped || segment.GroupLeft >= 0, last = !grouped || segment.GroupRight <= box.Width;
             SmoothingMode smoothing = graphics.SmoothingMode;
             PixelOffsetMode offset = graphics.PixelOffsetMode;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1024,7 +1098,7 @@ namespace mbi.platform.window
             // shape, on the shape's own radius, lay inside the fill's outline round the corners, and the fill showed outside
             // it (stage 5 round 3).
             Color words;
-            if (_look == ChoiceRowLook.A || c.IsContrast)
+            if (grouped)
             {
                 if (chosen || hot)
                 {
@@ -1067,7 +1141,12 @@ namespace mbi.platform.window
             graphics.SmoothingMode = smoothing;
             graphics.PixelOffsetMode = offset;
 
-            Rectangle content = Rectangle.Inflate(box, -Px(ChoicePadding), 0);
+            // The words are centred on what the group's edge holds, so in the line's first and last choices they move half the
+            // edge in from it: centred on the whole choice, P1's words were 12 px from its fill's left and 15 from its right
+            // at 150 %, where concept v26's are 20 from each end (#1644 CG-A5; #1299 stage 5 round 7). Moved, not narrowed,
+            // so no word is cut for it.
+            Rectangle content = Rectangle.Inflate(box, -PaddingPx, 0);
+            if (grouped) content.Offset(((first ? edge : 0) - (last ? edge : 0)) / 2, 0);
             if (segment.Item.Error != null && _glyph != null)
             {
                 int textWidth = Math.Min(Measure(segment.Item.Text, _choiceFont), Math.Max(0, content.Width - _glyph.Width - Px(GlyphGap)));
@@ -1097,17 +1176,15 @@ namespace mbi.platform.window
             {
                 int ring = Math.Max(1, Px(FocusRing)), band = Math.Max(1, Px(FocusOffset));
                 var whole = new Rectangle(0, 0, box.Width, box.Height);
-                bool grouped = _look == ChoiceRowLook.A || c.IsContrast;
-                bool left = !grouped || segment.GroupLeft >= 0, right = !grouped || segment.GroupRight <= box.Width;
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 graphics.PixelOffsetMode = PixelOffsetMode.Half;
                 // Each is filled as the space between two of the choice's shapes, one inside the other on the same corner
                 // centres: its width holds round a corner, and a square corner is whole, where a 1-px pen covers three
                 // quarters of the corner's pixel.
-                using (GraphicsPath outer = Frame(whole, radius, ring, left, right))
+                using (GraphicsPath outer = Frame(whole, radius, ring, first, last))
                 using (var brush = new SolidBrush(c.Focus))
                     graphics.FillPath(brush, outer);
-                using (GraphicsPath inner = Frame(Rectangle.Inflate(whole, -ring, -ring), Math.Max(1, radius - ring), band, left, right))
+                using (GraphicsPath inner = Frame(Rectangle.Inflate(whole, -ring, -ring), Math.Max(1, radius - ring), band, first, last))
                 using (var brush = new SolidBrush(c.Background))
                     graphics.FillPath(brush, inner);
                 graphics.SmoothingMode = smoothing;
