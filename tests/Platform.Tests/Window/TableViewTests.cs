@@ -409,7 +409,7 @@ namespace Platform.Tests.Window
                 ChangeDpi(window, 144);
 
                 Assert.Equal(wordsAt96 * 1.5f, table.EmptyStateControl.Font.Size, 1);
-                Assert.Equal(gridAt96 * 1.5f, table.Editor.Font.Size, 1);
+                Assert.Equal(DpiScale.ToPixels((int)gridAt96, 144), table.Editor.Font.Size, 1);
                 Assert.Equal(table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
 
                 // A table made after the change takes the window's DPI at once.

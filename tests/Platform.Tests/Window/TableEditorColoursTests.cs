@@ -19,7 +19,7 @@ namespace Platform.Tests.Window
         private static Color Role(Pack pack, Func<WinFormsColors, Color> role)
         {
             var t = new WinFormsColors(pack.Colors);
-            Color over = role(t), under = t.Background;
+            Color over = role(t), under = t.Card; // the rows' ground, opaque in every pack (#1698)
             float a = over.A / 255f;
             return over.A == 255 ? over : Color.FromArgb(
                 (int)Math.Round(over.R * a + under.R * (1 - a)),
@@ -88,14 +88,16 @@ namespace Platform.Tests.Window
             Assert.Equal(Role(pack, t => t.Muted), colours.Skeleton);
             Assert.Equal(Role(pack, t => t.Border), colours.GridLine);
             Assert.Equal(Role(pack, t => t.Foreground), colours.Foreground);
-            Assert.Equal(new WinFormsColors(pack.Colors).Background, colours.Background);
+            Assert.Equal(new WinFormsColors(pack.Colors).Card, colours.Background);
+            Assert.Equal(new WinFormsColors(pack.Colors).Background, colours.Page);
+            Assert.Equal(255, colours.Background.A);
             Assert.Equal(id, colours.Name);
         }
 
         [Theory]
-        [InlineData("clay.light", 10.34, 9.39, 8.89)]
-        [InlineData("clay.dark", 8.31, 7.04, 5.97)]
-        public void The_flat_delete_reads_at_the_ratios_the_rule_quotes(string id, double rest, double hover, double pressed)
+        [InlineData("clay.light", 10.9, 9.9, 9.31)]
+        [InlineData("clay.dark", 7.25, 6.06, 5.18)]
+        public void The_flat_delete_reads_well_on_the_rows_card_in_every_state(string id, double rest, double hover, double pressed)
         {
             TableEditorColours colours = TableEditorColours.From(PackOf(id));
 
@@ -105,14 +107,13 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_light_pack_leaves_the_headers_to_Windows()
+        public void Clay_light_s_header_band_is_a_shade_of_the_rows_ground()
         {
+            // #1698 -7980782972: v26's band is #F3F1EA; the nearest role is muted, over the rows' card.
             TableEditorColours light = TableEditorColours.From(PackRegistry.ClayLight);
 
             Assert.False(light.Dark);
-            Assert.Null(light.HeaderBack);
-            Assert.Null(light.HeaderFore);
-            Assert.Null(light.HeaderEdge);
+            Assert.Equal(Color.FromArgb(0xF4, 0xF4, 0xF3).ToArgb(), light.HeaderBack.Value.ToArgb());
         }
 
         public static TheoryData<string> DarkPacks
@@ -126,24 +127,25 @@ namespace Platform.Tests.Window
         }
 
         [Theory]
-        [MemberData(nameof(DarkPacks))]
-        public void A_dark_pack_draws_the_headers_in_secondary_with_foreground_text_and_an_input_edge(string id)
+        [MemberData(nameof(Packs))]
+        public void Every_pack_draws_the_headers_as_a_shaded_band_in_quieter_words_with_a_border_edge(string id)
         {
-            // #147 item 29: a dark pack's header is secondary over the background, its text foreground over that, and its
-            // edge input over that. Each role is pinned exactly, so another role that also clears 4.5:1 fails here.
+            // #1698, as concept v26 draws them: muted over the rows' card in a light pack, the page's background in a dark one, the
+            // words in muted-foreground, the edge in border. Each role is pinned exactly, so another that also clears
+            // 4.5:1 fails here.
             Pack pack = PackOf(id);
-            TableEditorColours dark = TableEditorColours.From(pack);
+            TableEditorColours c = TableEditorColours.From(pack);
             var t = new WinFormsColors(pack.Colors);
 
-            Assert.True(dark.Dark);
-            Assert.Equal(Role(pack, x => x.Secondary), dark.HeaderBack);
-            Assert.NotEqual(t.Background, dark.HeaderBack);
-            Assert.Equal(PackColours.Over(dark.HeaderBack.Value, t.Foreground), dark.HeaderFore);
-            Assert.Equal(PackColours.Over(dark.HeaderBack.Value, t.Input), dark.HeaderEdge);
-            Assert.NotEqual(dark.HeaderBack, dark.HeaderEdge);
-            Assert.True(Ratio(dark.HeaderFore.Value, dark.HeaderBack.Value) >= 4.5);
-            Assert.Equal(255, dark.HeaderFore.Value.A);
-            Assert.Equal(255, dark.HeaderEdge.Value.A);
+            Assert.Equal(PackColours.IsDark(pack), c.Dark);
+            Assert.Equal(c.Dark ? t.Background : Role(pack, x => x.Muted), c.HeaderBack);
+            Assert.NotEqual(c.Background, c.HeaderBack);
+            Assert.Equal(PackColours.Over(c.HeaderBack.Value, t.MutedForeground), c.HeaderFore);
+            Assert.Equal(PackColours.Over(c.HeaderBack.Value, t.Border), c.HeaderEdge);
+            Assert.NotEqual(c.HeaderBack, c.HeaderEdge);
+            Assert.True(Ratio(c.HeaderFore.Value, c.HeaderBack.Value) >= 4.5);
+            Assert.Equal(255, c.HeaderFore.Value.A);
+            Assert.Equal(255, c.HeaderEdge.Value.A);
         }
 
         [Fact]
@@ -177,37 +179,50 @@ namespace Platform.Tests.Window
             TableEditorColours contrast = TableEditorColours.Contrast();
             using (var grid = new DataGridView())
             {
-                // A light pack: the cells in its colours, the headers Windows' own.
+                // A light pack: the cells in its colours, a shaded header band, and lines between the rows alone (#1698).
                 light.ApplyTo(grid);
-                Assert.Equal(light.Background, grid.BackgroundColor);
+                Assert.Equal(light.Page, grid.BackgroundColor);
                 Assert.Equal(light.GridLine, grid.GridColor);
                 Assert.Equal(light.Foreground, grid.DefaultCellStyle.ForeColor);
                 Assert.Equal(light.Background, grid.DefaultCellStyle.BackColor);
-                Assert.True(grid.EnableHeadersVisualStyles);
-                Assert.Equal(DataGridViewHeaderBorderStyle.Raised, grid.ColumnHeadersBorderStyle);
-                Assert.Equal(DataGridViewHeaderBorderStyle.Raised, grid.RowHeadersBorderStyle);
+                Assert.Equal(light.HeaderBack.Value, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                RowLinesOnly(grid, light);
                 Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
                 Assert.Equal(SystemColors.HighlightText, grid.DefaultCellStyle.SelectionForeColor);
 
-                // A dark pack draws its headers flat, in its colours.
+                // A dark pack, the same way.
                 dark.ApplyTo(grid);
-                Assert.Equal(dark.Background, grid.BackgroundColor);
-                Assert.False(grid.EnableHeadersVisualStyles);
-                Assert.Equal(DataGridViewHeaderBorderStyle.Single, grid.ColumnHeadersBorderStyle);
-                Assert.Equal(DataGridViewHeaderBorderStyle.Single, grid.RowHeadersBorderStyle);
+                Assert.Equal(dark.Page, grid.BackgroundColor);
+                RowLinesOnly(grid, dark);
                 Assert.Equal(dark.HeaderBack.Value, grid.ColumnHeadersDefaultCellStyle.BackColor);
                 Assert.Equal(dark.HeaderFore.Value, grid.ColumnHeadersDefaultCellStyle.ForeColor);
-                Assert.Equal(dark.HeaderBack.Value, grid.RowHeadersDefaultCellStyle.SelectionBackColor);
                 Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
                 Assert.Equal(SystemColors.HighlightText, grid.DefaultCellStyle.SelectionForeColor);
 
-                // A contrast theme: Windows' colours everywhere, selection included.
+                // A contrast theme: Windows' colours everywhere, selection included, and a line on every side.
                 contrast.ApplyTo(grid);
+                Assert.Equal(DataGridViewCellBorderStyle.Single, grid.CellBorderStyle);
+                Assert.Equal(DataGridViewHeaderBorderStyle.Single, grid.ColumnHeadersBorderStyle);
+                Assert.Equal(DataGridViewHeaderBorderStyle.Single, grid.RowHeadersBorderStyle);
                 Assert.Equal(contrast.HeaderBack ?? SystemColors.Control, grid.ColumnHeadersDefaultCellStyle.BackColor);
                 Assert.Equal(contrast.HeaderFore ?? SystemColors.WindowText, grid.ColumnHeadersDefaultCellStyle.ForeColor);
                 Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
             }
             Assert.Throws<ArgumentNullException>(() => light.ApplyTo(null));
+        }
+
+        // One line between rows, as v26's border-bottom: none beside a cell or a header, and a row header that is the row's.
+        private static void RowLinesOnly(DataGridView grid, TableEditorColours colours)
+        {
+            Assert.False(grid.EnableHeadersVisualStyles);
+            Assert.Equal(DataGridViewCellBorderStyle.SingleHorizontal, grid.CellBorderStyle);
+            Assert.Equal(DataGridViewHeaderBorderStyle.None, grid.ColumnHeadersBorderStyle);
+            Assert.Equal(DataGridViewAdvancedCellBorderStyle.Single, grid.AdvancedRowHeadersBorderStyle.Bottom);
+            Assert.Equal(DataGridViewAdvancedCellBorderStyle.None, grid.AdvancedRowHeadersBorderStyle.Right);
+            Assert.Equal(DataGridViewAdvancedCellBorderStyle.None, grid.AdvancedRowHeadersBorderStyle.Left);
+            Assert.Equal(DataGridViewAdvancedCellBorderStyle.None, grid.AdvancedRowHeadersBorderStyle.Top);
+            Assert.Equal(colours.Background, grid.RowHeadersDefaultCellStyle.BackColor);
+            Assert.Equal(colours.Background, grid.RowHeadersDefaultCellStyle.SelectionBackColor);
         }
 
         [Theory]
@@ -307,6 +322,9 @@ namespace Platform.Tests.Window
                     }
                     Assert.Equal(4, drawn);
                     Assert.Equal(2, left);
+                    // The rows' ground starts under the headers, which stay in sight (#1698).
+                    Rectangle first = editor.GetColumnDisplayRectangle(0, true);
+                    Assert.Equal(colours.HeaderBack.Value.ToArgb(), at(first.X + first.Width / 2, 3));
                 }
             }
         }

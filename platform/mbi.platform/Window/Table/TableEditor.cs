@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 
@@ -30,8 +31,23 @@ namespace mbi.platform.window
     /// </summary>
     public partial class TableEditor : DataGridView
     {
-        /// <summary>A row's height, in logical pixels at 100 % (#147).</summary>
-        public const int RowHeight = 28;
+        /// <summary>A row's height, and the header row's, in logical pixels at 100 %: concept v26's (#1698).</summary>
+        public const int RowHeight = 34;
+
+        /// <summary>The size of the values' text, in logical pixels: concept v26's (#1698).</summary>
+        private const int TextSize = 13;
+
+        /// <summary>The size of the headers' text, in logical pixels: concept v26's (#1698).</summary>
+        private const int HeaderTextSize = 12;
+
+        /// <summary>
+        /// The space each side of a value and of its header, in logical pixels: with the 3 Windows leaves by a text, concept
+        /// v26's 8 (#1698). A contrast theme takes none, as it keeps Windows' lines between the columns.
+        /// </summary>
+        private const int CellSide = 5;
+
+        /// <summary>The headers' typeface: v26's weight is 500, which Segoe UI lacks, and semibold is its next one up.</summary>
+        private const string HeaderTypeface = SceneRenderer.LabelTypeface + " Semibold";
 
         /// <summary>The width of the delete column, in logical pixels.</summary>
         private const int GlyphColumnWidth = 32;
@@ -90,8 +106,7 @@ namespace mbi.platform.window
         private NumberFormatInfo _numbers = CultureInfo.CurrentCulture.NumberFormat;
         private Font _italic;
         private Font _text;
-        private float _textPoints;
-        private FontFamily _textFamily;
+        private Font _headerText;
         private int _deleteHoverRow = -1;
         private int _deletePressedRow = -1;
         private bool _loading;
@@ -138,6 +153,7 @@ namespace mbi.platform.window
             RowMenu.Closed += (s, e) => InvalidateCurrentCell();
             ApplyColours();
             // Sized at 96 until the window passes its DPI (ApplyDpi); the rows need no handle, the header row takes its height with one.
+            ApplyText();
             ApplySizes();
         }
 
@@ -819,18 +835,13 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The text at the window's DPI by pixel size, pt x dpi / 72 (design-shell 4.3 rule 4): a point-sized font resolves
-        /// against the system's DPI, not the window's. The size and family are the window's text, read once from the font
-        /// the editor inherits before it sets its own; the font made for the last DPI is disposed.
+        /// The text at the window's DPI, in pixels (design-shell 4.3 rule 4): a point-sized font resolves against the system's
+        /// DPI, not the window's. The typeface is the window's, asked for by name as its other parts ask: the font a control
+        /// inherits from WinForms is not the window's (#1698). The fonts made for the last DPI are disposed.
         /// </summary>
         private void ApplyText()
         {
-            if (_textFamily == null)
-            {
-                _textPoints = Font.SizeInPoints;
-                _textFamily = Font.FontFamily;
-            }
-            var made = new Font(_textFamily, _textPoints * _dpi / 72f, FontStyle.Regular, GraphicsUnit.Pixel);
+            var made = new Font(SceneRenderer.LabelTypeface, Scaled(TextSize), FontStyle.Regular, GraphicsUnit.Pixel);
             // A font equal to the one held is dropped instead, as TopRow's, TableView's and PageArea's are: WinForms'
             // Control.Font keeps its font when it is given an equal one, so the grid and its menu would draw with the old one
             // once it was disposed (#1366).
@@ -839,6 +850,11 @@ namespace mbi.platform.window
                 made.Dispose();
                 return;
             }
+            // The headers' first: the new text font lays the columns out by both (OnFontChanged).
+            Font oldHeader = _headerText;
+            _headerText = new Font(HeaderTypeface, Scaled(HeaderTextSize), FontStyle.Regular, GraphicsUnit.Pixel);
+            ColumnHeadersDefaultCellStyle.Font = _headerText;
+            oldHeader?.Dispose();
             Font old = _text;
             _text = made;
             Font = _text;
@@ -894,6 +910,7 @@ namespace mbi.platform.window
                 _italic?.Dispose();
                 DisposeAnswerFonts();
                 _text?.Dispose();
+                _headerText?.Dispose();
                 _menu.Dispose();
             }
             base.Dispose(disposing);
@@ -1107,11 +1124,27 @@ namespace mbi.platform.window
         private void ApplyColours()
         {
             _colours.ApplyTo(this);
+            ApplySides();
             ApplyMenuColours();
+        }
+
+        /// <summary>The space each side of a value at the window's DPI, which its glyph's room comes on top of.</summary>
+        private int Side => HighContrast ? 0 : Scaled(CellSide);
+
+        private void ApplySides()
+        {
+            var sides = new Padding(Side, 0, Side, 0);
+            DefaultCellStyle.Padding = sides;
+            ColumnHeadersDefaultCellStyle.Padding = sides;
+            // A row header and the × take the grid's padding while their own is empty: Windows' glyph then has no room, and a
+            // press near the ×'s side asks for no delete. 1 px is the least that counts as their own.
+            RowHeadersDefaultCellStyle.Padding = Side > 0 ? new Padding(0, 0, 1, 0) : Padding.Empty;
+            Columns[DeleteColumnName].DefaultCellStyle.Padding = Side > 0 ? new Padding(0, 0, 0, 1) : Padding.Empty;
         }
 
         private void ApplySizes()
         {
+            ApplySides();
             RowTemplate.Height = Scaled(RowHeight);
             foreach (DataGridViewRow row in Rows) row.Height = RowTemplate.Height;
             // Only with a handle: setting the header height makes WinForms create the grid's handle (OnColumnHeadersHeightChanged
@@ -1399,6 +1432,9 @@ namespace mbi.platform.window
         {
             int top = ColumnHeadersVisible ? ColumnHeadersHeight : 0;
             int height = RowTemplate.Height;
+            // The rows to come stand on the card, not on the page the grid shows without them (#1698).
+            int rows = Math.Max(0, (ClientSize.Height - top) / height);
+            using (var ground = new SolidBrush(_colours.Background)) graphics.FillRectangle(ground, 0, top, ClientSize.Width, rows * height);
             for (int y = top; y + height <= ClientSize.Height; y += height)
             {
                 foreach (DataGridViewColumn column in Columns)
