@@ -355,7 +355,7 @@ namespace RebarX.UI.Tests
             }
 
             [Fact]
-            public void Calculate_judges_the_row_being_typed()
+            public void The_row_being_typed_once_ended_stays_judged()
             {
                 var clock = new FakeScheduler();
                 WithEmptyProject((rig, store) =>
@@ -395,6 +395,23 @@ namespace RebarX.UI.Tests
                     Checked(rig, clock);
                     Assert.Empty(Marks(types));
                     Assert.Equal(0, Counts(rig).Errors);
+                }, clock);
+            }
+
+            [Fact]
+            public void A_new_row_is_judged_when_its_page_is_left()
+            {
+                var clock = new FakeScheduler();
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200");
+                    Checked(rig, clock);
+                    Assert.Equal((0, 0), Counts(rig));
+                    GoToCage(rig);
+                    Assert.Equal(RebarXContent.CagePage, rig.Context.PagesShown.Last());
+                    Checked(rig, clock);
+                    Assert.Equal((1, 0), Counts(rig));
                 }, clock);
             }
 

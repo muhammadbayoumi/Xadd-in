@@ -837,7 +837,7 @@ namespace RebarX.UI.Tests
         public bool WithoutDispatcher { get; set; }
 
         public IShellDispatcher Dispatcher => WithoutDispatcher ? null : this;
-        public IDialogs Dialogs => null;
+        public IDialogs Dialogs { get; set; }
         /// <summary>A context with no log, as the test host's is (#870 part 3's gate, SHOULD-1).</summary>
         public bool WithoutLog { get; set; }
 
