@@ -54,6 +54,39 @@ namespace RebarX.UI.Tests
             Assert.Empty(Errors(workbook, new TypedRow(table, last)));
         }
 
+        // The table does not ask for a pile's Type; RebarX does, with a Warning (the UI lane's read of #1919).
+        [Fact]
+        public void A_blank_cell_only_RebarX_asks_for_is_quiet_too()
+        {
+            object[][] example = Example.Rows()[PileTables.Piles];
+            int last = Example.Table(PileTables.Piles).Rows.Last().SheetRow + 1;
+            string[] Told(object[] row, TypedRow typed) =>
+                Shown(FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Piles, example.Concat(new[] { row }).ToArray())), typed)
+                    .Where(f => f.RuleId == PileRules.UnknownType && f.Severity != Severity.Info).Select(f => f.Title).ToArray();
+
+            Assert.Equal(new[] { "A pile has no Type." }, Told(Sheet.Row("New"), null));
+            Assert.Empty(Told(Sheet.Row("New"), new TypedRow(PileTables.Piles, last)));
+            // A type typed wrong is told at once.
+            Assert.Equal(new[] { "A pile names type P7, which Pile types does not hold." }, Told(Sheet.Row("New", "P7"), new TypedRow(PileTables.Piles, last)));
+        }
+
+        // A zone's From and To are names of the core's that no table holds: every row of the zones is read without a throw.
+        [Theory]
+        [InlineData(PileTables.Longitudinal)]
+        [InlineData(PileTables.Spiral)]
+        [InlineData(PileTables.Rings)]
+        public void A_zone_row_whose_length_is_wrong_is_told_while_it_is_typed(string zones)
+        {
+            object[][] rows = Example.Rows()[zones].Select(r => (object[])r.Clone()).ToArray();
+            int length = RebarXTables.Find(zones).Columns.ToList().FindIndex(c => c.Header == RebarXTables.HeaderOf(zones, RebarXTables.Length));
+            rows[0][length] = 90000;
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(zones, rows));
+            string[] all = Shown(workbook, null).Where(f => f.Severity != Severity.Info).Select(f => f.Title).ToArray();
+
+            Assert.NotEmpty(all);
+            Assert.Equal(all, Shown(workbook, new TypedRow(zones, Example.Table(zones).Rows[0].SheetRow)).Where(f => f.Severity != Severity.Info).Select(f => f.Title));
+        }
+
         private static TypedRow Typed(int row) => new TypedRow(PileTables.Types, row);
 
         private static WorkbookSnapshot Types(params object[][] added)

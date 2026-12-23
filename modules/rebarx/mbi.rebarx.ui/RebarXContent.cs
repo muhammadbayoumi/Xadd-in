@@ -1024,7 +1024,8 @@ namespace mbi.rebarx.ui
                 view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
-            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema));
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema),
+                (ticket, table) => KeyFaults.Refused(ticket, table));
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {

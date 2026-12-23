@@ -48,7 +48,6 @@ namespace mbi.rebarx.ui.results
         {
             TableSnapshot table;
             if (typed == null || !snapshot.Tables.TryGetValue(typed.TableId, out table)) return findings;
-            if (!table.Problems.Any(p => p.SheetRow == typed.SheetRow && IsBlank(p))) return findings;
 
             // The table's problems of other rows, on the same place, keep a finding as it is.
             var others = new HashSet<(string, string, string)>(table.Problems.Where(p => p.SheetRow != typed.SheetRow && IsBlank(p)).Select(PlaceOf));
@@ -60,9 +59,23 @@ namespace mbi.rebarx.ui.results
 
             var quiet = new List<(Finding, IReadOnlyList<Issue>)>(findings.Count + blanks.Count);
             foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in findings)
-                quiet.Add(blanks.Remove(one.Finding.Key) ? (AsInfo(one.Finding), one.Issues) : one);
+                quiet.Add(blanks.Remove(one.Finding.Key) || IsOnBlanksOf(one, table, typed) ? (AsInfo(one.Finding), one.Issues) : one);
             quiet.AddRange(blanks.Values.Select(finding => (AsInfo(finding), NoIssues)));
             return quiet;
+        }
+
+        // Whether RebarX's own rule found it, not the table's, and on blank cells of the row alone, as a pile's Type not typed yet.
+        private static bool IsOnBlanksOf((Finding Finding, IReadOnlyList<Issue> Issues) one, TableSnapshot table, TypedRow typed) =>
+            one.Finding.RuleId != TableRuleIds.MissingValue && one.Finding.RuleId != TableRuleIds.MissingKey && one.Issues.Count > 0
+            && one.Issues.All(issue => issue.Cells.Count > 0 && issue.Cells.All(cell => IsBlankOf(cell, table, typed)));
+
+        private static bool IsBlankOf(SourceRef cell, TableSnapshot table, TypedRow typed)
+        {
+            if (cell.Table != typed.TableId || cell.Row < 0 || cell.Row >= table.Rows.Count) return false;
+            // A zone's From and To are the core's names for its Length, which the table's own check asks for.
+            if (!RebarXTables.CoreColumns(cell.Table).Contains(cell.Column)) return false;
+            RowSnapshot row = table.Rows[cell.Row];
+            return row.SheetRow == typed.SheetRow && row[RebarXTables.HeaderOf(cell.Table, cell.Column)].IsBlank;
         }
 
         private static bool IsBlank(TableProblem problem) => problem.Kind == TableProblemKind.MissingValue || problem.Kind == TableProblemKind.MissingKey;

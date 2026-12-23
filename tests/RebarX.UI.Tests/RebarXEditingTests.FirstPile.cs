@@ -320,6 +320,41 @@ namespace RebarX.UI.Tests
             }
 
             [Fact]
+            public void A_pile_is_not_marked_for_its_Type_until_it_is_left()
+            {
+                var clock = new FakeScheduler();
+                WithEmptyProject((rig, store) =>
+                {
+                    TableEditor piles = Grid(rig.Open(RebarXContent.PilesPage).Single());
+                    RebarXEditingTests.Press(Descendants(rig.Form).OfType<Button>().Single(b => b.Name == "table.add" && b.Text == "Add pile"));
+                    Pump(rig);
+                    TypeRow(rig, "11");
+                    Checked(rig, clock);
+                    Assert.Empty(Marks(piles));
+                    Assert.Equal((0, 0), Counts(rig));
+
+                    rig.Content.EndTypedRow();
+                    Checked(rig, clock);
+                    Assert.Contains(Marks(piles), m => m.StartsWith("Type: ", StringComparison.Ordinal));
+                }, clock);
+            }
+
+            // Excel is not given the second of two equal names, so the row itself says why (#1897).
+            [Fact]
+            public void A_name_typed_again_is_told_in_the_table_s_words()
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    TableEditor types = AddFirstType(rig);
+                    TypeRow(rig, "101", null, null, null, null, null);
+                    Assert.Equal(1, types.CurrentCellAddress.Y);
+                    TypeRow(rig, "101");
+                    Assert.Contains("Type 101 is already on row 5 of Pile types. Type another name.", types.Rows[1].Cells[0].ErrorText);
+                    Assert.DoesNotContain("key", types.Rows[1].Cells[0].ErrorText);
+                });
+            }
+
+            [Fact]
             public void Calculate_judges_the_row_being_typed()
             {
                 var clock = new FakeScheduler();
