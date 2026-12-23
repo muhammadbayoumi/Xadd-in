@@ -42,9 +42,34 @@ namespace Platform.Tests.Window
         {
             table.Bind(TwoPiles());
             table.FindForm().Show();
-            Assert.True(table.Editor.Focus());
+            for (int i = 0; i < 40 && !TakeFocus(table); i++) System.Threading.Thread.Sleep(50);
+            Assert.True(table.Editor.SelectionShown, "The table did not get the keyboard's focus, in 40 tries.");
+        }
+
+        private static bool TakeFocus(TableView table)
+        {
+            TableEditor editor = table.Editor;
+            if (editor.SelectionShown) return true;
+            table.FindForm().Activate();
+            ((Control)editor.EditingControl ?? editor).Focus();
             Application.DoEvents();
-            Assert.True(table.Editor.SelectionShown);
+            return editor.SelectionShown;
+        }
+
+        // The picture while the table holds the keyboard's focus, before and after it is taken: the ring is drawn only then, and
+        // other tests, which run beside this one, bring their windows to the front.
+        private static Bitmap DrawnFocused(TableView table)
+        {
+            TableEditor editor = table.Editor;
+            for (int i = 0; i < 40; i++)
+            {
+                bool before = TakeFocus(table);
+                Bitmap picture = Drawn(table);
+                if (before && editor.SelectionShown) return picture;
+                picture.Dispose();
+                System.Threading.Thread.Sleep(50);
+            }
+            throw new Xunit.Sdk.XunitException("The table did not keep the keyboard's focus while it was drawn, in 40 tries.");
         }
 
         [Theory]
@@ -59,7 +84,7 @@ namespace Platform.Tests.Window
             {
                 Shown(table);
                 table.Editor.CurrentCell = table.Editor.Rows[0].Cells["Length"];
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Assert.Equal(0, Count(picture, SystemColors.Highlight, new Rectangle(Point.Empty, picture.Size)));
                     Rectangle at = PlaceOf(table, 0, "Length");
@@ -86,7 +111,7 @@ namespace Platform.Tests.Window
                 TableEditor editor = table.Editor;
                 editor.CurrentCell = editor.Rows[0].Cells["Length"];
                 editor.Rows[1].Cells["Length"].Selected = true;
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Assert.Equal(0, Count(picture, SystemColors.Highlight, new Rectangle(Point.Empty, picture.Size)));
                     Rectangle above = PlaceOf(table, 0, "Length"), below = PlaceOf(table, 1, "Length");
@@ -104,7 +129,7 @@ namespace Platform.Tests.Window
 
                 // One cell again: the ring closes round it.
                 editor.CurrentCell = editor.Rows[1].Cells["Length"];
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Rectangle at = PlaceOf(table, 1, "Length");
                     Assert.Equal(colours.SelectionRing.ToArgb(), picture.GetPixel(at.Left + 4, at.Top).ToArgb());
@@ -124,7 +149,7 @@ namespace Platform.Tests.Window
                 DataGridViewColumn next = editor.Columns.GetNextColumn(editor.Columns["Pile"], DataGridViewElementStates.Visible, DataGridViewElementStates.None);
                 editor.Rows[0].Cells[next.Index].Selected = true;
                 int ring = colours.SelectionRing.ToArgb();
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Rectangle first = PlaceOf(table, 0, "Pile"), second = PlaceOf(table, 0, next.Name);
                     int y = first.Top + 4;
@@ -149,7 +174,7 @@ namespace Platform.Tests.Window
                 DataGridViewColumn delete = editor.Columns.GetLastColumn(DataGridViewElementStates.Visible, DataGridViewElementStates.None);
                 Assert.IsType<TableDeleteCell>(editor.Rows[0].Cells[delete.Index]);
                 editor.CurrentCell = editor.Rows[0].Cells[delete.Index];
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Rectangle at = PlaceOf(table, 0, delete.Name);
                     Assert.Equal(TableEditorColours.For(Light).CurrentRow.Value.ToArgb(), picture.GetPixel(at.Left + 3, at.Top + 3).ToArgb());
@@ -173,7 +198,7 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Rectangle at = PlaceOf(table, 0, column);
                 int mark = column == "Pile" ? 3 : 0;
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     for (int x = at.Left + mark; x < at.Right; x++)
                     {
@@ -233,7 +258,7 @@ namespace Platform.Tests.Window
                 Shown(table);
                 table.ApplyTheme(WindowTheme.Contrast());
                 table.Editor.CurrentCell = table.Editor.Rows[0].Cells["Length"];
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Rectangle at = PlaceOf(table, 0, "Length");
                     Assert.Equal(SystemColors.Highlight.ToArgb(), picture.GetPixel(at.Left + 3, at.Top + 3).ToArgb());
@@ -250,7 +275,7 @@ namespace Platform.Tests.Window
                 table.ShowRowMarks = true;
                 Shown(table);
                 table.Editor.CurrentCell = table.Editor.Rows[0].Cells["Length"];
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Rectangle first = PlaceOf(table, 0, "Pile");
                     var header = new Rectangle(table.Editor.Left, first.Top, first.Left - table.Editor.Left, first.Height - 1);
@@ -278,7 +303,7 @@ namespace Platform.Tests.Window
                     TableEditor editor = table.Editor;
                     editor.CurrentCell = editor.Rows[0].Cells["Pile"];
                     Assert.True(editor.SetFinding(editor.Rows[1].Tag as TableEditorRow, "Length", severity, "Look here."));
-                    using (Bitmap picture = Drawn(table))
+                    using (Bitmap picture = DrawnFocused(table))
                     {
                         Rectangle at = PlaceOf(table, 1, "Length");
                         Rectangle room = editor.Rows[1].Cells["Length"].ErrorIconBounds;
@@ -326,7 +351,7 @@ namespace Platform.Tests.Window
                 var row = (TableEditorRow)editor.Rows[1].Tag;
                 Assert.True(editor.SetFinding(row, null, Severity.Error, "The row is wrong."));
                 Assert.True(editor.SetFinding(row, "Pile", Severity.Warning, "Look here."));
-                using (Bitmap picture = Drawn(table))
+                using (Bitmap picture = DrawnFocused(table))
                 {
                     Rectangle room = editor.Rows[1].Cells["Pile"].ErrorIconBounds;
                     room.Offset(PlaceOf(table, 1, "Pile").Location);
