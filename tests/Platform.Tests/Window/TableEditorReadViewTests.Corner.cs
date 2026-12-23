@@ -26,7 +26,11 @@ namespace Platform.Tests.Window
             new ColumnSpec("Length", ColumnType.Number, false),
         }, new TableSheetLayout("Piles"));
 
-        /// <summary>The width given to one column: wider than the narrow grid has room for, so its horizontal scrollbar shows.</summary>
+        /// <summary>
+        /// The least width given to one column, as a wide value gives it: wider than the narrow grid has room for, so its
+        /// horizontal scrollbar shows. Its least width, not its width: the columns the grid scrolls fill its width, and Length,
+        /// the last of them, takes the room the others leave, whatever width it is given (#1377 task 3, record row 13).
+        /// </summary>
         private const int WideColumn = 600;
 
         /// <summary>Too narrow for the columns and too short for the rows: both scrollbars show.</summary>
@@ -70,7 +74,7 @@ namespace Platform.Tests.Window
             {
                 IntPtr own = editor.Handle;
                 editor.Bind(read);
-                editor.Columns["Length"].Width = WideColumn;
+                editor.Columns["Length"].MinimumWidth = WideColumn;
                 act(editor);
                 Assert.Empty(editor.DataErrors);
             }
