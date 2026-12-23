@@ -270,7 +270,8 @@ namespace mbi.rebarx.ui.drawing
             return new Layer("detail-box.toe", PileRoles.Annotation, new Primitive[]
             {
                 new Polyline(pile, new[] { P(-side, high), P(side, high), P(side, low), P(-side, low) }, true, DetailParts.DetailBox),
-                new Polyline(pile, new[] { P(side, low), P(Math.Max(side, x - 3), low), P(x, y), P(x + 1.5, y) }, false, DetailParts.Leader),
+                // On a pile so wide that its name starts under the box, straight down from the box's foot, not back through the name.
+                new Polyline(pile, x < side ? new[] { P(x, low), P(x, y), P(x + 1.5, y) } : new[] { P(side, low), P(Math.Max(side, x - 3), low), P(x, y), P(x + 1.5, y) }, false, DetailParts.Leader),
                 new Label(pile, P(x + 2.5, y), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
             }, 1);
         }
@@ -287,7 +288,9 @@ namespace mbi.rebarx.ui.drawing
             int n = places.Count, kept = places.Count(here => here.Any(Ends)), k = 0;
             var round = new List<CageBar>[n];
             foreach (List<CageBar> here in places.Where(here => here.Any(Ends))) round[k++ * n / kept] = here;
-            var stopped = new Queue<List<CageBar>>(places.Where(here => !here.Any(Ends)));
+            // Those that stop at one depth are spread among those that stop at another, too.
+            var stopped = new Queue<List<CageBar>>(places.Where(here => !here.Any(Ends)).GroupBy(here => here.Max(b => b.To))
+                .SelectMany(g => g.Select((here, i) => (Here: here, Share: (i + 0.5) / g.Count()))).OrderBy(p => p.Share).Select(p => p.Here));
             List<(CageBar Bar, double X)> bars = round.Select(here => here ?? stopped.Dequeue())
                 .SelectMany((here, at) => SectionScene.Around(type, here, Math.PI / 2 - 2 * Math.PI * at / n)).Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
             return (bars.Where(b => Ends(b.Bar)).ToList(), bars.Where(b => !Ends(b.Bar)).ToList());
