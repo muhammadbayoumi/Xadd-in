@@ -764,7 +764,10 @@ namespace RebarX.UI.Tests
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 _store.InsertRows(schema, position, rows);
 
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _store.DeleteRows(schema, rows);
+            /// <summary>What every delete ends in where it is set, as Excel refuses one on a protected sheet whose cells are unlocked.</summary>
+            public WriteResult DeleteFails { get; set; }
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => DeleteFails ?? _store.DeleteRows(schema, rows);
         }
 
         private sealed class Shell : IShell

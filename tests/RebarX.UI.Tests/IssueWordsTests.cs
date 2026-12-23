@@ -490,6 +490,30 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Each_types_zones_are_counted_alone()
+        {
+            var sheet = Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 32000, null), Sheet.Row("P2", 1200, 75, 40000, null)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 21700, 20, 25), Sheet.Row("P2", 1, 30000, 20, 25)));
+
+            Assert.Equal(new[] { "Longitudinal zones cover 21.7 m of the 32 m cage.", "Longitudinal zones cover 30 m of the 40 m cage." },
+                         RebarXFindings.Of(sheet, CancellationToken.None).Findings
+                                       .Where(f => f.RuleId == PileRules.ZonesDoNotCover && f.Title.StartsWith("Long")).Select(f => f.Title));
+        }
+
+        [Fact]
+        public void Two_zones_of_one_number_past_the_cage_say_the_sentence_once()
+        {
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 17500, 20, 25), Sheet.Row("P1", 2, 2000, 20, 25), Sheet.Row("P1", 2, 1000, 20, 25));
+
+            Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
+
+            Assert.Equal("Longitudinal zones cover 20.5 m of the 18 m cage.", finding.Title);
+            Assert.True(string.IsNullOrEmpty(finding.Detail));
+        }
+
+        [Fact]
         public void Zones_the_words_cannot_tell_keep_the_rule_id_and_data()
         {
             PileProject project = PileInput.Read(Covering(18000, PileTables.Longitudinal, 17000)).Project;

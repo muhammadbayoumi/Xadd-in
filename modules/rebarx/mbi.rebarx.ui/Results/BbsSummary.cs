@@ -95,8 +95,9 @@ namespace mbi.rebarx.ui.results
         {
             string title, detail;
             if (IssueWords.TryWord(issue, reference, out title, out detail, project))
-                // A type left out is told by its rules' ids ("P1 is not written: Z-01."), so an Error's words name theirs here.
-                return (issue.Severity == IssueSeverity.Error ? issue.RuleId + ": " : "")
+                // A type left out is told by its rules' ids ("P1 is not written: Z-01."), so an Error's words name the type and
+                // the rule here.
+                return (issue.Severity == IssueSeverity.Error ? issue.Data["type"] + " " + issue.RuleId + ": " : "")
                        + (detail == null ? title : title + " " + detail).TrimEnd('.');
             string item = issue.RuleId + " " + issue.Severity;
             if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Quoted(Value(d.Value)))) + ")";

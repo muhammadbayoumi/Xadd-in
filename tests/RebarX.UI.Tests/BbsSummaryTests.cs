@@ -76,8 +76,8 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<string> lines = Lines(rings, spiral);
             Assert.Contains("P1 is not written: V-01, Z-01.", lines);
-            // Z-01 has words (#1769), and its line names the rule that the line above does.
-            Assert.Contains("RebarX_SpiralZones row 5, Length: Z-01: Spiral zones cover 3 m of the 18 m cage", lines);
+            // Z-01 has words (#1769), and its line names the type and the rule, as the line above does.
+            Assert.Contains("RebarX_SpiralZones row 5, Length: P1 Z-01: Spiral zones cover 3 m of the 18 m cage", lines);
         }
 
         [Fact]

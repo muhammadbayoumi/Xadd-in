@@ -190,6 +190,7 @@ namespace mbi.platform.window
             IReadOnlyList<RowSet> sets = _afterDelete(new RowsDeleted(table, table.Rows.Where(r => deleted.Contains(r.SheetRow)).ToList(),
                                                                       table.Rows.Where(r => !deleted.Contains(r.SheetRow)).ToList()));
             if (sets == null) return;
+            batch.DeletesFirst = true;
             foreach (RowSet set in sets)
             {
                 if (set.Row[set.Header] != set.Value) batch.Set(_tableId, new RowRef(set.Row.Key, set.Row.SheetRow), set.Header, set.Value);

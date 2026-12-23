@@ -384,6 +384,58 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_DeleteZone_KeepsTheNumbersOrder_WhereTheSheetsRowsAreInAnother()
+        {
+            Store store = ThreeZones(3, 1, 2);
+            With(store, rig =>
+            {
+                // The zone of 10300, No. 1, goes: 11500 stays above 10200 in the cage, as 2 was before 3.
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 1);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|2|10200", "P2|1|6000", "P1|1|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Theory]
+        [InlineData(1, PileTables.Spiral)]
+        [InlineData(2, PileTables.Rings)]
+        public void Cage_DeleteZone_NumbersTheSpiralAndTheRingsToo(int view, string table)
+        {
+            var store = new Store(new Dictionary<string, object[][]>
+            {
+                [table] = new[] { Sheet.Row("P1", 1, 5000, 12, 100), Sheet.Row("P1", 2, 6000, 12, 150), Sheet.Row("P1", 3, 7000, 12, 200) },
+            });
+            With(store, rig =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[view], 0);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|6000", "P1|2|7000" }, Stored(store, table));
+            });
+        }
+
+        [Theory]
+        [InlineData(0, 1, "P1|1|11500")]
+        [InlineData(0, 2, "P1|1|10300")]
+        [InlineData(1, 2, "P1|1|10200")]
+        public void Cage_DeleteZones_TwoAtOnce_NumbersTheOneLeft(int first, int second, string left)
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.CagePage)[0]);
+                // The rows as the grid's own delete of the rows selected hands them on.
+                List<TableEditorRow> rows = new[] { first, second }.Select(i => grid.EditorRows[i]).ToList();
+                typeof(TableEditor).GetMethod("RequestDelete", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(grid, new object[] { rows });
+                Application.DoEvents();
+                Assert.Equal(new[] { left }, Stored(store, PileTables.Longitudinal).Where(zone => zone.StartsWith("P1")));
+                Assert.Empty(Marked(grid));
+
+                Service(rig).Undo();
+                Assert.Equal(new[] { "P1|1|10200", "P2|1|6000", "P1|2|10300", "P1|3|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
         public void Cage_DeleteZone_ClosesAGapAnOlderDeleteLeft()
         {
             // Numbers 1, 3 and 7, as deletes before #1769 left them.
@@ -461,6 +513,31 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { "P2|1|6000", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
                 Assert.Equal(new[] { "P1|2" }, Shown(view));
                 Assert.Empty(Marked(Grid(view)));
+            });
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Locked)]
+        [InlineData(WriteOutcome.Failed)]
+        public void Cage_DeleteZone_ExcelDoesNotTake_LeavesTheNumbersAsTheyWere(WriteOutcome outcome)
+        {
+            // Written before the delete, the new numbers would give two zones one No., and the cage another order.
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                string[] before = Stored(store, PileTables.Longitudinal);
+                store.Counted.DeleteFails = WriteResult.Fail(outcome, "The sheet is protected.");
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 0);
+                Application.DoEvents();
+                Assert.Equal(before, Stored(store, PileTables.Longitudinal));
+
+                // Once Excel takes it, a delete that waited goes with its numbers.
+                if (outcome != WriteOutcome.Locked) return;
+                store.Counted.DeleteFails = null;
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Assert.Equal(new[] { "P2|1|6000", "P1|1|10300", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Service(rig).Undo();
+                Assert.Equal(before, Stored(store, PileTables.Longitudinal));
             });
         }
 

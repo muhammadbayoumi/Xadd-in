@@ -74,6 +74,8 @@ namespace mbi.rebarx.ui.results
         private static Finding Merged(Finding first, Finding second, bool worded)
         {
             List<string> blocks = first.Blocks.Concat(second.Blocks).Distinct(StringComparer.Ordinal).ToList();
+            // Two of Z-01 say one sentence, which is said once.
+            if (worded && second.Detail == null && second.Title == first.Title) worded = false;
             string detail = worded ? string.Join(" ", new[] { first.Detail, second.Title, second.Detail }.Where(s => !string.IsNullOrEmpty(s))) : first.Detail;
             return new Finding(first.RuleId, first.Severity, first.Title, detail, first.SectionId, first.Subjects, first.Fixes, blocks);
         }
