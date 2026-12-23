@@ -173,6 +173,46 @@ namespace Platform.Tests.Window
             }
         }
 
+        [Theory]
+        [InlineData(96, 14)]
+        [InlineData(144, 21)]
+        public void A_part_that_scrolls_reaches_the_pages_edge_with_the_room_inside_it(int dpi, int inset)
+        {
+            using (var area = new PageArea(Light, Light.Page, null) { Size = new Size(600, 400) })
+            using (var body = new PageBody())
+            {
+                IntPtr made = area.Handle;
+                if (dpi != 96) area.ApplyDpi(dpi);
+                Panel scroll = PageBody.MakeScroll();
+                var tables = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 };
+                var table = new Panel { Height = 900, Margin = Padding.Empty };
+                tables.Controls.Add(table);
+                var line = new Panel { Dock = DockStyle.Top, Height = 30 };
+                scroll.Controls.Add(tables);
+                body.Controls.AddRange(new Control[] { scroll, line });
+                area.Show(new WindowPage("cage", "Cage"), body);
+                area.PerformLayout();
+
+                Rectangle page = area.Content.ClientRectangle;
+                Assert.Equal(page, body.Bounds);
+                Assert.Equal(new Rectangle(inset, inset, 600 - 2 * inset, 30), line.Bounds);
+                Assert.Equal(Rectangle.FromLTRB(inset, inset + 30, 600, 400), scroll.Bounds);
+                // The bar is at the edge, the tables keep the room up to it, and after the last one.
+                Assert.True(scroll.VerticalScroll.Visible);
+                Assert.Equal(600 - SystemInformation.VerticalScrollBarWidth - 2 * inset, tables.Width);
+                scroll.AutoScrollPosition = new Point(0, 9999);
+                Assert.Equal(scroll.ClientSize.Height - inset, scroll.PointToClient(table.PointToScreen(new Point(0, 900))).Y);
+
+                // With no line, and with nothing to scroll, the room is the same.
+                line.Visible = false;
+                table.Height = 100;
+                body.PerformLayout();
+                Assert.Equal(inset, scroll.Top);
+                Assert.False(scroll.VerticalScroll.Visible);
+                Assert.Equal(600 - 2 * inset, tables.Width);
+            }
+        }
+
         [Fact]
         public void A_contrast_theme_and_a_record_draw_no_card()
         {

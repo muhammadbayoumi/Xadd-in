@@ -404,7 +404,7 @@ namespace mbi.rebarx.ui
             // Made first: outside a window it throws, and no container is kept.
             Control[] made = MakeBody(pageId);
             // The container is the window's body, which stays while a Recognize gives it other tables.
-            var container = new Panel { Dock = DockStyle.Fill };
+            var container = new PageBody();
             container.Controls.AddRange(made);
             // A page that shows again takes the results that changed while it was out of the window (RecomputeResults).
             container.ParentChanged += (s, e) =>
@@ -465,7 +465,7 @@ namespace mbi.rebarx.ui
                 stack.Controls.Add(view, 0, i);
                 views.Add(view);
             }
-            var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            Panel page = PageBody.MakeScroll();
             page.Controls.Add(stack);
             return page;
         }

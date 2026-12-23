@@ -249,7 +249,11 @@ namespace mbi.platform.window
             else wanted = body;
 
             // A page's body stands clear of the page's sides (#1698); its empty state and its skeleton have the whole of it.
-            _content.Padding = wanted != null && ReferenceEquals(wanted, body) ? new Padding(DpiScale.ToPixels(BodyInset, _dpi)) : Padding.Empty;
+            // A body of parts takes that room itself, as a part that scrolls reaches the page's edge.
+            int inset = DpiScale.ToPixels(BodyInset, _dpi);
+            var parts = wanted as PageBody;
+            if (parts != null) parts.Inset = inset;
+            _content.Padding = parts == null && wanted != null && ReferenceEquals(wanted, body) ? new Padding(inset) : Padding.Empty;
             ((wanted as Skeleton))?.SetTop(_banners.HasBanners);
             for (int i = _content.Controls.Count - 1; i >= 0; i--)
             {
