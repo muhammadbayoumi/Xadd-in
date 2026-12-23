@@ -87,6 +87,22 @@ namespace RebarX.Core.Tests
             Assert.Equal(2, Rows(one, BarRole.Spiral).Length);
         }
 
+        /// <summary>
+        /// H16 to 10,000 over H32, the H16 running on by the H32's lap: its second piece starts at 10,400, below the H32's top.
+        /// The lower cage starts at that top, so its 12 m bars stay whole, not cut at the joint into 1,360 and the rest.
+        /// </summary>
+        [Fact]
+        public void A_cage_starts_at_its_highest_bar_where_the_size_changes()
+        {
+            Input input = Pile(22000, zones: new double[] { 0, 10000, 12, 16, 10000, 22000, 12, 32 });
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, BarPastSizeChange.Smaller, projection: 40, bottomCover: 75);
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(new[] { "12x12000", "12x2500", "12x12000" }, Rows(schedule, BarRole.Longitudinal));
+            Issue split = Expect.Single(schedule, PileRules.CageSplitByStock);
+            Assert.Equal(("2", "10000", "22000"), (split.Data["cages"], split.Data["from2"], split.Data["to2"]));
+        }
+
         /// <summary>A cage over a typed limit warns, and is made as it was; one just as long says nothing.</summary>
         [Theory]
         [InlineData(8000, true)]

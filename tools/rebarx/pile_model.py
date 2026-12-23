@@ -750,7 +750,8 @@ def cages_of(zones, chain, s, stock):
     """The cages a pile is made in (#1222), as (from, to), mm from the cut-off, top down; `chain` is the runs of the first
     bar line, which stands in every zone. The crane's limit alone decides: a cage gathers that line's whole stock bars while
     their feet are within the limit of its top, the projection counted. So a joint is a lap that is there anyway, from the
-    lower bar's top to the upper bar's foot. One bar longer than the limit is still a cage. None where a zone bundles its bars:
+    lower bar's top to the upper bar's foot. One bar longer than the limit is still a cage. Where the bar size changes, the next
+    bar can start above the last piece of the run before it: the two are one cage, from the higher top. None where a zone bundles its bars:
     their laps at a joint are the next part's."""
     if any(bundle_of(z) > 1 for z in zones):
         return []
@@ -758,8 +759,8 @@ def cages_of(zones, chain, s, stock):
     line = [p for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
     cages = [list(line[0])]
     for a, b in line[1:]:
-        if b - cages[-1][0] <= limit + TOL:
-            cages[-1][1] = b
+        if a < cages[-1][0] or b - cages[-1][0] <= limit + TOL:
+            cages[-1] = [min(a, cages[-1][0]), b]
         else:
             cages.append([a, b])
     return [tuple(c) for c in cages]
@@ -1549,7 +1550,7 @@ def schedule(case, suggest=True, rise=None):
             if suggest:         # called inside cutting_notices, before this loop moves on
                 hint = lambda run: lap_rise(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run)  # noqa: E731
             issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint)
-        issues += cage_findings(cages, s, mark)
+            issues += cage_findings(cages, s, mark)
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
@@ -2712,6 +2713,9 @@ def cage_cases():
             ("size", "H32 to H25 at 9,500: the joint is the H32's stock lap, and the size changes in the lower cage.", zoned(18000.0, *size)),
             ("size-smaller", "The same with the smaller bar running on, up.", zoned(18000.0, *size, past_size="Smaller")),
             ("size-short", "H32 to H25 in 8 m: one cage.", zoned(8000.0, (0.0, 4000.0, 12, 32.0), (4000.0, 8000.0, 12, 25.0))),
+            ("size-short-piece", "H16 to H32 at 10,000, the H16 running on: its second piece starts at 10,400, below the H32's top, "
+             "so the lower cage is 10,000 to 22,000 and no H32 bar is cut at the joint.",
+             zoned(30000.0, (0.0, 10000.0, 12, 16.0), (10000.0, 30000.0, 12, 32.0), past_size="Smaller")),
             ("spiral-sizes", "The spiral grows from H12 to H16 at 11,000, the joint's foot: the upper one runs on by the H16's lap.",
              zoned(18000.0, (0.0, 18000.0, 12, 25.0), spiral=[(0.0, 11000.0, 12.0, 150.0), (11000.0, 18000.0, 16.0, 150.0)],
                    past_size="Smaller")),

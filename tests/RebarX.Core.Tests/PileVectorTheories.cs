@@ -161,7 +161,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-lines-that-stop", 266 },      // the run's lines stop: no lap ends them, nothing suggested
                 { "lap-rise-size", 267 },     // the run made longer changes size at its zone's end
                 { "lap-rise-bottom", 203 },       // the run made longer reaches the cage's bottom
-                { "lap-rise-adds-steel", 254 },       // the rise saves the upper bars' last bar but adds more to the lower
+                { "lap-rise-adds-steel", 221 },       // the rise saves the upper bars' last bar but adds more to the lower
                 { "lap-rise-whole-lap", 250 },        // the lap rises all its length, the owner's limit
                 { "lap-rise-past-the-whole-lap", 252 },     // the rise would pass the whole lap: nothing suggested
                 { "lap-rise-lower-bars-run-up", 267 },    // the lap already lies in the upper zone: nothing suggested
@@ -240,6 +240,7 @@ namespace RebarX.Core.Tests
                 { "cages-two-bars", 136 },
                 { "cages-closing-turns", 137 },
                 { "cages-lap-and-closing-turns", 169 },
+                { "cages-size-short-piece", 219 },
                 { "warned-thin-spiral", 89 },
             };
 
