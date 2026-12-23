@@ -88,6 +88,25 @@ namespace RebarX.UI.Tests.Drawing
             AssertNamedInside(sheet.Find(RebarXSheet2.ElevationId));
         }
 
+        [Theory]
+        // #1813: the room over the cut-off was the cap's alone, so bars that stand out of a thin cap, or far over the cut-off
+        // where there is none, passed the elevation's top and the sheet was refused. The owner's rule for such a pile is a
+        // warning (#1747), so the sheet prints.
+        [InlineData(1200.0, 9000.0, 300.0, 75.0, 25.0)]
+        [InlineData(1200.0, 6000.0, 300.0, 75.0, 40.0)]
+        [InlineData(1000.0, 6000.0, null, 0.0, 50.0)]
+        public void Bars_that_stand_far_over_the_cap_or_the_cut_off_print(double diameter, double cage, double? cap, double embedment, double bar)
+        {
+            PileTypeSchedule type = Other(diameter, cage, cap, embedment, bar);
+            PlatformSheet sheet = Sheet(type);
+            Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
+            double top = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).Max(p => p.Bounds.MaxY);
+            Near(40 * bar / 1000, top);
+            Assert.True(RebarXSheet2.CageHeight(type) * 40 * bar / cage <= RebarXSheet2.AboveCutOffMm(type) - 8 + 1e-6, "8 mm over the bars");
+            AssertNamedInside(elevation);
+            AssertStandsInside(sheet.Find(RebarXSheet2.HeadDetailSlot));
+        }
+
         [Fact]
         public void A_bundle_s_bars_stand_side_by_side_at_its_place_as_the_section_draws_them()
         {
