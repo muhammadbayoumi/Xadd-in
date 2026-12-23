@@ -99,6 +99,14 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void AShaftOf500_IsBroken_WhateverItsLevelsAre()
+        {
+            // Cut-off -4.7 and toe -11.2 leave 499.99999999999909 mm in the machine's numbers.
+            Assert.Equal(2, Concrete(Elevation(Type(new double?[] { 500 }, cage: 6000, cutOffs: new[] { -4.7 }))).Length);
+            Assert.Equal(2, Concrete(Elevation(Type(new double?[] { 500 }))).Length);
+        }
+
+        [Fact]
         public void TheLongestShaftDecidesTheBreak_AndTheRangesRunFromTheHighestToe()
         {
             // No room for a range beside the pile, so each takes two lines; the top one says what it is.
@@ -128,6 +136,8 @@ namespace RebarX.UI.Tests.Drawing
 
         [Theory]
         [InlineData(600.0, 6000.0, null)]
+        [InlineData(900.0, 9000.0, null)]         // drawn narrower than the elevation's name
+        [InlineData(1200.0, 9000.0, 800.0)]       // and here by its thin cap
         [InlineData(1200.0, 9000.0, 1500.0)]
         [InlineData(1200.0, 30000.0, 700.0)]      // drawn narrow, its diameter beside it at the foot
         [InlineData(1000.0, 30000.0, 1000.0)]     // its diameter under the foot

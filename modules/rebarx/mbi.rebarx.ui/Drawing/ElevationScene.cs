@@ -61,7 +61,7 @@ namespace mbi.rebarx.ui.drawing
         // cover is called out, mm of the pile (s2e:234).
         private const double DiameterOverMm = 8, CoverOverFoot = 750;
 
-        // Where its line stands under the cage's foot instead, how far it then moves the elevation's name down, and the room the figure
+        // Where its line stands under the toe instead, how far that, or a toe's range on two lines (#1523), moves the elevation's name down, and the room the figure
         // takes over its line, clear of the cap's top, mm of paper: the session's own.
         private const double DiameterUnderMm = 7, NameDownMm = 5.5, FigureRoomMm = 5.6;
 
@@ -186,8 +186,11 @@ namespace mbi.rebarx.ui.drawing
             double mm = paperRatio.HasValue ? paperRatio.Value / exaggeration : 0, length = type.Row.CageLength;
             double toe = paperRatio.HasValue ? length + PileBottom.Depth(type, length / mm) : length;
             Dimension width = paperRatio.HasValue ? Width(pile, type, bars.Values.SelectMany(b => b), exaggeration, paperRatio.Value, toe) : null;
-            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, toe, paperRatio, width != null && width.Offset < 0);
-            if (paperRatio.HasValue) texts.AddRange(PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm));
+            IReadOnlyList<Primitive> bottom = paperRatio.HasValue ? PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm) : Array.Empty<Primitive>();
+            // The name goes down under the diameter, or under a toe's range on two lines, which a narrow pile's name would run into.
+            bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Count(l => l.Anchor.Y < -toe / 1000) > 1;
+            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, toe, paperRatio, under);
+            texts.AddRange(bottom);
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, paperRatio.HasValue
@@ -451,10 +454,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
         /// <param name="toe">Where the pile's concrete ends, mm down.</param>
         /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
-        /// <param name="widthUnder">Whether the pile's diameter stands under the cage's foot (<see cref="Width"/>), which moves the elevation's name down.</param>
+        /// <param name="nameDown">Whether the pile's diameter (<see cref="Width"/>) or a toe's range on two lines stands under the toe, which moves the elevation's name down.</param>
         private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<ScheduleBar> stretches,
                                              IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall,
-                                             double toe, double? paperRatio, bool widthUnder)
+                                             double toe, double? paperRatio, bool nameDown)
         {
             double halfWidth = type.Row.Diameter / 2, length = type.Row.CageLength;      // mm
             double down = Down(type, tall);                                              // mm: a page pixel, down
@@ -483,7 +486,7 @@ namespace mbi.rebarx.ui.drawing
                 // A millimetre of paper down is paperRatio / exaggeration of the model's: the sheet draws the scene's y at
                 // 1000 × exaggeration / paperRatio mm of paper a metre (RebarXSheet2's Placed).
                 texts.AddRange(Callouts(type, stretches, cuts, toe, paperRatio.Value, paperRatio.Value / exaggeration));
-                texts.Add(new Label(pile, Place(0, toe + (NameUnderFootMm + (widthUnder ? NameDownMm : 0)) * paperRatio.Value / exaggeration),
+                texts.Add(new Label(pile, Place(0, toe + (NameUnderFootMm + (nameDown ? NameDownMm : 0)) * paperRatio.Value / exaggeration),
                                     "ELEVATION " + type.Mark + " \u00B7 NTS", NameMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0,
                                     PileRoles.Annotation));
                 return texts;

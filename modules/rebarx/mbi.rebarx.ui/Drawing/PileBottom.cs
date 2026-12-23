@@ -31,7 +31,7 @@ namespace mbi.rebarx.ui.drawing
                              PitchMm = 1.45 * RebarXSheet2.TextMm;
 
         /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
-        internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom;
+        internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom - Tol;
 
         // What is left below the cage, mm: the most of the type's piles, or its bottom cover where their levels are not known.
         private static double Left(PileTypeSchedule type) => type.BelowCage?.Most ?? type.BottomCover ?? 0;
