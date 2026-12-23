@@ -27,7 +27,7 @@ namespace RebarX.UI.Tests
         [Collection(TypesIntoTheWindow.Name)]
         public class FirstPile
         {
-            private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
+            private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, MK_LBUTTON = 1;
 
             [DllImport("user32.dll")]
             private static extern IntPtr GetFocus();
@@ -48,6 +48,8 @@ namespace RebarX.UI.Tests
 
                     // The type is finished, so Cage shows its zones, with the cursor where the first is typed.
                     Assert.Equal(PileTables.Longitudinal, FocusedGrid(rig)?.Schema.TableId);
+                    // In sight: the table's empty state covers the «*» row of a table with no other.
+                    Assert.False(((TableView)FocusedGrid(rig).Parent).ShowsEmpty);
                     TypeRow(rig, "12000", "20", "25", null);
                     TabInto(rig, PileTables.Spiral);
                     TypeRow(rig, "12000", "10", "150");
@@ -114,6 +116,26 @@ namespace RebarX.UI.Tests
                     Press(rig, Keys.Tab);
                     Assert.Same(types, FocusedGrid(rig));
                     Assert.Equal("102", rig.Content.CageType);
+                });
+            }
+
+            [Fact]
+            public void Add_pile_type_pressed_after_a_whole_type_adds_a_second()
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    TableEditor types = AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75", "12000");
+                    Button add = Descendants(types.Parent).OfType<Button>().Single(b => b.Name == "table.add" && b.Visible);
+                    IntPtr at = (IntPtr)(((add.Height / 2) << 16) | (add.Width / 2));
+                    Assert.True(PostMessage(add.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+                    Pump(rig);
+                    Assert.False(add.IsDisposed);
+                    Assert.True(PostMessage(add.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
+                    Pump(rig);
+                    Assert.Same(types, FocusedGrid(rig));
+                    TypeRow(rig, "102", "900", "75", "9000");
+                    Assert.Equal(new[] { "101|1200|75|12000||", "102|900|75|9000||" }, Rows(store, RebarXTables.PileTypes));
                 });
             }
 

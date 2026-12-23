@@ -105,8 +105,9 @@ namespace mbi.platform.window
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
             _editor.CurrentCellChanged += (s, e) => CursorMoved?.Invoke(this, EventArgs.Empty);
-            _editor.Enter += (s, e) => _cursorLeft = false;
-            _editor.Leave += (s, e) =>
+            // The view's own, not the grid's: the keys on the table's Add button are still in the table.
+            Enter += (s, e) => _cursorLeft = false;
+            Leave += (s, e) =>
             {
                 _cursorLeft = true;
                 CursorMoved?.Invoke(this, EventArgs.Empty);
@@ -675,14 +676,15 @@ namespace mbi.platform.window
         /// </summary>
         public bool HasCursor => !_cursorLeft;
 
-        /// <summary>Whether the cursor is on the «*» row, blank so far (<see cref="ShowNewRowLine"/>).</summary>
+        /// <summary>Whether the cursor is on the «*» row, with nothing typed there so far (<see cref="ShowNewRowLine"/>).</summary>
         public bool CursorOnNewRowLine =>
-            _editor.CurrentCell != null && _editor.NewRowLine != null && ReferenceEquals(_editor.CurrentCell.OwningRow.Tag, _editor.NewRowLine);
+            _editor.CurrentCell != null && !_editor.IsCurrentCellInEditMode && _editor.NewRowLine != null && ReferenceEquals(_editor.CurrentCell.OwningRow.Tag, _editor.NewRowLine);
 
         /// <summary>
         /// Puts the cursor in the «*» row's first cell that takes input, and makes the grid the control the keys go to, so what is
-        /// typed next adds a row (#1722). It takes no focus from Excel, as <see cref="AddRow"/> takes none. Nothing where the
-        /// table shows no «*» row.
+        /// typed next adds a row (#1722). A table with no other row covers that one with its empty state, so there a row is added
+        /// as its Add button adds one, for the cursor to be seen. It takes no focus from Excel, as <see cref="AddRow"/> takes
+        /// none. Nothing where the table shows no «*» row.
         /// </summary>
         public void GoToNewRowLine()
         {
@@ -690,6 +692,11 @@ namespace mbi.platform.window
             DataGridViewRow row = star == null ? null : _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ReferenceEquals(r.Tag, star));
             DataGridViewCell cell = row?.Cells.Cast<DataGridViewCell>().Where(c => c.Visible && !c.ReadOnly).OrderBy(c => c.OwningColumn.DisplayIndex).FirstOrDefault();
             if (cell == null) return;
+            if (ShowsEmpty)
+            {
+                AddRow();
+                return;
+            }
             _editor.CurrentCell = cell;
             _editor.Select();
         }
