@@ -65,6 +65,10 @@ namespace mbi.rebarx.ui.drawing
         // takes over its line, clear of the cap's top, mm of paper: the session's own.
         private const double DiameterUnderMm = 7, NameDownMm = 5.5, FigureRoomMm = 5.6;
 
+        // How far off the pile's face the figure starts beside a narrow pile, past the tick and the extension line, mm of paper: the
+        // session's own.
+        private const double BesideMm = 2.5;
+
         // How wide a character of the diameter's figure is at most, in text heights: this session's measure of Ø1200 in print.
         private const double FigureWidth = 0.85;
 
@@ -218,18 +222,22 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// The pile's diameter on paper, face to face, with the sign the sections write (<see cref="SectionScene"/>). It stands over
         /// the pile's top, its figure bare on the cap's fill as the cap's own texts are; or, where a bar or the cap's top would run
-        /// through the figure there, on the clear paper under the cage's foot, and the elevation's name under it.
+        /// through the figure there, on the clear paper under the cage's foot, and the elevation's name under it. A pile drawn too
+        /// narrow for its figure has it beside the line there, on the line run out to the right.
         /// </summary>
         private static Dimension Width(EntityRef pile, PileTypeSchedule type, IEnumerable<Primitive> bars, double exaggeration, double paperRatio)
         {
             double half = type.Row.Diameter / 2, down = paperRatio / exaggeration;      // mm; mm down a mm of paper
             string figure = "\u00D8" + DetailParts.Length(type.Row.Diameter);
-            double reach = Metres(figure.Length * FigureWidth * RebarXSheet2.TextMm / 2 * paperRatio);
-            bool crossed = bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
+            double wide = figure.Length * FigureWidth * RebarXSheet2.TextMm, room = 2 * half / paperRatio;      // mm of paper
+            double reach = Metres(wide / 2 * paperRatio);
+            bool fits = wide + 1 <= room;
+            bool crossed = !fits || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
                            || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down;
             double at = crossed ? type.Row.CageLength : 0;
+            Point2? beside = fits ? (Point2?)null : Place(half + (BesideMm + wide / 2) * paperRatio, at + DiameterUnderMm * down);
             return new Dimension(pile, Place(-half, at), Place(half, at), Metres((crossed ? -DiameterUnderMm : DiameterOverMm) * down), figure,
-                                 RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above, false);
+                                 RebarXSheet2.TextMm, SizeUnit.Paper, beside, PileRoles.Annotation, DimensionTextSide.Above, false);
         }
 
         /// <summary>
