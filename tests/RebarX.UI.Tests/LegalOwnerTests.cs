@@ -104,9 +104,9 @@ namespace RebarX.UI.Tests
         {
             TableSchema now = RebarXTables.Settings;
             var schema = new TableSchema(now.TableId, now.DefaultName, now.KeyHeaders,
-                                         now.Columns.Concat(new[] { RebarXTables.LegalOwnerSpec }).ToArray(), now.Layout);
+                                         now.Columns.Where(c => c.Header != Header).Concat(new[] { RebarXTables.LegalOwnerSpec }).ToArray(), now.Layout);
             var row = new List<object>(Example.SettingsRow());
-            while (row.Count < now.Columns.Count) row.Add(null);
+            while (row.Count < schema.Columns.Count - 1) row.Add(null);
             row.Add(cell);
             return Sheet.Read(schema, row.ToArray());
         }
