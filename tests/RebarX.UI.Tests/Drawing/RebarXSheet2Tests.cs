@@ -687,6 +687,43 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
+        // #1734: a bar's words give its mark in brackets, «(01) \u00B7 12 H25», and are the longer for them.
+        // Beside the bars, in the elevation's callouts and under the details, they print whole and over no other text of their view.
+        [InlineData(800.0, 9000.0, 1500.0)]
+        [InlineData(1200.0, 18000.0, 1500.0)]
+        [InlineData(1500.0, 30000.0, null)]
+        [InlineData(2500.0, 18000.0, 1500.0)]
+        public void Sheet2_EveryBarsWords_PrintInFull_ClearOfEachOther(double diameter, double cage, double? cap)
+        {
+            PileTypeSchedule type = Type(diameter, cage,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, cage / 2, 20, 25), new LongitudinalZoneRow(1, "P1", cage / 2, cage, 10, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage / 2, 12, 100), new SpiralZoneRow(1, "P1", cage / 2, cage, 12, 150) }, cap);
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
+            var slots = new List<string>();
+            foreach (Viewport viewport in sheet.Viewports)
+            {
+                List<Label> texts = viewport.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Unit == SizeUnit.Paper).ToList();
+                foreach (Label words in texts.Where(l => l.Text.StartsWith("(", StringComparison.Ordinal)))
+                {
+                    Bounds box = OnPaper(viewport, words, font);
+                    string where = viewport.Id + ": " + words.Text + " " + box;
+                    Assert.True(viewport.Paper.Contains(box), where + " in " + viewport.Paper);
+                    foreach (Label other in texts.Where(l => l != words))
+                    {
+                        Bounds its = OnPaper(viewport, other, font);
+                        Assert.False(box.MinX < its.MaxX && its.MinX < box.MaxX && box.MinY < its.MaxY && its.MinY < box.MaxY, where + " over " + other.Text + " " + its);
+                    }
+                    slots.Add(viewport.Id);
+                }
+            }
+            Assert.Contains(RebarXSheet2.MainBarsSlot, slots);
+            Assert.Contains(RebarXSheet2.ElevationId, slots);
+            Assert.Contains(slots, slot => slot != RebarXSheet2.MainBarsSlot && slot != RebarXSheet2.ElevationId);      // a detail's
+        }
+
+        [Theory]
         // #1707's gate: at 1:20 the sections of a pile this wide leave no room for the heading beside them. Its sheet printed before
         // the heading took any, and still does, without it; a narrower one has both.
         [InlineData(3500.0, true)]

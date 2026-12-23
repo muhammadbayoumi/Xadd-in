@@ -714,13 +714,13 @@ namespace RebarX.UI.Tests
             Assert.Equal(14500, Cuts(type)[2].At, 9);
             var expected = new[]
             {
-                ("bar:P1-04", "spiral", "04, 05 \u00B7 H12 @100", 0.519, -1.35),
-                ("bar:P1-03", "bar.", "03 \u00B7 10 H25", 0.25025, -3.6),
-                ("bar:P1-01", "bar.", "01 \u00B7 10 H25", 0.5005, -6.0),
-                ("bar:P1-08", "ring", "08 \u00B7 10 H16 @2000", 0.48, -8.0),
-                ("bar:P1-06", "spiral", "06, 07 \u00B7 H12 @150", 0.519, -10.425),
+                ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100", 0.519, -1.35),
+                ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.25025, -3.6),
+                ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -6.0),
+                ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000", 0.48, -8.0),
+                ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150", 0.519, -10.425),
                 ("type:P1", "lap", "LAP 1000 mm (40d) / TOP 11.000", 0.513, -11.5),
-                ("bar:P1-02", "bar.", "02 \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
+                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
                          callouts.Select(c => (c.Dot.Entity.ToString(), string.Join(" / ", c.Lines.Select(l => l.Text)))));
@@ -759,8 +759,8 @@ namespace RebarX.UI.Tests
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             Assert.Equal(new[]
             {
-                "08 \u00B7 2 H16 @2000", "04, 05 \u00B7 H12 @100", "03 \u00B7 10 H25", "01 \u00B7 10 H25", "09 \u00B7 6 H16 @3000",
-                "06, 07 \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP 11.000", "02 \u00B7 10 H25",
+                "(08) \u00B7 2 H16 @2000", "(04, 05) \u00B7 H12 @100", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000",
+                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP 11.000", "(02) \u00B7 10 H25",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
@@ -774,7 +774,7 @@ namespace RebarX.UI.Tests
 
             // The ten bars that stop end where their zone ends, at 11 m, as RebarX draws them by default since #1500 (Bars past
             // zone change None). So 03's callout follows the bar's new end: it stands 0.3 of the way down the bar, at 3.3 m.
-            (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "03 \u00B7 10 H25");
+            (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "(03) \u00B7 10 H25");
             Assert.Equal(0.25025, stopping.Dot.Point.X, 9);
             Assert.Equal(-3.3, stopping.Dot.Point.Y, 9);
             Assert.Equal(-3.3, stopping.Lines[0].Anchor.Y, 9);
@@ -804,13 +804,13 @@ namespace RebarX.UI.Tests
             // - Rings 2 m apart to 6 m, 2 m apart to 7 m, then 2.5 m apart: the first zone places four, at 0, 2, 4 and 6 m; the
             //   second none, since the ring at 6 m is the first's and its next would stand at 8 m; the third five, at 7, 9.5,
             //   12, 14.5 and 17 m. The second has no callout.
-            Assert.Equal(new[] { "08 \u00B7 1 H16 @2000", "09 \u00B7 6 H16 @3000" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
+            Assert.Equal(new[] { "(08) \u00B7 1 H16 @2000", "(09) \u00B7 6 H16 @3000" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
 
             PileTypeSchedule three = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                                    new[] { new RingZoneRow(0, "P1", 0, 6000, 16, 2000), new RingZoneRow(1, "P1", 6000, 7000, 16, 2000),
                                                            new RingZoneRow(2, "P1", 7000, 18000, 16, 2500) }, RingDistribution.FromTop);
             Assert.Empty(three.Zones.Single(zone => zone.Table == PileTables.Rings && zone.Row == 1).Marks);
-            Assert.Equal(new[] { "08 \u00B7 4 H16 @2000", "09 \u00B7 5 H16 @2500" }, RingCallouts(three));
+            Assert.Equal(new[] { "(08) \u00B7 4 H16 @2000", "(09) \u00B7 5 H16 @2500" }, RingCallouts(three));
         }
 
         [Fact]
@@ -836,8 +836,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(2, MainBarsScene.Draw(thirty, "v1", RebarXSheet2.ElevationExaggeration(thirty)).Layers
                                          .Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Polyline>().Count());
             string[] texts = PaperCallouts(thirty);
-            Assert.Contains("01 \u00B7 20 H25", texts);
-            Assert.Contains("02 \u00B7 20 H25", texts);
+            Assert.Contains("(01) \u00B7 20 H25", texts);
+            Assert.Contains("(02) \u00B7 20 H25", texts);
         }
 
         [Fact]
@@ -862,8 +862,8 @@ namespace RebarX.UI.Tests
             // #1546's tests re-review, SHOULD-1: the core gives a ring zone one mark for each bar size it lies in. Its callout names
             // them all and counts all their rings: SizeChange's zone holds 07 and 08, FourBars' 09 and 10. In a third, the size
             // changes at 2 m, so the zone's middle, 6 m, lies among the second mark's rings, and the dot stands on one of them.
-            Assert.Equal(new[] { "07, 08 \u00B7 6 H16 @2500" }, RingCallouts(SizeChange()));
-            Assert.Equal(new[] { "09, 10 \u00B7 9 H16 @2500" }, RingCallouts(FourBars()));
+            Assert.Equal(new[] { "(07, 08) \u00B7 6 H16 @2500" }, RingCallouts(SizeChange()));
+            Assert.Equal(new[] { "(09, 10) \u00B7 9 H16 @2500" }, RingCallouts(FourBars()));
 
             PileTypeSchedule early = One(Schedule(Pile, "P1",
                                                   new[] { new LongitudinalZoneRow(0, "P1", 0, 2000, 16, 25), new LongitudinalZoneRow(1, "P1", 2000, 12000, 16, 20) },
@@ -906,7 +906,7 @@ namespace RebarX.UI.Tests
                                                           new SpiralZoneRow(2, "P1", 17950, 18000, 12, 150) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
             Assert.NotEmpty(type.Zones.Single(zone => zone.Table == PileTables.Spiral && zone.Row == 2).Marks);
-            Assert.Equal(new[] { "04, 05 \u00B7 H12 @100", "06, 07 \u00B7 H12 @150" },
+            Assert.Equal(new[] { "(04, 05) \u00B7 H12 @100", "(06, 07) \u00B7 H12 @150" },
                          PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray());
         }
 
