@@ -31,6 +31,9 @@ namespace RebarX.Core.Tests
         [InlineData("b500", 65, 81)]
         [InlineData("500 ", 65, 81)]
         [InlineData("GRADE 500", 65, 81)]
+        [InlineData("B 500 B", 65, 81)]
+        [InlineData("500 MPa", 65, 81)]
+        [InlineData("MPa", 48, 60)]
         [InlineData("S400", 48, 60)]     // not known: 420's
         [InlineData("550", 48, 60)]      // ACI names it, RebarX has no laps for it
         public void The_steel_grade_sets_the_blank_laps(string steel, double small, double large)
@@ -148,6 +151,7 @@ namespace RebarX.Core.Tests
         [InlineData("B500B", "C25/30", "")]
         [InlineData("420", "C17/20", "")]
         [InlineData("S400", null, "K-07 Warning SteelGrade grade=S400 steel=420")]
+        [InlineData("MPa", null, "K-07 Warning SteelGrade grade=MPa steel=420")]
         [InlineData(null, "C250", "K-08 Warning ConcreteGrade concrete=30 grade=C250 problem=unread")]
         [InlineData(null, "C20", "K-08 Warning ConcreteGrade concrete=16 cube=true grade=C20 least=17 problem=low")]
         [InlineData(null, "C16/20", "K-08 Warning ConcreteGrade concrete=16 cube=false grade=C16/20 least=17 problem=low")]

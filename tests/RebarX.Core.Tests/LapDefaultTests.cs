@@ -8,8 +8,8 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// A blank lap takes ACI 318-19's (#1368, the owner's ruling of 2026-12-21): 48Ø for a longitudinal bar to 19 mm, 60Ø from
-    /// 20 mm, 48Ø for the spiral, and the spiral's 48Ø for a ring, not from the code. A typed lap still wins.
+    /// A blank lap takes ACI 318-25's (#1368, #1800); with no grade given, 48Ø for a longitudinal or spiral bar to 19 mm, 60Ø from
+    /// 20 mm, and the small spiral bar's 48Ø for a ring, not from the code. A typed lap still wins.
     /// </summary>
     public class LapDefaultTests
     {

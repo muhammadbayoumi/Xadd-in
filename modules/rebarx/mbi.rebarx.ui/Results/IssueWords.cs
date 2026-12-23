@@ -70,25 +70,25 @@ namespace mbi.rebarx.ui.results
                     break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
-                    detail = "The blank laps are those of fy " + data.Mm(GradeKeys.Steel) + ". Type the laps, or a grade such as "
+                    detail = "The blank laps are those of fy " + data.Strength(GradeKeys.Steel) + ". Type the laps, or a grade such as "
                              + PilePreferences.DefaultSteelGrade + ".";
                     break;
                 case PileRules.ConcreteGradeUnusable:
                     if (data.Text(GradeKeys.Problem) == GradeKeys.Unread)
                     {
                         title = "RebarX cannot read concrete grade " + data.Text(GradeKeys.Grade) + ".";
-                        detail = "The blank laps are those of f'c " + data.Mm(GradeKeys.Concrete)
+                        detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
                                  + " MPa. Type the laps, or a grade such as C30/37.";
                         break;
                     }
-                    title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is f'c " + data.Mm(GradeKeys.Concrete) + " MPa, under ACI 318-25's least, "
-                            + data.Mm(GradeKeys.Least) + ".";
+                    title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is f'c " + data.Strength(GradeKeys.Concrete) + " MPa, under ACI 318-25's least, "
+                            + data.Strength(GradeKeys.Least) + ".";
                     detail = "The blank laps are worked out for it." + (data.Text(GradeKeys.Cube) == "true"
                              ? " One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's." : "");
                     break;
                 case PileRules.ConcreteGradeAsCube:
                     title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is read as a cube's strength.";
-                    detail = "The blank laps are those of f'c " + data.Mm(GradeKeys.Concrete)
+                    detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
                              + " MPa. Type a pair, such as C30/37, to give the cylinder's.";
                     break;
                 default:
@@ -219,6 +219,13 @@ namespace mbi.rebarx.ui.results
             {
                 double value = Number(key);
                 return Failed ? "" : value.ToString("#,0.#", CultureInfo.InvariantCulture);
+            }
+
+            /// <summary>A strength, MPa, to two places: a cube of 21.2 is f'c 16.96, not 17.</summary>
+            internal string Strength(string key)
+            {
+                double value = Number(key);
+                return Failed ? "" : value.ToString("0.##", CultureInfo.InvariantCulture);
             }
 
             /// <summary>

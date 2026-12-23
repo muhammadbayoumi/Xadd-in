@@ -54,13 +54,20 @@ namespace mbi.rebarx.core
         private const double SmallBar = 2.1;
         private const double LargeBar = 1.7;
 
-        // The steel grades RebarX knows, each with its yield strength. Table 25.4.2.5's grade factor is 1.0 up to 420, and
+        // The steel grades RebarX knows, without spaces or unit (SteelName), each with its yield strength. Table 25.4.2.5's grade factor is 1.0 up to 420, and
         // 1.15 for the next it names, 550. It names no 500, so 500 takes 550's (the coordinator's ruling, #1527 -7987823010).
         private static readonly Dictionary<string, double> Steels = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
         {
-            { "420", 420 }, { "Grade 420", 420 },
-            { "B500A", 500 }, { "B500B", 500 }, { "B500C", 500 }, { "B500", 500 }, { "500", 500 }, { "Grade 500", 500 },
+            { "420", 420 }, { "Grade420", 420 },
+            { "B500A", 500 }, { "B500B", 500 }, { "B500C", 500 }, { "B500", 500 }, { "500", 500 }, { "Grade500", 500 },
         };
+
+        // "B 500 B" and "500 MPa" are B500B and 500: the spaces and the unit are left out.
+        private static string SteelName(string typed)
+        {
+            string name = string.Concat((typed ?? string.Empty).Split(null as char[], StringSplitOptions.RemoveEmptyEntries));
+            return name.EndsWith("MPa", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 3) : name;
+        }
 
         private static double GradeFactor(double steel) => steel > 420 ? 1.15 : 1.0;
 
@@ -74,9 +81,9 @@ namespace mbi.rebarx.core
         /// <param name="concreteGrade">The concrete's grade, as typed; null or blank when not given.</param>
         public LapGrades(string steelGrade, string concreteGrade)
         {
-            string name = (steelGrade ?? string.Empty).Trim();
+            string name = SteelName(steelGrade);
             double steel;
-            SteelKnown = name.Length == 0 || Steels.ContainsKey(name);
+            SteelKnown = string.IsNullOrWhiteSpace(steelGrade) || Steels.ContainsKey(name);
             Steel = Steels.TryGetValue(name, out steel) ? steel : DefaultSteel;
 
             double concrete;

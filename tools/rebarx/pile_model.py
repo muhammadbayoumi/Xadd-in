@@ -376,8 +376,17 @@ OWNERS_LARGE = {"longitudinal": 60.0, "spiral": 60.0}
 LAP_KEYS = {"longitudinal": "lapLongitudinal", "spiral": "lapSpiral", "ring": "lapRing"}
 # The steel grades with laps of their own, by name in capitals (#1527): yield strength, MPa, and ACI 318-25 Table 25.4.2.5's
 # grade factor. The table names no 500, which takes 550's (the coordinator's ruling, -7987823010).
-STEELS = {"": (420.0, 1.0), "420": (420.0, 1.0), "GRADE 420": (420.0, 1.0)}
-STEELS.update({name: (500.0, 1.15) for name in ("B500A", "B500B", "B500C", "B500", "500", "GRADE 500")})
+STEELS = {"": (420.0, 1.0), "420": (420.0, 1.0), "GRADE420": (420.0, 1.0)}
+STEELS.update({name: (500.0, 1.15) for name in ("B500A", "B500B", "B500C", "B500", "500", "GRADE500")})
+
+
+def steel_of(s):
+    """The project's steel, (yield strength, grade factor), its name read without spaces, case or MPa; None where it is not known."""
+    typed = s.get("steelGrade") or ""
+    name = "".join(typed.split()).upper()
+    if name.endswith("MPA"):
+        name = name[:-3]
+    return STEELS.get(name) if name or not typed.strip() else None
 
 
 def concrete(s):
@@ -409,7 +418,7 @@ def concrete(s):
 def class_b(s, large):
     """ACI 318-25's Class B splice in whole bar diameters, for a bar from 20 mm (`large`) or under: 1.3 (Table 25.5.2.1) times
     fy x the grade factor / (1.7 or 2.1 x the root of f'c) (Table 25.4.2.3), the root no more than 8.3 (§25.4.1.4)."""
-    fy, factor = STEELS.get((s.get("steelGrade") or "").strip().upper(), STEELS[""])
+    fy, factor = steel_of(s) or STEELS[""]
     strength = concrete(s)[0]
     needed = 1.3 * fy * factor / ((1.7 if large else 2.1) * min(math.sqrt(strength), 8.3))
     return float(math.ceil(round(needed, 9)))
@@ -427,7 +436,7 @@ def lap_mm(s, role, bar):
     multiple = class_b(s, bar >= 20.0)
     if role == "spiral":
         multiple = max(48.0, multiple)
-    fy = STEELS.get((s.get("steelGrade") or "").strip().upper(), STEELS[""])[0]
+    fy = (steel_of(s) or STEELS[""])[0]
     if bar >= 20.0 and fy == 420.0 and concrete(s)[0] == 30.0:
         multiple = OWNERS_LARGE[role]
     return max(300.0, multiple * bar)
@@ -444,7 +453,7 @@ def grade_issues(s):
         return []
     found = []
     steel, typed = (s.get("steelGrade") or "").strip(), (s.get("concreteGrade") or "").strip()
-    if steel.upper() not in STEELS:
+    if steel_of(s) is None:
         found.append(issue("K-07", "Warning", grade=steel, steel=420.0))
     strength, how = concrete(s)
     if how == "unread":

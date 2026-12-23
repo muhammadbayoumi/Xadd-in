@@ -480,6 +480,8 @@ namespace RebarX.UI.Tests
                     "The blank laps are those of f'c 30 MPa. Type the laps, or a grade such as C30/37.")]
         [InlineData(null, "C20", "Concrete grade C20 is f'c 16 MPa, under ACI 318-25's least, 17.",
                     "The blank laps are worked out for it. One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's.")]
+        [InlineData(null, "C21.2", "Concrete grade C21.2 is f'c 16.96 MPa, under ACI 318-25's least, 17.",
+                    "The blank laps are worked out for it. One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's.")]
         [InlineData(null, "C16/20", "Concrete grade C16/20 is f'c 16 MPa, under ACI 318-25's least, 17.",
                     "The blank laps are worked out for it.")]
         [InlineData(null, "C40", "Concrete grade C40 is read as a cube's strength.",
