@@ -464,19 +464,26 @@ namespace mbi.rebarx.ui
             for (int i = 0; i < tables.Count; i++)
             {
                 stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                TableView view = View(tables[i].Schema, tables[i].Caption);
-                // Sized by its own preferred height (its rows), and as wide as the page: a docked table would keep its size.
-                view.Dock = DockStyle.None;
-                view.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-                view.AutoSize = true;
-                view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-                view.Margin = Padding.Empty;
-                stack.Controls.Add(view, 0, i);
-                views.Add(view);
+                views.Add(StackView(stack, tables[i].Schema, tables[i].Caption, i));
             }
             var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             page.Controls.Add(stack);
             return page;
+        }
+
+        // One of the tables a page stacks, made and placed in its row: when the page is made, and when the table alone is made
+        // again (RemakeTable).
+        private TableView StackView(TableLayoutPanel stack, TableSchema schema, string caption, int row)
+        {
+            TableView view = View(schema, caption);
+            // Sized by its own preferred height (its rows), and as wide as the page: a docked table would keep its size.
+            view.Dock = DockStyle.None;
+            view.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            view.AutoSize = true;
+            view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            view.Margin = Padding.Empty;
+            stack.Controls.Add(view, 0, row);
+            return view;
         }
 
         /// <summary>
@@ -839,7 +846,10 @@ namespace mbi.rebarx.ui
                 TableSnapshot table;
                 reads[schema] = _edits.Current.Tables.TryGetValue(tableId, out table) ? ReadResult.Of(table) : ReadResult.Fail(WriteOutcome.Missing, null);
             }
+            // A table that went, or is there again (#1831): its page shows it so, as at the open.
+            List<TableSchema> turned = reads.Where(p => p.Value.Found != _reads[p.Key].Found).Select(p => p.Key).ToList();
             _reads = reads;
+            if (turned.Count > 0) RemakeTablesSoon(turned);
             // Pile types changed (#1299 part b): the chosen type follows by the open's rule, and the zone views now shown
             // follow it. Where that changes what Cage's body holds (#1364 rule 5), the body is made again: types came where
             // there were none or the last one went, Pile types came to be read or was not read any more.
@@ -1212,6 +1222,59 @@ namespace mbi.rebarx.ui
         // may be the window's own write from a table in that body, a type added there, whose gesture is still running. With no
         // dispatcher there is nothing to post to: a Recognize makes the body again.
         private void RefillCageSoon() => _context?.Dispatcher?.Post(() => { if (!_disposed) Refill(CagePage); });
+
+        // The tables that went from the workbook, or are there again (#1831), each made again on its page as at the open: one that
+        // went takes its rows with it and says so under its headers (Unread), one that is back shows its rows and takes data.
+        // From the next turn of the message loop, as RefillCageSoon; Cage where its body is, or was, the Pile types table is
+        // RefillCageSoon's. Nothing where no page the window asked for holds one.
+        private void RemakeTablesSoon(IReadOnlyList<TableSchema> tables)
+        {
+            List<(string PageId, TableSchema Schema)> shown = tables
+                .SelectMany(schema => _bodies.Keys.Where(id => PageTables[id].Any(t => t.Schema == schema)).Select(id => (id, schema))).ToList();
+            if (shown.Count == 0) return;
+            _context?.Dispatcher?.Post(() =>
+            {
+                if (_disposed) return;
+                foreach ((string pageId, TableSchema schema) in shown)
+                {
+                    if (PageTables[pageId].Count == 1) Refill(pageId);
+                    else RemakeTable(pageId, schema);
+                }
+            });
+        }
+
+        // One of the tables a page stacks, made again in its place. The page's other tables stay as they are, with a value being
+        // typed in one of them. The page's legend line is made again too, as it names the kinds of the tables now shown.
+        private void RemakeTable(string pageId, TableSchema schema)
+        {
+            Panel container;
+            if (!_bodies.TryGetValue(pageId, out container) || container.IsDisposed) return;
+            TableView old = _views.FirstOrDefault(v => v.Schema == schema && container.Contains(v.View)).View;
+            var stack = old?.Parent as TableLayoutPanel;
+            if (stack == null) return;
+            int row = stack.GetRow(old), tab = old.TabIndex;
+            // The body's second control, as MakeBody puts it.
+            const int LegendPlace = 1;
+            Control legend = container.Controls[LegendPlace];
+            container.SuspendLayout();
+            stack.SuspendLayout();
+            try
+            {
+                string caption = old.Caption;
+                old.Dispose();
+                StackView(stack, schema, caption, row).TabIndex = tab;
+                legend.Dispose();
+                List<TableView> views = stack.Controls.OfType<TableView>().OrderBy(stack.GetRow).ToList();
+                Control made = views[0].MakeLegend(views, _typeRow);
+                container.Controls.Add(made);
+                container.Controls.SetChildIndex(made, LegendPlace);
+            }
+            finally
+            {
+                stack.ResumeLayout();
+                container.ResumeLayout();
+            }
+        }
 
         // ---- Cage's row of pile types (#1299 part c) ----
 

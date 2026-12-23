@@ -130,6 +130,21 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_value_wider_than_a_column_may_be_gives_the_widest_column_and_the_record_opens()
+        {
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(new[] { new RecordSection("Notes", null, new[] { RecordRow.Column("Note", null) }) });
+                Made(table);
+                table.Bind(Read(new[]
+                {
+                    CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty, CellValue.FromText(new string('W', 32767)),
+                }));
+                Assert.Equal(65536, table.Record.Grids[0].Columns[TableRecord.ValueName].Width);
+            });
+        }
+
+        [Fact]
         public void Values_are_formatted_as_the_table_s_grid_formats_them()
         {
             With(Light, (view, table) =>
