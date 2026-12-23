@@ -12,11 +12,16 @@ namespace RebarX.Core.Tests.Support
     /// spiral at 150 with its end turns, T16 rings at 2.5 m and one at the bottom; two piles listed, each 12 m from cut-off
     /// to toe; laps 40, 60 and 40 bar diameters; 12 m stock bars. It names BS 8666:2005, as <see cref="With"/> does: the
     /// suite's ring lengths were worked out under it, so they hold a 2005 project to the schedule it had before a new
-    /// project moved to 2020 (#1555). EditionTests holds 2020.
+    /// project moved to 2020 (#1555). EditionTests holds 2020. Its crane lifts any cage, so each pile is one cage and its laps
+    /// and turns are the ones the suite's other rules ask for; CageTests and the vectors hold the split (#1222).
     /// </summary>
     internal sealed class Input
     {
-        public PilePreferences Preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005);
+        public PilePreferences Preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005,
+                                                                   maxLiftedCageLength: AnyCage);
+
+        /// <summary>A crane that lifts every cage: the longest RebarX takes.</summary>
+        public const double AnyCage = PileTables.MaxCageLength;
 
         public List<PileTypeRow> Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 12000, 2) };
 
@@ -60,12 +65,12 @@ namespace RebarX.Core.Tests.Support
                                         BarsPastZoneChange pastChange = BarsPastZoneChange.None,
                                         double pastChangeLength = double.NaN,
                                         BundleLapStagger stagger = BundleLapStagger.OnePointThreeLaps,
-                                        string steel = null, string concrete = null)
+                                        string steel = null, string concrete = null, double lifted = AnyCage)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, pastSize, addedStart, lapSpacing,
                                     rings, endTurns, roundAsCode, shapes, keyPlan, projection: projection, embedment: embedment,
                                     barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
-                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete);
+                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>

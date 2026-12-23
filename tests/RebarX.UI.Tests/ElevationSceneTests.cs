@@ -339,6 +339,25 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Each_cage_s_spiral_is_drawn_and_named_by_its_own_marks()
+        {
+            // 18 m with a blank crane limit is two cages, of 12,000 and 6,800, that lap 800: the upper one's spiral is wound to
+            // its bars' foot, 12.00 m, and the lower one's starts there (#1222). The turns above it are P1-03's, the rest P1-05's.
+            PileTypeSchedule type = One(Schedule(EighteenMetres, "P1", new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) }, RingsTo18000, toe: -20.5, lifted: double.NaN));
+            Assert.Equal(new[] { ("P1-03", 75.0, 12000.0), ("P1-04", 75.0, 12000.0), ("P1-05", 12000.0, 18000.0), ("P1-06", 12000.0, 18000.0) },
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To)));
+
+            Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
+            Assert.Equal(new[] { ("P1-03", -0.075, 159), ("P1-05", -12.0, 80) },
+                turns.GroupBy(turn => turn.Entity.Key).Select(g => (g.Key, Math.Round(g.First().Points.First().Y, 6), g.Count())));
+
+            var paper = new DetailParts.Paper(50);
+            Assert.Equal(new[] { "(03, 04)", "(05, 06)" },
+                DetailParts.Spiral(type, paper, 0, 18000).Callouts.Select(callout => callout.Words.Substring(0, 8)));
+        }
+
+        [Fact]
         public void Each_spiral_stretch_is_wound_on_its_own_bar_s_centre_line_in_both_views()
         {
             // T12@100 down to 3.00 m, then T10@175. The core takes the spiral's inside diameter as the pile's diameter less
@@ -1472,14 +1491,14 @@ namespace RebarX.UI.Tests
                                              double cutOff1 = -2.5, double cutOff2 = -2.5,
                                              BarsPastZoneChange past = BarsPastZoneChange.None,
                                              RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
-                                             double pastLength = double.NaN)
+                                             double pastLength = double.NaN, double lifted = Example.AnyCage)
         {
             string cap = capThickness.HasValue ? "PC1" : null;
             // Not rounded (#1556): the scene draws the schedule's numbers as they come, and these tests work them out unrounded;
             // the rounding is the core's, tested there (CodeRoundingTests).
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
-                                                              ringDistribution: ringDistribution), new[] { type },
+                                                              ringDistribution: ringDistribution, maxLiftedCageLength: lifted), new[] { type },
                                           longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, cutOff1, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, cutOff2, toe + cutOff2 - cutOff1, cap: cap) },
                                           capThickness.HasValue ? new[] { new PileCapRow(0, "PC1", capThickness.Value) } : null);

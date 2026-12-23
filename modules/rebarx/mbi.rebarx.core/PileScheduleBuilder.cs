@@ -116,6 +116,9 @@ namespace mbi.rebarx.core
                 if (byMark.TryGetValue(Trim(zone.Type), out type) && IsValidBar(zone.Bar)
                     && !(type.CageOk && zone.From >= type.Row.CageLength - Tol && zone.To > type.Row.CageLength + Tol)) type.Sizes.Add(zone.Bar);
             }
+            foreach (TypeState type in types)
+                type.MayBeCut = type.CageOk && type.Row.CageLength + type.Sizes.DefaultIfEmpty(0).Max()
+                    * (double.IsNaN(_preferences.Projection) ? 0 : _preferences.Projection) > _preferences.CageLimit + Tol;
             ReadZones(_project.Longitudinal, byMark);
             ReadZones(_project.Spiral, byMark);
             ReadZones(_project.Rings, byMark);
@@ -815,7 +818,7 @@ namespace mbi.rebarx.core
                 if (type.HasUnplacedZone(role)) continue;
                 TooShallow(type, role, zones);
                 if (Covers(type, role, zones)) continue;
-                if (role == BarRole.Longitudinal) StopArrangement(type);
+                if (role == BarRole.Longitudinal) StopByError(type);
                 else type.Blocked.Add(role);
             }
 
@@ -937,7 +940,7 @@ namespace mbi.rebarx.core
             if (!type.IsBlocked(BarRole.Longitudinal))
                 bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
             if (!type.IsBlocked(BarRole.Spiral))
-                bars.AddRange(SpiralBars(spiralZones, inner, helices));
+                bars.AddRange(SpiralBars(spiralZones, inner, helices, arrangement == null ? new List<Piece>() : arrangement.Cages));
             if (!type.IsBlocked(BarRole.Ring))
                 bars.AddRange(RingBars(ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList(), rings, inner, sizes));
 
@@ -960,6 +963,7 @@ namespace mbi.rebarx.core
                 Dictionary<Group, List<ScheduleBar>> barsOf = BarsOf(bars, schedule);
                 cageLines = CageLines(arrangement, barsOf, RunsOf(bars));
                 CuttingNotices(type, arrangement, bars, barsOf, longZones, schedule.Sum(b => b.KgEach * b.PerPile));
+                CageFindings(type, arrangement.Cages);
             }
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLap>()
@@ -986,11 +990,47 @@ namespace mbi.rebarx.core
             // A ring's lap in bar diameters takes no size (PilePreferences.LapInBars): the typed lap, or the code's.
             var result = new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover,
                                         _preferences.LapInBars(BarRole.Ring, double.NaN), schedule, type.Blocked,
-                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
+                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps,
+                                        type.IsBlocked(BarRole.Longitudinal) ? new PileCage[0] : arrangement.Cages.Select(c => new PileCage(c.From, c.To)),
+                                        cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap, SharedCutOff(type.CutOffs), collide || noRoom,
                                         !type.CageOk || _issues.Any(i => i.Severity == IssueSeverity.Error && i.Blocks.Any(k => IsBarsOf(k, type.Mark))));
             return WithToes(result, type);
+        }
+
+        /// <summary>
+        /// K-11 where a blank limit, read as the stock length, splits a cage, and K-12 where a cage is longer than the limit
+        /// (#1222). K-11 gives the length of the last two cages as one where the last is half lap or more, as K-04 measures.
+        /// </summary>
+        private void CageFindings(TypeState type, List<Piece> cages)
+        {
+            double limit = _preferences.CageLimit;
+            bool blank = double.IsNaN(_preferences.MaxLiftedCageLength);
+            SourceRef cage = Cell(PileTables.Types, type.Row.Row, PileTables.CageLength);
+            SourceRef limited = Cell(PileTables.Settings, 0, blank ? PileTables.StockLength : PileTables.MaxLiftedCageLength);
+            if (blank && cages.Count > 1)
+            {
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair(CageKeys.Type, type.Mark), IssueText.Pair(CageKeys.Limit, limit),
+                    IssueText.Pair(CageKeys.Cages, (long)cages.Count),
+                };
+                Piece above = cages[cages.Count - 2], last = cages[cages.Count - 1];
+                if (2 * (above.To - last.From) >= last.To - last.From - Tol) data.Add(IssueText.Pair(CageKeys.Whole, last.To - above.From));
+                for (int i = 0; i < cages.Count; i++)
+                {
+                    string n = (i + 1).ToString(CultureInfo.InvariantCulture);
+                    data.Add(IssueText.Pair(CageKeys.From + n, cages[i].From));
+                    data.Add(IssueText.Pair(CageKeys.To + n, cages[i].To));
+                }
+                Add(PileRules.CageSplitByStock, IssueSeverity.Info, Cells(cage, limited), null, data);
+            }
+            foreach (Piece over in cages.Where(c => c.To - c.From > limit + Tol))
+                Add(PileRules.CageOverLimit, IssueSeverity.Warning, Cells(cage, limited), null,
+                    new[] { IssueText.Pair(CageKeys.Type, type.Mark), IssueText.Pair(CageKeys.Length, over.To - over.From),
+                            IssueText.Pair(CageKeys.Limit, limit), IssueText.Pair(CageKeys.From, over.From),
+                            IssueText.Pair(CageKeys.To, over.To) });
         }
 
         /// <summary>
@@ -1018,12 +1058,12 @@ namespace mbi.rebarx.core
                     cells.Add(Cell(zone.Table, zone.Row, size ? PileTables.Bar : PileTables.Count));
                     cells.Add(Cell(zone.Table, zone.Row, PileTables.BarsPerBundle));
                 }
-                Add(PileRules.BundleChange, IssueSeverity.Error, cells, ArrangementKeys(type),
+                Add(PileRules.BundleChange, IssueSeverity.Error, cells, ErrorKeys(type),
                     new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", size ? "size" : "places"),
                             IssueText.Pair("from", below.From), IssueText.Pair("above", (long)aboveCount),
                             IssueText.Pair("aboveBundle", (long)aboveBundle), IssueText.Pair("below", (long)belowCount),
                             IssueText.Pair("belowBundle", (long)belowBundle) });
-                StopArrangement(type);
+                StopByError(type);
             }
         }
 
@@ -1069,7 +1109,7 @@ namespace mbi.rebarx.core
         private void Coverage(TypeState type, BarRole role, string problem, double from, double to, IEnumerable<SourceRef> cells)
         {
             Add(PileRules.ZonesDoNotCover, IssueSeverity.Error, cells,
-                role == BarRole.Longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
+                role == BarRole.Longitudinal ? ErrorKeys(type) : Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
                         IssueText.Pair("problem", problem), IssueText.Pair("from", from), IssueText.Pair("to", to) });
         }
@@ -1593,7 +1633,76 @@ namespace mbi.rebarx.core
                 EndRun(ended, line, bottom, cage, zones, zones[zones.Count - 1], RunEnd.Bottom);
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
-            return new Arrangement(GroupRuns(ended), every);
+            List<Piece> cages = Cages(zones, lines[0]);
+            List<PlacedRun> split = SplitAtJoints(ended, every, cages);
+            return new Arrangement(GroupRuns(split), every, FullLength(cages, every));
+        }
+
+        /// <summary>
+        /// The cages a pile is made in (#1222), top down, mm from the cut-off. The crane's limit alone decides: a cage gathers
+        /// the whole stock bars of <paramref name="first"/>, the bar line that stands in every zone, while their feet are within
+        /// the limit of its top, the projection counted. So a joint is a lap that is there anyway, from the lower bar's top to the
+        /// upper bar's foot, and one bar longer than the limit is still a cage. Where the bar size changes, the next bar can start
+        /// above the last piece of the run before it: the two are one cage, from the higher top. A bar of a zone shorter than its
+        /// lap can end above the bar before it: it is in that bar's cage, whose foot stays. None where a zone bundles its bars.
+        /// </summary>
+        private List<Piece> Cages(List<PileZoneRow> zones, Line first)
+        {
+            var cages = new List<Piece>();
+            if (zones.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)) return cages;
+            foreach (Piece bar in first.Runs.SelectMany(run => StockPieces(run)))
+            {
+                int last = cages.Count - 1;
+                if (last >= 0 && (bar.From < cages[last].From || bar.To <= cages[last].To + Tol
+                                  || bar.To - cages[last].From <= _preferences.CageLimit + Tol))
+                    cages[last] = new Piece(Math.Min(cages[last].From, bar.From), Math.Max(cages[last].To, bar.To), cages[last].Bar);
+                else
+                    cages.Add(bar);
+            }
+            return cages;
+        }
+
+        /// <summary>
+        /// No bar crosses a joint between two <paramref name="cages"/> (#1222): a run that starts above a joint and ends below it,
+        /// and has no stock lap there already, ends at the upper cage's foot, and its line goes on in the next run from one lap
+        /// above it. One that starts within that lap is the lower cage's, whole: its part above the foot would be all lap. The runs in the order they <paramref name="ended"/>, each with its parts in its place.
+        /// </summary>
+        private List<PlacedRun> SplitAtJoints(List<PlacedRun> ended, List<Line> lines, List<Piece> cages)
+        {
+            if (cages.Count < 2) return ended;
+            var walked = new Dictionary<Line, List<int>>();     // for each run of a line, now, the run it was walked as
+            foreach (Line line in lines)
+            {
+                List<int> of = Enumerable.Range(0, line.Runs.Count).ToList();
+                for (int r = 0; r < line.Runs.Count; r++)
+                {
+                    for (int c = 1; c < cages.Count; c++)
+                    {
+                        Piece run = line.Runs[r];
+                        double foot = cages[c - 1].To;
+                        if (run.To <= foot + Tol || run.From >= Math.Min(cages[c].From, foot - LapEnding(run.Bar, foot)) - Tol) continue;
+                        if (StockPieces(run).Any(p => Math.Abs(p.To - foot) <= Tol)) continue;
+                        line.SplitRun(r, foot, foot - LapEnding(run.Bar, foot));
+                        of.Insert(r + 1, of[r]);
+                        r++;
+                    }
+                }
+                walked.Add(line, of);
+            }
+            return ended.SelectMany(p => Enumerable.Range(0, p.Line.Runs.Count).Where(r => walked[p.Line][r] == p.Run)
+                                                   .Select(r => new PlacedRun(p.Line, r))).ToList();
+        }
+
+        /// <summary>
+        /// The <paramref name="cages"/> with every bar line in them (#1222): a line of a larger bar than the first starts its
+        /// lower cage's bar higher, by its own longer lap, and the crane lifts that length. A bar is in the cage its foot is in.
+        /// </summary>
+        private List<Piece> FullLength(List<Piece> cages, List<Line> lines)
+        {
+            List<Piece> bars = lines.SelectMany(line => line.Runs).SelectMany(run => StockPieces(run)).ToList();
+            return cages.Select((cage, c) => new Piece(
+                bars.Where(bar => bar.To <= cage.To + Tol && (c == 0 || bar.To > cages[c - 1].To + Tol)).Select(bar => bar.From)
+                    .Concat(new[] { cage.From }).Min(), cage.To, cage.Bar)).ToList();
         }
 
         /// <summary>
@@ -2133,6 +2242,8 @@ namespace mbi.rebarx.core
             // Nor where the raised lap leaves a ring no room, or runs bars into each other, that the schedule does not.
             Func<IEnumerable<Issue>, int> noRoom = found => found.Count(i => i.RuleId == PileRules.NoRoom && i.Data["type"] == type.Mark);
             if (noRoom(priced.Issues) > noRoom(_issues) || after.BarsCollide && !type.BarsCollide) return none;
+            // The joint moves with the lap, and no rise takes a cage over the crane's limit (the owner, #1447).
+            if (now.Cages.Any(c => c.To - c.From > _preferences.CageLimit + Tol)) return none;
 
             // The rise moves one lap alone, so each bar line keeps its runs, in the same order: the run's own lines must now
             // take one stock bar fewer; no other run that ends at the raised lap may lose a whole stock bar, cut short (the
@@ -2161,6 +2272,8 @@ namespace mbi.rebarx.core
                     same.Lines++;
                 }
             }
+            // A run cut at a cage joint ends there whatever the zones say, so the words can't name its end.
+            if (longer.Any(l => l.End == RunEnd.Joint)) return none;
             // In mark order, as LongitudinalBars orders the runs; one run's lines by how, then where they end, then by the
             // stock bars that held them and then do.
             longer = longer.OrderBy(l => Math.Max(0, l.Run.From)).ThenByDescending(l => l.Run.To).ThenByDescending(l => l.Run.Bar)
@@ -2227,21 +2340,35 @@ namespace mbi.rebarx.core
         /// the turns are never further apart than the zone says; and the turns and lengths from those two. The first turn starts
         /// <see cref="PilePreferences.FirstTransverseBelowHead"/> below the pile head (#1561): a zone that ends at that level or
         /// above it makes no turn, and the spiral's top end is then the next zone's. Where two zones meet, one of them runs on by
-        /// the lap with the other (<see cref="SpiralLaps"/>, #1214), more turns of its own.
+        /// the lap with the other (<see cref="SpiralLaps"/>, #1214), more turns of its own. Each of <paramref name="cages"/> has
+        /// its own spiral (#1222): a zone is cut at the foot of the upper cage, whose spiral runs on past it by one lap; the lower
+        /// cage's starts there. Neither has closing turns there («تداخل 60Ø فقط») unless Settings asks for them, with the lap or
+        /// in its place (<see cref="mbi.rebarx.core.SpiralAtCageJoint"/>).
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
-                                                Dictionary<PileZoneRow, SpiralHelix> results)
+                                                Dictionary<PileZoneRow, SpiralHelix> results, List<Piece> cages)
         {
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
             foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = new SpiralHelix();
             List<PileZoneRow> wound = zones.Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
-            double[] laps = SpiralLaps(wound);
-            for (int i = 0; i < wound.Count; i++)
+            List<double> joints = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
+            var parts = new List<(PileZoneRow Zone, double From, double To)>();     // each zone's stretch in each cage
+            foreach (PileZoneRow zone in wound)
             {
-                PileZoneRow zone = wound[i];
                 double from = FirstTransverse(zone);
+                foreach (double joint in joints.Where(j => from + Tol < j && j < zone.To - Tol).ToList())
+                {
+                    parts.Add((zone, from, joint));
+                    from = joint;
+                }
+                parts.Add((zone, from, zone.To));
+            }
+            double[] laps = SpiralLaps(parts, joints);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                (PileZoneRow zone, double from, double to) = parts[i];
                 double ds = zone.Bar;
                 // The pitch is checked only to be more than the bar, so one within a step of it would round down onto the bar,
                 // or to nothing: it stays as given there.
@@ -2250,27 +2377,31 @@ namespace mbi.rebarx.core
                 if (pitch <= ds) pitch = given;
                 double outside = DimensionUp(inner + 2 * ds);
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
-                double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0)
+                double turns = (to - from) / pitch + (i == 0 ? extra : 0) + (i == parts.Count - 1 ? extra : 0)
+                               + _preferences.SpiralJointTurns * ((i > 0 && AtJoint(joints, from) ? 1 : 0) + (AtJoint(joints, to) ? 1 : 0))
                                + laps[i] / perTurn;
                 double total = turns * perTurn;
                 double lap = LapLength(BarRole.Spiral, ds);
                 BarRun cut = BarCutting.Cut(total, stock, lap, _step);
                 // The extra turns touch each other, so they stand their number times the bar deep, inside the zone (#1841).
-                double deep = Math.Min(extra * ds, zone.To - from);
-                results[zone] = new SpiralHelix
-                {
-                    Turns = turns, Length = total, Lap = cut.FullBars > 0 ? lap : (double?)null,
-                    Top = i == 0 && extra > 0 ? new SpiralExtraTurns(extra, from, from + deep) : null,
-                    Toe = i == wound.Count - 1 && extra > 0 ? new SpiralExtraTurns(extra, zone.To - deep, zone.To) : null,
-                };
+                double deep = Math.Min(extra * ds, to - from);
+                // A zone in two cages has the turns and the length of both its parts, and the lap where either is in pieces.
+                SpiralHelix helix;
+                results.TryGetValue(zone, out helix);
+                helix.Turns += turns;
+                helix.Length += total;
+                if (cut.FullBars > 0) helix.Lap = lap;
+                if (i == 0 && extra > 0) helix.Top = new SpiralExtraTurns(extra, from, from + deep);
+                if (i == parts.Count - 1 && extra > 0) helix.Toe = new SpiralExtraTurns(extra, to - deep, to);
+                results[zone] = helix;
                 if (cut.FullBars > 0)
                 {
                     int full = BarCutting.RoundUp(stock, _step);
                     bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
-                                         outside, pitch, full / perTurn, from, zone.To) { Zone = zone });
+                                         outside, pitch, full / perTurn, from, to) { Zone = zone });
                 }
                 bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1,
-                                     outside, pitch, cut.LastLength / perTurn, from, zone.To) { Zone = zone });
+                                     outside, pitch, cut.LastLength / perTurn, from, to) { Zone = zone });
             }
             return bars;
         }
@@ -2280,19 +2411,24 @@ namespace mbi.rebarx.core
         /// mm along its bar (#1214, the owner's answers, issuecomment-7890592237). Between zones of one bar the lower zone
         /// starts one lap above the boundary, whether the pitch changes or not. Where the bar size changes, the lap's bar and
         /// side are the longitudinal bars': the larger bar's lap, and the larger or the smaller bar runs on, down or up
-        /// (<see cref="mbi.rebarx.core.BarPastSizeChange"/>).
+        /// (<see cref="mbi.rebarx.core.BarPastSizeChange"/>). At a cage joint the upper spiral always runs on, by the larger
+        /// bar's lap, over the main bars' lap, or has no lap where Settings asks for closing turns alone (#1222).
         /// </summary>
-        private double[] SpiralLaps(List<PileZoneRow> zones)
+        private double[] SpiralLaps(List<(PileZoneRow Zone, double From, double To)> zones, List<double> joints)
         {
             var laps = new double[zones.Count];
             for (int i = 1; i < zones.Count; i++)
             {
-                double above = zones[i - 1].Bar, below = zones[i].Bar;
-                bool upperRunsDown = above != below && UpperRunsOn(above, below);
+                double above = zones[i - 1].Zone.Bar, below = zones[i].Zone.Bar;
+                bool joint = AtJoint(joints, zones[i].From);
+                if (joint && !_preferences.SpiralLapsAtJoint) continue;
+                bool upperRunsDown = joint || above != below && UpperRunsOn(above, below);
                 laps[upperRunsDown ? i - 1 : i] += LapLength(BarRole.Spiral, Math.Max(above, below));
             }
             return laps;
         }
+
+        private static bool AtJoint(List<double> joints, double level) => joints.Any(j => Math.Abs(j - level) <= Tol);
 
         /// <summary>
         /// Where a spiral or ring zone's first bar sits, mm down from the pile head: the zone's start, and no less than
@@ -2490,6 +2626,22 @@ namespace mbi.rebarx.core
         private static OutputKey[] ArrangementKeys(TypeState type)
         {
             return type.SizesVary ? Keys(type.Mark, BarRole.Longitudinal, BarRole.Ring) : Keys(type.Mark, BarRole.Longitudinal);
+        }
+
+        /// <summary>
+        /// What an Error on the main bars' zones stops: their arrangement, and the spiral of a pile that may be made in more than
+        /// one cage, for each cage has its own and the main bars say where the cages meet (#1222, the owner's «يتوقف الحلزون
+        /// أيضاً»). A Warning that leaves the main bars out leaves the spiral there is (#1839).
+        /// </summary>
+        private static OutputKey[] ErrorKeys(TypeState type)
+        {
+            return ArrangementKeys(type).Concat(type.MayBeCut ? Keys(type.Mark, BarRole.Spiral) : new OutputKey[0]).ToArray();
+        }
+
+        private static void StopByError(TypeState type)
+        {
+            StopArrangement(type);
+            if (type.MayBeCut) type.Blocked.Add(BarRole.Spiral);
         }
 
         private static void StopArrangement(TypeState type)
@@ -2706,6 +2858,9 @@ namespace mbi.rebarx.core
                 get { return Sizes.Count > 1; }
             }
 
+            /// <summary>The cage, its bars' projection counted, is longer than the crane lifts, so it may be made in more (#1222).</summary>
+            internal bool MayBeCut { get; set; }
+
             /// <summary>An Error stopped the longitudinal bars' arrangement: their runs are unknown.</summary>
             internal bool ArrangementStopped { get; set; }
 
@@ -2900,6 +3055,22 @@ namespace mbi.rebarx.core
 
             /// <summary>The zone each of <see cref="Runs"/> ended in, beside it, whose To gives its end (#1595's review).</summary>
             internal List<PileZoneRow> Zones { get; } = new List<PileZoneRow>();
+
+            /// <summary>
+            /// Cuts run <paramref name="r"/> at a cage's <paramref name="foot"/> (#1222): it ends there, and the next run, of the
+            /// same bar in the same place, starts at <paramref name="start"/> and ends as it did.
+            /// </summary>
+            internal void SplitRun(int r, double foot, double start)
+            {
+                Piece run = Runs[r];
+                Runs[r] = new Piece(run.From, foot, run.Bar);
+                Runs.Insert(r + 1, new Piece(start, run.To, run.Bar));
+                Grids.Insert(r + 1, double.NaN);
+                Places.Insert(r + 1, Places[r]);
+                LapBars.Insert(r + 1, run.Bar);
+                Ends.Insert(r, RunEnd.Joint);
+                Zones.Insert(r, Zones[r]);
+            }
         }
 
         /// <summary>
@@ -2945,6 +3116,9 @@ namespace mbi.rebarx.core
             Stop,
             SizeChange,
             Bottom,
+
+            /// <summary>At the foot of its cage, where the next cage laps it (#1222).</summary>
+            Joint,
         }
 
         /// <summary>One bar's stretch of the cage: a run, or a stock bar cut from it.</summary>
@@ -3028,14 +3202,18 @@ namespace mbi.rebarx.core
         /// <summary>The longitudinal bars' arrangement: the bar lines that run alike, grouped, and every bar line.</summary>
         private sealed class Arrangement
         {
-            internal Arrangement(List<Group> groups, List<Line> lines)
+            internal Arrangement(List<Group> groups, List<Line> lines, List<Piece> cages)
             {
+                Cages = cages;
                 Groups = groups;
                 Lines = lines;
             }
 
             /// <summary>Bar lines of one run and size: the schedule's bars, and the sizes the rings sit inside.</summary>
             internal List<Group> Groups { get; }
+
+            /// <summary>The cages the pile is made in, top down (<see cref="PileScheduleBuilder.Cages"/>).</summary>
+            internal List<Piece> Cages { get; }
 
             /// <summary>Every bar line, from where it starts to where it stops: S-01 finds the laps between its bars.</summary>
             internal List<Line> Lines { get; }

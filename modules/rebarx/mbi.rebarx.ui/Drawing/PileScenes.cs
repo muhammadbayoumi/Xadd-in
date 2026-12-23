@@ -50,6 +50,17 @@ namespace mbi.rebarx.ui.drawing
         internal static IReadOnlyList<SpiralZoneRow> SpiralZones(PileTypeSchedule type)
             => type.IsBlocked(BarRole.Spiral) ? new SpiralZoneRow[0] : type.SpiralZones;
 
+        /// <summary>
+        /// The type's spiral stretches, in mark order: the bars the core made in one zone that run alike, each zone's in one
+        /// cage (<see cref="CageZone.Marks"/>, #1532, #1222). A stretch's bars are its full stock bars and its last one, each
+        /// with the stretch's start, end, bar and pitch, so it is drawn with its first bar and named by all its marks. A zone
+        /// that made no bar, or whose bar type is left out, has no stretch.
+        /// </summary>
+        internal static IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> SpiralStretches(PileTypeSchedule type)
+            => type.Zones.Where(zone => zone.Table == PileTables.Spiral && zone.Marks != null)
+                   .SelectMany(zone => type.Bars.Where(bar => zone.Marks.Contains(bar.Mark)).GroupBy(bar => bar.From))
+                   .Select(run => (run.First(), (IReadOnlyList<string>)run.Select(bar => bar.Mark).ToArray())).ToArray();
+
         /// <summary>The type's ring zones that have bars to draw (<see cref="LongitudinalZones"/>).</summary>
         internal static IReadOnlyList<RingZoneRow> RingZones(PileTypeSchedule type)
             => type.IsBlocked(BarRole.Ring) ? new RingZoneRow[0] : type.RingZones;

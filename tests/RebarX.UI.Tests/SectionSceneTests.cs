@@ -430,7 +430,7 @@ namespace RebarX.UI.Tests
         private static PileSchedule Schedule(PileTypeRow type, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100), new[] { type }, longitudinal, spiral, rings,
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, maxLiftedCageLength: Example.AnyCage), new[] { type }, longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, toe) });
             return PileSchedule.Build(project);
         }
