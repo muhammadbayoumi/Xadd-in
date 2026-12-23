@@ -23,12 +23,12 @@ namespace mbi.platform.window
     {
         private PageColours(Color card, Color foreground, Color skeleton, Color info, Color infoEdge,
             Color warningFill, Color warningText, Color warningEdge, Color stopFill, Color stopText, Color stopEdge,
-            Color popover, Color popoverHover, Color stopTextHover, bool dark)
+            Color popover, Color popoverHover, Color stopTextHover, Color success, bool dark)
         {
             Card = card; Foreground = foreground; Skeleton = skeleton; Info = info; InfoEdge = infoEdge;
             WarningFill = warningFill; WarningText = warningText; WarningEdge = warningEdge;
             StopFill = stopFill; StopText = stopText; StopEdge = stopEdge;
-            Popover = popover; PopoverHover = popoverHover; StopTextHover = stopTextHover; IsDark = dark;
+            Popover = popover; PopoverHover = popoverHover; StopTextHover = stopTextHover; Success = success; IsDark = dark;
         }
 
         /// <summary>Makes C's colours from one of Oxygen's packs.</summary>
@@ -66,6 +66,7 @@ namespace mbi.platform.window
                 // clears 4.5:1 there. Clay dark's #EE8884 measures 4.47:1 on its fill, #3C3C3A, so it takes #EF8C88, the
                 // same hue lightened, at 4.62:1.
                 pack.Id == "clay.dark" ? Color.FromArgb(0xEF, 0x8C, 0x88) : stopText,
+                PackColours.Over(bg, t.Success),
                 PackColours.IsDark(pack));
         }
 
@@ -76,7 +77,7 @@ namespace mbi.platform.window
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             // The hover is Windows' Highlight, the value WindowTheme.Contrast() gives its Hover. Delete's words on it are
             // WindowText, as at rest: 4.67:1 on Windows' default Highlight, where HighlightText is 4.4989:1 (#968).
-            SystemColors.Window, SystemColors.Highlight, SystemColors.WindowText, false);
+            SystemColors.Window, SystemColors.Highlight, SystemColors.WindowText, SystemColors.WindowText, false);
 
         /// <summary>The card: an Info banner's fill.</summary>
         public Color Card { get; }
@@ -109,6 +110,8 @@ namespace mbi.platform.window
         /// (#968).
         /// </summary>
         public Color StopTextHover { get; }
+        /// <summary>The sign of a good result on the window's background: success (Oxygen decision 0038, #1683).</summary>
+        public Color Success { get; }
         /// <summary>Whether the pack is dark: the ×'s subtle fills are white, else black (Fluent).</summary>
         public bool IsDark { get; }
 

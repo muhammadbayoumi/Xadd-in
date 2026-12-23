@@ -10,16 +10,17 @@
 ## The schedule by hand
 
 - **Main bars:** six of **10,000**, and six that stop at 4.5 m, **5,500**.
-- **Spiral at 100, top and bottom:** 30 + 1.5 = 31.5 turns each, 97,823: **8 of 12,000 and one of 6,450**, twice.
+- **Spiral at 100, the top:** from 75 below the head, 29.25 + 1.5 = 30.75 turns, 95,494: **8 of 12,000 and one of 4,125**.
+- **Spiral at 100, the bottom:** 30 + 1.5 = 31.5 turns, 97,823: **8 of 12,000 and one of 6,450**.
 - **Spiral at 150, the middle:** 20 turns, no end turns, 62,150: **5 of 12,000 and one of 5,050**.
 - **Rings:** case 01's.
-- **Mass:** 2,619.9 kg for the four piles.
+- **Mass:** 2,611.6 kg for the four piles.
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
 ## What the print shows
 
-[before/](before/) and [now/](now/) are the same print, made on 2026-12-23 with the product code of main `57431699`.
+[before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
 RebarX gives this schedule exactly, with no finding. The sections move to sheet 3, and sheet 2 says «SECTIONS A TO D: SEE SHEET 3». The bars in the four sections are 12, 12, 6 and 6, as they should be.
 
@@ -27,10 +28,10 @@ RebarX gives this schedule exactly, with no finding. The sections move to sheet 
 
 | On the sheet | Issue |
 |---|---|
-| 03, 04 and 07, 08 are the same spiral bars under two pairs of marks; asked there | #1459 |
+| 03 and 07 are the same spiral bars, 8 of 12,000, under two marks; asked there | #1459 |
 | The spirals meet at 3 m and at 6 m with no lap | #1214 |
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1561 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 
 ## Clauses that fail
 

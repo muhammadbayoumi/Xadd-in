@@ -107,7 +107,7 @@ namespace mbi.platform.window
                 Over(card, Color.FromArgb((int)Math.Round(t.Warning300.A * 0.75), t.Warning300)),
                 Over(card, t.Warning600),
                 // Row roles, the owner's «(B)» (#147 -7768873517): the row's text, and its leading edge, in the role's
-                // darkest token; no tint. Clay has no success role and no info-600, so an added row takes info.
+                // darkest token; no tint. An added row takes info: Clay has no info-600, and had no success role when he chose.
                 Over(card, t.Info),
                 Over(card, t.Destructive600),
                 Over(card, t.Destructive600),

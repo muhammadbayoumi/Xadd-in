@@ -715,7 +715,7 @@ namespace RebarX.Core.Tests
         public void A_ring_where_the_larger_bars_end_sits_inside_them()
         {
             var input = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
-            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 16, 3500);     // 0, 3500, 7000, 10500, 12000; the T25 bars end at 7000
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 16, 3462.5);   // 75, 3537.5, 7000, 10462.5, 12000; the T25 bars end at 7000
 
             PileSchedule schedule = input.Build();
 
@@ -1170,7 +1170,7 @@ namespace RebarX.Core.Tests
             var input = new Input { Preferences = Input.With(minimum: 0) }.WithLongitudinal(0, 6000, 6, 40, 6000, 12000, 6, 20);
             input.Types[0] = new PileTypeRow(0, "P1", 300, 75, 12000, 2);
             input.Rings.Clear();
-            input.Rings.Add(new RingZoneRow(0, "P1", 0, 7000, 50, 3500));       // 0, 3500, 7000
+            input.Rings.Add(new RingZoneRow(0, "P1", 0, 7000, 50, 3500));       // 75, 3575, 7000
             input.Rings.Add(new RingZoneRow(1, "P1", 7000, 12000, 50, 2500));   // 9500, 12000
 
             PileSchedule schedule = input.Build();
@@ -1186,8 +1186,8 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_ring_zone_across_a_size_change_has_room_by_its_larger_bars()
         {
-            // One T50 ring zone in the pile above: its rings at 0 to 7500 sit inside the T40 bars, with no room; those at
-            // 10000 and 12000, inside the T20 bars, would fit.
+            // One T50 ring zone in the pile above: its rings at 75 to 7575 sit inside the T40 bars, with no room; those at
+            // 10075 and 12000, inside the T20 bars, would fit.
             PileSchedule schedule = RingsAcrossT40AndT20(12000).Build();
 
             Issue issue = Expect.Single(schedule, PileRules.NoRoom);
@@ -1207,7 +1207,7 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
-        /// <summary>The 300 mm pile above, 6T40 to 6 m then 6T20, with one T50 ring zone: 0, 2500, 5000, 7500, 10000, 12000.</summary>
+        /// <summary>The 300 mm pile above, 6T40 to 6 m then 6T20, with one T50 ring zone: 75, 2575, 5075, 7575, 10075, 12000.</summary>
         private static Input RingsAcrossT40AndT20(double cage)
         {
             var input = new Input { Preferences = Input.With(minimum: 0) }.WithLongitudinal(0, 6000, 6, 40, 6000, 12000, 6, 20);
@@ -1258,7 +1258,7 @@ namespace RebarX.Core.Tests
             yield return new object[] { "a spacing refused where the size changes", sizes, new[] { 0.0, 12000, double.NaN },
                                         PileRules.ValueImpossible, 0 };
             yield return new object[] { "a zone whose one ring is the zone above's", sizes,
-                                        new[] { 0.0, 6000, 2000, 6000, 7000, 2000, 7000, 12000, 2500 }, null, 7 };
+                                        new[] { 0.0, 6000, 1975, 6000, 7000, 2000, 7000, 12000, 2500 }, null, 7 };
             yield return new object[] { "rings past the cage bottom where the size changes", sizes, new[] { 0.0, 12500, 2500 },
                                         PileRules.ZonesDoNotCover, 0 };
             yield return new object[] { "a spacing refused below a zone that places its rings", oneSize,
@@ -2823,7 +2823,7 @@ namespace RebarX.Core.Tests
         {
             var input = new Input();
             input.Rings.Clear();
-            input.Rings.Add(new RingZoneRow(0, "P1", 0, 6000, 16, 2000));       // 0, 2000, 4000, 6000
+            input.Rings.Add(new RingZoneRow(0, "P1", 0, 6000, 16, 2000));       // 75, 2075, 4075, 6000
             input.Rings.Add(new RingZoneRow(1, "P1", 6000, 7000, 16, 2000));    // 6000, already counted; 7000, its bottom
             input.Rings.Add(new RingZoneRow(2, "P1", 7000, 12000, 16, 2500));   // 7000, already counted; 9500, 12000
 
@@ -2837,17 +2837,17 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        // From the top alone: the ring at 10000 is 3e-6 mm past the zone, so not in it; 5e-7 mm, within the tolerance, so
+        // From the top alone: the ring at 10075 is 3e-6 mm past the zone, so not in it; 5e-7 mm, within the tolerance, so
         // in it, and counted once.
-        [InlineData(RingDistribution.FromTop, 9999.999997, new[] { 2, 1 })]
-        [InlineData(RingDistribution.FromTop, 9999.9999995, new[] { 3 })]
-        // With a bottom ring: the ring at 10000 is the zone's bottom to the tolerance, so it takes no other; 3e-6 mm above
+        [InlineData(RingDistribution.FromTop, 10074.999997, new[] { 2, 1 })]
+        [InlineData(RingDistribution.FromTop, 10074.9999995, new[] { 3 })]
+        // With a bottom ring: the ring at 10075 is the zone's bottom to the tolerance, so it takes no other; 3e-6 mm above
         // the bottom, the bottom takes its own ring, which the zone below counts once.
-        [InlineData(RingDistribution.FromTopWithBottomRing, 10000.0000005, new[] { 3, 1 })]
-        [InlineData(RingDistribution.FromTopWithBottomRing, 10000.000003, new[] { 4, 1 })]
+        [InlineData(RingDistribution.FromTopWithBottomRing, 10075.0000005, new[] { 3, 1 })]
+        [InlineData(RingDistribution.FromTopWithBottomRing, 10075.000003, new[] { 4, 1 })]
         // Spread evenly: 5e-7 mm over two spacings is two spacings; 3e-6 mm over is three.
-        [InlineData(RingDistribution.EvenWithBothEnds, 10000.0000005, new[] { 3, 1 })]
-        [InlineData(RingDistribution.EvenWithBothEnds, 10000.000003, new[] { 4, 1 })]
+        [InlineData(RingDistribution.EvenWithBothEnds, 10075.0000005, new[] { 3, 1 })]
+        [InlineData(RingDistribution.EvenWithBothEnds, 10075.000003, new[] { 4, 1 })]
         public void A_ring_is_in_its_zone_to_the_same_tolerance_as_every_position(RingDistribution distribution, double end,
                                                                                    int[] perPile)
         {
@@ -2944,9 +2944,9 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(RingDistribution.FromTopWithBottomRing, new[] { 3, 3 })]     // 0, 2600, 5200 | 7800, 10400, 12000
-        [InlineData(RingDistribution.EvenWithBothEnds, new[] { 4, 2 })]          // 6 at 2400: 0 to 7200 | 9600, 12000
-        [InlineData(RingDistribution.FromTop, new[] { 3, 2 })]                   // 0, 2600, 5200 | 7800, 10400
+        [InlineData(RingDistribution.FromTopWithBottomRing, new[] { 3, 3 })]     // 75, 2675, 5275 | 7875, 10475, 12000
+        [InlineData(RingDistribution.EvenWithBothEnds, new[] { 4, 2 })]          // 6 at 2385: 75 to 7230 | 9615, 12000
+        [InlineData(RingDistribution.FromTop, new[] { 3, 2 })]                   // 75, 2675, 5275 | 7875, 10475
         public void Rings_are_spread_as_the_option_says(RingDistribution distribution, int[] perPile)
         {
             // 16T25 to 6.3 m, then 16T20: the T25 bars lap 1000 down to 7.3 m, and the rings above sit inside them.
@@ -2967,7 +2967,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = new Input { Preferences = Input.With(endTurns: endTurns) }.Build();
 
             Assert.Empty(schedule.Issues);
-            BarRun cut = BarCutting.Cut((12000.0 / 150 + extra) * BarCutting.HelixTurn(840, 150), 12000, 60 * 10, 25);
+            BarRun cut = BarCutting.Cut((11925.0 / 150 + extra) * BarCutting.HelixTurn(840, 150), 12000, 60 * 10, 25);
             Assert.Equal(new[] { (cut.FullBars, 12000), (1, cut.LastLength) },
                          Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Length)));
         }
@@ -2984,9 +2984,10 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
+            BarRun top = BarCutting.Cut((2925.0 / 100 + 1.5) * BarCutting.HelixTurn(840, 100), 12000, 600, 25);     // from 75 (#1561)
             BarRun end = BarCutting.Cut((3000.0 / 100 + 1.5) * BarCutting.HelixTurn(840, 100), 12000, 600, 25);
             BarRun middle = BarCutting.Cut(6000.0 / 200 * BarCutting.HelixTurn(840, 200), 12000, 600, 25);
-            Assert.Equal(new[] { (end.FullBars, 12000), (1, end.LastLength), (middle.FullBars, 12000), (1, middle.LastLength),
+            Assert.Equal(new[] { (top.FullBars, 12000), (1, top.LastLength), (middle.FullBars, 12000), (1, middle.LastLength),
                                  (end.FullBars, 12000), (1, end.LastLength) },
                          Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Length)));
         }
@@ -3127,6 +3128,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Cell(issue.Cells.Single(), PileTables.Piles, 1, PileTables.OnKeyPlan);
+            Assert.DoesNotContain(issue.Data, d => d.Key == "type");
             Assert.Equal("1", issue.Data["max"]);
             Expect.Blocks(issue, (OutputKind.KeyPlan, null));
             Expect.Only(schedule, PileRules.ValueImpossible);

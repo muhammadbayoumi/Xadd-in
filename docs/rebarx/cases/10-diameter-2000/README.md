@@ -9,21 +9,21 @@
 ## The schedule by hand
 
 - **Main bars:** case 01's.
-- **Spiral:** A = 1,800, and one turn is √((π × 1,788)² + 150²) = 5,619.2. 63 turns are 354,008: **30 of 12,000 and one of 11,300**.
+- **Spiral:** A = 1,800, and one turn is √((π × 1,788)² + 150²) = 5,619.2. 62.5 turns are 351,198: **30 of 12,000 and one of 8,500**.
 - **Rings:** A = 1,726, down to 1,725, and π × 1,705 + 960 + 25 = 6,341.4, up to **6,350**.
-- **Mass:** 3,544.0 kg for the four piles.
+- **Mass:** 3,534.1 kg for the four piles.
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
 ## What the print shows
 
-[now/](now/) was printed on 2026-12-23 with the product code of main `57431699`.
+[now/](now/) was printed on 2026-12-23, after #1561's first piece.
 
 RebarX gives this schedule exactly, with no finding. The section and the details step down to 1:20 and say so.
 
 No new problem on the sheet.
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1561 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 
 ## Clauses that fail
 

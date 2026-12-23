@@ -223,6 +223,8 @@ namespace Platform.Tests.Window
             yield return new object[] { "circle-x", 0, 2f, 2f, 22f, 22f };
             yield return new object[] { "circle-x", 1, 9f, 9f, 15f, 15f };
             yield return new object[] { "circle-x", 2, 9f, 9f, 15f, 15f };
+            yield return new object[] { "circle-check", 0, 2f, 2f, 22f, 22f };
+            yield return new object[] { "circle-check", 1, 9f, 10f, 15f, 14f };
             yield return new object[] { "x", 0, 6f, 6f, 18f, 18f };
             yield return new object[] { "x", 1, 6f, 6f, 18f, 18f };
             // D, D5 and the menus G5 and G6 (W-S6 part 4, #900). globe's lens: r 14.5 over the 20 chord puts each centre
