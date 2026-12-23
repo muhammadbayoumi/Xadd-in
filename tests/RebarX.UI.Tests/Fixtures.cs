@@ -89,11 +89,11 @@ namespace RebarX.UI.Tests
     {
         /// <summary>
         /// The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]): the bars that
-        /// stop at 10 m end there, Bars past zone change's default (#1494, #1500).
+        /// stop at 10 m end there, Bars past zone change's default (#1494, #1500), and the spiral laps where its zones meet (#1214).
         /// </summary>
-        public const double ModelKgTotal = 39548.24064977801;
+        public const double ModelKgTotal = 39563.68861483795;
 
-        public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+        public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
                                                           true, "BS 8666:2005", "Type", null, null);
 
@@ -178,8 +178,7 @@ namespace RebarX.UI.Tests
     {
         public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
         {
-            [PileTables.SizeChangeLapBar] = typeof(SizeChangeLapBar),
-            [PileTables.SizeChangeLapPosition] = typeof(SizeChangeLapPosition),
+            [PileTables.BarPastSizeChange] = typeof(BarPastSizeChange),
             [PileTables.AddedBarsStart] = typeof(AddedBarsStart),
             [PileTables.LapClearSpacing] = typeof(LapClearSpacing),
             [PileTables.RingDistribution] = typeof(RingDistribution),

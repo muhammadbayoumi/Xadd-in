@@ -77,6 +77,8 @@ namespace RebarX.UI.Tests
         // -7944721620): clear spacing 132 and 284 mm, turns 31.5 and 101.5, spiral lengths 102,769 and 331,339 mm, bars
         // "10 (last 1,250)" and "30 (last 4,225)", and 10 rings cut to 4,225 mm. Since #1561 the first turn
         // sits 75 mm below the head: 30.75 turns, 100,322 mm and "9 (last 10,100)" in the first zone.
+        // Since #1214 the second zone's spiral runs its 720 mm lap up past the change: 0.2206 turn more of 3,264.4 mm, 332,059 mm
+        // and a last bar of 4,950.
         [Fact]
         public void A_zones_results_are_the_cores_own_numbers()
         {
@@ -91,10 +93,10 @@ namespace RebarX.UI.Tests
             IReadOnlyList<CellValue> turns = Values(results, PileTables.Spiral, RebarXResults.Turns, reads);
             IReadOnlyList<CellValue> length = Values(results, PileTables.Spiral, RebarXResults.SpiralLength, reads);
             IReadOnlyList<CellValue> bars = Values(results, PileTables.Spiral, RebarXResults.Bars, reads);
-            Assert.Equal(new[] { 30.75, 101.5 }, turns.Select(v => v.Number));
+            Assert.Equal(new[] { 30.75, 101.7205597705243 }, turns.Select(v => v.Number));
             Assert.Equal(p1.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => CellValue.FromNumber(z.SpiralLength.Value)), length);
-            Assert.Equal(new[] { 100322.0, 331339 }, length.Select(v => Math.Round(v.Number)));
-            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 4225)") }, bars);
+            Assert.Equal(new[] { 100322.0, 332059 }, length.Select(v => Math.Round(v.Number)));
+            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 4950)") }, bars);
 
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
             Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
@@ -221,7 +223,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
         }
 
-        // P1's main bars are 32 mm down to where the upper bars' lap ends, 11,920 mm (Settings' «Upper bars run down»), and
+        // P1's main bars are 32 mm down to where their lap ends, 11,920 mm (Settings' «Bar past size change», Larger), and
         // 25 mm below it. Its one ring zone's rings sit inside either size: two marks, of two cut lengths.
         [Fact]
         public void A_ring_zone_across_a_change_of_bar_size_shows_each_cut_length()
@@ -319,7 +321,7 @@ namespace RebarX.UI.Tests
             TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings),
                 Sheet.Row("P1", 1, 10000, 16, 1985), Sheet.Row("P1", 2, 1000, 16, 2000), Sheet.Row("P1", 3, 7000, 16, 2000));
             object[] fromTop = Example.SettingsRow();
-            fromTop[10] = "From top";
+            fromTop[9] = "From top";
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(SizeChange(), rings, Example.Settings(fromTop));
             Assert.Empty(Schedule(reads).Types.Single().Zones.Single(z => z.Table == PileTables.Rings && z.Row == 1).Marks);
             RebarXResults results = Results(reads);
@@ -540,7 +542,7 @@ namespace RebarX.UI.Tests
         {
             TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings), Sheet.Row("P1", 1, 11920, 16, 2000), Sheet.Row("P1", 2, 6080, 16, 2000));
             object[] fromTop = Example.SettingsRow();
-            fromTop[10] = "From top";
+            fromTop[9] = "From top";
             return Reads(SizeChange(), rings, Example.Settings(fromTop));
         }
 

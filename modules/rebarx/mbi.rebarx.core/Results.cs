@@ -475,8 +475,8 @@ namespace mbi.rebarx.core
         public double Length => To - From;
 
         /// <summary>
-        /// The bar diameter the lap is sized by, mm: its run's, or, where the bar size changes, the larger or the smaller bar's
-        /// (<see cref="PilePreferences.SizeChangeLapBar"/>). NaN where the overlap is no lap rule's length, so that no reader
+        /// The bar diameter the lap is sized by, mm: its run's, or, where the bar size changes, the larger bar's
+        /// (#1558). NaN where the overlap is no lap rule's length, so that no reader
         /// writes it as bar diameters: where a line stops and is added again beside itself; where the cage's end, or a zone
         /// shorter than the lap, cuts a lap short; or where a lap raised to the cut-off grows by the projection into the cap.
         /// </summary>
@@ -572,7 +572,8 @@ namespace mbi.rebarx.core
         /// <summary>
         /// A spiral zone's turns: its length over its pitch, the pitch its bars are bent to (<see cref="ScheduleBar.B"/>, on 5 mm
         /// where the schedule rounds as the code says, #1556), and in the top zone and the bottom zone the spiral's end turns as
-        /// <see cref="PilePreferences.SpiralEndTurns"/> sets them. Null for a longitudinal or ring zone, and when the spiral
+        /// <see cref="PilePreferences.SpiralEndTurns"/> sets them, and the part of a turn it runs on by to lap the spiral of the
+        /// zone above or below it (#1214). Null for a longitudinal or ring zone, and when the spiral
         /// bars are stopped.
         /// </summary>
         public double? Turns { get; }

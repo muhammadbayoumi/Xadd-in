@@ -397,8 +397,8 @@ namespace RebarX.Core.Tests
         public void Case_04s_size_change_is_a_lap_of_1500_sized_by_the_larger_bar()
         {
             // The owner's question on docs/rebarx/cases/04-smaller-bars-below, sheet 2 (#1583): 12 H25 to 5,000, then 12 H20 to
-            // 9,000, at 60 bar diameters, the upper bars running down.
-            CageLineLap lap = SizeChangeLap(SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown);
+            // 9,000, at 60 bar diameters, the larger bars running on.
+            CageLineLap lap = SizeChangeLap(25, 20, BarPastSizeChange.Larger);
 
             Assert.Equal((5000, 6500, 1500, 25), (lap.From, lap.To, lap.Length, lap.Bar));
             Assert.Equal(new[] { ("P1-01", 1, 25.0), ("P1-02", 2, 20.0) },
@@ -406,15 +406,15 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.UpperBarsRunDown, 5000, 6200, 20)]
-        [InlineData(SizeChangeLapBar.Larger, SizeChangeLapPosition.LowerBarsRunUp, 3500, 5000, 25)]
-        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 3800, 5000, 20)]
-        public void A_size_change_lap_follows_the_two_options(SizeChangeLapBar bar, SizeChangeLapPosition position,
-                                                             double from, double to, double sizedBy)
+        [InlineData(25, 20, BarPastSizeChange.Smaller, 3500, 5000)]     // the T20 bars run up
+        [InlineData(20, 25, BarPastSizeChange.Larger, 3500, 5000)]      // the T25 bars run up
+        [InlineData(20, 25, BarPastSizeChange.Smaller, 5000, 6500)]     // the T20 bars run down
+        public void At_a_size_change_the_chosen_bar_runs_on_by_the_larger_bars_lap(double above, double below, BarPastSizeChange past,
+                                                                                  double from, double to)
         {
-            CageLineLap lap = SizeChangeLap(bar, position);
+            CageLineLap lap = SizeChangeLap(above, below, past);
 
-            Assert.Equal((from, to, to - from, sizedBy), (lap.From, lap.To, lap.Length, lap.Bar));
+            Assert.Equal((from, to, 1500, 25), (lap.From, lap.To, lap.Length, lap.Bar));
         }
 
         [Fact]
@@ -481,7 +481,9 @@ namespace RebarX.Core.Tests
         public void A_size_change_lap_is_whole_where_the_upper_runs_last_bar_starts_inside_it()
         {
             // The T16 bars run a T32 lap, 1,280, past 11,000, to 12,280: 12,000, then a last bar from 11,360, inside that lap.
-            PileTypeSchedule p1 = Expect.Type(Pile18000().WithLongitudinal(0, 11000, 16, 16, 11000, 18000, 16, 32).Build(), "P1");
+            Input input = Pile18000().WithLongitudinal(0, 11000, 16, 16, 11000, 18000, 16, 32);
+            input.Preferences = Input.With(pastSize: BarPastSizeChange.Smaller);
+            PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
 
             Assert.All(p1.Lines, line => ExpectLineLaps(line, (11360, 12000, 16), (11000, 12280, 32)));
         }
@@ -502,7 +504,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_line_that_changes_size_then_stops_and_comes_back_sizes_the_first_lap_alone()
         {
-            // The T20 bars run a T25 lap past 3,000. Ten lines stop at 6,000, run on 3,000, and come back at 8,000.
+            // The T25 bars start a lap above 3,000. Ten lines stop at 6,000, run on 3,000, and come back at 8,000.
             Input input = Pile18000().WithLongitudinal(0, 3000, 20, 20, 3000, 6000, 20, 25, 6000, 9000, 10, 25, 9000, 18000, 20, 25);
             input.Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 3000);
 
@@ -510,14 +512,14 @@ namespace RebarX.Core.Tests
 
             List<CageLine> back = p1.Lines.Where(l => l.Bars.Count == 3 && Math.Abs(l.Bars[1].To - 9000) < 1e-6).ToList();
             Assert.Equal((20, 10), (p1.Lines.Count, back.Count));
-            Assert.All(back, line => ExpectLineLaps(line, (3000, 4000, 25), (8000, 9000, double.NaN)));
-            Assert.All(p1.Lines.Except(back), line => ExpectLineLaps(line, (3000, 4000, 25), (14000, 15000, 25)));
+            Assert.All(back, line => ExpectLineLaps(line, (2000, 3000, 25), (8000, 9000, double.NaN)));
+            Assert.All(p1.Lines.Except(back), line => ExpectLineLaps(line, (2000, 3000, 25), (13000, 14000, 25)));
         }
 
-        private static CageLineLap SizeChangeLap(SizeChangeLapBar bar, SizeChangeLapPosition position)
+        private static CageLineLap SizeChangeLap(double above, double below, BarPastSizeChange past)
         {
-            Input input = Pile18000().WithLongitudinal(0, 5000, 12, 25, 5000, 9000, 12, 20);
-            input.Preferences = Input.With(lapLong: 60, lapBar: bar, lapPosition: position);
+            Input input = Pile18000().WithLongitudinal(0, 5000, 12, above, 5000, 9000, 12, below);
+            input.Preferences = Input.With(lapLong: 60, pastSize: past);
             input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 9000, 1) };
             input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 9000, 10, 150) };
             input.Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 9000, 16, 2500) };

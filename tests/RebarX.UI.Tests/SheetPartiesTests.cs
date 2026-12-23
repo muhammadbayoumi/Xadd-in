@@ -135,7 +135,7 @@ namespace RebarX.UI.Tests
                 Sheet.Row("2", 1e300, "A number that is no date"));
             PileInput input = PileInput.Read(Example.Workbook(revisions));
 
-            Assert.Equal(new[] { "2025-12-08", "2025-12-09", "1.0000000000000001E+300" }, input.Revisions.Select(r => r.Date));
+            Assert.Equal(new[] { "2025-12-08", "2025-12-09", "1E+300" }, input.Revisions.Select(r => r.Date));
             Assert.Empty(revisions.Problems);
         }
 
