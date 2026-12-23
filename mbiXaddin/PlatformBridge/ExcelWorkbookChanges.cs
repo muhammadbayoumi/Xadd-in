@@ -166,7 +166,7 @@ namespace mbiXaddin.PlatformBridge
                 }
                 finally { ComInterop.Release(sheets); }
             }
-            catch (Exception ex) when (ex is COMException || ex is InvalidComObjectException)
+            catch (Exception ex) when (ex is COMException || ex is InvalidComObjectException || ex is InvalidCastException)
             {
                 return;
             }

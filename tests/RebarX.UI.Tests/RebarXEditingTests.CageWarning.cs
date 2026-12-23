@@ -213,6 +213,11 @@ namespace RebarX.UI.Tests
                     rig.Context.RunPosted();
                     Application.DoEvents();
                 }
+                TableView Longitudinal() => Now().Single(v => Grid(v).Schema.TableId == PileTables.Longitudinal);
+                bool HasAdd() => Descendants(Longitudinal()).OfType<Button>().Any(b => b.Name == "table.add");
+                Assert.True(HasAdd());
+                string heading = Longitudinal().Caption;
+                Assert.False(string.IsNullOrEmpty(heading));
                 string[] ids = Ids();
                 string[] parts = Parts();
                 int[] tabs = Now().Select(v => v.TabIndex).ToArray();
@@ -231,19 +236,21 @@ namespace RebarX.UI.Tests
                 Assert.False(rings.IsDisposed);
                 Assert.True(grid.IsCurrentCellInEditMode);
                 Assert.Equal("77", grid.EditingControl.Text);
-                TableView gone = Now().Single(v => Grid(v).Schema.TableId == PileTables.Longitudinal);
-                Assert.True(gone.ShowsEmpty);
-                Assert.DoesNotContain(Descendants(gone).OfType<Button>(), b => b.Visible && b.Text.StartsWith("Add", System.StringComparison.Ordinal));
+                Assert.True(Longitudinal().ShowsEmpty);
+                Assert.False(HasAdd());
+                Assert.Equal(heading, Longitudinal().Caption);
 
                 store.Put(PileTables.Longitudinal, TwoTypesRows()[PileTables.Longitudinal]);
                 Read();
 
                 Assert.Equal(ids, Ids());
                 Assert.Equal(parts, Parts());
-                TableView back = Now().Single(v => Grid(v).Schema.TableId == PileTables.Longitudinal);
-                Assert.False(back.ShowsEmpty);
-                Assert.True(back.CanAddRow);
+                Assert.False(Longitudinal().ShowsEmpty);
+                Assert.True(HasAdd());
+                Assert.Equal(heading, Longitudinal().Caption);
                 Assert.True(grid.IsCurrentCellInEditMode);
+                Type(Grid(Longitudinal()), 0, LengthHeader, "9123");
+                Assert.Contains(store.Tables.Read(RebarXTables.LongitudinalZones).Snapshot.Rows, r => r[LengthHeader].Number == 9123);
             });
         }
 
