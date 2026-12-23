@@ -16,7 +16,9 @@ namespace Platform.Tests.Window
     /// choice the arrows reach on a line out of sight is scrolled into view; and Space, Enter and a letter change nothing
     /// and never reach the workbook. The row sits in a shell window on the real key
     /// route, pumped as Excel pumps (NativeKeyRouteTests), with forty choices at a width that takes seven lines, two shown.
+    /// They run alone (<see cref="ActiveWindowTests"/>).
     /// </summary>
+    [Collection(ActiveWindowTests.Name)]
     public class ChoiceRowKeyTests
     {
         private const int WM_KEYDOWN = 0x0100;
