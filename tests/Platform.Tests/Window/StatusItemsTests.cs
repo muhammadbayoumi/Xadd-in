@@ -28,6 +28,7 @@ namespace Platform.Tests.Window
             { StatusTone.Info, "info" },
             { StatusTone.Warning, "triangle-alert" },
             { StatusTone.Error, "circle-x" },
+            { StatusTone.Success, "circle-check" },
         };
 
         private const string Tab = "rebarx.issues";
@@ -163,6 +164,7 @@ namespace Platform.Tests.Window
                 Item("rebarx.calculated", "Calculated", StatusTone.Info),
                 Item("rebarx.issue-count", "3 issues", StatusTone.Warning),
                 Item("rebarx.failed", "Failed", StatusTone.Error),
+                Item("rebarx.none", "No errors or warnings", StatusTone.Success),
             };
             using (var line = Line(theme, new[] { Item("rebarx.source", "Piles") }.Concat(toned).ToArray()))
             {
@@ -197,6 +199,18 @@ namespace Platform.Tests.Window
                     Assert.True(ratio >= 3.0, pack + ": " + item.Tone + "'s icon reads " + ratio.ToString("0.00") + ":1 on the line.");
                 }
             }
+        }
+
+        // The owner chose Claude's green for every good result the window marks (#1683, Oxygen decision 0038): each pack's own
+        // success, and Windows' words colour in a contrast theme, which has no green.
+        [Theory]
+        [MemberData(nameof(WindowMenusTests.Packs), MemberType = typeof(WindowMenusTests))]
+        public void Success_is_the_pack_s_green_and_Windows_words_in_a_contrast_theme(string pack)
+        {
+            Pack colours = WindowMenusTests.PackOf(pack);
+            Color expected = colours == null ? SystemColors.WindowText : new WinFormsColors(colours.Colors).Success;
+            using (var line = Line(WindowMenusTests.Theme(pack), Item("rebarx.none", "No errors or warnings", StatusTone.Success)))
+                Assert.Equal(Rgb(expected), Rgb(Ink(line.Items["rebarx.none"].Image)));
         }
 
         [Fact]
@@ -651,7 +665,8 @@ namespace Platform.Tests.Window
 
         // A tone's colour, as the line draws it: C's for its banners' icons.
         private static Color Tone(WindowTheme theme, StatusTone tone) => tone == StatusTone.Info ? theme.Page.Info
-            : tone == StatusTone.Warning ? theme.Page.WarningText : theme.Page.StopText;
+            : tone == StatusTone.Warning ? theme.Page.WarningText
+            : tone == StatusTone.Success ? theme.Page.Success : theme.Page.StopText;
 
         // A line that is never shown, with the items shown.
         private static StatusLine Line(WindowTheme theme, params StatusItem[] items)
