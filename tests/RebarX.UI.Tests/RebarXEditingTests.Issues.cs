@@ -8,6 +8,7 @@ using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using Xunit;
 
@@ -104,7 +105,7 @@ namespace RebarX.UI.Tests
                 Follow(lines[1]);
 
                 Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
-                Finding at = list.Grid.Items[list.Grid.CurrentCellAddress.Y].Finding;
+                Finding at = list.Shown.ElementAt(Descendants(list).OfType<DataGridView>().Single().CurrentCellAddress.Y);
                 Assert.True(RebarXFindings.StopsBarsOf(at, "P2"), at.Title);
                 Assert.True(TableEntities.TryRead(at.Subjects[0], out string table, out string key, out _));
                 Assert.Equal((PileTables.Longitudinal, p2), (table, key));

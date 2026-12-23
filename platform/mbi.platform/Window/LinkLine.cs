@@ -21,6 +21,8 @@ namespace mbi.platform.window
             AutoSize = true;
             LinkBehavior = LinkBehavior.AlwaysUnderline;
             Text = text;
+            // Windows takes the & out of the name a screen reader hears, whatever UseMnemonic says.
+            AccessibleName = text;
             ApplyTheme(theme);
         }
 

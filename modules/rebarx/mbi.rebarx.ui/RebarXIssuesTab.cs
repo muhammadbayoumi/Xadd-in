@@ -9,6 +9,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 
 namespace mbi.rebarx.ui

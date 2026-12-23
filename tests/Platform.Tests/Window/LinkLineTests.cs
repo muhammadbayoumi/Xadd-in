@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using mbi.platform.drawing;
+using mbi.platform.hosting;
 using mbi.platform.window;
 using Oxygen.Tokens;
 using Xunit;
@@ -61,6 +62,33 @@ namespace Platform.Tests.Window
                 link.Dispose();
                 view.ApplyTheme(Dark);
             });
+        }
+
+        // A real hidden owner, never shown, as TableViewTests' window.
+        private sealed class TestWindow : ShellWindow
+        {
+            private readonly Form _owner;
+
+            public TestWindow() : this(new Form { ShowInTaskbar = false })
+            {
+            }
+
+            private TestWindow(Form owner) : base(new Platform.Tests.Hosting.FakeShellWindowApi(), owner.Handle, 600, 400)
+            {
+                _owner = owner;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing) _owner.Dispose();
+            }
+
+            protected override void ShowCore(IWin32Window owner)
+            {
+            }
+
+            public void Send(ref Message m) => WndProc(ref m);
         }
     }
 }

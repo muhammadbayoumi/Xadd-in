@@ -34,6 +34,7 @@ namespace Gallery.Tests
         private const int WM_LBUTTONUP = 0x0202;
         private const int WM_MOUSEMOVE = 0x0200;
         private const int WM_MOUSEWHEEL = 0x020A;
+        private const int WM_MOUSELEAVE = 0x02A3;
         private const int MK_LBUTTON = 0x0001;
         private const int MK_CONTROL = 0x0008;
 
@@ -254,19 +255,20 @@ namespace Gallery.Tests
             With("clay-light-not-drawn", form =>
             {
                 Open(form, "cage");
-                ((WindowView)form.Tag).OpenTab(RebarXDrawingTab.TabId);
+                ((WindowView)form.Tag).OpenTab("rebarx.drawing");
                 Pump();
                 TableEditor zones = Grid(form, PileTables.Longitudinal);
                 string count = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count);
                 if (typed != null) TypeWithoutConfirming(zones, ZoneRow, count, typed);
 
-                List<Exception> thrown = Press(NotDrawn(form, "P4"), hover: true);
+                List<Exception> thrown = Press(NotDrawn(form, "P4"), OnItsWords, hover: true);
 
                 Assert.Empty(thrown);
                 if (typed != null) Assert.Equal(CellValue.FromNumber(double.Parse(typed)), zones.Rows[ZoneRow].Cells[count].Value);
                 FindingsList list = Descendants(form).OfType<FindingsList>().Single(l => l.Visible);
-                Assert.True(list.Grid.Focused, "the row has the focus");
-                Assert.True(RebarXFindings.StopsBarsOf(list.Grid.Items[list.Grid.CurrentCellAddress.Y].Finding, "P4"));
+                DataGridView rows = Descendants(list).OfType<DataGridView>().Single();
+                Assert.True(rows.Focused, "the row has the focus");
+                Assert.Contains("SpiralBars/P4", list.Shown.ElementAt(rows.CurrentCellAddress.Y).Blocks);
             });
         }
 
@@ -277,7 +279,7 @@ namespace Gallery.Tests
             With("clay-light-not-drawn", form =>
             {
                 Open(form, "cage");
-                ((WindowView)form.Tag).OpenTab(RebarXDrawingTab.TabId);
+                ((WindowView)form.Tag).OpenTab("rebarx.drawing");
                 TableEditor zones = Grid(form, PileTables.Longitudinal);
                 string count = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count);
                 TypeWithoutConfirming(zones, ZoneRow, count, LeavesP1Out);
@@ -286,7 +288,7 @@ namespace Gallery.Tests
                 LinkLine line = NotDrawn(form, "P1");
                 TypeWithoutConfirming(zones, ZoneRow, count, SampleCount);
 
-                List<Exception> thrown = Press(line, hover: true);
+                List<Exception> thrown = Press(line, OnItsWords, hover: true);
 
                 Assert.Empty(thrown);
                 Assert.Contains(Descendants(form).OfType<FindingsList>(), l => l.Visible);
@@ -301,13 +303,14 @@ namespace Gallery.Tests
             With("clay-light-not-drawn", form =>
             {
                 Open(form, "cage");
-                ((WindowView)form.Tag).OpenTab(RebarXDrawingTab.TabId);
+                ((WindowView)form.Tag).OpenTab("rebarx.drawing");
                 TableEditor zones = Grid(form, PileTables.Longitudinal);
                 LinkLine line = NotDrawn(form, "P4");
-                Assert.True(line.Focus());
                 string version = Drawing(form, "Elevation, P1").Scene.Version;
+                TypeWithoutConfirming(zones, ZoneRow, RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count), "19");
 
-                zones.Rows[ZoneRow].Cells[RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count)].Value = CellValue.FromNumber(19);
+                // The focus moved by the keyboard confirms the value, which refills the tab at once.
+                line.Focus();
                 Pump();
 
                 Assert.NotEqual(version, Drawing(form, "Elevation, P1").Scene.Version);
@@ -315,6 +318,9 @@ namespace Gallery.Tests
                 Assert.True(line.Focused);
             });
         }
+
+        // The line spans the pane, and only its words are the link.
+        private static readonly Point OnItsWords = new Point(30, 8);
 
         private static LinkLine NotDrawn(Form form, string mark) =>
             Descendants(form).OfType<LinkLine>().Single(l => !l.IsDisposed && l.Text == "Not drawn: " + mark + " (Error)");
@@ -432,6 +438,8 @@ namespace Gallery.Tests
         {
             var thrown = new List<Exception>();
             Point screen = control.PointToScreen(at ?? new Point(control.Width / 2, control.Height / 2));
+            var stays = new PointerStays();
+            if (hover) Application.AddMessageFilter(stays);
             try
             {
                 // Windows' link takes a press only where the pointer moved onto it first, as a real one always has.
@@ -455,8 +463,16 @@ namespace Gallery.Tests
             finally
             {
                 LeftButton(down: false);
+                Application.RemoveMessageFilter(stays);
             }
             return thrown;
+        }
+
+        // The machine's own pointer is elsewhere, so Windows says it left the control as soon as the posted move is handled, and
+        // a link lets its press go. A real press has the pointer on the link.
+        private sealed class PointerStays : IMessageFilter
+        {
+            public bool PreFilterMessage(ref Message m) => m.Msg == WM_MOUSELEAVE;
         }
 
         // The left button's state in this thread's key state, which Control.MouseButtons reads.
