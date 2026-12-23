@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
 - In RebarX, the concrete in a sheet exported to CAD now plots gray, as in the PDF, and the bars show through it. Before, a DWG or DXF plotted with its own settings filled the pile, the cap and the sections solid black and hid the bars. If you turn off Plot transparency when you plot, the concrete still prints black.
 - In RebarX's window, when a pile type has no Sheet 2 or Sheet 3, the Drawing pane now says so and why, such as P1 has no Sheet 2: its drawings don't fit on the sheet. Before, the sheet's view was blank. Export PDF, which is then off, gives the same reason. When the lists beside the drawings are too long for the sheet, it names the one to shorten: the References table, or Project notes in Settings. Long lists no longer leave the sheet's key plan empty.
 - In RebarX's window, the side pane now has an Issues tab beside Drawing. It lists every problem RebarX finds in your tables, errors first, each with where it is. Where RebarX knows what happens if you leave it, the issue says so, such as Stops the outputs it feeds. Click an issue, or press Enter on it, to go to its cell. The line at the window's foot counts the errors and warnings, and opens the tab.
