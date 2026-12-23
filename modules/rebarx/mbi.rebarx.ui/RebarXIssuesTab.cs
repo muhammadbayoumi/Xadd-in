@@ -8,6 +8,7 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
+using mbi.rebarx.core;
 using mbi.window.core;
 
 namespace mbi.rebarx.ui
@@ -144,7 +145,8 @@ namespace mbi.rebarx.ui
         internal Control CreateBody()
         {
             var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log,
-                                                  _edits == null ? (Func<bool>)null : () => !Unread, ListWords);
+                                                  _edits == null ? (Func<bool>)null : () => !Unread, ListWords,
+                                                  finding => new[] { IfItStands(finding) });
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null)
             {
@@ -180,6 +182,34 @@ namespace mbi.rebarx.ui
             {
                 _context.Log?.Error("The Issues tab could not say the tables were read.", ex);
             }
+        }
+
+        /// <summary>What a row says of an Error left as it is: concept v26's words (v26.html:663).</summary>
+        internal const string StopsOutputsText = "Stops the outputs it feeds";
+
+        /// <summary>What a row says of an Error on a value that no output is made from: the session's words, as v26 has none.</summary>
+        internal const string StopsNothingText = "Stops no output";
+
+        /// <summary>What a row says of a Warning left as it is: concept v26's words (v26.html:663).</summary>
+        internal const string ReportedText = "Reported; the outputs are still made";
+
+        /// <summary>What a row says of an Info: concept v26's words (v26.html:663).</summary>
+        internal const string ForInformationText = "For information";
+
+        /// <summary>
+        /// What happens if a finding stands, the last line of its row: the owner's note 6 on concept v26 (v26.html:919; #1438 D8,
+        /// ruled A in -7981943020), in v26's one phrase for each kind. An Error says it stops nothing only where that is known:
+        /// a value out of its range (V-01) that names no output it stops, such as the minimum clear spacing (Issues.cs). Naming
+        /// none means nothing of the kind elsewhere: a type with no mark (V-02) and a zone of an unknown type (V-04) name none
+        /// and are left out of the schedule, and the tables' own checks never name any (TableFindings).
+        /// </summary>
+        internal static string IfItStands(Finding finding)
+        {
+            if (finding.Severity == Severity.Warning) return ReportedText;
+            if (finding.Severity == Severity.Info) return ForInformationText;
+            return finding.Blocks.Count == 0 && string.Equals(finding.RuleId, PileRules.ValueImpossible, StringComparison.Ordinal)
+                ? StopsNothingText
+                : StopsOutputsText;
         }
 
         /// <summary>

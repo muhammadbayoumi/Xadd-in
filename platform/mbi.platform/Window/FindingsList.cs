@@ -344,6 +344,8 @@ namespace mbi.platform.window
             return change.Kept.All(k => k.Previous.Severity == k.Current.Severity
                                         && string.Equals(k.Previous.Title, k.Current.Title, StringComparison.Ordinal)
                                         && string.Equals(k.Previous.Detail, k.Current.Detail, StringComparison.Ordinal)
+                                        // What it blocks: a module may word a row's last lines by it (FindingsListOptions.LastLines).
+                                        && k.Previous.Blocks.SequenceEqual(k.Current.Blocks, StringComparer.Ordinal)
                                         && FirstSubject(k.Previous).Equals(FirstSubject(k.Current)));
         }
 
@@ -401,7 +403,7 @@ namespace mbi.platform.window
             _stale = false;
             _noAnswer = slow;
             List<FindingItem> items = checkedOnce
-                ? Ordered(set).Select(f => new FindingItem(f, PlaceOf(f), CanGoTo(f))).ToList()
+                ? Ordered(set).Select(f => new FindingItem(f, PlaceOf(f), CanGoTo(f), _options.LastLines?.Invoke(f))).ToList()
                 : new List<FindingItem>();
             bool failed = checkedOnce && set.ChecksFailed;
             bool hadFocus = ContainsFocus;
@@ -740,7 +742,7 @@ namespace mbi.platform.window
             int titleHeight = Measure(item.Finding.Title, _text, words);
             int box = LineBox(titleHeight);
             int h = Math.Max(box, (box - Math.Min(titleHeight, _text.Height)) / 2 + titleHeight);
-            foreach (string line in item.Lines) h += Px(LineGap) + Measure(line, _text, words);
+            foreach (string line in item.Lines.Concat(item.LastLines)) h += Px(LineGap) + Measure(line, _text, words);
             return Px(PadY) + h + Px(PadY) + 1;
         }
 
@@ -788,11 +790,15 @@ namespace mbi.platform.window
             TextRenderer.DrawText(g, item.Finding.Title, _text, new Rectangle(left, titleTop, words, titleHeight),
                                   hot ? theme.HoverForeground : theme.Foreground, Words);
             int y = Math.Max(top + box, titleTop + titleHeight);
-            foreach (string line in item.Lines)
+            for (int n = 0; n < item.Lines.Count + item.LastLines.Count; n++)
             {
+                // The last lines are plain cells in concept v26's table, in its text's colour, as the title is (.win, v26.html:32).
+                bool lastLine = n >= item.Lines.Count;
+                string line = lastLine ? item.LastLines[n - item.Lines.Count] : item.Lines[n];
                 int h = Measure(line, _text, words);
                 y += Px(LineGap);
-                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), LinesInk(hot), Words);
+                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h),
+                                      !lastLine ? LinesInk(hot) : hot ? theme.HoverForeground : theme.Foreground, Words);
                 y += h;
             }
             if (item.CanGoTo)
@@ -814,12 +820,13 @@ namespace mbi.platform.window
         /// <summary>A finding as its row shows it: the finding, the line of where it is, and whether the row goes there.</summary>
         internal sealed class FindingItem
         {
-            internal FindingItem(Finding finding, string place, bool canGoTo)
+            internal FindingItem(Finding finding, string place, bool canGoTo, IReadOnlyList<string> lastLines = null)
             {
                 Finding = finding;
                 Place = place;
                 CanGoTo = canGoTo;
                 Lines = new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+                LastLines = (lastLines ?? new string[0]).Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
             }
 
             internal Finding Finding { get; }
@@ -830,6 +837,20 @@ namespace mbi.platform.window
 
             // The muted lines under the title: the finding's detail, then where it is.
             internal IReadOnlyList<string> Lines { get; }
+
+            // The module's own lines under those, in the title's colour (FindingsListOptions.LastLines); none where it gives none.
+            internal IReadOnlyList<string> LastLines { get; }
+
+            // Every line under the title as a screen reader hears it: the last lines begin a sentence of their own.
+            internal string Spoken
+            {
+                get
+                {
+                    string under = string.Join(" ", Lines), last = string.Join(". ", LastLines);
+                    if (under.Length == 0 || last.Length == 0) return under + last;
+                    return (under.EndsWith(".", StringComparison.Ordinal) ? under : under + ".") + " " + last;
+                }
+            }
         }
 
         /// <summary>
@@ -1341,7 +1362,7 @@ namespace mbi.platform.window
 
             private static string HeightKey(FindingItem item, int width) =>
                 width.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\u0001" + (item.CanGoTo ? "1" : "0") + "\u0001"
-                + item.Finding.Title + "\u0001" + string.Join("\u0002", item.Lines);
+                + item.Finding.Title + "\u0001" + string.Join("\u0002", item.Lines) + "\u0001" + string.Join("\u0002", item.LastLines);
 
             // The grid is still sizing its fill column when it says the width changed: a row's height set then throws
             // (InvalidOperationException), and setting one can change the width again, as the scroll bar comes or goes.
@@ -1597,7 +1618,7 @@ namespace mbi.platform.window
                     get
                     {
                         FindingItem item = Item;
-                        return item == null ? base.Description : string.Join(" ", item.Lines);
+                        return item == null ? base.Description : item.Spoken;
                     }
                 }
 
@@ -1643,8 +1664,10 @@ namespace mbi.platform.window
         /// <param name="log">Where a list that cannot show a set logs why; null: nowhere, though the list still says so.</param>
         /// <param name="tablesRead">Whether the module's tables were read, so its checks can run; null: they always are.</param>
         /// <param name="words">The words of the list's other states; null: words that name no module.</param>
+        /// <param name="lastLines">The lines a row ends with, under where its finding is; null, or a null answer: none.</param>
         public FindingsListOptions(Func<Finding, bool> canGoTo, string checksFailedText, string checksFailedNoneText, Action checkAgain,
-                                   IModuleLog log = null, Func<bool> tablesRead = null, FindingsListWords words = null)
+                                   IModuleLog log = null, Func<bool> tablesRead = null, FindingsListWords words = null,
+                                   Func<Finding, IReadOnlyList<string>> lastLines = null)
         {
             if (string.IsNullOrWhiteSpace(checksFailedText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedText));
             if (string.IsNullOrWhiteSpace(checksFailedNoneText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedNoneText));
@@ -1655,7 +1678,15 @@ namespace mbi.platform.window
             Log = log;
             TablesRead = tablesRead;
             Words = words ?? FindingsListWords.Default;
+            LastLines = lastLines;
         }
+
+        /// <summary>
+        /// The lines a row ends with, under where its finding is and in the title's colour, such as what happens if it stands
+        /// (#1438 D8); null, or a null answer: none. It reads only what <see cref="FindingsList.Same"/> compares: a set that
+        /// changes nothing there is not drawn again.
+        /// </summary>
+        public Func<Finding, IReadOnlyList<string>> LastLines { get; }
 
         /// <summary>The words of the list's other states: its empty state, its notes while it waits, and Check again.</summary>
         public FindingsListWords Words { get; }

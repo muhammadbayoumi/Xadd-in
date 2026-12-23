@@ -1,7 +1,11 @@
+using System.Linq;
+using System.Threading;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
+using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -26,5 +30,36 @@ namespace RebarX.UI.Tests
             Assert.Null(RebarXIssuesTab.RuleShown(Found(TableRuleIds.WrongType, "'Cut-off' holds text where a number goes.")));
             Assert.Null(RebarXIssuesTab.RuleShown(Found(TableRuleIds.MissingOptionalHeader, "The table has no 'Notes' column.")));
         }
+
+        [Fact]
+        public void A_row_says_what_happens_if_its_issue_stands_in_concept_v26_s_words()
+        {
+            // The owner's note 6 on v26 (v26.html:919; #1438 D8), on the checks' own findings from real tables.
+            // The minimum clear spacing at -5: only a check reads it, so no output stops. The stock length at 0 stops every bar.
+            Assert.Equal("Stops no output", Of(Example.Workbook(Example.Settings(Sheet.Row(12000, 60, 60, 60, -5))), PileRules.ValueImpossible));
+            Assert.Equal("Stops the outputs it feeds", Of(Example.Workbook(Example.Settings(Sheet.Row(0, 60, 60, 60, 25))), PileRules.ValueImpossible));
+            Assert.Equal("Reported; the outputs are still made", Of(Example.Workbook(Sheet.Read(RebarXTables.Piles,
+                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"))), PileRules.PileWithoutMark));
+            Assert.Equal("For information", Of(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
+                                                                Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
+        }
+
+        [Fact]
+        public void An_Error_that_names_no_output_it_stops_never_says_it_stops_none_unless_it_is_a_value_out_of_range()
+        {
+            // A type with no mark is left out of the schedule, and a zone of a type that does not exist too, though neither names
+            // an output; the tables' own checks never name one.
+            WorkbookSnapshot noMark = Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row(null, 1200, 75, 18000, 0)));
+            Finding left = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.TypeWithoutMark);
+            Assert.Empty(left.Blocks);
+            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(left));
+            Finding unknown = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.UnknownType);
+            Assert.Empty(unknown.Blocks);
+            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(unknown));
+            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(Found(TableRuleIds.DuplicateKey, "The key 'P1' is on rows 5 and 6.")));
+        }
+
+        private static string Of(WorkbookSnapshot workbook, string rule) =>
+            RebarXIssuesTab.IfItStands(RebarXFindings.Of(workbook, CancellationToken.None).Findings.First(f => f.RuleId == rule));
     }
 }

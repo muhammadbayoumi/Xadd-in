@@ -89,6 +89,9 @@ namespace RebarX.UI.Tests
             Assert.Equal("Check again", words.CheckAgain);
             Assert.EndsWith("a table that couldn't be read says so on its page.", words.Unread);
             Assert.Contains("10 seconds", words.NoAnswer);
+            // Each row ends with what happens if its issue stands (#1438 D8).
+            var warning = new Finding("Z-02", Severity.Warning, "Z-02 Warning", null, null, null, null, null);
+            Assert.Equal(new[] { "Reported; the outputs are still made" }, context.Options.LastLines(warning));
         }
 
         [Fact]

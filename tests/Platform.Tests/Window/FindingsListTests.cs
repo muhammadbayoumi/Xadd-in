@@ -23,6 +23,9 @@ namespace Platform.Tests.Window
         private static Finding Found(string title, Severity severity = Severity.Warning, string key = "A-01", string detail = null) =>
             new Finding("Z-02", severity, title, detail, "piles", new[] { TableEntities.Row("piles", key) }, null, null);
 
+        private static Finding Blocking(string title, params string[] blocks) =>
+            new Finding("V-01", Severity.Error, title, null, "piles", new[] { TableEntities.Row("piles", "A-01") }, null, blocks);
+
         private static FindingSet Set(bool failed = false, params Finding[] findings) => new FindingSet(findings, 0, "run", failed);
 
         private sealed class Findings : IFindingsView
@@ -162,6 +165,47 @@ namespace Platform.Tests.Window
                 Assert.Equal(2, inks.Count);
                 Assert.True(Near(list.LinesInk(true), inks[1]), "hovered: " + inks[1]);
                 Assert.False(Near(list.LinesInk(false), inks[1]), "hovered, still the unhovered ink: " + inks[1]);
+            }
+        }
+
+        [Fact]
+        public void A_row_s_last_line_is_drawn_in_the_title_s_ink_and_heard_after_the_place()
+        {
+            var findings = new Findings();
+            var options = new FindingsListOptions(f => true, "Failed, rows under it.", "Failed, no rows.", null, lastLines: f => new[] { "lllll IIIII last" });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options, f => "lllll IIIII place"))
+            {
+                findings.Raise(Set(false, Found("lllll IIIII title")));
+                Assert.True(Until(() => list.Grid.Settled && list.Grid.Rows.Count == 1));
+                List<Color> inks = InksOfRow(list, 0);
+                Assert.Equal(3, inks.Count);
+                Assert.True(Near(list.LinesInk(false), inks[1]), "the place: " + inks[1]);
+                Assert.True(Near(inks[0], inks[2]), "the last line: " + inks[2] + ", the title: " + inks[0]);
+                Assert.False(Near(list.LinesInk(false), inks[2]), "the last line, in the place's ink: " + inks[2]);
+                Assert.Equal("lllll IIIII place. lllll IIIII last", list.Grid.Rows[0].Cells[0].AccessibilityObject.Description);
+            }
+        }
+
+        [Fact]
+        public void A_set_that_changes_only_what_a_finding_blocks_words_and_sizes_its_row_again()
+        {
+            // The row's title, detail and place stay, so its height must follow the last line alone.
+            string wraps = string.Join(" ", Enumerable.Repeat("stops the outputs it feeds", 12));
+            var findings = new Findings();
+            var options = new FindingsListOptions(f => true, "Failed, rows under it.", "Failed, no rows.", null,
+                                                  lastLines: f => new[] { f.Blocks.Count == 0 ? "short" : wraps });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(400, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                findings.Raise(Set(false, Blocking("V-01 Error")));
+                Assert.True(Until(() => list.Grid.Settled && list.Grid.Rows.Count == 1));
+                int one = list.Grid.GetRowDisplayRectangle(0, false).Height;
+                findings.Raise(Set(false, Blocking("V-01 Error", "bars/P1")));
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(wraps, list.Grid.Rows[0].Cells[0].AccessibilityObject.Description);
+                int many = list.Grid.GetRowDisplayRectangle(0, false).Height;
+                Assert.True(many > one + 20, one + " px, then " + many);
             }
         }
 
@@ -371,6 +415,9 @@ namespace Platform.Tests.Window
             Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P5)")), null)));
             Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)", Severity.Error)), null)));
             Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(false, Found("Z-02 Warning (type P4)", detail: "More")), null)));
+            // What it blocks, by which a module may word a row's last lines.
+            Assert.False(FindingsList.Same(FindingsDiff.Compare(Set(false, Blocking("V-01 Error")), Set(false, Blocking("V-01 Error", "bars/P1")), null)));
+            Assert.True(FindingsList.Same(FindingsDiff.Compare(Set(false, Blocking("V-01 Error", "bars/P1")), Set(false, Blocking("V-01 Error", "bars/P1")), null)));
             // The checks failing, and the first run after none.
             Assert.False(FindingsList.Same(FindingsDiff.Compare(before, Set(true, Found("Z-02 Warning (type P4)")), null)));
             Assert.False(FindingsList.Same(FindingsDiff.Compare(FindingSet.Empty, Set(false), null)));
