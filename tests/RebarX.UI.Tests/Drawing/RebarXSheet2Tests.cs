@@ -1238,22 +1238,27 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(24, markers.Select(m => m.Point).Distinct().Count());
         }
 
-        [Fact]
-        public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists()
+        [Theory]
+        [InlineData(1, 34, 5)]
+        [InlineData(2, 36, 6)]
+        [InlineData(3, 42, 7)]
+        [InlineData(4, 48, 8)]
+        public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
         {
-            // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least 48 mm
-            // tall (four rows of piles 6 mm apart, and its 30 mm of margins). It was left empty just before the refusal (#1786).
-            PileSchedule schedule = Schedule();
+            // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least as tall
+            // as its rows of piles need (6 mm apart, and its 30 mm of margins; one row, 34 mm). It was left empty just before
+            // the refusal (#1786). A plan of few rows keeps less room, so no sheet whose plan reads is refused for it.
+            PileSchedule schedule = Schedule(Grid().Take(6 * rows).ToArray());
             PileTypeSchedule type = schedule.Types.Single(t => t.Mark == "P1");
             int withPlan = References(type, schedule.KeyPlan(type), paper =>
             {
-                Assert.NotEmpty(Markers(paper));
-                Assert.True(Frame(paper, KeyPlanLabel).Height >= 48 - 1e-9);
+                Assert.Equal(6 * rows, Markers(paper).Length);
+                Assert.True(Frame(paper, KeyPlanLabel).Height >= least - 1e-9);
             });
 
-            // A type with no pile to show keeps the room it had: its block is empty anyway, and it takes 8 references more.
+            // A type with no pile to show keeps the room it had: its block is empty anyway, and it takes more references.
             int without = References(type, new KeyPlanPile[0], paper => Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan"));
-            Assert.Equal(8, without - withPlan);
+            Assert.Equal(fewer, without - withPlan);
         }
 
         // How many references the type's sheet takes, each sheet on the way checked.
