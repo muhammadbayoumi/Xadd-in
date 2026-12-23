@@ -1,5 +1,7 @@
 # #1222: how a cage splits when no longest length is typed (2026-12-23)
 
+**Withdrawn on 2026-12-23, before it was asked.** The owner said «ما القفص مربوط بحدود الونش» (#1222 -7990294824): the crane's limit decides the split, not the zones. So B and C fell away, and the question became what a blank length means. The page is kept as a record.
+
 When «longest cage length» is left blank, where does RebarX put the joints between cages? The page draws three choices on two Ø1200 piles: an 18,000 cage of 12 H25, and a 9,000 cage that changes from H25 to H20 at 5,000 (cases 02 and 04). The bars also project 1,000 into the cap, so the cages are 19,000 and 10,000 long.
 
 | One pile | A · by the stock bar (recommended) | B · both | C · by size change only (21 December) |
@@ -8,7 +10,7 @@ When «longest cage length» is left blank, where does RebarX put the joints bet
 | 9,000 cage | 1 cage. 47 pieces, 702.9 kg | 2 cages: 7,500 and 4,000. 48 pieces, 703.4 kg | as B |
 
 - **The artifact:** https://claude.ai/artifact/7nHa8GJogwKyn3wdePg79L
-- **The record:** #1222. The owner has not answered yet.
+- **The record:** #1222. It was not put to the owner.
 - **`index.html`** is the page, and `question.json` the question's words.
 
 ## The choices
