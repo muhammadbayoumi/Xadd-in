@@ -65,8 +65,7 @@ namespace RebarX.UI.Tests
                     "Ring lap | Number | optional | d",
                     "Minimum clear spacing | Number | required | mm",
                     "Cover | Number | optional | mm",
-                    "Size change lap bar | Choice | optional |  | Larger; Smaller",
-                    "Size change lap position | Choice | optional |  | Upper bars run down; Lower bars run up",
+                    "Bar past size change | Choice | optional |  | Larger; Smaller",
                     "Added bars start | Choice | optional |  | One lap above; At zone top",
                     "Lap clear spacing | Choice | optional |  | Pair as one bar; Each bar alone",
                     "Ring distribution | Choice | optional |  | From top with bottom ring; Even with both ends; From top",
@@ -295,7 +294,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 CellValue.FromNumber(PilePreferences.DefaultStockLength), CellValue.Empty, CellValue.Empty, CellValue.Empty,
-                CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing), CellValue.FromNumber(PilePreferences.DefaultCover), CellValue.FromText("Larger"), CellValue.FromText("Upper bars run down"),
+                CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing), CellValue.FromNumber(PilePreferences.DefaultCover), CellValue.FromText("Larger"),
                 CellValue.FromText("One lap above"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
                 CellValue.FromText("One and a half"),
                 CellValue.FromBoolean(true),              // a new project rounds as the code says (#1556, «مُعلَّمة (مُوصى به)»)

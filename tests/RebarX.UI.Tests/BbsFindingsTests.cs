@@ -232,7 +232,7 @@ namespace RebarX.UI.Tests
         public void Findings_on_two_cells_count_twice()
         {
             // The stock length is 0 and P1's ring size is 0: a V-01 on each of two cells.
-            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                                 "Pair as one bar", "From top with bottom ring", "One and a half"));
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
 

@@ -84,11 +84,8 @@ namespace mbi.rebarx.core
         /// <summary>Column: the minimum clear spacing of the longitudinal bars, mm.</summary>
         public const string MinClearSpacing = "MinClearSpacing";
 
-        /// <summary>Column: which bar sets the lap where the longitudinal bar size changes (<see cref="SizeChangeLapBar"/>).</summary>
-        public const string SizeChangeLapBar = "SizeChangeLapBar";
-
-        /// <summary>Column: where that lap sits (<see cref="SizeChangeLapPosition"/>).</summary>
-        public const string SizeChangeLapPosition = "SizeChangeLapPosition";
+        /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
+        public const string BarPastSizeChange = "BarPastSizeChange";
 
         /// <summary>Column: where bars added going down start (<see cref="AddedBarsStart"/>).</summary>
         public const string AddedBarsStart = "AddedBarsStart";
@@ -383,28 +380,21 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// Which bar sets the lap where the longitudinal bar size changes between two zones (#231 issuecomment-7517656844).
-    /// The lap is the longitudinal lap, in bar diameters, times that bar.
+    /// Which bar runs on into the other's zone where the bar size changes between two longitudinal or two spiral zones: by
+    /// size, wherever it stands, so it runs down or up (#1558, #1559, the owner's words of 2026-12-23). The other bar stops at
+    /// the change. It runs on by one lap of the larger bar, whichever is chosen: that lap is never short of what ACI 318-19
+    /// §25.5.2.2 asks of two sizes where the laps are left blank.
     /// </summary>
-    public enum SizeChangeLapBar
+    public enum BarPastSizeChange
     {
-        /// <summary>The larger bar: the default, the recommended choice.</summary>
+        /// <summary>The larger bar: the default.</summary>
         Larger = 0,
 
-        /// <summary>The smaller bar.</summary>
-        Smaller = 1,
-    }
-
-    /// <summary>Where the lap sits where the longitudinal bar size changes (#231 issuecomment-7517656844).</summary>
-    public enum SizeChangeLapPosition
-    {
         /// <summary>
-        /// The bars above run one lap down past the change, lapping the bars below: the default, the recommended choice.
+        /// The smaller bar. Only the smaller bars then cross the change, so the larger bar's development past it (ACI 318-19
+        /// §25.4.1.1) is the designer's to decide.
         /// </summary>
-        UpperBarsRunDown = 0,
-
-        /// <summary>The bars below start one lap above the change.</summary>
-        LowerBarsRunUp = 1,
+        Smaller = 1,
     }
 
     /// <summary>Where the longitudinal bars added going down start (#231 issuecomment-7517656844).</summary>
@@ -422,7 +412,7 @@ namespace mbi.rebarx.core
     /// above (#1494, the owner's «A · عند حد الـ zone (موصى به)», -7954944071). That end is the design drawing's: the designer
     /// sets where a bar is no longer needed and its anchorage past it (ACI 318-19 §9.7.3.3 and §9.7.3.4), so a shop drawing
     /// that runs the bar on counts that anchorage twice. Where the bar size changes, the bars that go on keep
-    /// <see cref="SizeChangeLapBar"/> and <see cref="SizeChangeLapPosition"/>.
+    /// <see cref="BarPastSizeChange"/>.
     /// </summary>
     public enum BarsPastZoneChange
     {
@@ -680,8 +670,7 @@ namespace mbi.rebarx.core
         /// blank: <see cref="DefaultLapRing"/>.
         /// </param>
         /// <param name="minClearSpacing">The minimum clear spacing of the longitudinal bars, mm.</param>
-        /// <param name="sizeChangeLapBar">Which bar sets the lap where the longitudinal bar size changes.</param>
-        /// <param name="sizeChangeLapPosition">Where that lap sits.</param>
+        /// <param name="barPastSizeChange">Which bar runs on where the bar size changes.</param>
         /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
@@ -735,8 +724,7 @@ namespace mbi.rebarx.core
         /// How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.
         /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
-                               double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
-                               SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+                               double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
@@ -763,8 +751,7 @@ namespace mbi.rebarx.core
             LapSpiral = lapSpiral;
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
-            SizeChangeLapBar = sizeChangeLapBar;
-            SizeChangeLapPosition = sizeChangeLapPosition;
+            BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
@@ -818,11 +805,8 @@ namespace mbi.rebarx.core
         /// <summary>The cover a type that gives none takes, mm; NaN when blank or unreadable.</summary>
         public double Cover { get; }
 
-        /// <summary>Which bar sets the lap where the longitudinal bar size changes; a value outside the enum is refused.</summary>
-        public SizeChangeLapBar SizeChangeLapBar { get; }
-
-        /// <summary>Where that lap sits; a value outside the enum is refused.</summary>
-        public SizeChangeLapPosition SizeChangeLapPosition { get; }
+        /// <summary>Which bar runs on where the bar size changes, by one lap of the larger bar; a value outside the enum is refused.</summary>
+        public BarPastSizeChange BarPastSizeChange { get; }
 
         /// <summary>Where longitudinal bars added going down start; a value outside the enum is refused.</summary>
         public AddedBarsStart AddedBarsStart { get; }

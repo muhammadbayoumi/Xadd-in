@@ -1,0 +1,74 @@
+{
+ "findings": [],
+ "refused": [],
+ "bbs": [
+  {
+   "Bar mark": "P1-01",
+   "Type and size": "H20",
+   "No. of members": 4,
+   "No. in each": 12,
+   "Total no.": 48,
+   "Length": 5800,
+   "Shape code": "00",
+   "Mass": 686.6
+  },
+  {
+   "Bar mark": "P1-02",
+   "Type and size": "H25",
+   "No. of members": 4,
+   "No. in each": 12,
+   "Total no.": 48,
+   "Length": 5500,
+   "Shape code": "00",
+   "Mass": 1017.3
+  },
+  {
+   "Bar mark": "P1-03",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 16,
+   "Total no.": 64,
+   "Length": 12000,
+   "Shape code": "77",
+   "A": 1000,
+   "B": 150,
+   "Mass": 681.8
+  },
+  {
+   "Bar mark": "P1-04",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 1,
+   "Total no.": 4,
+   "Length": 11450,
+   "Shape code": "77",
+   "A": 1000,
+   "B": 150,
+   "Mass": 40.7
+  },
+  {
+   "Bar mark": "P1-05",
+   "Type and size": "H20",
+   "No. of members": 4,
+   "No. in each": 2,
+   "Total no.": 8,
+   "Length": 3875,
+   "Shape code": "75",
+   "A": 935,
+   "B": 960,
+   "Mass": 76.5
+  },
+  {
+   "Bar mark": "P1-06",
+   "Type and size": "H20",
+   "No. of members": 4,
+   "No. in each": 4,
+   "Total no.": 16,
+   "Length": 3850,
+   "Shape code": "75",
+   "A": 925,
+   "B": 960,
+   "Mass": 151.9
+  }
+ ]
+}
