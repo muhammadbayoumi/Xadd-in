@@ -53,8 +53,11 @@ namespace Platform.Tests.Window
             return store.Read(schema).Snapshot;
         }
 
-        /// <summary>An editor of <paramref name="schema"/>'s table, docked in a form on an STA thread, its handles made.</summary>
-        private static void With(TableSchema schema, Action<Editor> act)
+        /// <summary>
+        /// An editor of <paramref name="schema"/>'s table, docked in a form on an STA thread, its handles made;
+        /// <paramref name="beforeBind"/> runs before the read, where a column can become a list column (SetList).
+        /// </summary>
+        private static void With(TableSchema schema, Action<Editor> act, Action<Editor> beforeBind = null)
         {
             Sta.Run(() =>
             {
@@ -64,6 +67,7 @@ namespace Platform.Tests.Window
                     form.Controls.Add(editor);
                     IntPtr unused = form.Handle;
                     IntPtr own = editor.Handle;
+                    beforeBind?.Invoke(editor);
                     editor.Bind(Read(schema));
                     act(editor);
                     Assert.Empty(editor.DataErrors);
@@ -125,6 +129,26 @@ namespace Platform.Tests.Window
                              Editors(editor, "Length"));
                 Assert.Equal(new[] { HorizontalAlignment.Right, HorizontalAlignment.Right, HorizontalAlignment.Right, HorizontalAlignment.Right },
                              Editors(editor, "Type"));
+            });
+        }
+
+        [Fact]
+        public void A_list_column_keeps_the_side_its_table_sets()
+        {
+            // SetList makes a column a list column before the first read, and shows its header again. A list's editor is a
+            // drop-down, which lines up no text, so its header and its cells are what the side decides.
+            With(Piles(ColumnSide.Left, ColumnSide.Right), editor =>
+            {
+                Assert.IsType<DataGridViewComboBoxColumn>(editor.Columns["Length"]);
+                Assert.IsType<DataGridViewComboBoxColumn>(editor.Columns["Type"]);
+                Assert.Equal(Left, Header(editor, "Length"));
+                Assert.Equal(Right, Header(editor, "Type"));
+                Assert.Equal(new[] { Left, Left, Left, Left }, Cells(editor, "Length"));
+                Assert.Equal(new[] { Right, Right, Right, Right }, Cells(editor, "Type"));
+            }, beforeBind: e =>
+            {
+                e.SetList("Length", new[] { "12000", "15000" }, v => v + " is not a stock length.");
+                e.SetList("Type", new[] { "P1", "P2" }, v => v + " is not a pile type.");
             });
         }
 
