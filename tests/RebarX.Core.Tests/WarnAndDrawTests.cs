@@ -33,7 +33,7 @@ namespace RebarX.Core.Tests
                 var input = new Input
                 {
                     Preferences = new PilePreferences(Stock, LapLong, LapSpiral, LapRing, Minimum, cover: ProjectCover, projection: Projection,
-                                                      embedment: Embedment, bottomCover: 75),
+                                                      embedment: Embedment, bottomCover: 75, maxLiftedCageLength: Input.AnyCage),
                     Types = new List<PileTypeRow> { new PileTypeRow(0, Mark, Diameter, Cover, Cage, Piles, BottomCover) },
                     Longitudinal = new List<LongitudinalZoneRow>(),
                     Spiral = new List<SpiralZoneRow>(),

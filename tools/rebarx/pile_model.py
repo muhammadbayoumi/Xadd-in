@@ -418,7 +418,7 @@ def usable(case):
             s[name] = lap if keep else None
     if not 0.0 <= s["minClearSpacing"] <= 1000.0:
         s["minClearSpacing"] = took(s["minClearSpacing"], 100.0, 0.0, 1000.0, field="MinClearSpacing")
-    for name, hi in (("projection", 200.0), ("embedment", 1000.0)):
+    for name, hi in (("projection", 200.0), ("maxLiftedCageLength", 200000.0), ("embedment", 1000.0)):
         if s.get(name) is not None and not 0.0 <= s[name] <= hi:
             s[name] = took(s[name], None, 0.0, hi, field=name[0].upper() + name[1:])
     length = s.get("barsPastZoneChangeLength")          # #1500: blank or refused while read, the bars that stop run none
@@ -1087,7 +1087,7 @@ def cage_findings(cages, s, mark):
                            **{k + str(i): v for i, c in enumerate(cages, 1) for k, v in zip(("from", "to"), c)}))
     for a, b in cages:
         if b - a > limit + TOL:
-            found.append(issue("K-12", "Warning", type=mark, length=b - a, limit=limit, **({"blank": "true"} if blank else {}),
+            found.append(issue("K-12", "Warning", type=mark, length=b - a, limit=limit,
                                **{"from": a, "to": b}))
     return found
 
@@ -1448,6 +1448,9 @@ def schedule(case, suggest=True, rise=None):
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
+        # What stops the main bars stops the spiral too where the pile may be made in more than one cage (#1222).
+        reach = cage + (s.get("projection") or 0.0) * max([z["bar"] for z in zones["longitudinal"]], default=0.0)
+        arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
         blocked = set()
         for role in ROLES:
             if not zones[role]:
@@ -1455,9 +1458,7 @@ def schedule(case, suggest=True, rise=None):
                     issues.append(issue("Z-02", "Warning" if any(zones.values()) else "Info", type=mark, role=role))
                     blocked |= {role, "ring"} if role == "longitudinal" else {role}
             elif coverage(zones[role], cage, mark, role, issues):
-                blocked.add(role)
-                if role == "longitudinal" and sizes_vary:
-                    blocked.add("ring")
+                blocked |= arrangement if role == "longitudinal" else {role}
         for role in ("spiral", "ring"):     # Z-02: every zone ends above the first turn's or ring's level, so none is made
             if zones[role] and role not in blocked:
                 bottom = max(z["to"] for z in zones[role])
@@ -1467,11 +1468,11 @@ def schedule(case, suggest=True, rise=None):
         changes = bundle_changes(zones["longitudinal"], mark)       # Z-03 stops the arrangement (#1501)
         if changes:
             issues += changes
-            blocked |= {"longitudinal", "ring"} if sizes_vary else {"longitudinal"}
+            blocked |= arrangement
 
         for role in ("longitudinal", "spiral"):         # K-01 and K-03: only a lap no bar can be cut with stops its bars
             if lap_findings(s, zones[role], role, mark, issues):
-                blocked |= {role, "ring"} if role == "longitudinal" and sizes_vary else {role}
+                blocked |= arrangement if role == "longitudinal" else {role}
         level = unstaggered(s, zones["longitudinal"], mark, issues)
         issues += bundle_lap_issues(s, zones["longitudinal"], mark)
         main = MainLaps(s, zones["longitudinal"])
@@ -1546,13 +1547,13 @@ def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, mi
                 added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
                 round_as_code=True, shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0,
-                stopping="None", stopping_length=None, stagger="OnePointThreeLaps"):
+                stopping="None", stopping_length=None, stagger="OnePointThreeLaps", lifted=None):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, barPastSizeChange=past_size,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
                 roundAsCode=round_as_code, barShapeReference=shapes, projection=projection, embedment=embedment,
                 bottomCover=bottom_cover, barsPastZoneChange=stopping, barsPastZoneChangeLength=stopping_length,
-                bundleLapStagger=stagger)
+                bundleLapStagger=stagger, maxLiftedCageLength=lifted)
 
 
 def cases():
@@ -2655,11 +2656,54 @@ def warned_cases():
                "the runs its rise makes longer by their zone.", input=rise)
 
 
+def cage_cases():
+    """#1222: the cages a pile is made in, their joints at the laps of the first bar line, and a spiral for each."""
+    def zoned(cage, *main, spiral=None, **options):
+        pile = warned_pile(cage=cage, **options)
+        pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": n, "bar": d} for a, b, n, d in main]
+        if spiral:
+            pile["spiral"] = [{"type": "P1", "from": a, "to": b, "bar": d, "pitch": p} for a, b, d, p in spiral]
+        return pile
+
+    size = [(0.0, 9500.0, 12, 32.0), (9500.0, 18000.0, 12, 25.0)]
+    gap = zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 18000.0, 12, 25.0))
+    for name, note, pile in (
+            ("two", "18 m: cages of 12,000 and 8,500, K-11, and 5,593.0 kg for four piles.", warned_pile(cage=18000.0, piles=4)),
+            ("mostly-lap", "11.5 m: the last cage, 2,000, is mostly lap, so K-11 gives 12,500, the length of one cage.",
+             warned_pile(cage=11500.0, piles=4)),
+            ("one-typed", "The same with 12,500 typed: one cage, one spiral.", warned_pile(cage=11500.0, piles=4, lifted=12500.0)),
+            ("just-over", "12,499 typed: two cages, and no K-11, for the limit is not blank.", warned_pile(cage=11500.0, lifted=12499.0)),
+            ("over-limit", "8,000 typed on a cage of 10,000: K-12, and the bars as they were, 700.0 kg.", warned_pile(lifted=8000.0)),
+            ("three", "30 m: three cages, two joints.", warned_pile(cage=30000.0)),
+            ("two-bars", "40 m with 23,000 typed: each cage gathers two stock bars, 22,500.", warned_pile(cage=40000.0, lifted=23000.0)),
+            ("limit-refused", "A limit of -1 is read as blank.", warned_pile(cage=18000.0, lifted=-1.0)),
+            ("added", "4 bars added at 7,000 cross the joint: 4,000 and 8,500 (#1511).",
+             zoned(18000.0, (0.0, 7000.0, 12, 25.0), (7000.0, 18000.0, 16, 25.0), added="AtZoneTop")),
+            ("added-in-joint", "4 bars added at 10,000, inside the joint, are the lower cage's: one bar of 8,000.",
+             zoned(18000.0, (0.0, 10000.0, 12, 25.0), (10000.0, 18000.0, 16, 25.0), added="AtZoneTop")),
+            ("added-long", "4 bars added at 5,000 in 30 m cross both joints.",
+             zoned(30000.0, (0.0, 5000.0, 12, 25.0), (5000.0, 30000.0, 16, 25.0), added="AtZoneTop")),
+            ("stops-in-joint", "4 bars that stop at 10,500, inside the joint, stay whole in the upper cage.",
+             zoned(18000.0, (0.0, 10500.0, 16, 25.0), (10500.0, 18000.0, 12, 25.0))),
+            ("size", "H32 to H25 at 9,500: the joint is the H32's stock lap, and the size changes in the lower cage.", zoned(18000.0, *size)),
+            ("size-smaller", "The same with the smaller bar running on, up.", zoned(18000.0, *size, past_size="Smaller")),
+            ("size-short", "H32 to H25 in 8 m: one cage.", zoned(8000.0, (0.0, 4000.0, 12, 32.0), (4000.0, 8000.0, 12, 25.0))),
+            ("spiral-sizes", "The spiral grows from H12 to H16 at 11,000, the joint's foot: the upper one runs on by the H16's lap.",
+             zoned(18000.0, (0.0, 18000.0, 12, 25.0), spiral=[(0.0, 11000.0, 12.0, 150.0), (11000.0, 18000.0, 16.0, 150.0)],
+                   past_size="Smaller")),
+            ("spiral-near", "Spiral zones that meet at 5,000 and 12,000: #1214's laps inside the cages, the joint's at 11,000.",
+             zoned(18000.0, (0.0, 18000.0, 12, 25.0),
+                   spiral=[(0.0, 5000.0, 16.0, 100.0), (5000.0, 12000.0, 12.0, 150.0), (12000.0, 18000.0, 12.0, 200.0)])),
+            ("gap", "18 m with a stretch no zone covers: the main bars are left out, and the spiral with them.", gap),
+            ("gap-one", "The same with 20,000 typed: one cage, so the spiral is made.", dict(gap, preferences=dict(gap["preferences"], maxLiftedCageLength=20000.0)))):
+        yield dict(id="cages-" + name, note="#1222: " + note, input=pile)
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()):
+            + list(warned_cases()) + list(cage_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}

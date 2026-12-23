@@ -107,6 +107,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string BundleLapStagger = "BundleLapStagger";
 
+        /// <summary>Column: the longest cage the crane lifts alone, mm; blank takes the stock length (#1222).</summary>
+        public const string MaxLiftedCageLength = "MaxLiftedCageLength";
+
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
 
@@ -725,6 +728,7 @@ namespace mbi.rebarx.core
         /// <param name="bundleLapStagger">
         /// How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.
         /// </param>
+        /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
@@ -746,7 +750,8 @@ namespace mbi.rebarx.core
                                CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N,
                                BarsPastZoneChange barsPastZoneChange = BarsPastZoneChange.None,
                                double barsPastZoneChangeLength = double.NaN,
-                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps)
+                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps,
+                               double maxLiftedCageLength = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -784,6 +789,7 @@ namespace mbi.rebarx.core
             BarsPastZoneChange = barsPastZoneChange;
             BarsPastZoneChangeLength = barsPastZoneChangeLength;
             BundleLapStagger = bundleLapStagger;
+            MaxLiftedCageLength = maxLiftedCageLength;
         }
 
         /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
@@ -1069,6 +1075,15 @@ namespace mbi.rebarx.core
 
         /// <summary>How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.</summary>
         public BundleLapStagger BundleLapStagger { get; internal set; }
+
+        /// <summary>
+        /// The longest cage the crane lifts alone, mm, the bars' projection counted (#1222); NaN when blank. A longer cage is made
+        /// in more, which <see cref="CageLimit"/> decides.
+        /// </summary>
+        public double MaxLiftedCageLength { get; internal set; }
+
+        /// <summary>The longest cage, mm: <see cref="MaxLiftedCageLength"/>, or the stock length where it is blank (#1222).</summary>
+        public double CageLimit => OrDefault(MaxLiftedCageLength, StockLength);
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
