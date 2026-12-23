@@ -92,6 +92,7 @@ namespace mbi.gallery
                 // and the read in progress, the values as the skeleton.
                 yield return Make(pack.Item1 + "-settings-blank-options", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: true))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-problems", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: false))), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-settings-long-text", () => Open(theme, Samples(all: true, settingsRows: SettingsLong())), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
                 yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
@@ -514,6 +515,17 @@ namespace mbi.gallery
                 if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.RingDistribution)) row[i] = CellValue.FromText("Diagonal");
                 if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.StockLength)) row[i] = CellValue.Empty;
             }
+            return new[] { row };
+        }
+
+        // Settings with a long project title and notes on three lines (#1504): both wrap, and no column moves.
+        private static IReadOnlyList<CellValue[]> SettingsLong()
+        {
+            CellValue[] row = TableEditorSamples.SettingsRows()[0].ToArray();
+            row[SettingsColumn(RebarXTables.Words(RebarXTables.ProjectName))] = CellValue.FromText(
+                "Replacement of the harbour access viaduct, approach spans 1 to 14 and the two abutments, with the piled foundations of the ramp beside them");
+            row[SettingsColumn(RebarXTables.Words(RebarXTables.Notes))] = CellValue.FromText(
+                "Concrete is placed by tremie.\nThe cage is lifted at its stiffening rings only, never at a spiral.\nCheck the cut-off level before trimming.");
             return new[] { row };
         }
 
