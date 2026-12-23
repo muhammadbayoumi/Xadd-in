@@ -347,6 +347,140 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Fact]
+        public void The_masses_the_A1_sheet_prints_for_CS_09_type_C_are_the_page_s()
+        {
+            // The figures are those the owner agreed on #788's
+            // page, rev 4, which ran before #1500: the bars that stop run one lap past their zone. Summed unrounded, H12 for 8 piles
+            // reads 3637.6 and the total 15788.3.
+            PileTypeSchedule type = Cs09C(BarsPastZoneChange.OneLap);
+
+            Assert.Equal(new[]
+            {
+                "C-01 46.24 554.9", "C-02 40.46 485.5", "C-03 46.24 277.4", "C-04 15.41 92.5", "C-05 10.65 117.2",
+                "C-06 8.66 8.7", "C-07 10.65 319.6", "C-08 9.23 9.2", "C-09 9.86 108.5",
+            }, type.Bars.Select(b => b.Mark + " " + Text(BbsMasses.BarKg(b)) + " " + Text(BbsMasses.BarsKgPerPile(b))));
+            Assert.Equal(new[] { "H12 454.7 3637.5", "H20 108.5 868.1", "H25 1410.3 11282.6", "Total 1973.5 15788.2" }, Summary(type));
+        }
+
+        [Fact]
+        public void The_summary_s_mass_per_pile_is_the_printed_rows_sum_and_not_the_unrounded_mass()
+        {
+            // CS-09's type C with the bars that stop ending at their zone, today's default: C-04 is shorter. The nine printed rows add
+            // to 1938.8, while one pile's unrounded mass, and the type's Mass over its 8 piles, print 1938.9.
+            PileTypeSchedule type = Cs09C(BarsPastZoneChange.None);
+            Assert.Equal(new double?[] { 1938.9, 1938.9 }, new[] { BbsSchedule.Kg(type.KgPerPile), BbsMasses.KgPerPile(type) });
+
+            Assert.Equal(new[] { "H12 454.7 3637.5", "H20 108.5 868.1", "H25 1375.6 11005.2", "Total 1938.8 15510.8" }, Summary(type));
+        }
+
+        /// <summary>#1513's case CS-09, its type C alone, 8 piles under BS 8666:2020.</summary>
+        private static PileTypeSchedule Cs09C(BarsPastZoneChange past)
+        {
+            return PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, cover: 75, projection: 40, embedment: 75, bottomCover: double.NaN,
+                                    barShapeReference: BarShapeReference.Bs8666Of2020, concreteGrade: "C35/45", steelGrade: "B500B",
+                                    barsPastZoneChange: past),
+                new[] { new PileTypeRow(0, "C", 1200, null, 20000, null) },
+                new[] { new LongitudinalZoneRow(0, "C", 0, 12000, 18, 25), new LongitudinalZoneRow(1, "C", 12000, 20000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "C", 0, 4000, 12, 100), new SpiralZoneRow(1, "C", 4000, 20000, 12, 150) },
+                new[] { new RingZoneRow(0, "C", 0, 20000, 20, 2000) },
+                Enumerable.Range(0, 8).Select(i => new PileRow(i, "C-" + (i + 1), "C", 40 + 3.6 * (i % 4), 3.6 * (i / 4), -2.0, -22.075, cap: "PC-C")),
+                new[] { new PileCapRow(0, "PC-C", 1500) })).Types.Single();
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(3)]
+        [InlineData(7)]
+        public void The_summary_sums_the_rows_as_printed(int piles)
+        {
+            PileTypeSchedule type = OneType(piles, null).Types.Single();
+            Assert.Equal(piles, type.Piles);
+            BbsTypeSummary summary = BbsMasses.SummaryOf(type);
+
+            // A checker's sums, in decimal, of the printed cells.
+            Assert.Equal(new[] { "H10", "H16", "H20" }, summary.Sizes.Select(s => s.Size));
+            foreach (BbsSummaryMass size in summary.Sizes)
+                AssertAddsUp(type.Bars.Where(b => "H" + b.Bar == size.Size), size);
+            AssertAddsUp(type.Bars, summary.Total);
+
+            // With one pile a pile's masses are the type's.
+            if (piles == 1) Assert.Equal(summary.Total.Kg, summary.Total.KgPerPile);
+        }
+
+        [Fact]
+        public void A_mark_of_no_pile_shows_one_bar_s_mass_and_no_mass_per_pile()
+        {
+            PileTypeSchedule type = OneType(0, 0).Types.Single();
+            Assert.Equal(0, type.Piles);
+
+            Assert.NotEmpty(type.Bars);
+            Assert.All(type.Bars, b => Assert.Null(BbsMasses.BarsKgPerPile(b)));
+            Assert.All(type.Bars, b => Assert.Equal(BbsMasses.BarKg(b.Length / 1000.0 * b.KgPerMetre), BbsMasses.BarKg(b)));
+            Assert.All(type.Bars, b => Assert.True(BbsMasses.BarKg(b) > 0));
+            Assert.Equal(new[] { "H10 - 0", "H16 - 0", "H20 - 0", "Total - 0" }, Summary(type));
+        }
+
+        [Fact]
+        public void A_size_in_two_types_is_summed_in_each_type_alone_over_its_own_piles()
+        {
+            // P1 and P2 hold the same bars, 3 and 5 piles typed, so each size and each bar's masses stand in both types.
+            PileSchedule both = Schedule(0,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 3), new PileTypeRow(1, "P2", 1000, 75, 12000, 5) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
+            Assert.Equal(new[] { 3, 5 }, both.Types.Select(t => t.Piles));
+
+            Assert.Equal(Summary(OneType(0, 3).Types.Single()), Summary(both.Types[0]));
+            Assert.Equal(Summary(OneType(0, 5).Types.Single()), Summary(both.Types[1]));
+            Assert.Equal(both.Types[0].Bars.Select(BbsMasses.BarsKgPerPile), both.Types[1].Bars.Select(BbsMasses.BarsKgPerPile));
+            Assert.NotEqual(BbsMasses.SummaryOf(both.Types[0]).Total.Kg, BbsMasses.SummaryOf(both.Types[1]).Total.Kg);
+        }
+
+        [Fact]
+        public void One_bar_s_mass_prints_half_up_to_a_hundredth()
+        {
+            // 2.675 is stored as 2.67499999…, a half within Excel's 15 significant digits; 0.125 is a half exactly, which half to even
+            // takes down.
+            Assert.Equal(new[] { 2.68, 0.13, 46.24, 0.0 }, new[] { 2.675, 0.125, 46.2403, 0.0049 }.Select(BbsMasses.BarKg));
+        }
+
+        [Fact]
+        public void A_null_bar_or_type_has_no_masses_to_print()
+        {
+            Assert.Equal(new[] { "bar", "bar", "type" }, new[]
+            {
+                Assert.Throws<ArgumentNullException>(() => BbsMasses.BarKg(null)).ParamName,
+                Assert.Throws<ArgumentNullException>(() => BbsMasses.BarsKgPerPile(null)).ParamName,
+                Assert.Throws<ArgumentNullException>(() => BbsMasses.SummaryOf(null)).ParamName,
+            });
+        }
+
+        /// <summary>The figure is the sum of the bars' printed cells, exactly as a checker adds them.</summary>
+        private static void AssertAddsUp(IEnumerable<ScheduleBar> bars, BbsSummaryMass figure)
+        {
+            Assert.Equal((double)bars.Sum(b => (decimal)BbsSchedule.Kg(b.KgTotal)), figure.Kg);
+            Assert.Equal((double)bars.Sum(b => (decimal)BbsSchedule.Kg(b.KgTotal / b.Piles)), figure.KgPerPile);
+        }
+
+        /// <summary>The summary's columns as text: the size or Total, the mass per pile or a dash, and the mass of all the piles.</summary>
+        private static IEnumerable<string> Summary(PileTypeSchedule type)
+        {
+            BbsTypeSummary summary = BbsMasses.SummaryOf(type);
+            return summary.Sizes.Concat(new[] { summary.Total }).Select(s => (s.Size ?? "Total") + " " + Text(s.KgPerPile) + " " + Text(s.Kg)).ToList();
+        }
+
+        private static string Text(double? kg) => kg.HasValue ? kg.Value.ToString("R", CultureInfo.InvariantCulture) : "-";
+
+        /// <summary>P1 alone: sizes 20, 10 and 16, on <paramref name="rows"/> pile rows or, with none, the count typed.</summary>
+        private static PileSchedule OneType(int rows, double? typed) => Schedule(rows,
+            new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, typed) },
+            new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+            new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+            new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
+
         /// <summary>Every mass in both tables, total rows included, is a value as printed, with no sum's float noise left in it.</summary>
         private static void AssertAllPrinted(BbsMasses masses)
         {
