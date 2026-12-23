@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// The laps of three bars in a bundle (#1580, the coordinator's ruling of 2026-12-23, ACI 318-25 §25.6.1.5 and §25.6.1.7): a
+    /// blank lap is 20 % longer there, a pair's is not, and a typed one never changes. H32 with no grade: 60d = 1,920 mm, and
+    /// 72d = 2,304 mm in a bundle of three.
+    /// </summary>
+    public class BundleLapTests
+    {
+        private const double Blank = double.NaN;
+
+        private static Input Pile(double lap, BundleLapStagger stagger, params double[] zones)       // from, to, count, bar, bundle
+        {
+            var input = new Input { Preferences = Input.With(lapLong: lap, stagger: stagger) };
+            input.Longitudinal = Enumerable.Range(0, zones.Length / 5).Select(i => new LongitudinalZoneRow(
+                i, "P1", zones[5 * i], zones[5 * i + 1], zones[5 * i + 2], zones[5 * i + 3], zones[5 * i + 4])).ToList();
+            double cage = zones[zones.Length - 4];
+            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 75, cage, null) };
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) };
+            input.Rings = new List<RingZoneRow>();
+            return input;
+        }
+
+        private static List<CageLineLap> Laps(PileSchedule schedule) =>
+            Expect.Type(schedule, "P1").Lines.SelectMany(l => l.Laps).OrderBy(l => l.From).ToList();
+
+        [Theory]
+        [InlineData(1, Blank, BundleLapStagger.OnePointThreeLaps, 1920)]
+        [InlineData(2, Blank, BundleLapStagger.OnePointThreeLaps, 1920)]
+        [InlineData(3, Blank, BundleLapStagger.OnePointThreeLaps, 2304)]
+        [InlineData(1, Blank, BundleLapStagger.OneLap, 1920)]
+        [InlineData(2, Blank, BundleLapStagger.OneLap, 1920)]
+        [InlineData(3, Blank, BundleLapStagger.OneLap, 2304)]
+        [InlineData(3, 40, BundleLapStagger.OnePointThreeLaps, 1280)]
+        [InlineData(3, 40, BundleLapStagger.OneLap, 1280)]
+        public void Only_a_blank_lap_of_three_bars_in_a_bundle_is_longer(int bundle, double typed, BundleLapStagger stagger, double lap)
+        {
+            List<CageLineLap> laps = Laps(Pile(typed, stagger, 0, 30000, 8 * bundle, 32, bundle).Build());
+
+            Assert.NotEmpty(laps);
+            Assert.All(laps, l => Assert.Equal(lap, l.To - l.From, 6));
+            Assert.All(laps, l => Assert.Equal(32, l.Bar));     // each is known as the bar's lap, so it is labelled
+            double apart = stagger == BundleLapStagger.OneLap ? lap : 1.3 * lap;
+            foreach (IGrouping<int, CageLineLap> place in laps.GroupBy(l => l.Below.Place))
+            {
+                double[] tops = place.Select(l => l.From).ToArray();
+                for (int i = 1; i < tops.Length; i++) Assert.True(tops[i] - tops[i - 1] >= apart - 0.01, tops[i - 1] + " to " + tops[i]);
+            }
+        }
+
+        /// <summary>
+        /// Bundles of three to 10,000, then pairs. The first bars lap from 9,696 to 12,000, partly in the bundles of three, so
+        /// 2,304; every lap wholly below 10,000 is the pair's 1,920.
+        /// </summary>
+        [Fact]
+        public void A_bar_that_goes_on_into_pairs_takes_the_longer_lap_only_beside_the_bundles_of_three()
+        {
+            List<CageLineLap> laps = Laps(Pile(Blank, BundleLapStagger.OneLap, 0, 10000, 24, 32, 3, 10000, 40000, 16, 32, 2).Build());
+
+            Assert.Contains(laps, l => Math.Abs(l.From - 9696) < 0.01 && Math.Abs(l.To - 12000) < 0.01);
+            Assert.All(laps, l => Assert.Equal(l.From < 10000 ? 2304 : 1920, l.To - l.From, 6));
+            Assert.Contains(laps, l => l.From > 10000);
+        }
+
+        /// <summary>The added bars start one 2,304 lap above their zone, and those that stop run 2,304 past it.</summary>
+        [Fact]
+        public void The_bars_a_bundle_of_three_adds_and_ends_take_its_lap()
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 6000, 8, 32, 1, 6000, 12000, 24, 32, 3, 12000, 20000, 8, 32, 1);
+            input.Preferences = new PilePreferences(12000, Blank, 48, 48, 100, cover: 75, barsPastZoneChange: BarsPastZoneChange.OneLap);
+            ScheduleBar added = Expect.Bars(Expect.Type(input.Build(), "P1"), BarRole.Longitudinal).Single(b => b.PerPile == 16);
+
+            Assert.Equal(6000 - 2304, added.From, 6);
+            Assert.Equal(12000 + 2304, added.To, 6);
+        }
+
+        /// <summary>B500 at f'c 30 laps an H40 81d, 3,240, which an 8 m stock bar takes; in a bundle of three 3,888 leaves no
+        /// room for the stagger.</summary>
+        [Theory]
+        [InlineData(1, false)]
+        [InlineData(3, true)]
+        public void K01_reads_the_longer_lap(int bundle, bool refused)
+        {
+            Input input = Pile(Blank, BundleLapStagger.OneLap, 0, 20000, 8 * bundle, 40, bundle);
+            input.Preferences = Input.With(stock: 8000, lapLong: Blank, stagger: BundleLapStagger.OneLap, steel: "B500B");
+            List<Issue> found = input.Build().Issues.Where(i => i.RuleId == PileRules.LapTooLong).ToList();
+
+            Assert.Equal(refused, found.Count == 1);
+            if (refused) Assert.Equal("3888", found[0].Data["lap"]);
+        }
+
+        [Theory]
+        [InlineData(3, 40, BundleLapStagger.OneLap, true)]
+        [InlineData(3, 71.9, BundleLapStagger.OneLap, true)]
+        [InlineData(3, 72, BundleLapStagger.OneLap, false)]       // ACI's: typing it clears the Warning
+        [InlineData(3, 40, BundleLapStagger.OnePointThreeLaps, false)]
+        [InlineData(2, 40, BundleLapStagger.OneLap, false)]
+        [InlineData(3, Blank, BundleLapStagger.OneLap, false)]
+        public void A_typed_lap_shorter_than_ACI_asks_of_a_bundle_of_three_is_warned_with_One_lap(int bundle, double typed,
+                                                                                                   BundleLapStagger stagger, bool warned)
+        {
+            PileSchedule schedule = Pile(typed, stagger, 0, 20000, 8 * bundle, 32, bundle).Build();
+            List<Issue> found = schedule.Issues.Where(i => i.RuleId == PileRules.BundleLapShort).ToList();
+
+            Assert.Equal(warned, found.Count == 1);
+            Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
+            if (!warned) return;
+            Assert.Equal(IssueSeverity.Warning, found[0].Severity);
+            Assert.Empty(found[0].Blocks);
+            Assert.Equal("2304", found[0].Data[BundleLapKeys.Asked]);
+            Assert.Equal(new[] { PileTables.LapLongitudinal, PileTables.BundleLapStagger, PileTables.BarsPerBundle },
+                         found[0].Cells.Select(c => c.Column));
+        }
+
+        [Fact]
+        public void Sheet_2_s_laps_note_gives_both_laps_where_only_some_bars_stand_in_bundles_of_three()
+        {
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,920 mm (H32), SPIRAL 60d = 720 mm (H12),",
+                                 " LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32)." },
+                         Note(Pile(Blank, BundleLapStagger.OneLap, 0, 10000, 24, 32, 3, 10000, 20000, 8, 32, 1)));
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32), SPIRAL 60d = 720 mm (H12)." },
+                         Note(Pile(Blank, BundleLapStagger.OneLap, 0, 20000, 24, 32, 3)));
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL 40d = 1,280 mm (H32), SPIRAL 60d = 720 mm (H12)." },
+                         Note(Pile(40, BundleLapStagger.OneLap, 0, 10000, 24, 32, 3, 10000, 20000, 8, 32, 1)));
+        }
+
+        private static string[] Note(Input input)
+        {
+            PileSchedule schedule = input.Build();
+            List<string> lines = SheetNotes.Lines(Expect.Type(schedule, "P1"), input.Preferences, new string[0]).ToList();
+            int at = lines.FindIndex(l => l.StartsWith("LAPS: ", StringComparison.Ordinal));
+            return new[] { lines[at] }.Concat(lines.Skip(at + 1).TakeWhile(l => l.StartsWith(" ", StringComparison.Ordinal))).ToArray();
+        }
+    }
+}

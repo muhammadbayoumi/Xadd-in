@@ -260,6 +260,14 @@ namespace mbi.rebarx.core
         public const string ConcreteGradeAsCube = "K-09";
 
         /// <summary>
+        /// K-10, Warning: the longitudinal lap is typed, a type bundles its bars in threes with
+        /// <see cref="BundleLapStagger.OneLap"/>, ACI's stagger, and the typed lap is shorter than ACI asks of such a bundle: its
+        /// blank lap for the project's grades and 20 % more (data: type; bar, the one that asks most in diameters; lap, as
+        /// typed, mm; asked, mm). The typed lap stays (the coordinator's ruling on #1580).
+        /// </summary>
+        public const string BundleLapShort = "K-10";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:
         /// bundle, where the zone bundles its bars; #1501); or at a lap, with every bar there (data: lap = pairs, the bars
@@ -348,6 +356,22 @@ namespace mbi.rebarx.core
         /// the order of their rows, then those of thickness2, and so on.
         /// </summary>
         public const string CapThicknessesDiffer = "C-04";
+    }
+
+    /// <summary>The data keys of K-10 (<see cref="PileRules.BundleLapShort"/>), which the core writes and the window's words read.</summary>
+    public static class BundleLapKeys
+    {
+        /// <summary>The type.</summary>
+        public const string Type = "type";
+
+        /// <summary>The bar that asks most, mm.</summary>
+        public const string Bar = "bar";
+
+        /// <summary>Its typed lap, mm.</summary>
+        public const string Lap = "lap";
+
+        /// <summary>The lap ACI asks for it in a bundle of three, mm.</summary>
+        public const string Asked = "asked";
     }
 
     /// <summary>The data keys and problems of K-07 to K-09, which the core writes and the window's words read.</summary>

@@ -625,6 +625,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double DefaultLapSpiralLarge = 60;
 
+        /// <summary>How many times a single bar's lap ACI asks of a bar in a bundle of three (ACI 318-25 §25.6.1.5, #1580).</summary>
+        public const double BundleOfThreeLap = 1.2;
+
         /// <summary>
         /// The smallest bar, mm, that takes the longer lap: ACI 318-25 §25.4.2.3 parts its development lengths between
         /// No. 6 (19 mm) and No. 7 (22 mm) bars; the owner's table puts 20 mm with the larger.
@@ -892,6 +895,17 @@ namespace mbi.rebarx.core
             double length = LapInBars(role, bar) * bar;
             if (!double.IsNaN(TypedLap(role)) || role == BarRole.Ring) return length;
             return Math.Max(MinimumLap, length);
+        }
+
+        /// <summary>
+        /// How much longer than a single bar's a blank longitudinal lap is in a bundle of <paramref name="bundle"/> bars: 20 %
+        /// for three, nothing for a pair or a bar alone (ACI 318-25 §25.6.1.5, §25.6.1.7; the coordinator's ruling on #1580). A
+        /// typed lap never changes, so for it this is 1.
+        /// </summary>
+        /// <param name="bundle">The bars in the bundle; 1 or NaN for single bars.</param>
+        public double BundleLapFactor(double bundle)
+        {
+            return double.IsNaN(LapLongitudinal) && bundle == 3 ? BundleOfThreeLap : 1;
         }
 
         /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>

@@ -14,7 +14,7 @@ namespace mbi.rebarx.ui.results
     /// #706 took its parts. Each has a title and a line under it. Lengths read in mm with a thousands separator, and a bar
     /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). K-04's line goes on with its suggestion, where the
     /// core gives one (<see cref="Suggestion"/>). K-07 to K-09, on the project's steel and concrete grades, have words too
-    /// (#1527, #1800). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
+    /// (#1527, #1800), and so has K-10, on a bundle of three's lap (#1580). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
     {
@@ -91,6 +91,16 @@ namespace mbi.rebarx.ui.results
                     detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
                              + " MPa. Type a pair, such as C30/37, to give the cylinder's.";
                     break;
+                case PileRules.BundleLapShort:
+                {
+                    double bar = data.Number(BundleLapKeys.Bar);
+                    // Up to two places, never down: the number is one to type.
+                    string asked = (Math.Ceiling(data.Number(BundleLapKeys.Asked) / bar * 100 - 1e-6) / 100).ToString("0.##", CultureInfo.InvariantCulture);
+                    title = "The lap in " + data.Text(BundleLapKeys.Type) + "'s bundles of three is shorter than ACI 318-25 asks.";
+                    detail = "A " + data.Strength(BundleLapKeys.Bar) + " mm bar laps " + data.Mm(BundleLapKeys.Lap) + " mm; ACI asks for "
+                             + data.Mm(BundleLapKeys.Asked) + " mm. Type " + asked + ", or leave the lap blank.";
+                    break;
+                }
                 default:
                     return false;
             }

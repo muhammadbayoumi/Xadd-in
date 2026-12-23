@@ -626,7 +626,7 @@ namespace RebarX.UI.Tests
                     // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
                     { H(PileTables.LapLongitudinal), "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
                     { H(PileTables.LapSpiral), "ACI 318-25 §13.4.4.1.1(e) Class B, min. 48d §25.7.3.6 (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
-                    { H(PileTables.BundleLapStagger), "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap" },
+                    { H(PileTables.BundleLapStagger), "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-25 §25.6.1.7: one lap. A blank lap is 20 % longer for 3 bars, §25.6.1.5" },
                     { H(PileTables.LapRing), "Not from the code: blank = 48d, as a spiral under 20 mm; a welded ring takes its weld" },
                     { H(PileTables.RoundAsCode), "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },

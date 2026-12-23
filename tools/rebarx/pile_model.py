@@ -135,7 +135,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/21"
+SCHEMA = "rebarx-pile-vectors/22"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -2098,6 +2098,32 @@ def size_change_cases():
                        piles=[p for m in "ABCD" for p in grid(m, m, 1)]))
 
 
+def bundle_lap_cases():
+    """#1580: a blank lap that stands beside three bars in a bundle is 20 % longer, whatever the stagger."""
+    def pile(zones, lap=None, **changed):
+        inp, cage = bundled(d1000_count_drop(), zones), zones[-1][1]
+        inp = dict(inp, types=[dict(inp["types"][0], cageLength=cage)],
+                   spiral=[inp["spiral"][0], dict(inp["spiral"][1], to=cage)],
+                   piles=[dict(inp["piles"][0], toe=-(cage + 100.0) / 1000.0)])
+        return dict(inp, preferences=dict(inp["preferences"], lapLongitudinal=lap, **changed))
+
+    three = [(0.0, 20900.0, 39, 32.0, 3), (20900.0, 24900.0, 13, 32.0, 1)]
+    for name, note, inp in (
+            ("blank", "3T32 a bundle, the lap blank: 72 bars, 2,304, where one bar takes 1,920; the laps 2,995 apart.", pile(three)),
+            ("blank-one-lap", "The same with the stagger One lap: 2,304 long and 2,304 apart.", pile(three, bundleLapStagger="OneLap")),
+            ("blank-to-pairs", "Three to a bundle to 10,000, then two to 34,900: the pairs' laps are 1,920, and one that touches "
+             "the bundles of three 2,304.", pile([(0.0, 10000.0, 39, 32.0, 3), (10000.0, 34900.0, 26, 32.0, 2)])),
+            ("blank-added", "One bar, then three to a bundle from 6,200, the added bars from one 2,304 lap above, running "
+             "on one past 20,900.", pile([(0.0, 6200.0, 13, 32.0, 1), (6200.0, 20900.0, 39, 32.0, 3), (20900.0, 36000.0, 13, 32.0, 1)],
+                                          barsPastZoneChange="OneLap")),
+            ("blank-one-two-three", "One bar, two and three to a bundle down the cage, whose laps differ in length: cut plainly, the "
+             "second bars leave the third no room, so the place is cut again from the grid.",
+             pile([(0.0, 17700.0, 8, 32.0, 1), (17700.0, 21400.0, 16, 32.0, 2), (21400.0, 32200.0, 24, 32.0, 3)], projection=40.0)),
+            ("typed", "The lap typed at 60 with One lap: 1,920 everywhere, and K-10 asks for 2,304.", pile(three, 60.0, bundleLapStagger="OneLap")),
+            ("typed-enough", "The lap typed at 72, ACI's: nothing said.", pile(three, 72.0, bundleLapStagger="OneLap"))):
+        yield dict(id="bundle-lap-" + name, note="#1580: " + note, input=inp)
+
+
 def blank_lap_cases():
     """Every lap blank, over the steel and concrete grades (#1527, #1800)."""
     for name, steel, strength, words in (
@@ -2354,7 +2380,7 @@ def bundle_cases():
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
-            + list(blank_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()):
+            + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}
