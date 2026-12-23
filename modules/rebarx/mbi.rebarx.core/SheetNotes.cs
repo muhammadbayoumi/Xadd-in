@@ -72,13 +72,24 @@ namespace mbi.rebarx.core
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
             BarShapeReference reference = type.ShapeReference;
-            string[] first = new[] { Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference),
+            // A blank lap is longer in a bundle of three (#1580): it takes a line of its own after the first, or the first's
+            // place where every main bar stands in one.
+            double[] three = type.LongitudinalZones.Where(z => preferences.BundleLapFactor(z.BarsPerBundle) != 1)
+                                 .Select(z => z.Bar).Distinct().ToArray();
+            string bundles = three.Length == 0 || !Has(type, BarRole.Longitudinal) ? null
+                : "LONGITUDINAL IN BUNDLES OF THREE "
+                  + string.Join(", ", three.Select(bar => Lap(preferences, BarRole.Longitudinal, bar, reference, PilePreferences.BundleOfThreeLap)));
+            double[] other = type.LongitudinalZones.Where(z => preferences.BundleLapFactor(z.BarsPerBundle) == 1)
+                                 .Select(z => z.Bar).ToArray();
+            string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, three.Length == 0 ? null : other);
+            string[] first = new[] { single ?? bundles,
                                      Laps(type, preferences, BarRole.Spiral, "SPIRAL", reference) }.Where(p => p != null).ToArray();
             string rings = Laps(type, preferences, BarRole.Ring, "RINGS", reference);
             if (first.Length > 0)
             {
-                lines.Add("LAPS: " + string.Join(", ", first) + (rings == null ? "." : ","));
-                if (rings != null) lines.Add(" " + rings + ".");
+                string[] after = new[] { single == null ? null : bundles, rings }.Where(p => p != null).ToArray();
+                lines.Add("LAPS: " + string.Join(", ", first) + (after.Length == 0 ? "." : ","));
+                for (int i = 0; i < after.Length; i++) lines.Add(" " + after[i] + (i == after.Length - 1 ? "." : ","));
             }
             else if (rings != null) lines.Add("LAPS: " + rings + ".");
 
@@ -97,11 +108,13 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// One bar type's part of the laps note: its name, then the lap of each of its sizes in the schedule, once each in
-        /// mark order; null when the schedule has no bar of it.
+        /// mark order, only those among <paramref name="among"/> where it is given; null when the schedule has no such bar.
         /// </summary>
-        private static string Laps(PileTypeSchedule type, PilePreferences preferences, BarRole role, string name, BarShapeReference reference)
+        private static string Laps(PileTypeSchedule type, PilePreferences preferences, BarRole role, string name, BarShapeReference reference,
+                                   double[] among = null)
         {
-            double[] sizes = type.Bars.Where(b => b.Role == role).Select(b => b.Bar).Distinct().ToArray();
+            double[] sizes = type.Bars.Where(b => b.Role == role && (among == null || among.Contains(b.Bar)))
+                                 .Select(b => b.Bar).Distinct().ToArray();
             if (sizes.Length == 0) return null;
             return name + " " + string.Join(", ", sizes.Select(bar => Lap(preferences, role, bar, reference)));
         }
@@ -112,11 +125,11 @@ namespace mbi.rebarx.core
         /// lap the rule leaves under <see cref="PilePreferences.MinimumLap"/> is raised to it, and the note keeps the rule and
         /// names the minimum, as the code writes a lap: the larger of its rule and 300 mm (ACI 318-19 Table 25.5.2.1 for a
         /// longitudinal bar, §25.7.3.6 for a spiral). An H6 spiral's 48d is 288 mm, so it prints <c>48d, MIN. 300 mm (H6)</c>
-        /// (#1481, the owner's answer); a typed 50 on an H6 prints <c>50d = 300 mm (H6)</c>.
+        /// (#1481, the owner's answer), and in a bundle of three both are <paramref name="times"/> as long (#1580); a typed 50 on an H6 prints <c>50d = 300 mm (H6)</c>.
         /// </summary>
-        private static string Lap(PilePreferences preferences, BarRole role, double bar, BarShapeReference reference)
+        private static string Lap(PilePreferences preferences, BarRole role, double bar, BarShapeReference reference, double times = 1)
         {
-            double inBars = preferences.LapInBars(role, bar), length = preferences.LapLength(role, bar);
+            double inBars = preferences.LapInBars(role, bar) * times, length = preferences.LapLength(role, bar) * times;
             string relation = length > inBars * bar ? "d, MIN. " : "d = ";
             return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
                    + BarShapes.TypeAndSize(bar, reference) + ")";

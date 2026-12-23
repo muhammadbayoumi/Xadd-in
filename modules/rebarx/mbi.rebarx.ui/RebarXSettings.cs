@@ -40,10 +40,31 @@ namespace mbi.rebarx.ui
         internal const string MinimumLapSource = "ACI 318-19 Table 25.5.2.1 and §25.7.3.6";
         // The laps' Sources: the code's lap a blank cell takes (#1368, the owner's ruling of 2026-12-21), with its clause. The
         // ring's is not from the code, and says so («وضح انها مش طبقاا للكود»).
-        internal const string LapLongitudinalSource =
-            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm";
-        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48d";
-        internal const string LapRingSource = "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld";
+        // They are those of a project that gives no grade: Settings shows neither grade until #1132, whose build gives them the
+        // project's own (LapSource).
+        private static readonly LapGrades NoGrades = new LapGrades(null, null);
+        internal static readonly string LapLongitudinalSource = LapSource(BarRole.Longitudinal, NoGrades);
+        internal static readonly string LapSpiralSource = LapSource(BarRole.Spiral, NoGrades);
+        internal static readonly string LapRingSource = LapSource(BarRole.Ring, NoGrades);
+
+        /// <summary>
+        /// A lap's Source: the lap a blank cell takes with the project's two grades (<see cref="LapGrades.LapInBars"/>), and
+        /// where it comes from (#1527, #1800).
+        /// </summary>
+        internal static string LapSource(BarRole role, LapGrades grades)
+        {
+            string small = Diameters(grades.LapInBars(role, PilePreferences.LargeBarFrom - 1));
+            if (role == BarRole.Ring)
+                return "Not from the code: blank = " + small + ", as a spiral under 20 mm; a welded ring takes its weld";
+            string large = Diameters(grades.LapInBars(role, PilePreferences.LargeBarFrom));
+            string made = "(f'c " + grades.Concrete.ToString("0.##", CultureInfo.InvariantCulture) + ", fy "
+                          + grades.Steel.ToString("0", CultureInfo.InvariantCulture) + "): blank = "
+                          + (small == large ? small : small + " to 19 mm, " + large + " from 20 mm");
+            return (role == BarRole.Longitudinal ? "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B "
+                                                 : "ACI 318-25 §13.4.4.1.1(e) Class B, min. 48d §25.7.3.6 ") + made;
+        }
+
+        private static string Diameters(double lap) => lap.ToString("0.##", CultureInfo.InvariantCulture) + "d";
         // The box's Source (#1556): what each state gives, as the code's clause and the owner's answer say
         // (-7964274316, -7964322326). It names no edition: the row above it does.
         internal const string RoundAsCodeSource =
@@ -57,7 +78,7 @@ namespace mbi.rebarx.ui
             + " mm: CRSI pile caps guide, 4 in. for concrete piles";
 
         // The bundle stagger's Source (#1501): each choice's clause, the default first.
-        internal const string BundleLapStaggerSource = "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap";
+        internal const string BundleLapStaggerSource = "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-25 §25.6.1.7: one lap. A blank lap is 20 % longer for 3 bars, §25.6.1.5";
 
         // Which bar runs on past a size change (#1558): the lap's clause, and whose decision the other choice is (#1559).
         internal const string BarPastSizeChangeSource =
