@@ -139,7 +139,7 @@ namespace RebarX.UI.Tests
 
             // 60 diameters of 25 mm are 1,500 mm: half a 3,000 mm stock bar, which can still be cut.
             string[] half = Of(PileRules.LapTooLong, Put(PileTables.Settings, 0, PileTables.StockLength, 3000));
-            Assert.Contains(Warning("P1's main bar lap is 1,500 mm, half a 3,000 mm stock bar or more.", "It is used as typed, but the laps take much of the steel. Correct Longitudinal lap in Settings, or Stock length in Settings."), half);
+            Assert.Contains(Warning("P1's main bar lap is 1,500 mm, half a 3,000 mm stock bar or more.", "That lap is used, but the laps take much of the steel. Correct Longitudinal lap in Settings, or Stock length in Settings."), half);
         }
 
         [Fact]

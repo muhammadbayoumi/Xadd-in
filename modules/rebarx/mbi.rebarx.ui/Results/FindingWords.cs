@@ -190,7 +190,7 @@ namespace mbi.rebarx.ui.results
             else
             {
                 title += ", half a " + stock + " or more.";
-                detail = "It is used as typed, but the laps take much of the steel. Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
+                detail = "That lap is used, but the laps take much of the steel. Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
             }
         }
 
@@ -248,7 +248,7 @@ namespace mbi.rebarx.ui.results
             {
                 title = header + typed + "; it must be " + range + ".";
                 detail = (issue.Blocks.Count > 0 ? LeftOut(issue)
-                       : field == PileTables.PileCount ? data.Text("type") + " takes its number of piles from Piles, and none if no pile names it."
+                       : field == PileTables.PileCount ? data.Text("type") + " takes its number of piles from Piles; if no pile names it, it is listed for one pile, with no totals."
                        : "The value is not used.") + correct;
                 return;
             }
