@@ -138,6 +138,38 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_refused_block_table_draws_nothing()
+        {
+            // Calculate and the result columns read the seven pile tables alone (#1598); a sheet's blocks print Parties,
+            // Revisions and References as well, so a refusal of any of them still stops the drawing.
+            foreach (TableSchema block in RebarXTables.All.Except(RebarXTables.BbsTables))
+            {
+                var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+                reader.Refuse(block, WriteOutcome.Busy);
+                using (var content = Content(new Context(), reader))
+                using (Panel body = Body(content))
+                    AssertNothingDrawn(body);
+            }
+        }
+
+        // The tab's own catch holds a failure past the core read the results give it, such as a core that throws, or its
+        // drawing (#1607's gate, tests SHOULD-4).
+        [Fact]
+        public void A_failure_the_tab_meets_is_logged_by_type_and_draws_nothing()
+        {
+            var context = new Context();
+            var book = Example.Workbook();
+            IReadOnlyDictionary<TableSchema, ReadResult> reads =
+                RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId]));
+            using (var tab = new RebarXDrawingTab(context, r => throw new InvalidOperationException(ThrowingHasher.Message)))
+            using (Panel body = Assert.IsAssignableFrom<Panel>(tab.CreateBody(reads)))
+            {
+                AssertNothingDrawn(body);
+                Assert.Equal(new[] { "RebarX could not draw the pile types (InvalidOperationException)." }, context.Warnings);
+            }
+        }
+
+        [Fact]
         public void No_type_drawn_draws_nothing_and_says_so()
         {
             // Every table is there, but Pile types holds no row.
@@ -175,7 +207,7 @@ namespace RebarX.UI.Tests
             // #1357's other input: Settings' three laps left empty. Since #1368 each takes the code's lap, so P1 is drawn.
             TableSnapshot settings = Example.Settings(Sheet.Row(12000, null, null, null, 100, 75, "Larger", "Upper bars run down",
                                                                 "One lap above", "Pair as one bar", "From top with bottom ring",
-                                                                "One and a half", "Twenty five mm", "BS 8666:2005", "Type", null, null));
+                                                                "One and a half", true, "BS 8666:2005", "Type", null, null));
             TableSnapshot[] tables = RebarXTables.All.Select(t => t.TableId == settings.TableId ? settings : Example.Table(t.TableId)).ToArray();
             PileDrawings expected = Expected(Sheet.Workbook(tables));
             Assert.Empty(expected.LeftOut);
@@ -216,9 +248,9 @@ namespace RebarX.UI.Tests
             using (Panel body = Body(content))
             {
                 AssertNothingDrawn(body);
-                string warning = Assert.Single(context.Warnings);
-                Assert.Contains(nameof(InvalidOperationException), warning);
-                Assert.DoesNotContain(ThrowingHasher.Message, warning);
+                // The hasher's failure is the core read's, which the results catch and log themselves (RebarXResults.ReadOf):
+                // the tab shares that read, and draws nothing.
+                Assert.Equal(new[] { "RebarX could not work out the results (InvalidOperationException)." }, context.Warnings);
             }
         }
 
@@ -242,7 +274,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal("P2", Picker(body).SelectedItem);
                 AssertDraws(expected.Types[1], Canvases(body));
                 Assert.All(before, c => Assert.True(c.IsDisposed));
-                Assert.True(pickerBefore.IsDisposed);
+                // The list is the one the tab had (#1574); the canvases are made again.
+                Assert.Same(pickerBefore, Picker(body));
+                Assert.False(pickerBefore.IsDisposed);
                 Assert.Equal(1, context.Redraws);
 
                 // A chosen type no longer drawn gives the first.
@@ -252,6 +286,318 @@ namespace RebarX.UI.Tests
                 AssertDraws(Expected(Sheet.Workbook(TwoTypes(p2RingSize: 0).ToArray())).Types[0], Canvases(body));
             }
         }
+
+        // #1574: a press on the list or on a view first moves the focus, which confirms a value left open in a table, and that
+        // model change refills the tab inside the press. So a refill keeps the list and the views, with the view chosen: a
+        // control made again in their place never saw the press begin (the press itself: Gallery.Tests' RebarXFirstPressTests).
+        [Fact]
+        public void A_refill_keeps_the_list_and_the_views_with_the_view_chosen()
+        {
+            var reader = Reader.Of(TwoTypes());
+            using (var content = Content(new Context(), reader))
+            using (Panel body = Body(content))
+            {
+                ComboBox picker = Picker(body);
+                RadioButton[] views = Views(body);
+                views[1].Checked = true;
+
+                // P2's cage is cut shorter; both types are drawn still.
+                reader.Add(TwoTypes(p2CageLength: 10000));
+                RecognizeAgain(content);
+
+                Assert.Same(picker, Picker(body));
+                Assert.Equal(views, Views(body));
+                Assert.All(views, v => Assert.False(v.IsDisposed));
+                Assert.Equal((false, true), (views[0].Checked, views[1].Checked));
+                Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                // Top to bottom as before: the list, the views, then the canvases.
+                Assert.Equal(new Control[] { picker, views[0].Parent }, Shown(body).Take(2));
+
+                // The list takes the reads' marks: P2 is left out, so it holds P1 alone, and the reason shows between it and the views.
+                reader.Add(TwoTypes(p2RingSize: 0));
+                RecognizeAgain(content);
+                Assert.Same(picker, Picker(body));
+                Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
+                Assert.Equal("P1", picker.SelectedItem);
+                Assert.Equal("Not drawn: P2 (Error)", Assert.IsType<Label>(Shown(body)[1]).Text);
+                Assert.Same(views[0].Parent, Shown(body)[2]);
+                Assert.True(views[1].Checked);
+            }
+        }
+
+        // As before #1574: with nothing drawn the list and the views go, and when types are drawn again the tab shows them anew,
+        // on the elevation and sections.
+        [Fact]
+        public void Nothing_drawn_takes_the_list_and_the_views_and_types_drawn_again_start_on_the_drawings()
+        {
+            var reader = Reader.Of(TwoTypes());
+            using (var content = Content(new Context(), reader))
+            using (Panel body = Body(content))
+            {
+                ComboBox picker = Picker(body);
+                RadioButton[] views = Views(body);
+                views[1].Checked = true;
+
+                // Pile types holds no row.
+                reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes) });
+                RecognizeAgain(content);
+                AssertNothingDrawn(body);
+                Assert.True(picker.IsDisposed);
+                Assert.All(views, v => Assert.True(v.IsDisposed));
+
+                reader.Add(TwoTypes());
+                RecognizeAgain(content);
+                Assert.NotSame(picker, Picker(body));
+                Assert.Equal((true, false), (Views(body)[0].Checked, Views(body)[1].Checked));
+                Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
+            }
+        }
+
+        [Fact]
+        public void Inside_a_held_press_the_export_and_the_click_ask_about_the_type_the_body_shows() => OnSta(() =>
+        {
+            // A press on Sheet 2 in the order Windows makes it (#1574): the view takes the focus with the button down, a value
+            // left open is confirmed and the reads change, the view takes the capture, the click checks it, and the capture
+            // ends. The change leaves P2 out, the type shown. Until the press is over the body shows P2, so the export and the
+            // click ask for P2's sheet in the reads that draw it, and no "no sheet 2" is logged (#1605's gate). Then P1, on
+            // Sheet 2.
+            var reader = Reader.Of(TwoTypes());
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sheet = Views(body)[1];
+                PageAction export = content.Content.Groups.Single().Elements.Single().Pages
+                    .First(page => page.OpensWithTab == RebarXDrawingTab.TabId).Export;
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sheet.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0));
+                    RecognizeAgain(content);
+                    sheet.Capture = true;
+                    Assert.Equal(("P2", mbi.window.core.ButtonState.Active),
+                                 (picker.SelectedItem, new ButtonSlot(ButtonScope.Fixed, export.Id, null, export.Action).State));
+                    sheet.Checked = true;
+                    LeftButton(down: false);
+                    sheet.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
+                Assert.Equal("P1", picker.SelectedItem);
+                Assert.True(sheet.Checked);
+                Assert.False(sheet.IsDisposed);
+            }
+        });
+
+        // A press on Sheet 3 holds a change as a press on Sheet 2 does (#1574's hold, #1521's view). The change leaves P2 out,
+        // the type shown, whose sections sheet the view shows. Until the press is over the body shows P2 and its view of Sheet 3;
+        // then P1, which has no sections sheet, on its Sheet 2 in its place.
+        [Fact]
+        public void A_press_on_Sheet_3_holds_a_change_until_it_ends() => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes(fourCuts: true));
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sections = Views(body)[2];
+                Assert.Equal(RebarXDrawingTab.SectionsSheetView, sections.Text);
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sections.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0, fourCuts: true));
+                    RecognizeAgain(content);
+                    sections.Capture = true;
+                    Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                    Assert.False(sections.IsDisposed);
+                    sections.Checked = true;
+                    LeftButton(down: false);
+                    sections.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
+                Assert.True(sections.IsDisposed);
+                Assert.Equal((false, true), (Views(body)[0].Checked, Views(body)[1].Checked));
+                Assert.Equal(2, Views(body).Length);
+            }
+        });
+
+        // A press on Sheet 3 whose change keeps the type's sections sheet ends on Sheet 3 (#1574's hold, #1521's view; #1597's
+        // requirements review): the views are kept, Sheet 3 stays chosen, and once the press is over the body shows the
+        // sections sheet of the reads the change brought.
+        [Fact]
+        public void A_press_on_Sheet_3_ends_on_it_where_the_change_keeps_the_sections_sheet() => OnSta(() =>
+        {
+            IEnumerable<TableSnapshot> changed = TwoTypes(p2CageLength: 12500, fourCuts: true);
+            Assert.NotEqual(Sheet3OfP2(TwoTypes(fourCuts: true)).Version, Sheet3OfP2(changed).Version);
+            var reader = Reader.Of(TwoTypes(fourCuts: true));
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sections = Views(body)[2];
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sections.Focus());
+                    reader.Add(changed);
+                    RecognizeAgain(content);
+                    sections.Capture = true;
+                    sections.Checked = true;
+                    LeftButton(down: false);
+                    sections.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                Assert.Same(sections, Views(body)[2]);
+                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
+            }
+        });
+
+        // A refill with Sheet 3 chosen, whose change keeps the type's sections sheet, stays on Sheet 3 and shows the sections
+        // sheet of the new reads (#1574's kept views, #1521's view; #1597's requirements review).
+        [Fact]
+        public void A_refill_on_Sheet_3_stays_on_it_where_the_change_keeps_the_sections_sheet() => OnSta(() =>
+        {
+            IEnumerable<TableSnapshot> changed = TwoTypes(p2CageLength: 12500, fourCuts: true);
+            var reader = Reader.Of(TwoTypes(fourCuts: true));
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                ComboBox picker = Picker(body);
+                picker.SelectedItem = "P2";
+                RadioButton sections = Views(body)[2];
+                sections.Checked = true;
+                AssertSame(Sheet3OfP2(TwoTypes(fourCuts: true)), Sheet3Shown(body));
+
+                reader.Add(changed);
+                RecognizeAgain(content);
+                Application.DoEvents();
+
+                Assert.Empty(context.Warnings);
+                Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
+                Assert.Same(sections, Views(body)[2]);
+                Assert.Equal(new[] { false, false, true }, Views(body).Select(view => view.Checked));
+                AssertSame(Sheet3OfP2(changed), Sheet3Shown(body));
+            }
+        });
+
+        // A press holds a change, and the window lets the body go inside the press: the view's capture change comes inside
+        // the body's Dispose, and the press's end makes no canvas in the body going (#1605's gate).
+        [Fact]
+        public void A_press_whose_body_the_window_lets_go_makes_no_canvas() => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes());
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                RadioButton sheet = Views(body)[1];
+                int made;
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sheet.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0));
+                    RecognizeAgain(content);
+                    sheet.Capture = true;
+                    made = context.Captions.Count;
+                    body.Dispose();
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.True(body.IsDisposed);
+                Assert.Equal(made, context.Captions.Count);
+                Assert.Empty(context.Warnings);
+            }
+        });
+
+        // A press holds a change that leaves P2 out. Before the press ends, a change outside it (the button reads up) draws P2
+        // again. The press's end draws nothing over it: neither the reads it held, nor no reads at all (#1605's gate).
+        [Fact]
+        public void A_refill_outside_a_held_press_stays_when_the_press_ends() => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes());
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                RadioButton sheet = Views(body)[1];
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(sheet.Focus());
+                    reader.Add(TwoTypes(p2RingSize: 0));
+                    RecognizeAgain(content);
+                    sheet.Capture = true;
+                    Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
+                    LeftButton(down: false);
+                    reader.Add(TwoTypes(p2CageLength: 10000));
+                    RecognizeAgain(content);
+                    Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
+                    sheet.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
+                Assert.DoesNotContain(Shown(body).OfType<Label>(), l => l.Text.StartsWith("Not drawn", StringComparison.Ordinal));
+                Assert.Empty(context.Warnings);
+            }
+        });
 
         [Theory]
         [InlineData(WriteOutcome.Busy)]
@@ -413,15 +759,19 @@ namespace RebarX.UI.Tests
         // The example's tables with a second type, P2: 1000 mm across, its cage 12000 mm long unless given, one longitudinal,
         // one spiral and one ring zone, and two piles of its own.
         // With twoSpirals, P2's cage is shaped as P1's, so it has as many sections: a closer spiral pitch over its top 3000 mm,
-        // then a wider one, and fewer longitudinal bars below 6000 mm.
-        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16, bool twoSpirals = false)
+        // then a wider one, and fewer longitudinal bars below 6000 mm. With fourCuts the spiral closes up again over its last
+        // 3000 mm as well: four cuts, A to D, so P2's sections are on its sections sheet (#1521).
+        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16, bool twoSpirals = false,
+                                                           bool fourCuts = false)
         {
             Dictionary<string, object[][]> rows = Example.Rows();
-            object[][] p2Spiral = twoSpirals
+            object[][] p2Spiral = fourCuts
+                ? new[] { Sheet.Row("P2", 1, 3000, 10, 100), Sheet.Row("P2", 2, p2CageLength - 6000, 10, 150), Sheet.Row("P2", 3, 3000, 10, 100) }
+                : twoSpirals
                 ? new[] { Sheet.Row("P2", 1, 3000, 10, 100), Sheet.Row("P2", 2, p2CageLength - 3000, 10, 150) }
                 : new[] { Sheet.Row("P2", 1, p2CageLength, 10, 150) };
             yield return Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[] { Sheet.Row("P2", 1000, 75, p2CageLength, null) }).ToArray());
-            object[][] p2Longitudinal = twoSpirals
+            object[][] p2Longitudinal = twoSpirals || fourCuts
                 ? new[] { Sheet.Row("P2", 1, 6000, 16, 20), Sheet.Row("P2", 2, p2CageLength - 6000, 8, 20) }
                 : new[] { Sheet.Row("P2", 1, p2CageLength, 16, 20) };
             yield return Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(p2Longitudinal).ToArray());
@@ -445,6 +795,10 @@ namespace RebarX.UI.Tests
         private static Control[] Shown(Panel body) => body.Controls.Cast<Control>().Reverse().ToArray();
 
         private static ComboBox Picker(Panel body) => Assert.Single(body.Controls.OfType<ComboBox>());
+
+        // The views, «Elevation and sections» then «Sheet 2», and «Sheet 3» after them while the type shown has a sections sheet.
+        private static RadioButton[] Views(Panel body) =>
+            body.Controls.Cast<Control>().Single(c => c.AccessibleName == "View").Controls.OfType<RadioButton>().ToArray();
 
         private static DrawingCanvas[] Canvases(Panel body) => Shown(body).OfType<DrawingCanvas>().ToArray();
 
@@ -476,6 +830,21 @@ namespace RebarX.UI.Tests
             Assert.Equal(expected.Layers.Select(l => (l.Role, l.Primitives.Count)), actual.Layers.Select(l => (l.Role, l.Primitives.Count)));
         }
 
+        // The sections sheet the body shows: the canvas of sheet 3 of P2.
+        private static Scene Sheet3Shown(Panel body) => Canvases(body).Single(c => c.AccessibleName == "Sheet 3, P2").Scene;
+
+        // Sheet 3 of P2 as a tab of its own draws it from these reads, with Sheet 3 chosen.
+        private static Scene Sheet3OfP2(IEnumerable<TableSnapshot> tables)
+        {
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Picker(body).SelectedItem = "P2";
+                Views(body)[2].Checked = true;
+                return Sheet3Shown(body);
+            }
+        }
+
         // Raises the canvas's DrawFailed, as its paint does when the renderer throws.
         private static void RaiseDrawFailed(DrawingCanvas canvas)
         {
@@ -488,6 +857,44 @@ namespace RebarX.UI.Tests
         private static void RecognizeAgain(RebarXContent content) =>
             Assert.True(new ButtonSlot(ButtonScope.Fixed, RebarXContent.RecognizeAgainAction, null,
                                        Assert.Single(content.Content.Page(RebarXContent.PilesPage).OtherActions).Action).Press());
+
+        // A test that focuses and captures runs on a thread of its own, single-threaded as a window's is; what it threw fails it.
+        private static void OnSta(Action body)
+        {
+            Exception failure = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    body();
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(120)), "the test's thread ended");
+            if (failure != null) throw new Xunit.Sdk.XunitException(failure.ToString());
+        }
+
+        // The left button down or up in the thread's key state, which Control.MouseButtons reads: a press's own, which a
+        // radio's Enter and the tab's hold both ask about.
+        private static void LeftButton(bool down)
+        {
+            var keys = new byte[256];
+            Assert.True(GetKeyboardState(keys));
+            keys[(int)Keys.LButton] = down ? (byte)0x80 : (byte)0;
+            Assert.True(SetKeyboardState(keys));
+            Assert.Equal(down ? MouseButtons.Left : MouseButtons.None, Control.MouseButtons & MouseButtons.Left);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetKeyboardState(byte[] keys);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetKeyboardState(byte[] keys);
 
         /// <summary>A hasher that throws, so building the drawings' snapshot does.</summary>
         private sealed class ThrowingHasher : IContentHasher

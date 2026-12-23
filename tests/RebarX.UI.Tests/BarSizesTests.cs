@@ -117,12 +117,14 @@ namespace RebarX.UI.Tests
         [Fact]
         public void BarSizes_InDesignAndCode_AfterBarShapeReference()
         {
-            // The study's order (docs/rebarx/pages/2026-12-21-data-entry/build.py): the bar shapes' reference, then the sizes.
+            // The study's order (docs/rebarx/pages/2026-12-21-data-entry/build.py): the bar shapes' reference, then the sizes;
+            // since #1556 the reference keeps its box beside it (the owner's «فى settings بجانب الكود», -7964274316).
             IReadOnlyList<RecordRow> design = RebarXSettings.Sections.Single(s => s.Title == RebarXSettings.DesignTitle).Rows;
             int reference = design.ToList().FindIndex(r => r.Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarShapeReference));
 
             Assert.True(reference >= 0, "Design and code holds no Bar shape reference row.");
-            Assert.Equal(Header, design[reference + 1].Header);
+            Assert.Equal(RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode), design[reference + 1].Header);
+            Assert.Equal(Header, design[reference + 2].Header);
         }
 
         /// <summary>

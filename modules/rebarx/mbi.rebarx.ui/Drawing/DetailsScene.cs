@@ -55,21 +55,22 @@ namespace mbi.rebarx.ui.drawing
     }
 
     /// <summary>
-    /// Sheet 2's spiral and ring details, beside the sections at the sections' 1:10 (#1373, part b of #1314, #1106 T5b part
-    /// 2), as the owner's reference page draws them: docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, cited as "s2"
-    /// (rev 7), spiral_detail() at s2:707-738 and ring_detail() at s2:741-776. The details stand one under the other, from
-    /// y = 0 down, 6 mm of paper apart (s2:855-858).
+    /// The spiral and ring details beside a pile type's sections (#1373, part b of #1314, #1106 T5b part 2), at their
+    /// sections' scale (#1521, the owner's answer: «التفاصيل يجب ان تكون بنفس scale»), as the owner's reference page draws
+    /// them at 1:10: docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, cited as "s2" (rev 7), spiral_detail() at
+    /// s2:707-738 and ring_detail() at s2:741-776. The details stand one under the other, from y = 0 down, 6 mm of paper
+    /// apart (s2:855-858).
     /// <para>
-    /// The world is metres at 1:<see cref="RebarXSheet2.SectionRatio"/>, y up, no exaggeration: a millimetre of paper is
-    /// SectionRatio / 1000 m. Every length the page gives on paper is placed so, and every stroke and text is sized on paper
-    /// (<see cref="SizeUnit.Paper"/>). The marks, the sizes and the lengths come from the schedule: nothing is cut again.
+    /// The world is metres at the scale given, 1:ratio, y up, no exaggeration: a millimetre of paper is ratio / 1000 m. The
+    /// bars are drawn at that scale: a helix A / ratio wide and B / ratio a turn, a ring A / ratio across, the helix's line the
+    /// bar's own width at the scale. Every length the page gives on paper keeps its millimetres of paper at any scale: the
+    /// title's, the A and B lines', the labels' and their steps, the ring's lap and label; so do every text and the faint and
+    /// ring lines (<see cref="SizeUnit.Paper"/>). Each title prints the scale it is drawn at. At 1:10 it draws what s2 draws.
+    /// The marks, the sizes and the lengths come from the schedule: nothing is cut again.
     /// </para>
     /// </summary>
     internal static class DetailsScene
     {
-        // A millimetre of paper, in the scene's metres at 1:10.
-        private const double Mm = RebarXSheet2.SectionRatio / 1000;
-
         // s2:855-858: the details 6 mm apart, one under the other.
         private const double GapMm = 6;
 
@@ -98,10 +99,11 @@ namespace mbi.rebarx.ui.drawing
         private static readonly Point2 Origin = new Point2(0, 0);
 
         /// <summary>
-        /// Draws a section's details, one under the other from y = 0 down.
+        /// Draws a section's details, one under the other from y = 0 down, at the scale of the section they stand beside.
         /// </summary>
         /// <param name="type">The pile type's schedule: its spiral and ring bars.</param>
         /// <param name="items">The details, in their order down: one or more.</param>
+        /// <param name="ratio">The scale, as 1:this: the section's (<see cref="RebarXSheet2.SectionRatio"/>, or 1:20 where the sections step down to it).</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         /// <returns>
         /// The scene: "details" with the helixes, the rings and the laps, "details.dims" with the dimensions and the faint
@@ -109,13 +111,15 @@ namespace mbi.rebarx.ui.drawing
         /// </returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="items"/> is null, or an item is.</exception>
         /// <exception cref="ArgumentException"><paramref name="items"/> is empty, or the version is blank.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="ratio"/> is not a scale: more than 0 and finite.</exception>
         /// <exception cref="InvalidOperationException">
         /// A spiral zone has no spiral bar of its stretch, or a ring zone no ring bar of its size at the cut's level: the
         /// message names the zone.
         /// </exception>
-        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, string version)
+        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version)
         {
-            Require(type, items);
+            Require(type, items, ratio);
+            var paper = new Paper(ratio);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             var bars = new List<Primitive>();
             var dims = new List<Primitive>();
@@ -124,8 +128,8 @@ namespace mbi.rebarx.ui.drawing
             foreach (DetailItem item in items)
             {
                 double height = item.Kind == DetailKind.Spiral
-                    ? DrawSpiral(type, (SpiralZoneRow)item.Zone, top, pile, bars, dims, texts)
-                    : DrawRing(type, (RingZoneRow)item.Zone, item.At, top, pile, bars, dims, texts);
+                    ? DrawSpiral(type, (SpiralZoneRow)item.Zone, paper, top, pile, bars, dims, texts)
+                    : DrawRing(type, (RingZoneRow)item.Zone, item.At, paper, top, pile, bars, dims, texts);
                 top -= height + GapMm;
             }
 
@@ -141,29 +145,32 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The details' height on paper, mm, from the formulas <see cref="Draw"/> places them by (s2:738, s2:776): each
-        /// detail's, from its top to its foot, and the 6 mm between them.
+        /// The details' height on paper, mm, at the scale given, from the formulas <see cref="Draw"/> places them by (s2:738,
+        /// s2:776): each detail's, from its top to its foot, and the 6 mm between them.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="items"/> is null, or an item is.</exception>
         /// <exception cref="ArgumentException"><paramref name="items"/> is empty.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="ratio"/> is not a scale: more than 0 and finite.</exception>
         /// <exception cref="InvalidOperationException">A zone has no bar to draw, as <see cref="Draw"/> refuses it.</exception>
-        internal static double Height(PileTypeSchedule type, IReadOnlyList<DetailItem> items)
+        internal static double Height(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
-            Require(type, items);
+            Require(type, items, ratio);
             double height = 0;
             foreach (DetailItem item in items)
                 height += item.Kind == DetailKind.Spiral
-                    ? SpiralHeight(Spirals(type, (SpiralZoneRow)item.Zone))
-                    : RingHeight(Ring(type, (RingZoneRow)item.Zone, item.At));
+                    ? SpiralHeight(Spirals(type, (SpiralZoneRow)item.Zone), ratio)
+                    : RingHeight(Ring(type, (RingZoneRow)item.Zone, item.At), ratio);
             return height + GapMm * (items.Count - 1);
         }
 
-        private static void Require(PileTypeSchedule type, IReadOnlyList<DetailItem> items)
+        private static void Require(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (items == null) throw new ArgumentNullException(nameof(items));
             if (items.Count == 0) throw new ArgumentException("A section's details are one or more.", nameof(items));
             if (items.Any(i => i == null)) throw new ArgumentNullException(nameof(items), "A detail is null.");
+            if (!(ratio > 0) || double.IsPositiveInfinity(ratio))
+                throw new ArgumentOutOfRangeException(nameof(ratio), ratio, "The scale is 1:a number more than 0 and finite.");
         }
 
         // ---- the spiral (s2:707-738) ---------------------------------------------------------------------------------------
@@ -178,49 +185,50 @@ namespace mbi.rebarx.ui.drawing
             return bars;
         }
 
-        // s2:738: from the detail's top to 2 mm over the line after its last label.
-        private static double SpiralHeight(List<ScheduleBar> bars)
+        // s2:738: from the detail's top to 2 mm over the line after its last label, its turns at the scale.
+        private static double SpiralHeight(List<ScheduleBar> bars, double ratio)
         {
-            double p = bars[0].B.Value / RebarXSheet2.SectionRatio;
+            double p = bars[0].B.Value / ratio;
             return BodyTopMm + Turns * p + ADownMm + LabelsUnderAMm + LabelStepMm * bars.Count - SpiralFootMm;
         }
 
-        private static double DrawSpiral(PileTypeSchedule type, SpiralZoneRow zone, double top, EntityRef pile,
+        private static double DrawSpiral(PileTypeSchedule type, SpiralZoneRow zone, Paper paper, double top, EntityRef pile,
                                          List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
         {
             List<ScheduleBar> bars = Spirals(type, zone);
             double a = bars[0].A.Value, b = bars[0].B.Value, d = bars[0].Bar;
-            double w = a / RebarXSheet2.SectionRatio, p = b / RebarXSheet2.SectionRatio;     // mm of paper
+            double w = a / paper.Ratio, p = b / paper.Ratio;                                // mm of paper
             double bodyTop = top - BodyTopMm, foot = bodyTop - Turns * p;
             var entity = new EntityRef(PileEntities.Bar, bars[0].Mark);
 
             // s2:714: the title, the marks' numbers and the scale.
-            texts.Add(new Label(pile, P(0, top - TitleDownMm), "SPIRAL " + string.Join(", ", bars.Select(x => BarLabels.Number(x.Mark))) + Scale,
+            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm),
+                                "SPIRAL " + string.Join(", ", bars.Select(x => BarLabels.Number(x.Mark))) + paper.Scale,
                                 TitleMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
 
             // s2:715: the faint lines at the helix's two edges.
             var faint = new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, FaintMm, SizeUnit.Paper);
             foreach (double x in new[] { 0, w })
-                dims.Add(new Polyline(pile, new[] { P(x, bodyTop + FaintPastMm), P(x, foot - FaintPastMm) }, false, faint));
+                dims.Add(new Polyline(pile, new[] { paper.P(x, bodyTop + FaintPastMm), paper.P(x, foot - FaintPastMm) }, false, faint));
 
             // s2:716, decision 1: the true helix, its front halves solid at the bar's width at the scale, its back halves dashed.
             (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(0, w, bodyTop, p, Turns);
-            double width = d / RebarXSheet2.SectionRatio;
+            double width = d / paper.Ratio;
             foreach (Point2[] half in front)
-                lines.Add(new Polyline(entity, half.Select(q => P(q.X, q.Y)).ToArray(), false,
+                lines.Add(new Polyline(entity, half.Select(q => paper.P(q.X, q.Y)).ToArray(), false,
                                        new StrokeStyle(PileRoles.Spiral, LineKind.Solid, width, SizeUnit.Paper)));
             foreach (Point2[] half in back)
-                lines.Add(new Polyline(entity, half.Select(q => P(q.X, q.Y)).ToArray(), false,
+                lines.Add(new Polyline(entity, half.Select(q => paper.P(q.X, q.Y)).ToArray(), false,
                                        new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, width * Helix.BackShare, SizeUnit.Paper)));
 
             // s2:722-724, decision 5: A across the foot, its line 7 mm under it. A dimension's positive offset is to the left of
             // from -> to (DimensionLayout.Ends), up for a line drawn left to right, so the line under the foot is a negative one.
-            dims.Add(new Dimension(entity, P(0, foot), P(w, foot), -ADownMm * Mm, "A = " + Thousands(a), TextMm, SizeUnit.Paper,
-                                   null, PileRoles.Annotation, DimensionTextSide.Above));
+            dims.Add(new Dimension(entity, paper.P(0, foot), paper.P(w, foot), -ADownMm * paper.Mm, "A = " + Thousands(a), TextMm,
+                                   SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above));
 
             // s2:725-729, note 9: B over two successive turns on the right edge, its line 2.5 mm right of it: the left of a
             // line drawn downward is +x. Its text reads from below, so its "below" is +x, away from the helix.
-            dims.Add(new Dimension(entity, P(w, bodyTop - p / 2), P(w, bodyTop - 3 * p / 2), BRightMm * Mm,
+            dims.Add(new Dimension(entity, paper.P(w, bodyTop - p / 2), paper.P(w, bodyTop - 3 * p / 2), BRightMm * paper.Mm,
                                    "B = " + b.ToString("g", CultureInfo.InvariantCulture), TextMm, SizeUnit.Paper, null,
                                    PileRoles.Annotation, DimensionTextSide.Below));
 
@@ -229,7 +237,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (ScheduleBar bar in bars)
             {
                 string words = BarLabels.Of(bar.Mark, bar.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(d, type.ShapeReference), bar.Length);
-                texts.Add(new Label(new EntityRef(PileEntities.Bar, bar.Mark), P(0, y), words, TextMm, SizeUnit.Paper,
+                texts.Add(new Label(new EntityRef(PileEntities.Bar, bar.Mark), paper.P(0, y), words, TextMm, SizeUnit.Paper,
                                     LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
                 y -= LabelStepMm;
             }
@@ -237,7 +245,7 @@ namespace mbi.rebarx.ui.drawing
             // Left for later: s2:733-738 adds "+1.5 TURNS AT TOP AND TOE" under the labels where the spiral's end turns are one
             // and a half (PilePreferences.SpiralEndTurns). A PileTypeSchedule does not carry that preference, so the line is not
             // drawn here; it is its own follow-up after #1373.
-            return SpiralHeight(bars);
+            return SpiralHeight(bars, paper.Ratio);
         }
 
         // ---- the ring (s2:741-776) -----------------------------------------------------------------------------------------
@@ -258,59 +266,74 @@ namespace mbi.rebarx.ui.drawing
             return ring;
         }
 
-        // s2:776: from the detail's top to 1.5 mm under the label's line.
-        private static double RingHeight(ScheduleBar ring)
-            => BodyTopMm + ring.A.Value / RebarXSheet2.SectionRatio + RingLabelUnderMm + RingFootMm;
+        // s2:776: from the detail's top to 1.5 mm under the label's line, the ring at the scale.
+        private static double RingHeight(ScheduleBar ring, double ratio)
+            => BodyTopMm + ring.A.Value / ratio + RingLabelUnderMm + RingFootMm;
 
-        private static double DrawRing(PileTypeSchedule type, RingZoneRow zone, double at, double top, EntityRef pile,
+        private static double DrawRing(PileTypeSchedule type, RingZoneRow zone, double at, Paper paper, double top, EntityRef pile,
                                        List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
         {
             ScheduleBar ring = Ring(type, zone, at);
             double a = ring.A.Value, b = ring.B.Value, bar = ring.Bar;
-            double r = a / 2 / RebarXSheet2.SectionRatio;                                   // mm of paper
-            Point2 centre = P(r, top - BodyTopMm - r);
+            double r = a / 2 / paper.Ratio;                                                 // mm of paper
+            Point2 centre = paper.P(r, top - BodyTopMm - r);
             double cy = top - BodyTopMm - r;
             var entity = new EntityRef(PileEntities.Bar, ring.Mark);
             var stroke = new StrokeStyle(PileRoles.Ring, LineKind.Solid, RingWidthMm, SizeUnit.Paper);
 
-            texts.Add(new Label(pile, P(0, top - TitleDownMm), "RING " + BarLabels.Number(ring.Mark) + Scale, TitleMm, SizeUnit.Paper,
-                                LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm), "RING " + BarLabels.Number(ring.Mark) + paper.Scale, TitleMm,
+                                SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
 
             // s2:747: the ring, a full circle.
-            lines.Add(new Arc(entity, centre, r * Mm, 0, FullTurn, stroke));
+            lines.Add(new Arc(entity, centre, r * paper.Mm, 0, FullTurn, stroke));
 
             // s2:748-753: the lap, the arc it takes on the ring's centre line, drawn 1 mm inside the ring on its right side,
             // centred on its axis. s2's y runs down, so its angles turn sign here; they are symmetric about 0, so the arc is the same.
             double frac = b / (Math.PI * (a - bar));
             double start = -Math.PI * frac, sweep = FullTurn * frac;
-            lines.Add(new Arc(entity, centre, (r - LapInsideMm) * Mm, start, sweep, stroke));
+            lines.Add(new Arc(entity, centre, (r - LapInsideMm) * paper.Mm, start, sweep, stroke));
 
             // s2:755-766, decision 5: the lap's arc dimension 9 mm outside the ring, its text outside the arc (the owner's QB1
-            // on #1338, «Outside (Recommended)», which replaces s2:768's text inside it), written as MainBarsScene writes a lap.
-            string lap = "LAP " + b.ToString("0", CultureInfo.InvariantCulture) + " mm ("
-                         + (b / bar).ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
-            dims.Add(new ArcDimension(entity, centre, r * Mm, start, sweep, LapOutMm * Mm, lap, TextMm, SizeUnit.Paper, PileRoles.Annotation));
+            // on #1338, «Outside (Recommended)», which replaces s2:768's text inside it). Its words are B, then the lap Settings
+            // asks for, which B meets (BarLabels.RingLap; the owner's «LAP 770 mm (48Ø)» on #1556, 2026-12-23).
+            string lap = BarLabels.RingLap(b, type.RingLapInBars);
+            dims.Add(new ArcDimension(entity, centre, r * paper.Mm, start, sweep, LapOutMm * paper.Mm, lap, TextMm, SizeUnit.Paper,
+                                      PileRoles.Annotation));
 
             // s2:769-770: A across the ring's diameter, on it.
-            dims.Add(new Dimension(entity, P(0, cy), P(2 * r, cy), 0, "A = " + Thousands(a), TextMm, SizeUnit.Paper, null,
+            dims.Add(new Dimension(entity, paper.P(0, cy), paper.P(2 * r, cy), 0, "A = " + Thousands(a), TextMm, SizeUnit.Paper, null,
                                    PileRoles.Annotation, DimensionTextSide.Above));
 
             // s2:771-773, decision 4: the label under the ring.
             string words = BarLabels.Of(ring.Mark, ring.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar, type.ShapeReference)
                                                    + " @" + zone.Spacing.ToString("g", CultureInfo.InvariantCulture), ring.Length);
-            texts.Add(new Label(entity, P(0, cy - r - RingLabelUnderMm), words, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0,
+            texts.Add(new Label(entity, paper.P(0, cy - r - RingLabelUnderMm), words, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0,
                                 PileRoles.Annotation));
-            return RingHeight(ring);
+            return RingHeight(ring, paper.Ratio);
         }
 
         // ---- helpers ---------------------------------------------------------------------------------------------------------
 
-        // s2:714, s2:746: the title's scale, three spaces after its marks.
-        private static string Scale => "   1:" + RebarXSheet2.SectionRatio.ToString("g", CultureInfo.InvariantCulture);
-
-        // A point given in mm of paper, in the scene's metres.
-        private static Point2 P(double x, double y) => new Point2(x * Mm, y * Mm);
-
         private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
+
+        // The details' paper at their scale, 1:Ratio: a millimetre of paper is Mm of the scene's metres.
+        private readonly struct Paper
+        {
+            internal Paper(double ratio)
+            {
+                Ratio = ratio;
+                Mm = ratio / 1000;
+            }
+
+            internal double Ratio { get; }
+
+            internal double Mm { get; }
+
+            // s2:714, s2:746: the title's scale, three spaces after its marks: the scale the details are drawn at.
+            internal string Scale => "   " + SectionUnits.Scale(Ratio);
+
+            // A point given in mm of paper, in the scene's metres.
+            internal Point2 P(double x, double y) => new Point2(x * Mm, y * Mm);
+        }
     }
 }

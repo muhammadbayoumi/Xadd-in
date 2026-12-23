@@ -1,0 +1,82 @@
+== main 46dcc895 vs #1626, both 2020: 187 leaves differ
+  cs01: 1 bars changed, kg 2063.110 -> 2063.110 (+0.000%)
+    S1-04 Ring H16 2000 -> 2000 (+0) a,b
+  cs02 P1 note - THIS SCHEDULE COMPLIES WITH BS 8666:2020.
+  cs02 P1 note + SHAPE CODES AND STEEL NOTATION TO BS 8666:2020.
+  cs03: 4 bars changed, kg 44391.120 -> 44398.711 (+0.017%)
+    L1-07 Spiral H12 12000 -> 12000 (+0) a,c
+    L1-08 Spiral H12 10075 -> 11500 (+1425) a,c,kg_total,length
+    L1-09 Ring H25 5875 -> 5875 (+0) a
+    L1-10 Ring H25 5925 -> 5925 (+0) a
+  cs04: 1 bars changed, kg 16146.221 -> 16143.508 (-0.017%)
+    C1-05 Ring H20 3025 -> 3000 (-25) a,kg_total,length
+  cs05: 1 bars changed, kg 1453.823 -> 1453.823 (+0.000%)
+    W1-05 Ring H16 4800 -> 4800 (+0) b
+  cs06 R1 note - THIS SCHEDULE COMPLIES WITH BS 8666:2020.
+  cs06 R1 note + SHAPE CODES AND STEEL NOTATION TO BS 8666:2020.
+  cs07: 1 bars changed, kg 3618.275 -> 3618.275 (+0.000%)
+    N1-05 Ring H16 2600 -> 2600 (+0) b
+  cs08: 1 bars changed, kg 2341.237 -> 2341.237 (+0.000%)
+    TP-05 Ring H20 4000 -> 4000 (+0) a
+  cs09: 3 bars changed, kg 22723.966 -> 22723.966 (+0.000%)
+    A-04 Ring H16 2000 -> 2000 (+0) a,b
+    B-05 Ring H16 2925 -> 2925 (+0) b
+    C-09 Ring H20 4000 -> 4000 (+0) a
+  cs10: 1 bars changed, kg 5822.117 -> 5822.117 (+0.000%)
+    Q1-07 Ring H20 3375 -> 3375 (+0) a
+  cs11: 1 bars changed, kg 450.648 -> 450.648 (+0.000%)
+    E1-03 Ring H16 2925 -> 2925 (+0) b
+  cs12: 1 bars changed, kg 1413.340 -> 1413.340 (+0.000%)
+    V1-05 Ring H16 1975 -> 1975 (+0) b
+  cs13: 1 bars changed, kg 4215.193 -> 4215.193 (+0.000%)
+    L2-08 Ring H20 4150 -> 4150 (+0) a
+  cs14: 1 bars changed, kg 1652.488 -> 1652.488 (+0.000%)
+    F1-10 Ring H16 2775 -> 2775 (+0) b
+  cs15: 1 bars changed, kg 1618.663 -> 1618.663 (+0.000%)
+    F2-10 Ring H16 2600 -> 2600 (+0) b
+  cs16: 3 bars changed, kg 12737.733 -> 12739.331 (+0.013%)
+    L3-05 Spiral H12 12000 -> 12000 (+0) a,c
+    L3-06 Spiral H12 11025 -> 11925 (+900) a,c,kg_total,length
+    L3-07 Ring H25 5875 -> 5875 (+0) a
+  bars 122, changed 21, by role {'Ring': 17, 'Spiral': 4}
+  other leaves that differ: 170
+    .cases[0].preferences.rounding: 'TwentyFiveMm' -> 'AsCode'
+    .cases[0].types[0].bars[3].a: 398 -> 395
+    .cases[0].types[0].bars[3].b: 768 -> 770
+    .cases[0].types[0].export.sheet.viewports[3].box[1]: 222.47500000000002 -> 222.325
+    .cases[0].types[0].export.sheet.viewports[3].box[3]: 312.725 -> 312.575
+    .cases[0].types[0].export.sheet.viewports[4].box[1]: 165.02500000000003 -> 165.17499999999995
+    .cases[0].types[0].export.sheet.viewports[4].box[3]: 312.725 -> 312.575
+    .cases[0].types[0].export.sheet.viewports[4].texts[2].text: 'LAP 768 mm (48Ø)' -> 'LAP 770 mm (48.125Ø)'
+    .cases[0].types[0].export.sheet.viewports[4].texts[3].text: 'A = 398' -> 'A = 395'
+    .cases[0].types[0].rings[0].diameter: 382 -> 379
+    .cases[0].types[0].rings[1].diameter: 382 -> 379
+    .cases[0].types[0].rings[2].diameter: 382 -> 379
+    .cases[0].types[0].rings[3].diameter: 382 -> 379
+    .cases[1].types[0].export.sheet.viewports[0].texts[118].text: 'THIS SCHEDULE COMPLIES WITH BS 8666:2020.' -> 'SHAPE CODES AND STEEL NOTATION TO BS 8666:2020.'
+    .cases[2].preferences.rounding: 'TwentyFiveMm' -> 'AsCode'
+    .cases[2].types[0].bars[6].a: 1592 -> 1595
+    .cases[2].types[0].bars[6].c: 2.41558341281443 -> 2.4110129531226523
+    .cases[2].types[0].bars[7].a: 1592 -> 1595
+    .cases[2].types[0].bars[7].c: 2.0280835736754486 -> 2.3105540800758755
+    .cases[2].types[0].bars[8].a: 1504 -> 1500
+    .cases[2].types[0].bars[9].a: 1518 -> 1515
+    .cases[2].types[0].rings[0].diameter: 1479 -> 1475
+    .cases[2].types[0].rings[1].diameter: 1479 -> 1475
+    .cases[2].types[0].rings[2].diameter: 1479 -> 1475
+    .cases[2].types[0].rings[3].diameter: 1479 -> 1475
+    .cases[2].types[0].rings[4].diameter: 1479 -> 1475
+    .cases[2].types[0].rings[5].diameter: 1479 -> 1475
+    .cases[2].types[0].rings[6].diameter: 1479 -> 1475
+    .cases[2].types[0].rings[7].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[8].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[9].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[10].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[11].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[12].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[13].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[14].diameter: 1493 -> 1490
+    .cases[2].types[0].rings[15].diameter: 1493 -> 1490
+    .cases[2].types[0].zones[3].spiral_length: 752613.2156545249 -> 754039.9140723799
+    .cases[3].preferences.rounding: 'TwentyFiveMm' -> 'AsCode'
+    .cases[3].types[0].bars[4].a: 662 -> 660

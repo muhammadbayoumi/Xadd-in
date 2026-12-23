@@ -57,7 +57,8 @@ namespace mbi.rebarx.core
         private readonly Dictionary<BarRole, Lap> _laps;
         private readonly List<Issue> _issues = new List<Issue>();
         private bool _ringsOk;          // the RingDistribution option passed V-01: the rings have places
-        private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while CutLengthRounding is refused
+        private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while the reference is refused
+        private int _dimension;         // the step dimensions go to, mm (#1556); 0 leaves them as worked out
         private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
         private bool _staggerOk;        // the BundleLapStagger option passed V-01: K-01 checks a bundle's laps (#1501)
         private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
@@ -139,9 +140,9 @@ namespace mbi.rebarx.core
             _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _preferences.LapClearSpacing, Enumerable.Empty<OutputKey>());
             _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
             CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
+            bool referenceOk = CheckShapeReference(types);
             bool roundingOk = CheckRounding(types);
-            CheckShapeReference(types);
-            if (stockOk && roundingOk) stockOk = CheckStockOnStep(types);
+            if (stockOk && referenceOk && roundingOk) stockOk = CheckStockOnStep(types);
             bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
             CheckEmbedment();
             CheckModelFields();
@@ -882,7 +883,9 @@ namespace mbi.rebarx.core
                                                              ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral))
                                                              : new CageZone(z, null, null, null, MarksOf(z, BarRole.Spiral))))
                          .Concat(ringZones.Select(z => new CageZone(z, null, null, null, MarksOf(z, BarRole.Ring))));
-            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover, schedule, type.Blocked,
+            // A ring's lap in bar diameters takes no size (PilePreferences.LapInBars): the typed lap, or the code's.
+            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover,
+                                        _preferences.LapInBars(BarRole.Ring, double.NaN), schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap);
@@ -1630,7 +1633,9 @@ namespace mbi.rebarx.core
         /// Each spiral zone is its own run: the exact helix, wound on the longitudinal bars. The top zone and the bottom zone
         /// take the extra turns of the spiral's two ends, each as long as the zone's own turn; a change of pitch is no end
         /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>). Each zone's turns and spiral length go into <paramref name="results"/>
-        /// (#1422).
+        /// (#1422). Where the schedule rounds as the code says, the helix is the one its dimensions give (#1556): A, the outside
+        /// diameter, up to the dimension step, so the spiral still goes round the longitudinal bars; B, the pitch, down to it, so
+        /// the turns are never further apart than the zone says; and the turns and lengths from those two.
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
                                                 Dictionary<PileZoneRow, (double Turns, double Length)> results)
@@ -1642,9 +1647,13 @@ namespace mbi.rebarx.core
             {
                 PileZoneRow zone = zones[i];
                 double ds = zone.Bar;
-                double pitch = ((SpiralZoneRow)zone).Pitch;
-                double outside = inner + 2 * ds;
-                double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(inner, ds), pitch);
+                // The pitch is checked only to be more than the bar, so one within a step of it would round down onto the bar,
+                // or to nothing: it stays as given there.
+                double given = ((SpiralZoneRow)zone).Pitch;
+                double pitch = DimensionDown(given);
+                if (pitch <= ds) pitch = given;
+                double outside = DimensionUp(inner + 2 * ds);
+                double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
                 double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
                 results[zone] = (turns, total);
@@ -1727,7 +1736,7 @@ namespace mbi.rebarx.core
                 {
                     // BS 8666 shape 75, in either edition: A the outside diameter, the centre line and one bar; B the lap (#669).
                     bars.Add(new Pending(BarRole.Ring, BarShape.Ring, zone.Bar, RingLength(inner, piece.Bar, zone.Bar), piece.Rings,
-                                         RingCentre(inner, piece.Bar, zone.Bar) + zone.Bar, LapLength(BarRole.Ring, zone.Bar), null,
+                                         RingOutside(inner, piece.Bar), RingLap(zone.Bar), null,
                                          piece.From, piece.To)
                     {
                         Levels = piece.Levels,
@@ -1740,19 +1749,56 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap, with the 25 mm BS 8666:2020
-        /// adds (<see cref="BarShapes.RingLength"/>, #1555), rounded up to the step. K-02 holds it to the stock length.
+        /// A ring's cut length: its centre-line circle, inside the longitudinal bars, and one lap, as its dimensions give them,
+        /// with the 25 mm BS 8666:2020 adds (<see cref="BarShapes.RingLength"/>, #1555), rounded up to the step. K-02 holds it
+        /// to the stock length.
         /// </summary>
         private int RingLength(double inner, double dl, double dr)
         {
-            double centre = RingCentre(inner, dl, dr);
-            return BarCutting.RoundUp(BarShapes.RingLength(_preferences.BarShapeReference, centre, LapLength(BarRole.Ring, dr)), _step);
+            return BarCutting.RoundUp(BarShapes.RingLength(_preferences.BarShapeReference, RingCentre(inner, dl, dr), RingLap(dr)), _step);
         }
 
-        /// <summary>A ring's centre-line diameter, mm: on the spiral's inside diameter, inside the longitudinal bar it sits inside.</summary>
-        private static double RingCentre(double inner, double dl, double dr)
+        /// <summary>
+        /// A ring's outside diameter, mm, BS 8666 dimension A of shape 75: on the spiral's inside diameter, inside the
+        /// longitudinal bar it sits inside. Where the schedule rounds as the code says, it goes down to the dimension step, so the
+        /// ring stays inside the bars: 976 becomes 975 (#1556, the owner's answer issuecomment-7964274316).
+        /// </summary>
+        private double RingOutside(double inner, double dl)
         {
-            return inner - 2 * dl - dr;
+            return DimensionDown(inner - 2 * dl);
+        }
+
+        /// <summary>A ring's centre-line diameter, mm: its outside diameter less one ring bar.</summary>
+        private double RingCentre(double inner, double dl, double dr)
+        {
+            return RingOutside(inner, dl) - dr;
+        }
+
+        /// <summary>
+        /// A ring's lap, mm, BS 8666 dimension B of shape 75: the rings' lap (<see cref="LapLength"/>); where the schedule rounds
+        /// as the code says, up to the dimension step, so it is never shorter than the lap asked for (#1556).
+        /// </summary>
+        private double RingLap(double dr)
+        {
+            return DimensionUp(LapLength(BarRole.Ring, dr));
+        }
+
+        /// <summary>
+        /// A bending dimension up to the step the reference gives dimensions in, where the schedule rounds as the code says
+        /// (<see cref="PilePreferences.DimensionStep"/>, #1556); as worked out where it does not.
+        /// </summary>
+        private double DimensionUp(double value)
+        {
+            return _dimension == 0 ? value : BarCutting.RoundUp(value, _dimension);
+        }
+
+        /// <summary>
+        /// A bending dimension down to the step the reference gives dimensions in, where the schedule rounds as the code says
+        /// (<see cref="PilePreferences.DimensionStep"/>, #1556); as worked out where it does not.
+        /// </summary>
+        private double DimensionDown(double value)
+        {
+            return _dimension == 0 ? value : BarCutting.RoundDown(value, _dimension);
         }
 
         /// <summary>
@@ -1865,17 +1911,6 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The step every bar's cut length is rounded up to (#670): refused, it stops every bar type in every type with zones
-        /// of it, and the checks left measure at the whole mm, the least a length can be.
-        /// </summary>
-        private bool CheckRounding(List<TypeState> types)
-        {
-            if (!CheckEveryBarOption(PileTables.CutLengthRounding, _preferences.CutLengthRounding, types)) return false;
-            _step = _preferences.CutLengthStep;
-            return true;
-        }
-
-        /// <summary>
         /// V-01 on a stock length in its range: it must be a whole number of the rounding step (#697, the owner's answer
         /// issuecomment-7833210681). Every cut length is rounded up to the step, the full stock bars' too, so a stock length off
         /// the step would schedule a full bar longer than the stock bar it is cut from. Refused, it stops every bar of every
@@ -1899,19 +1934,46 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The bar-shapes reference every bar's shape code is read from (#669): refused, it stops every bar type in every type
-        /// with zones of it, as a refused rounding does. Its edition also gives a ring's length (#1555), so K-02 reads no
-        /// ring of a refused one, as no rule reads a refused stock length.
+        /// with zones of it. Its edition gives a ring's length (#1555), so K-02 reads no ring of a refused one, as no rule reads
+        /// a refused stock length; and the steps the schedule rounds to while the project rounds as the code says (#1556), so
+        /// with a refused one the checks left measure at the whole mm, the least a length can be.
         /// </summary>
-        private void CheckShapeReference(List<TypeState> types)
+        private bool CheckShapeReference(List<TypeState> types)
         {
             _shapesOk = CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types);
+            if (!_shapesOk) return false;
+            _step = _preferences.CutLengthStep;
+            _dimension = _preferences.DimensionStep;
+            return true;
+        }
+
+        /// <summary>
+        /// The box that says whether the schedule rounds as its reference says (#1556): one neither ticked nor cleared is
+        /// refused, as #670's step outside its choices was, and stops every bar type in every type with zones of it. V-01
+        /// holds it as an option to its two choices, 0 and 1. The steps it leaves are the whole mm and none
+        /// (<see cref="PilePreferences.CutLengthStep"/>), so the checks left measure at the least a length can be.
+        /// </summary>
+        private bool CheckRounding(List<TypeState> types)
+        {
+            if (_preferences.RoundAsCode.HasValue) return true;
+            return CheckEveryBar(types, keys => Check(Cell(PileTables.Settings, 0, PileTables.RoundAsCode), null, -1, 0, false, 1,
+                                                      true, keys.ToArray()));
         }
 
         /// <summary>An option every bar is made by: refused, it stops every bar type in every type with zones of it.</summary>
         private bool CheckEveryBarOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
         {
+            return CheckEveryBar(types, keys => CheckOption(column, value, keys));
+        }
+
+        /// <summary>
+        /// A value every bar is made by, held by <paramref name="check"/> against every bar type in every type with zones of
+        /// it: refused, it stops them all.
+        /// </summary>
+        private bool CheckEveryBar(List<TypeState> types, Func<IEnumerable<OutputKey>, bool> check)
+        {
             var fed = types.SelectMany(t => AllRoles.Where(r => t.Zones(r).Count > 0).Select(r => (Type: t, Role: r))).ToList();
-            if (CheckOption(column, value, fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark)))) return true;
+            if (check(fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark)))) return true;
             foreach (var f in fed)
                 f.Type.Blocked.Add(f.Role);
             return false;
