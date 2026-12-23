@@ -706,19 +706,26 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Cage_TypeAddedThere_CageShowsTheZoneTablesAgain()
         {
-            // A type typed into the Pile types table Cage shows: the window's own write makes Cage's body again, from the next turn
-            // of the message loop, once the gesture is done.
+            // A type typed into the Pile types table Cage shows: the table stays while the type is typed (#1722), and Cage's body is
+            // made again once the type has what it needs and the cursor goes on to the «*» row, from the next turn of the message loop.
             var store = new Store(PileTables.Types);
             With(store, rig =>
             {
                 TableView types = Assert.Single(rig.Open(RebarXContent.CagePage));
                 Panel body = rig.Form.Controls.OfType<Panel>().Single();
-                Type(Grid(types), Grid(types).RowCount - 1, TypeHeader, "P1");
+                TableEditor grid = Grid(types);
+                Type(grid, grid.RowCount - 1, TypeHeader, "P1");
+                rig.Context.RunPosted();
+                Application.DoEvents();
+                Assert.Equal("P1", rig.Content.CageType);
+                Assert.False(types.IsDisposed);
 
+                foreach ((string core, string value) in new[] { (PileTables.Diameter, "1200"), (PileTables.CageLength, "12000") })
+                    Type(grid, 0, RebarXTables.HeaderOf(PileTables.Types, core), value);
+                types.GoToNewRowLine();
                 rig.Context.RunPosted();
                 Application.DoEvents();
 
-                Assert.Equal("P1", rig.Content.CageType);
                 Assert.True(types.IsDisposed);
                 TableView[] views = Descendants(body).OfType<TableView>().Where(v => !v.IsDisposed).ToArray();
                 Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
