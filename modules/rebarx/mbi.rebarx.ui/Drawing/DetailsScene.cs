@@ -175,11 +175,10 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the spiral (s2:707-738) ---------------------------------------------------------------------------------------
 
-        // The zone's spiral bars: the type's spiral bars of its stretch, in mark order (s2:710). They end where the zone does, and
-        // start there or below it: the first zone's start 75 mm below the pile head (PilePreferences.FirstTransverseBelowHead).
+        // The zone's spiral bars: the type's spiral bars of its stretch, in mark order (s2:710).
         private static List<ScheduleBar> Spirals(PileTypeSchedule type, SpiralZoneRow zone)
         {
-            List<ScheduleBar> bars = type.Bars.Where(b => b.Role == BarRole.Spiral && b.From >= zone.From && b.To == zone.To).ToList();
+            List<ScheduleBar> bars = PileSections.SpiralBars(type, zone).ToList();
             if (bars.Count == 0 || !bars[0].A.HasValue || !bars[0].B.HasValue)
                 throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                     "The spiral zone {0:g} to {1:g} mm has no spiral bar of its A and B in the schedule: its detail is not drawn.", zone.From, zone.To));

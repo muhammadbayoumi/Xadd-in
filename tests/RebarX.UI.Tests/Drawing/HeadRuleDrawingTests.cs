@@ -37,5 +37,19 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(PileSections.CutsOf(type), cut => Assert.True(cut.Spiral == null || cut.Spiral.To > 75, "A cut shows a spiral zone with no turn."));
             Assert.NotNull(RebarXSheet2Tests.SheetOf(type));
         }
+
+        [Theory]
+        [InlineData(80.0)]              // cut at 40, above the zone's first turn at 75
+        [InlineData(140.0)]             // cut at 70
+        [InlineData(3000.0)]            // cut at 1500, inside the turns
+        public void Each_section_shows_the_spiral_of_the_zone_it_stands_for(double end)
+        {
+            PileTypeSchedule type = Type(end);
+            foreach (SectionCut cut in PileSections.CutsOf(type))
+            {
+                Arc spiral = Assert.IsType<Arc>(Assert.Single(SectionScene.Draw(type, cut, "v1").Layers.Single(layer => layer.Id == "spiral").Primitives));
+                Assert.Equal(type.Bars.First(bar => bar.Role == BarRole.Spiral && bar.To == cut.Spiral.To).Mark, spiral.Entity.Key);
+            }
+        }
     }
 }

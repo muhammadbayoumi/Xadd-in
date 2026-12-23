@@ -61,7 +61,7 @@ namespace mbi.rebarx.ui.drawing
             };
 
             // The spiral and the ring at the cut: one circle each, about the pile's axis.
-            ScheduleBar spiral = Holding(type, BarRole.Spiral, cut);
+            ScheduleBar spiral = cut.Spiral == null ? null : PileSections.SpiralBars(type, cut.Spiral).FirstOrDefault();
             if (spiral != null)
                 layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(PileScenes.SpiralRadius(type, spiral)), SpiralStroke) }, 1));
 
@@ -90,12 +90,6 @@ namespace mbi.rebarx.ui.drawing
             }
 
             return new Scene(Axis, layers, 1, version);
-        }
-
-        /// <summary>The first of a role's bars, in mark order, that holds the cut; null where none does.</summary>
-        private static ScheduleBar Holding(PileTypeSchedule type, BarRole role, SectionCut cut)
-        {
-            return type.Bars.FirstOrDefault(bar => bar.Role == role && Holds(bar.From, bar.To, cut.At));
         }
 
         /// <summary>
