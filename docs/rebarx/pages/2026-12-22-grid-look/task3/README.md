@@ -48,7 +48,7 @@ Everything was drawn at 150 %, the scale of this machine's one display. As for t
 | 2 | Counts | «Bars», «Turns», «Rings» and «Piles» have no unit | «Count», «Turns», «Rings», «Bars», «Pile count» and «Checks» have no unit | **Matched.** The words differ: items 7 and 8 below. |
 | 3 | Piles' units | None in the headers. The page's line says «Easting, Northing, Cut-off and Toe are in metres» | «Easting (m)», «Northing (m)», «Cut-off (m)», «Toe (m)» | **By the owner.** #1377 Q2 A, «Yes, in the window only»: a table's units go in its headers, from `ColumnSpec.Unit` (row 8). On every other table, v26 puts the unit in the header too. No change. |
 | 4 | The masses and the spiral's length | «Steel per pile (kg)», «Total (t)», «Length (m)» | «Mass per pile (kg)», «Mass (kg)», «Spiral length (mm)» | **By the owner.** #1378 Q2 A, «BBS words, kg» (#1378 -7945365417), as #1607's check settled them (its items 1 and 3). No change. |
-| 5 | Where a number column's header sits | On the right (`th.n`, `v26.html:75`), except No. and From–to, which v26 starts on the left, as their cells | On the right, over its values, No. and From–to included | **Matched.** For No. and From–to, **by the owner**: their cells are right-aligned as numbers (#1377 rows 5 and 9, Q1 A), and their headers follow. No change. |
+| 5 | Where a number column's header sits | On the right (`th.n`, `v26.html:75`), except No. and From–to, which v26 starts on the left, as their cells | On the right, over its values, No. and From–to included | **Matched** for every column v26 puts on the right. From–to: **by the owner**, one right-aligned column (#1377 Q1 A, -7954919905), with its header over it (row 9). No.: v26 and mock A start it on the left (#1644's CG-A19). The window's No. cells were on the right before task 3, as every number is, and row 9 puts their header over them. Filed on #1289 by this check. |
 | 6 | The columns' width | `table{width:100%}`: the columns share the table's width. A narrow window scrolls the table (`.tbl{overflow:auto}`) | The columns fill the grid. No column is narrower than its header or its widest value. At 600 × 400, Pile types and Cage's Spiral table scroll sideways | **Matched.** At 1100 × 640, v26's Pile types table runs under its open side pane and scrolls. The window draws no pane there: that is #1289's gap 7. |
 
 ### What else the pictures show, which is not task 3's
@@ -66,3 +66,45 @@ Everything was drawn at 150 %, the scale of this machine's one display. As for t
 | 15 | The results' numbers and Checks' badge | The core's numbers, and «2 warnings» | #1607's check, items 2 and 5 |
 
 The UI lane (#1289) gives the independent read of these pictures against v26.
+
+## Measured against #1644's checklist
+
+The UI lane's checklist (#1644 -7973478070) measures a piece on its gallery captures, in Clay light at 150 %. The expected value is v26's CSS px × 1.5, a miss is the measured value minus the expected one, and the tolerance is ±1 px. `concept-check/measure.py` finds each grid's column rules, and in each column the ink edges of the header and of every cell. An ink edge is the first pixel at least half way from the cell's fill to its darkest ink. `concept-check/measured.txt` is its output for the light captures, before and after, at both sizes. It reads the PNG captures that `capture.ps1` writes, not the WebP images in `shots/`.
+
+Task 3 changes three things: a header's words, where a number header stands, and the columns' widths. Its production diff changes no colour, border, font, row height, padding or selection. So the checklist's colour, border, type and state rows, and the row heights (PT-S8, PT-S9: 51 expected, 42 drawn, gap G29), read the same before and after.
+
+Δ is the header's ink edge minus its cells' ink edge: the right edges in a number column, the left edges in a text column. All figures are device px at 150 %, measured at 1100 × 640, and the same at 600 × 400.
+
+**Each header over its cells (PT-A8, CG-A15 to CG-A19).** Before task 3, every header started on the left, so no number header stood over its numbers (gap G27, and G24 on Cage).
+
+| Row | Column in the window | v26's Δ | The window's Δ, each row | Settled |
+|---|---|---|---|---|
+| PT-A9 | Type (v26's Mark) | 0 | +3 | Gap G30: Windows' header and cell margins differ. The same before task 3 |
+| PT-A10 | Diameter (mm) | −0.5 | −1 | **Matched** |
+| PT-A11 | Cover (mm), inherited | 0.1 | −2, −2, −1 | The window's inherited value is italic, v26's upright: gap G11 and #1377 Q1 A. See below |
+| PT-A12 | Cage length (mm) | −0.5 | −1 | **Matched** |
+| PT-A13 | Pile count, derived | 0.2 | −3, −3, −2 | Italic, by #1377 Q1 A. See below. The badge is gap G35 |
+| PT-A14 | Mass per pile (kg); Mass (kg) | −0.5 each | −4, −5, −4; −4 | Results are italic, by #1377 Q1 A; v26's are upright (CG-34). See below |
+| PT-A15 | Checks | 0 | +4 | Gap G30, as Type. The badge is gap G35 |
+| (none in v26) | Bottom cover (mm), inherited | | −2 | As Cover |
+| PS-A3, on Piles | Easting, Northing, Cut-off and Toe (m) | −0.5, −0.5, +1.0, +0.2 | −1 each | The header's text ends where its cells' text ends, as in v26. Against the ink figures, Easting and Northing match, Cut-off misses by −2.0 and Toe by −1.2. The difference is the last letter: v26's headers end in «f» and «e», the window's in «(m)» (#1377 Q2 A) |
+| PS-A4, on Piles | Pile key; Type | +1.4; −1.2 | +5; +3 | Windows' header inset, as PS-A4 names it, and as gap G30 on Pile types. The same before task 3 |
+| CG-A17 | Length, Count, Bar, Pitch and Spacing, typed | v26 ends the value 13.5 px before its header. Better (Q7): ±1 | −1, 0, +1, −1, −1 | **Better**, as CG-A17 sets it |
+| CG-A16 | Clear spacing, Turns, Spiral length, Bars, Rings and Cut length, results | 0 | −4, −5, −4, −3, −4, −4 | Italic, as PT-A14 |
+| CG-A18 | From–to (mm), derived | Mock A, the target: the header and the cells on the right | On the right; −4 | **Matched** in place. The −4 is the italic, as PT-A14 |
+| CG-A19 | No., page-filled | Mock A and v26 start it on the left | On the right; −3, −4 | Differs. Filed on #1289 by this check: item 5 above |
+| CG-A15 | Type, on Cage (v26 has none) | 0 | +3 | Gap G22, as G30 |
+
+**Insets, widths and the frame.**
+
+| Rows | Expected | Measured | Settled |
+|---|---|---|---|
+| PT-A7, PS-A2, CG-A16 to CG-A18: the last ink from the column's right rule | 12; 12.8 for a number ending in 0 (PS-A2) | Number headers 7–8 (task 3 puts them there); upright values 6–7; italic values 3–4 | Gaps G30 and G22: Windows' margins, which no constant of the window sets |
+| PT-A6, PT-A9, PS-A1, CG-A15: the first ink from the left rule | 13 (PT-A9), 12 (CG-A15), 12.0 for «A-01» (PS-A1) | Headers 9–10, cells 5–7, as before task 3 | Gaps G30 and G22 |
+| PT-S10: a column at its least | The widest ink + 24 | The widest ink + 16 or 17 (600 × 400), as before task 3 | Gap G30 |
+| LK-22, PT-09, CG-23: a grid as wide as its block | The block's width | **Matched.** At 1100 × 640 every grid runs from x 531 to 1700. Before task 3, Pile types ended at 1370, Piles at 1208, and Cage's tables at 1128, 1265 and 1142 | |
+| CG-A27, LK-46: a table wider than its frame | It scrolls inside its frame in v26, "a v26 flaw". Better: each fits | At 1100 × 640 every table fits, where v26's Pile types and Spiral scroll: **better**. At 600 × 400, Pile types (from Checks on) and Cage's Spiral table (Bars) scroll sideways, as v26's do. Before task 3 both fitted there. The units in their headers (#1377 Q2 A) make them wider, and row 13 keeps every column as wide as its header | **As v26** at 600 × 400, by the owner's rows 8 and 13 |
+
+**Why the italic values end past their headers.** Windows puts a right-aligned value's text box at the cell's right margin, as CSS's `text-align: end` does. An italic glyph's ink leans past the right of its box. So upright values end within 1 px of their header (Δ −1 to +1), and italic ones end 1 to 4 px further right (Δ −2 to −5). v26 has no italic value under a right-aligned header. Its inherited values and its results are upright (PT-T6, CG-34), and its one italic, From–to's `span.der`, starts on the left (CG-A18). The window's italics are the owner's choice (#1377 Q1 A, -7954919905). CG-34 records them as a departure, not a fail, and gap G11 holds the inherited look.
+
+No single padding brings every italic value within ±1, because the lean depends on the last glyph. With 3 px of padding, Mass per pile's second row and Turns stay at −2, and Cover's third row goes to +2. Task 3 leaves the text boxes aligned. Padding by kind or by glyph is filed on #1289 as an option.
