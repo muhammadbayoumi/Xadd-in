@@ -7,6 +7,7 @@ using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
+using Platform.Tests.Drawing;
 using Xunit;
 using PlatformSheet = mbi.platform.drawing.Sheet;
 
@@ -125,6 +126,18 @@ namespace RebarX.UI.Tests.Drawing
                                  && Math.Min(words[i].Box.MaxY, words[j].Box.MaxY) - Math.Max(words[i].Box.MinY, words[j].Box.MinY) > 0.35,
                                  words[i].Text + " meets " + words[j].Text);
             Assert.Contains("DETAIL: PILE HEAD   1:" + detail.Transform.Ratio.ToString("0"), Texts(detail));
+        }
+
+        [Fact]
+        public void The_details_match_their_pictures()
+        {
+            // What the other tests do not state in numbers: the concrete's outline and break lines, the bars down to the
+            // pile's break, each callout's dot on its steel and its leader, the level lines and the cap's words.
+            // Where the bars pass a thin cap on a narrow pile, the cap's words stand beside them.
+            void Picture(string name, PileTypeSchedule type, string caption)
+                => PictureCheck.WriteOrCompare(name, SvgPicture.Draw(Detail(type).Scene, 400, caption));
+            Picture("rebarx-head-detail-cap", Pile(), "The pile head of a 1200 mm pile under a 1500 mm cap");
+            Picture("rebarx-head-detail-thin-cap", Pile(600, 600), "The pile head of a 600 mm pile under a 600 mm cap");
         }
 
         [Fact]
