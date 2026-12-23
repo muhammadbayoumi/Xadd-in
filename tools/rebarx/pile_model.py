@@ -1130,6 +1130,20 @@ def cases():
                    piles=[dict(p, cap="PC%d" % (i // 6 + 1)) for i, p in enumerate(grid("P", "P1", 24))],
                    caps=[dict(cap="PC%d" % n, thickness=1500.0) for n in range(1, 5)]))
     yield dict(
+        id="caps-new-project-embedment",
+        note="caps-example-p1 at the embedment a new project starts with, 100 mm (#1635, the owner's answer, "
+             "issuecomment-7967481323, after the CRSI Design Guide for Pile Caps (2015), 4 in. for concrete piles; IBC 2018 "
+             "1810.3.11's minimum is 75 mm): the soffit is 100 below the cut-off, and the bars are example-p1's.",
+        input=dict(preferences=preferences(embedment=100.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                 {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                           {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=[dict(p, cap="PC%d" % (i // 6 + 1)) for i, p in enumerate(grid("P", "P1", 24))],
+                   caps=[dict(cap="PC%d" % n, thickness=1500.0) for n in range(1, 5)]))
+    yield dict(
         id="caps-checks",
         note="The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name and an "
              "impossible thickness, -1, left out unchecked (C-01, no V-01), PC2 1800, ' pc1' again at 2000 and 'PC1 ' a third "
