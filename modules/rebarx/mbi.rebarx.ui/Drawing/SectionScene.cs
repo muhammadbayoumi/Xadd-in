@@ -90,6 +90,15 @@ namespace mbi.rebarx.ui.drawing
                 number++;
             }
 
+            // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
+            // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
+            if (type.LongitudinalZones.Any(zone => zone.BarsPerBundle > 1))
+                layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
+                {
+                    new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
+                              LabelAlignment.Centre, 0, PileRoles.Annotation),
+                }, 3));
+
             return new Scene(Axis, layers, 1, version);
         }
 

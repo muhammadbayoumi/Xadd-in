@@ -57,7 +57,7 @@ namespace RebarX.UI.Tests
             SectionCut cut = PileSections.CutsOf(type).First();
             List<CageBar> held = type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= cut.At && cut.At <= b.To).ToList();
             Marker[] dots = SectionScene.Draw(type, cut, "v1").Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal))
-                                        .SelectMany(l => l.Primitives).Cast<Marker>().ToArray();
+                                        .SelectMany(l => l.Primitives).OfType<Marker>().ToArray();
             Assert.Equal(held.Count, dots.Length);
 
             double Apart(Marker a, Marker b) => Math.Sqrt(Math.Pow(a.Point.X - b.Point.X, 2) + Math.Pow(a.Point.Y - b.Point.Y, 2)) * 1000;
@@ -72,6 +72,26 @@ namespace RebarX.UI.Tests
                 double at = 2 * Math.PI * place / 13;
                 Assert.Equal(0, Math.Sin((angle - at) / 2), 9);
             }
+        }
+
+        [Fact]
+        public void Each_section_and_the_BBS_name_the_bundles_and_only_where_there_are_some()
+        {
+            // 13 bundles of two to 10,000, then 13 single bars.
+            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 10000, 26, 32, 2), Sheet.Row("P1", 2, 8000, 13, 32, null)));
+            PileInput input = PileInput.Read(workbook);
+            PileTypeSchedule type = PileSchedule.Build(input.Project).Types.Single();
+            Assert.Equal(PileSections.CutsOf(type).Select(c => c.At < 10000 ? "13\u00D72H32" : "13H32"),
+                         PileSections.CutsOf(type).Select(c => Named(type, c).Single().Text));
+            Assert.Contains("P1 has bundled main bars: 13\u00D72H32, then 13H32.", BbsSummary.Lines(BbsSchedule.Of(input)));
+
+            PileInput single = PileInput.Read(Bundled(bundle: 1));
+            Assert.Empty(Named(P1(bundle: 1), PileSections.CutsOf(P1(bundle: 1)).First()));
+            Assert.DoesNotContain(BbsSummary.Lines(BbsSchedule.Of(single)), line => line.Contains("bundled"));
+
+            Label[] Named(PileTypeSchedule of, SectionCut cut)
+                => SectionScene.Draw(of, cut, "v1").Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
         }
 
         [Fact]
