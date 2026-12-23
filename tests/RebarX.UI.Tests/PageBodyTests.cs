@@ -172,7 +172,7 @@ namespace RebarX.UI.Tests
 
                 DataGridViewRow p1 = grid.Rows[0];
                 Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
-                Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type)), p1.Cells[RebarXResults.Mass].Value);
+                Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type).Value), p1.Cells[RebarXResults.Mass].Value);
                 Assert.Equal(CellValue.Empty, p1.Cells[RebarXResults.Checks].Value);
             });
         }

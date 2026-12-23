@@ -89,10 +89,11 @@ namespace RebarX.UI.Tests
         public void Issues_ANotDrawnLine_OpensTheTabOnThatTypesFirstError()
         {
             var clock = new FakeScheduler();
-            Store store = TwoTypes();
-            Broken(store, PileTables.Longitudinal, 1, PileTables.Bar);
-            Broken(store, PileTables.Longitudinal, 4, PileTables.Bar);
-            string p2 = KeyOf(store, PileTables.Longitudinal, 4);
+            // Each type's spiral pitch is its bar's size, so its turns run into each other (#1839).
+            Dictionary<string, object[][]> typed = TwoTypesRows();
+            typed[PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 18000, 12, 12), Sheet.Row("P2", 1, 12000, 10, 10) };
+            var store = new Store(typed);
+            string p2 = KeyOf(store, PileTables.Spiral, 2);
             With(store, rig =>
             {
                 rig.Context.RunPosted();
@@ -100,17 +101,40 @@ namespace RebarX.UI.Tests
                 rig.Form.Controls.Add(drawing);
                 FindingsList list = Issues(rig);
                 LinkLine[] lines = Descendants(drawing).OfType<LinkLine>().OrderBy(l => l.Text).ToArray();
-                Assert.Equal(new[] { "Not drawn: P1 (Error)", "Not drawn: P2 (Error)" }, lines.Select(l => l.Text));
+                Assert.Equal(new[] { "Not drawn: P1 (bars run into each other)", "Not drawn: P2 (bars run into each other)" }, lines.Select(l => l.Text));
 
                 Follow(lines[1]);
 
                 Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
                 Finding at = list.Shown.ElementAt(Descendants(list).OfType<DataGridView>().Single().CurrentCellAddress.Y);
-                Assert.True(RebarXFindings.StopsBarsOf(at, "P2"), at.Title);
+                Assert.True(RebarXFindings.StopsDrawingOf(at, "P2"), at.Title);
                 Assert.True(TableEntities.TryRead(at.Subjects[0], out string table, out string key, out _));
-                Assert.Equal((PileTables.Longitudinal, p2), (table, key));
+                Assert.Equal((PileTables.Spiral, p2), (table, key));
                 // Only moved to: nothing opened its page.
                 Assert.Empty(rig.Context.PagesShown);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // A type with no Diameter has no drawings though its finding is a Warning (#1839): its line opens that finding.
+        [Fact]
+        public void Issues_ANotDrawnLine_OfATypeWithNoDiameter_OpensItsWarning()
+        {
+            var clock = new FakeScheduler();
+            Dictionary<string, object[][]> typed = TwoTypesRows();
+            typed[PileTables.Types] = new[] { typed[PileTables.Types][0], Sheet.Row("P2", 0, 75, 12000, 4) };
+            typed[PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 0, 2000) };      // another Warning, above P2's or below it
+            var store = new Store(typed);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                FindingsList list = Issues(rig);
+
+                Follow(Assert.Single(Descendants(drawing).OfType<LinkLine>()));
+
+                Finding at = list.Shown.ElementAt(Descendants(list).OfType<DataGridView>().Single().CurrentCellAddress.Y);
+                Assert.Equal((Severity.Warning, "Diameter is 0 mm; it must be more than 0 and at most 10,000 mm."), (at.Severity, at.Title));
             }, make: WithScheduler(store, clock));
         }
 
@@ -119,7 +143,7 @@ namespace RebarX.UI.Tests
         public void Issues_ANotDrawnLine_WithNoListYet_OpensTheTab()
         {
             var clock = new FakeScheduler();
-            var store = new Store(SpiralZonesId);
+            var store = new Store(new Dictionary<string, object[][]> { [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 18000, 12, 12) } });
             With(store, rig =>
             {
                 Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);

@@ -518,6 +518,24 @@ namespace mbi.rebarx.ui
             return choice == null ? (int?)null : option.Choices[choice];
         }
 
+        /// <summary>
+        /// The words of an option's choice by the core's number of it, the other way round from <see cref="ChoiceNumber"/>: TRUE
+        /// or FALSE for a TRUE or FALSE column. Null for a number that is no choice, and for a column that is no option.
+        /// </summary>
+        internal static string ChoiceText(string table, string column, double number)
+        {
+            Column option = Get(table).Find(column);
+            if (option.Spec.Type == ColumnType.Boolean) return number == 1 ? "TRUE" : number == 0 ? "FALSE" : null;
+            return option.Choices?.Where(c => c.Value == number).Select(c => c.Key).FirstOrDefault();
+        }
+
+        /// <summary>Whether a column of a table is an option, a TRUE or FALSE column included.</summary>
+        internal static bool IsOption(string table, string column)
+        {
+            Column found = Get(table).Find(column);
+            return found.Choices != null || found.Spec.Type == ColumnType.Boolean;
+        }
+
         /// <summary>The legal owner's column (<see cref="LegalOwner"/>), which no table holds yet.</summary>
         internal static ColumnSpec LegalOwnerSpec => LegalOwnerColumn.Spec;
 

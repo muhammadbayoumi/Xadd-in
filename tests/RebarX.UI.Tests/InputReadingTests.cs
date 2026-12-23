@@ -174,15 +174,15 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// A mistyped option is refused, never read as the default: the core stops the bars it decides (V-01), and the
-        /// platform says the cell holds none of the choices. A typed number is no choice either: the owner chose words.
+        /// A mistyped option is never taken in silence as the default: the core warns that the default is used (V-01, #1839),
+        /// and the platform says the cell holds none of the choices. A typed number is no choice either: the owner chose words.
         /// </summary>
         [Theory]
         [InlineData("Fromtop")]
         [InlineData(2.0)]
         [InlineData(true)]
         [InlineData(-2146826246)] // #N/A, as Value2 gives an error
-        public void An_option_that_holds_no_choice_is_refused_and_never_taken_as_the_default(object typed)
+        public void An_option_that_holds_no_choice_is_warned_of_and_the_default_is_used(object typed)
         {
             TableSnapshot settings = Example.Settings(SettingsWith(PileTables.RingDistribution, typed));
             PileInput input = PileInput.Read(Example.Workbook(settings));
@@ -190,9 +190,10 @@ namespace RebarX.UI.Tests
             Assert.False(Enum.IsDefined(typeof(RingDistribution), input.Project.Preferences.RingDistribution));
             PileSchedule schedule = PileSchedule.Build(input.Project);
             Issue issue = Cutting.ButNotices(schedule.Issues).Single();
-            Assert.Equal(PileRules.ValueImpossible + " Error", issue.RuleId + " " + issue.Severity);
+            Assert.Equal(PileRules.ValueImpossible + " Warning", issue.RuleId + " " + issue.Severity);
             Assert.Equal("Settings RebarX_Settings 5 '' Ring distribution", Describe(input.Find(issue.Cells.Single())));
-            Assert.Contains(BarRole.Ring, schedule.Types.Single().Blocked);
+            Assert.Empty(schedule.Types.Single().Blocked);
+            Assert.Equal(RingDistribution.FromTopWithBottomRing, schedule.Preferences.RingDistribution);
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
         }
 

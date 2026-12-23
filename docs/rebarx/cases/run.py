@@ -98,7 +98,7 @@ def result_md(name, facts, wrong, checks, commit):
         if t["details_left_out"]:
             out.append("- %s: the spiral and ring details are left out. %s" % (t["mark"], t["details_left_out"]))
     out += ["", "## RebarX's findings", ""]
-    out += ["- %s %s: %s. %s" % (f["severity"], f["rule"], f["title"], f["detail"] or "") for f in facts["findings"]] or ["None."]
+    out += ["- %s %s: %s. %s" % (f["severity"], f["rule"], f["title"].rstrip("."), f["detail"] or "") for f in facts["findings"]] or ["None."]
     headers = facts["bbs"]["headers"]
     out += ["", "## Bar bending schedule", "", "Lengths in mm, masses in kg.", "", "| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
     out += ["| " + " | ".join(cell(v) for v in row) + " |" for row in facts["bbs"]["rows"]]
