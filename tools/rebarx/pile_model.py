@@ -127,7 +127,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/17"
+SCHEMA = "rebarx-pile-vectors/18"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -530,6 +530,42 @@ def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
         laps.append(lap)
     return [issue("S-01", "Warning", type=mark, count=n, clear=c, minimum=minimum, lap="pairs" if pairs else "bars",
                   **{"from": a, "to": b}) for a, b, c, n in laps if c < minimum - TOL]
+
+
+def line_laps(zones, chains, s, stock):
+    """Each bar line's laps (#1583), as {from, to, bar, lines}, the bar lines that lap alike counted together, top first:
+    where two neighbouring bars of a run overlap, and where two neighbouring runs of a line do, whole, though the upper
+    run's last bar can start inside that lap. `bar` is the diameter the lap is sized by: its run's own, or the larger or
+    smaller bar's where the size changes; None where the overlap is not that bar's lap, cut short by the cage's end, or
+    where the line stopped and came back, which no lap rule sizes. Which joins are size changes is read from the zones'
+    counts here, not from the walk."""
+    k = s["lapLongitudinal"]
+    counts = [int(z["count"]) for z in zones]
+    found = {}
+    for i, chain in enumerate(chains):
+        joins = []          # for each run after the line's first: the bar that sizes its lap with the run above, or None
+        for j in range(1, len(zones)):
+            if counts[j] <= i:
+                continue
+            if counts[j - 1] <= i:
+                if any(n > i for n in counts[:j]):
+                    joins.append(None)
+            elif zones[j]["bar"] != zones[j - 1]["bar"]:
+                joins.append((max if s["sizeChangeLapBar"] == "Larger" else min)(zones[j]["bar"], zones[j - 1]["bar"]))
+        assert len(joins) == len(chain) - 1
+        pairs = [(one, other, bar) for one, other, bar in zip(chain, chain[1:], joins)]
+        for a, b, d, _, first in chain:
+            cut = stock_pieces(a, b, stock, k * d, first)
+            pairs += [(one, other, d) for one, other in zip(cut, cut[1:])]
+        for above, below, bar in pairs:
+            lo, hi = max(above[0], below[0]), min(above[1], below[1])
+            if hi - lo <= TOL:
+                continue
+            if bar is not None and abs(hi - lo - k * bar) > TOL:
+                bar = None
+            at = (round(lo, 6), round(hi, 6), bar or 0.0)
+            found[at] = found.get(at, 0) + 1
+    return [{"from": lo, "to": hi, "bar": bar or None, "lines": n} for (lo, hi, bar), n in sorted(found.items())]
 
 
 def longitudinal_bars(groups, stock, lap_phi, step):
@@ -1029,7 +1065,8 @@ def schedule(case, suggest=True, rise=None):
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
-                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
+                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars,
+                              laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock)))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 
 

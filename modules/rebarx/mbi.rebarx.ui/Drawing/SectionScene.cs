@@ -29,7 +29,7 @@ namespace mbi.rebarx.ui.drawing
         /// filled area with an arc outline, in the elevation's concrete role and wash (the owner's choice A, #1258), the spiral and the ring as arcs a fixed width on screen (where two ring marks meet at the
         /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
         /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
-        /// overlaps a size-change lap: all are drawn, side by side and touching. Each layer takes a role
+        /// overlaps a size-change lap, and a bundle has two or three (#1501): all are drawn, side by side and touching. Each layer takes a role
         /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
         /// type.
         /// </summary>
@@ -77,8 +77,9 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
             var dots = roles.ToDictionary(role => role, role => new List<Primitive>());
             IReadOnlyDictionary<double, string> rolesBySize = PileRoles.BarRolesBySize(type);
-            List<List<CageBar>> held = type.Lines.Select(line => line.Bars.Where(bar => Holds(bar.From, bar.To, cut.At)).ToList())
-                                                 .Where(here => here.Count > 0).ToList();
+            // The bars of a bundle share one place (CageBar.Place, #1501), so a zone of 13×2 bars has 13 of them.
+            List<List<CageBar>> held = type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At))
+                                                 .GroupBy(bar => bar.Place).Select(here => here.ToList()).ToList();
             for (int k = 0; k < held.Count; k++)
                 AddBars(dots, type, rolesBySize, held[k], Math.PI / 2 - FullTurn * k / held.Count);
 
@@ -88,6 +89,15 @@ namespace mbi.rebarx.ui.drawing
                 if (dots[role].Count > 0) layers.Add(new Layer("bar." + number, role, dots[role], 2));
                 number++;
             }
+
+            // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
+            // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
+            if (type.LongitudinalZones.Any(zone => zone.BarsPerBundle > 1))
+                layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
+                {
+                    new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
+                              LabelAlignment.Centre, 0, PileRoles.Annotation),
+                }, 3));
 
             return new Scene(Axis, layers, 1, version);
         }
@@ -141,8 +151,8 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The dots of one bar line's bars that hold the cut, added to their roles' lists. Each lies on the circle of the
-        /// spiral's inside diameter less the largest of them. One lies at the line's place; where two or three lap there,
+        /// The dots of one place's bars that hold the cut, added to their roles' lists. Each lies on the circle of the
+        /// spiral's inside diameter less the largest of them. One lies at the place; where a bundle's stand or more lap there,
         /// they lie side by side, each touching the next and all centred on the place, the first top down counter-clockwise
         /// of the next.
         /// </summary>

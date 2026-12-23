@@ -17,6 +17,8 @@ using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.window.core;
 using Xunit;
+// The canvas alone: the drawing namespace has a scene's Label too.
+using DrawingCanvas = mbi.platform.drawing.DrawingCanvas;
 
 namespace RebarX.UI.Tests
 {
@@ -231,7 +233,7 @@ namespace RebarX.UI.Tests
             {
                 TableEditor grid = Grid(rig.Open(RebarXContent.PilesPage).Single());
                 Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
-                int canvases = rig.Context.Canvases;
+                string drawn = drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version;
                 WindowContent content = rig.Content.Content;
                 string x = RebarXTables.Piles.Columns[2].Header;
                 Assert.Single(store.Watchers);
@@ -246,9 +248,9 @@ namespace RebarX.UI.Tests
 
                 rig.Context.RunPosted();
                 Assert.Equal(CellValue.FromNumber(1234), rig.Content.Reads[RebarXTables.Piles].Snapshot.Rows[0][x]);
-                // The drawing is made again and the window redrawn, with no Recognize: the content is the same.
+                // The drawing shows the new reads and the window is redrawn, with no Recognize: the content is the same.
                 Assert.True(rig.Context.Redraws > redraws);
-                Assert.True(rig.Context.Canvases > canvases);
+                Assert.NotEqual(drawn, drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version);
                 Assert.Same(content, rig.Content.Content);
                 Application.DoEvents();
                 Assert.Equal(CellValue.FromNumber(1234), grid.Rows[0].Cells[x].Value);
@@ -499,13 +501,13 @@ namespace RebarX.UI.Tests
                 Assert.DoesNotContain(rig.Content, ServiceHandlers(rig));
 
                 int redraws = rig.Context.Redraws;
-                int canvases = rig.Context.Canvases;
+                string drawn = drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version;
                 rig.Context.RunPosted();
                 Application.DoEvents();
                 Assert.Equal(reads, store.Counted.ReadsOf(PileTables.Piles));
                 Assert.Same(before, rig.Content.Reads);
                 Assert.Equal(redraws, rig.Context.Redraws);
-                Assert.Equal(canvases, rig.Context.Canvases);
+                Assert.Equal(drawn, drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version);
 
                 // A value typed in the view after the content went reaches nothing.
                 Type(grid, 0, depth, "1650");
@@ -798,8 +800,6 @@ namespace RebarX.UI.Tests
 
         public int Redraws { get; private set; }
 
-        public int Canvases { get; private set; }
-
         public List<string> TabsShown { get; } = new List<string>();
 
         public List<string> Warnings { get; } = new List<string>();
@@ -830,7 +830,6 @@ namespace RebarX.UI.Tests
 
         public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption)
         {
-            Canvases++;
             return new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
         }
 

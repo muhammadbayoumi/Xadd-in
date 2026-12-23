@@ -540,7 +540,7 @@ namespace RebarX.UI.Tests
                     RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.RoundAsCode), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
-                    H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength),
+                    H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength), H(PileTables.BundleLapStagger),
                 }, Column(sections[0]));
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
@@ -626,6 +626,7 @@ namespace RebarX.UI.Tests
                     // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
                     { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
                     { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48d" },
+                    { H(PileTables.BundleLapStagger), "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap" },
                     { H(PileTables.LapRing), "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld" },
                     { H(PileTables.RoundAsCode), "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
@@ -699,6 +700,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.BarShapeReference), "BS 8666:2020" },     // a new project's (#1555 -7963703376)
                     { H(PileTables.KeyPlanPiles), "Type" },
                     { H(PileTables.BarsPastZoneChange), "None" },
+                    { H(PileTables.BundleLapStagger), "1.3 laps" },
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode) }).OrderBy(k => k, StringComparer.Ordinal),
