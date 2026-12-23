@@ -11,9 +11,17 @@ namespace mbi.rebarx.ui.drawing
     public enum PileLeftOutReason
     {
         /// <summary>
-        /// An Error stopped a bar type of it, or its section is unknown, or its mark is repeated (V-03), so the core keeps no
-        /// type under it. The Error itself is in the schedule's issues. An Error that stops no bar type, such as a typed pile
-        /// count that is not whole, leaves the type drawn, as it leaves the type on the bar schedule.
+        /// Its bars run into each other (<see cref="PileTypeSchedule.BarsCollide"/>), the one thing the owner's rule stops a
+        /// drawing for (#1839). The bar schedule still lists them where they could be worked out.
+        /// </summary>
+        BarsCollide,
+
+        /// <summary>Its Diameter, Cover or Cage length is missing or cannot be used, so there is no pile to draw (#1839).</summary>
+        SizeMissing,
+
+        /// <summary>
+        /// An Error left a bar type of it out (<see cref="PileTypeSchedule.DrawingStops"/>), such as zones that leave a gap
+        /// (Z-01). A Warning stops no drawing.
         /// </summary>
         Error,
 
@@ -27,12 +35,15 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>A pile type the project's drawings leave out, and why (the owner's answer, #310 -7736065657).</summary>
     public sealed class PileLeftOut
     {
-        internal PileLeftOut(string mark, PileLeftOutReason reason, double? cageLength)
+        internal PileLeftOut(string mark, PileLeftOutReason reason, double cageLength, string shortCage = null)
         {
             Mark = mark;
             Reason = reason;
             CageLength = cageLength;
+            _shortCage = shortCage;
         }
+
+        private readonly string _shortCage;      // PileScenes.ShortCage
 
         /// <summary>The pile type's mark.</summary>
         public string Mark { get; }
@@ -41,10 +52,28 @@ namespace mbi.rebarx.ui.drawing
         public PileLeftOutReason Reason { get; }
 
         /// <summary>
-        /// Its cage's length as typed, mm, which the window names for <see cref="PileLeftOutReason.Proportion"/>; <c>null</c>
-        /// for a repeated mark, whose rows give no one length.
+        /// Its cage's length as typed, mm, which the window names for <see cref="PileLeftOutReason.Proportion"/>; NaN when blank.
         /// </summary>
-        public double? CageLength { get; }
+        public double CageLength { get; }
+
+        /// <summary>
+        /// The reason in the words the Drawing tab and Cage's type line give after "Not drawn". A proportion names the
+        /// cage where it is too short (<see cref="PileScenes.ShortCage"/>); one too long, and an Error, are the enum's names
+        /// for now (#1464).
+        /// </summary>
+        internal string Why
+        {
+            get
+            {
+                switch (Reason)
+                {
+                    case PileLeftOutReason.BarsCollide: return "bars run into each other";
+                    case PileLeftOutReason.SizeMissing: return "needs a valid Diameter, Cover and Cage length";
+                    case PileLeftOutReason.Proportion: return _shortCage ?? Reason.ToString();
+                    default: return Reason.ToString();
+                }
+            }
+        }
     }
 
     /// <summary>One cross-section of a pile type: where it is cut, and its scene.</summary>
@@ -84,9 +113,9 @@ namespace mbi.rebarx.ui.drawing
     }
 
     /// <summary>
-    /// The project's drawings (plan #310, part R2f2): every pile type drawn whole, or left out with its reason. A type is
-    /// whole or absent (the owner's answer 4, #310 -7690109669): no type is drawn in part, and none is left out without a
-    /// reason (#310 -7736065657).
+    /// The project's drawings (plan #310, part R2f2): every pile type drawn, or left out with its reason. A type is drawn
+    /// with the bars it has: a bar type a Warning left out is absent from its drawings (the owner's rule, #1839), and no type
+    /// is left out without a reason (#310 -7736065657).
     /// </summary>
     public sealed class PileDrawings
     {
@@ -100,19 +129,16 @@ namespace mbi.rebarx.ui.drawing
         public IReadOnlyList<PileTypeDrawing> Types { get; }
 
         /// <summary>
-        /// The types left out, each with its reason: those of the schedule in its order, then each repeated mark in the order
-        /// of its issue.
+        /// The types left out, each with its reason, in the schedule's order.
         /// </summary>
         public IReadOnlyList<PileLeftOut> LeftOut { get; }
 
         /// <summary>
-        /// Draws every pile type of a schedule. A type an Error stopped, by a blocked bar type or an unknown section, is left
-        /// out for the Error; one whose elevation's exaggeration no scene takes is left out for its proportion. Each type is
+        /// Draws every pile type of a schedule. A type is left out only where its drawing stops
+        /// (<see cref="PileLeftOutReason"/>), or where its elevation's exaggeration is one no scene takes. Each type is
         /// asked before it is drawn, by the same rule the elevation refuses by, and the version is checked first, so no
-        /// scene is begun and none refuses. Each repeated mark (V-03), which the core keeps no type under, is left out for an
-        /// Error too, read from the subject its issue blocks (<c>PileScheduleBuilder</c>, V-03), so no type with a mark is
-        /// left out without a reason. A type row with no mark (V-02) is in neither list: it has no mark to list it under, and
-        /// its Error is in the schedule's issues.
+        /// scene is begun and none refuses. A mark typed twice (V-03) is drawn from its first row. A type row with no mark
+        /// (V-02) is in neither list: it has no mark to list it under, and its Warning is in the schedule's issues.
         /// </summary>
         /// <param name="schedule">The project's schedule, as the core computed it.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
@@ -150,7 +176,7 @@ namespace mbi.rebarx.ui.drawing
         /// (#1299 stage 5, cost): one pass over the types, each asked only whether it is drawn.
         /// </summary>
         /// <param name="schedule">The project's schedule, as the core computed it.</param>
-        /// <returns>The types left out: those of the schedule in its order, then each repeated mark in the order of its issue.</returns>
+        /// <returns>The types left out, in the schedule's order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="schedule"/> is null.</exception>
         public static IReadOnlyList<PileLeftOut> LeftOutOf(PileSchedule schedule)
         {
@@ -159,10 +185,8 @@ namespace mbi.rebarx.ui.drawing
             foreach (PileTypeSchedule type in schedule.Types)
             {
                 PileLeftOutReason? refusal = PileScenes.Refusal(type);
-                if (refusal != null) leftOut.Add(new PileLeftOut(type.Mark, refusal.Value, type.Row.CageLength));
+                if (refusal != null) leftOut.Add(new PileLeftOut(type.Mark, refusal.Value, type.Row.CageLength, PileScenes.ShortCage(type)));
             }
-            foreach (string mark in RepeatedMarks.Of(schedule))
-                leftOut.Add(new PileLeftOut(mark, PileLeftOutReason.Error, null));
             return new ReadOnlyCollection<PileLeftOut>(leftOut);
         }
     }

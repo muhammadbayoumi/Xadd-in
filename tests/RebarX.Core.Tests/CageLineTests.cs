@@ -368,7 +368,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_blocked_longitudinal_bar_type_has_no_lines_and_no_laps()
         {
-            var input = new Input { Preferences = Input.With(lapLong: 250) };
+            var input = new Input().WithLongitudinal(0, 12000, 0, 20);     // no bars to lay
 
             PileSchedule schedule = input.Build();
 
@@ -379,14 +379,36 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_lap_too_long_to_cut_leaves_no_lines_and_no_laps()
+        public void A_lap_of_half_a_stock_bar_has_its_lines_and_its_laps()
         {
-            // K-01 stops the T32 bars without stopping their arrangement: no line and no lap is given for them all the same.
+            // K-01 warns of the T32 lap, 3200 of a 6000 bar, and it is used: the T32 bars stand 0 to 6000 and 2800 to 8200, and the
+            // T25, lapped 2500, 5000 to 11000 and 8500 to 12000.
             var input = new Input { Preferences = Input.With(stock: 6000, lapLong: 100) }.WithLongitudinal(0, 5000, 16, 32, 5000, 12000, 16, 25);
 
             PileSchedule schedule = input.Build();
 
-            Expect.Single(schedule, PileRules.LapTooLong);
+            Assert.Empty(Expect.Single(schedule, PileRules.LapTooLong).Blocks);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(16, p1.Lines.Count);
+            Assert.All(p1.Lines, line => Assert.Equal(new[] { (0.0, 6000.0), (2800.0, 8200.0), (5000.0, 11000.0), (8500.0, 12000.0) },
+                                                      line.Bars.Select(b => (b.From, b.To))));
+            Assert.Equal(new[] { (2800.0, 8200.0), (8500.0, 11000.0) }, p1.Laps.Select(l => (l.From, l.To)));
+        }
+
+        [Theory]
+        [InlineData(20.0)]
+        [InlineData(25.0)]     // the size changes at 6 m, so the rings sit inside the bars' arrangement
+        public void A_lap_no_stock_bar_can_cut_leaves_no_lines_and_no_laps(double upper)
+        {
+            // 100 x 20 = 2000 of a 1000 bar, and the lap a blank takes is longer than the bar too (K-01).
+            var input = new Input { Preferences = Input.With(stock: 1000, lapLong: 100) }
+                .WithLongitudinal(0, 6000, 16, upper, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Contains((OutputKind.LongitudinalBars, "P1"),
+                            schedule.Issues.Single(i => i.RuleId == PileRules.LapTooLong && i.Data["role"] == "longitudinal")
+                                           .Blocks.Select(b => (b.Kind, b.Subject)));
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.True(p1.IsBlocked(BarRole.Longitudinal));
             Assert.Empty(p1.Lines);

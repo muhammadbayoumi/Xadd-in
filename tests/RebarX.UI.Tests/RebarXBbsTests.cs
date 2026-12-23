@@ -76,11 +76,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_left_out_still_writes_every_block_and_column()
         {
-            // P1's ring size is 0 (V-01): the type is left out, and every table keeps its columns, the schedule with no rows.
-            TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
+            // P1's diameter is 0 (V-01): the type is left out, and every table keeps its columns, the schedule with no rows.
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 0, 75, 18000, 24));
             ResultSheet complete = Set().Sheets[0];
 
-            ResultSheet sheet = Set(rings).Sheets[0];
+            ResultSheet sheet = Set(types).Sheets[0];
 
             Assert.Equal(complete.Blocks.Select(b => b.Title), sheet.Blocks.Select(b => b.Title));
             Assert.Equal(complete.Tables.Select(Headers), sheet.Tables.Select(Headers));

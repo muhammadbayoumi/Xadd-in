@@ -375,7 +375,9 @@ namespace mbi.rebarx.core
         /// </summary>
         internal static string BarMark(string typeMark, int number)
         {
-            return string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", typeMark, number);
+            // A mark too long for its bars' marks to fit a cell is cut short there (V-05, #1839).
+            string type = typeMark.Length > MaxLength ? typeMark.Substring(0, MaxLength) : typeMark;
+            return string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", type, number);
         }
     }
 
@@ -784,42 +786,45 @@ namespace mbi.rebarx.core
             BundleLapStagger = bundleLapStagger;
         }
 
+        /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
+        internal PilePreferences Copy() => (PilePreferences)MemberwiseClone();
+
         private static string Text(string value) => (value ?? string.Empty).Trim();
 
         private static double OrDefault(double value, double blank) => double.IsNaN(value) ? blank : value;
 
         /// <summary>The length of a stock bar, mm.</summary>
-        public double StockLength { get; }
+        public double StockLength { get; internal set; }
 
         /// <summary>The lap of the longitudinal bars, in bar diameters; NaN when blank, which takes the code's lap.</summary>
-        public double LapLongitudinal { get; }
+        public double LapLongitudinal { get; internal set; }
 
         /// <summary>The lap of the spiral bars, in bar diameters; NaN when blank, which takes the code's lap.</summary>
-        public double LapSpiral { get; }
+        public double LapSpiral { get; internal set; }
 
         /// <summary>The lap that closes a ring, in bar diameters; NaN when blank, which takes the spiral's of a small bar.</summary>
-        public double LapRing { get; }
+        public double LapRing { get; internal set; }
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
-        public double MinClearSpacing { get; }
+        public double MinClearSpacing { get; internal set; }
 
         /// <summary>The cover a type that gives none takes, mm; NaN when blank or unreadable.</summary>
         public double Cover { get; }
 
         /// <summary>Which bar runs on where the bar size changes, by one lap of the larger bar; a value outside the enum is refused.</summary>
-        public BarPastSizeChange BarPastSizeChange { get; }
+        public BarPastSizeChange BarPastSizeChange { get; internal set; }
 
         /// <summary>Where longitudinal bars added going down start; a value outside the enum is refused.</summary>
-        public AddedBarsStart AddedBarsStart { get; }
+        public AddedBarsStart AddedBarsStart { get; internal set; }
 
         /// <summary>How S-01 counts the bars at a lap; a value outside the enum is refused.</summary>
-        public LapClearSpacing LapClearSpacing { get; }
+        public LapClearSpacing LapClearSpacing { get; internal set; }
 
         /// <summary>How a ring zone's rings are spread; a value outside the enum is refused.</summary>
-        public RingDistribution RingDistribution { get; }
+        public RingDistribution RingDistribution { get; internal set; }
 
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
-        public SpiralEndTurns SpiralEndTurns { get; }
+        public SpiralEndTurns SpiralEndTurns { get; internal set; }
 
         /// <summary>
         /// Whether the schedule rounds as its bar-shapes reference says (#1556: the owner's check box beside the code,
@@ -829,7 +834,7 @@ namespace mbi.rebarx.core
         /// so that no bar is short, and the dimensions stay as they are worked out. Null is a box neither ticked nor cleared:
         /// V-01 refuses it, as it refused #670's step outside its choices, and stops every bar, so no length is rounded by it.
         /// </summary>
-        public bool? RoundAsCode { get; }
+        public bool? RoundAsCode { get; internal set; }
 
         /// <summary>
         /// The box a new project is made with, and the box a blank cell reads as: ticked (#1556, the owner's
@@ -864,10 +869,10 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>The standard the bar shapes are read from; a value outside the enum is refused.</summary>
-        public BarShapeReference BarShapeReference { get; }
+        public BarShapeReference BarShapeReference { get; internal set; }
 
         /// <summary>Which piles the drawing sheet's key plan shows; a value outside the enum is refused.</summary>
-        public KeyPlanPiles KeyPlanPiles { get; }
+        public KeyPlanPiles KeyPlanPiles { get; internal set; }
 
         /// <summary>
         /// A bar type's lap for a bar, in bar diameters: its typed preference, or where that is blank the code's for the bar
@@ -908,6 +913,28 @@ namespace mbi.rebarx.core
             return double.IsNaN(LapLongitudinal) && bundle == 3 ? BundleOfThreeLap : 1;
         }
 
+        /// <summary>
+        /// The settings a bar's lap is read from: these; or, where a typed lap is as long as the stock bar and so cannot be cut,
+        /// these with that lap blank (K-01, #1839). The schedule and the sheet's notes both read it here.
+        /// </summary>
+        internal PilePreferences LapSource(BarRole role, double bar)
+        {
+            if (role == BarRole.Ring || double.IsNaN(TypedLap(role)) || Cuts(LapLength(role, bar))) return this;
+            PilePreferences blank = Copy();
+            if (role == BarRole.Longitudinal) blank.LapLongitudinal = double.NaN;
+            else blank.LapSpiral = double.NaN;
+            return blank;
+        }
+
+        /// <summary>
+        /// Whether a stock bar is longer than a lap by one step of the cut lengths or more, so that each bar of a run reaches
+        /// further than the one above it.
+        /// </summary>
+        internal bool Cuts(double lap)
+        {
+            return lap < StockLength && BarCutting.RoundDown(StockLength - lap, CutLengthStep) >= CutLengthStep;
+        }
+
         /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>
         private double TypedLap(BarRole role)
         {
@@ -941,13 +968,13 @@ namespace mbi.rebarx.core
         /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock
         /// bars again (#344).
         /// </summary>
-        public double Projection { get; }
+        public double Projection { get; internal set; }
 
         /// <summary>
         /// How far every pile's head enters its cap, mm (#788, issuecomment-7836615841): the cap's soffit is the cut-off less
         /// it, and its top the soffit and the cap's thickness. NaN when blank, which is none.
         /// </summary>
-        public double Embedment { get; }
+        public double Embedment { get; internal set; }
 
         /// <summary>
         /// The bottom cover a type that gives none takes, mm (#1304), as given; NaN when blank, which takes
@@ -1032,16 +1059,16 @@ namespace mbi.rebarx.core
         /// How far the longitudinal bars that stop where a zone has fewer bars run past the zone above (#1494); a value
         /// outside the enum is refused.
         /// </summary>
-        public BarsPastZoneChange BarsPastZoneChange { get; }
+        public BarsPastZoneChange BarsPastZoneChange { get; internal set; }
 
         /// <summary>
         /// That run, mm, when <see cref="BarsPastZoneChange"/> is <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/>;
         /// NaN when blank.
         /// </summary>
-        public double BarsPastZoneChangeLength { get; }
+        public double BarsPastZoneChangeLength { get; internal set; }
 
         /// <summary>How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.</summary>
-        public BundleLapStagger BundleLapStagger { get; }
+        public BundleLapStagger BundleLapStagger { get; internal set; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -1143,6 +1170,9 @@ namespace mbi.rebarx.core
         internal abstract BarRole Role { get; }
 
         internal abstract string Table { get; }
+
+        /// <summary>The same row with its zone ending higher, at the cage's end (Z-01, #1839).</summary>
+        internal abstract PileZoneRow EndingAt(double to);
     }
 
     /// <summary>A longitudinal zone: how many bars of which size.</summary>
@@ -1181,6 +1211,8 @@ namespace mbi.rebarx.core
             get { return BarRole.Longitudinal; }
         }
 
+        internal override PileZoneRow EndingAt(double to) => new LongitudinalZoneRow(Row, Type, From, to, Count, Bar, BarsPerBundle);
+
         internal override string Table
         {
             get { return PileTables.Longitudinal; }
@@ -1211,6 +1243,8 @@ namespace mbi.rebarx.core
             get { return BarRole.Spiral; }
         }
 
+        internal override PileZoneRow EndingAt(double to) => new SpiralZoneRow(Row, Type, From, to, Bar, Pitch);
+
         internal override string Table
         {
             get { return PileTables.Spiral; }
@@ -1240,6 +1274,8 @@ namespace mbi.rebarx.core
         {
             get { return BarRole.Ring; }
         }
+
+        internal override PileZoneRow EndingAt(double to) => new RingZoneRow(Row, Type, From, to, Bar, Spacing);
 
         internal override string Table
         {
