@@ -462,6 +462,7 @@ namespace mbi.rebarx.ui
                 view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 view.Margin = Padding.Empty;
                 view.UnderAnother = i > 0;
+                view.OneOfSeveral = true;
                 stack.Controls.Add(view, 0, i);
                 views.Add(view);
             }

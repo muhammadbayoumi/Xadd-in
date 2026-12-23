@@ -69,6 +69,7 @@ namespace mbi.platform.window
             Color card = Over(page, t.Card);
             Color band = dark ? page : Over(card, t.Muted);
             Color popover = Over(page, t.Popover);
+            Color current = Over(card, t.Tertiary);
             return new TableEditorColours(
                 pack.Id,
                 dark,
@@ -110,7 +111,15 @@ namespace mbi.platform.window
                 Over(card, t.Info),
                 Over(card, t.Destructive600),
                 Over(card, t.Destructive600),
-                Over(card, t.Warning600)) { Page = page };
+                Over(card, t.Warning600))
+            {
+                Page = page,
+                // The current row, as concept v26 draws it (v26.html:75; the roles in #1698 -7980782972). An inherited value
+                // takes muted-foreground there: in Clay tertiary-foreground is under 4.5:1 on that ground.
+                CurrentRow = current,
+                CurrentRowBar = Over(current, t.BrandLink),
+                CurrentRowInherited = Over(current, t.MutedForeground)
+            };
         }
 
         /// <summary>
@@ -161,6 +170,15 @@ namespace mbi.platform.window
 
         /// <summary><c>background</c>: the page's ground, which the grid shows where it has no rows; a contrast theme's window colour.</summary>
         public Color Page { get; private set; }
+
+        /// <summary><c>tertiary</c>: the ground of the row the cursor is on; <c>null</c> in a contrast theme, which keeps Windows' look.</summary>
+        public Color? CurrentRow { get; private set; }
+
+        /// <summary><c>brand-link</c>: the bar at the current row's left.</summary>
+        public Color CurrentRowBar { get; private set; }
+
+        /// <summary><c>muted-foreground</c>: an inherited value on the current row.</summary>
+        public Color CurrentRowInherited { get; private set; }
 
         /// <summary><c>foreground</c>: the cells' text.</summary>
         public Color Foreground { get; }

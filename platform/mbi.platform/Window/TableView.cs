@@ -957,6 +957,16 @@ namespace mbi.platform.window
 
         private bool _underAnother;
 
+        /// <summary>
+        /// Whether the page holds other tables too, as Cage does: the table's current row is then shaded only while it holds
+        /// the keys (<see cref="TableEditor.ShadesOnlyWithTheKeys"/>).
+        /// </summary>
+        public bool OneOfSeveral
+        {
+            get => _editor.ShadesOnlyWithTheKeys;
+            set => _editor.ShadesOnlyWithTheKeys = value;
+        }
+
         private int RoomAbove => _underAnother ? DpiScale.ToPixels(PageArea.BodyInset, _dpi) : 0;
 
         // The words between two of the legend's kinds.

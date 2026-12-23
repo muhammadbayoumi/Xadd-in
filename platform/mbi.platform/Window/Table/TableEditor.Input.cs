@@ -484,7 +484,7 @@ namespace mbi.platform.window
         {
             _leaving = false;
             base.OnEnter(e);
-            InvalidateCurrentCell();
+            InvalidateCurrentRow();
         }
 
         /// <inheritdoc />
@@ -492,7 +492,7 @@ namespace mbi.platform.window
         {
             _leaving = true;
             base.OnLeave(e);
-            InvalidateCurrentCell();
+            InvalidateCurrentRow();
         }
 
         /// <inheritdoc />

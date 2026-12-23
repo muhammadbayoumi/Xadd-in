@@ -239,6 +239,75 @@ namespace Platform.Tests.Window
             }
         }
 
+        // The colour the table draws at a point of a row, from the row header's left edge.
+        private static Color At(Bitmap picture, TableView table, int row, int x) =>
+            picture.GetPixel(table.Editor.Left + x, table.Editor.Top + table.Editor.ColumnHeadersHeight + row * table.Editor.Rows[0].Height + 4);
+
+        // Where a column starts in the grid, added up: Windows measures no cell of a grid that is not on screen.
+        private static int LeftOf(TableView table, DataGridViewColumn column) =>
+            table.Editor.RowHeadersWidth + table.Editor.Columns.Cast<DataGridViewColumn>().Where(c => c.DisplayIndex < column.DisplayIndex).Sum(c => c.Width);
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_current_row_is_shaded_with_a_bar_at_its_left_and_moves_with_the_cursor(bool dark)
+        {
+            WindowTheme theme = dark ? Dark : Light;
+            TableEditorColours colours = TableEditorColours.For(theme);
+            With(theme, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.PerformLayout();
+                for (int current = 0; current < 2; current++)
+                {
+                    table.Editor.CurrentCell = table.Editor.Rows[current].Cells[0];
+                    using (Bitmap picture = Drawn(table))
+                    {
+                        Assert.Equal(colours.CurrentRowBar.ToArgb(), At(picture, table, current, 2).ToArgb());
+                        Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, current, 3).ToArgb());
+                        // The last data column, clear of its words, and the ×'s cell.
+                        int last = LeftOf(table, table.Editor.Columns[1]) + 2;
+                        Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, current, last).ToArgb());
+                        int delete = LeftOf(table, table.Editor.Columns["mbi.delete"]) + 1;
+                        Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, current, delete).ToArgb());
+                        foreach (int x in new[] { 2, 3, last, delete })
+                            Assert.Equal(colours.Background.ToArgb(), At(picture, table, 1 - current, x).ToArgb());
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void One_of_several_tables_shades_its_row_only_while_it_has_the_keys_and_a_contrast_theme_never()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.Editor.CurrentCell = table.Editor.Rows[0].Cells[0];
+                Assert.True(table.Editor.CurrentRowShownAt(0));
+                table.OneOfSeveral = true;
+                Assert.Equal(table.Editor.SelectionShown, table.Editor.CurrentRowShownAt(0));
+                table.Editor.RowMenu.Show(table.Editor, Point.Empty);
+                Assert.True(table.Editor.CurrentRowShownAt(0));
+                table.Editor.RowMenu.Close();
+                table.OneOfSeveral = false;
+                table.ApplyTheme(WindowTheme.Contrast());
+                Assert.False(table.Editor.CurrentRowShownAt(0));
+            });
+        }
+
+        [Fact]
+        public void Every_word_of_the_current_row_can_be_read_and_its_bar_seen_in_every_pack()
+        {
+            foreach (Pack pack in PackRegistry.All)
+            {
+                TableEditorColours c = TableEditorColours.From(pack);
+                foreach (Color words in new[] { c.Foreground, c.DerivedText, c.CurrentRowInherited })
+                    Assert.True(PackColours.ContrastRatio(words, c.CurrentRow.Value) >= 4.5, pack.Id);
+                Assert.True(PackColours.ContrastRatio(c.CurrentRowBar, c.CurrentRow.Value) >= 3.0, pack.Id);
+            }
+        }
+
         [Fact]
         public void A_contrast_theme_and_a_record_draw_no_card()
         {
