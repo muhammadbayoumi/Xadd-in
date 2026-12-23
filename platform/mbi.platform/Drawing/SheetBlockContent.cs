@@ -325,6 +325,88 @@ namespace mbi.platform.drawing
             return primitives.AsReadOnly();
         }
 
+        // ---- title block, five rows (#1557) ------------------------------------------------------------------
+
+        // Capital heights by role, ISO 3098's sizes, as the owner chose on 2026-12-22 (#1469 -7951549115).
+        private const double NameCapMm = 1.8, SecondLineCapMm = 1.8, ValueCapMm = 2.5, TitleCapMm = 3.5, NumberCapMm = 3.5;
+
+        // A Label's size is its font's em until #1261 makes it the capital height. Segoe UI's capitals are 1434 of the em's
+        // 2048 units, and its box ends 514 units under the baseline (OS/2 sCapHeight, hhea descender).
+        private const double CapPerEm = 1434.0 / 2048, DescentPerEm = 514.0 / 2048;
+
+        /// <summary>The five-row title block's height: 60 mm, its rows 10, 16, 10, 10 and 14 mm (#1557 -7971087046).</summary>
+        public static double IsoTitleBlockHeightMm() => 10 + 16 + 10 + 10 + 14;
+
+        /// <summary>
+        /// The title block with ISO 7200's fields, as the owner agreed on 2026-12-23 (#1557 -7971087046), with no block
+        /// label. From the box's top:
+        /// LEGAL OWNER and DOCUMENT TYPE, half the width each, 10 mm;
+        /// DRAWING TITLE, the title over the supplementary title, 16 mm;
+        /// DRAWN, REVIEWED and APPROVED, a third each, 10 mm;
+        /// SCALE, SHEET SIZE, UNITS and SHEET, a quarter each, 10 mm;
+        /// DRAWING NO. on a half, REV. on an eighth and DATE on the rest, 14 mm.
+        /// Each cell has its name small and gray at its top left and its value centred near its foot. The capitals are
+        /// 1.8 mm high in the names and the supplementary title, 2.5 in the values, and 3.5 in the title, the drawing
+        /// number and the revision (#1469). As in <see cref="TitleBlock"/>, a blank value leaves its cell empty, and a
+        /// text too long for its cell is drawn whole.
+        /// </summary>
+        /// <exception cref="ArgumentException">The box is empty or lower than <see cref="IsoTitleBlockHeightMm"/>.</exception>
+        public static IReadOnlyList<Primitive> IsoTitleBlock(Bounds box, string legalOwner, string documentType, string title,
+                                                             string supplementaryTitle, string drawn, string reviewed, string approved,
+                                                             string scale, string sheetSize, string units, string sheet,
+                                                             string number, string revision, string date)
+        {
+            Fits(box, IsoTitleBlockHeightMm());
+            var primitives = new List<Primitive>();
+            double titles = box.MaxY - 10, people = titles - 16, technical = people - 10, identity = technical - 10;
+
+            IsoRow(primitives, box, box.MaxY, 10, 2, ("LEGAL OWNER", legalOwner, 1.0 / 2, ValueCapMm), ("DOCUMENT TYPE", documentType, 1.0 / 2, ValueCapMm));
+
+            primitives.Add(Segment(box.MinX, titles, box.MaxX, titles));
+            IsoName(primitives, box.MinX, titles, "DRAWING TITLE");
+            CapText(primitives, box.Centre.X, titles - 9.7, title, TitleCapMm);
+            CapText(primitives, box.Centre.X, titles - 13.4, supplementaryTitle, SecondLineCapMm);
+
+            primitives.Add(Segment(box.MinX, people, box.MaxX, people));
+            IsoRow(primitives, box, people, 10, 2, ("DRAWN", drawn, 1.0 / 3, ValueCapMm), ("REVIEWED", reviewed, 1.0 / 3, ValueCapMm),
+                   ("APPROVED", approved, 1.0 / 3, ValueCapMm));
+
+            primitives.Add(Segment(box.MinX, technical, box.MaxX, technical));
+            IsoRow(primitives, box, technical, 10, 2, ("SCALE", scale, 1.0 / 4, ValueCapMm), ("SHEET SIZE", sheetSize, 1.0 / 4, ValueCapMm),
+                   ("UNITS", units, 1.0 / 4, ValueCapMm), ("SHEET", sheet, 1.0 / 4, ValueCapMm));
+
+            primitives.Add(Segment(box.MinX, identity, box.MaxX, identity));
+            IsoRow(primitives, box, identity, 14, 3.5, ("DRAWING NO.", number, 1.0 / 2, NumberCapMm), ("REV.", revision, 1.0 / 8, NumberCapMm),
+                   ("DATE", date, 3.0 / 8, ValueCapMm));
+            return primitives.AsReadOnly();
+        }
+
+        // One row's cells, a rule between each two, their values on one baseline this far above the row's foot.
+        private static void IsoRow(List<Primitive> primitives, Bounds box, double top, double height, double baseline,
+                                   params (string Name, string Value, double Share, double Cap)[] cells)
+        {
+            double x = box.MinX;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                double width = box.Width * cells[i].Share;
+                if (i > 0) primitives.Add(Segment(x, top, x, top - height));
+                IsoName(primitives, x, top, cells[i].Name);
+                CapText(primitives, x + width / 2, top - height + baseline, cells[i].Value, cells[i].Cap);
+                x += width;
+            }
+        }
+
+        // A cell's name: its box 0.6 mm under the cell's top, which puts its capitals 1.6 mm under it, as #1469's page does.
+        private static void IsoName(List<Primitive> primitives, double x, double top, string name)
+            => AddText(primitives, x + SheetBlocks.LabelInsetMm, top - 0.6, name, NameCapMm / CapPerEm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);
+
+        // A centred text by its baseline and its capitals' height.
+        private static void CapText(List<Primitive> primitives, double x, double baseline, string text, double cap)
+        {
+            double em = cap / CapPerEm;
+            AddText(primitives, x, baseline - DescentPerEm * em, text, em, LabelAlignment.BottomCentre, SheetRoles.Text);
+        }
+
         // ---- helpers -----------------------------------------------------------------------------------------
 
         private static void Fits(Bounds box, double height)
