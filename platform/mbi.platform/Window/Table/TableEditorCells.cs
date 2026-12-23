@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 
@@ -182,6 +183,8 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceCell : DataGridViewComboBoxCell
     {
+        public override Type EditType => typeof(TableChoiceBox);
+
         /// <summary>
         /// Where the editor draws the glyph, so its tooltip shows there (#147 S6): in the room the cell keeps (#147 round 8),
         /// or, on the current cell, left of Windows' drop-down arrow, where Windows lays it out (#147 S7).
@@ -328,6 +331,156 @@ namespace mbi.platform.window
                 get => TableCellWords.Value(Owner) ?? base.Value;
                 set { } // changes nothing: see TableCellWords.Value
             }
+        }
+    }
+
+    /// <summary>
+    /// The box a list cell is edited in (#1718): Windows' own for a combo box cell, made to take text as
+    /// <see cref="TableEditor"/> opens it. Windows wrote its own for a fixed list, so it tells the grid of no text typed, and
+    /// leaves the cell on the caret keys.
+    /// </summary>
+    internal sealed class TableChoiceBox : DataGridViewComboBoxEditingControl
+    {
+        private const int CB_GETCOMBOBOXINFO = 0x0164;
+
+        private readonly ExactList _list = new ExactList();
+
+        // What the list opened over, which Escape gives back.
+        private string _textAtOpen = string.Empty;
+
+        /// <summary>Whether text was typed in this edit: it stands over an item the pointer only rests on.</summary>
+        internal bool Typed { get; set; }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            IntPtr list = ListWindow();
+            if (list != IntPtr.Zero) _list.AssignHandle(list);
+        }
+
+        // The box's own list window, as Windows answers CB_GETCOMBOBOXINFO. The message goes by WinForms' own managed
+        // DefWndProc, with no native call of the platform's, as PageTree's does.
+        private IntPtr ListWindow()
+        {
+            int size = Marshal.SizeOf(typeof(ComboBoxInfo));
+            IntPtr at = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(new ComboBoxInfo { Size = size }, at, false);
+                Message m = Message.Create(Handle, CB_GETCOMBOBOXINFO, IntPtr.Zero, at);
+                DefWndProc(ref m);
+                return m.Result == IntPtr.Zero ? IntPtr.Zero : ((ComboBoxInfo)Marshal.PtrToStructure(at, typeof(ComboBoxInfo))).List;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(at);
+            }
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            _list.ReleaseHandle();
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void OnTextUpdate(EventArgs e)
+        {
+            base.OnTextUpdate(e);
+            Typed = true;
+            EditingControlValueChanged = true;
+            EditingControlDataGridView?.NotifyCurrentCellDirty(true);
+        }
+
+        /// <summary>The caret after the value where the grid does not ask for it selected (F2), as in a text cell.</summary>
+        public override void PrepareEditingControlForEdit(bool selectAll)
+        {
+            base.PrepareEditingControlForEdit(selectAll);
+            Typed = false;
+            if (!selectAll) Select(Text.Length, 0);
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            _textAtOpen = Text;
+            base.OnDropDown(e);
+        }
+
+        /// <summary>
+        /// Enter on an open list takes the item and is then the grid's own Enter: one press picks and moves down. Escape on one
+        /// closes it on the text it opened over, and a second Escape is the grid's, which gives the cell's value back.
+        /// </summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape && DroppedDown)
+            {
+                DroppedDown = false;
+                if (Text != _textAtOpen)
+                {
+                    SelectedIndex = -1;
+                    Text = _textAtOpen;
+                    Select(Text.Length, 0);
+                }
+                return true;
+            }
+            if (keyData == Keys.Enter && DroppedDown)
+            {
+                // Closed this way, Windows drops the item the pointer is on, the one the list shows as chosen.
+                int shown = SelectedIndex;
+                DroppedDown = false;
+                if (!Typed && shown >= 0) SelectedIndex = shown;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        /// <summary>The caret keys stay in the text while there is text for them to act on, by Windows' rule for a text cell.</summary>
+        public override bool EditingControlWantsInputKey(Keys keyData, bool dataGridViewWantsInputKey)
+        {
+            if (!DroppedDown)
+            {
+                switch (keyData & Keys.KeyCode)
+                {
+                    case Keys.Left:
+                        if (SelectionLength > 0 || SelectionStart > 0) return true;
+                        break;
+                    case Keys.Right:
+                        if (SelectionLength > 0 || SelectionStart < Text.Length) return true;
+                        break;
+                    case Keys.Home:
+                    case Keys.End:
+                        if (SelectionLength < Text.Length) return true;
+                        break;
+                }
+            }
+            return base.EditingControlWantsInputKey(keyData, dataGridViewWantsInputKey);
+        }
+
+        /// <summary>
+        /// The box's own list window. As the list opens or closes, and as the box is resized, Windows asks it for the first item
+        /// that starts with the text and puts that item in the text's place: 1 became 10. It is asked for the item that is the
+        /// text instead, so only an equal one is ever selected.
+        /// </summary>
+        private sealed class ExactList : NativeWindow
+        {
+            private const int LB_FINDSTRING = 0x018F;
+            private const int LB_FINDSTRINGEXACT = 0x01A2;
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == LB_FINDSTRING) m.Msg = LB_FINDSTRINGEXACT;
+                base.WndProc(ref m);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ComboBoxInfo
+        {
+            public int Size;
+            public int ItemLeft, ItemTop, ItemRight, ItemBottom;
+            public int ButtonLeft, ButtonTop, ButtonRight, ButtonBottom;
+            public int ButtonState;
+            public IntPtr Combo;
+            public IntPtr Item;
+            public IntPtr List;
         }
     }
 
