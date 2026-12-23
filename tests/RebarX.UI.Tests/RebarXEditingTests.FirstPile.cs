@@ -7,6 +7,7 @@ using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.window.core;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -27,7 +28,7 @@ namespace RebarX.UI.Tests
         [Collection(TypesIntoTheWindow.Name)]
         public class FirstPile
         {
-            private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, MK_LBUTTON = 1;
+            private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
 
             [DllImport("user32.dll")]
             private static extern IntPtr GetFocus();
@@ -35,18 +36,26 @@ namespace RebarX.UI.Tests
             [DllImport("user32.dll", SetLastError = true)]
             private static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
-            [Fact]
-            public void Typed_from_an_empty_project_it_loses_no_key()
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void Typed_from_an_empty_project_it_loses_no_key(bool byKeys)
             {
                 WithEmptyProject((rig, store) =>
                 {
                     TableEditor types = AddFirstType(rig);
                     Assert.Equal(PileTables.Types, types.Schema.TableId);
+                    Assert.Equal(RebarXContent.PileTypesPage, rig.Context.PagesShown.Last());
 
                     // Digits alone, as a letter key types what the keyboard layout gives. Each value goes in the cell Tab came to; Pile count and Bottom cover are left blank.
                     TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    // The page stays, for a second type; its banner leads on to the first one's cage.
+                    Assert.Same(types, FocusedGrid(rig));
 
-                    // The type is finished, so Cage shows its zones, with the cursor where the first is typed.
+                    if (byKeys) GoToCage(rig);
+                    else RebarXEditingTests.Press(Lead(rig).Actions.Single());
+                    Pump(rig);
+                    Assert.Equal(RebarXContent.CagePage, rig.Context.PagesShown.Last());
                     Assert.Equal(PileTables.Longitudinal, FocusedGrid(rig)?.Schema.TableId);
                     // In sight: the table's empty state covers the «*» row of a table with no other.
                     Assert.False(((TableView)FocusedGrid(rig).Parent).ShowsEmpty);
@@ -60,102 +69,95 @@ namespace RebarX.UI.Tests
                     Assert.Equal(new[] { "101|1|12000|20|25|" }, Rows(store, RebarXTables.LongitudinalZones));
                     Assert.Equal(new[] { "101|1|12000|10|150" }, Rows(store, RebarXTables.SpiralZones));
                     Assert.Equal(new[] { "101|1|12000|16|2000" }, Rows(store, RebarXTables.RingZones));
-                });
-            }
-
-            [Theory]
-            [InlineData(Keys.Tab)]
-            [InlineData(Keys.Enter)]
-            public void The_types_table_stays_until_the_type_has_what_it_needs(Keys after)
-            {
-                WithEmptyProject((rig, store) =>
-                {
-                    TableEditor types = AddFirstType(rig);
-                    Keyed(rig, "101");
-                    Press(rig, after);
-                    Assert.False(types.IsDisposed);
-                    Assert.Same(types, FocusedGrid(rig));
+                    Assert.Null(Lead(rig));
                 });
             }
 
             [Fact]
-            public void Cage_left_with_the_type_unfinished_shows_its_zones_when_it_comes_back()
+            public void Cage_with_no_type_says_so_and_offers_one_button()
             {
                 WithEmptyProject((rig, store) =>
                 {
-                    TableEditor types = AddFirstType(rig);
-                    Keyed(rig, "101");
-                    Press(rig, Keys.Tab);
-                    Panel body = rig.Form.Controls.OfType<Panel>().Single();
-                    rig.Form.Controls.Remove(body);
-                    Pump(rig);
-                    rig.Form.Controls.Add(body);
-                    Pump(rig);
-                    Assert.True(types.IsDisposed);
-                    Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings },
-                                 Descendants(body).OfType<TableEditor>().Select(g => g.Schema.TableId).OrderBy(id => Array.IndexOf(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, id)));
-                });
-            }
+                    WindowPage cage = rig.Content.Content.Page(RebarXContent.CagePage);
+                    Assert.Equal(PageState.Empty, cage.State);
+                    Assert.Equal("No pile types yet.", cage.EmptyText);
+                    Assert.Equal("Add pile type", cage.EmptyAction.Label);
+                    Assert.Null(cage.EmptyChoice);
+                    Assert.Null(cage.MainAction);
 
-            [Fact]
-            public void A_first_type_deleted_unfinished_keeps_the_table_for_the_next()
-            {
-                WithEmptyProject((rig, store) =>
-                {
-                    TableEditor types = AddFirstType(rig);
-                    Keyed(rig, "101");
-                    Press(rig, Keys.Tab);
+                    AddFirstType(rig);
+                    TypeRow(rig, "101");
+                    // With a type, and again with none.
+                    Assert.Equal(PageState.Content, cage.State);
                     store.Tables.DeleteRows(RebarXTables.PileTypes, new[] { new RowRef("101", Sheet.HeaderRow + 1) });
                     store.Changed(PileTables.Types);
                     Pump(rig);
-                    Assert.False(types.IsDisposed);
-                    Assert.Same(types, FocusedGrid(rig));
-                    Assert.Null(rig.Content.CageType);
-                    ((TableView)types.Parent).GoToNewRowLine();
-                    Keyed(rig, "102");
-                    Press(rig, Keys.Tab);
-                    Assert.Same(types, FocusedGrid(rig));
-                    Assert.Equal("102", rig.Content.CageType);
+                    Assert.Equal(PageState.Empty, cage.State);
+                    RebarXEditingTests.Press(RecognizeAgain(rig, RebarXContent.CagePage));
+                    Assert.Equal(PageState.Empty, rig.Content.Content.Page(RebarXContent.CagePage).State);
                 });
             }
 
             [Fact]
-            public void Add_pile_type_pressed_after_a_whole_type_adds_a_second()
+            public void The_way_on_to_Cage_comes_with_the_last_value_the_type_needs()
             {
                 WithEmptyProject((rig, store) =>
                 {
-                    TableEditor types = AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000");
-                    Button add = Descendants(types.Parent).OfType<Button>().Single(b => b.Name == "table.add" && b.Visible);
-                    IntPtr at = (IntPtr)(((add.Height / 2) << 16) | (add.Width / 2));
-                    Assert.True(PostMessage(add.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
-                    Pump(rig);
-                    Assert.False(add.IsDisposed);
-                    Assert.True(PostMessage(add.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
-                    Pump(rig);
-                    Assert.Same(types, FocusedGrid(rig));
-                    TypeRow(rig, "102", "900", "75", "9000");
-                    Assert.Equal(new[] { "101|1200|75|12000||", "102|900|75|9000||" }, Rows(store, RebarXTables.PileTypes));
-                });
-            }
-
-            [Fact]
-            public void A_whole_type_left_for_another_control_shows_its_zones_and_leaves_the_cursor_there()
-            {
-                WithEmptyProject((rig, store) =>
-                {
-                    var other = new TextBox { Dock = DockStyle.Bottom };
-                    rig.Form.Controls.Add(other);
-                    TableEditor types = AddFirstType(rig);
+                    AddFirstType(rig);
                     TypeRow(rig, "101", "1200", "75");
-                    Keyed(rig, "12000");
-                    Press(rig, Keys.Tab);
-                    Assert.False(types.IsDisposed);
-                    other.Focus();
-                    Pump(rig);
-                    Assert.True(types.IsDisposed);
-                    Assert.True(other.Focused);
+                    Assert.Null(Lead(rig));
+                    TypeRow(rig, "12000");
+                    Assert.Equal("101 has no bars yet. Type its zones in Cage (Ctrl+Enter).", Lead(rig).Text);
+                    // Closed with its x, it stays closed.
+                    rig.Content.Content.Page(RebarXContent.PileTypesPage).Close(RebarXWords.CageNextId);
+                    TypeRow(rig, null, null, "102", "900");
+                    Assert.Null(Lead(rig));
                 });
+            }
+
+            [Fact]
+            public void The_key_commits_the_value_being_typed_and_opens_Cage_on_its_row()
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "102", "900", "75");
+                    Keyed(rig, "9000");
+                    GoToCage(rig);
+                    Assert.Equal(new[] { "101|1200|75|12000||", "102|900|75|9000||" }, Rows(store, RebarXTables.PileTypes));
+                    Assert.Equal("102", rig.Content.CageType);
+                    Assert.Equal(PileTables.Longitudinal, FocusedGrid(rig)?.Schema.TableId);
+                });
+            }
+
+            [Fact]
+            public void The_key_stays_where_a_value_is_refused_or_there_is_no_type()
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    GoToCage(rig);
+                    Assert.Equal(RebarXContent.PileTypesPage, rig.Context.PagesShown.Last());
+                    TypeRow(rig, "101");
+                    // A minus sign alone is no diameter.
+                    Press(rig, Keys.OemMinus);
+                    GoToCage(rig);
+                    Assert.Equal(RebarXContent.PileTypesPage, rig.Context.PagesShown.Last());
+                });
+            }
+
+            private static PageBanner Lead(Rig rig) =>
+                rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners.SingleOrDefault(b => b.Id == RebarXWords.CageNextId);
+
+            // Ctrl+Enter, as the window's message loop gives it to the focused control first.
+            private static void GoToCage(Rig rig)
+            {
+                var message = new Message { HWnd = GetFocus(), Msg = WM_KEYDOWN, WParam = (IntPtr)(int)Keys.Enter };
+                Control focused = Control.FromHandle(message.HWnd);
+                Assert.True((bool)typeof(Control).GetMethod("ProcessCmdKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                                                .Invoke(focused, new object[] { message, Keys.Control | Keys.Enter }));
+                Pump(rig);
             }
 
             private static void WithEmptyProject(Action<Rig, Store> act)
@@ -163,19 +165,26 @@ namespace RebarX.UI.Tests
                 var store = new Store(PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles);
                 Sta(() => With(store, rig =>
                 {
-                    rig.Open(RebarXContent.CagePage);
+                    // One page in the form at a time, as the window has it.
+                    var bodies = new Dictionary<string, Control>();
+                    rig.Context.OpenPage = page =>
+                    {
+                        Control body;
+                        if (!bodies.TryGetValue(page, out body)) bodies.Add(page, body = rig.Content.CreatePageBody(page));
+                        if (body.Parent != null) return;
+                        rig.Form.Controls.Clear();
+                        rig.Form.Controls.Add(body);
+                    };
                     rig.Form.Show();
                     Pump(rig);
                     act(rig, store);
                 }));
             }
 
-            // Presses "Add pile type", as the user does first.
+            // Presses Cage's "Add pile type", as the user does first.
             private static TableEditor AddFirstType(Rig rig)
             {
-                Button add = Descendants(rig.Form).OfType<Button>().Single(b => b.Name == "table.add");
-                add.Focus();
-                add.PerformClick();
+                RebarXEditingTests.Press(rig.Content.Content.Page(RebarXContent.CagePage).EmptyAction);
                 Pump(rig);
                 return FocusedGrid(rig);
             }

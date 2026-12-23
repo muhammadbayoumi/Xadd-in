@@ -74,6 +74,7 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-data-" + page, () => OpenTakingData(theme, newWorkbook: false), page);
                 foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage })
                     yield return Make(pack.Item1 + "-data-new-" + page, () => OpenTakingData(theme, newWorkbook: true), page);
+                foreach (Scenario first in FirstPile(pack.Item1, theme)) yield return first;
                 yield return Make(pack.Item1 + "-data-drawing", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: OpenDrawing);
                 yield return Make(pack.Item1 + "-data-sheet-2", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: ShowSheet);
                 // The box beside the code (#1556), as the host shows it: ticked, cleared, blank (ticked by its fallback), a
@@ -369,6 +370,37 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Never), form => form.Visible, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, Markers, OpenIssues);
+        }
+
+        // The first pile of an empty workbook (#1885): Cage with no pile type; Pile types with the first type just typed, its
+        // banner leading on; and Cage on that type, the cursor in its first zone.
+        private static IEnumerable<Scenario> FirstPile(string pack, WindowTheme theme)
+        {
+            string[] steps = { "cage", "type", "zones" };
+            for (int i = 0; i < steps.Length; i++)
+            {
+                int last = i;
+                yield return new Scenario(Surface, pack + "-first-pile-" + steps[i], IssueSizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, Tables(newWorkbook: true), Checks.Run), Checked, Markers, form =>
+                    {
+                        Pick(form, RebarXContent.CagePage);
+                        if (last == 0) return;
+                        Descendants(form).OfType<Button>().Single(b => b.Name == RebarXWords.CageEmptyActionId && b.Visible).PerformClick();
+                        TableEditor types = Descendants(form).OfType<TableEditor>().Single(g => g.Visible && g.Schema.TableId == PileTables.Types);
+                        foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") })
+                        {
+                            types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, column)];
+                            types.BeginEdit(true);
+                            types.EditingControl.Text = value;
+                            types.NotifyCurrentCellDirty(true);
+                            types.EndEdit();
+                            Application.DoEvents();
+                        }
+                        ((TableView)types.Parent).GoToNewRowLine();
+                        if (last == 1) return;
+                        Descendants(form).OfType<Button>().Single(b => b.Name == RebarXWords.CageNextActionId).PerformClick();
+                    });
+            }
         }
 
         private static ScenarioSize[] IssueSizes =>

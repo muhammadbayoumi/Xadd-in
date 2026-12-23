@@ -48,8 +48,8 @@ namespace RebarX.UI.Tests
         public void EmptyTable_ShowsItsWords_AndAdd()
         {
             // Every keyed table is in the workbook with no row, but Pile types, which keeps the example's row: with no type,
-            // Cage's body is the Pile types table and not its zone tables (#1299 part b). Pile types' own empty state is
-            // Cage_NoTypes_ShowsPileTypesEmpty's (RebarXEditingTests.Cage.cs). Settings keeps its row.
+            // Cage shows its own empty state and not its zone tables (#1885). Pile types' own empty state is
+            // Cage_NoTypes_ShowsItsOwnEmptyState's (RebarXEditingTests.Cage.cs). Settings keeps its row.
             var store = new Store(Keyed.Where(k => k.Table != PileTables.Types).Select(k => k.Table).ToArray());
             // Cage shows the example's first type, P1, and a zone table that shows one type's zones names the type, as the table
             // may hold other types' zones (#1299 stage 5).

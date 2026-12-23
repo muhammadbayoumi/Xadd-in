@@ -102,7 +102,7 @@ namespace mbi.rebarx.ui
         private readonly Func<string, string> _captionOf;
         private readonly Func<EntityRef, TableGoTo> _goTo;
         private readonly Action _checkAgain;
-        private readonly Func<bool> _cageShowsTypes;
+        private readonly Func<bool> _cageHasNoType;
         private readonly EditService _edits;
         private readonly Func<IReadOnlyList<string>> _notRead;
         private FindingsList _list;
@@ -115,12 +115,12 @@ namespace mbi.rebarx.ui
         /// <param name="captionOf">A table's caption on its page, by the table's id, or null where its page holds only it.</param>
         /// <param name="goTo">Goes to the cell an entity names, and says what came of it.</param>
         /// <param name="checkAgain">Runs RebarX's checks again, the list's Check again.</param>
-        /// <param name="cageShowsTypes">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
+        /// <param name="cageHasNoType">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
         /// <param name="edits">The service that reads the tables, whose first read the checks wait for; null: they were read.</param>
         /// <param name="notRead">The ids of the tables the checks ran without (#1805), asked at each count; null: none.</param>
         internal RebarXIssuesTab(IShellContext context, IFindingsView findings, Func<string, string> pageOf, Func<string, string> titleOf,
                                  Func<string, string> captionOf, Func<EntityRef, TableGoTo> goTo, Action checkAgain,
-                                 Func<bool> cageShowsTypes = null, EditService edits = null,
+                                 Func<bool> cageHasNoType = null, EditService edits = null,
                                  Func<IReadOnlyList<string>> notRead = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
@@ -130,7 +130,7 @@ namespace mbi.rebarx.ui
             _captionOf = captionOf ?? throw new ArgumentNullException(nameof(captionOf));
             _goTo = goTo ?? throw new ArgumentNullException(nameof(goTo));
             _checkAgain = checkAgain;
-            _cageShowsTypes = cageShowsTypes ?? (() => false);
+            _cageHasNoType = cageHasNoType ?? (() => false);
             _edits = edits;
             _notRead = notRead ?? (() => new string[0]);
             if (Unread) _edits.ModelChanged += OnTablesRead;
@@ -286,9 +286,9 @@ namespace mbi.rebarx.ui
                     }
                     return (row ?? "The row") + " isn't shown in " + table + ".";
                 default:
-                    // Cage shows Pile types in place of its zones while Pile types holds no type (RebarXContent.CageShowsTypes):
+                    // Cage shows its empty state in place of its zones while Pile types holds no type (RebarXContent.CageHasNoType):
                     // a zone row has no view to go to until a type is added (#1438 round 3).
-                    if (_cageShowsTypes() && string.Equals(_pageOf(tableId ?? string.Empty), RebarXContent.CagePage, StringComparison.Ordinal))
+                    if (_cageHasNoType() && string.Equals(_pageOf(tableId ?? string.Empty), RebarXContent.CagePage, StringComparison.Ordinal))
                         return _titleOf(RebarXContent.CagePage) + " shows its zones once " + _titleOf(RebarXContent.PileTypesPage)
                                + " holds a type. Add one, then choose the issue again.";
                     // The page opened but holds no view of the table, for a reason nothing here knows.
@@ -402,11 +402,11 @@ namespace mbi.rebarx.ui
             return NotChecked(tables) + "." + (pagesSayWhy ? " The " + _titleOf(_pageOf(tables[0])) + " page says why." : string.Empty);
         }
 
-        // A table no page shows has none to say it, and Cage shows Pile types in place of its tables while there is no type.
+        // A table no page shows has none to say it, and Cage shows its empty state in place of its tables while there is no type.
         private bool PageSaysWhy(string tableId)
         {
             string page = _pageOf(tableId);
-            return page != null && !(_cageShowsTypes() && string.Equals(page, RebarXContent.CagePage, StringComparison.Ordinal));
+            return page != null && !(_cageHasNoType() && string.Equals(page, RebarXContent.CagePage, StringComparison.Ordinal));
         }
 
         // A table as the words name it: its caption on its page, else its page's title.
