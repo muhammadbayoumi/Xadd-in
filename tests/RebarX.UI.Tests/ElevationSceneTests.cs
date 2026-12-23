@@ -663,12 +663,18 @@ namespace RebarX.UI.Tests
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
             Assert.All(named.Take(14).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
             Assert.Equal(shown.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)), named.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)));
+            AssertSamePrimitives(shown.Take(14).Where(p => !(p is Label)).ToList(), named.Take(14).Where(p => !(p is Label)).ToList());
             string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
             Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
             Assert.Equal(8, named.Skip(14).Take(25).OfType<Marker>().Count());
             Assert.DoesNotContain(named.OfType<Label>(), l => zones.Contains(l.Text));
             Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(40).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
             Assert.All(named.Skip(40).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
+            // The cap's level marks stand at the same depths, and the same way up; only the cap's edge they stand at moves out.
+            (Type, EntityRef, double, double, double)[] Marks(IEnumerable<Primitive> all) => all.Where(p => !(p is Label))
+                .Select(p => (p.GetType(), p.Entity, Math.Round(p.Bounds.MinY, 9), Math.Round(p.Bounds.MaxY, 9), Math.Round(p.Bounds.MaxX - p.Bounds.MinX, 9))).ToArray();
+            Assert.NotEmpty(Marks(shown.Skip(20)));
+            Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(40)));
             Label name = Assert.IsType<Label>(named[39]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);

@@ -32,6 +32,14 @@ namespace Platform.Tests.Drawing
         private static readonly EntityRef P1 = new EntityRef("pile", "P1");
 
         [Fact]
+        public void Capitals_are_drawn_the_labels_size_tall()
+        {
+            var label = new DrawingLabel(P1, new Point2(0, 0), "H", 60, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.bar.1");
+            using (Bitmap picture = Draw(Scene(label), View(200, 200, 0, 0, 1)))
+                Assert.InRange(InkedArea(picture).Height, 58, 62);
+        }
+
+        [Fact]
         public void The_background_is_the_palettes()
         {
             using (Bitmap picture = Draw(Scene(), View(100, 100, 0, 0, 1)))

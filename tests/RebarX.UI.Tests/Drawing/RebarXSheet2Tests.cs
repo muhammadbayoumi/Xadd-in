@@ -648,6 +648,37 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
+        [InlineData(800.0, 12000.0, null)]
+        [InlineData(1000.0, 12000.0, null)]
+        [InlineData(1200.0, 12000.0, null)]
+        [InlineData(1500.0, 12000.0, null)]
+        [InlineData(800.0, 18000.0, 1500.0)]
+        [InlineData(1500.0, 18000.0, 1500.0)]
+        [InlineData(1500.0, 6000.0, 1500.0)]
+        [InlineData(2000.0, 9000.0, 1500.0)]
+        [InlineData(2000.0, 6000.0, 1500.0)]
+        public void Sheet2_TheLevels_StandInsideTheView_AndTheSoffitClearsTheCutOffs(double diameter, double cage, double? cap)
+        {
+            PileTypeSchedule type = OneRun(diameter, cage, cap);
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            List<Label> texts = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
+            foreach (Label l in texts.Where(l => l.Alignment == LabelAlignment.MiddleRight || l.Alignment == LabelAlignment.BottomRight))
+            {
+                Bounds box = OnPaper(elevation, l, font);
+                Assert.True(box.MinX >= elevation.Paper.MinX, l.Text + " starts " + (elevation.Paper.MinX - box.MinX) + " mm outside the view");
+            }
+            if (cap.HasValue)
+            {
+                Label level = texts.Single(l => l.Text == "0.00");
+                Bounds figures = OnPaper(elevation, level, font), slab = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives.Take(1));
+                double foot = figures.MinY + Label.DescentPerEm * level.Em;
+                Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit " + slab.MinY + " runs through 0.00, " + foot + " to " + figures.MaxY);
+            }
+        }
+
+        [Theory]
         // #1707: a type of one run printed «MAI» and «LENGTHS», its column cut to its bar's line. One run of one bar, as case 01
         // (docs/rebarx/cases/01-simple-pile), and one that laps, under a cap and without one; then two runs and three. Last, one run
         // whose bars reach near the frame's top, through a thin cap or by their size (#1707's gate): its heading is under the bars.

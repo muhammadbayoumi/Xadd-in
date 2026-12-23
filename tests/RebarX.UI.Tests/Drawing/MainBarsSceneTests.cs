@@ -31,7 +31,7 @@ namespace RebarX.UI.Tests.Drawing
         private const double Column = 38 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across;
         private const double BracketFrom = 1.5 * Across, BracketTo = 2.5 * Across, LapTextOff = 6.2 * Across;
 
-        // s2:657-658: the title 6 mm left of the first run's line, 11 mm over the highest piece, and its note 6 mm over it.
+        // s2:657-658: the title 6 mm left of the first run's line, 10.5 mm over the highest piece, and its note 2 mm over it.
         private const double TitleOff = 6 * Across, TitleAbove = 10.5, NoteAbove = 2;
 
         [Fact]

@@ -60,6 +60,35 @@ namespace RebarX.UI.Tests.Drawing
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - 1e-6, expected + 1e-6);
 
         [Theory]
+        [InlineData(600.0, -12.0)] [InlineData(600.0, 612.5)] [InlineData(600.0, -112.0)]
+        [InlineData(800.0, -12.0)] [InlineData(800.0, 612.5)] [InlineData(800.0, -112.0)]
+        [InlineData(1000.0, -12.0)] [InlineData(1000.0, 612.5)] [InlineData(1000.0, -112.0)]
+        public void The_box_stays_clear_of_the_cap_s_texts_at_any_level(double diameter, double cutOff)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 100),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, 12000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 8, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 12000, 12, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, cutOff, cutOff - 12.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1200) });
+            Viewport elevation = Sheet(PileSchedule.Build(project).Types.Single()).Find(RebarXSheet2.ElevationId);
+            Bounds box = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First().Bounds;
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Label text = Assert.Single(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("CAP TOP"));
+            double gap = elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X - RebarXSheet2Tests.OnPaper(elevation, text, font).MaxX;
+            Assert.True(gap > 0, "the box's line passes " + -gap + " mm into " + text.Text);
+        }
+
+        [Theory]
+        [InlineData(500.0)]
+        [InlineData(550.0)]
+        public void Pile_cap_is_written_on_one_line_where_the_cap_is_too_thin_for_two(double cap)
+        {
+            Viewport detail = Detail(Other(800, 9000, cap, 75, 40));
+            Assert.InRange(cap / detail.Transform.Ratio, 10, 11.4);      // mm of paper: two lines of the words take 11.4
+            Assert.Contains(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP");
+        }
+
+        [Theory]
         [InlineData(600.0, 600.0, 20.0)]
         [InlineData(1200.0, 1500.0, 20.0)]
         [InlineData(1200.0, null, 20.0)]

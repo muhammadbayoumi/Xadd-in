@@ -115,6 +115,23 @@ namespace RebarX.UI.Tests.Drawing
             });
         }
 
+        [Theory]
+        [InlineData(700.0)]
+        [InlineData(800.0)]
+        [InlineData(900.0)]
+        public void A_long_laps_dimension_clears_the_title_and_the_label(double diameter)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 9000, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) });
+            double mm = 10 / 1000.0;
+            Scene scene = DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 10, "v1");
+            Label[] texts = LayerOf(scene, "details.texts").Primitives.Cast<Label>().ToArray();
+            ArcDimension lap = LayerOf(scene, "details.dims").Primitives.OfType<ArcDimension>().Single();
+            Arc[] arcs = LayerOf(scene, "details").Primitives.OfType<Arc>().ToArray();
+            double half = Math.Abs(lap.SweepAngle) / 2, r = lap.Radius + lap.Offset, reach = half >= Math.PI / 2 ? r : r * Math.Sin(half);
+            Assert.True(lap.Centre.Y + reach < texts[0].Anchor.Y, "share " + half / Math.PI + ": the lap's arc passes the title's foot by " + (lap.Centre.Y + reach - texts[0].Anchor.Y) / mm + " mm");
+            Assert.True(lap.Centre.Y - reach > texts[1].Anchor.Y + 4.76 * mm, "the lap's arc enters the label by " + (texts[1].Anchor.Y / mm + 4.76 - (lap.Centre.Y - reach) / mm) + " mm");
+        }
+
         // #1556: the ring detail writes B, the lap the ring is bent with, then the lap Settings asks for, which B meets (the
         // owner's «LAP 770 mm (48Ø)» on #1556, 2026-12-23). Rounded as the code says, 48 H12s, 576, go up to 580, and 48 H16s,
         // 768, to 770; not rounded, B is the lap asked for.

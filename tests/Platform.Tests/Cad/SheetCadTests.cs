@@ -91,6 +91,27 @@ namespace Platform.Tests.Cad
             => document.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(role, layerId));
 
         [Theory]
+        [InlineData(LabelAlignment.TopLeft, 1)]
+        [InlineData(LabelAlignment.TopCentre, 1)]
+        [InlineData(LabelAlignment.TopRight, 1)]
+        [InlineData(LabelAlignment.MiddleLeft, 0)]
+        [InlineData(LabelAlignment.Centre, 0)]
+        [InlineData(LabelAlignment.MiddleRight, 0)]
+        [InlineData(LabelAlignment.BottomLeft, -1)]
+        [InlineData(LabelAlignment.BottomCentre, -1)]
+        [InlineData(LabelAlignment.BottomRight, -1)]
+        public void Letters_stand_where_the_pdfs_do(LabelAlignment alignment, int row)
+        {
+            // The PDF hangs the font's box, 2210 up and 514 down of 2048 to the em; the capitals are 1434 of it (#1261).
+            CadDocument read = RoundTrip("dxf", With(1, new Label(default(EntityRef), new Point2(0, 0), "H", 3.5, SizeUnit.Paper, alignment, 0, Bars)));
+            MText text = read.Entities.OfType<MText>().Single();
+            double em = 3.5 * 2048 / 1434, boxTop = row == 1 ? 0 : row == 0 ? 2724 / 2048.0 * em / 2 : 2724 / 2048.0 * em;
+            double baseline = boxTop - 2210 / 2048.0 * em, middle = baseline + 3.5 / 2;
+            double cad = text.InsertPoint.Y - 160 + (row == 1 ? -1.75 : row == 0 ? 0 : 1.75);
+            Assert.Equal(middle, cad, 6);
+        }
+
+        [Theory]
         [MemberData(nameof(Formats))]
         public void The_file_is_AC1032_in_millimetres(string format)
         {

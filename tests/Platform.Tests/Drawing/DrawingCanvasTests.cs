@@ -46,6 +46,20 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void A_fitted_label_ends_inside_the_view_at_the_font_it_is_drawn_in()
+        {
+            var label = Text(P1, 10, 0, "LABEL A LABEL A", LabelAlignment.MiddleLeft);
+            Scene scene = Scene("v1", Line(P1, 0, 0, 10, 0), label);
+            using (TestCanvas canvas = Canvas(scene, 96, 400, 200))
+            using (var renderer = new SceneRenderer(canvas.Palette))
+            {
+                canvas.PaintOnce();
+                float right = canvas.View.ToDevice(label.Anchor).X + renderer.Measure(label, canvas.View.DeviceLength(label.Em, label.Unit)).Width;
+                Assert.True(right <= 400, "the label ends at " + right + " of 400 pixels");
+            }
+        }
+
+        [Fact]
         public void The_fit_takes_the_labels_in()
         {
             // A label hangs off the right of the shapes: an extents-only fit would cut it.
