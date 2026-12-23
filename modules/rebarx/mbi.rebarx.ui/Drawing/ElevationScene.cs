@@ -221,7 +221,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The pile's diameter on paper, face to face, with the sign the sections write (<see cref="SectionScene"/>). It stands over
-        /// the pile's top, its figure bare on the cap's fill as the cap's own texts are; or, where a bar or the cap's top would run
+        /// the pile's top, its figure bare on the cap's fill as the cap's own texts are; or, where a bar, the cap's top or the pile head's box would run
         /// through the figure there, on the clear paper under the cage's foot, and the elevation's name under it. A pile drawn too
         /// narrow for its figure has it beside the line there, on the line run out to the right.
         /// </summary>
@@ -232,8 +232,10 @@ namespace mbi.rebarx.ui.drawing
             double wide = figure.Length * FigureWidth * RebarXSheet2.TextMm, room = 2 * half / paperRatio;      // mm of paper
             double reach = Metres(wide / 2 * paperRatio);
             bool fits = wide + 1 <= room;
+            double box = HeadDetailScene.BoxTop(type, paperRatio, exaggeration);      // the pile head's dashed box, which sheet 2 adds
             bool crossed = !fits || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
-                           || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down;
+                           || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down
+                           || box > DiameterOverMm - 1 && box < DiameterOverMm + FigureRoomMm;
             double at = crossed ? type.Row.CageLength : 0;
             Point2? beside = fits ? (Point2?)null : Place(half + (BesideMm + wide / 2) * paperRatio, at + DiameterUnderMm * down);
             return new Dimension(pile, Place(-half, at), Place(half, at), Metres((crossed ? -DiameterUnderMm : DiameterOverMm) * down), figure,
