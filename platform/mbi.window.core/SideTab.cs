@@ -128,34 +128,5 @@ namespace mbi.window.core
         {
             get { return Reason == InactiveReason.None; }
         }
-
-        /// <summary>
-        /// The count D1 shows after the tab's title, such as its number of issues, or null for none (#1438). The product
-        /// sets it while the window is open, and the window reads it again when it redraws, as for
-        /// <see cref="WindowPage.Count"/>.
-        /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException">A value below 0 is set.</exception>
-        public int? Count
-        {
-            get { return count; }
-            set
-            {
-                if (value < 0)
-                {
-                    throw new ArgumentOutOfRangeException(
-                        nameof(value), value, "A count a tab shows is 0 or more.");
-                }
-                count = value;
-            }
-        }
-
-        private int? count;
-
-        /// <summary>
-        /// What <see cref="Count"/> counts, in the words a screen reader says after the tab's title, such as "1 error,
-        /// 2 warnings" (#1438); null where the number says it alone. They may stand with no count, such as "checks
-        /// failed". Set with the count, and read again at a redraw.
-        /// </summary>
-        public string CountWords { get; set; }
     }
 }

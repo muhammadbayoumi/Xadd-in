@@ -12,8 +12,8 @@ namespace Platform.Tests.Window
 {
     /// <summary>
     /// The window's parts the Issues tab leans on (#1438, round 2 of its review): a page the content asks to show
-    /// (IShellPages.ShowPage) takes back an expanded pane's place where a press in B1b does not, and a tab whose count
-    /// changes keeps its button, so a keyboard user keeps their place.
+    /// (IShellPages.ShowPage) takes back an expanded pane's place where a press in B1b does not, and a redraw keeps
+    /// the tabs' buttons, so a keyboard user keeps their place.
     /// </summary>
     public class IssuesWindowTests
     {
@@ -36,55 +36,42 @@ namespace Platform.Tests.Window
             tabs.Length > 0 ? tabs : new[] { new SideTab("rebarx.issues", "Issues") });
 
         [Fact]
-        public void A_count_that_changes_keeps_its_tab_s_button_and_says_the_new_count()
+        public void A_redraw_keeps_the_tabs_buttons_and_their_presses_and_other_tabs_make_their_own()
         {
-            var issues = new SideTab("rebarx.issues", "Issues") { Count = 3, CountWords = "1 error, 2 warnings" };
             var bodies = new Bodies();
             using (var window = new TestWindow())
             using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi()))
             {
                 IntPtr unused = window.Handle;
                 window.SetContent(view.Root);
-                bodies.Drawn = TwoPages(issues, new SideTab("rebarx.drawing", "Drawing"));
+                bodies.Drawn = TwoPages(new SideTab("rebarx.issues", "Issues"), new SideTab("rebarx.drawing", "Drawing"));
                 view.Show(bodies.Drawn, bodies, Info);
                 window.ClientSize = new Size(1100, 600);
                 view.OpenTab("rebarx.issues");
-                TabButton before = view.SidePane.Tabs.Items.OfType<TabButton>().First();
-                Assert.Equal("Issues, 1 error, 2 warnings", before.AccessibleName);
+                ToolStripButton[] before = Tabs(view);
+                // The tab shows its name alone, as Claude's tabs do: the status line counts (Q2 A, #1438 -7982205608).
+                Assert.Equal(new[] { "Issues", "Drawing" }, before.Select(b => b.Text));
+                Assert.Equal(new[] { "Issues", "Drawing" }, before.Select(b => b.AccessibilityObject.Name));
 
-                issues.Count = 2;
-                issues.CountWords = "2 warnings";
                 view.Redraw(Info);
-                TabButton after = view.SidePane.Tabs.Items.OfType<TabButton>().First();
-                Assert.Same(before, after);
-                Assert.Equal("2", after.Sign);
-                Assert.Equal("Issues, 2 warnings", after.AccessibleName);
-                Assert.True(after.Checked);
+                Assert.Equal(before, Tabs(view));
+                Assert.Equal(new[] { true, false }, before.Select(b => b.Checked));
 
-                // Four digits are wider than B1b's 24: the box takes the count's own width, so nothing is cut. The count is
-                // grouped, as the rows' numbers are (#1438 round 3), the same on every machine (Counts, round 4).
-                issues.Count = 1234;
-                issues.CountWords = null;
-                view.Redraw(Info);
-                string grouped = "1,234";
-                Assert.Equal(grouped, after.Sign);
-                using (var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface + " Semibold", 12, FontStyle.Regular, GraphicsUnit.Pixel))
-                    Assert.True(after.SignBox >= TextRenderer.MeasureText(grouped, sign, Size.Empty, TextFormatFlags.NoPadding).Width);
-                Assert.True(after.SignBox > 24);
-                // In Segoe UI Semibold, the profile's weight for emphasis, not Bold (D9; #1599's shell read, part 1).
-                Font drawn = view.SidePane.SignFont;
-                Assert.Equal(mbi.platform.drawing.SceneRenderer.LabelTypeface + " Semibold", drawn.FontFamily.Name);
-                Assert.False(drawn.Bold);
-                Assert.Equal("Issues, " + grouped, after.AccessibleName);
+                // A kept button still opens its tab, and the open one is the one raised.
+                before[1].PerformClick();
+                Assert.Equal(before, Tabs(view));
+                Assert.Equal(new[] { false, true }, before.Select(b => b.Checked));
+                Assert.Equal(new[] { ToolStripItemOverflow.AsNeeded, ToolStripItemOverflow.Never }, before.Select(b => b.Overflow));
 
-                // A count that goes keeps the button too: no sign, and the title alone.
-                issues.Count = null;
-                view.Redraw(Info);
-                Assert.Same(before, view.SidePane.Tabs.Items.OfType<TabButton>().First());
-                Assert.Null(after.Sign);
-                Assert.Equal("Issues", after.AccessibleName);
+                // Other tabs than those drawn get buttons of their own.
+                bodies.Drawn = TwoPages(new SideTab("rebarx.drawing", "Drawing"));
+                view.Show(bodies.Drawn, bodies, Info);
+                Assert.Equal(new[] { "Drawing" }, Tabs(view).Select(b => b.Text));
             }
         }
+
+        private static ToolStripButton[] Tabs(WindowView view) =>
+            view.SidePane.Tabs.Items.OfType<ToolStripButton>().Where(b => b.AccessibleRole == AccessibleRole.PageTab).ToArray();
 
         [Fact]
         public void The_content_s_page_takes_back_an_expanded_pane_s_place_and_a_sidebar_press_leaves_it()

@@ -4,8 +4,10 @@ using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
 using mbiXaddin.PlatformBridge;
@@ -505,6 +507,54 @@ namespace Platform.Tests.Hosting
                 Assert.Empty(Press(Keys.Tab));
                 Assert.Same(grid.DeleteColumn, grid.Columns[grid.CurrentCell.ColumnIndex]);
             });
+        }
+
+        // The Issues tab's list (#1438): its keys come through Excel's loop too, and a row's press goes to its cell (D10 A).
+        [Fact]
+        public void The_arrows_Home_and_End_move_in_a_list_of_findings_and_Enter_and_Space_choose_its_row()
+        {
+            Sta.Run(() =>
+            {
+                using (var owner = new Form { ShowInTaskbar = false })
+                using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 600, 400))
+                using (var list = new FindingsList(new ThreeFindings(), null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+                {
+                    var chosen = new List<string>();
+                    list.Chosen += (s, e) => chosen.Add(e.Finding.Title);
+                    var pane = new Panel();
+                    pane.Controls.Add(list);
+                    window.SetContent(pane);
+                    owner.Show();
+                    window.ShowOwned();
+                    PumpLikeExcel();
+                    list.Grid.Focus();
+                    Assert.Equal(list.Grid.Handle, GetFocus());
+
+                    List<int> taken = Press(Keys.End);
+                    taken.AddRange(Press(Keys.Enter));
+                    taken.AddRange(Press(Keys.Up));
+                    taken.AddRange(Press(Keys.Space));
+                    taken.AddRange(Press(Keys.Home));
+                    taken.AddRange(Press(Keys.Enter));
+                    taken.AddRange(Press(Keys.Down));
+                    taken.AddRange(Press(Keys.Enter));
+
+                    Assert.Equal(new[] { "C", "B", "A", "B" }, chosen);
+                    Assert.Empty(taken);
+                }
+            });
+        }
+
+        private sealed class ThreeFindings : IFindingsView
+        {
+            public FindingSet Current { get; } = new FindingSet(new[] { "A", "B", "C" }.Select(t => new Finding("Z-02", Severity.Error, t, null, "piles",
+                new[] { TableEntities.Row("piles", t) }, null, null)).ToList(), 0, "run", false);
+
+            public event EventHandler<FindingsChanged> Changed
+            {
+                add { }
+                remove { }
+            }
         }
 
         // A column the window works out from Length, read-only as every derived column is.

@@ -17,8 +17,8 @@ namespace mbi.rebarx.ui
     /// RebarX's Issues tab (#1438; #870 part 5): the side pane's list of the findings RebarX's checks hold
     /// (<see cref="RebarXContent.Findings"/>), the window's <see cref="FindingsList"/>, after the Drawing tab in the side pane
     /// the owner chose (#870 -7918982260), whose tabs are the shell's (IS-02, #1644). Its rows are content, held to concept
-    /// v26's (v26.html:648 for the tab; 695-698 and 903-908 for the rows). Its title carries the count of Errors and Warnings,
-    /// and so does its item in the status
+    /// v26's (v26.html:648 for the tab; 695-698 and 903-908 for the rows). The tab shows its name alone, as Claude's tabs do, and
+    /// its item in the status line counts the Errors and Warnings (the owner's Q2 A, #1438 -7982205608). The item is in the status
     /// line, which opens it (#870 -7918982260, Q2). Choosing a row goes to the cell of the finding's first subject
     /// (<see cref="RebarXContent.GoTo"/>), and says so in the list where the cell cannot be reached. Made only where RebarX's
     /// tables are checked: a content with no findings has no tab and no item, as a control is never drawn without its
@@ -283,8 +283,8 @@ namespace mbi.rebarx.ui
             if (_edits != null) _edits.ModelChanged -= OnTablesRead;
         }
 
-        // Raised on the window's dispatcher (IFindingsView.Changed). The window is drawn again only when the tab's count or
-        // the item's words or tone changed; a failure here is logged rather than lost, and never stops the other handlers.
+        // Raised on the window's dispatcher (IFindingsView.Changed). The window is drawn again only when the
+        // status item's words or tone changed; a failure here is logged rather than lost, and never stops the other handlers.
         private void OnChanged(object sender, FindingsChanged change)
         {
             if (_disposed) return;
@@ -298,18 +298,15 @@ namespace mbi.rebarx.ui
             }
         }
 
-        // The tab's count and the item's words and tone, from the set. Before the first run nothing has been checked: the
-        // tab has no count and the item says the check is under way. Whether any of them changed.
+        // The status item's words and tone, from the set. Before the first run nothing has been checked, and the item says the
+        // check is under way. Whether either changed.
         private bool Count()
         {
-            int? count;
             string text;
             StatusTone tone;
-            string countWords = null;
             FindingSet set = _findings.Current;
             if (set.InputFingerprint == null)
             {
-                count = null;
                 // No check has started while the tables were never read (#1438 round 4).
                 text = Unread ? WaitingText : CheckingText;
                 tone = StatusTone.Neutral;
@@ -317,15 +314,8 @@ namespace mbi.rebarx.ui
             else
             {
                 int errors = set.Count(Severity.Error), warnings = set.Count(Severity.Warning);
-                count = errors + warnings == 0 ? (int?)null : errors + warnings;
-                // The tab's screen-reader name says what its number counts (#1438 round 1), with a comma where the status line
-                // shows a middle dot, which a screen reader may read out (round 2); a count of none is left out (round 4).
-                countWords = count == null ? null : Counts.ErrorsAndWarnings(errors, warnings, ", ");
                 if (set.ChecksFailed)
                 {
-                    // The tab's name says first that the checks failed, then what is listed, which is only what reading the
-                    // tables found (#1438 rounds 3 and 4).
-                    countWords = "checks failed" + (count == null ? string.Empty : ", " + countWords + " listed");
                     text = ChecksFailedText;
                     tone = StatusTone.Error;
                 }
@@ -334,15 +324,12 @@ namespace mbi.rebarx.ui
                     string words = Words(errors, warnings);
                     text = words.Length > 0 ? words : NoErrorsText;
                     // Nothing found is good news, as concept v26's status dot says in its good colour (v26.html:362; IS-35, FR-X20).
-                    // Whether a mark is drawn for it is the owner's one question on v26's green (#1644 -7977237095; D11 on #1438);
-                    // until then the window draws Success as it draws Neutral, words alone (StatusLine.KindOf).
+                    // The owner gave every green mark a check sign in Fluent's success colour (D11 A, #1438 -7982205608). The window
+                    // draws it for this tone (#1683); until then Success is drawn as Neutral, words alone (StatusLine.KindOf).
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
                 }
             }
-            bool changed = Tab.Count != count || !string.Equals(Tab.CountWords, countWords, StringComparison.Ordinal)
-                           || !string.Equals(Item.Text, text, StringComparison.Ordinal) || Item.Tone != tone;
-            Tab.Count = count;
-            Tab.CountWords = countWords;
+            bool changed = !string.Equals(Item.Text, text, StringComparison.Ordinal) || Item.Tone != tone;
             Item.Text = text;
             Item.Tone = tone;
             return changed;

@@ -81,15 +81,13 @@ namespace RebarX.UI.Tests
             using (RebarXIssuesTab tab = Tab(findings))
             {
                 findings.Raise(Set(false, Found(Severity.Error, "A-01")));
-                Assert.Equal((1, "1 error", "1 error"), (tab.Tab.Count.Value, tab.Tab.CountWords, tab.Item.Text));
+                Assert.Equal("1 error", tab.Item.Text);
 
                 findings.Raise(Set(false, Found(Severity.Warning, "A-01"), Found(Severity.Warning, "A-02")));
-                Assert.Equal((2, "2 warnings", "2 warnings"), (tab.Tab.Count.Value, tab.Tab.CountWords, tab.Item.Text));
+                Assert.Equal("2 warnings", tab.Item.Text);
 
-                // An Info alone: nothing on the tab, and the item says there is no Error or Warning.
+                // An Info alone: the item says there is no Error or Warning.
                 findings.Raise(Set(false, Found(Severity.Info, "A-01")));
-                Assert.Null(tab.Tab.Count);
-                Assert.Null(tab.Tab.CountWords);
                 Assert.Equal(RebarXIssuesTab.NoErrorsText, tab.Item.Text);
                 // Nothing to fix is good news, as concept v26's status dot says (IS-27; #1438 round 6, the concept check).
                 Assert.Equal(StatusTone.Success, tab.Item.Tone);
@@ -99,17 +97,16 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void While_the_checks_failed_the_tab_s_name_says_so_first_then_what_is_listed()
+        public void While_the_checks_failed_the_item_says_so_whatever_is_listed()
         {
             var findings = new Findings();
             using (RebarXIssuesTab tab = Tab(findings))
             {
                 findings.Raise(Set(true, Found(Severity.Error, "A-01")));
-                Assert.Equal("checks failed, 1 error listed", tab.Tab.CountWords);
-                Assert.Equal(RebarXIssuesTab.ChecksFailedText, tab.Item.Text);
+                Assert.Equal((RebarXIssuesTab.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
 
                 findings.Raise(Set(true));
-                Assert.Equal("checks failed", tab.Tab.CountWords);
+                Assert.Equal((RebarXIssuesTab.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
             }
         }
 

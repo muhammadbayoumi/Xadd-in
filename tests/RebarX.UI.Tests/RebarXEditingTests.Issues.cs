@@ -117,7 +117,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(RebarXIssuesTab.CheckingText, item.Text);
                 rig.Context.RunPosted();
                 int before = rig.Context.Redraws;
-                int? count = rig.Content.Content.Tabs.Single(t => t.Id == RebarXIssuesTab.TabId).Count;
+                string words = item.Text;
 
                 Broken(store, PileTables.Piles, 3, PileTables.CutOff);
                 store.Changed(PileTables.Piles);
@@ -126,7 +126,7 @@ namespace RebarX.UI.Tests
                 clock.Elapse();
                 rig.Context.RunPosted();
 
-                Assert.NotEqual(count, rig.Content.Content.Tabs.Single(t => t.Id == RebarXIssuesTab.TabId).Count);
+                Assert.NotEqual(words, item.Text);
                 Assert.True(rig.Context.Redraws > read, "the new count draws the window again: " + before + ", " + read);
             }, make: WithScheduler(store, clock));
         }

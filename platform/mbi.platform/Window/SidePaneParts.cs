@@ -24,7 +24,7 @@ namespace mbi.platform.window
         private const int ItemGap = 4;
 
         private readonly ToolStrip _tabs;
-        private readonly List<TabButton> _tabButtons = new List<TabButton>();
+        private readonly List<ToolStripButton> _tabButtons = new List<ToolStripButton>();
         private readonly Dictionary<ToolStripItem, ButtonSlot> _slots = new Dictionary<ToolStripItem, ButtonSlot>();
         private readonly ToolStrip _header;
         private readonly ToolStripLabel _title;
@@ -33,12 +33,8 @@ namespace mbi.platform.window
         private readonly Panel _body;
         private readonly List<Image> _images = new List<Image>();
         private Font _bold;
-        // A tab's count sign, B1b's (PageTree.SignTextSize), made at each DPI. Each is kept until the pane goes: a font freed
-        // at a DPI change could still be drawn by a paint already queued, as PageTree keeps its own.
-        private Font _sign;
         // What a tab's press opens: the last ShowTabs', which the buttons it keeps call too.
         private Action<string> _pick;
-        private readonly List<Font> _signFonts = new List<Font>();
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private ButtonSlot _menuSlot;
@@ -98,9 +94,6 @@ namespace mbi.platform.window
         /// <summary>D1: the pane's tabs, Open a tab and Move.</summary>
         public ToolStrip Tabs => _tabs;
 
-        /// <summary>The font the tabs' counts are drawn in, for a test.</summary>
-        internal Font SignFont => _sign;
-
         /// <summary>D2: the open tab's toolbar.</summary>
         public ToolStrip Header => _header;
 
@@ -123,22 +116,21 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// D1's tabs: one for each active tab, its title then its count (<see cref="SideTab.Count"/>) as B1b's sign, the open
-        /// one raised (checked) and never under the overflow. A tab whose use is not decided is not drawn here: it waits in
-        /// G5 (RebarX's Drawing).
+        /// D1's tabs: one for each active tab, its title only, the open one raised (checked) and never under the overflow.
+        /// A tab whose use is not decided is not drawn here: it waits in G5 (RebarX's Drawing).
         /// </summary>
         public void ShowTabs(IReadOnlyList<SideTab> tabs, string open, Action<string> pick)
         {
             _pick = pick;
             List<SideTab> active = (tabs ?? new SideTab[0]).Where(t => t.IsActive).ToList();
-            // The same tabs as drawn: each keeps its button and takes its count in place, so a count that changes while the
-            // window is open does not take a keyboard user's place on the strip (#1438 round 2).
+            // The same tabs as drawn keep their buttons, so a redraw while the window is open, such as for the status line's
+            // new count of issues, does not take a keyboard user's place on the strip (#1438 round 2).
             if (active.Count > 0 && active.Select(t => t.Id).SequenceEqual(_tabButtons.Select(b => b.Name), StringComparer.Ordinal))
             {
                 for (int i = 0; i < active.Count; i++)
                 {
-                    TabButton kept = _tabButtons[i];
-                    kept.Recount(active[i].Title, active[i].Count, active[i].CountWords);
+                    ToolStripButton kept = _tabButtons[i];
+                    kept.Text = active[i].Title;
                     kept.Checked = active[i].Id == open;
                     kept.Overflow = active[i].Id == open ? ToolStripItemOverflow.Never : ToolStripItemOverflow.AsNeeded;
                 }
@@ -152,11 +144,10 @@ namespace mbi.platform.window
             }
             _tabButtons.Clear();
             int at = 0;
-            foreach (SideTab tab in tabs ?? new SideTab[0])
+            foreach (SideTab tab in active)
             {
-                if (!tab.IsActive) continue;
                 string id = tab.Id;
-                var button = new TabButton(tab.Title, tab.Count, tab.CountWords, () => _theme, () => _dpi, () => _sign)
+                var button = new ToolStripButton(tab.Title)
                 {
                     Name = id,
                     DisplayStyle = ToolStripItemDisplayStyle.Text,
@@ -221,8 +212,6 @@ namespace mbi.platform.window
                 foreach (Image i in _images) i.Dispose();
                 _images.Clear();
                 _bold?.Dispose();
-                foreach (Font f in _signFonts) f.Dispose();
-                _signFonts.Clear();
             }
             base.Dispose(disposing);
         }
@@ -238,23 +227,10 @@ namespace mbi.platform.window
             int margin = Math.Max(0, (strip - size) / 2);
             _tabs.Height = strip;
             _tabs.Padding = new Padding(Px(8), 0, Px(4), 0);
-            // The count in Segoe UI Semibold, the profile's weight for emphasis (D9, GDI naming the weight as its own family, as
-            // AlertCard's title does), not Bold (#1599's shell read, -7976526504, part 1).
-            var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface + " Semibold", Px(PageTree.SignTextSize), FontStyle.Regular, GraphicsUnit.Pixel);
-            if (sign.Equals(_sign)) sign.Dispose();
-            else
-            {
-                _sign = sign;
-                _signFonts.Add(sign);
-            }
-            foreach (TabButton tab in _tabButtons)
+            foreach (ToolStripButton tab in _tabButtons)
             {
                 tab.AutoSize = true;
-                // The sign sits in the tab's end padding, B1b's width (PageTree.SignWidth) after the title, or the count's own
-                // where it is wider: four digits are about 26 px at 12 (#1438 round 2).
-                tab.SignBox = tab.Sign == null ? 0
-                    : Math.Max(Px(PageTree.SignWidth), TextRenderer.MeasureText(tab.Sign, _sign, Size.Empty, TextFormatFlags.NoPadding).Width);
-                tab.Padding = new Padding(Px(6), 0, Px(6) + tab.SignBox, 0);
+                tab.Padding = new Padding(Px(6), 0, Px(6), 0);
                 tab.Margin = new Padding(0, margin, Px(ItemGap), margin);
                 tab.Font = Font;
             }
@@ -284,68 +260,6 @@ namespace mbi.platform.window
         private void DrawMain()
         {
             if (_mainSlot != null) SlotLook.PutState(_main, _mainSlot, _main.Text);
-        }
-    }
-
-    /// <summary>
-    /// A tab in D1 (#1438): its title as a native strip button draws it, then its count where it has one, as B1b draws a
-    /// page's (PageTree's sign): semibold 12, centred in a box <see cref="PageTree.SignWidth"/> wide that the tab's end
-    /// padding holds, in the title's colour. The tab's accessible name says the count after its title: in its words where
-    /// the tab gives them (<see cref="SideTab.CountWords"/>), else its number.
-    /// </summary>
-    internal sealed class TabButton : ToolStripButton
-    {
-        private readonly Func<WindowTheme> _theme;
-        private readonly Func<int> _dpi;
-        private readonly Func<Font> _font;
-
-        internal TabButton(string title, int? count, string countWords, Func<WindowTheme> theme, Func<int> dpi, Func<Font> font) : base(title)
-        {
-            _theme = theme;
-            _dpi = dpi;
-            _font = font;
-            Recount(title, count, countWords);
-        }
-
-        /// <summary>
-        /// Shows the tab's title and count, and says them in its accessible name, on this button: a redraw that changes only a
-        /// count keeps the button, and with it a keyboard user's place (#1438 round 2).
-        /// </summary>
-        internal void Recount(string title, int? count, string countWords)
-        {
-            Text = title;
-            // Grouped in one culture, as the rows' numbers are (Counts, #1438 round 4); the name says the count's words, which
-            // may stand without a count, as "checks failed" does (round 3).
-            Sign = count == null ? null : Counts.Number(count.Value);
-            AccessibleName = !string.IsNullOrEmpty(countWords) ? title + ", " + countWords : Sign == null ? title : title + ", " + Sign;
-            // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
-            // in the end padding, follows it, as B1b's words end where its sign's box starts.
-            TextAlign = Sign != null ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;
-            Invalidate();
-        }
-
-        /// <summary>The count's words, or null where the tab has none.</summary>
-        internal string Sign { get; private set; }
-
-        /// <summary>The width of the box the count is centred in, in pixels, set as the strip lays its tabs out.</summary>
-        internal int SignBox { get; set; }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            Font font = _font();
-            if (Sign == null || font == null) return;
-            int dpi = _dpi();
-            int end = DpiScale.ToPixels(6, dpi);
-            int wide = Math.Max(SignBox, DpiScale.ToPixels(PageTree.SignWidth, dpi));
-            var box = new Rectangle(Width - end - wide, 0, wide, Height);
-            WindowTheme theme = _theme();
-            // The hover foreground over a hovered, pressed or checked fill: the open tab is filled with the pressed colour
-            // (WindowRenderer's ButtonChecked*), which is Highlight in a contrast theme, where only HighlightText reads on it
-            // (#1438 round 2). The strip draws a checked tab's title in the foreground still: #1564.
-            Color ink = Selected || Pressed || Checked ? theme.HoverForeground : theme.Foreground;
-            TextRenderer.DrawText(e.Graphics, Sign, font, box, ink,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
     }
 

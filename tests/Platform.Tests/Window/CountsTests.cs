@@ -6,8 +6,7 @@ using Xunit;
 namespace Platform.Tests.Window
 {
     /// <summary>
-    /// The window's one wording of a count (#1438 round 4): the Issues tab's sign, its spoken name and the status line's words
-    /// call it, so they never disagree.
+    /// The window's one wording of a count (#1438 round 4), which the status line's words call.
     /// </summary>
     public class CountsTests
     {
