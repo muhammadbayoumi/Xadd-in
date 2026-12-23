@@ -696,6 +696,7 @@ namespace Platform.Tests.Hosting
         [Theory]
         [InlineData(new[] { Keys.F4, Keys.Down }, "12")] // an item chosen in the list, then cancelled
         [InlineData(new[] { Keys.F4 }, "12")]
+        [InlineData(new[] { Keys.F4, Keys.D2, Keys.D5 }, "12")] // typed over the open list
         [InlineData(new[] { Keys.D2, Keys.D8, Keys.F4 }, "28")]
         [InlineData(new[] { Keys.D1, Keys.F4, Keys.Down, Keys.Down }, "1")]
         public void Escape_closes_the_open_list_and_takes_back_what_was_chosen_in_it(Keys[] keys, string before)
