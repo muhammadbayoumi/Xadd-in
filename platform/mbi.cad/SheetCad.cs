@@ -452,11 +452,12 @@ namespace mbi.cad
             // of a straight dimension has no ticks and lays its text level, over the line (#1780), and it draws none for an arc
             // dimension; so that a file looks as the PDF does, neither is kept. The text goes in first: its background mask is a
             // box, not the letters' outline as the PDF's halo, and would hide the dimension's own line beside it.
-            private void Picture(CadDimension cad, IReadOnlyList<Primitive> parts, Layer layer, PaperTransform paper)
+            private void Picture(CadDimension cad, IReadOnlyList<Primitive> parts, Layer layer, PaperTransform paper, bool placed = false)
             {
                 cad.UpdateBlock();
                 cad.Block.Entities.Clear();
-                foreach (Primitive part in parts.OrderBy(p => p is Label ? 0 : 1))
+                // A text placed away keeps the parts' order, as in SheetPdf: its leader runs up through it, under its mask.
+                foreach (Primitive part in parts.OrderBy(p => p is Label && !placed ? 0 : 1))
                 {
                     Entity entity;
                     switch (part)
@@ -529,7 +530,7 @@ namespace mbi.cad
                 cad.TextMiddlePoint = XYZ(dimension.TextAt.HasValue
                     ? paper.ToPaper(dimension.TextAt.Value)
                     : BoxMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper));
-                Picture(cad, parts, layer, paper);
+                Picture(cad, parts, layer, paper, dimension.TextAt.HasValue);
             }
 
             // The middle of a text's box on paper, from an anchor on the box's bottom edge (`up`) or its top edge: the
