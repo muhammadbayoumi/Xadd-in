@@ -266,7 +266,7 @@ namespace RebarX.Core.Tests
                                                                                 (double?)t["piles"],
                                                                                 bottomCover: (double?)t["bottomCover"],
                                                                                 cslTubes: (double?)t["cslTubes"],
-                                                                                testPile: (bool?)t["testPile"] ?? false));
+                                                                                testPile: (bool?)t["testPile"] == true ? TestPile.Yes : TestPile.No));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"],
                                         Blank(z["bundle"]) ? double.NaN : (double)z["bundle"]));
