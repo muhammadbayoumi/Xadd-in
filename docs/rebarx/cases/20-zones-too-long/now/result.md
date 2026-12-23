@@ -1,4 +1,4 @@
-# 20-zones-too-long: printed by RebarX at `45462443`
+# 20-zones-too-long: printed by RebarX at `149f0fa3`
 
 **Against expected.json: 58 differences**
 
@@ -17,9 +17,9 @@
 - P1-02 No. of members: expected 4, got None
 - P1-02 No. in each: expected 12, got None
 - P1-02 Total no.: expected 48, got None
-- P1-02 Length: expected 4000, got None
+- P1-02 Length: expected 5000, got None
 - P1-02 Shape code: expected 00, got None
-- P1-02 Mass: expected 473.5, got None
+- P1-02 Mass: expected 591.9, got None
 - P1-03 Bar mark: expected P1-03, got None
 - P1-03 Type and size: expected H12, got None
 - P1-03 No. of members: expected 4, got None
