@@ -905,6 +905,15 @@ namespace mbi.platform.window
             /// <summary>The most rows one slice measured, for a test.</summary>
             internal int LongestSlice { get; private set; }
 
+            /// <summary>
+            /// The most rows a tick had measured when it gave every row its height, for a test: none, as the heights take a tick
+            /// of their own (#1438 round 6).
+            /// </summary>
+            internal int RowsMeasuredInTheHeightsTick { get; private set; }
+
+            // How many rows the last slice measured.
+            private int _sliceMeasured;
+
             // Runs a change of the rows, then puts the focused row back on its finding while the finding stays, else on the row
             // in its place, and the first row shown back where it can.
             private void KeepPlace(Action change)
@@ -1039,6 +1048,7 @@ namespace mbi.platform.window
                     measured++;
                 }
                 LongestSlice = Math.Max(LongestSlice, measured);
+                _sliceMeasured = measured;
                 return known;
             }
 
@@ -1086,14 +1096,17 @@ namespace mbi.platform.window
             }
 
             // A slice of the measuring at the rows' width, on a tick of the grid's timer. Until every row's height there is
-            // known, the rows on screen take theirs; once it is, every row takes its own, in the same tick (ApplyHeights).
+            // known, the rows on screen take theirs; once it is, every row takes its own on a tick that measures nothing
+            // (ApplyHeights), so no tick holds both a slice and the heights' pass. One tick that held both took 51.2 ms at
+            // 1,005 rows, over the 50 ms SliceBudgetMs stays under (#1438 round 6).
             private void Step()
             {
                 int width = RowsWidth();
                 if (width <= 0 || (_settled && width == _measuredWidth)) return;
-                if (MeasureSlice(_items, width))
+                if (MeasureSlice(_items, width) && _sliceMeasured == 0)
                 {
                     ApplyHeights(width);
+                    RowsMeasuredInTheHeightsTick = Math.Max(RowsMeasuredInTheHeightsTick, _sliceMeasured);
                     return;
                 }
                 _settled = false;
