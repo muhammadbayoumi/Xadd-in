@@ -705,11 +705,11 @@ namespace Platform.Tests.Drawing
         // ---------- the least label ----------
 
         [Fact]
-        public void A_label_under_10_DIP_is_neither_drawn_nor_picked()
+        public void A_label_under_10_DIP_to_the_em_is_neither_drawn_nor_picked()
         {
             Assert.Equal(10, SceneRenderer.LeastLabelDip);
-            // 9 DIP labels: a device-sized label of 9 pixels at 96 DPI
-            Scene scene = Scene("v1", new DrawingLabel(P1, new Point2(0, 0), "SMALL", 9, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation"),
+            // A device-sized label of 9 pixels to the em at 96 DPI.
+            Scene scene = Scene("v1", new DrawingLabel(P1, new Point2(0, 0), "SMALL", 9 * DrawingLabel.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation"),
                 Line(P2, -50, -50, -49, -50));
             using (TestCanvas canvas = Canvas(scene, 96, 300, 200))
             {

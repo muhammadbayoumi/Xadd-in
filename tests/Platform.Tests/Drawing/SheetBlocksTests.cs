@@ -180,7 +180,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal(570 + SheetBlocks.LabelInsetMm, label.Anchor.X, Digits);
             Assert.Equal(39, label.Anchor.Y, Digits);
             Assert.Equal(LabelAlignment.TopLeft, label.Alignment);
-            Assert.Equal(SheetBlocks.LabelTextMm, label.Size);
+            Assert.Equal(SheetBlocks.LabelTextMm, label.Em, 9);
             Assert.Equal(SizeUnit.Paper, label.Unit);
             Assert.Equal(SheetRoles.BlockLabel, label.Role);
             Assert.Equal(0, label.Angle);
@@ -215,14 +215,14 @@ namespace Platform.Tests.Drawing
             Assert.Equal(40, box.Height, Digits);
             Label rev = Text(drawn, "REV");
             Assert.Equal(103, rev.Anchor.Y, Digits);
-            Assert.Equal(1.9, rev.Size);
+            Assert.Equal(1.9, rev.Em, 9);
             Assert.Equal(577, rev.Anchor.X, Digits);
 
             // Revision 0 sits right above the header and later revisions stack upward, as the owner agreed.
             Label first = Text(drawn, "ISSUE 0"), newest = Text(drawn, "ISSUE 1");
             Assert.Equal(109, first.Anchor.Y, Digits);
             Assert.Equal(115, newest.Anchor.Y, Digits);
-            Assert.Equal(2.1, first.Size);
+            Assert.Equal(2.1, first.Em, 9);
             Assert.Equal(SheetRoles.Text, first.Role);
         }
 
@@ -306,7 +306,7 @@ namespace Platform.Tests.Drawing
             Assert.Equal(573, one.Anchor.X, Digits);
             Assert.Equal(579, first.Anchor.X, Digits);
             Assert.Equal(y0, first.Anchor.Y, Digits);
-            Assert.Equal(2.2, first.Size);
+            Assert.Equal(2.2, first.Em, 9);
             Assert.Equal(LabelAlignment.BottomLeft, first.Alignment);
             Assert.Equal(y0 - 2 * 4.4, Text(drawn, "RINGS 40d.").Anchor.Y, Digits);
             Assert.Equal(579, Text(drawn, "RINGS 40d.").Anchor.X, Digits);
@@ -326,11 +326,11 @@ namespace Platform.Tests.Drawing
             Label en = Text(drawn, "CONTRACTOR A JV"), ar = Text(drawn, "مقاول"), address = Text(drawn, "ADDRESS · CITY");
             Assert.Equal(cx, en.Anchor.X, Digits);
             Assert.Equal(top - 13, en.Anchor.Y, Digits);
-            Assert.Equal(2.8, en.Size);
+            Assert.Equal(2.8, en.Em, 9);
             Assert.Equal(top - 16.6, ar.Anchor.Y, Digits);
-            Assert.Equal(2.6, ar.Size);
+            Assert.Equal(2.6, ar.Em, 9);
             Assert.Equal(top - 20.2, address.Anchor.Y, Digits);
-            Assert.Equal(1.9, address.Size);
+            Assert.Equal(1.9, address.Em, 9);
             Assert.All(Labels(drawn), l => Assert.Equal(LabelAlignment.BottomCentre, l.Alignment));
 
             // Two logos, 34 mm wide and 5 apart, centred in the band.
@@ -359,7 +359,7 @@ namespace Platform.Tests.Drawing
 
             double top = box.MaxY - 4;
             Assert.Equal(new[] { top - 5.5, top - 11, top - 15.8 }, Labels(drawn).Select(l => Math.Round(l.Anchor.Y, 9)));
-            Assert.Equal(new[] { 4.2, 3.6, 2.0 }, Labels(drawn).Select(l => l.Size));
+            Assert.Equal(new[] { 4.2, 3.6, 2.0 }, Labels(drawn).Select(l => Math.Round(l.Em, 9)));
         }
 
         [Fact]
@@ -374,16 +374,16 @@ namespace Platform.Tests.Drawing
             Label drawing = Text(drawn, "DRAWING");
             Assert.Equal(SheetRoles.BlockLabel, drawing.Role);
             Assert.Equal(LabelAlignment.TopLeft, drawing.Alignment);
-            Assert.Equal(1.7, drawing.Size);
+            Assert.Equal(1.7, drawing.Em, 9);
             Assert.Equal(571.5, drawing.Anchor.X, Digits);
             Assert.Equal(top - 1, drawing.Anchor.Y, Digits);
 
             Label title = Text(drawn, "PILE TYPE P1"), subtitle = Text(drawn, "24 PILES");
             Assert.Equal(cx, title.Anchor.X, Digits);
             Assert.Equal(top - 8.6, title.Anchor.Y, Digits);
-            Assert.Equal(3.6, title.Size);
+            Assert.Equal(3.6, title.Em, 9);
             Assert.Equal(top - 13.4, subtitle.Anchor.Y, Digits);
-            Assert.Equal(2.1, subtitle.Size);
+            Assert.Equal(2.1, subtitle.Em, 9);
 
             // Row 2: four quarters, 10 mm tall.
             Assert.Equal(new[] { "DRAWN", "REVIEWED", "APPROVED", "DATE" },
@@ -395,10 +395,10 @@ namespace Platform.Tests.Drawing
             // Row 3: the number on half, scale and sheet a quarter each, 14 mm tall.
             Label number = Text(drawn, "PRJ-ORG-Z1-ST-DR-P1-0002"), scale = Text(drawn, "AS SHOWN"), sheet = Text(drawn, "2 OF 3");
             Assert.Equal(570 + q, number.Anchor.X, Digits);
-            Assert.Equal(4.2, number.Size);
+            Assert.Equal(4.2, number.Em, 9);
             Assert.Equal(top - 40 + 2.4, number.Anchor.Y, Digits);
             Assert.Equal(570 + 2.5 * q, scale.Anchor.X, Digits);
-            Assert.Equal(3, scale.Size);
+            Assert.Equal(3, scale.Em, 9);
             Assert.Equal(570 + 3.5 * q, sheet.Anchor.X, Digits);
             Assert.Equal(new[] { "DRAWING NUMBER", "SCALE", "SHEET" },
                          Labels(drawn).Where(l => Math.Abs(l.Anchor.Y - (top - 27)) < 1e-9).Select(l => l.Text));
@@ -418,10 +418,10 @@ namespace Platform.Tests.Drawing
 
             Label zone = Text(drawn, "ZONE"), z1 = Text(drawn, "Z1");
             Assert.Equal(570 + 1.5 * 87, zone.Anchor.X, Digits);
-            Assert.Equal(1.6, zone.Size);
+            Assert.Equal(1.6, zone.Em, 9);
             Assert.Equal(SheetRoles.BlockLabel, zone.Role);
             Assert.Equal(570 + 1.5 * 87, z1.Anchor.X, Digits);
-            Assert.Equal(2.8, z1.Size);
+            Assert.Equal(2.8, z1.Em, 9);
             Assert.Equal(SheetRoles.Text, z1.Role);
             Assert.True(z1.Anchor.Y < zone.Anchor.Y);
 
@@ -578,9 +578,9 @@ namespace Platform.Tests.Drawing
             Bounds box = Bottom(Box, SheetBlockContent.ReferencesHeightMm(1));
             IReadOnlyList<Primitive> drawn = SheetBlockContent.References(box, refs);
 
-            Assert.Equal(1.9, Text(drawn, "TYPE").Size);
-            Assert.Equal(1.9, Text(drawn, "DOCUMENT NO.").Size);
-            Assert.Equal(2.1, Text(drawn, "GA-000").Size);
+            Assert.Equal(1.9, Text(drawn, "TYPE").Em, 9);
+            Assert.Equal(1.9, Text(drawn, "DOCUMENT NO.").Em, 9);
+            Assert.Equal(2.1, Text(drawn, "GA-000").Em, 9);
 
             Assert.Throws<ArgumentOutOfRangeException>(() => SheetBlockContent.ReferencesHeightMm(-1));
             Assert.Throws<ArgumentException>(() => SheetBlockContent.References(Bottom(Box, SheetBlockContent.ReferencesHeightMm(1) - 0.1), refs));
@@ -595,7 +595,7 @@ namespace Platform.Tests.Drawing
 
             Assert.All(Labels(drawn), l =>
             {
-                Assert.Equal(2.2, l.Size);
+                Assert.Equal(2.2, l.Em, 9);
                 Assert.Equal(SheetRoles.Text, l.Role);
             });
 
@@ -690,8 +690,8 @@ namespace Platform.Tests.Drawing
 
             Assert.Equal(570 + 130.5, Text(drawn, "24 PILES").Anchor.X, Digits);
             foreach (string value in new[] { "AB", "CD", "EF", "2026-12-20" })
-                Assert.Equal(2.6, Text(drawn, value).Size);
-            Assert.Equal(3, Text(drawn, "2 OF 3").Size);
+                Assert.Equal(2.6, Text(drawn, value).Em, 9);
+            Assert.Equal(3, Text(drawn, "2 OF 3").Em, 9);
             foreach (string value in new[] { "PILE TYPE P1", "24 PILES", "AB", "CD", "EF", "2026-12-20", "PRJ-ORG-Z1-ST-DR-P1-0002", "AS SHOWN", "2 OF 3" })
                 Assert.Equal(SheetRoles.Text, Text(drawn, value).Role);
 
@@ -736,7 +736,7 @@ namespace Platform.Tests.Drawing
         // the baseline up, and what hangs under the baseline within the descent.
         private static (double Left, double Right, double Baseline, double CapTop, double BoxFoot) Ink(Label label, TrueTypeFont font)
         {
-            double unit = label.Size / font.UnitsPerEm;
+            double unit = label.Em / font.UnitsPerEm;
             double width = label.Text.Sum(c => font.Advance(font.GlyphOf(c))) * unit, height = (font.Ascent - font.Descent) * unit;
             (double across, double down) = Label.BoxOffset(label.Alignment);
             double left = label.Anchor.X + across * width, foot = label.Anchor.Y - (1 + down) * height, baseline = foot - font.Descent * unit;

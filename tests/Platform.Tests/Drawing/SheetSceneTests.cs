@@ -578,7 +578,7 @@ namespace Platform.Tests.Drawing
             Label n = Assert.IsType<Label>(drawn[1]);
             Assert.Equal("N", n.Text);
             AssertPoint(n.Anchor, 50, 90 + s / 2);
-            Assert.Equal(s * 0.4, n.Size, Digits);
+            Assert.Equal(s * 0.4 * Label.CapHeightPerEm, n.Size, Digits);
             Assert.Equal(LabelAlignment.BottomCentre, n.Alignment);
             Assert.Equal(SizeUnit.World, n.Unit);
             Assert.Equal(0, n.Angle);
@@ -605,7 +605,7 @@ namespace Platform.Tests.Drawing
             Label metres = Assert.IsType<Label>(drawn[5]);
             Assert.Equal(SceneRenderer.ScaleBarText(paper.View, b), metres.Text);
             AssertPoint(metres.Anchor, 70 + b / 2, 50 + b / 6);
-            Assert.Equal(b / 3, metres.Size, Digits);
+            Assert.Equal(b / 3 * Label.CapHeightPerEm, metres.Size, Digits);
             Assert.Equal(LabelAlignment.BottomCentre, metres.Alignment);
             Assert.Equal(SizeUnit.World, metres.Unit);
             Assert.Equal(0, metres.Angle);

@@ -110,11 +110,11 @@ namespace Platform.Tests.Drawing
             // to 30, and 15 up and down. The text, sized on the device, adds nothing.
             PrimitiveTests.AssertBounds(new Bounds(20 * Math.Cos(Math.PI / 6), -15, 30, 15), TheArc().Bounds, 1e-9);
 
-            // Sized in metres, 2 m, the text's box joins the bounds, as a world-sized label's does: about the middle of
+            // Sized in metres, 2 m to the em, the text's box joins the bounds, as a world-sized label's does: about the middle of
             // the dimension arc, (30, 0), a box 2 characters 3 m wide and one line 3 m tall, 6.708 m to the diagonal.
             double box = Math.Sqrt(45);
             PrimitiveTests.AssertBounds(new Bounds(20 * Math.Cos(Math.PI / 6), -15, 30 + box, 15),
-                                       Make(size: 2, unit: SizeUnit.World).Bounds, 1e-9);
+                                       Make(size: 2 * Label.CapHeightPerEm, unit: SizeUnit.World).Bounds, 1e-9);
         }
 
         [Fact]
@@ -347,16 +347,16 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void An_arc_dimension_reaches_past_its_bounds_by_its_lines_or_its_text()
         {
-            // The every-kind sample, "LAP = 600" at 12 DIP: held to a box 9 characters 1.5 em wide and 1.5 em tall,
-            // sqrt(162^2 + 18^2) from its anchor, and the halo's 2 DIP, and 2 DIP more for its anchor's lift off the
+            // The every-kind sample, "LAP = 600", its capitals 12 DIP: held to a box 9 characters 1.5 em wide and 1.5 em
+            // tall, sqrt(162^2 + 18^2) over the capitals' share of the em from its anchor, and the halo's 2 DIP, and 2 DIP more for its anchor's lift off the
             // arc's middle. That is past the 6.5 DIP its lines reach. A DIP is 1 px at 96 DPI and 1.5 at 144.
             ArcDimension sample = KindSamples.All(SizeUnit.Device, new Point2(0, 0)).OfType<ArcDimension>().Single();
-            Assert.Equal(Math.Sqrt(26568) + 4, sample.DeviceReach(View()), 9);
-            Assert.Equal(1.5 * (Math.Sqrt(26568) + 4), sample.DeviceReach(new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 144)), 9);
+            Assert.Equal(Math.Sqrt(26568) / Label.CapHeightPerEm + 4, sample.DeviceReach(View()), 9);
+            Assert.Equal(1.5 * (Math.Sqrt(26568) / Label.CapHeightPerEm + 4), sample.DeviceReach(new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 144)), 9);
 
-            // "1" at 1 DIP reaches sqrt(1.5^2 + 1.5^2) + 4, under the lines: an extension line's 6 DIP past the arc
+            // "1" at 1 DIP to the em reaches sqrt(1.5^2 + 1.5^2) + 4, under the lines: an extension line's 6 DIP past the arc
             // and half its 1 DIP, 6.5.
-            ArcDimension small = Make(text: "1", size: 1);
+            ArcDimension small = Make(text: "1", size: Label.CapHeightPerEm);
             Assert.Equal(6.5, small.DeviceReach(View()), 9);
             Assert.Equal(9.75, small.DeviceReach(new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 144)), 9);
         }

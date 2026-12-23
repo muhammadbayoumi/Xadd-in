@@ -71,7 +71,7 @@ namespace mbi.gallery
                 Point2 centre = new Point2(2700100.125 + 3 * (i % 2), 1234050.250 + 3 * (i / 2)).RelativeTo(origin);
                 piles.Add(new Polygon(pile, Disc(centre, 0.5, 96), null, DrawingPalettes.ConcreteArea, null));
                 piles.Add(new Arc(pile, centre, 0.5, 0, 2 * Math.PI, outline));
-                piles.Add(new Label(pile, new Point2(centre.X + 0.2, centre.Y + 0.2), mark, 0.26, SizeUnit.World, LabelAlignment.Centre, 0, "drawing.annotation"));
+                piles.Add(new Label(pile, new Point2(centre.X + 0.2, centre.Y + 0.2), mark, 0.26 * Label.CapHeightPerEm, SizeUnit.World, LabelAlignment.Centre, 0, "drawing.annotation"));
             }
 
             var axes = new List<Primitive>();
@@ -114,7 +114,7 @@ namespace mbi.gallery
                     case 1: shapes.Add(new Arc(entity, at, 6, 0, 1.5 * Math.PI, outline)); break;
                     case 2: shapes.Add(new Polyline(entity, new[] { at, new Point2(at.X + 30, at.Y + 12), new Point2(at.X + 40, at.Y - 8) }, false, bar)); break;
                     case 3: shapes.Add(new Polyline(entity, new[] { at, new Point2(at.X + 60, at.Y) }, false, dashed)); break;
-                    default: shapes.Add(new Label(entity, at, "S" + i.ToString(Invariant), 11, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation")); break;
+                    default: shapes.Add(new Label(entity, at, "S" + i.ToString(Invariant), 11 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation")); break;
                 }
             }
 
@@ -122,7 +122,7 @@ namespace mbi.gallery
         }
 
         private static Label Note(Point2 anchor, string text, LabelAlignment alignment) =>
-            new Label(default(EntityRef), anchor, text, 12, SizeUnit.Device, alignment, 0, "drawing.annotation");
+            new Label(default(EntityRef), anchor, text, 12 * Label.CapHeightPerEm, SizeUnit.Device, alignment, 0, "drawing.annotation");
 
         private static IReadOnlyList<Point2> Disc(Point2 centre, double radius, int points)
         {

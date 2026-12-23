@@ -729,6 +729,36 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
+        // #1458: the elevation's own texts at the sheet's height. A narrow pile under a thin cap (docs/rebarx/cases/14-thin-cap),
+        // whose bars ran through «CAP TOP» and «SOFFIT», and caps whose soffit is 3.6 and 2 mm of paper under the cut-off, the
+        // second of which struck «0.00» through (docs/rebarx/cases/02-lapped-bars).
+        [InlineData(800.0, 9000.0, 600.0)]
+        [InlineData(1200.0, 9000.0, 1500.0)]
+        [InlineData(1200.0, 18000.0, 1500.0)]
+        [InlineData(1500.0, 6000.0, 1500.0)]
+        public void Sheet2_TheCapsWords_StandClearOfThePile_AndNoLineCrossesTheCutOffsLevel(double diameter, double cage, double cap)
+        {
+            Viewport elevation = RebarXSheet2.Of(OneRun(diameter, cage, cap), Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            List<Label> texts = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
+            Bounds pile = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "concrete").Primitives);
+            Bounds slab = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives.Take(1));
+
+            foreach (string start in new[] { "CAP TOP", "SOFFIT", "SEE DETAIL 1" })
+            {
+                Bounds box = OnPaper(elevation, Assert.Single(texts, l => l.Text.StartsWith(start, StringComparison.Ordinal)), font);
+                Assert.True(box.MaxX < pile.MinX || box.MinX > pile.MaxX, start + " " + box + " over the pile " + pile);
+                Assert.True(box.MinX > slab.MinX && box.MaxX < slab.MaxX, start + " " + box + " past the cap " + slab);
+            }
+
+            // The figures: from the baseline, 0.251 em over the box's foot, to the capitals' height.
+            Label level = Assert.Single(texts, l => l.Text == "0.00");
+            Bounds figures = OnPaper(elevation, level, font);
+            double foot = figures.MinY + Label.DescentPerEm * level.Em;
+            Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit, " + slab.MinY + ", runs through 0.00, " + foot + " to " + figures.MaxY);
+        }
+
+        [Theory]
         // #1707's gate: at 1:20 the sections of a pile this wide leave no room for the heading beside them. Its sheet printed before
         // the heading took any, and still does, without it; a narrower one has both.
         [InlineData(3500.0, true)]

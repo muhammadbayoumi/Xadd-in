@@ -12,12 +12,12 @@
 <polyline points="70,208 70,178" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="pile:P1"/>
 <polyline points="74,212 66,204" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="pile:P1"/>
 <polyline points="74,182 66,174" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="pile:P1"/>
-<text x="68" y="193" font-size="12" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" transform="rotate(-90 68 193)" data-role="drawing.annotation" data-entity="pile:P1"><tspan x="68" dy="0em">1000</tspan></text>
+<text x="68" y="193" font-size="17.14" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" transform="rotate(-90 68 193)" data-role="drawing.annotation" data-entity="pile:P1"><tspan x="68" dy="0em">1000</tspan></text>
 <polyline points="103,298 105.25,298" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="pile:P1"/>
 <polyline points="99,302 107,294" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="pile:P1"/>
 <polyline points="101.25,302 109.25,294" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="pile:P1"/>
 <polyline points="104.13,298 104.13,268" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="pile:P1"/>
-<text x="104.13" y="268" font-size="12" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" data-role="drawing.annotation" data-entity="pile:P1"><tspan x="104.13" dy="0em">75</tspan></text>
+<text x="104.13" y="268" font-size="17.14" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" data-role="drawing.annotation" data-entity="pile:P1"><tspan x="104.13" dy="0em">75</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
 <rect x="28" y="28" width="30" height="360"/>

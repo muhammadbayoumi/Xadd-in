@@ -6,7 +6,7 @@
 <g data-layer="piles">
 <path d="M-12,-12 -12,332 407.87,332 326.24,247.31 240,160 152.69,73.76 64.34,-11.4 63.7,-12Z" fill="#a8a398" data-role="drawing.concrete" data-entity="pile:P4"/>
 <polyline points="407.87,332 326.24,247.31 240,160 152.69,73.76 64.34,-11.4 63.7,-12" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.structure" data-entity="pile:P4"/>
-<text x="-6831.07" y="7231.07" font-size="6000" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="pile:P4"><tspan x="-6831.07" dy="0.35em">P4</tspan></text>
+<text x="-6831.07" y="7231.07" font-size="8569.04" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="pile:P4"><tspan x="-6831.07" dy="0.35em">P4</tspan></text>
 </g>
 <g data-layer="axes">
 </g>

@@ -333,7 +333,7 @@ namespace Platform.Tests.Drawing
             using (var renderer = new SceneRenderer(Palette))
             using (Bitmap picture = Draw(Scene(label), View(100, 100, 0, 0, 1), renderer))
             {
-                SizeF box = renderer.Measure(label, 14);
+                SizeF box = renderer.Measure(label, label.Em);
                 Assert.True(box.Width > 14 && box.Height > 10, "The box holds the text: " + box);
 
                 // The anchor is at (20, 40): every inked pixel lies right of it and below it, inside the box.
@@ -791,7 +791,7 @@ namespace Platform.Tests.Drawing
             using (var renderer = new SceneRenderer(Palette))
             using (Bitmap picture = Draw(Scene(label), View(100, 100, 0, 0, 1), renderer))
             {
-                SizeF box = renderer.Measure(label, 14);
+                SizeF box = renderer.Measure(label, label.Em);
                 (double across, double down) = DrawingLabel.BoxOffset(alignment);
                 double left = 50 + across * box.Width, top = 50 + down * box.Height;
                 Rectangle inked = InkedArea(picture);
