@@ -108,7 +108,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("Pile B is on rows 6, 7 of Piles. | Correct Pile in Piles, or delete the extra rows.",
                          Of(TableRuleIds.DuplicateKey, Piles(Pile("A1"), unknown, unknown)));
             Assert.EndsWith(" | Correct Cap in Piles, or add the cap to Pile caps.",
-                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, "PC9"))));
+                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, null, "PC9"))));
             Assert.EndsWith(" | Only the first row counts, and its Thickness can't be used. Correct Cap in Pile caps, or delete the extra rows.",
                             Of(TableRuleIds.DuplicateKey, Caps(Sheet.Row("PC1", null), Sheet.Row("PC1", 1800))));
         }
@@ -297,6 +297,6 @@ namespace RebarX.UI.Tests
 
         private static KeyValuePair<string, object[][]> Piles(params object[][] rows) => Table(PileTables.Piles, rows);
 
-        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, cap);
+        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, null, cap);
     }
 }

@@ -362,7 +362,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(light.Foreground, editor.DefaultCellStyle.ForeColor);
                 Assert.False(editor.EnableHeadersVisualStyles);
                 Assert.Equal(light.HeaderBack.Value, editor.ColumnHeadersDefaultCellStyle.BackColor);
-                Assert.Equal(SystemColors.Highlight, editor.DefaultCellStyle.SelectionBackColor);
+                Assert.Equal(light.SelectionFill.Value, editor.DefaultCellStyle.SelectionBackColor);
 
                 TableEditorColours dark = TableEditorColours.From(PackRegistry.ClayDark);
                 editor.Colours = dark;

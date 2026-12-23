@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// #1132's 18 inputs, from the workbook to the core: what each cell gives, what a blank one takes, and the one switch that
+    /// leaves the 16 no output reads out of a release (<see cref="RebarXTables.ShowsUnreadInputs"/>; the owner's «Developer
+    /// build first (Recommended)», -7983077358). The suite runs with every input; <see cref="UnreadInputs.InARelease"/> runs
+    /// a test without them. How the columns look is pinned by TableDefinitionTests and PageBodyTests.
+    /// </summary>
+    public class NewInputsTests
+    {
+        // The 16 headers the switch covers, written here and not taken from the code under test.
+        private static readonly string[] Covered =
+        {
+            "Settings CSL tube diameter", "Settings CSL tube projection", "Settings Minimum spacers per level",
+            "Settings Maximum spacer level spacing", "Settings Over-casting", "Settings Position tolerance",
+            "Settings Verticality tolerance", "Settings Slump", "Settings Piling method", "Settings Pile tests",
+            "Settings Test pile title", "Settings Setting-out piles", "Settings Coordinate grid",
+            "PileTypes CSL tube count", "PileTypes Test pile", "Piles Platform",
+        };
+
+        // Every column's header as a Developer build writes it in a workbook, in order: a release makes its own list shorter.
+        private static readonly string[] TypeHeaders =
+            { "Type", "Diameter", "Cover", "Cage length", "Pile count", "Bottom cover", "CSL tube count", "Test pile" };
+
+        private static readonly string[] PileHeaders =
+            { "Pile", "Type", "Easting", "Northing", "Cut-off", "Toe", "Platform", "On key plan", "Cap" };
+
+        // ---- Every input reaches the core ----
+
+        [Fact]
+        public void Each_Settings_cell_reaches_the_core_as_its_own_value()
+        {
+            PilePreferences read = ReadSettings(new Dictionary<string, object>
+            {
+                ["CSL tube diameter"] = 60, ["CSL tube projection"] = 1100, ["Minimum spacers per level"] = 5,
+                ["Maximum spacer level spacing"] = 2500, ["Over-casting"] = 900, ["Position tolerance"] = 80,
+                ["Verticality tolerance"] = 100, ["Concrete grade"] = " C40/50 ", ["Slump"] = "180 mm", ["Piling method"] = "Tremie",
+                ["Pile tests"] = "CSL on every pile", ["Steel grade"] = "B500C", ["Test pile title"] = "PILE TYPE <type> (TEST PILE)",
+                ["Setting-out piles"] = "Type", ["Coordinate grid"] = "WGS 84 / UTM zone 38N",
+            });
+
+            Assert.Equal(new double[] { 60, 1100, 5, 2500, 900, 80, 100 },
+                         new[] { read.CslTubeDiameter, read.CslAboveCutOff, read.SpacerFewest, read.SpacerSpacing, read.OverCasting,
+                                 read.PositionTolerance, read.VerticalityTolerance });
+            Assert.Equal(new[] { "C40/50", "180 mm", "Tremie", "CSL on every pile", "B500C" },
+                         new[] { read.ConcreteGrade, read.Slump, read.ConcreteMethod, read.ConcreteTests, read.SteelGrade });
+            Assert.Equal((TestPileTitle.PileTypeTestPile, SettingOutPiles.Type, CoordinateGrid.Wgs84UtmZone38N),
+                         (read.TestPileTitle, read.SettingOutPiles, read.CoordinateGrid));
+        }
+
+        [Fact]
+        public void A_blank_Settings_cell_takes_what_a_new_project_starts_with()
+        {
+            PilePreferences read = ReadSettings(new Dictionary<string, object>());
+
+            Assert.Equal(new double[] { 50, 1000, 4, 2400, 1000, 75, 75 },
+                         new[] { read.CslTubeDiameterOrDefault, read.CslAboveCutOffOrDefault, read.SpacerFewestOrDefault,
+                                 read.SpacerSpacingOrDefault, read.OverCastingOrDefault, read.PositionToleranceOrDefault,
+                                 read.VerticalityToleranceOrDefault });
+            Assert.All(new[] { read.ConcreteGrade, read.Slump, read.ConcreteMethod, read.ConcreteTests, read.SteelGrade }, Assert.Empty);
+        }
+
+        [Fact]
+        public void A_types_tubes_and_test_pile_and_a_piles_platform_reach_the_core()
+        {
+            PileProject project = PileInput.Read(Sheet.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null, null, 6, "Yes"), Sheet.Row("P2", 900, null, 14000),
+                           Sheet.Row("P3", 900, null, 14000, null, null, 0, "perhaps")),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 0, 0, -2.5, -20.5, 0.5), Sheet.Row("A2", "P1", 0, 5, -2.5, -20.5)))).Project;
+
+            Assert.Equal(new double?[] { 6, null, 0 }, project.Types.Select(t => t.CslTubes));
+            Assert.Equal(new[] { TestPile.Yes, TestPile.No }, project.Types.Take(2).Select(t => t.TestPile));
+            // A mistyped one is no choice, which the core refuses, never a No.
+            Assert.False(Enum.IsDefined(typeof(TestPile), project.Types[2].TestPile));
+            Assert.Equal(new double?[] { 0.5, null }, project.Piles.Select(p => p.Platform));
+        }
+
+        [Fact]
+        public void A_blank_CSL_tube_count_shows_the_cores_count_for_the_Diameter()
+        {
+            TableSnapshot read = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200), Sheet.Row("P2", 1500), Sheet.Row("P3", 600),
+                                            Sheet.Row("P4", 3000), Sheet.Row("P5", null), Sheet.Row("P6", "wide"), Sheet.Row("P7", -5), Sheet.Row("P8", 1e9));
+            var editor = new TableEditor(RebarXTables.PileTypes, TableEditorColours.For(WindowTheme.Contrast()));
+            editor.Bind(read);
+            BlankFallback count = RebarXDerived.TypeFallbacks(null, null).Single(f => f.Header == "CSL tube count");
+
+            // One tube per 300 mm, 4 to 8; none where the Diameter is no diameter.
+            Assert.Equal(new[] { N(4), N(5), N(4), N(8), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty },
+                         editor.EditorRows.Select(count.Value));
+            Assert.Equal(FallbackKind.Derived, count.Kind);
+        }
+
+        // ---- The grades and the laps ----
+
+        [Fact]
+        public void A_new_projects_H25_laps_2025_mm() => NewProjectsH25();
+
+        [Fact]
+        public void A_new_projects_H25_laps_2025_mm_in_a_release_too() => UnreadInputs.InARelease(NewProjectsH25);
+
+        // #1527's spec, -7987799346: B500B and no concrete grade give 81 bar diameters from 20 mm, and 65 under it.
+        private static void NewProjectsH25()
+        {
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            object[] settings = RebarXTables.Settings.Columns.Select(c => Value2(start[c.Header])).ToArray();
+            PileProject project = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.Settings, settings),
+                                                                  Sheet.Read(RebarXTables.Piles))).Project;
+
+            List<CageLineLap> laps = PileSchedule.Build(project).Types.Single().Lines.SelectMany(l => l.Laps).ToList();
+            Assert.NotEmpty(laps);
+            Assert.All(laps, lap => Assert.Equal((25d, 2025d), (lap.Bar, Math.Round(lap.Length, 6))));
+            Assert.Equal(65, project.Preferences.LapInBars(BarRole.Longitudinal, 16));
+        }
+
+        [Fact]
+        public void The_laps_Sources_name_the_lap_of_the_grades_the_row_holds()
+        {
+            RecordRow[] laps = Rows().Where(r => r.Header.EndsWith(" lap", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(new[] { "Longitudinal lap", "Spiral lap", "Ring lap" }, laps.Select(r => r.Header));
+            string[] Said(string steel, string concrete) => laps.Select(r => r.SourceOf(
+                header => CellValue.FromText(header == "Steel grade" ? steel : header == "Concrete grade" ? concrete : "another"))).ToArray();
+
+            Assert.Equal(new[]
+            {
+                "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 500): blank = 65d to 19 mm, 81d from 20 mm",
+                "ACI 318-25 §13.4.4.1.1(e) Class B, min. 48d §25.7.3.6 (f'c 30, fy 500): blank = 65d to 19 mm, 81d from 20 mm",
+                "Not from the code: blank = 65d, as a spiral under 20 mm; a welded ring takes its weld",
+            }, Said("B500B", ""));
+            Assert.Contains("(f'c 25, fy 500): blank = 72d to 19 mm, 88d from 20 mm", Said("B500B", "C25/30")[0]);
+            // With no grade, today's words, which the page also shows before it has a row.
+            Assert.Equal(laps.Select(r => r.Source), Said("", ""));
+        }
+
+        // ---- The switch ----
+
+        /// <summary>
+        /// With nothing else deciding, as in the shipped add-in, a release leaves the inputs out and a Developer build shows
+        /// them: this build's own answer, read where the tables read it.
+        /// </summary>
+        [Fact]
+        public void The_build_decides_the_switch() => UnreadInputs.AsBuilt(Built);
+
+        private static void Built()
+        {
+            Assert.False(AppContext.TryGetSwitch(RebarXTables.UnreadInputsSwitch, out _));
+#if DEBUG
+            Assert.True(RebarXTables.ShowsUnreadInputs);
+#else
+            Assert.False(RebarXTables.ShowsUnreadInputs);
+#endif
+        }
+
+        [Fact]
+        public void With_the_switch_on_the_tables_and_Settings_hold_all_eighteen()
+        {
+            Assert.True(RebarXTables.ShowsUnreadInputs);
+            Assert.Empty(Covered.Concat(new[] { "Settings Steel grade", "Settings Concrete grade" }).Except(AllHeaders()));
+        }
+
+        [Fact]
+        public void A_release_leaves_out_the_sixteen_and_shows_both_grades() => UnreadInputs.InARelease(LeftOut);
+
+        private static void LeftOut()
+        {
+            Assert.False(RebarXTables.ShowsUnreadInputs);
+            Assert.Empty(Covered.Intersect(AllHeaders()));
+            Assert.Equal(new[] { "Settings Concrete grade", "Settings Steel grade" },
+                         AllHeaders().Where(h => h.EndsWith(" grade", StringComparison.Ordinal)));
+            // The new project's row, the record's rows, and the sheets' descriptions: none names a column that is not there.
+            string[] words = Covered.Select(c => c.Substring(c.IndexOf(' ') + 1)).ToArray();
+            Assert.Empty(RebarXTables.StartingSettingsRow().Keys.Intersect(words));
+            Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h, StringComparer.Ordinal),
+                         Rows().Select(r => r.Header).OrderBy(h => h, StringComparer.Ordinal));
+            foreach (TableSchema table in RebarXTables.All)
+                Assert.DoesNotContain(words.Concat(new[] { "CSL", "1:N" }), w => table.Layout.Description.Contains(w));
+            // Pile types' italic values: the count has no column to stand in.
+            Assert.Equal(new[] { "Cover", "Bottom cover", "Pile count" }, RebarXDerived.TypeFallbacks(null, null).Select(f => f.Header));
+        }
+
+        [Fact]
+        public void A_release_reads_a_Developer_builds_workbook_as_if_the_sixteen_were_not_there() => UnreadInputs.InARelease(DeveloperWorkbook);
+
+        // Each of the sixteen holds a value the core would refuse. A release shows none of them, so it must neither read one,
+        // nor say anything of it, nor fail on it.
+        private static void DeveloperWorkbook()
+        {
+            string[] settingsHeaders = RebarXTables.Settings.Columns.Select(c => c.Header)
+                .Concat(Covered.Where(c => c.StartsWith("Settings ", StringComparison.Ordinal)).Select(c => c.Substring(9))).ToArray();
+            object[] settingsRow = Example.Rows()[PileTables.Settings][0];
+            settingsRow = settingsRow.Concat(Enumerable.Repeat<object>(null, RebarXTables.Settings.Columns.Count - settingsRow.Length))
+                                     .Concat(Enumerable.Repeat<object>("wrong", settingsHeaders.Length - RebarXTables.Settings.Columns.Count)).ToArray();
+            WorkbookSnapshot developers = Example.Workbook(
+                Sheet.ReadUnder(RebarXTables.Settings, settingsHeaders, settingsRow),
+                Sheet.ReadUnder(RebarXTables.PileTypes, TypeHeaders, Sheet.Row("P1", 1200, 75, 18000, null, null, "wrong", "wrong")),
+                Sheet.ReadUnder(RebarXTables.Piles, PileHeaders, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, "wrong", null, "PC1")));
+            WorkbookSnapshot own = Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1")));
+
+            PileInput read = PileInput.Read(developers);
+            Assert.All(read.Tables.Values, table => Assert.Empty(table.Problems));
+            PileSchedule schedule = PileSchedule.Build(read.Project);
+            Assert.Equal(Show.Schedule(PileSchedule.Build(PileInput.Read(own).Project)), Show.Schedule(schedule));
+            // Every cell the core cites is found, and so is the row of one it might cite.
+            Assert.All(schedule.Issues.SelectMany(i => i.Cells), cell => read.Find(cell));
+            InputCell row = read.Find(new SourceRef(PileTables.Types, 0, PileTables.CslTubes));
+            Assert.Equal(("P1", (string)null), (row.Key, row.Header));
+        }
+
+        // ---- Helpers ----
+
+        private static PilePreferences ReadSettings(Dictionary<string, object> cells)
+        {
+            object[] headers = RebarXTables.Settings.Columns.Select(c => (object)c.Header).ToArray();
+            Assert.Empty(cells.Keys.Except(headers.Cast<string>()));
+            object[] row = headers.Select(h => cells.TryGetValue((string)h, out object cell) ? cell : null).ToArray();
+            return PileInput.Read(Sheet.Workbook(Sheet.Read(RebarXTables.Settings, row))).Project.Preferences;
+        }
+
+        private static List<string> AllHeaders() =>
+            RebarXTables.All.SelectMany(t => t.Columns.Select(c => t.TableId + " " + c.Header)).ToList();
+
+        // Settings' rows that are columns.
+        private static IEnumerable<RecordRow> Rows() => RebarXSettings.Sections.SelectMany(s => s.Rows).Where(r => !r.IsFixed);
+
+        private static object Value2(CellValue value) =>
+            value.Kind == CellKind.Number ? value.Number : value.Kind == CellKind.Boolean ? value.Boolean : value.IsBlank ? null : (object)value.Text;
+
+        private static CellValue N(double value) => CellValue.FromNumber(value);
+    }
+}
