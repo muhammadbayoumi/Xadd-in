@@ -59,6 +59,7 @@ namespace mbi.platform.window
         private Font _font;
         // A fallback's italic, made from _font: the table's grid's own italic is disposed as the DPI changes (#1054's gate).
         private Font _italic;
+        private Font _headerFont;
         private bool _loading;
         // Each line's own problems as the read gave them, so a refusal shown while typing goes back to them.
         private readonly Dictionary<DataGridViewRow, List<TableProblem>> _readOwn = new Dictionary<DataGridViewRow, List<TableProblem>>();
@@ -239,9 +240,11 @@ namespace mbi.platform.window
         internal void ApplyDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
-            Font oldHeading = _headingFont, oldFont = _font, oldItalic = _italic;
+            Font oldHeading = _headingFont, oldFont = _font, oldItalic = _italic, oldHeader = _headerFont;
             _font = Kept(oldFont, new Font(_editor.Font, _editor.Font.Style));
             _italic = Kept(oldItalic, new Font(_font, FontStyle.Italic));
+            Font header = _editor.ColumnHeadersDefaultCellStyle.Font;
+            _headerFont = Kept(oldHeader, new Font(header, header.Style));
             // The heading is the table's caption's look, bold at the page's size (TableView.LookCaption), under the window's
             // rule; Supabase's section title is text-xl at normal weight (typography.css@86c813ec:6-8), not taken. The line
             // under it is in the grid's font, the size of the values, as Supabase's description is text-sm, its table's size.
@@ -256,6 +259,7 @@ namespace mbi.platform.window
                 part.Heading.Font = _headingFont;
                 if (part.Line != null) part.Line.Font = _font;
                 part.Grid.Font = _font;
+                part.Grid.ColumnHeadersDefaultCellStyle.Font = _headerFont;
                 part.Grid.RowTemplate.Height = rowHeight;
                 foreach (DataGridViewRow row in part.Grid.Rows)
                 {
@@ -271,6 +275,7 @@ namespace mbi.platform.window
             if (oldHeading != _headingFont) oldHeading?.Dispose();
             if (oldFont != _font) oldFont?.Dispose();
             if (oldItalic != _italic) oldItalic?.Dispose();
+            if (oldHeader != _headerFont) oldHeader?.Dispose();
             PerformLayout();
         }
 
@@ -374,6 +379,7 @@ namespace mbi.platform.window
                 _headingFont?.Dispose();
                 _font?.Dispose();
                 _italic?.Dispose();
+                _headerFont?.Dispose();
             }
             base.Dispose(disposing);
         }

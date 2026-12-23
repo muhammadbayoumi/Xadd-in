@@ -1,0 +1,134 @@
+{
+ "crops": {
+  "section": [
+   136.0,
+   106.65002475314668
+  ],
+  "second": [
+   136.0,
+   106.65002475314668
+  ],
+  "level": [
+   97.0,
+   63
+  ]
+ },
+ "cuts": {
+  "C-C1": [
+   {
+    "letter": "A",
+    "at": 10000.0,
+    "lapped": true,
+    "bars": 48,
+    "lines": 24
+   }
+  ],
+  "C-L1": [
+   {
+    "letter": "A",
+    "at": 3000.0,
+    "lapped": false,
+    "bars": 28,
+    "lines": 28
+   },
+   {
+    "letter": "B",
+    "at": 10500.0,
+    "lapped": true,
+    "bars": 56,
+    "lines": 28
+   },
+   {
+    "letter": "C",
+    "at": 25500.0,
+    "lapped": true,
+    "bars": 56,
+    "lines": 28
+   }
+  ],
+  "A-C1": [
+   {
+    "letter": "A",
+    "at": 10920.0,
+    "lapped": false,
+    "bars": 24,
+    "lines": 24
+   }
+  ],
+  "A-L1": [
+   {
+    "letter": "A",
+    "at": 3000.0,
+    "lapped": false,
+    "bars": 28,
+    "lines": 28
+   },
+   {
+    "letter": "B",
+    "at": 10920.0,
+    "lapped": false,
+    "bars": 28,
+    "lines": 28
+   },
+   {
+    "letter": "C",
+    "at": 25300.0,
+    "lapped": false,
+    "bars": 28,
+    "lines": 28
+   }
+  ],
+  "B-C1": [
+   {
+    "letter": "A",
+    "at": 10000.0,
+    "lapped": true,
+    "bars": 48,
+    "lines": 24
+   }
+  ],
+  "B-L1": [
+   {
+    "letter": "A",
+    "at": 3000.0,
+    "lapped": false,
+    "bars": 28,
+    "lines": 28
+   },
+   {
+    "letter": "B",
+    "at": 10500.0,
+    "lapped": true,
+    "bars": 56,
+    "lines": 28
+   },
+   {
+    "letter": "C",
+    "at": 25500.0,
+    "lapped": true,
+    "bars": 56,
+    "lines": 28
+   }
+  ]
+ },
+ "study": {
+  "cuts": 37,
+  "lapped": [
+   [
+    "cs03",
+    "L1",
+    10500.0
+   ],
+   [
+    "cs03",
+    "L1",
+    25500.0
+   ],
+   [
+    "cs04",
+    "C1",
+    10000.0
+   ]
+  ]
+ }
+}

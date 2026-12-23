@@ -385,12 +385,13 @@ namespace mbi.platform.window
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
             if (e.Control is ComboBox choice) AskForNativeField(choice);
-            // The editor lines its text up as the cell shows the value: a number column's to the right (#147 O3). Windows
-            // reuses one editor for every cell and applies this style to it after this event, so each cell sets it here.
+            // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
+            // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
+            // event, so each cell sets it here.
             if (!(e.Control is TextBox) || CurrentCell == null) return;
             ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
             bool blankNumber = _editBefore.IsBlank && spec != null && HoldsNumbers(spec);
-            e.CellStyle.Alignment = AlignmentOf(blankNumber ? CellKind.Number : _editBefore.Kind);
+            e.CellStyle.Alignment = AlignmentOf(spec, blankNumber ? CellKind.Number : _editBefore.Kind);
         }
 
         /// <summary>
@@ -796,7 +797,7 @@ namespace mbi.platform.window
             int frame = FrameOf(cell);
             if (IsChoice(cell.OwningColumn))
             {
-                if (glyph || frame > 0) cell.Style.Padding = new Padding(frame, 0, frame + (glyph ? Scaled(GlyphRoom) : 0), 0);
+                if (glyph || frame > 0) cell.Style.Padding = new Padding(Side + frame, 0, Side + frame + (glyph ? Scaled(GlyphRoom) : 0), 0);
                 else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
             }
             else if (frame > 0) cell.Style.Padding = new Padding(frame, 0, Math.Max(frame, ColumnRoom(cell.OwningColumn)), 0);
@@ -838,9 +839,10 @@ namespace mbi.platform.window
                 frame = Math.Max(frame, FrameOf(cell));
             }
             int room = (glyph ? Scaled(GlyphRoom) : 0) + frame;
+            if (room > 0) room += Side;
             int kept = ColumnRoom(column);
             if (kept == room || (kept > room && !takeBack)) return;
-            column.DefaultCellStyle.Padding = room > 0 ? new Padding(0, 0, room, 0) : Padding.Empty;
+            column.DefaultCellStyle.Padding = room > 0 ? new Padding(Side, 0, room, 0) : Padding.Empty;
             if (room > kept && IsHandleCreated) Widen(column, column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
             foreach (DataGridViewCell framed in _pending.Where(c => c.DataGridView == this && c.OwningColumn == column).ToList()) PadCell(framed);
         }
@@ -900,8 +902,8 @@ namespace mbi.platform.window
             e.Handled = true;
         }
 
-        /// <summary>The padding Windows lays a cell's glyph out with: the cell's own, less its trailing side, the room it kept.</summary>
-        private static Padding GlyphPadding(Padding padding) => new Padding(padding.Left, padding.Top, 0, padding.Bottom);
+        /// <summary>The padding Windows lays a cell's glyph out with: the cell's own, its trailing side less the room it kept.</summary>
+        private Padding GlyphPadding(Padding padding) => new Padding(padding.Left, padding.Top, Side, padding.Bottom);
 
         /// <summary>
         /// The style a cell's glyph is laid out with, for its hit test (#147 S6): Windows shows the glyph's tooltip over

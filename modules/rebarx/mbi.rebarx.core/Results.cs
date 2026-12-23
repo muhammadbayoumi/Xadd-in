@@ -548,10 +548,11 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff)
         {
             Row = row;
             Cap = cap;
+            CutOff = cutOff;
             Mark = mark;
             ShapeReference = shapeReference;
             Piles = piles;
@@ -605,7 +606,8 @@ namespace mbi.rebarx.core
         /// The rings' lap as Settings asks for it, in bar diameters (<see cref="PilePreferences.LapInBars"/>): the typed lap, or
         /// the code's where it is blank, the same for every ring size. A ring's B meets it: B is this times the bar, rounded up
         /// to the dimension step where the schedule rounds as the code says (#1556), so B over the bar can be more. Sheet 2's
-        /// ring detail writes it after B, «LAP 770 mm (48Ø)» (the owner's answer on #1556, 2026-12-23).
+        /// ring detail writes it after B, «LAP 770 mm (48Ø)» (the owner's answer on #1556, 2026-12-23; written
+        /// with d since #1560).
         /// </summary>
         public double RingLapInBars { get; }
 
@@ -676,6 +678,13 @@ namespace mbi.rebarx.core
         /// </summary>
         public PileTypeCap Cap { get; }
 
+        /// <summary>
+        /// The cut-off level all the type's piles share, m, with a cap or without one, so its drawings can write real levels
+        /// (the owner's «Real levels», #788 issuecomment-7864135860; #1544). Null when a pile's cut-off is blank, refused
+        /// (V-01) or differs from another's, or when the piles table has no row of the type.
+        /// </summary>
+        public double? CutOff { get; }
+
         /// <summary>The steel in one pile, kg, from the bars computed.</summary>
         public double KgPerPile { get; }
 
@@ -696,11 +705,10 @@ namespace mbi.rebarx.core
     /// </summary>
     public sealed class PileTypeCap
     {
-        internal PileTypeCap(double thickness, double embedment, double? cutOff)
+        internal PileTypeCap(double thickness, double embedment)
         {
             Thickness = thickness;
             Embedment = embedment;
-            CutOff = cutOff;
         }
 
         /// <summary>The cap's thickness, mm.</summary>
@@ -708,11 +716,5 @@ namespace mbi.rebarx.core
 
         /// <summary>How far the pile's head enters the cap, mm: Settings' embedment, 0 when it is blank.</summary>
         public double Embedment { get; }
-
-        /// <summary>
-        /// The cut-off level all the type's piles share, m, so the cap's levels are known (the owner's «Real levels», #788
-        /// issuecomment-7864135860); null when a pile's cut-off is blank, refused (V-01) or differs from another's.
-        /// </summary>
-        public double? CutOff { get; }
     }
 }

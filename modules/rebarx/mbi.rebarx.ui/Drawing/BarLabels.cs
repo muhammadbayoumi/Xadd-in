@@ -7,8 +7,8 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// The words a bar of sheet 2 is labelled with, in the owner's one label form (#1230 -7905884133, round 2, note 4):
-    /// «04 · 10 H25 · L = 12,000» (H since #1386). A bar's mark's number comes first, then its count and bar, then its length. A callout may
-    /// leave an end off, never change the order (s2:384-387, label()). "s2" is
+    /// «(04) · 10 H25 · L = 12,000» (H since #1386). A bar's mark's number comes first, in brackets (the owner on case 01's print,
+    /// #1734), then its count and bar, then its length. A callout may leave an end off, never change the order (s2:384-387, label()). "s2" is
     /// docs/rebarx/pages/2026-12-21-sheet-2-content/build.py (rev 7).
     /// </summary>
     internal static class BarLabels
@@ -29,7 +29,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A bar's label in the one form: the mark's number, then <paramref name="countAndBar"/> where it is given (such as
+        /// A bar's label in the one form: the mark's number in brackets, then <paramref name="countAndBar"/> where it is given (such as
         /// "10 H25" or "1 H12 @2000"), then "L = " and the length where it is given, a comma for its thousands. A null or
         /// empty part is left out and the others keep their order. Every number is written in the invariant culture.
         /// </summary>
@@ -45,8 +45,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The label in the one form of bars that one callout names together: their marks' numbers in the order given,
-        /// a comma and a space between them, as rev 7 names a spiral zone's two bars («05, 06 · T12 @100», s2:597), then
-        /// the parts as <see cref="Of(string, string, int?)"/> writes them.
+        /// a comma and a space between them, as rev 7 names a spiral zone's two bars («05, 06 · T12 @100», s2:597), in one
+        /// pair of brackets (#1734: «(05, 06) · H12 @100»), then the parts as <see cref="Of(string, string, int?)"/> writes them.
         /// </summary>
         /// <param name="marks">The bars' marks, one or more, such as "P1-05" and "P1-06".</param>
         /// <param name="countAndBar">The count the label gives and the bars' size, such as "H12 @100"; null or empty to leave it out.</param>
@@ -59,7 +59,7 @@ namespace mbi.rebarx.ui.drawing
             if (marks.Count == 0) throw new ArgumentException("A label names one mark or more.", nameof(marks));
             var numbers = new List<string>();
             foreach (string mark in marks) numbers.Add(Number(mark ?? throw new ArgumentNullException(nameof(marks), "A label's mark is null.")));
-            var parts = new List<string> { string.Join(", ", numbers) };
+            var parts = new List<string> { "(" + string.Join(", ", numbers) + ")" };
             if (!string.IsNullOrEmpty(countAndBar)) parts.Add(countAndBar);
             if (length.HasValue) parts.Add("L = " + length.Value.ToString("#,0", CultureInfo.InvariantCulture));
             return string.Join(Dot, parts);
@@ -68,8 +68,8 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// The label in the one form from its parts, so that every callout and column joins them alike (#1546's code quality
         /// pass, #1560): the marks' numbers, then the count and a space where a count is given, the bar, « @» and the spacing
-        /// where one is given, and the length, as <see cref="Of(IReadOnlyList{string}, string, int?)"/> writes them: «01 ·
-        /// 20 H25», «05, 06 · H12 @100», «09 · 6 H16 @3000».
+        /// where one is given, and the length, as <see cref="Of(IReadOnlyList{string}, string, int?)"/> writes them: «(01) ·
+        /// 20 H25», «(05, 06) · H12 @100», «(09) · 6 H16 @3000».
         /// </summary>
         /// <param name="marks">The bars' marks, one or more.</param>
         /// <param name="count">The count the label gives: a main bar's bar lines, or the rings of a ring zone; null to leave
@@ -89,7 +89,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
-        /// diameters that is, with "Ø": «LAP 1500 mm (60Ø)». The main bars beside the pile write a lap so (s2:672-678), and
+        /// diameters that is, with "d": «LAP 1500 mm (60d)». The main bars beside the pile write a lap so (s2:672-678), and
         /// the elevation's lap callout writes it «as on the bars beside the pile» (s2:603-605); this is the one place both
         /// read it from.
         /// </summary>
@@ -104,8 +104,8 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// A ring's lap in its detail (s2:755-766): "LAP", the ring's B, the lap it is bent with, rounded to a whole millimetre
         /// as a lap's overlap is, "mm", and in brackets the lap Settings asks for, in bar diameters, which B meets: «LAP 770 mm
-        /// (48Ø)» (the owner's answer on #1556, 2026-12-23). Rounded as the code says, B goes up to 5 mm, so B over the bar is
-        /// no longer the lap asked for: 770 mm is 48.125 H16s.
+        /// (48Ø)» (the owner's answer on #1556, 2026-12-23; written with d since #1560). Rounded as the code says, B goes
+        /// up to 5 mm, so B over the bar is no longer the lap asked for: 770 mm is 48.125 H16s.
         /// </summary>
         /// <param name="b">The ring's B, mm.</param>
         /// <param name="lapInBars">The rings' lap as Settings asks for it, in bar diameters (PileTypeSchedule.RingLapInBars).</param>
@@ -114,11 +114,11 @@ namespace mbi.rebarx.ui.drawing
             return LapWords(Math.Round(b), lapInBars);
         }
 
-        // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60Ø)».
+        // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60d)».
         private static string LapWords(double length, double diameters)
         {
             return "LAP " + length.ToString("0", CultureInfo.InvariantCulture) + " mm ("
-                   + diameters.ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
+                   + diameters.ToString("g", CultureInfo.InvariantCulture) + "d)";
         }
 
         /// <summary>

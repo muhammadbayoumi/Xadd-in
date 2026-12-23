@@ -707,20 +707,20 @@ namespace RebarX.UI.Tests
             // - 06, 07 stands nearest its stretch's middle, 10.5 m: at the first of two front halves ending 75 mm from it,
             //   10.425 m.
             // - The lap stands at its middle, 11.5 m, on its box's right edge, 513 mm out. Its length is counted in its lower
-            //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is its top's depth, 11 m: the type has no cap, and so no shared
-            //   cut-off.
+            //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is a level, though the type has no cap: its piles share
+            //   the cut-off −2.5, and −2.5 − 11 = −13.500 (#1544).
             // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands 4 mm of paper above it.
             Assert.Equal(1500, Cuts(type)[0].At, 9);
             Assert.Equal(14500, Cuts(type)[2].At, 9);
             var expected = new[]
             {
-                ("bar:P1-04", "spiral", "04, 05 \u00B7 H12 @100", 0.519, -1.35),
-                ("bar:P1-03", "bar.", "03 \u00B7 10 H25", 0.25025, -3.6),
-                ("bar:P1-01", "bar.", "01 \u00B7 10 H25", 0.5005, -6.0),
-                ("bar:P1-08", "ring", "08 \u00B7 10 H16 @2000", 0.48, -8.0),
-                ("bar:P1-06", "spiral", "06, 07 \u00B7 H12 @150", 0.519, -10.425),
-                ("type:P1", "lap", "LAP 1000 mm (40\u00D8) / TOP 11.000", 0.513, -11.5),
-                ("bar:P1-02", "bar.", "02 \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
+                ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100", 0.519, -1.35),
+                ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.25025, -3.6),
+                ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -6.0),
+                ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000", 0.48, -8.0),
+                ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150", 0.519, -10.425),
+                ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.5),
+                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
                          callouts.Select(c => (c.Dot.Entity.ToString(), string.Join(" / ", c.Lines.Select(l => l.Text)))));
@@ -759,28 +759,28 @@ namespace RebarX.UI.Tests
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             Assert.Equal(new[]
             {
-                "08 \u00B7 2 H16 @2000", "04, 05 \u00B7 H12 @100", "03 \u00B7 10 H25", "01 \u00B7 10 H25", "09 \u00B7 6 H16 @3000",
-                "06, 07 \u00B7 H12 @150", "LAP 1000 mm (40\u00D8) / TOP 11.000", "02 \u00B7 10 H25",
+                "(08) \u00B7 2 H16 @2000", "(04, 05) \u00B7 H12 @100", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000",
+                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
 
             // The first zone's rings stand above the column's top, 4 mm of paper under the cage's top, so no leader to them can
             // run level. Its text stands at the nearest depth that keeps the rest: 4 mm of paper under cut A, which stands
-            // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 3 mm into the callouts' band, and then
+            // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 0.8 mm into the callouts' band, and then
             // runs level (s2e:421).
             Assert.Equal(50, Cuts(type)[0].At, 9);
             AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 4 * down), 0.6, ratio / 1000);
 
             // The ten bars that stop end where their zone ends, at 11 m, as RebarX draws them by default since #1500 (Bars past
             // zone change None). So 03's callout follows the bar's new end: it stands 0.3 of the way down the bar, at 3.3 m.
-            (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "03 \u00B7 10 H25");
+            (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "(03) \u00B7 10 H25");
             Assert.Equal(0.25025, stopping.Dot.Point.X, 9);
             Assert.Equal(-3.3, stopping.Dot.Point.Y, 9);
             Assert.Equal(-3.3, stopping.Lines[0].Anchor.Y, 9);
 
             // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands 4 mm of paper under the soffit,
-            // lower than cut A alone would put it. The lap's TOP is a level, since the type's piles share the cut-off −2.5:
+            // lower than cut A alone would put it. The lap's TOP is a level from the same cut-off, −2.5:
             // −2.5 − 10 = −12.500.
             PileTypeSchedule capped = TwoRingZones(projection: 40, embedment: 75, capThickness: 1500);
             ratio = RebarXSheet2.ElevationRatioOf(capped);
@@ -788,7 +788,7 @@ namespace RebarX.UI.Tests
             down = ratio / exaggeration / 1000;
             callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
             AssertSloped(callouts[0], "P1-08", 0.1, -(0.075 + 4 * down), 0.6, ratio / 1000);
-            Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40\u00D8)", "TOP \u221212.500" }));
+            Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40d)", "TOP \u221212.500" }));
             AssertCalloutsClear(callouts, capped, 0.075, down);
         }
 
@@ -804,13 +804,13 @@ namespace RebarX.UI.Tests
             // - Rings 2 m apart to 6 m, 2 m apart to 7 m, then 2.5 m apart: the first zone places four, at 0, 2, 4 and 6 m; the
             //   second none, since the ring at 6 m is the first's and its next would stand at 8 m; the third five, at 7, 9.5,
             //   12, 14.5 and 17 m. The second has no callout.
-            Assert.Equal(new[] { "08 \u00B7 1 H16 @2000", "09 \u00B7 6 H16 @3000" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
+            Assert.Equal(new[] { "(08) \u00B7 1 H16 @2000", "(09) \u00B7 6 H16 @3000" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
 
             PileTypeSchedule three = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                                    new[] { new RingZoneRow(0, "P1", 0, 6000, 16, 2000), new RingZoneRow(1, "P1", 6000, 7000, 16, 2000),
                                                            new RingZoneRow(2, "P1", 7000, 18000, 16, 2500) }, RingDistribution.FromTop);
             Assert.Empty(three.Zones.Single(zone => zone.Table == PileTables.Rings && zone.Row == 1).Marks);
-            Assert.Equal(new[] { "08 \u00B7 4 H16 @2000", "09 \u00B7 5 H16 @2500" }, RingCallouts(three));
+            Assert.Equal(new[] { "(08) \u00B7 4 H16 @2000", "(09) \u00B7 5 H16 @2500" }, RingCallouts(three));
         }
 
         [Fact]
@@ -825,19 +825,31 @@ namespace RebarX.UI.Tests
             // - SizeChange's one lap, T25 over T20, changes size: no lap is called out.
             // - ThirtyMetres laps at 11 and at 22 m. Its 01 is counted in its 20 bar lines, though the pile takes 40 of it
             //   (architecture SHOULD-1; s2:615).
-            Assert.Equal(new[] { "LAP 1000 mm (40\u00D8) / TOP 11.000" }, LapCallouts(FourBars()));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500" }, LapCallouts(FourBars()));
             Assert.Empty(LapCallouts(SizeChange()));
 
             PileTypeSchedule thirty = ThirtyMetres();
             Assert.Equal(40, thirty.Bars.First(bar => bar.Role == BarRole.Longitudinal).PerPile);
-            Assert.Equal(new[] { "LAP 1000 mm (40\u00D8) / TOP 11.000", "LAP 1000 mm (40\u00D8) / TOP 22.000" }, LapCallouts(thirty));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500", "LAP 1000 mm (40d) / TOP \u221224.500" }, LapCallouts(thirty));
             // Its 01 is two pieces on each line, so the bars beside the pile bracket two laps: none beside the upper 01, which
             // starts no lap, though the lower 01, of its mark, does (my own read of fix round 2: MainBarsScene.Same).
             Assert.Equal(2, MainBarsScene.Draw(thirty, "v1", RebarXSheet2.ElevationExaggeration(thirty)).Layers
                                          .Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Polyline>().Count());
             string[] texts = PaperCallouts(thirty);
-            Assert.Contains("01 \u00B7 20 H25", texts);
-            Assert.Contains("02 \u00B7 20 H25", texts);
+            Assert.Contains("(01) \u00B7 20 H25", texts);
+            Assert.Contains("(02) \u00B7 20 H25", texts);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(1500.0)]
+        public void On_paper_a_lap_s_top_is_a_depth_where_the_piles_share_no_cut_off_with_a_cap_or_without(double? capThickness)
+        {
+            // #1544: the shared cut-off is the type's, so its cap changes nothing. The lap starts 11 m down the cage.
+            PileTypeSchedule shared = TwoPatterns(capThickness: capThickness), differ = TwoPatterns(cutOff2: -3.0, capThickness: capThickness);
+            Assert.Equal(capThickness == null, shared.Cap == null);
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500" }, LapCallouts(shared));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP 11.000" }, LapCallouts(differ));
         }
 
         [Fact]
@@ -847,13 +859,13 @@ namespace RebarX.UI.Tests
             // itself between two runs, 03 over 04 from 8.00 to 9.00 m, and the elevation names that lap with the one inside a
             // run, 01 over 02 at 11 m. The bars beside the pile draw each run in its own column, so they bracket only the second.
             // Where 03 stops at the zone change, 6 m, it does not reach 04, and there is no lap.
-            string lap = "LAP 1000 mm (40\u00D8)";
+            string lap = "LAP 1000 mm (40d)";
             PileTypeSchedule restart = Restart(BarsPastZoneChange.TypedLength, 3000);
-            Assert.Equal(new[] { lap + " / TOP 8.000", lap + " / TOP 11.000" }, LapCallouts(restart));
+            Assert.Equal(new[] { lap + " / TOP \u221210.500", lap + " / TOP \u221213.500" }, LapCallouts(restart));
             Scene beside = MainBarsScene.Draw(restart, "v1", RebarXSheet2.ElevationExaggeration(restart));
             Assert.Equal(new[] { lap }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
                                               .Where(label => label.Text.StartsWith("LAP ", StringComparison.Ordinal)).Select(label => label.Text));
-            Assert.Equal(new[] { lap + " / TOP 11.000" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
+            Assert.Equal(new[] { lap + " / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
         }
 
         [Fact]
@@ -862,8 +874,8 @@ namespace RebarX.UI.Tests
             // #1546's tests re-review, SHOULD-1: the core gives a ring zone one mark for each bar size it lies in. Its callout names
             // them all and counts all their rings: SizeChange's zone holds 07 and 08, FourBars' 09 and 10. In a third, the size
             // changes at 2 m, so the zone's middle, 6 m, lies among the second mark's rings, and the dot stands on one of them.
-            Assert.Equal(new[] { "07, 08 \u00B7 6 H16 @2500" }, RingCallouts(SizeChange()));
-            Assert.Equal(new[] { "09, 10 \u00B7 9 H16 @2500" }, RingCallouts(FourBars()));
+            Assert.Equal(new[] { "(07, 08) \u00B7 6 H16 @2500" }, RingCallouts(SizeChange()));
+            Assert.Equal(new[] { "(09, 10) \u00B7 9 H16 @2500" }, RingCallouts(FourBars()));
 
             PileTypeSchedule early = One(Schedule(Pile, "P1",
                                                   new[] { new LongitudinalZoneRow(0, "P1", 0, 2000, 16, 25), new LongitudinalZoneRow(1, "P1", 2000, 12000, 16, 20) },
@@ -906,7 +918,7 @@ namespace RebarX.UI.Tests
                                                           new SpiralZoneRow(2, "P1", 17950, 18000, 12, 150) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
             Assert.NotEmpty(type.Zones.Single(zone => zone.Table == PileTables.Spiral && zone.Row == 2).Marks);
-            Assert.Equal(new[] { "04, 05 \u00B7 H12 @100", "06, 07 \u00B7 H12 @150" },
+            Assert.Equal(new[] { "(04, 05) \u00B7 H12 @100", "(06, 07) \u00B7 H12 @150" },
                          PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray());
         }
 
@@ -1152,7 +1164,7 @@ namespace RebarX.UI.Tests
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
                 double cutOff1 = cutOff2 == 1.0 ? 1.0 : -2.5;
                 PileTypeSchedule type = TwoPatterns(embedment: embedment, capThickness: thickness, cutOff1: cutOff1, cutOff2: cutOff2);
-                Assert.Equal(cutOff1 == cutOff2 ? cutOff1 : (double?)null, type.Cap.CutOff);
+                Assert.Equal(cutOff1 == cutOff2 ? cutOff1 : (double?)null, type.CutOff);
                 string[] texts = Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(label => label.Text).ToArray();
                 Assert.Equal(new[] { top, soffit, "SEE DETAIL 1" }, texts.Skip(texts.Length - 3));
             }
@@ -1352,7 +1364,7 @@ namespace RebarX.UI.Tests
         /// <summary>
         /// A callout's own form (ElevationScene.Placed). Its dot is 1.2 mm across (s2:580). Its leader is solid and 0.25 mm
         /// wide, runs from the dot, and stops 0.8 mm of paper short of the text. Its lines are 3.5 mm, level, set middle left
-        /// 11.17 mm of paper right of the pile's face: a cut band of 3 + 0.62 × 3.5 mm (s2e:288), then 6 mm into the
+        /// 8.97 mm of paper right of the pile's face: a cut band of 3 + 0.62 × 3.5 mm (s2e:288), then 3.8 mm (#1734) into the
         /// callouts' band (s2e:399). Each line stands 1.45 text heights under the one before (s2e:400). Every part stands for
         /// what the dot stands for, in the annotation role.
         /// </summary>
@@ -1368,7 +1380,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(dot.Entity, leader.Entity);
             Assert.Equal(dot.Point, leader.Points[0]);
             Assert.NotEmpty(lines);
-            double text = face + (3 + 0.62 * 3.5 + 6) * across;
+            double text = face + (3 + 0.62 * 3.5 + 3.8) * across;
             Point2 end = leader.Points[leader.Points.Count - 1];
             Assert.Equal(text - 0.8 * across, end.X, 9);
             Assert.Equal(lines[0].Anchor.Y, end.Y, 9);
@@ -1403,7 +1415,7 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// A ring callout whose leader slopes: its dot is on the ring's right end, at <paramref name="ring"/> m down, and its
-        /// text stands at <paramref name="text"/> (a y, m). Its leader bends 3 mm of paper into the callouts' band, at the
+        /// text stands at <paramref name="text"/> (a y, m). Its leader bends 0.8 mm of paper into the callouts' band, at the
         /// text's level (s2e:421).
         /// </summary>
         private static void AssertSloped((Marker Dot, Polyline Leader, Label[] Lines) callout, string mark, double ring, double text, double face, double across)
@@ -1412,7 +1424,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(0.48, callout.Dot.Point.X, 9);
             Assert.Equal(-ring, callout.Dot.Point.Y, 9);
             Assert.Equal(3, callout.Leader.Points.Count);
-            Assert.Equal(face + (3 + 0.62 * 3.5 + 3) * across, callout.Leader.Points[1].X, 9);
+            Assert.Equal(face + (3 + 0.62 * 3.5 + 0.8) * across, callout.Leader.Points[1].X, 9);
             Assert.Equal(text, callout.Leader.Points[1].Y, 9);
             Assert.Equal(text, callout.Lines[0].Anchor.Y, 9);
         }

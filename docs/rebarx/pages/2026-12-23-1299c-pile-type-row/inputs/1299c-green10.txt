@@ -1,0 +1,4 @@
+# the merge's test after the merge, in the working tree on 7dc2fa55, 2026-12-22T23:30Z
+=== tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_line
+Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 5 s - RebarX.UI.Tests.dll (net48)
+exit=0 desktop=mbi-capture-593d4bbd

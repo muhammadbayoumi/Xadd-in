@@ -185,7 +185,15 @@ short:
   - **the loading skeleton** in a page (C), in place of a progress bar: «هيكل رمادي
     (Supabase)», because it is Supabase's base (`ds/components/skeleton.mdx@86c813ec:3`). The
     same skeleton covers the editable grid (W-S7) while its table is read from Excel, with the
-    column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806);
+    column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806). A list in
+    the side pane (D), such as Issues, waits under it too (#1438's Q6 A, issuecomment-7981943020,
+    the coordinator's ruling);
+  - **the Issues tab's rows** (`FindingsList`, #1438, 2026-12-23): each issue in full, its words
+    wrapped, over its place and, where known, what happens if it stands, with its sign at the start and a
+    chevron at the end. The whole row is the press. No native list wraps rows of different
+    heights beside a sign. A `DataGridView` keeps the selection, scrolling, keyboard and UI
+    Automation; only the drawing is the window's. «موافق على الأربعة» (Q1 with Q5 A and D10 A,
+    issuecomment-7982205608). The tab itself shows its name alone, with no count (Q2 A);
   - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
     (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
     Toggle pattern. In Mint it is Supabase's brand600 #097C4F when on, in both modes, since
@@ -203,6 +211,12 @@ short:
     because the owner found Windows' highlight on a selected row «سى جدا» and the tree
     unlike the places above it. Selection, focus, folding, the keyboard and UI Automation
     stay the native tree's; only the drawing is the window's.
+  - **the grid's surface** (#1698, 2026-12-23): a `DataGridView` still draws it, through its own
+    styles and borders. It takes concept v26's look, which the owner asked for («شكل جداول الادخال فى
+    اللوحة سئ جدا اريد تقديمه كاولوية»): Segoe UI 13 px, rows of 34 px, lines between rows only, and a
+    flat header band in 12 px Semibold. The colours are the pack's Oxygen roles, never v26's hex
+    («اللالوان حسب mint ام clay ويتاخدوا من oxygen», #1698 issuecomment-7980693728; the roles are in
+    issuecomment-7980782972). A contrast theme keeps Windows' own colours and lines.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.

@@ -1,0 +1,53 @@
+# RebarX cases
+
+One folder for each situation RebarX handles, or still gets wrong. Each holds a real workbook, what the sheet must say, and the print. A problem is printed before its fix and again after it, and the two are set side by side.
+
+| Case | What it shows | State |
+|---|---|---|
+| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707 and #1734 are fixed; the sheet has open problems (#1412, #1359, #1411, #1561) |
+| [02-lapped-bars](02-lapped-bars/README.md) | A cage of 18 m: a lap in the main bars | Schedule and sheet right; case 01's open problems only |
+| [03-fewer-bars-below](03-fewer-bars-below/README.md) | Two longitudinal zones, fewer bars below | Schedule and sheet right; case 01's open problems only |
+| [04-smaller-bars-below](04-smaller-bars-below/README.md) | Two longitudinal zones, smaller bars below | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
+| [05-two-spiral-pitches](05-two-spiral-pitches/README.md) | Two spiral pitches | Schedule and sheet right; the two spirals meet with no lap (#1214) |
+| [06-two-ring-zones](06-two-ring-zones/README.md) | Two ring zones | Schedule right; the second ring mark has no detail (#1744); one ring has two marks (#1459) |
+| [07-short-last-bar](07-short-last-bar/README.md) | A run 500 mm over the stock length | Schedule right, and RebarX warns of the short bar (K-04) |
+| [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; no real level on the sheet (#1412) |
+| [09-diameter-700](09-diameter-700/README.md) | A Ø700 pile | **Fails:** the schedule is right, but there is no sheet 2 (#1608), and the window does not say why (#1748) |
+| [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right; case 01's open problems only |
+| [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right; sheet 3's sections have no titles (#1412); the same spiral has two pairs of marks (#1459) |
+| [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule right; on Ø900 the ring's lap dimension crosses its texts (#1745) |
+| [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Refused, as it must be; the reason is not in clear words (#296) |
+| [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right; the bars come out of the cap with no finding (#1747) |
+| [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,800 apart and labelled @2000 (#1746) |
+
+## What a case holds
+
+| Path | What it is |
+|---|---|
+| `NN-words.xlsx` | The case: RebarX's ten input tables, as Choose element › Pile makes them. Open it in Excel and press Calculate, or print it with `run.py`. |
+| `expected.json` | What RebarX must give, worked out by hand and not copied from RebarX: the findings, the sheets it refuses, and the bar schedule. |
+| `before/` | The print while the problem is open. It is never written again. |
+| `now/` | The latest print: each sheet as PDF and PNG, and `result.md` with the findings, the schedule against `expected.json`, and the clauses of [the case studies' review](../pages/2026-12-22-pile-case-studies/README.md). |
+| `README.md` | What to look at, and the issue of each open problem. |
+
+## Print the cases
+
+It needs the .NET SDK, and Python with openpyxl and PyMuPDF.
+
+```
+python -X utf8 docs/rebarx/cases/run.py
+```
+
+This prints every case with the RebarX in this checkout, into `now/`. Name a case to print it alone. It ends with an error when a case differs from its `expected.json`. That check covers the numbers only, so a drawing is still judged by eye.
+
+`run.py` reads the workbook and takes it through RebarX's own reading, calculation and export. It does not go through Excel or the window.
+
+## Add a case
+
+1. Copy the nearest case's folder, give it the next number, and change its workbook in Excel.
+2. Work out `expected.json` by hand. For a wrong number, write the right one, so the case fails until the fix.
+3. Run `run.py NN-words --freeze`. It prints the case and keeps the print as `before/`.
+4. File the problem, and name its issue in the case's README and in the table above.
+5. When the fix is merged, run `run.py NN-words`, compare `now/` with `before/`, and update the state.
+
+`make.py` writes a workbook from nothing, for when RebarX's tables change.

@@ -294,8 +294,8 @@ namespace Platform.Tests.Window
             Pack pack = PackRegistry.All.Single(p => p.Id == id);
             var t = new WinFormsColors(pack.Colors);
             TableEditorColours colours = TableEditorColours.From(pack);
-            Assert.Equal(PackColours.Over(t.Background, t.MutedForeground), colours.DerivedText);
-            Assert.Equal(PackColours.Over(t.Background, t.TertiaryForeground), colours.InheritedText);
+            Assert.Equal(PackColours.Over(t.Card, t.MutedForeground), colours.DerivedText);
+            Assert.Equal(PackColours.Over(t.Card, t.TertiaryForeground), colours.InheritedText);
             Assert.NotEqual(colours.DerivedText, colours.InheritedText);
         }
 

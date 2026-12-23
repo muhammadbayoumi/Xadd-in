@@ -41,13 +41,20 @@ namespace mbi.rebarx.ui
         // The laps' Sources: the code's lap a blank cell takes (#1368, the owner's ruling of 2026-12-21), with its clause. The
         // ring's is not from the code, and says so («وضح انها مش طبقاا للكود»).
         internal const string LapLongitudinalSource =
-            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm";
-        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48Ø";
-        internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
+            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm";
+        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48d";
+        internal const string LapRingSource = "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld";
         // The box's Source (#1556): what each state gives, as the code's clause and the owner's answer say
         // (-7964274316, -7964322326). It names no edition: the row above it does.
         internal const string RoundAsCodeSource =
             "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out";
+
+        // The embedment's Source (#1635, the owner's «مع وضع الفقرات الداعمة فى settings», -7967496042): the code's minimum and
+        // what a new project starts with (PilePreferences.DefaultEmbedment), in the order that shows both numbers and both
+        // sources at the window's default width, where the cell cuts a longer text.
+        internal static readonly string EmbedmentSource =
+            "Min. 75 mm: IBC 2018 §1810.3.11. Default " + PilePreferences.DefaultEmbedment.ToString(CultureInfo.InvariantCulture)
+            + " mm: CRSI pile caps guide, 4 in. for concrete piles";
 
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
         // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
@@ -62,6 +69,14 @@ namespace mbi.rebarx.ui
         internal const string MassUnit = "kg/m";
         internal static readonly string MassSource =
             "Steel density " + DensityValue + " " + DensityUnit + " times the bar's nominal area; d in mm";
+
+        /// <summary>
+        /// The Drawing sheet section's row for the title block's legal owner (#1557), to stand right after Project: the two are
+        /// the title block's own, and the names after them are the people who sign it. No section holds it until the sheets
+        /// print it (#1557 part c), when the table gets its column. Its Source is blank until #296 writes the window's words.
+        /// Declared above <see cref="Sections"/>, which will hold it: static properties are set in the order they are written.
+        /// </summary>
+        internal static RecordRow LegalOwnerRow { get; } = RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null);
 
         /// <summary>
         /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
@@ -96,7 +111,7 @@ namespace mbi.rebarx.ui
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),
                 Row(PileTables.Projection),
-                Row(PileTables.Embedment),
+                Row(PileTables.Embedment, EmbedmentSource),
                 // How far the bars that stop where a zone has fewer bars run past it (#1500): the engineer's, since the design
                 // drawing sets where a bar is no longer needed and its anchorage past it (#1494; ACI 318-19 §9.7.3.3).
                 Row(PileTables.BarsPastZoneChange, "Default: the design drawing's zone end"),

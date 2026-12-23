@@ -1,0 +1,82 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.gallery: the harness for Xadd-in's WinForms surfaces (#142; docs/stationx/harness-study.md 10-11).
+
+    - It opens the parts the add-in ships, never copies of them: the dialog family is linked below the way the
+      test projects link sources, because the add-in's legacy VSTO project cannot be referenced.
+    - .NET Framework 4.8 WinForms, the runtime Excel loads the add-in on. A net8 render is not the shipped part
+      (harness-study 2.2).
+    - app.manifest declares what EXCEL.EXE declares, so a window here gets the DPI awareness it gets in Excel.
+    - C# 7.3, the add-in's own level: a linked file that uses newer syntax fails here as it would in the add-in.
+    - x64 by default, as Office is installed on this machine; build with -p:Platform=x86 for 32-bit Excel's view.
+    - Run with no argument for the picker, or with capture and a folder for every scenario's picture (Program.cs).
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.gallery</RootNamespace>
+    <AssemblyName>mbi.gallery</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;x86</Platforms>
+    <PlatformTarget Condition="'$(Platform)' == 'x86'">x86</PlatformTarget>
+    <PlatformTarget Condition="'$(Platform)' != 'x86'">x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Writes capture.json; the version every other project in the repository pins. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A capture or a budget refuses the owner's desktop (#1316): the same check the WinForms test projects run. -->
+    <Compile Include="..\..\tests\Shared\HiddenDesktop.cs" Link="Shared\HiddenDesktop.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The shipped dialog family (design profile, section 3: the shared WinForms parts). -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\DialogTheme.cs" Link="Shipped\DialogTheme.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\FluentDialog.cs" Link="Shipped\FluentDialog.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\FluentButton.cs" Link="Shipped\FluentButton.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\ModernDialog.cs" Link="Shipped\ModernDialog.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\NativeConfirm.cs" Link="Shipped\NativeConfirm.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\UI\ConfirmChain.cs" Link="Shipped\ConfirmChain.cs" />
+    <!-- What FluentDialog itself compiles against: the product name it signs with. -->
+    <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Shipped\Identity.cs" />
+    <!-- The module window (W-S6 part 1, #306): Windows' own calls behind the shell window and its drawn frame. -->
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Shipped\NativeShellWindowApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeKeyRoute.cs" Link="Shipped\NativeKeyRoute.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeWindowFrameApi.cs" Link="Shipped\NativeWindowFrameApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Shipped\NativeDpiApi.cs" />
+    <!-- The TableEditor (W-S7, #147): Windows' dark look of the grid's own parts. -->
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeControlThemeApi.cs" Link="Shipped\NativeControlThemeApi.cs" />
+    <!-- Its samples hash a read as the host does (Conventions Rule 2: SHA-256 only through HashUtility). -->
+    <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="Shipped\HashUtility.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ValidationScheduler.cs" Link="Shipped\ValidationScheduler.cs" />
+    <Compile Include="..\gallery\TableEditorSamples.cs" Link="Gallery\TableEditorSamples.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The shipped window: ShellWindow, WindowView and its parts. -->
+    <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <!-- RebarX's scene builders: the canvas's scenarios and SP-S7's budgets draw the module's own scenes (#149, C4). -->
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
+  </ItemGroup>
+
+</Project>
