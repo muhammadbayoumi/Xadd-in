@@ -300,11 +300,15 @@ namespace RebarX.UI.Tests
                 ComboBox picker = Picker(body);
                 RadioButton[] views = Views(body);
                 views[1].Checked = true;
+                DrawingCanvas[] canvases = body.Controls.OfType<DrawingCanvas>().ToArray();
 
                 // P2's cage is cut shorter; both types are drawn still.
                 reader.Add(TwoTypes(p2CageLength: 10000));
                 RecognizeAgain(content);
 
+                // The canvases too, in the same order, so a press on a drawing is not lost either (#1603).
+                Assert.Equal(canvases, body.Controls.OfType<DrawingCanvas>());
+                Assert.All(canvases, c => Assert.False(c.IsDisposed));
                 Assert.Same(picker, Picker(body));
                 Assert.Equal(views, Views(body));
                 Assert.All(views, v => Assert.False(v.IsDisposed));
