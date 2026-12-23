@@ -1264,20 +1264,25 @@ def ltr(text):
 ASK_FILL = ratio(min(tok(p, "A", "the chosen state: its fill against the ground")["ratio"] for p, _, _ in CL))
 ASK_EDGE = ratio(min(tok(p, "A", "the group's edge (input) against the ground")["ratio"] for p, _, _ in CL))
 ASK_RAISE = ratio(max(tok(p, "B", "the chosen state: the raised choice (card) against the track")["ratio"] for p, _, _ in CL))
+ASK_B_EDGE_AT = [tok(p, "B", "the chosen state: its edge (border-control-hover) against the track") for p, _, _ in CL]
+ASK_B_EDGE = ratio(min(r["ratio"] for r in ASK_B_EDGE_AT))
+if not all(r["passes"] for r in ASK_B_EDGE_AT):
+    fail("the opening says look B's edge is clear enough, and in one pack it is under what it needs")
 if C_face["clay-dark"] != C_face["mint-dark"]:
     fail("the opening gives look C one ratio in dark, and Clay's and Mint's differ: %s, %s" % (
         C_face["clay-dark"], C_face["mint-dark"]))
 ASK = [
     ("a", "A · زي v26: المختار ملوّن بالكامل", "A. زي v26",
      ["أوضح واحد: تباين المختار مع الصفحة %s أو أكتر في كل الألوان، والمطلوب %s." % (ltr(ASK_FILL), ltr(need(3))),
-      "بمقاسات v26. إطاره بس أوضح (%s أو أكتر)، وده مقترح إنه أحسن من v26." % ltr(ASK_EDGE),
+      "بمقاسات v26. إطاره أوضح (%s أو أكتر)، وده مقترح إنه أحسن من v26. وركنه أصغر شوية، ومقاس الركن ليه سؤال لوحده." % ltr(ASK_EDGE),
       "بنرسمه إحنا فوق أزرار ويندوز: الكيبورد زي ما هو، بس محتاج موافقتك لأنه مش شكل ويندوز."]),
     ("b", "B · زي أزرار Claude: المختار مرفوع على شريط", "B. زي أزرار Claude",
-     ["الإطار لوحده اللي بيفرّق المختار، لأن لونه قريب جدًا من الشريط: %s بالكتير." % ltr(ASK_RAISE),
+     ["الإطار لوحده اللي بيفرّق المختار، وهو واضح كفاية: %s أو أكتر مع الشريط. أما لونه فقريب جدًا من الشريط: %s بالكتير." % (
+         ltr(ASK_B_EDGE), ltr(ASK_RAISE)),
       "بنرسمه إحنا برضه، ومحتاج نفس الموافقة."]),
     ("c", "C · أزرار ويندوز زي ما هي", "C. أزرار ويندوز",
      ["من غير أي استثناء.",
-      "في الألوان الغامقة المختار ضعيف: %s، أقل من %s." % (ltr(C_face["clay-dark"]), ltr(need(3))),
+      "في الألوان الغامقة المختار ضعيف: %s مع الزرار اللي مش مختار، أقل من %s." % (ltr(C_face["clay-dark"]), ltr(need(3))),
       "لو نوع مش هيترسم، مفيش علامة على الزرار نفسه: السطر والتلميح بس بيقولوا."]),
 ]
 ASK_RECOMMENDED = "موصى به"
