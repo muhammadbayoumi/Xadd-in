@@ -13,7 +13,16 @@ The pile: Ø1200, cover 100, H12 spiral, 20 H25, an 18,000 cage, laps of 1,500. 
 - **Why A:** it keeps the cage as agreed, and the limits are EN 1536:2010+A1:2015's: 100 mm in 7.5.2.6, and 80 mm along a lap in 7.5.2.7 where the aggregate is 20 mm or less. RebarX has no aggregate size today, so A adds one to Settings. Left blank, the limit stays 100.
 - **Why not B:** with three cages or more, a middle cage of 12,000 bars grows to 13,950, over the crane's 12,000. Shorter bars would avoid that, with more laps.
 - **The artifact:** https://claude.ai/artifact/X1MGzDKj1XmvPGc2wQt3vL
-- **The record:** #1222, and #1522 for the 80 mm. The owner has not answered yet.
+- **The record:** #1222, and #1522 for the 80 mm.
+
+## The owner's answer
+
+2026-12-23, word for word:
+
+> «A
+> مع العلم ان هنا يبان التحذير ولا يوقف الرسم»
+
+Read as: A, and where the spacing is under the limit the Warning shows and does not stop the drawing.
 
 ## Rebuild
 
