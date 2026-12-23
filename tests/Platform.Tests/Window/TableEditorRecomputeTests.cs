@@ -49,18 +49,24 @@ namespace Platform.Tests.Window
         public void A_recompute_fits_the_derived_columns_alone_and_leaves_a_width_the_user_gave()
         {
             // #1607's gate, performance SHOULD-1: only the derived columns took new values, so only they are fitted again,
-            // and a column the user widened by hand keeps its width.
+            // and a column the user widened by hand keeps its width. The key column keeps the width it was given. The columns
+            // the grid scrolls fill its width (#1377 task 3, record row 13), so the width given to one of them is its share of
+            // the grid's: Windows takes it from the filling columns after it, and keeps it as the column's fill weight.
             With(editor =>
             {
                 editor.AddDerived(Outside());
                 editor.Bind(PilesRead());
+                editor.Columns["Pile"].Width = 300;
                 editor.Columns["Length"].Width = 300;
+                Assert.Equal(300, editor.Columns["Length"].Width);
+                float share = editor.Columns["Length"].FillWeight;
                 int narrow = editor.Columns["Outside"].Width;
                 _outside = "a value far wider than its header";
 
                 editor.RecomputeDerived();
 
-                Assert.Equal(300, editor.Columns["Length"].Width);
+                Assert.Equal(300, editor.Columns["Pile"].Width);
+                Assert.Equal(share, editor.Columns["Length"].FillWeight);
                 Assert.True(editor.Columns["Outside"].Width > narrow, "Fitted to the new value: " + editor.Columns["Outside"].Width + " > " + narrow);
             });
         }
@@ -97,12 +103,14 @@ namespace Platform.Tests.Window
         [Fact]
         public void An_editor_with_no_derived_column_is_left_as_it_is()
         {
+            // The key column keeps a width it was given; Length, the one column the grid scrolls, fills the rest of the grid's
+            // width (#1377 task 3), so no width given to it would stay.
             With(editor =>
             {
                 editor.Bind(PilesRead());
-                editor.Columns["Length"].Width = 300;
+                editor.Columns["Pile"].Width = 300;
                 editor.RecomputeDerived();
-                Assert.Equal(300, editor.Columns["Length"].Width);
+                Assert.Equal(300, editor.Columns["Pile"].Width);
             });
         }
 

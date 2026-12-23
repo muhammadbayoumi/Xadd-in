@@ -31,16 +31,22 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "Mass per pile", "Mass", "Checks" }, columns.Select(c => c.Header));
             // The sheet's own formats for its masses (BbsMasses.ByTypeColumns), found by their words.
             Assert.Equal(new[] { "0.0", "0.0", null }, columns.Select(c => c.NumberFormat));
+            // Masses in kg, as the owner answered (#1378 -7945365417) and the sheet's own line says (RebarXBbs.Units); the
+            // window's header shows it after the words (#1377 Q2 A). Checks is words, with no unit.
+            Assert.Equal(new[] { "kg", "kg", null }, columns.Select(c => c.Unit));
+            Assert.Contains("masses in " + columns[0].Unit, RebarXBbs.Units);
             // Right after Pile count, as the study's map placed them (row 11, -7943814720) and concept v26 draws them.
             Assert.All(columns, c => Assert.Equal(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), c.After));
             Assert.All(columns, c => Assert.Equal(TableEditorWords.Pending, c.Description));
         }
 
         [Theory]
-        [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { TableEditor.WholeNumberFormat })]
-        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", TableEditor.WholeNumberFormat, null })]
-        [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { TableEditor.WholeNumberFormat, TableEditor.WholeNumberFormat })]
-        public void A_zone_table_shows_its_zones_results_after_its_last_column(string table, string[] headers, string[] formats)
+        [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { TableEditor.WholeNumberFormat }, new[] { "mm" })]
+        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", TableEditor.WholeNumberFormat, null },
+                    new[] { null, "mm", null })]
+        [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { TableEditor.WholeNumberFormat, TableEditor.WholeNumberFormat },
+                    new[] { null, "mm" })]
+        public void A_zone_table_shows_its_zones_results_after_its_last_column(string table, string[] headers, string[] formats, string[] units)
         {
             TableSchema schema = RebarXTables.Find(table);
             IReadOnlyList<DerivedColumn> columns = Results(Reads()).ZoneColumns(schema);
@@ -48,6 +54,11 @@ namespace RebarX.UI.Tests
             Assert.Equal(headers, columns.Select(c => c.Header));
             Assert.Equal(formats, columns.Select(c => c.NumberFormat));
             Assert.All(columns, c => Assert.Equal(schema.Columns.Last().Header, c.After));
+            // A zone's lengths in mm (#1378 -7945365417), the unit of its table's lengths and of the sheet's (RebarXBbs.Units);
+            // a count, such as Turns or Rings, has none.
+            Assert.Equal(units, columns.Select(c => c.Unit));
+            Assert.Equal("mm", schema.FindColumn(RebarXTables.HeaderOf(table, RebarXTables.Length)).Unit);
+            Assert.Contains("Lengths and dimensions in mm", RebarXBbs.Units);
         }
 
         [Fact]
