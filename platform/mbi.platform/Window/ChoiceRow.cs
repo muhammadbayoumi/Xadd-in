@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
@@ -12,29 +11,6 @@ using Oxygen.Tokens;
 
 namespace mbi.platform.window
 {
-    /// <summary>
-    /// How a <see cref="ChoiceRow"/> draws its choices: the three looks of #1299's stage 3, point 1, drawn for the owner side
-    /// by side. Each is drawn over native radio buttons, so the keyboard, focus and UI Automation stay Windows' own. Only until
-    /// the owner chooses: the chosen look then stays, and this goes with the two others.
-    /// </summary>
-    public enum ChoiceRowLook
-    {
-        /// <summary>
-        /// Concept v26's group (<c>.seg15</c>, review-v26.html lines 24-25): one edge in <c>input</c>, the chosen choice filled
-        /// with <c>foreground</c> and its words in <c>background</c>, the others' words in <c>muted-foreground</c>.
-        /// </summary>
-        A,
-
-        /// <summary>
-        /// Claude's segmented control: a <c>muted</c> track, the chosen choice raised on <c>card</c> with an edge in
-        /// <c>border-control-hover</c>, so the choice clears 3:1 (stage 3, point 1).
-        /// </summary>
-        B,
-
-        /// <summary>Windows' own push-like radio buttons (<see cref="FlatStyle.System"/>), which need no exception.</summary>
-        C,
-    }
-
     /// <summary>One choice of a <see cref="ChoiceRow"/>: its words, and why it carries the error glyph, where it does.</summary>
     public sealed class ChoiceRowItem
     {
@@ -146,12 +122,10 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class ChoiceRowColours
     {
-        private ChoiceRowColours(Color background, Color words, Color strong, Color edge, Color chosenFill, Color chosenWords,
-            Color hover, Color hoverWords, Color track, Color trackWords, Color raised, Color raisedEdge, Color raisedWords,
-            Color focus, bool contrast)
+        private ChoiceRowColours(Color background, Color words, Color strong, Color track, Color trackWords, Color raised,
+            Color raisedEdge, Color raisedWords, Color focus, bool contrast)
         {
-            Background = background; Words = words; Strong = strong; Edge = edge; ChosenFill = chosenFill;
-            ChosenWords = chosenWords; Hover = hover; HoverWords = hoverWords; Track = track; TrackWords = trackWords;
+            Background = background; Words = words; Strong = strong; Track = track; TrackWords = trackWords;
             Raised = raised; RaisedEdge = raisedEdge; RaisedWords = raisedWords; Focus = focus; IsContrast = contrast;
         }
 
@@ -162,26 +136,16 @@ namespace mbi.platform.window
             if (pack == null) throw new ArgumentNullException(nameof(pack));
             var t = new WinFormsColors(pack.Colors);
             Color bg = t.Background;
-            Color hover = PackColours.Over(bg, t.Accent);
             Color track = PackColours.Over(bg, t.Muted);
             Color raised = PackColours.Over(track, t.Card);
             return new ChoiceRowColours(
                 bg,
-                // The label, the line and a choice at rest: Supabase's text-foreground-light (FormLabel and FormDescription,
-                // form.tsx@86c813ec:103 and 144; toggle.tsx@86c813ec:10), which compat.css@86c813ec:16 maps to
-                // muted-foreground.
+                // The label and the line: Supabase's text-foreground-light (FormLabel and FormDescription,
+                // form.tsx@86c813ec:103 and 144), which compat.css@86c813ec:16 maps to muted-foreground.
                 PackColours.Over(bg, t.MutedForeground),
-                PackColours.Over(bg, t.Foreground),
-                // A's edge: the toggle's border-control (toggle.tsx@86c813ec:16), the pack's input, raised to 3:1 by Oxygen
-                // 0018 and 0023 (reference map row 8).
-                PackColours.Over(bg, t.Input),
-                // A's chosen choice: concept v26's pressed button, background:var(--fg); color:var(--bg) (review-v26.html line 25).
-                PackColours.Over(bg, t.Foreground),
-                bg,
-                // A's hover and press: accent, the window's own (WindowTheme.Hover; the toggle's hover:bg-accent).
-                hover,
-                PackColours.Over(hover, t.Foreground),
-                // B's track and its raised choice (stage 3, point 1): muted and card, with an edge in border-control-hover.
+                PackColours.Over(track, t.Foreground),
+                // The track and its raised choice (stage 3, point 1): muted and card, with an edge in border-control-hover, which
+                // clears 3:1 against the track.
                 track,
                 PackColours.Over(track, t.MutedForeground),
                 raised,
@@ -194,49 +158,37 @@ namespace mbi.platform.window
 
         /// <summary>Windows' own colours, for a contrast theme: the chosen choice in Highlight, the rest in WindowText.</summary>
         public static ChoiceRowColours Contrast() => new ChoiceRowColours(
-            SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText, SystemColors.WindowText,
-            SystemColors.Highlight, SystemColors.HighlightText,
-            // No fill under the pointer: Highlight there would read as chosen.
-            SystemColors.Window, SystemColors.WindowText,
+            SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.Highlight, SystemColors.WindowText, SystemColors.HighlightText,
             SystemColors.WindowText, true);
 
         /// <summary><c>background</c>: the row's ground.</summary>
         public Color Background { get; }
-        /// <summary><c>muted-foreground</c>: the label, the line, and A's choices at rest.</summary>
+        /// <summary><c>muted-foreground</c>: the label and the line.</summary>
         public Color Words { get; }
-        /// <summary><c>foreground</c>: B's choice under the pointer.</summary>
+        /// <summary><c>foreground</c> over the track: the words of a choice under the pointer.</summary>
         public Color Strong { get; }
-        /// <summary><c>input</c>: A's edge.</summary>
-        public Color Edge { get; }
-        /// <summary><c>foreground</c>: A's chosen choice's fill.</summary>
-        public Color ChosenFill { get; }
-        /// <summary><c>background</c>: A's chosen choice's words.</summary>
-        public Color ChosenWords { get; }
-        /// <summary><c>accent</c>: A's choice under the pointer or pressed.</summary>
-        public Color Hover { get; }
-        /// <summary><c>foreground</c> over <see cref="Hover"/>.</summary>
-        public Color HoverWords { get; }
-        /// <summary><c>muted</c>: B's track.</summary>
+        /// <summary><c>muted</c>: the track the choices lie on.</summary>
         public Color Track { get; }
-        /// <summary><c>muted-foreground</c> over the track: B's choices at rest.</summary>
+        /// <summary><c>muted-foreground</c> over the track: the words of a choice at rest.</summary>
         public Color TrackWords { get; }
-        /// <summary><c>card</c> over the track: B's chosen choice.</summary>
+        /// <summary><c>card</c> over the track: the chosen choice.</summary>
         public Color Raised { get; }
-        /// <summary><c>border-control-hover</c>: B's chosen choice's edge.</summary>
+        /// <summary><c>border-control-hover</c>: the chosen choice's edge.</summary>
         public Color RaisedEdge { get; }
-        /// <summary><c>foreground</c>: B's chosen choice's words.</summary>
+        /// <summary><c>foreground</c>: the chosen choice's words.</summary>
         public Color RaisedWords { get; }
         /// <summary><c>ring</c>: the keyboard's ring.</summary>
         public Color Focus { get; }
-        /// <summary>Whether these are Windows' contrast colours: both drawn looks then draw as A does.</summary>
+        /// <summary>Whether these are Windows' contrast colours: the choices are then one group with one edge, the chosen one filled.</summary>
         public bool IsContrast { get; }
     }
 
     /// <summary>
     /// A row that chooses one of a few choices, such as Cage's pile type (#1299 part c): its label, the choices as a segmented
-    /// row that wraps onto more lines in their order, and a line under them that describes the chosen one. Each choice is a
-    /// native <see cref="RadioButton"/> (<see cref="Appearance.Button"/>), so Tab enters on the chosen one, the arrows move
+    /// row that wraps onto more lines in their order, and a line under them that describes the chosen one. It is drawn as
+    /// Claude's segmented control: a <c>muted</c> track, the chosen choice raised on it with an edge (the owner's «B زى كلود»,
+    /// #1299 -7981461160, which is also his leave to draw over Windows' button). Each choice is a native <see cref="RadioButton"/> (<see cref="Appearance.Button"/>), so Tab enters on the chosen one, the arrows move
     /// the choice and choose it, wrapping at the ends, and UI Automation reads a group named by the label holding radio
     /// buttons named by their words. The window makes it (<see cref="IShellContext.CreateChoiceRow"/>) and draws it again at
     /// each theme and DPI; the module docks it and fills it. It always holds a choice: a product with none to offer draws no
@@ -252,14 +204,11 @@ namespace mbi.platform.window
         // h-7 px-2 text-xs; Claude's 28, measured). Concept v26's group is 28 too, its buttons 26 inside its edge, and its
         // words 12.5, within a pixel of 12 at 150 % (#1644 CG-S4, CG-T2).
         private const int ChoiceHeight = 28;
-        // A choice is never narrower than it is high. WCAG 2.2's 2.5.8 asks a target of 24 by 24 at least, and A's and B's
+        // A choice is never narrower than it is high. WCAG 2.2's 2.5.8 asks a target of 24 by 24 at least, and the
         // choices touch, so no spacing makes up for a narrow one: a one-letter mark made a choice 19 to 23 wide (stage 5
         // round 2, should fix 2). The study's own value; Supabase's toggle sets no width.
         private const int MinWidth = ChoiceHeight;
         private const int ChoicePadding = 8;
-        // A's choices have concept v26's 12 on each side of their words, its group's buttons' padding 4 / 12 (#1644 CG-S4,
-        // CG-A5). B and C keep the 8 above.
-        private const int GroupPadding = 12;
         private const int ChoiceText = 12;
         // The corners: rounded-md (row 7: toggle.tsx@86c813ec:10).
         private const int Radius = 6;
@@ -269,7 +218,7 @@ namespace mbi.platform.window
         private const float WordsText = 12.5f;
         // Between the label and the choices: concept v26's row, gap 10 (review-v26.html line 25; #1644 CG-S3).
         private const int LabelGap = 10;
-        // Between wrapped lines of choices, and between C's buttons: the toggle group's gap-1 (toggle-group.tsx@86c813ec:22).
+        // Between wrapped lines of choices: the toggle group's gap-1 (toggle-group.tsx@86c813ec:22).
         private const int Gap = 4;
         // The choices take at most this many lines. More scroll inside the row with Windows' own scrollbar, and the chosen one
         // is kept in view. This bound is the study's own (stage 5, must fix 3): 100 types once took about 8 lines and left
@@ -287,7 +236,7 @@ namespace mbi.platform.window
         private const int Below = 4;
         // Between the choices and the line under them: the session's own, half the space above.
         private const int LineGap = 4;
-        // B's raised choice sits this far inside the track: the study's own value, since no record measures Claude's control
+        // The raised choice sits this far inside the track: the study's own value, since no record measures Claude's control
         // (stage 5).
         private const int Inset = 2;
         // The keyboard's ring, and the band of the ground between it and the choice: the canvas's ring over its halo, read
@@ -295,8 +244,8 @@ namespace mbi.platform.window
         // cannot part. Supabase's toggle has the same shape, ring-2 and ring-offset-2 in the background (row 11:
         // toggle.tsx@86c813ec:10, utilities.css@86c813ec:196-198), and Claude's measured ring the same offset of 2 (#887
         // -7881855932; its 1 px gives way to #149's 2 DIP). The window's other rings, the tree's, the strips' and the close
-        // button's, are a bare ring at offset 0 (#1542); on A's chosen fill a bare ring is under 3:1, so the row takes the
-        // canvas's form. Both are whole DIPs: a part of one would be cut here, and the row's ring test fails then. The band
+        // button's, are a bare ring at offset 0 (#1542); the raised choice has an edge of its own there, so the row takes
+        // the canvas's form, whose band parts the two. Both are whole DIPs: a part of one would be cut here, and the row's ring test fails then. The band
         // was 1 DIP, after WinUI's focus visual (stage 5 round 3).
         private const int FocusRing = (int)DrawingCanvas.FocusRingDip;
         private const int FocusOffset = (int)DrawingCanvas.FocusHaloDip;
@@ -325,13 +274,19 @@ namespace mbi.platform.window
         // The choice kept in view at each layout, as little scrolling as that takes, until the user scrolls: the chosen one the
         // host sets, or the one the focus moves to. -1 for none.
         private int _reveal = -1;
+        // The choice the pointer is pressing, from the button's down to its up or the capture's end, else null. Until then the
+        // choices stay where they are and the focus on the one pressed: a value typed in a table is entered as the press
+        // begins, and the read it causes can change the choices before the button is up. Windows takes a press for a click only
+        // where the choice still has the focus and is still under the pointer (#1299 stage 7).
+        private Segment _pressing;
+        // Whether a layout waits for that press to end.
+        private bool _layWaits;
         private IControlThemeApi _themeApi;
         // Whether Windows' own parts are asked for their dark look: a dark pack, never a contrast theme (as TableEditor's).
         private bool _darkNative;
         private readonly ToolTip _tips = new ToolTip();
         private readonly List<Placed> _placed = new List<Placed>();
         private IReadOnlyList<ChoiceRowRun> _line = new ChoiceRowRun[0];
-        private ChoiceRowLook _look = ChoiceRowLook.A;
         private ChoiceRowColours _colours;
         // The looks of the line's values, the tables' own (#1377 Q1 A): the row decides none of its own.
         private TableEditorColours _values;
@@ -388,8 +343,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The host's seam for Windows' own parts of the row. In a dark pack it gives Explorer's dark theme to the choices'
-        /// scrollbar, and in look C to the buttons Windows draws (stage 5, must fix 1). The window gives it the seam its tables
-        /// take (<see cref="WindowView.CreateChoiceRow"/>). Without one, the parts keep Windows' default.
+        /// scrollbar (stage 5, must fix 1). The window gives it the seam its tables
+        /// take (<see cref="WindowView.CreateChoiceRow"/>). Without one, it keeps Windows' default.
         /// </summary>
         internal IControlThemeApi ThemeApi
         {
@@ -403,23 +358,6 @@ namespace mbi.platform.window
 
         /// <summary>The row's label, which also names its group in UI Automation.</summary>
         public string Label { get; }
-
-        /// <summary>
-        /// How the choices are drawn (stage 3, point 1): A, B or C. Only until the owner chooses; then this goes.
-        /// </summary>
-        public ChoiceRowLook Look
-        {
-            get => _look;
-            set
-            {
-                if (!Enum.IsDefined(typeof(ChoiceRowLook), value)) throw new ArgumentOutOfRangeException(nameof(value));
-                if (_look == value) return;
-                _look = value;
-                foreach (Segment segment in _segments) TakeLook(segment);
-                Lay();
-                Invalidate(true);
-            }
-        }
 
         /// <summary>The choices now shown, in their order; none before the first <see cref="SetChoices"/>.</summary>
         public IReadOnlyList<ChoiceRowItem> Items => _segments.Select(s => s.Item).ToList();
@@ -473,7 +411,11 @@ namespace mbi.platform.window
             // The same choices again change nothing, the focus included: what the user just chose comes back this way, from
             // inside the radio button's own Enter while an arrow moves the focus.
             if (Shows(items, chosen)) return;
-            bool hadFocus = ContainsFocus;
+            // A press on a choice that stays keeps the focus there: its click is still to come.
+            int pressing = _pressing == null ? -1 : _segments.IndexOf(_pressing);
+            bool pressStays = pressing >= 0 && pressing < items.Count
+                              && string.Equals(_pressing.Item?.Text, items[pressing].Text, StringComparison.Ordinal);
+            bool hadFocus = ContainsFocus && !pressStays;
             _updating = true;
             try
             {
@@ -481,6 +423,7 @@ namespace mbi.platform.window
                 {
                     Segment segment = i < _segments.Count ? _segments[i] : Add();
                     segment.Item = items[i];
+                    segment.Natural = 0;
                     segment.AccessibleName = items[i].Text;
                     segment.AccessibleDescription = items[i].Error;
                 }
@@ -573,19 +516,12 @@ namespace mbi.platform.window
         }
 
         // Asks Windows, through the host's seam, for the look of its own parts of the row, as TableEditor.AskForNativeParts
-        // does for the grid's. In a dark pack the scrollbar, and in look C the buttons, get Explorer's dark theme. Otherwise
-        // they get Windows' default again.
+        // does for the grid's. In a dark pack the scrollbar gets Explorer's dark theme, otherwise Windows' default again. The
+        // choices are drawn here, whatever the theme.
         private void AskForNativeParts()
         {
             if (_themeApi == null) return;
             if (_bar.IsHandleCreated) _themeApi.SetDarkParts(_bar.Handle, _darkNative);
-            foreach (Segment segment in _segments) AskForNativeParts(segment);
-        }
-
-        private void AskForNativeParts(Segment segment)
-        {
-            if (_themeApi == null || !segment.IsHandleCreated) return;
-            _themeApi.SetDarkParts(segment.Handle, _darkNative && _look == ChoiceRowLook.C);
         }
 
         /// <summary>Draws the row at <paramref name="dpi"/>.</summary>
@@ -611,7 +547,11 @@ namespace mbi.platform.window
             _italic = new Font(SceneRenderer.LabelTypeface, FontPx(WordsText), FontStyle.Italic, GraphicsUnit.Pixel);
             _choiceFont = new Font(SceneRenderer.LabelTypeface, Px(ChoiceText), FontStyle.Regular, GraphicsUnit.Pixel);
             Font = _words;
-            foreach (Segment segment in _segments) segment.Font = _choiceFont;
+            foreach (Segment segment in _segments)
+            {
+                segment.Font = _choiceFont;
+                segment.Natural = 0;
+            }
             words?.Dispose();
             italic?.Dispose();
             choice?.Dispose();
@@ -623,18 +563,9 @@ namespace mbi.platform.window
         private Segment Add()
         {
             var segment = new Segment(this) { Font = _choiceFont, BackColor = _colours?.Background ?? BackColor };
-            TakeLook(segment);
             _segments.Add(segment);
             _area.Controls.Add(segment);
             return segment;
-        }
-
-        // A and B are drawn here, over the radio button. C is Windows' own push-like radio button, which draws itself, in
-        // Explorer's dark theme in a dark pack. A change to or from C makes the button's handle anew, which asks again.
-        private void TakeLook(Segment segment)
-        {
-            segment.FlatStyle = _look == ChoiceRowLook.C ? FlatStyle.System : FlatStyle.Standard;
-            AskForNativeParts(segment);
         }
 
         // The user checked a choice: the pointer, Space, or an arrow that moved onto it.
@@ -707,8 +638,23 @@ namespace mbi.platform.window
         private void Lay()
         {
             if (_words == null) return;
+            if (_pressing != null)
+            {
+                _layWaits = true;
+                return;
+            }
             int height = Lay(ClientSize.Width, true);
             if (Height != height) Height = height;
+        }
+
+        // A press begins on a choice, or ends: what waited for its end is laid out then.
+        private void Press(Segment segment)
+        {
+            _pressing = segment;
+            if (segment != null || !_layWaits) return;
+            _layWaits = false;
+            Lay();
+            Invalidate(true);
         }
 
         // The layout at width: where each part goes, set on the parts where place is true; the height it needs either way.
@@ -748,8 +694,8 @@ namespace mbi.platform.window
             if (_line.Count > 0)
             {
                 int lineHeight = _words.Height;
-                // The line starts where the label does, at the content's left, and so does each line it takes: mock A's line
-                // and every block of concept v26's page start there (#1644 CG-A1, CG-09). It started under the choices.
+                // The line starts where the label does, at the content's left, and so does each line it takes: the approved mock's
+                // line and every block of concept v26's page start there (#1644 CG-A1, CG-09). It started under the choices.
                 int left = inset, x = left, y = bottom + Px(LineGap);
                 for (int i = 0; i < _line.Count; i++)
                 {
@@ -821,21 +767,19 @@ namespace mbi.platform.window
         private Flow FlowAt(int room)
         {
             var flow = new Flow();
-            int gap = _look == ChoiceRowLook.C ? Px(Gap) : 0;
             int height = Px(ChoiceHeight);
             int x = 0, y = 0, line = 0, onLine = 0;
             foreach (Segment segment in _segments)
             {
                 int natural = NaturalWidth(segment);
                 int w = Math.Max(1, Math.Min(natural, Math.Min(Px(Cap), room)));
-                if (onLine > 0 && x + gap + w > room)
+                if (onLine > 0 && x + w > room)
                 {
                     line++;
                     onLine = 0;
                     x = 0;
                     y += height + Px(Gap);
                 }
-                if (onLine > 0) x += gap;
                 flow.Boxes.Add(new Rectangle(x, y, w, height));
                 flow.Cut.Add(natural > w);
                 flow.LineOf.Add(line);
@@ -942,46 +886,29 @@ namespace mbi.platform.window
             }
         }
 
-        // A choice's width with its words whole: its words, the glyph where it has one, and the padding on each side. C's
-        // button adds its own edge.
+        // A choice's width with its words whole: its words, the glyph where it has one, and the padding on each side. Kept on
+        // the choice until its words or the DPI change, so a new line under forty choices measures none of them again.
         private int NaturalWidth(Segment segment)
         {
-            int width = Measure(segment.Item.Text, _choiceFont) + 2 * PaddingPx;
-            if (segment.Item.Error != null && _look != ChoiceRowLook.C) width += _glyph.Width + Px(GlyphGap);
-            if (_look == ChoiceRowLook.C) width += 2 * Px(Gap);
-            return Math.Max(width, Px(MinWidth));
+            if (segment.Natural > 0) return segment.Natural;
+            int width = Measure(segment.Item.Text, _choiceFont) + 2 * Px(ChoicePadding);
+            if (segment.Item.Error != null) width += _glyph.Width + Px(GlyphGap);
+            return segment.Natural = Math.Max(width, Px(MinWidth));
         }
 
         // The tooltip of each choice: its whole words where they are cut, as Windows' full-name tooltips are (point 2), and
-        // why it carries the error glyph. C's button shows its words cut, as Windows draws no ellipsis on a button.
+        // why it carries the error glyph.
         private void UpdateTips()
         {
             foreach (Segment segment in _segments)
             {
                 if (segment.Item == null) continue;
-                string shown = segment.Item.Text;
-                if (_look == ChoiceRowLook.C && segment.Cut)
-                    shown = Ellipsis(segment.Item.Text, _choiceFont, Math.Max(1, segment.Width - 2 * PaddingPx - 2 * Px(Gap)));
-                if (!string.Equals(segment.Text, shown, StringComparison.Ordinal)) segment.Text = shown;
+                if (!string.Equals(segment.Text, segment.Item.Text, StringComparison.Ordinal)) segment.Text = segment.Item.Text;
                 var tip = new List<string>();
                 if (segment.Cut) tip.Add(segment.Item.Text);
                 if (segment.Item.Error != null) tip.Add(segment.Item.Error);
                 _tips.SetToolTip(segment, tip.Count == 0 ? null : string.Join(Environment.NewLine, tip));
             }
-        }
-
-        // The words cut to width with an ellipsis, between whole text elements: a letter and its marks, or a surrogate pair,
-        // is never split (stage 5's optional point).
-        private string Ellipsis(string text, Font font, int width)
-        {
-            const string dots = "\u2026";
-            int[] starts = StringInfo.ParseCombiningCharacters(text);
-            for (int k = starts.Length - 1; k > 0; k--)
-            {
-                string cut = text.Substring(0, starts[k]).TrimEnd() + dots;
-                if (Measure(cut, font) <= width) return cut;
-            }
-            return dots;
         }
 
         private int Measure(string text, Font font) =>
@@ -1015,10 +942,7 @@ namespace mbi.platform.window
         // A font's size in pixels at the row's DPI, which may be a part of one (WordsText).
         private float FontPx(float logical) => logical * _dpi / DpiScale.Default;
 
-        // The space on each side of a choice's words: A's is concept v26's (GroupPadding).
-        private int PaddingPx => Px(_look == ChoiceRowLook.A ? GroupPadding : ChoicePadding);
-
-        // Draws a choice of look A or B: its part of the group, its glyph and words, and the keyboard's ring.
+        // Draws a choice: its part of the track, or of the contrast theme's group, its glyph and words, and the keyboard's ring.
         private void PaintSegment(Segment segment, Graphics graphics)
         {
             ChoiceRowColours c = _colours;
@@ -1031,42 +955,42 @@ namespace mbi.platform.window
             var group = new Rectangle(segment.GroupLeft, 0, Math.Max(1, segment.GroupRight - segment.GroupLeft), box.Height);
             int radius = Px(Radius);
             int edge = Math.Max(1, Px(1));
-            // A's choices, and the contrast theme's, are one group with one edge, which lies inside the line's first and last
-            // choices: the first starts where the group does, the last ends where it does.
-            bool grouped = _look == ChoiceRowLook.A || c.IsContrast;
+            // In a contrast theme the track and the raised choice's edge would tell nothing apart, so its choices are one group
+            // with one edge, which lies inside the line's first and last choices, and the chosen one is filled with Highlight:
+            // the first starts where the group does, the last ends where it does. No fill under the pointer: Highlight there
+            // would read as chosen.
+            bool grouped = c.IsContrast;
             bool first = !grouped || segment.GroupLeft >= 0, last = !grouped || segment.GroupRight <= box.Width;
             SmoothingMode smoothing = graphics.SmoothingMode;
             PixelOffsetMode offset = graphics.PixelOffsetMode;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             // With this mode a pixel is the square from its corner, not the square round its centre, so a shape whose sides
             // lie on whole pixels fills whole rows of them. Before, a 1-px edge at 100 % was spread over two rows by halves:
-            // 1.69 to 1.83:1 for A's edge, under WCAG 1.4.11's 3:1 (stage 5, must fix 2).
+            // 1.87 to 2.50:1 for the raised choice's edge, under WCAG 1.4.11's 3:1 (stage 5, must fix 2).
             graphics.PixelOffsetMode = PixelOffsetMode.Half;
             // An edge is its shape filled whole, and what it holds is the same shape an edge inside it, on the same corner
             // centres, filled on top: round a corner, as along a side, a pixel of the edge's outer rim is then the edge and
             // what lies outside it only, and one of its inner rim the edge and the face only. A pen half its width inside the
             // shape, on the shape's own radius, lay inside the fill's outline round the corners, and the fill showed outside
             // it (stage 5 round 3).
-            Color words;
             if (grouped)
             {
-                if (chosen || hot)
+                if (chosen)
                 {
                     using (GraphicsPath shape = Rounded(group, radius))
-                    using (var brush = new SolidBrush(c.Edge))
+                    using (var brush = new SolidBrush(c.RaisedEdge))
                         graphics.FillPath(brush, shape);
                     using (GraphicsPath face = Rounded(Rectangle.Inflate(group, -edge, -edge), Math.Max(1, radius - edge)))
-                    using (var brush = new SolidBrush(chosen ? c.ChosenFill : c.Hover))
+                    using (var brush = new SolidBrush(c.Raised))
                         graphics.FillPath(brush, face);
                 }
                 else
                 {
                     using (GraphicsPath line = Frame(group, radius, edge, true, true))
-                    using (var brush = new SolidBrush(c.Edge))
+                    using (var brush = new SolidBrush(c.RaisedEdge))
                         graphics.FillPath(brush, line);
                 }
-                words = chosen ? c.ChosenWords : hot ? c.HoverWords : c.Words;
-            }
+                }
             else
             {
                 using (GraphicsPath track = Rounded(group, radius))
@@ -1086,16 +1010,16 @@ namespace mbi.platform.window
                         using (var brush = new SolidBrush(c.Raised))
                             graphics.FillPath(brush, face);
                 }
-                words = chosen ? c.RaisedWords : hot ? c.Strong : c.TrackWords;
             }
+            Color words = chosen ? c.RaisedWords : hot ? c.Strong : c.TrackWords;
             graphics.SmoothingMode = smoothing;
             graphics.PixelOffsetMode = offset;
 
             // The words are centred on what the group's edge holds, so in the line's first and last choices they move half the
             // edge in from it: centred on the whole choice, P1's words were 12 px from its fill's left and 15 from its right
-            // at 150 %, where concept v26's are 20 from each end (#1644 CG-A5; #1299 stage 5 round 7). Moved, not narrowed,
+            // at 150 % (#1299 stage 5 round 7). Moved, not narrowed,
             // so no word is cut for it.
-            Rectangle content = Rectangle.Inflate(box, -PaddingPx, 0);
+            Rectangle content = Rectangle.Inflate(box, -Px(ChoicePadding), 0);
             if (grouped) content.Offset(((first ? edge : 0) - (last ? edge : 0)) / 2, 0);
             if (segment.Item.Error != null && _glyph != null)
             {
@@ -1115,13 +1039,10 @@ namespace mbi.platform.window
             // The keyboard's ring: the canvas's ring over its halo, a band of the ground between the ring and the choice
             // (FocusRing, FocusOffset; row 11), in the shape of Supabase's toggle's focus-ring. Supabase's lies outside its
             // toggle; this one lies inside the choice, as the window's rings do (WindowTheme.Focus): a choice is a native
-            // radio button and paints only itself, A's choices touch, and B's sit on the track. The focus is always on the
-            // chosen choice, and on A's chosen fill the ring alone is under 3:1 (WCAG 1.4.11) in Clay light (2.59), Clay dark
-            // (1.84) and Mint dark (1.97); the band is over 14:1 there, and the ring keeps over 4.5:1 to the ground. In B the
-            // band lies over the raised choice's edge. The ring takes the choice's own corners, as Supabase's, a box-shadow,
-            // takes its toggle's rounded-md: A's choice is its part of the group, square where it touches the next choice and
-            // rounded only at the line's ends (stage 5 round 3 found the fill's square corners showing outside a ring rounded
-            // at every corner); B's raised choice is rounded all round.
+            // radio button and paints only itself, and the choices touch. The ring keeps over 4.5:1 to the ground, and the band
+            // lies over the raised choice's edge. The ring takes the choice's own corners, as Supabase's, a box-shadow, takes
+            // its toggle's rounded-md: the raised choice is rounded all round, and a contrast theme's is its part of the group,
+            // square where it touches the next choice and rounded only at the line's ends (stage 5 round 3).
             if (ringed)
             {
                 int ring = Math.Max(1, Px(FocusRing)), band = Math.Max(1, Px(FocusOffset));
@@ -1254,7 +1175,7 @@ namespace mbi.platform.window
         internal bool IsCut(int index) => _segments[index].Cut;
 
         /// <summary>
-        /// Draws a choice as it is drawn under the pointer, or pressed, for the gallery's pictures of A and B: a synthetic
+        /// Draws a choice as it is drawn under the pointer, or pressed, for the gallery's pictures: a synthetic
         /// pointer does not stay over a choice while a picture is taken.
         /// </summary>
         internal void ShowHot(int index, bool pressed) => _segments[index].ShowHot(pressed);
@@ -1338,7 +1259,7 @@ namespace mbi.platform.window
             internal Rectangle Box { get; }
         }
 
-        // One choice: a native radio button drawn as a button, whose look A and B the row draws.
+        // One choice: a native radio button drawn as a button, which the row draws.
         private sealed class Segment : RadioButton
         {
             private readonly ChoiceRow _row;
@@ -1356,6 +1277,8 @@ namespace mbi.platform.window
             }
 
             internal ChoiceRowItem Item { get; set; }
+            /// <summary>Its width with its words whole, in pixels; 0 until measured (NaturalWidth).</summary>
+            internal int Natural { get; set; }
             internal int GroupLeft { get; set; }
             internal int GroupRight { get; set; }
             internal bool Cut { get; set; }
@@ -1370,21 +1293,32 @@ namespace mbi.platform.window
                 Invalidate();
             }
 
-            protected override void OnHandleCreated(EventArgs e)
-            {
-                base.OnHandleCreated(e);
-                _row.AskForNativeParts(this);
-            }
+            protected override void OnPaint(PaintEventArgs pevent) => _row.PaintSegment(this, pevent.Graphics);
 
-            protected override void OnPaint(PaintEventArgs pevent)
-            {
-                if (FlatStyle == FlatStyle.System) base.OnPaint(pevent);
-                else _row.PaintSegment(this, pevent.Graphics);
-            }
+            // The row draws the whole choice, its ground included.
+            protected override void OnPaintBackground(PaintEventArgs pevent) { }
 
-            protected override void OnPaintBackground(PaintEventArgs pevent)
+            private bool _releasing;
+
+            // The press from before Windows' own handling of the button's down, which moves the focus and so enters a value
+            // left open in a table, to after that of its up, which clicks; or to the capture's end, where the press ends
+            // elsewhere.
+            protected override void WndProc(ref Message m)
             {
-                if (FlatStyle == FlatStyle.System) base.OnPaintBackground(pevent);
+                const int WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_LBUTTONDBLCLK = 0x0203, WM_CAPTURECHANGED = 0x0215;
+                bool down = m.Msg == WM_LBUTTONDOWN || m.Msg == WM_LBUTTONDBLCLK;
+                if (down) _row.Press(this);
+                if (m.Msg == WM_LBUTTONUP) _releasing = true;
+                try
+                {
+                    base.WndProc(ref m);
+                }
+                finally
+                {
+                    // The up gives the capture back too: the press ends with the whole of it, its click included.
+                    if (m.Msg == WM_LBUTTONUP) _releasing = false;
+                    if (m.Msg == WM_LBUTTONUP || (down && !Capture) || (m.Msg == WM_CAPTURECHANGED && !_releasing)) _row.Press(null);
+                }
             }
 
             protected override void OnCheckedChanged(EventArgs e)

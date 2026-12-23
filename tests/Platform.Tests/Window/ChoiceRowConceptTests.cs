@@ -15,9 +15,9 @@ namespace Platform.Tests.Window
     /// The row against concept v26, the floor of every RebarX window piece's content (the owner, #1644 -7968946962 and
     /// -7970010243), as #1644's checklist measures it (#1299 stage 5 round 7, -7975079537):
     /// - the label and the line are v26's secondary text, 12.5 (CG-T1, CG-09);
-    /// - A's choices have v26's 12 on each side of their words (CG-S4, CG-A5), and B keeps its own 8;
-    /// - A's first and last choices centre their words on their fill, inside the group's edge (CG-A5);
-    /// - the line starts where the label does, at the content's left, as mock A's line and every block of v26's page do
+    /// - a choice has 8 on each side of its words, look B's own, which stands in v26's place here (the owner, #1299 -7981461160);
+    /// - in a contrast theme the group's first and last choices centre their words on their fill, inside its edge;
+    /// - the line starts where the label does, at the content's left, as every block of v26's page does
     ///   (CG-A1), on each line it takes;
     /// - a part wider than the line wraps its words at the line's left, so nothing of it is cut (round 7, reviewer 2's S1).
     /// </summary>
@@ -36,7 +36,7 @@ namespace Platform.Tests.Window
             // at 14.
             Sta.Run(() =>
             {
-                using (ChoiceRow row = Row(ChoiceRowLook.A, dpi, 2000, Line()))
+                using (ChoiceRow row = Row(dpi, 2000, Line()))
                 {
                     Assert.Equal(GraphicsUnit.Pixel, row.Font.Unit);
                     Assert.Equal(12.5 * dpi / DpiScale.Default, row.Font.Size, 3);
@@ -44,17 +44,15 @@ namespace Platform.Tests.Window
             });
         }
 
-        [Theory]
-        [InlineData(ChoiceRowLook.A, 12)]
-        [InlineData(ChoiceRowLook.B, 8)]
-        public void A_choice_has_its_looks_room_on_each_side_of_its_words(ChoiceRowLook look, int room)
+        [Fact]
+        public void A_choice_has_8_on_each_side_of_its_words()
         {
-            // A is v26's group: padding 4 / 12 (#1644 CG-S4, CG-A5). B is Claude's control, with Supabase's px-2 (row 6). The
-            // marks are wide enough that no choice is held at its least width.
+            // Claude's control, with Supabase's px-2 (row 6). The marks are wide enough that no choice is held at its least
+            // width.
             Sta.Run(() =>
             {
-                using (ChoiceRow row = Row(look, Dpi150, 2000, null, new[] { "P10", "P20", "P300" }))
-                    Assert.All(row.Buttons, choice => Assert.Equal(Measure(choice.Text, choice.Font) + 2 * DpiScale.ToPixels(room, Dpi150),
+                using (ChoiceRow row = Row(Dpi150, 2000, null, new[] { "P10", "P20", "P300" }))
+                    Assert.All(row.Buttons, choice => Assert.Equal(Measure(choice.Text, choice.Font) + 2 * DpiScale.ToPixels(8, Dpi150),
                                                                    choice.Width));
             });
         }
@@ -63,19 +61,19 @@ namespace Platform.Tests.Window
 
         [Theory]
         [MemberData(nameof(Ends))]
-        public void In_A_the_first_and_last_choices_centre_their_words_on_their_fill(int dpi, int chosen)
+        public void In_a_contrast_theme_the_first_and_last_choices_centre_their_words_on_their_fill(int dpi, int chosen)
         {
             // The group's edge lies inside the line's first and last choices. Their words were centred on the whole choice, edge
             // and all, so they sat half the edge off the fill's middle: P1's ink 12 px from its fill's left and 15 from its right
-            // at 150 %, where v26's is 20 and 20 (#1644 CG-A5). An H is as far from its box on either side, so its ink tells.
+            // at 150 % (#1299 stage 5 round 7). An H is as far from its box on either side, so its ink tells.
             // At 400 % half the edge is 2 px, past the rounding.
             Sta.Run(() =>
             {
-                WindowTheme theme = WindowTheme.From(PackRegistry.ClayLight);
-                using (ChoiceRow row = Row(ChoiceRowLook.A, dpi, 4000, null, new[] { "H", "HH", "HHH" }, chosen))
+                WindowTheme theme = WindowTheme.Contrast();
+                using (ChoiceRow row = Row(dpi, 4000, null, new[] { "H", "HH", "HHH" }, chosen, theme))
                 using (Bitmap picture = Print(row.Buttons[chosen]))
                 {
-                    Color fill = theme.Choice.ChosenFill;
+                    Color fill = theme.Choice.Raised;
                     int middle = picture.Height / 2;
                     List<int> filled = Enumerable.Range(0, picture.Width).Where(x => Same(picture.GetPixel(x, middle), fill)).ToList();
                     int left = filled.Min(), right = filled.Max();
@@ -94,11 +92,11 @@ namespace Platform.Tests.Window
         [Fact]
         public void The_line_starts_at_the_labels_left_on_every_line_it_takes()
         {
-            // As mock A's line and every block of v26's page start at the content's left (#1644 CG-A1, CG-09); it started under
+            // As every block of v26's page starts at the content's left (#1644 CG-A1, CG-09); it started under
             // the choices. The row is narrow, so the line takes more than one line.
             Sta.Run(() =>
             {
-                using (ChoiceRow row = Row(ChoiceRowLook.A, DpiScale.Default, 240, Line()))
+                using (ChoiceRow row = Row(DpiScale.Default, 240, Line()))
                 {
                     IReadOnlyList<ChoiceRowPiece> pieces = row.LinePieces;
                     List<ChoiceRowPiece> starts = pieces.Where((p, i) => i == 0 || p.Box.Top > pieces[i - 1].Box.Top).ToList();
@@ -122,7 +120,7 @@ namespace Platform.Tests.Window
             Sta.Run(() =>
             {
                 int width = DpiScale.ToPixels(WindowSizes.PageFloor, dpi);
-                using (ChoiceRow row = Row(ChoiceRowLook.A, dpi, width, new[] { new ChoiceRowRun("P1"), new ChoiceRowRun(why) }))
+                using (ChoiceRow row = Row(dpi, width, new[] { new ChoiceRowRun("P1"), new ChoiceRowRun(why) }))
                 using (var italic = new Font(row.Font, FontStyle.Italic))
                 {
                     IReadOnlyList<ChoiceRowPiece> pieces = row.LinePieces;
@@ -157,7 +155,7 @@ namespace Platform.Tests.Window
                 {
                     string words = string.Concat(Enumerable.Repeat("words ", n));
                     var line = new[] { new ChoiceRowRun("P1"), new ChoiceRowRun(words, "512.3 kg", FallbackKind.Derived, "(the mass's words)") };
-                    using (ChoiceRow row = Row(ChoiceRowLook.A, dpi, width, line))
+                    using (ChoiceRow row = Row(dpi, width, line))
                     using (var italic = new Font(row.Font, FontStyle.Italic))
                     {
                         foreach (ChoiceRowPiece p in row.LinePieces)
@@ -183,12 +181,12 @@ namespace Platform.Tests.Window
             new ChoiceRowRun("mass per pile ", "512.3 kg", FallbackKind.Derived, "(the mass's words)"),
         };
 
-        // A row at dpi, width wide, in Clay light, the chosen'th mark chosen, with the line given.
-        private static ChoiceRow Row(ChoiceRowLook look, int dpi, int width, IReadOnlyList<ChoiceRowRun> line,
-                                     IReadOnlyList<string> marks = null, int chosen = 1)
+        // A row at dpi, width wide, in the theme, Clay light where none is given, the chosen'th mark chosen, with the line given.
+        private static ChoiceRow Row(int dpi, int width, IReadOnlyList<ChoiceRowRun> line,
+                                     IReadOnlyList<string> marks = null, int chosen = 1, WindowTheme theme = null)
         {
             marks = marks ?? new[] { "P1", "P2", "P3" };
-            var row = new ChoiceRow("Pile type", WindowTheme.From(PackRegistry.ClayLight), dpi) { Look = look };
+            var row = new ChoiceRow("Pile type", theme ?? WindowTheme.From(PackRegistry.ClayLight), dpi);
             row.SetChoices(marks.Select(m => new ChoiceRowItem(m)).ToList(), marks[chosen]);
             row.Bounds = new Rectangle(0, 0, width, 400);
             IntPtr unused = row.Handle;
@@ -215,7 +213,7 @@ namespace Platform.Tests.Window
 
         private static bool Same(Color a, Color b) => a.ToArgb() == b.ToArgb();
 
-        // Ink: a pixel more than a quarter of the way from the fill to white, as the words are light on A's dark fill.
+        // Ink: a pixel more than a quarter of the way from the fill to white, as the words are light on Highlight.
         private static bool Far(Color pixel, Color fill) =>
             Math.Abs(pixel.R - fill.R) + Math.Abs(pixel.G - fill.G) + Math.Abs(pixel.B - fill.B) > 3 * 64;
     }

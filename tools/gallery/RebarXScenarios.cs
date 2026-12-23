@@ -111,25 +111,22 @@ namespace mbi.gallery
             ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight),
         };
 
-        // Each look until the owner chooses one (stage 3, point 1).
-        private static readonly ChoiceRowLook[] Looks = { ChoiceRowLook.A, ChoiceRowLook.B, ChoiceRowLook.C };
-
         /// <summary>A pile type's mark longer than a choice's cap, made for this state.</summary>
         private const string LongMark = "P4-NORTH-ABUTMENT-TEMPORARY";
 
         /// <summary>
-        /// Cage's row in each state, each in looks A, B and C, in Clay light and dark: three types; twelve; forty, which pass
+        /// Cage's row in each state, in Clay light and dark: three types; twelve; forty, which pass
         /// the row's two lines and scroll, with the first chosen as the open chooses it, and with the last chosen and kept in
         /// view after Recognize again; a type the drawings leave out for an error (P3 typed twice), chosen and not chosen;
         /// nothing drawn at all, as Pile caps could not be read; the chosen choice focused; a mark cut at the cap with its
-        /// tooltip open; one type; and P2 still chosen after Recognize again. In look A alone: Pile types not in the workbook,
+        /// tooltip open; one type; P2 still chosen after Recognize again; Pile types not in the workbook,
         /// and refused, where Cage draws no row and its page's Warning says why (ruling 6); Pile types not in the workbook with
         /// the undo notice beside the Warning, after the window's first write; Pile types holding no type, where Cage's body is
         /// the table itself; a chosen type with no zones, whose tables name it; a chosen type of no pile, its count typed 0,
         /// whose mass per pile the line shows as the dash (#1378 study row 4); and the window at its smallest with the Drawing
-        /// pane open, the page at its least, the line as it is and with Pile caps refused. In A and B at the usual size, a choice under the pointer and
+        /// pane open, the page at its least, the line as it is and with Pile caps refused; and, at the usual size, a choice under the pointer and
         /// pressed. Three types in Mint light and dark, and in a contrast theme (simulated, as TableEditorScenarios does: this
-        /// machine's SystemColors), where B draws as A.
+        /// machine's SystemColors), where the choices are one group with one edge.
         /// </summary>
         private static IEnumerable<Scenario> TypeRowStates()
         {
@@ -137,94 +134,74 @@ namespace mbi.gallery
             IReadOnlyList<CellValue[]> repeated = three.Concat(new[] { three[2] }).ToList();
             foreach (var pack in new[] { ("clay-light", WindowTheme.From(PackRegistry.ClayLight)), ("clay-dark", WindowTheme.From(PackRegistry.ClayDark)) })
             {
-                foreach (ChoiceRowLook look in Looks)
+                string name = pack.Item1 + "-row";
+                yield return RowState(name + "-three-types", pack.Item2, three, null);
+                if (pack.Item1 == "clay-light")
+                    yield return RowState(name + "-parts", pack.Item2, three, null, PartMarkers, new[] { RowSizes[0] });
+                yield return RowState(name + "-twelve-types", pack.Item2, ManyTypes(12), null);
+                yield return RowState(name + "-forty-types", pack.Item2, ManyTypes(40), null);
+                yield return RowState(name + "-forty-types-last-chosen", pack.Item2, ManyTypes(40), form =>
                 {
-                    string name = pack.Item1 + "-row-" + Lower(look);
-                    yield return RowState(name + "-three-types", pack.Item2, look, three, null);
-                    if (pack.Item1 == "clay-light")
-                        yield return RowState(name + "-parts", pack.Item2, look, three, null, PartMarkers, new[] { RowSizes[0] });
-                    yield return RowState(name + "-twelve-types", pack.Item2, look, ManyTypes(12), null);
-                    yield return RowState(name + "-forty-types", pack.Item2, look, ManyTypes(40), null);
-                    yield return RowState(name + "-forty-types-last-chosen", pack.Item2, look, ManyTypes(40), form =>
-                    {
-                        Choose(form, "P40");
-                        RecognizeAgain(form);
-                    });
-                    yield return RowState(name + "-error", pack.Item2, look, repeated, form => Choose(form, "P3"));
-                    yield return RowState(name + "-error-not-chosen", pack.Item2, look, repeated, null);
-                    yield return RowState(name + "-nothing-drawn", pack.Item2, look, three, null, refused: RebarXTables.PileCaps);
-                    yield return RowState(name + "-focused", pack.Item2, look, three, FocusChosen);
-                    yield return RowState(name + "-long-mark", pack.Item2, look, three.Concat(new[] { Marked(three[0], LongMark) }).ToList(), form => ShowTip(form, LongMark));
-                    yield return RowState(name + "-one-type", pack.Item2, look, three.Take(1).ToList(), null);
-                    yield return RowState(name + "-kept-after-recognize-again", pack.Item2, look, three, form =>
-                    {
-                        Choose(form, "P2");
-                        RecognizeAgain(form);
-                    });
-                    if (look != ChoiceRowLook.C)
-                    {
-                        yield return RowState(name + "-hover", pack.Item2, look, three, form => ShowHot(form, "P2", false), sizes: new[] { RowSizes[0] });
-                        yield return RowState(name + "-pressed", pack.Item2, look, three, form => ShowHot(form, "P2", true), sizes: new[] { RowSizes[0] });
-                    }
-                }
-                string a = pack.Item1 + "-row-a";
-                yield return RowState(a + "-types-not-read", pack.Item2, ChoiceRowLook.A, null, null);
+                    Choose(form, "P40");
+                    RecognizeAgain(form);
+                });
+                yield return RowState(name + "-error", pack.Item2, repeated, form => Choose(form, "P3"));
+                yield return RowState(name + "-error-not-chosen", pack.Item2, repeated, null);
+                yield return RowState(name + "-nothing-drawn", pack.Item2, three, null, refused: RebarXTables.PileCaps);
+                yield return RowState(name + "-focused", pack.Item2, three, FocusChosen);
+                yield return RowState(name + "-long-mark", pack.Item2, three.Concat(new[] { Marked(three[0], LongMark) }).ToList(), form => ShowTip(form, LongMark));
+                yield return RowState(name + "-one-type", pack.Item2, three.Take(1).ToList(), null);
+                yield return RowState(name + "-kept-after-recognize-again", pack.Item2, three, form =>
+                {
+                    Choose(form, "P2");
+                    RecognizeAgain(form);
+                });
+                yield return RowState(name + "-hover", pack.Item2, three, form => ShowHot(form, "P2", false), sizes: new[] { RowSizes[0] });
+                yield return RowState(name + "-pressed", pack.Item2, three, form => ShowHot(form, "P2", true), sizes: new[] { RowSizes[0] });
+                yield return RowState(name + "-types-not-read", pack.Item2, null, null);
                 // Refused, as Excel refuses a table while a cell in it is being edited: the Warning says so, and Recognize again
                 // reads it again (#992).
-                yield return RowState(a + "-types-refused", pack.Item2, ChoiceRowLook.A, three, null, refused: RebarXTables.PileTypes);
-                yield return RowState(a + "-types-not-read-and-undo-notice", pack.Item2, ChoiceRowLook.A, null, TypeLength, undoNotice: true);
-                yield return RowState(a + "-types-not-read-and-undo-notice-scrolled", pack.Item2, ChoiceRowLook.A, null,
+                yield return RowState(name + "-types-refused", pack.Item2, three, null, refused: RebarXTables.PileTypes);
+                yield return RowState(name + "-types-not-read-and-undo-notice", pack.Item2, null, TypeLength, undoNotice: true);
+                yield return RowState(name + "-types-not-read-and-undo-notice-scrolled", pack.Item2, null,
                                       form => { TypeLength(form); ScrollBannersToEnd(form); }, sizes: new[] { RowSizes[1] }, undoNotice: true);
                 // No type: the table's own empty state says so and adds the first (#1299 part b); no banner repeats it. The
                 // table's caption, blank where its page names it, is not marked.
-                yield return RowState(a + "-no-types", pack.Item2, ChoiceRowLook.A, new CellValue[0][], null,
+                yield return RowState(name + "-no-types", pack.Item2, new CellValue[0][], null,
                                       form => RowMarkers(form).Concat(Markers(form).Skip(1).Where(m => m.Element.Trim() != "Caption")));
                 // The page at its least, 320 DIP (WindowSizes.PageFloor): the window at its smallest with the Drawing pane open,
                 // as Calculate opens it, where the line takes more lines and a refused table's reason wraps by its words (#1299
                 // stage 5 round 8, reviewer 2's O3).
-                yield return RowState(a + "-drawing-open", pack.Item2, ChoiceRowLook.A, three, OpenDrawing, sizes: new[] { RowSizes[1] });
-                yield return RowState(a + "-drawing-open-nothing-drawn", pack.Item2, ChoiceRowLook.A, three, OpenDrawing, sizes: new[] { RowSizes[1] },
+                yield return RowState(name + "-drawing-open", pack.Item2, three, OpenDrawing, sizes: new[] { RowSizes[1] });
+                yield return RowState(name + "-drawing-open-nothing-drawn", pack.Item2, three, OpenDrawing, sizes: new[] { RowSizes[1] },
                                       refused: RebarXTables.PileCaps);
-                yield return RowState(a + "-filtered-to-nothing", pack.Item2, ChoiceRowLook.A, three.Concat(new[] { Marked(three[0], "P4") }).ToList(),
+                yield return RowState(name + "-filtered-to-nothing", pack.Item2, three.Concat(new[] { Marked(three[0], "P4") }).ToList(),
                                       form => Choose(form, "P4"), noZones: new[] { "P4" });
-                yield return RowState(a + "-no-piles", pack.Item2, ChoiceRowLook.A, new[] { three[0], Counted(three[1], 0), three[2] },
+                yield return RowState(name + "-no-piles", pack.Item2, new[] { three[0], Counted(three[1], 0), three[2] },
                                       form => Choose(form, "P2"), noPiles: new[] { "P2" });
                 // P2 types 4 piles while Piles names it twice, so P-06 warns on its count. The line keeps the typed 4, upright,
                 // and its mass per pile is what Calculate prints for the 2 counted (#1377 Q1 A, -7954919905; #1299 stage 5
                 // round 5, reviewer 2's should fix 1).
-                yield return RowState(a + "-typed-count-differs", pack.Item2, ChoiceRowLook.A, new[] { three[0], Counted(three[1], 4), three[2] },
+                yield return RowState(name + "-typed-count-differs", pack.Item2, new[] { three[0], Counted(three[1], 4), three[2] },
                                       form => Choose(form, "P2"));
             }
             foreach (var pack in new[] { ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)) })
-                foreach (ChoiceRowLook look in Looks)
-                    yield return RowState(pack.Item1 + "-row-" + Lower(look) + "-three-types", pack.Item2, look, three, null);
-            WindowTheme contrast = WindowTheme.Contrast();
-            foreach (ChoiceRowLook look in new[] { ChoiceRowLook.A, ChoiceRowLook.C })
-                yield return RowState("contrast-row-" + Lower(look) + "-three-types", contrast, look, three, null);
+                yield return RowState(pack.Item1 + "-row-three-types", pack.Item2, three, null);
+            yield return RowState("contrast-row-three-types", WindowTheme.Contrast(), three, null);
         }
 
-        private static string Lower(ChoiceRowLook look) => look.ToString().ToLowerInvariant();
-
         // A state of the row: RebarX as the host makes it, with Pile types holding typeRows (null: not in the workbook), the
-        // types in noZones with no zones, those in noPiles with no pile, and the table refused not read, on Cage, the row
-        // drawn in the look, then the step. With undoNotice, the window's first write in the workbook shows the undo notice.
-        // The look again after it: a step that makes Cage's body again (a Recognize) makes a new row.
-        private static Scenario RowState(string state, WindowTheme theme, ChoiceRowLook look, IReadOnlyList<CellValue[]> typeRows, Action<Form> step,
+        // types in noZones with no zones, those in noPiles with no pile, and the table refused not read, on Cage,
+        // then the step. With undoNotice, the window's first write in the workbook shows the undo notice.
+        private static Scenario RowState(string state, WindowTheme theme, IReadOnlyList<CellValue[]> typeRows, Action<Form> step,
                                          Func<Form, IEnumerable<Marker>> markers = null, ScenarioSize[] sizes = null,
                                          IReadOnlyCollection<string> noZones = null, TableSchema refused = null,
                                          IReadOnlyCollection<string> noPiles = null, bool undoNotice = false) =>
             new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows, noZones, noPiles), refused, undoNotice), form => form.Visible, markers ?? RowMarkers, form =>
             {
                 Pick(form, RebarXContent.CagePage);
-                SetLook(form, look);
                 step?.Invoke(form);
-                SetLook(form, look);
             });
-
-        private static void SetLook(Form form, ChoiceRowLook look)
-        {
-            foreach (ChoiceRow row in Descendants(form).OfType<ChoiceRow>()) row.Look = look;
-        }
 
         // The choices of Cage's row, in the row's order.
         private static IReadOnlyList<RadioButton> Choices(Form form) => TypeRowOf(form).Buttons;
@@ -328,8 +305,7 @@ namespace mbi.gallery
             return copy;
         }
 
-        // The window and the row as a whole: an outline round each choice would hide the look's own edges, which the owner
-        // compares (stage 6). The parts states mark each part instead (PartMarkers). Each banner on the page, by its words, as
+        // The window and the row as a whole: an outline round each choice would hide the row's own edges. The parts states mark each part instead (PartMarkers). Each banner on the page, by its words, as
         // PageArea names its bar.
         private static IEnumerable<Marker> RowMarkers(Form form)
         {

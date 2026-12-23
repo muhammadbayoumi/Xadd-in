@@ -80,6 +80,39 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_change_during_a_press_waits_for_its_end_so_the_press_is_not_lost()
+        {
+            // A value typed in a table and left open is entered as the pointer presses a choice, and the read it causes marks
+            // the chosen type between the button's down and its up. The mark widened P1, so P2 moved from under the pointer,
+            // and the focus went back to P1: either way Windows takes the press for no click (#1299 stage 7).
+            WithRow((row, before, after) =>
+            {
+                List<ChoiceRowItem> marked = row.Items.ToList();
+                marked[0] = new ChoiceRowItem("P1", "Not drawn (Error)");
+                RadioButton second = row.Buttons[1];
+                System.Drawing.Rectangle at = second.Bounds;
+
+                SendMessage(second.Handle, WM_LBUTTONDOWN, (IntPtr)1, (IntPtr)((5 << 16) | 5));
+                row.SetChoices(marked, "P1");
+                row.SetLine(new[] { new ChoiceRowRun("P1"), new ChoiceRowRun("Not drawn (Error)") });
+
+                Assert.Equal(at, second.Bounds);
+                Assert.Equal(second.Handle, GetFocus());
+                Assert.True(second.Capture);
+
+                // The press ends elsewhere: the row then shows what it was given.
+                second.Capture = false;
+                Assert.True(second.Left > at.Left, "P1's mark takes its room once the press is over.");
+                Assert.False(row.LineBounds.IsEmpty);
+            });
+        }
+
+        private const int WM_LBUTTONDOWN = 0x0201;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [Fact]
         public void The_arrows_move_among_the_choices_and_choose_as_they_move()
         {
             WithRow((row, before, after) =>

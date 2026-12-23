@@ -184,6 +184,9 @@ namespace mbi.rebarx.ui
         // The pile type Cage shows the zones of (#1299 part b): Pile types' first mark by the open's rule (KeepCageType), or the
         // one chosen since (ChooseCageType). Null where there is no type to choose.
         private string _cageType;
+        // The last type chosen, kept while there is none to choose: Excel refuses Pile types while a cell in it is being edited,
+        // and once it is read again Cage is back on the type the user was on, not on the first (KeepCageType, #1299 part c).
+        private string _lastCageType;
         // The zone views now shown, each with its table and its empty state's Add: their rows are the chosen type's, and follow a
         // change of it, and so do the words they say while they show none.
         private readonly List<(TableView View, TableSchema Zones, PageAction Add)> _zoneViews = new List<(TableView, TableSchema, PageAction)>();
@@ -964,6 +967,7 @@ namespace mbi.rebarx.ui
             string mark = PileMarks.Normalize(type);
             _cageType = CageTypes().FirstOrDefault(t => PileMarks.Comparer.Equals(t, mark))
                         ?? throw new ArgumentException("Pile types holds no type '" + type + "'.", nameof(type));
+            _lastCageType = _cageType;
             ShowChosenType();
             ShowTypeRow();
         }
@@ -1026,13 +1030,16 @@ namespace mbi.rebarx.ui
         // The open's rule for the chosen type: it stays while Pile types still holds it, matched as the reading matches marks,
         // and is kept as the table spells it now, as ChooseCageType keeps it: Cage's row shows the table's spellings and takes
         // the chosen one among them, so an old spelling kept would throw there at each change (#1299 stage 5 round 2, must fix
-        // 1); one the table no longer holds, or none, takes the table's first; with no type there is none. Whether it changed.
+        // 1); one the table no longer holds, or none, takes the table's first; with no type there is none, and the last
+        // one is remembered for when there are types again. Whether it changed.
         private bool KeepCageType()
         {
             IReadOnlyList<string> types = CageTypes();
-            string kept = (_cageType == null ? null : types.FirstOrDefault(t => PileMarks.Comparer.Equals(t, _cageType))) ?? types.FirstOrDefault();
+            string was = _cageType ?? _lastCageType;
+            string kept = (was == null ? null : types.FirstOrDefault(t => PileMarks.Comparer.Equals(t, was))) ?? types.FirstOrDefault();
             bool changed = !string.Equals(kept, _cageType, StringComparison.Ordinal);
             _cageType = kept;
+            if (kept != null) _lastCageType = kept;
             return changed;
         }
 
@@ -1235,7 +1242,7 @@ namespace mbi.rebarx.ui
         }
 
         // The chosen type's line (reference map rows 15 to 18): its mark, then Diameter, Cover, Cage length and Pile count from
-        // its row in Pile types, in mock A's words, «P1 · Ø1200 · cover 75 mm · cage 18000 mm» (#1644 CG-09; #1299 stage 5
+        // its row in Pile types, in the approved mock's words, «P1 · Ø1200 · cover 75 mm · cage 18000 mm» (#1644 CG-09; #1299 stage 5
         // round 7): the diameter after Ø alone, as a drawing writes one, and the other lengths with their headers' unit, mm,
         // in the separators the cells show numbers in (#1395). Each value takes its kind's look, as the table draws the same
         // value (#1377 Q1 A, -7954919905):

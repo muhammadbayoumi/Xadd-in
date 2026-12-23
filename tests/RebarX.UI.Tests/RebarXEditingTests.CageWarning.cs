@@ -259,6 +259,39 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Fact]
+        public void Cage_WarningsWordsFollowTheCause_AndOneClosedStaysClosed()
+        {
+            // Refused, then gone from the workbook: the same Warning says the new cause, in its place. Closed by its × while
+            // refused, it stays closed when the table then goes, as Pile types is unread all along.
+            foreach (bool closed in new[] { false, true })
+            {
+                var store = TwoTypes();
+                store.Counted.Refused.Add(PileTables.Types);
+                With(store, rig =>
+                {
+                    rig.Open(RebarXContent.CagePage);
+                    Assert.Equal("The table " + RebarXTables.PileTypes.DefaultName + " could not be read (Busy).",
+                                 Assert.Single(CagePage(rig).Banners).Text);
+                    if (closed) Assert.True(CagePage(rig).Close(TypesUnreadId));
+
+                    store.Counted.Refused.Clear();
+                    store.Tables.Remove(PileTables.Types);
+                    Press(RecognizeAgain(rig, RebarXContent.CagePage));
+                    rig.Context.RunPosted();
+                    Application.DoEvents();
+
+                    if (closed) Assert.Empty(CagePage(rig).Banners);
+                    else
+                    {
+                        PageBanner warning = Assert.Single(CagePage(rig).Banners);
+                        Assert.Equal(TypesUnreadId, warning.Id);
+                        Assert.Equal("The table " + RebarXTables.PileTypes.DefaultName + " is not in this workbook.", warning.Text);
+                    }
+                });
+            }
+        }
+
         private static WindowPage CagePage(Rig rig) => rig.Content.Content.Page(RebarXContent.CagePage);
     }
 }

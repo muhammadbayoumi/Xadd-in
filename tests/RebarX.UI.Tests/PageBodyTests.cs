@@ -954,7 +954,8 @@ namespace RebarX.UI.Tests
                 foreach (DataGridView zone in zones.Values)
                 {
                     EveryUnit(zone);
-                    Heads(zone, new[] { "Type" }, "No.", "Length (mm)", RebarXDerived.SpanHeader + " (mm)", "Bar (mm)");
+                    // No. names a zone, so its header is on the left as its values are (#1694).
+                    Heads(zone, new[] { "Type", "No." }, "Length (mm)", RebarXDerived.SpanHeader + " (mm)", "Bar (mm)");
                     Assert.IsType<DataGridViewComboBoxColumn>(zone.Columns["Bar"]);
                 }
                 Heads(zones[PileTables.Longitudinal], new string[0], "Count", "Clear spacing (mm)");
