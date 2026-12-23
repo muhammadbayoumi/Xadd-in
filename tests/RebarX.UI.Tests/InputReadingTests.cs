@@ -122,7 +122,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(28, read);     // #1222: the spiral at a cage joint; #1132: the test pile title, the setting-out piles and the coordinate grid; #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
+            Assert.Equal(25, read);     // #1132: the test pile title, the setting-out piles and the coordinate grid; #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
         }
 
         /// <summary>
@@ -927,10 +927,9 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(27, settings.Problems.Count);
+            Assert.Equal(26, settings.Problems.Count);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 

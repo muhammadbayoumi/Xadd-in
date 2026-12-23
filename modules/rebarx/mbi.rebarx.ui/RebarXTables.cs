@@ -328,10 +328,9 @@ namespace mbi.rebarx.ui
                 Option<TestPileTitle>(PileTables.TestPileTitle, TestPileTitleName),
                 Option<SettingOutPiles>(PileTables.SettingOutPiles, header: "Setting-out piles"),
                 Option<CoordinateGrid>(PileTables.CoordinateGrid, CoordinateGrids.Name),
-                // The longest cage the crane lifts, blank to start, which the core reads as the stock length, and what joins two
-                // cages' spirals (#1222, the words of -7992574843). Appended last, so every column before them keeps its place.
+                // The longest cage the crane lifts, blank to start, which the core reads as the stock length (#1222, the words of
+                // -7992574843). Appended last, so every column before it keeps its place.
                 Number(PileTables.MaxLiftedCageLength, required: false),
-                Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint"),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

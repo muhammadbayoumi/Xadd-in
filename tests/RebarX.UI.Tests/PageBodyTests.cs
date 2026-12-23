@@ -552,7 +552,7 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.MaxLiftedCageLength), H(PileTables.SpiralAtCageJoint), H(PileTables.BarPastSizeChange),
+                    H(PileTables.StockLength), H(PileTables.MaxLiftedCageLength), H(PileTables.BarPastSizeChange),
                     H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                     H(PileTables.SpacerFewest), H(PileTables.SpacerSpacing),
                 }, Column(sections[1]));
@@ -726,7 +726,6 @@ namespace RebarX.UI.Tests
                     { H(PileTables.TestPileTitle), "TEST PILE TYPE <type>" },
                     { H(PileTables.SettingOutPiles), "Key plan piles" },
                     { H(PileTables.CoordinateGrid), "WGS 84 / UTM zone 38N" },
-                    { H(PileTables.SpiralAtCageJoint), "Lap" },
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode) }).OrderBy(k => k, StringComparer.Ordinal),
