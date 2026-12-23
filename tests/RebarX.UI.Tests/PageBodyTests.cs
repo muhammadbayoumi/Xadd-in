@@ -545,8 +545,8 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.SizeChangeLapBar),
-                    H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
+                    H(PileTables.StockLength), H(PileTables.BarPastSizeChange),
+                    H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                 }, Column(sections[1]));
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
@@ -624,10 +624,10 @@ namespace RebarX.UI.Tests
                     { RebarXSettings.MassLabel, "Steel density 7850 kg/m\u00B3 times the bar's nominal area; d in mm" },
                     { "Minimum lap", "ACI 318-19 Table 25.5.2.1 and §25.7.3.6" },
                     // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
-                    { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
-                    { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48d" },
-                    { H(PileTables.BundleLapStagger), "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap" },
-                    { H(PileTables.LapRing), "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld" },
+                    { H(PileTables.LapLongitudinal), "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
+                    { H(PileTables.LapSpiral), "ACI 318-25 §13.4.4.1.1(e) Class B, min. 48d §25.7.3.6 (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
+                    { H(PileTables.BundleLapStagger), "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-25 §25.6.1.7: one lap. A blank lap is 20 % longer for 3 bars, §25.6.1.5" },
+                    { H(PileTables.LapRing), "Not from the code: blank = 48d, as a spiral under 20 mm; a welded ring takes its weld" },
                     { H(PileTables.RoundAsCode), "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
@@ -635,6 +635,7 @@ namespace RebarX.UI.Tests
                     // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).
                     { H(PileTables.Embedment), "Min. 75 mm: IBC 2018 §1810.3.11. Default 100 mm: CRSI pile caps guide, 4 in. for concrete piles" },
                     { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
+                    { H(PileTables.BarPastSizeChange), "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1" },
                     { H(PileTables.StockLength), "The supplier" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
@@ -691,8 +692,7 @@ namespace RebarX.UI.Tests
                 string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
                 var expected = new Dictionary<string, string>
                 {
-                    { H(PileTables.SizeChangeLapBar), "Larger" },
-                    { H(PileTables.SizeChangeLapPosition), "Upper bars run down" },
+                    { H(PileTables.BarPastSizeChange), "Larger" },
                     { H(PileTables.AddedBarsStart), "One lap above" },
                     { H(PileTables.LapClearSpacing), "Pair as one bar" },
                     { H(PileTables.RingDistribution), "From top with bottom ring" },

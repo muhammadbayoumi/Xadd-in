@@ -386,11 +386,12 @@ namespace RebarX.UI.Tests
             Assert.Equal(new double?[] { 277.4, 9.7 }, new[] { BbsMasses.BarsKgPerPile(bars["C-03"]), BbsMasses.BarsKgPerPile(bars["C-08"]) });
         }
 
-        /// <summary>#1513's case CS-09, its type C alone, under BS 8666:2020; 8 piles, as the case has, unless given.</summary>
+        /// <summary>#1513's case CS-09, its type C alone, under BS 8666:2020; 8 piles, as the case has, unless given. Its laps
+        /// are typed, 60, 48 and 48, as the page took them: blank, they now follow its B500B and C35/45 (#1527, #1800).</summary>
         private static PileTypeSchedule Cs09C(BarsPastZoneChange past, int piles = 8)
         {
             return PileSchedule.Build(new PileProject(
-                new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, cover: 75, projection: 40, embedment: 75, bottomCover: double.NaN,
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: double.NaN,
                                     barShapeReference: BarShapeReference.Bs8666Of2020, concreteGrade: "C35/45", steelGrade: "B500B",
                                     barsPastZoneChange: past),
                 new[] { new PileTypeRow(0, "C", 1200, null, 20000, null) },

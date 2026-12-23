@@ -109,8 +109,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Sizes_that_grow_downward_keep_their_roles_largest_first()
         {
-            // 12T20 over the first 6 m, then 16T25: twelve lines run P1-01 T20 to 7.00 m and P1-03 T25 from 6.00 m; the
-            // four lines added start one lap above, at 5.00 m: P1-02 T25 to the bottom.
+            // 12T20 over the first 6 m, then 16T25: twelve lines run P1-01 T20 to 6.00 m, and P1-02 T25, the larger,
+            // from one lap above, 5.00 m, to the bottom (#1558); the four lines added are P1-02 too.
             PileTypeSchedule type = One(Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings));
@@ -123,21 +123,21 @@ namespace RebarX.UI.Tests
             // The T25 takes drawing.bar.1 though the T20 comes first top down. Of its two patterns, the one that spans the
             // cage comes first and stands at the full radius; the other spans 7 m of 12, at half the radius.
             AssertBars(scene, "bar.1",
-                (Bar1, "P1-03", -((830 - 25) / 2000.0 - 1.6 * 0.025), -6, -12),        // track 1
-                (Bar1, "P1-03", (830 - 25) / 2000.0 - 1.6 * 0.025, -6, -12),
+                (Bar1, "P1-02", -((830 - 25) / 2000.0 - 1.6 * 0.025), -5, -12),        // track 1
+                (Bar1, "P1-02", (830 - 25) / 2000.0 - 1.6 * 0.025, -5, -12),
                 (Bar1, "P1-02", -(830 - 25) / 2000.0 * (1 - 1.0 / 2), -5, -12),
                 (Bar1, "P1-02", (830 - 25) / 2000.0 * (1 - 1.0 / 2), -5, -12));
             AssertBars(scene, "bar.2",
-                (Bar2, "P1-01", -(830 - 20) / 2000.0, 0, -7),
-                (Bar2, "P1-01", (830 - 20) / 2000.0, 0, -7));
+                (Bar2, "P1-01", -(830 - 20) / 2000.0, 0, -6),
+                (Bar2, "P1-01", (830 - 20) / 2000.0, 0, -6));
 
             Polyline[] rings = Lines(scene, "ring");
             double[] at = { -0.075, -2.575, -5.075, -7.575, -10.075, -12 };     // the first 75 mm below the head (#1561)
             Assert.Equal(6, rings.Length);
             for (int i = 0; i < 2; i++)
-                AssertRing(rings[i], "P1-08", at[i], 774 / 2000.0);             // inside the T20
+                AssertRing(rings[i], "P1-07", at[i], 774 / 2000.0);             // inside the T20
             for (int i = 2; i < 6; i++)
-                AssertRing(rings[i], "P1-09", at[i], 764 / 2000.0);             // inside the T25
+                AssertRing(rings[i], "P1-08", at[i], 764 / 2000.0);             // inside the T25
         }
 
         [Fact]
@@ -220,12 +220,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_lap_is_read_from_the_bars_overlap_not_their_order_in_the_line()
         {
-            // Where the bars below start one lap above the change (LowerBarsRunUp), the core lists a line's second bar
+            // Where the bars below start one lap above the change (the larger bars, running up), the core lists a line's second bar
             // starting above its first: each of the four lines added at 6.00 m is P1-03 T20 from 5.20 to 6.30 m, then P1-02
             // T32 from 5.02 m. P1-02 laps P1-03 all the same, so it stands one track, 1.6 T32, further in than its own place.
             PileTypeSchedule type = One(Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 8, 20), new LongitudinalZoneRow(1, "P1", 6000, 6300, 12, 20), new LongitudinalZoneRow(2, "P1", 6300, 12000, 12, 32) },
-                Spiral, Rings, lapPosition: SizeChangeLapPosition.LowerBarsRunUp));
+                Spiral, Rings));
             IReadOnlyList<CageBar> added = type.Lines[type.Lines.Count - 1].Bars;
             Assert.Equal(new[] { ("P1-03", 5200.0, 6300.0, 20.0), ("P1-02", 5020.0, 12000.0, 32.0) },
                 added.Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar)));
@@ -1448,11 +1448,9 @@ namespace RebarX.UI.Tests
         /// Builds a schedule through the core's public API with the preferences and the two piles of the tests, of the type
         /// <paramref name="mark"/>; the piles stand 3.6 m apart on a grid.
         /// </summary>
-        /// <param name="lapPosition">Where the lap sits where the longitudinal bar size changes: the bars above run down, unless a test gives another.</param>
         /// <param name="pastLength">How far past a zone change a bar that stops there runs, mm, where <paramref name="past"/> is a typed length.</param>
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5,
-                                             SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
                                              double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
                                              double cutOff1 = -2.5, double cutOff2 = -2.5,
                                              BarsPastZoneChange past = BarsPastZoneChange.None,
@@ -1462,8 +1460,7 @@ namespace RebarX.UI.Tests
             string cap = capThickness.HasValue ? "PC1" : null;
             // Not rounded (#1556): the scene draws the schedule's numbers as they come, and these tests work them out unrounded;
             // the rounding is the core's, tested there (CodeRoundingTests).
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, sizeChangeLapPosition: lapPosition,
-                                                              roundAsCode: false, projection: projection, embedment: embedment,
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
                                                               ringDistribution: ringDistribution), new[] { type },
                                           longitudinal, spiral, rings,

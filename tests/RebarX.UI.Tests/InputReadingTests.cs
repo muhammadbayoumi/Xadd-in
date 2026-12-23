@@ -117,7 +117,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(21, read);     // #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
+            Assert.Equal(19, read);     // #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
         }
 
         /// <summary>
@@ -252,10 +252,56 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "P1", "7", "2.5", "", "TRUE" }, types.Rows.Select(r => r.Key));
         }
 
+        [Fact]
+        public void A_decimal_and_its_text_repeat_one_mark_to_the_core()
+        {
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row(0.1, 1200, 75, 18000, 12), Sheet.Row("0.1", 1200, 75, 18000, 12));
+
+            Assert.Contains(PileSchedule.Build(PileInput.Read(Example.Workbook(types)).Project).Issues, i => i.RuleId == PileRules.TypeMarkRepeated);
+        }
+
+        // Two numbers never share a mark: 15 digits that are not the number exactly give way to 17.
+        [Fact]
+        public void Two_numbers_that_differ_past_fifteen_digits_keep_two_marks()
+        {
+            Assert.NotEqual(PileInput.MarkOf(CellValue.FromNumber(0.3)), PileInput.MarkOf(CellValue.FromNumber(0.1 + 0.2)));
+        }
+
+        /// <summary>
+        /// #1768: a type's name is found by its zones and piles as typed, and where a workbook made before holds it as a
+        /// number, a date's too, while a new row holds its text. So each gives the example's schedule, with no more findings.
+        /// </summary>
+        [Theory]
+        [InlineData("007", "007")]
+        [InlineData("1-01", "1-01")]
+        [InlineData(7, 7)]
+        [InlineData(7, "7")]
+        [InlineData("7", 7)]
+        [InlineData(46023, 46023)]
+        [InlineData(1.1, "1.1")]
+        [InlineData("2.1", 2.1)]
+        public void A_types_zones_and_piles_find_it_by_its_name_as_typed_or_as_an_older_workbook_holds_it(object name, object named)
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            TableSnapshot Named(string table, object mark, int column) =>
+                Sheet.Read(RebarXTables.Find(table), rows[table].Select(r => r.Select((cell, c) => c == column ? mark : cell).ToArray()).ToArray());
+
+            PileSchedule example = PileSchedule.Build(PileInput.Read(Example.Workbook()).Project);
+            PileSchedule schedule = PileSchedule.Build(PileInput.Read(Example.Workbook(
+                Named(PileTables.Types, name, 0), Named(PileTables.Longitudinal, named, 0), Named(PileTables.Spiral, named, 0),
+                Named(PileTables.Rings, named, 0), Named(PileTables.Piles, named, 1))).Project);
+
+            Assert.True(example.KgTotal > 0);
+            Assert.Equal(example.KgTotal, schedule.KgTotal);
+            Assert.Equal(24, schedule.Piles.Count);
+            Assert.Equal(example.Issues.Select(i => i.RuleId), schedule.Issues.Select(i => i.RuleId));
+        }
+
         /// <summary>
         /// #315: whether two rows name one pile type, or one pile, is decided twice: by the platform's key rule
         /// (<see cref="RowSnapshot.Key"/>, compared ignoring case) and by the core, which trims a mark and compares it
-        /// ignoring case. The mapping keeps the mark as the cell shows it, because a zone's and a pile's Type are no
+        /// ignoring case. A decimal is the one exception: to the core 0.1 is the text "0.1", as Excel shows both (#1768), and
+        /// to the platform it is not (the owner's answer on #314), so the core alone reports that repeat. The mapping keeps the mark as the cell shows it, because a zone's and a pile's Type are no
         /// single-column key, so it holds the two to each other here instead: two rows repeat a key to the platform
         /// exactly when they repeat a mark to the core, over trimmed text, case, and a number or TRUE typed as a mark.
         /// </summary>
@@ -265,7 +311,6 @@ namespace RebarX.UI.Tests
         [InlineData("P1", "P 1", false)]
         [InlineData(7, "7", true)]
         [InlineData(7, "7.0", false)]
-        [InlineData(0.1, "0.1", false)]
         [InlineData(2.5, " 2.5 ", true)]
         [InlineData(true, "true", true)]
         [InlineData(-2146826246, -2146826246, false)]
