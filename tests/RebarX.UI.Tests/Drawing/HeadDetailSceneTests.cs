@@ -39,7 +39,8 @@ namespace RebarX.UI.Tests.Drawing
                           : new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 26, bar, barsPerBundle: perBundle) },
                 spiral > 0 ? new[] { new SpiralZoneRow(0, "P1", 0, spiral, 12, 100), new SpiralZoneRow(1, "P1", spiral, cage, 16, 100) }
                            : new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) },
-                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                // An H20 ring's lap is longer than so small a pile's ring, which is refused on its own account (#1456).
+                new[] { new RingZoneRow(0, "P1", 0, cage, diameter > 600 ? 20 : 12, 2000) },
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -2.6 - cage / 1000, cap: cap.HasValue ? "PC1" : null) },
                 cap.HasValue ? new[] { new PileCapRow(0, "PC1", cap.Value) } : null);
             return PileSchedule.Build(project).Types.Single();
@@ -86,6 +87,36 @@ namespace RebarX.UI.Tests.Drawing
             Near(ratio, detail.Transform.Ratio);
             AssertStandsInside(detail);
             AssertNamedInside(sheet.Find(RebarXSheet2.ElevationId));
+        }
+
+        [Theory]
+        // #1813: the room over the cut-off was the cap's alone, so bars that stand out of a thin cap, or far over the cut-off
+        // where there is none, passed the elevation's top and the sheet was refused. The owner's rule for such a pile is a
+        // warning (#1747), so the sheet prints.
+        [InlineData(1200.0, 9000.0, 300.0, 75.0, 25.0)]
+        [InlineData(1200.0, 6000.0, 300.0, 75.0, 40.0)]
+        [InlineData(600.0, 9000.0, 300.0, 75.0, 25.0)]               // the pile #1813 was found on
+        [InlineData(1000.0, 6000.0, null, 0.0, 50.0)]
+        [InlineData(1200.0, 6000.0, 300.0, 75.0, 40.0, 3000.0)]      // two runs, whose heading always stands over their bars
+        public void Bars_that_stand_far_over_the_cap_or_the_cut_off_print(double diameter, double cage, double? cap, double embedment, double bar, double first = 0)
+        {
+            PileTypeSchedule type = Other(diameter, cage, cap, embedment, bar, first: first);
+            PlatformSheet sheet = Sheet(type);
+            Viewport elevation = sheet.Find(RebarXSheet2.ElevationId);
+            double top = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).Max(p => p.Bounds.MaxY);
+            Near(40 * bar / 1000, top);
+            // The room over the bars, mm: the pile head's box and name, or the main bars' heading where two runs keep it there.
+            Near(first > 0 ? 17.7 : 8, RebarXSheet2.AboveCutOffMm(type) - RebarXSheet2.CageHeight(type) * 40 * bar / cage);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Viewport mainBars = sheet.Find(RebarXSheet2.MainBarsSlot);
+            foreach (Label words in mainBars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text == "MAIN BARS" || l.Text.StartsWith("LENGTHS", StringComparison.Ordinal)))
+                Assert.True(mainBars.Paper.Contains(RebarXSheet2Tests.OnPaper(mainBars, words, font)), words.Text + " inside the frame");
+            AssertNamedInside(elevation);
+            Viewport detail = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            AssertStandsInside(detail);
+            // At 1:50 a 300 mm cap is 6 mm tall, too thin for its two words one under the other: they stand over it.
+            if (cap.HasValue && detail.Transform.Ratio > 20)
+                Near((cap.Value - embedment + 3 * detail.Transform.Ratio) / 1000, Assert.Single(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP").Anchor.Y);
         }
 
         [Fact]

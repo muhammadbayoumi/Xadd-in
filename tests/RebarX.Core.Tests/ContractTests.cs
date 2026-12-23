@@ -178,6 +178,9 @@ namespace RebarX.Core.Tests
                 Assert.True(option.HasDefaultValue, option.Name + " has no default.");
                 Assert.Equal(0, Convert.ToInt32(option.DefaultValue, CultureInfo.InvariantCulture));
             }
+
+            // The options of a table's row, not of Settings: a blank cell takes No, 0.
+            Assert.Equal("No=0, Yes=1", Choices(typeof(TestPile)));
         }
 
         /// <summary>A class's public string constants, by name.</summary>

@@ -10,6 +10,7 @@ using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 using mbi.window.core;
@@ -87,13 +88,15 @@ namespace mbi.rebarx.ui
         private ComboBox _picker;
         private DrawingCanvas _elevation;
         private readonly List<DrawingCanvas> _sections = new List<DrawingCanvas>();
+        // The "Not drawn" lines, one for each type left out, in the body's order.
+        private readonly List<Label> _notDrawn = new List<Label>();
         private PileDrawings _drawings;
         // The mark of the type the canvases show.
         private string _shownMark;
         // The canvases whose paint failed (DrawingCanvas.DrawFailed), made again before they show another type.
         private readonly HashSet<DrawingCanvas> _failed = new HashSet<DrawingCanvas>();
-        // The view or the drawing a press is on while the reads a model change brought inside it are held, and those reads
-        // (HoldForPress).
+        // The view, the drawing or the link a press is on while the reads a model change brought inside it are held, and those
+        // reads (HoldForPress).
         private Control _pressed;
         private IReadOnlyDictionary<TableSchema, ReadResult> _heldReads;
         // The tab's two views, a choice of two under the list of types (the session's own form: a ComboBox for two items
@@ -151,6 +154,12 @@ namespace mbi.rebarx.ui
         /// their export (A2.3).
         /// </summary>
         internal PageAction Export { get; }
+
+        /// <summary>
+        /// Opens the issues that stop a pile type, by its mark (#1439): what a press on its "Not drawn" line does. Null, where
+        /// RebarX's tables are not checked, leaves the lines words alone. Set before the body is made.
+        /// </summary>
+        internal Action<string> ShowWhatStops { get; set; }
 
         /// <summary>The status line's item that says which file was saved last, for a few seconds after; null otherwise.</summary>
         internal StatusItem Saved { get; private set; }
@@ -244,6 +253,7 @@ namespace mbi.rebarx.ui
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
         // canvases; or the label that says nothing can be drawn, under the types left out when there are any.
+        // A "Not drawn" line stays too while its type is left out, types drawn or not (#1439).
         // Where types are drawn before and after, the list, the views and the canvases stay the controls they were (#1574,
         // #1603). A press on one of them first moves the focus, a value left open in a table is confirmed as the focus leaves
         // it, and that model change refills the tab inside the press: a control made again in its place never saw the button
@@ -272,8 +282,11 @@ namespace mbi.rebarx.ui
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
             bool keepSections = _sectionsChoice != null && _sectionsChoice.Checked;
             DrawingCanvas[] canvases = drawn ? Canvases().ToArray() : new DrawingCanvas[0];
+            Label[] notDrawn = NotDrawnLines(drawings);
             foreach (Control old in _body.Controls.Cast<Control>().ToArray())
-                if (old != picker && old != views && !canvases.Contains(old)) old.Dispose();
+                if (old != picker && old != views && !canvases.Contains(old) && !notDrawn.Contains(old)) old.Dispose();
+            _notDrawn.Clear();
+            _notDrawn.AddRange(notDrawn);
             _picker = picker;
             if (views == null)
             {
@@ -295,7 +308,7 @@ namespace mbi.rebarx.ui
             {
                 // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
                 // the empty state, which is in front so that it docks last and fills what the list leaves.
-                if (drawings != null && drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
+                foreach (Label line in notDrawn) Stack(line);
                 Stack(new Label { Text = DrawingCanvas.EmptyText, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
                 return;
             }
@@ -312,7 +325,7 @@ namespace mbi.rebarx.ui
                 _picker.Items.AddRange(marks);
             }
             Stack(_picker);
-            if (drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
+            foreach (Label line in notDrawn) Stack(line);
 
             Stack(views ?? Views(keepSheet || keepSections));
 
@@ -342,15 +355,16 @@ namespace mbi.rebarx.ui
 
         private void PickerChanged(object sender, EventArgs e) => Choose();
 
-        // A press on a view or a drawing takes the focus as the button goes down, and a value left open in a table is confirmed
-        // as the focus leaves it: the model change comes inside the press. Its reads are held until the press is over, so the
+        // A press on a view, a drawing or a "Not drawn" link takes the focus as the button goes down, and a value left open in a
+        // table is confirmed as the focus leaves it: the model change comes inside the press. Its reads are held until the press is over, so the
         // press ends on the control it began on, whatever the refill moves or makes again. A "Not drawn" line above the views
         // comes or goes, and with nothing drawn the views go (#1574); a drawing fitted again would have another bar under the
         // pointer (#1603). True when the reads are held. A refill outside a press drops what was held.
         private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             Control pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
-                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice }.Where(view => InBody(view?.Parent)).Concat(Canvases())
+                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice }.Where(view => InBody(view?.Parent))
+                    .Concat(Canvases()).Concat(_notDrawn.Where(InBody))
                     .FirstOrDefault(control => control.Focused);
             if (pressed == null)
             {
@@ -378,8 +392,20 @@ namespace mbi.rebarx.ui
         private void PressOver(object sender, EventArgs e)
         {
             if (sender != _pressed) return;
+            Control pressed = _pressed;
+            pressed.MouseCaptureChanged -= PressOver;
+            // Windows' link lets the capture go before it is followed, and the refill may take its line away: it waits for that.
+            if (pressed is LinkLine)
+                pressed.BeginInvoke(new Action(() =>
+                {
+                    if (_pressed == pressed) EndPress();
+                }));
+            else EndPress();
+        }
+
+        private void EndPress()
+        {
             var drawing = _pressed as DrawingCanvas;
-            _pressed.MouseCaptureChanged -= PressOver;
             _pressed = null;
             IReadOnlyDictionary<TableSchema, ReadResult> reads = _heldReads;
             _heldReads = null;
@@ -388,12 +414,36 @@ namespace mbi.rebarx.ui
             _context?.Redraw();
         }
 
-        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657).
-        private static Label LeftOutList(PileDrawings drawings) => new Label
+        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). An Error's line is a link to
+        // the issues that stop the type (#1439); a proportion's is words alone, as the drawings leave that type out by a rule of
+        // their own and no issue need say it. A type's line stays the control it was while its words do.
+        private Label[] NotDrawnLines(PileDrawings drawings)
         {
-            Text = string.Join(Environment.NewLine, drawings.LeftOut.Select(t => "Not drawn: " + t.Mark + " (" + t.Reason + ")")),
-            Dock = DockStyle.Top, AutoSize = true,
-        };
+            if (drawings == null) return new Label[0];
+            return drawings.LeftOut.Select(type =>
+            {
+                string words = "Not drawn: " + type.Mark + " (" + type.Reason + ")";
+                return _notDrawn.FirstOrDefault(line => InBody(line) && line.Text == words) ?? NotDrawnLine(type, words);
+            }).ToArray();
+        }
+
+        private Label NotDrawnLine(PileLeftOut type, string words)
+        {
+            Label line = null;
+            if (type.Reason == PileLeftOutReason.Error && ShowWhatStops != null)
+            {
+                LinkLine link = _context.CreateLink(words);
+                string mark = type.Mark;
+                if (link != null) link.LinkClicked += (sender, e) =>
+                {
+                    if (e.Button == MouseButtons.Left) ShowWhatStops(mark);
+                };
+                line = link;
+            }
+            if (line == null) line = new Label { Text = words, AutoSize = true, UseMnemonic = false };
+            line.Dock = DockStyle.Top;
+            return line;
+        }
 
         // The choice of the views, the sheet's chosen when it was before a Recognize. The sections sheet's view joins them for a
         // type that has one (SectionsView).
@@ -629,13 +679,17 @@ namespace mbi.rebarx.ui
             return ListsTooLongText(mark, sheet, over.Value, project.References.Count, projectLines);
         }
 
+        /// <summary>Why the export is off where the tables are read and no pile type is drawn (#1615's last case; #296 may reword it).</summary>
+        internal const string NothingDrawnText = "No pile type is drawn, so there's no sheet to export.";
+
         // Why the export is off for the chosen type: the reason of the first of its sheets that does not compose, as it writes
-        // them together or not at all. Null, the window's own words, where no type is chosen or the reads are not usable.
+        // them together or not at all. Null, the window's own words, where the reads are not usable.
         private string WhyNoExport() => WhyNoExport(ChosenMark());
 
         private string WhyNoExport(string mark)
         {
-            if (mark == null || Current(ReadsShown()) == null) return null;
+            if (Current(ReadsShown()) == null) return null;
+            if (mark == null) return NothingDrawnText;
             if (SheetOf(mark) == null) return _noSheet;
             return NeedsSectionsSheet(mark) && SectionsSheetOf(mark) == null ? _noSectionsSheet : null;
         }

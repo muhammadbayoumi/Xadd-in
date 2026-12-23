@@ -46,6 +46,21 @@ namespace RebarX.UI.Tests
             Assert.Empty(finding.Fixes);
         }
 
+        // #1439: the finding a type's "Not drawn" line opens.
+        [Theory]
+        [InlineData(Severity.Error, "SpiralBars/P1", true)]
+        [InlineData(Severity.Error, "LongitudinalBars/p1", true)]
+        [InlineData(Severity.Error, "RingBars/*", true)]
+        [InlineData(Severity.Error, "SpiralBars/P10", false)]
+        [InlineData(Severity.Error, "KeyPlan/P1", false)]
+        [InlineData(Severity.Warning, null, false)]
+        public void StopsBarsOf_AnErrorOnTheTypesBars_OrOnEveryTypes(Severity severity, string block, bool stops)
+        {
+            var finding = new Finding("Z-02", severity, "Title", null, null, new[] { TableEntities.Table(PileTables.Types) }, null,
+                                      block == null ? new string[0] : new[] { block });
+            Assert.Equal(stops, RebarXFindings.StopsBarsOf(finding, "P1"));
+        }
+
         [Fact]
         public void OutOfRangeValue_GivesV01_OnItsCell()
         {

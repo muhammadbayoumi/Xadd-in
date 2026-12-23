@@ -788,7 +788,7 @@ namespace RebarX.UI.Tests
     /// The window's side of RebarX's content for these tests: its tables are the view's; its dispatcher keeps each post
     /// until the test runs them (<see cref="RunPosted"/>); it counts redraws and canvases, and keeps the tabs asked for.
     /// </summary>
-    internal sealed class EditingContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellDispatcher, IModuleLog, IShellValidation
+    internal sealed class EditingContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellLinks, IShellDispatcher, IModuleLog, IShellValidation
     {
         private readonly WindowView _view;
         private readonly List<Action> _posted = new List<Action>();
@@ -827,6 +827,8 @@ namespace RebarX.UI.Tests
 
         public ChoiceRow CreateChoiceRow(string label) =>
             _view != null ? _view.CreateChoiceRow(label) : throw new InvalidOperationException("No window here.");
+
+        public LinkLine CreateLink(string text) => _view.CreateLink(text);
 
         public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption)
         {
