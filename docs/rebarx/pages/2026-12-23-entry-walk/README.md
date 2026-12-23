@@ -1,7 +1,7 @@
 # Entering one whole pile in the RebarX window: what slows it
 
 The owner asked for easy entry on 2026-12-23 (#328 -7981282004). `report.md` counts the keys and clicks for case 01's pile
-(PR #1710) from an empty project, at main c8050c96, and ranks the faults by cost. `out/` holds the runs' logs.
+(PR #1710) from an empty project, at main c8050c96, and ranks the faults by cost. `runs/` holds the runs' logs.
 
 | Fault | Issue |
 |---|---|
