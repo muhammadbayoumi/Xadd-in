@@ -252,8 +252,8 @@ namespace mbi.rebarx.ui
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
                                                       + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
-                                                      + " A pile longer than the " + Header(PileTables.MaxLiftedCageLength) + ", or where that is blank the "
-                                                      + Header(PileTables.StockLength) + ", is made in more than one cage."
+                                                      + " " + Header(PileTables.MaxLiftedCageLength) + " is the longest cage the crane lifts; a blank one takes the "
+                                                      + Header(PileTables.StockLength) + "."
                                                       + (!ShowsUnreadInputs ? string.Empty :
                                                          " The CSL tubes run " + Header(PileTables.CslAboveCutOff) + " above the cut-off, and the concrete is cast "
                                                          + Header(PileTables.OverCasting) + " above it. A blank " + Header(PileTables.CslTubeDiameter) + ", "

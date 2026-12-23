@@ -122,7 +122,8 @@ namespace mbi.rebarx.ui.results
                     List<string> lengths = Enumerable.Range(1, cages).Select(i =>
                         Number(data.Number(CageKeys.To + i.ToString(CultureInfo.InvariantCulture)) - data.Number(CageKeys.From + i.ToString(CultureInfo.InvariantCulture)))).ToList();
                     title = data.Text(CageKeys.Type) + " is made in " + data.Text(CageKeys.Cages) + " cages, " + IssueWords.And(lengths) + " mm long.";
-                    detail = MaxLifted + " is blank, so a cage is taken as no longer than a stock bar, " + data.Mm(CageKeys.Limit)
+                    // Blank, or typed and refused: the rule is the same, and the cell's own finding says which.
+                    detail = "With no usable " + MaxLifted + ", a cage is taken as no longer than a stock bar, " + data.Mm(CageKeys.Limit)
                              + " mm, and each has its own spiral."
                              + (data.Has(CageKeys.Whole) ? " The last one is mostly lap: one cage in place of the last two would be "
                                                            + data.Mm(CageKeys.Whole) + " mm long." : "")
@@ -283,7 +284,7 @@ namespace mbi.rebarx.ui.results
             if (data.Text(Used) == Blank)
             {
                 bool lap = field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing;
-                title = header + typed + "; " + (lap ? "the code's lap is used" : "none is used") + ", as for a blank cell.";
+                title = header + typed + "; " + (lap ? "the code's lap is used" : field == PileTables.MaxLiftedCageLength ? "the stock length is used" : "none is used") + ", as for a blank cell.";
                 return;
             }
             double used = data.Number(Used);

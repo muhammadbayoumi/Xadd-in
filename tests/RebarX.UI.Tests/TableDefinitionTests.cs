@@ -226,8 +226,8 @@ namespace RebarX.UI.Tests
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)
-                    + " prints as one note under the sheet's own notes. A pile longer than the Maximum lifted cage length, or where that is "
-                    + "blank the Stock length, is made in more than one cage. The CSL tubes run CSL tube projection above the cut-off, and the "
+                    + " prints as one note under the sheet's own notes. Maximum lifted cage length is the longest cage the crane "
+                    + "lifts; a blank one takes the Stock length. The CSL tubes run CSL tube projection above the cut-off, and the "
                     + "concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, "
                     + "Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project "
                     + "starts with. Units: millimetres; laps and the projection in bar diameters (d); 1:N for the verticality tolerance, "
