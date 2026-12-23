@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using mbi.platform;
 using mbi.platform.designsystem;
 using mbi.platform.editing;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
 using Oxygen.Tokens;
@@ -273,6 +274,25 @@ namespace Platform.Tests.Window
                         foreach (int x in new[] { 2, 3, last, delete })
                             Assert.Equal(colours.Background.ToArgb(), At(picture, table, 1 - current, x).ToArgb());
                     }
+                }
+            });
+        }
+
+        [Fact]
+        public void A_current_row_with_an_edge_of_its_own_is_shaded_without_the_bar()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.PerformLayout();
+                table.Editor.CurrentCell = table.Editor.Rows[0].Cells[0];
+                Assert.True(table.Editor.SetFinding(table.Editor.Rows[0].Tag as TableEditorRow, null, Severity.Warning, "Check this pile."));
+                TableEditorColours colours = TableEditorColours.For(Light);
+                using (Bitmap picture = Drawn(table))
+                {
+                    Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, 0, 1).ToArgb());
+                    int first = LeftOf(table, table.Editor.Columns[0]);
+                    Assert.Equal(colours.Warning.Value.ToArgb(), At(picture, table, 0, first).ToArgb());
                 }
             });
         }
