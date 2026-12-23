@@ -144,7 +144,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { CellValue.FromNumber(30.75), CellValue.FromNumber(101.94111954104861) },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => (CellValue)r.Cells[RebarXResults.Turns].Value));
                 Assert.Equal(new[] { "100322", "332779" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
-                Assert.Equal(new[] { "9 (last 10100)", "30 (last 4950)" },
+                Assert.Equal(new[] { "9 (last 10100)", "30 (last 5550, 11400)" },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.Bars].FormattedValue));
                 Assert.Equal("10", rings.Rows[0].Cells[RebarXResults.Rings].FormattedValue);
                 Assert.Equal("4225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);

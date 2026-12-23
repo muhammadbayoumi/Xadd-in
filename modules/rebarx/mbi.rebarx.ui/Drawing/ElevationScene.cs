@@ -468,8 +468,8 @@ namespace mbi.rebarx.ui.drawing
         /// are the bars beside the pile's (<see cref="BarLap.Words"/>), and its TOP is where it starts, as <see cref="Level"/>
         /// writes it. A lap where a bar line changes size is not called out (#1583).</item>
         /// </list>
-        /// A spiral's «+1.5 TURNS AT TOP» line is not written here: the schedule does not carry the spiral's end turns, and
-        /// #1374 brings them to sheet 2.
+        /// A spiral's «+1.5 TURNS AT TOP» line is not written here: #1374 brings the spiral's end turns, which the
+        /// schedule gives (<see cref="CageZone.TopTurns"/>, #1841), to sheet 2.
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>

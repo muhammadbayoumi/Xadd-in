@@ -96,7 +96,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { 30.75, 101.94111954104861 }, turns.Select(v => v.Number));
             Assert.Equal(p1.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => CellValue.FromNumber(z.SpiralLength.Value)), length);
             Assert.Equal(new[] { 100322.0, 332779 }, length.Select(v => Math.Round(v.Number)));
-            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 4950)") }, bars);
+            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 5550, 11400)") }, bars);
 
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
             Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));

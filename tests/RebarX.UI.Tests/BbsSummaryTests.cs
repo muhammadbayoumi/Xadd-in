@@ -286,7 +286,8 @@ namespace RebarX.UI.Tests
         private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
 
         /// <summary>The example's cage split in two (K-11, #1222), under the cage's length.</summary>
-        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1's cage is made in 2, 12,000 and 7,500 mm long";
+        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1's cage is made in 2, 12,000 and 7,500 mm long."
+                                           + " One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral";
 
         private static IReadOnlyList<string> Lines(params TableSnapshot[] instead)
         {

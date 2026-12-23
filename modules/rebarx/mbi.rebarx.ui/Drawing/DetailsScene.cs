@@ -252,8 +252,8 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // Left for later: s2:733-738 adds "+1.5 TURNS AT TOP AND TOE" under the labels where the spiral's end turns are one
-            // and a half (PilePreferences.SpiralEndTurns). A PileTypeSchedule does not carry that preference, so the line is not
-            // drawn here; it is its own follow-up after #1373.
+            // and a half. The schedule gives them (CageZone.TopTurns and ToeTurns, #1841); the line is its own follow-up after
+            // #1373.
             return SpiralHeight(bars, paper.Ratio);
         }
 
