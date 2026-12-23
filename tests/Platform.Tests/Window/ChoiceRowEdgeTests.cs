@@ -83,10 +83,7 @@ namespace Platform.Tests.Window
                     {
                         RadioButton choice = row.Buttons.Single(b => b.Text == chosen);
                         choice.Checked = true;
-                        Assert.True(choice.Focus(), chosen + " takes the keyboard's focus");
-                        SendMessage(choice.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
-                        Application.DoEvents();
-                        using (Bitmap picture = Print(choice))
+                        using (Bitmap picture = PrintFocused(choice))
                         {
                             int w = picture.Width, h = picture.Height, ring = RingPixels(DpiScale.Default);
                             bool first = chosen == "P1";
@@ -219,10 +216,7 @@ namespace Platform.Tests.Window
                 form.Controls.Add(row);
                 form.Show();
                 Application.DoEvents();
-                Assert.True(first.Focus(), "P1 takes the keyboard's focus");
-                SendMessage(first.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
-                Application.DoEvents();
-                return Print(first);
+                return PrintFocused(first);
             }
         }
 
@@ -237,10 +231,7 @@ namespace Platform.Tests.Window
                 form.Show();
                 Application.DoEvents();
                 RadioButton choice = row.Buttons.Single(b => b.Text == mark);
-                Assert.True(choice.Focus(), mark + " takes the keyboard's focus");
-                SendMessage(choice.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
-                Application.DoEvents();
-                return Print(choice);
+                return PrintFocused(choice);
             }
         }
 
@@ -317,6 +308,18 @@ namespace Platform.Tests.Window
                 case "supabase.dark": return PackRegistry.SupabaseDark;
                 default: throw new ArgumentOutOfRangeException(nameof(id), id, null);
             }
+        }
+
+        // The choice as it is drawn with the keyboard's focus and its cues. No message is taken between the focus and the
+        // picture: another test's window, shown at the same time on its own thread, takes the focus from this one as soon as
+        // this thread takes its messages, and the choice is then rightly drawn with no ring (#1804).
+        private static Bitmap PrintFocused(RadioButton choice)
+        {
+            Assert.True(choice.Focus(), choice.Text + " takes the keyboard's focus");
+            SendMessage(choice.Handle, WM_UPDATEUISTATE, (IntPtr)((UISF_HIDEFOCUS << 16) | UIS_CLEAR), IntPtr.Zero);
+            Bitmap picture = Print(choice);
+            Assert.True(choice.Focused, choice.Text + " kept the keyboard's focus while it was drawn");
+            return picture;
         }
 
         private static Bitmap Print(Control choice)
