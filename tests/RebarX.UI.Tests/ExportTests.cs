@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using ACadSharp;
 using ACadSharp.Entities;
@@ -802,6 +803,244 @@ namespace RebarX.UI.Tests
                 Assert.Empty(context.Informed);
                 Assert.Empty(context.Errors);
                 Assert.Contains(content.Content.StatusItems, i => i.Text == "Saved Tower A - P1 - Sheet 2.dwg.");
+            }
+        }
+
+        // The example, and P2 and P3 as ThreeTypes has them, with what the warnings page tells of (#1839): P1's typed count
+        // is not its piles' (a Warning), a pile of P2 names a cap the caps lack (a Warning that names no type), and P4 has no
+        // cage length, so an Error leaves it out of the drawings.
+        private static Reader Warned()
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            Reader reader = ThreeTypes();
+            object[] p1 = (object[])rows[PileTables.Types][0].Clone();
+            p1[4] = 7;
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, new[]
+                {
+                    p1, Sheet.Row("P2", 1000, 75, 12000, null), Sheet.Row("P3", 2500, 75, 18000, null), Sheet.Row("P4", 1000, 75, null, null),
+                }),
+                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
+                {
+                    Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, "PC9"),
+                    Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, "PC1"),
+                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.5, null, "PC1"),
+                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.5, null, "PC1"),
+                }).ToArray()),
+            });
+            return reader;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Export_WithWarnings_SavesOnePageOfThemBesideTheSheets(bool cad)
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Warned()))
+            {
+                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+
+                Assert.Empty(context.Errors);
+                Assert.Single(context.Asked);
+                string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
+                string[] sheets = cad ? new[] { "Bridge - P1 - Sheet 2.dwg", "Bridge - P1 - Sheet 2.dxf" } : new[] { "Bridge - P1 - Sheet 2.pdf" };
+                Assert.Equal(sheets.Concat(new[] { "Bridge - Warnings.pdf" }).OrderBy(n => n), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(n => n));
+
+                string text = PdfText(page);
+                // The type not drawn first, with the Error that stops it; then each type with its own, whichever was exported.
+                int p4 = text.IndexOf(Squeezed("Pile type P4"), StringComparison.Ordinal), p1 = text.IndexOf(Squeezed("Pile type P1"), StringComparison.Ordinal),
+                    p2 = text.IndexOf(Squeezed("Pile type P2"), StringComparison.Ordinal);
+                Assert.True(p4 >= 0 && p4 < p1 && p1 < p2, text);
+                Assert.Contains(Squeezed("Not drawn: an error stops it"), text);
+                Assert.Contains(PileRules.TypedCountDiffers, text.Substring(p1, p2 - p1));
+                Assert.Contains(PileRules.UnknownCap, text.Substring(p2));
+                Assert.DoesNotContain(Squeezed("Pile type P3"), text);
+                // Where it is, and an Info left to the Issues tab.
+                Assert.Contains(Squeezed("Piles · Q1"), text);
+                Assert.DoesNotContain("Info", text);
+
+                // The message counts what the page numbers, and names the page.
+                StatusItem saved = Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
+                Match counted = Regex.Match(saved.Text, @"^Saved " + Regex.Escape(sheets[0]) + @" and Bridge - Warnings\.pdf \((.+)\)\.$");
+                Assert.True(counted.Success, saved.Text);
+                Assert.Equal("1 pile type not drawn, 4 errors, 2 warnings", counted.Groups[1].Value);
+                Assert.Contains(Squeezed(counted.Groups[1].Value), text);
+                Assert.Equal(4, Regex.Matches(text, @"(?<!-\d)\dError").Count);
+                Assert.Equal(2, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
+
+                // Nothing of it on the sheet.
+                string sheet = cad ? Squeezed(string.Concat(CadTexts(Path.Combine(_folder, sheets[0])))) : PdfText(Path.Combine(_folder, sheets[0]));
+                Assert.DoesNotContain(PileRules.TypedCountDiffers, sheet);
+                Assert.DoesNotContain("arning", sheet);
+            }
+        }
+
+        [Fact]
+        public void WarningsPage_PutsATypesErrorsFirst_AndGivesTheDetail_AndACageTooShortToDraw()
+        {
+            // P4 has no cage length (Errors), and its pile a cap the caps lack (a Warning); P6's cage is 0.03 mm, as metres
+            // typed for something else would be; two piles without a mark have words for a coordinate, one finding whose second
+            // line names the other row.
+            Dictionary<string, object[][]> rows = Example.Rows();
+            Reader reader = Reader.Example();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types].Concat(new[]
+                {
+                    Sheet.Row("P4", 1000, 75, null, null), Sheet.Row("P6", 7812.5, 75, 0.03, 1),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[] { Sheet.Row("P6", 1, 0.03, 16, 20) }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[] { Sheet.Row("P6", 1, 0.03, 10, 150) }).ToArray()),
+                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
+                {
+                    Sheet.Row("Q1", "P4", 1100, 2100, -2.5, -14.5, null, "PC9"),
+                    Sheet.Row(null, "P1", "east", 2100, -2.5, -20.5, null, "PC1"), Sheet.Row(null, "P1", "west", 2100, -2.5, -20.5, null, "PC1"),
+                }).ToArray()),
+            });
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, reader))
+            {
+                Slot(Export(content)).Press();
+                Assert.Empty(context.Errors);
+            }
+            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            int p4 = text.IndexOf(Squeezed("Pile type P4"), StringComparison.Ordinal), p6 = text.IndexOf(Squeezed("Pile type P6"), StringComparison.Ordinal);
+            Assert.True(p4 >= 0 && p4 < p6, text);
+            string ofP4 = text.Substring(p4, p6 - p4);
+            Assert.Matches(@"1Error.*(?<!-\d)\dWarning", ofP4);
+            Assert.DoesNotMatch(@"(?<!-\d)\dWarning.*(?<!-\d)\dError", ofP4);
+            Assert.Contains(PileRules.UnknownCap, ofP4);
+            Assert.Contains(Squeezed("too short to draw (0.03 mm)"), text);
+            Assert.Contains("Alsoonrow", text);
+        }
+
+        [Fact]
+        public void Export_OfTypesWhoseMarksHoldALineFeedOrHalfACharacter_StillSavesTheWarningsPage()
+        {
+            // Alt+Enter in a mark's cell, and half of an emoji, as LEFT gives; neither type has a cage length, so each is on the page.
+            Reader reader = Reader.Example();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Example.Rows()[PileTables.Types].Concat(new[]
+                {
+                    Sheet.Row("P4\nA", 1000, 75, null, null), Sheet.Row("P5" + (char)0xD83D, 1000, 75, null, null),
+                }).ToArray()),
+            });
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, reader))
+            {
+                Slot(Export(content)).Press();
+
+                Assert.Empty(context.Errors);
+                string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+                Assert.Contains(Squeezed("Pile type P4 A"), text);
+                Assert.Contains(Squeezed("Pile type P5"), text);
+            }
+        }
+
+        [Fact]
+        public void Export_IntoAFolderWithALongPath_SavesTheWarningsPageUnderItsShortName()
+        {
+            // The sheet's own name was shortened in the dialog; the page's, with the project's name, would pass Windows' limit.
+            string deep = _folder;
+            while (deep.Length < 215) deep = Path.Combine(deep, new string('d', Math.Min(40, 224 - deep.Length)));
+            Directory.CreateDirectory(deep);
+            var context = new Context { Answer = name => Path.Combine(deep, "s.pdf") };
+            using (RebarXContent content = Content(context, Warned()))
+            {
+                Slot(Export(content)).Press();
+
+                Assert.Empty(context.Errors);
+                Assert.Equal(new[] { "s.pdf", "Warnings.pdf" }, Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+            }
+        }
+
+        [Fact]
+        public void Export_WithNoWarning_SavesNoPage_AndSaysAnEarlierOneIsOld()
+        {
+            string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
+            File.WriteAllText(page, "earlier");
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context))
+            {
+                Assert.True(Slot(Export(content)).Press());
+
+                Assert.Equal("earlier", File.ReadAllText(page));
+                Assert.Contains(content.Content.StatusItems,
+                                i => i.Text == "Saved Bridge - P1 - Sheet 2.pdf. No warnings now: Bridge - Warnings.pdf is from an earlier export.");
+            }
+        }
+
+        [Fact]
+        public void Export_TheWarningsPageOpenElsewhere_SaysWhichFile_AndWritesNothing()
+        {
+            string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
+            File.WriteAllText(page, "earlier");
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Warned()))
+            {
+                using (new FileStream(page, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    Slot(Export(content)).Press();
+
+                    Assert.Contains("Bridge - Warnings.pdf", Assert.Single(context.Errors).Message);
+                    Assert.Equal(new[] { page }, Directory.GetFiles(_folder));
+                }
+                Assert.Equal("earlier", File.ReadAllText(page));
+                // Closed, the next export replaces it.
+                Slot(Export(content)).Press();
+                Assert.Contains(Squeezed("Pile type P4"), PdfText(page));
+            }
+        }
+
+        [Fact]
+        public void Export_ToTheWarningsPagesOwnName_KeepsBoth()
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, "Bridge - Warnings.pdf") };
+            using (RebarXContent content = Content(context, Warned()))
+            {
+                Slot(Export(content)).Press();
+
+                Assert.Contains(Squeezed("PILE TYPE P1"), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
+                Assert.Contains(Squeezed("Pile type P4"), PdfText(Path.Combine(_folder, "Bridge - Warnings (2).pdf")));
+            }
+        }
+
+        [Fact]
+        public void WarningsPage_OfManyFindings_RunsOverPages_InsideTheMargins_WithEveryFinding()
+        {
+            // Sixty piles of P1, each naming its own missing cap, one with a name wider than a line.
+            Dictionary<string, object[][]> rows = Example.Rows();
+            Reader reader = Reader.Example();
+            string wide = "PC" + new string('W', 200);
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(Enumerable.Range(1, 60).Select(i =>
+                    Sheet.Row("Z" + i, "P1", 5000 + 10 * i, 2100, -2.5, -20.5, null, i == 30 ? wide : "NC" + i))).ToArray()),
+            });
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, reader))
+            {
+                Slot(Export(content)).Press();
+                Assert.Empty(context.Errors);
+            }
+            using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(Path.Combine(_folder, "Bridge - Warnings.pdf"))))
+            {
+                Assert.InRange(pdf.NumberOfPages, 2, 20);
+                string all = "";
+                foreach (UglyToad.PdfPig.Content.Page one in pdf.GetPages())
+                {
+                    Assert.Equal(210 * PointsPerMm, one.Width, 1);
+                    Assert.All(one.Letters, l => Assert.InRange(l.GlyphRectangle.Right, 17 * PointsPerMm, 192.5 * PointsPerMm));
+                    Assert.All(one.Letters, l => Assert.InRange(l.GlyphRectangle.Bottom, 16 * PointsPerMm, 280 * PointsPerMm));
+                    string text = Squeezed(one.Text);
+                    Assert.Contains(Squeezed("Page " + one.Number + " of " + pdf.NumberOfPages), text);
+                    Assert.Contains(Squeezed(one.Number == 1 ? "Pile type P1" : "Pile type P1, continued"), text);
+                    all += text;
+                }
+                for (int i = 1; i <= 60; i++) Assert.Contains(Squeezed("Piles · Z" + i + "·"), all);
             }
         }
 
