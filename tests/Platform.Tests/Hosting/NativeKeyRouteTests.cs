@@ -916,13 +916,15 @@ namespace Platform.Tests.Hosting
         [InlineData(new Keys[0], new[] { Keys.Enter }, 20)] // the item the pointer is on is the one shown chosen
         [InlineData(new Keys[0], new[] { Keys.Escape, Keys.Enter }, 12)]
         [InlineData(new[] { Keys.D2, Keys.D8 }, new[] { Keys.Enter }, 28)] // typed: a pointer resting on the list picks nothing
-        public void Enter_takes_the_item_the_pointer_is_on_unless_text_was_typed(Keys[] typed, Keys[] then, int stored)
+        [InlineData(new[] { Keys.D2, Keys.D8 }, new[] { Keys.Enter }, 28, true)] // nor after a read opened the box again
+        public void Enter_takes_the_item_the_pointer_is_on_unless_text_was_typed(Keys[] typed, Keys[] then, int stored, bool read = false)
         {
             WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
                 TableEditor grid = table.Editor;
                 ClickCell(grid, 0, "Length");
                 foreach (Keys key in typed) Press(key);
+                if (read) table.Bind(store.Read(Piles).Snapshot);
                 Press(Keys.F4);
                 var box = (ComboBox)grid.EditingControl;
                 var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };

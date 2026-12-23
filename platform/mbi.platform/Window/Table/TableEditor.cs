@@ -941,6 +941,7 @@ namespace mbi.platform.window
             public string Text;
             public int SelectionStart;
             public int SelectionLength;
+            public bool Typed;
         }
 
         private Kept Keep()
@@ -966,8 +967,9 @@ namespace mbi.platform.window
                     kept.SelectionStart = box.SelectionStart;
                     kept.SelectionLength = box.SelectionLength;
                 }
-                if (EditingControl is ComboBox choice)
+                if (EditingControl is TableChoiceBox choice)
                 {
+                    kept.Typed = choice.Typed;
                     kept.SelectionStart = choice.SelectionStart;
                     kept.SelectionLength = choice.SelectionLength;
                 }
@@ -1000,7 +1002,11 @@ namespace mbi.platform.window
             NotifyCurrentCellDirty(true);
             var box = EditingControl as TextBox;
             if (box != null) box.Select(kept.SelectionStart, kept.SelectionLength);
-            if (EditingControl is ComboBox choice) choice.Select(kept.SelectionStart, kept.SelectionLength);
+            if (EditingControl is TableChoiceBox choice)
+            {
+                choice.Select(kept.SelectionStart, kept.SelectionLength);
+                choice.Typed = kept.Typed;
+            }
         }
 
         /// <summary>

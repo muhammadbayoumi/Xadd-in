@@ -348,8 +348,8 @@ namespace mbi.platform.window
         // What the list opened over, which Escape gives back.
         private string _textAtOpen = string.Empty;
 
-        // Whether text was typed in this edit: it stands over an item the pointer only rests on.
-        private bool _typed;
+        /// <summary>Whether text was typed in this edit: it stands over an item the pointer only rests on.</summary>
+        internal bool Typed { get; set; }
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -386,7 +386,7 @@ namespace mbi.platform.window
         protected override void OnTextUpdate(EventArgs e)
         {
             base.OnTextUpdate(e);
-            _typed = true;
+            Typed = true;
             EditingControlValueChanged = true;
             EditingControlDataGridView?.NotifyCurrentCellDirty(true);
         }
@@ -395,7 +395,7 @@ namespace mbi.platform.window
         public override void PrepareEditingControlForEdit(bool selectAll)
         {
             base.PrepareEditingControlForEdit(selectAll);
-            _typed = false;
+            Typed = false;
             if (!selectAll) Select(Text.Length, 0);
         }
 
@@ -427,7 +427,7 @@ namespace mbi.platform.window
                 // Closed this way, Windows drops the item the pointer is on, the one the list shows as chosen.
                 int shown = SelectedIndex;
                 DroppedDown = false;
-                if (!_typed && shown >= 0) SelectedIndex = shown;
+                if (!Typed && shown >= 0) SelectedIndex = shown;
             }
             return base.ProcessCmdKey(ref msg, keyData);
         }
