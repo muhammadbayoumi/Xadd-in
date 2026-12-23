@@ -20,6 +20,8 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right; the bars come out of the cap with no finding (#1747) |
 | [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,800 apart and labelled @2000 (#1746) |
 
+**Every sheet's PDF, by revision, is in [pdf/](pdf/README.md).**
+
 ## What a case holds
 
 | Path | What it is |
@@ -42,12 +44,14 @@ This prints every case with the RebarX in this checkout, into `now/`. Name a cas
 
 `run.py` reads the workbook and takes it through RebarX's own reading, calculation and export. It does not go through Excel or the window.
 
+When a sheet's print changes, `run.py` also adds it to [pdf/](pdf/README.md) as the next revision. Give `--why "what changed (#issue)"` for the log there. A print that has not changed gets no new revision.
+
 ## Add a case
 
 1. Copy the nearest case's folder, give it the next number, and change its workbook in Excel.
 2. Work out `expected.json` by hand. For a wrong number, write the right one, so the case fails until the fix.
 3. Run `run.py NN-words --freeze`. It prints the case and keeps the print as `before/`.
 4. File the problem, and name its issue in the case's README and in the table above.
-5. When the fix is merged, run `run.py NN-words`, compare `now/` with `before/`, and update the state.
+5. When the fix is merged, run `run.py NN-words --why "what changed (#issue)"`, compare `now/` with `before/`, and update the state.
 
 `make.py` writes a workbook from nothing, for when RebarX's tables change.
