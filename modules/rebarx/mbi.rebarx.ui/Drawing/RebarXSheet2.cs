@@ -216,7 +216,10 @@ namespace mbi.rebarx.ui.drawing
         // taller of the two (s2:578).
         private const double HeadWidth = 177.88, HeadHeight = 114.25;
         private const double ToeWidth = 170.12, ToeHeight = 91.0, ToeGap = 6;
-        private const double RowHeight = HeadHeight;
+
+        // The head's box may take the middle column's free room, for a scale no smaller than the elevation's (#1893). The column stays
+        // clear of the frame's centring marks, which reach this far into the drawing area (SheetFrame).
+        private const double FreeClearMm = 10;
 
         // A section's unit and its details' box, their sizes at a scale and the gaps between them, are SectionUnits': the
         // sections sheet lays them out too (#1521). The row and the units stand SectionUnits.GapMm apart (s2:591, s2:604).
@@ -443,7 +446,7 @@ namespace mbi.rebarx.ui.drawing
             // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
             elevation = LightHelix(elevation);
             // The pile head's detail, and the box on the elevation that names it (#1359).
-            HeadDetailScene.Plan head = HeadDetailScene.PlanOf(type, HeadWidth, HeadHeight);
+            HeadDetailScene.Plan head = HeadDetailScene.PlanOf(type, layout.HeadDetail.Width, layout.HeadDetail.Height);
             elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y) }).ToList(),
                                   elevation.VerticalExaggeration, elevation.Version);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
@@ -857,7 +860,7 @@ namespace mbi.rebarx.ui.drawing
                     Layout alone = Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see);
                     string conflict = alone.Refusal(inside);
                     if (conflict != null) throw NoFit(conflict);
-                    return alone;
+                    return Roomier(alone, type, inside, head => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, head: head));
                 }
 
                 IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
@@ -868,28 +871,44 @@ namespace mbi.rebarx.ui.drawing
                 foreach ((bool heading, double ratio) in new[] { true, false }.SelectMany(h => SectionUnits.Ratios.Select(r => (h, r))))
                 {
                     Layout with = Place(type, cuts, details, ratio, inside, heading: heading);
-                    if ((refusal = with.Refusal(inside)) == null) return with;
+                    if ((refusal = with.Refusal(inside)) == null)
+                        return Roomier(with, type, inside, head => Place(type, cuts, details, ratio, inside, heading: heading, head: head));
                     if (details.All(items => items.Count == 0)) continue;
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and
                     // empty, and the reason kept. Their boxes are as wide as before, so only the height can have stopped them.
                     Layout without = Place(type, cuts, none, ratio, inside, heading: heading);
                     if ((refusal = without.Refusal(inside)) != null) continue;
-                    without.DetailsLeftOut = string.Format(CultureInfo.InvariantCulture,
+                    string left = string.Format(CultureInfo.InvariantCulture,
                         "The spiral and ring details do not fit the middle column{0} ({1:0.##} of {2:0.##} mm); sheet 2 is drawn without them.",
                         At(ratio), with.Stack, inside.Height);
+                    without = Roomier(without, type, inside, head => Place(type, cuts, none, ratio, inside, heading: heading, head: head));
+                    without.DetailsLeftOut = left;
                     return without;
                 }
                 throw NoFit(refusal);
             }
 
+            // The step with the head's box as large as its detail asks for, out of the free room round it: down the column, and across
+            // to the blocks. The step's own sections and details keep their scale.
+            private static Layout Roomier(Layout step, PileTypeSchedule type, Bounds inside, Func<(double Width, double Height)?, Layout> place)
+            {
+                double across = BlocksColumn.MinX - ToeGap - step.Slots.Single(s => s.Id == ToeDetailSlot).Paper.MaxX;
+                double down = inside.Height - 2 * FreeClearMm - step.Stack;
+                (double Width, double Height) head = HeadDetailScene.SlotOf(type, HeadWidth, HeadHeight, HeadWidth + Math.Max(0, across), HeadHeight + Math.Max(0, down));
+                if (head.Width <= HeadWidth && head.Height <= HeadHeight) return step;
+                Layout roomier = place(head);
+                return roomier.Refusal(inside) == null ? roomier : step;
+            }
+
             // One step of the ladder: the head and toe row at the column's top and under it each cut's unit at 1:ratio, its
             // details beside it or their box empty, all SectionUnits.GapMm apart and centred in the frame's height (s2:582-584).
             // With see, the row has no unit under it but that line, the views' title size (TitleMm), as far under it. Without heading,
-            // the main bars' column keeps no room for one run's heading, which is then not drawn (#1707).
+            // the main bars' column keeps no room for one run's heading, which is then not drawn (#1707). The head's box is head, or its first size.
             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                        double ratio, Bounds inside, string see = null, bool heading = true)
+                                        double ratio, Bounds inside, string see = null, bool heading = true, (double Width, double Height)? head = null)
             {
+                (double headWidth, double rowHeight) = head ?? (HeadWidth, HeadHeight);
                 double h = Size.Height;
                 double Up(double down) => h - down;                        // a builder's y, down from the top, as the sheet's
 
@@ -905,7 +924,7 @@ namespace mbi.rebarx.ui.drawing
                 // Each unit holds its section at its top, and beside it its details (#1373), which make it grow where they need
                 // more room (the owner's answer 2 on #1373).
                 List<double> units = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
-                double stack = RowHeight + units.Sum(u => SectionUnits.GapMm + u) + (see == null ? 0 : SectionUnits.GapMm + TitleMm);
+                double stack = rowHeight + units.Sum(u => SectionUnits.GapMm + u) + (see == null ? 0 : SectionUnits.GapMm + TitleMm);
                 double y = Margin + (inside.Height - stack) / 2;
 
                 var layout = new Layout
@@ -920,18 +939,18 @@ namespace mbi.rebarx.ui.drawing
                     // Two runs and more hold the heading in their own width.
                     Heading = heading || Runs(type) != 1,
                     Units = units,
-                    HeadDetail = new Bounds(middleX, Up(y + RowHeight), middleX + HeadWidth, Up(y + RowHeight - HeadHeight)),
+                    HeadDetail = new Bounds(middleX, Up(y + rowHeight), middleX + headWidth, Up(y)),
                     Stack = stack,
                     Slots = new List<SheetSlot>
                     {
-                        new SheetSlot(ToeDetailSlot, new Bounds(middleX + HeadWidth + ToeGap, Up(y + RowHeight),
-                                                                middleX + HeadWidth + ToeGap + ToeWidth, Up(y + RowHeight - ToeHeight))),
+                        new SheetSlot(ToeDetailSlot, new Bounds(middleX + headWidth + ToeGap, Up(y + rowHeight),
+                                                                middleX + headWidth + ToeGap + ToeWidth, Up(y + rowHeight - ToeHeight))),
                     },
                 };
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm, detailsRight = detailsX + SectionUnits.DetailsWidth(type, ratio);
-                y += RowHeight;
+                y += rowHeight;
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     y += SectionUnits.GapMm;
