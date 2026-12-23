@@ -144,6 +144,52 @@ namespace RebarX.UI.Tests
             });
         }
 
+        /// <summary>
+        /// #1831: a table deleted in Excel while its page is open takes its rows off the page, which says so in the words of
+        /// the open; the table back, its rows are there again. No Recognize in either.
+        /// </summary>
+        [Theory]
+        [InlineData(PileTables.Types, RebarXContent.PileTypesPage)]
+        [InlineData(PileTables.Longitudinal, RebarXContent.CagePage)]
+        [InlineData(PileTables.Spiral, RebarXContent.CagePage)]
+        [InlineData(PileTables.Rings, RebarXContent.CagePage)]
+        [InlineData(PileTables.Piles, RebarXContent.PilesPage)]
+        [InlineData(PileTables.Caps, RebarXContent.PileCapsPage)]
+        [InlineData(PileTables.Settings, RebarXContent.SettingsPage)]
+        public void A_table_that_goes_while_its_page_is_open_takes_its_rows_off_it_and_the_page_says_so(string tableId, string page)
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                rig.Open(page);
+                rig.Form.Show();
+                TableView View() => Assert.Single(Descendants(rig.Form).OfType<TableView>(), v => Grid(v).Schema.TableId == tableId);
+                void Read()
+                {
+                    store.Changed(tableId);
+                    rig.Context.RunPosted();
+                    rig.Context.RunPosted();
+                    Application.DoEvents();
+                }
+                string gone = "The table " + RebarXTables.Find(tableId).DefaultName + " is not in this workbook.";
+                int rows = Grid(View()).EditorRows.Count(r => !r.IsNew);
+                Assert.True(rows > 0);
+
+                store.Tables.Remove(tableId);
+                Read();
+
+                Assert.True(View().ShowsEmpty);
+                Assert.Contains(gone, Descendants(View()).OfType<Label>().Select(l => l.Text));
+                Assert.Equal(0, Grid(View()).EditorRows.Count(r => !r.IsNew));
+
+                store.Put(tableId, TwoTypesRows()[tableId]);
+                Read();
+
+                Assert.False(View().ShowsEmpty);
+                Assert.Equal(rows, Grid(View()).EditorRows.Count(r => !r.IsNew));
+            });
+        }
+
         [Fact]
         public void Cage_LastTypeGoes_TheRowIsHiddenUntilCageShowsPileTypes_AndNoBannerRepeatsItsEmptyState()
         {
