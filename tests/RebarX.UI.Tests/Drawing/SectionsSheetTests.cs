@@ -478,7 +478,7 @@ namespace RebarX.UI.Tests.Drawing
         // A 1200 mm pile with one zone and the given cover, mm.
         private static PileTypeSchedule Covered(double cover)
         {
-            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: cover), new[] { new PileTypeRow(0, "P1", 1200, null, 9000, 4) },
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: cover, maxLiftedCageLength: Example.AnyCage), new[] { new PileTypeRow(0, "P1", 1200, null, 9000, 4) },
                                           new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
                                           new RingZoneRow[0], new PileRow[0]);
             return PileSchedule.Build(project).Types.Single();
@@ -787,6 +787,24 @@ namespace RebarX.UI.Tests.Drawing
             double left = 10 + (671 - 215.54) / 2, top = 584 - (574 - 427) / 2.0;
             for (int i = 0; i < 4; i++)
                 Box(left, top - i * 107.25 - 105.25, left + 122.04, top - i * 107.25, sections[i].Paper);
+        }
+
+        // Six cuts of a 2650 mm pile, whose spirals' details at three turns pass the sheet even at 1:20: sheet 3 draws them in fewer
+        // turns, as sheet 2 does, and is not refused (#1892).
+        [Fact]
+        public void Sheet3_ShortOfRoom_DrawsItsSpiralsInFewerTurns()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(2650, 18000,
+                Enumerable.Range(0, 6).Select(i => new LongitudinalZoneRow(i, "P1", i * 3000, (i + 1) * 3000, 40 - i, 25)).ToArray(),
+                new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 6000, 340), Spiral(2, 6000, 15000, 330), Spiral(3, 15000, 18000, 340) }, null,
+                Enumerable.Range(0, 3).Select(i => new RingZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 20, 2000)).ToArray());
+            Assert.Equal(6, PileSections.CutsOf(type).Count);
+            PlatformSheet sheet = Sheet3(type);
+            Near(20, RebarXSheet3.SectionRatioOf(type));
+            int[] halves = Named(sheet, "details-").SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()
+                .GroupBy(l => l.Entity)).Where(g => g.Any(l => l.Stroke.Kind == LineKind.Dashed)).Select(g => g.Count() - 1).ToArray();
+            Assert.Equal(4, halves.Length);
+            Assert.All(halves, n => Assert.InRange(n, 3, 4));      // and the splice
         }
 
         [Fact]

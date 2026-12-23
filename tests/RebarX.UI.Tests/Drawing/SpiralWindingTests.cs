@@ -13,14 +13,19 @@ namespace RebarX.UI.Tests.Drawing
     {
         // A 1,200 mm pile whose spiral is given, H12 where the rows say no other bar.
         private static PileTypeSchedule Type(double cage, SpiralEndTurns ends, params (double From, double To, double Bar, double Pitch)[] spiral)
+            => Type(cage, ends, 1200, 75, spiral);
+
+        private static PileTypeSchedule Type(double cage, SpiralEndTurns ends, double diameter, double cover, params (double From, double To, double Bar, double Pitch)[] spiral)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, double.NaN, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100, spiralEndTurns: ends),
-                new[] { new PileTypeRow(0, "P1", 1200, 75, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) },
+                new PilePreferences(12000, 60, double.NaN, 30, 100, cover: cover, projection: 40, embedment: 75, bottomCover: 100, spiralEndTurns: ends),
+                new[] { new PileTypeRow(0, "P1", diameter, cover, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 6, 16) },
                 spiral.Select((z, i) => new SpiralZoneRow(i, "P1", z.From, z.To, z.Bar, z.Pitch)).ToArray(),
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) }, new PileRow[0]);
             return PileSchedule.Build(project).Types.Single();
         }
+
+        private static ScheduleBar Bar(PileTypeSchedule type, CageZone zone) => type.Bars.First(b => b.Mark == zone.Marks[0]);
 
         private static CageZone[] Zones(PileTypeSchedule type) => type.Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
 
@@ -36,7 +41,7 @@ namespace RebarX.UI.Tests.Drawing
         public void TheFlatTurns_StandAtTheSpiralsEnds_AndTheRestKeepsThePitch(double cage, double pitch, double bar, double apart)
         {
             PileTypeSchedule type = Type(cage, SpiralEndTurns.OneAndAHalf, (0, cage, bar, pitch));
-            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Zones(type).Single());
+            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Bar(type, Zones(type).Single()));
 
             // One bar from 75 mm under the head to the cage's end: each half turn starts where the one before it ends, front and back in turn.
             Assert.Equal(75, halves[0].From, 6);
@@ -57,6 +62,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(rest.Skip(2), h => Assert.Equal((pitch / 2, true), (Drop(h), h.AtPitch)));
         }
 
+        [Fact]
+        public void ACageJoint_TakesNoFlatTurns()
+        {
+            // #1222: an 18 m pile is lifted in two cages, and its one zone is wound in two stretches. The end turns stand at the pile's
+            // own head and foot only, and each stretch says the ones it holds.
+            PileTypeSchedule type = Type(18000, SpiralEndTurns.OneAndAHalf, (0, 18000, 12, 150));
+            Assert.Equal(2, type.Cages.Count);
+            ScheduleBar[] stretches = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
+            Assert.Equal(2, stretches.Length);
+            int[][] flat = stretches.Select(b => SpiralWinding.Of(type, b)).Select(h => new[] { h.Take(3).Count(x => !x.AtPitch), h.Skip(h.Count - 3).Count(x => !x.AtPitch) }).ToArray();
+            Assert.Equal((3, 0, 3), (flat[0][0], flat[0][1], flat[1][1]));
+            Assert.True(SpiralWinding.Of(type, stretches[1])[2].AtPitch);     // the lower one starts at its pitch, after the turn that takes the leftover
+            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, stretches.Select(b => SpiralWinding.Words(type, b)));
+            Assert.Equal("+1.5 TURNS AT TOP AND TOE", SpiralWinding.Words(Zones(type).Single()));
+        }
+
         private sealed class Close : IEqualityComparer<(double, double)>
         {
             public bool Equals((double, double) a, (double, double) b) => Math.Abs(a.Item1 - b.Item1) < 1e-5 && Math.Abs(a.Item2 - b.Item2) < 1e-5;
@@ -68,14 +89,14 @@ namespace RebarX.UI.Tests.Drawing
         {
             var zones = new[] { (0.0, 3000.0, 12.0, 100.0), (3000.0, 6000.0, 12.0, 150.0), (6000.0, 9000.0, 12.0, 100.0) };
             PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, zones);
-            int[] Flat(CageZone z) { var h = SpiralWinding.Of(type, z); return new[] { h.Take(3).Count(x => !x.AtPitch), h.Skip(h.Count - 3).Count(x => !x.AtPitch) }; }
+            int[] Flat(CageZone z) { var h = SpiralWinding.Of(type, Bar(type, z)); return new[] { h.Take(3).Count(x => !x.AtPitch), h.Skip(h.Count - 3).Count(x => !x.AtPitch) }; }
             Assert.Equal(new[] { 3, 0 }, Flat(Zones(type)[0]));
             Assert.Equal(new[] { 0, 0 }, Flat(Zones(type)[1]));
             Assert.Equal(3, Flat(Zones(type)[2])[1]);
             Assert.Equal(new[] { "+1.5 TURNS AT TOP", null, "+1.5 TURNS AT TOE" }, Zones(type).Select(SpiralWinding.Words));
 
             type = Type(9000, SpiralEndTurns.None, zones);
-            Assert.All(Zones(type).SelectMany(z => SpiralWinding.Of(type, z)), h => Assert.True(h.AtPitch));
+            Assert.All(Zones(type).SelectMany(z => SpiralWinding.Of(type, Bar(type, z))), h => Assert.True(h.AtPitch));
             Assert.All(Zones(type), z => Assert.Null(SpiralWinding.Words(z)));
         }
 
@@ -111,6 +132,48 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(words.Anchor.Y > lines[0].Points[0].Y);
         }
 
+        [Theory]
+        [InlineData(20.0, 75.0)]
+        [InlineData(25.0, 100.0)]
+        [InlineData(16.0, 100.0)]
+        [InlineData(12.0, 100.0)]
+        public void TheSplicesWords_StandClearOfAThickBar(double bar, double pitch)
+        {
+            PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 9000, bar, pitch));
+            Polyline splice = Details(type, 0, "details").Cast<Polyline>().ElementAt(6);
+            Label words = Details(type, 0, "details.texts").Cast<Label>().Single(l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+            // Under the words, 14 mm of paper each way at 1:10, the bar's upper edge stays 0.5 mm or more below them.
+            double upper = splice.Points.Where(p => Math.Abs(p.X - words.Anchor.X) <= 0.14).Max(p => p.Y) + bar / 2000;
+            Assert.True(words.Anchor.Y - upper >= 0.005, $"{words.Anchor.Y - upper} m");
+            Label title = Details(type, 0, "details.texts").Cast<Label>().First();
+            Assert.True(title.Anchor.Y - words.Anchor.Y >= 0.0525, "the title keeps its distance");
+            Polyline leader = Details(type, 0, "details.dims").OfType<Polyline>().Single(l => l.Stroke.Kind == LineKind.Solid);
+            Assert.True(leader.Points[0].Y > leader.Points[1].Y);
+        }
+
+        // The PDF cuts a view at its box (#1892's user review): on every pile the turns' words end inside it, on two lines where one is too long.
+        [Fact]
+        public void TheTurnsWords_EndInsideTheirBox_OnEveryPile()
+        {
+            int whole = 0, split = 0;
+            foreach (double diameter in Enumerable.Range(0, 20).Select(i => 600.0 + 100 * i))
+                foreach (double cover in new[] { 75.0, 100.0 })
+                    foreach (double cage in new[] { 2500.0, 9000.0 })
+                    {
+                        PileTypeSchedule type = Type(cage, SpiralEndTurns.OneAndAHalf, diameter, cover, (0, cage, 10, 150));
+                        if (type.DrawingStops) continue;
+                        foreach (Viewport view in PileBottomTests.Sheet(type).Viewports.Where(v => v.Id == "elevation" || v.Id.StartsWith("details-", StringComparison.Ordinal)))
+                            foreach (Label words in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains(" TURNS") || l.Text.StartsWith("AT ", StringComparison.Ordinal)))
+                            {
+                                double right = view.Transform.ToPaper(words.Anchor).X + DetailParts.Width(words.Text);
+                                Assert.True(right <= view.Paper.MaxX, $"{words.Text} on {diameter} mm, cover {cover}, {view.Id}: {right} past {view.Paper.MaxX}");
+                                if (words.Text == "+1.5 TURNS AT TOP AND TOE") whole++;
+                                if (words.Text == "AT TOP AND TOE") split++;
+                            }
+                    }
+            Assert.True(whole > 0 && split > 0, $"{whole} whole, {split} split");
+        }
+
         [Fact]
         public void ALapAtItsLeast_GoesWithoutDiameters_AndAZoneOfOnePieceHasNoSplice()
         {
@@ -129,7 +192,7 @@ namespace RebarX.UI.Tests.Drawing
         public void AZoneTooShortForItsTurns_ClosesThemUp()
         {
             PileTypeSchedule type = Type(3000, SpiralEndTurns.OneAndAHalf, (0, 2950, 12, 100), (2950, 3000, 12, 150));
-            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Zones(type)[1]);
+            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Bar(type, Zones(type)[1]));
             Assert.Equal(5, halves.Count);
             Assert.Equal((2950.0, 3000.0), (halves[0].From, Math.Round(halves[4].To, 6)));
             Assert.All(halves, h => Assert.Equal(10, h.To - h.From, 6));

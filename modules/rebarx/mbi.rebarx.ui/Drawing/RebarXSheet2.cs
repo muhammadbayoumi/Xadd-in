@@ -183,6 +183,9 @@ namespace mbi.rebarx.ui.drawing
         // 51 mm, "LAP 1400 mm (43.75d)" 50). On the other side the cap's words fit beside a pile of this width. The session's own (#1261); the elevation says it is not to scale.
         private const double WidestPileMm = 88;
 
+        /// <summary>The room a line of the elevation's callouts has beside the widest pile, mm of paper (<see cref="WidestPileMm"/>).</summary>
+        internal const double CalloutRoomMm = 55;
+
         /// <summary>
         /// The elevation's scale across on sheet 2, as 1:this: 1:<see cref="ElevationRatio"/>, unless that would draw the pile
         /// wider than its cap is drawn thick; then just small enough that the two are equal, max(20, D / t), t being the
@@ -509,6 +512,10 @@ namespace mbi.rebarx.ui.drawing
         }
 
         private static StrokeStyle Light(StrokeStyle stroke) => new StrokeStyle(stroke.Role, stroke.Kind, HelixMm, SizeUnit.Paper);
+
+        /// <summary>The details with every spiral's helix drawn in so many half turns (<see cref="DetailItem.HalfTurnSteps"/>).</summary>
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> With(IReadOnlyList<IReadOnlyList<DetailItem>> details, int halves)
+            => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.With(halves)).ToList()).ToList();
 
         /// <summary>
         /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,
@@ -900,7 +907,7 @@ namespace mbi.rebarx.ui.drawing
                     // The spirals' three turns, or fewer where the column is short of room for them (#1374): before any detail is left out.
                     foreach (int halves in DetailItem.HalfTurnSteps)
                     {
-                        with = Place(type, cuts, details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.With(halves)).ToList()).ToList(), ratio, inside, heading: heading);
+                        with = Place(type, cuts, With(details, halves), ratio, inside, heading: heading);
                         if ((refusal = with.Refusal(inside)) == null) return with;
                     }
                     if (details.All(items => items.Count == 0)) continue;

@@ -281,6 +281,20 @@ namespace mbi.rebarx.core
         public const string BundleLapShort = "K-10";
 
         /// <summary>
+        /// K-11, Info: a pile's cage is made in more than one because the longest the crane lifts is blank and the stock length
+        /// was taken for it (data: <see cref="CageKeys"/>: type; limit; cages, how many; from1, to1 and on, where each runs, top
+        /// down; and, where half or more of the last cage is its lap with the one above, whole, the length of the two as one
+        /// cage; #1222, the owner's «A نحسب 12 متر»).
+        /// </summary>
+        public const string CageSplitByStock = "K-11";
+
+        /// <summary>
+        /// K-12, Warning: a cage is longer than the crane lifts, for no bar is cut short to suit a cage (data:
+        /// <see cref="CageKeys"/>: type; length; limit; from, to). The pile is still cut and drawn (#1222).
+        /// </summary>
+        public const string CageOverLimit = "K-12";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:
         /// bundle, where the zone bundles its bars; #1501); or at a lap, with every bar there (data: lap = pairs, the bars
@@ -419,6 +433,31 @@ namespace mbi.rebarx.core
 
         /// <summary>K-08, low: "true" where one number was read as a cube's strength.</summary>
         public const string Cube = "cube";
+    }
+
+    /// <summary>The data of K-11 and K-12, on the cages a pile is made in (#1222).</summary>
+    public static class CageKeys
+    {
+        /// <summary>The pile type's mark.</summary>
+        public const string Type = "type";
+
+        /// <summary>The longest cage, mm: the one typed, or the stock length where it is blank.</summary>
+        public const string Limit = "limit";
+
+        /// <summary>K-11: how many cages.</summary>
+        public const string Cages = "cages";
+
+        /// <summary>K-11: the length, mm, of the last two cages as one, where the last is half lap or more.</summary>
+        public const string Whole = "whole";
+
+        /// <summary>K-12: the cage's length, mm.</summary>
+        public const string Length = "length";
+
+        /// <summary>K-12: where the cage starts, mm from the cut-off. K-11 numbers it, from1 and on.</summary>
+        public const string From = "from";
+
+        /// <summary>K-12: where the cage ends, mm from the cut-off. K-11 numbers it, to1 and on.</summary>
+        public const string To = "to";
     }
 
     /// <summary>

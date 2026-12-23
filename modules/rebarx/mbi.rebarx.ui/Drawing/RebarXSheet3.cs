@@ -159,8 +159,12 @@ namespace mbi.rebarx.ui.drawing
             string refusal = null;
             foreach (double ratio in SectionUnits.Ratios)
             {
-                SectionsLayout sections = Place(type, cuts, details, ratio, out refusal);
-                if (refusal == null) return sections;
+                // The spirals' three turns, or fewer where the sheet is short of room for them, as on sheet 2 (#1374).
+                foreach (int halves in DetailItem.HalfTurnSteps)
+                {
+                    SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(details, halves), ratio, out refusal);
+                    if (refusal == null) return sections;
+                }
             }
             throw RebarXSheet2.NoFit(refusal);
         }

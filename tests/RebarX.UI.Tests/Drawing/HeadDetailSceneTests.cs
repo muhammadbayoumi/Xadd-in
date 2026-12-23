@@ -33,7 +33,7 @@ namespace RebarX.UI.Tests.Drawing
                                               double first = 0)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment),
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) },
                 first > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, first, 26, bar), new LongitudinalZoneRow(1, "P1", first, cage, 13, bar) }
                           : new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 26, bar, barsPerBundle: perBundle) },
@@ -66,7 +66,7 @@ namespace RebarX.UI.Tests.Drawing
         public void The_box_stays_clear_of_the_cap_s_texts_at_any_level(double diameter, double cutOff)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 100),
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 100, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, 12000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 8, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 12000, 12, 2000) },
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, cutOff, cutOff - 12.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1200) });
@@ -160,7 +160,7 @@ namespace RebarX.UI.Tests.Drawing
         private static PileTypeSchedule Ties(IEnumerable<SpiralZoneRow> spirals, IEnumerable<RingZoneRow> rings, bool cap = true, double diameter = 1200, double embedment = 75, double firstBars = 0)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment),
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) },
                 firstBars > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, firstBars, 12, 25), new LongitudinalZoneRow(1, "P1", firstBars, 9000, 12, 25) }
                               : new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals, rings,
@@ -404,7 +404,7 @@ namespace RebarX.UI.Tests.Drawing
         public void On_a_narrow_pile_the_box_stays_clear_of_the_cap_s_texts(double cutOff, string capTop)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 100),
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 100, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", 600, 75, 12000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 8, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 12000, 12, 2000) },
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, cutOff, cutOff - 12.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1200) });

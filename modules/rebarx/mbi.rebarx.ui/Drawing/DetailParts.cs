@@ -130,13 +130,12 @@ namespace mbi.rebarx.ui.drawing
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
-            foreach (CageZone zone in type.Zones.Where(z => z.Table == PileTables.Spiral && z.Marks != null && z.Marks.Count > 0))
+            foreach ((ScheduleBar bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
             {
-                ScheduleBar bar = SpiralWinding.Bar(type, zone);
                 double radius = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value;
                 var entity = new EntityRef(PileEntities.Bar, bar.Mark);
                 var places = new List<(double Low, double High)>();
-                foreach (SpiralHalf half in SpiralWinding.Of(type, zone))
+                foreach (SpiralHalf half in SpiralWinding.Of(type, bar))
                 {
                     if (half.From < from - BarCutting.Tolerance || half.To > to + BarCutting.Tolerance) continue;
                     lines.Add(new Polyline(entity, half.Points.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
@@ -145,7 +144,7 @@ namespace mbi.rebarx.ui.drawing
                     if (half.Front) places.Add((-half.To / paper.Ratio, -half.To / paper.Ratio));
                 }
                 if (places.Count > 0)
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(zone.Marks, null, bar.Bar, type.ShapeReference, pitch, null), radius / paper.Ratio, places));
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null), radius / paper.Ratio, places));
             }
             return (lines, callouts);
         }

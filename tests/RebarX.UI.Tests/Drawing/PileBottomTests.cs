@@ -180,7 +180,7 @@ namespace RebarX.UI.Tests.Drawing
             // No room for a range beside the pile, so each takes two lines; the top one says what it is.
             Assert.Equal(new[] { "100 TO 4000", "CAGE BOTTOM", "TO \u221215.000", "TOE \u221211.100", "UNREINFORCED" },
                          All(Elevation(Type(new double?[] { 100, 4000 }, 1800))).Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
-                             .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal) && !t.StartsWith("DETAIL", StringComparison.Ordinal) && !t.StartsWith("+", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
+                             .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal) && !t.StartsWith("DETAIL", StringComparison.Ordinal) && !t.StartsWith("+", StringComparison.Ordinal) && !t.StartsWith("AT ", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
             Viewport words = Elevation(Type(new double?[] { 100, 499 }));
             Assert.Single(Concrete(words));
             // On two lines where the pile leaves its words no room for one, on the callout's own pitch.

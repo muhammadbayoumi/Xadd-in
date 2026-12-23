@@ -330,7 +330,7 @@ namespace mbi.rebarx.ui.drawing
             ScheduleBar bar = type.Bars.Where(b => b.Role == BarRole.Spiral && b.B.HasValue).OrderBy(b => b.To).LastOrDefault();
             if (bar == null || !(bar.B.Value / plan.Ratio >= LeastPitchMm)) return null;
             double pitch = bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage) - BarCutting.Tolerance;
-            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, type.Zones.First(z => z.Marks != null && z.Marks.Contains(bar.Mark)));
+            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, bar);
             // Whole turns at the pitch, over the flat ones at the cage's end.
             double[] turns = halves.Zip(halves.Skip(1), (f, b) => (Front: f, Back: b)).Where(t => t.Front.Front && t.Front.AtPitch && t.Back.AtPitch && t.Front.From >= from)
                                    .Select(t => t.Front.From).ToArray();

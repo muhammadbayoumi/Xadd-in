@@ -99,7 +99,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The splice's row over the turns, and its words' line over the first turn, mm; the piece beside, in bars from middle to middle
         // (a bar's width between them, so the two print as two). The session's own.
-        private const double SpliceRowMm = 5.5, SpliceWordsMm = 2.5, SpliceApart = 2;
+        private const double SpliceRowMm = 5.5, SpliceWordsMm = 2.5, SpliceApart = 2, SpliceClearMm = 0.8, SpliceWordsHalfMm = 14;
 
         // s2:715: the faint lines at the helix's edges, 1 mm past its top and its foot, 0.18 mm.
         private const double FaintPastMm = 1, FaintMm = 0.18;
@@ -218,14 +218,26 @@ namespace mbi.rebarx.ui.drawing
             CageZone zone = ZoneOf(type, (SpiralZoneRow)item.Zone);
             List<ScheduleBar> bars = Spirals(type, (SpiralZoneRow)item.Zone);
             double p = bars[0].B.Value / ratio;
-            int rows = bars.Count + (SpiralWinding.Words(zone) == null ? 0 : 1);
-            return BodyTopMm + Splice(zone) + item.HalfTurns * p / 2 + ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
+            int rows = bars.Count + Turns(type, zone, ratio).Length;
+            return BodyTopMm + Splice(zone, bars[0], ratio) + item.HalfTurns * p / 2 + ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
         }
+
+        // The extra turns' words, on two lines where the details' box is narrower than one: its edge would cut them.
+        private static string[] Turns(PileTypeSchedule type, CageZone zone, double ratio)
+            => SpiralWinding.Lines(SpiralWinding.Words(zone), SectionUnits.DetailsWidth(type, ratio));
 
         private static CageZone ZoneOf(PileTypeSchedule type, SpiralZoneRow zone) => type.Zones.First(z => z.Table == PileTables.Spiral && z.Row == zone.Row);
 
         // The row the splice's words take over the turns, mm: none for a zone made in one piece.
-        private static double Splice(CageZone zone) => zone.SpiralLap.HasValue ? SpliceRowMm : 0;
+        private static double Splice(CageZone zone, ScheduleBar bar, double ratio)
+            => zone.SpiralLap.HasValue ? SpliceRowMm - SpliceWordsMm + SpliceWords(bar, ratio) : 0;
+
+        // How far over the turns' top the splice's words stand, mm: more where a thick bar's second piece would run into them.
+        private static double SpliceWords(ScheduleBar bar, double ratio)
+        {
+            double half = Math.Asin(Math.Min(1, SpliceWordsHalfMm / (bar.A.Value / ratio / 2)));
+            return Math.Max(SpliceWordsMm, (SpliceApart + 0.5) * bar.Bar / ratio - bar.B.Value / ratio / 2 * (0.5 - half / Math.PI) + SpliceClearMm);
+        }
 
         private static double DrawSpiral(PileTypeSchedule type, DetailItem item, Paper paper, double top, EntityRef pile,
                                          List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
@@ -235,12 +247,12 @@ namespace mbi.rebarx.ui.drawing
             CageZone scheduled = ZoneOf(type, zone);
             double a = bars[0].A.Value, b = bars[0].B.Value, d = bars[0].Bar;
             double w = a / paper.Ratio, p = b / paper.Ratio;                                // mm of paper
-            double bodyTop = top - BodyTopMm - Splice(scheduled), foot = bodyTop - item.HalfTurns * p / 2;
+            double bodyTop = top - BodyTopMm - Splice(scheduled, bars[0], paper.Ratio), foot = bodyTop - item.HalfTurns * p / 2;
             var entity = new EntityRef(PileEntities.Bar, bars[0].Mark);
 
             // s2:714: the title, the marks' numbers and the scale.
             texts.Add(new Label(pile, paper.P(0, top - TitleDownMm),
-                                "SPIRAL " + string.Join(", ", bars.Select(x => BarLabels.Number(x.Mark))) + paper.Scale,
+                                "SPIRAL " + BarLabels.Numbers(bars.Select(x => x.Mark)) + paper.Scale,
                                 TitleMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
 
             // s2:715: the faint lines at the helix's two edges.
@@ -268,7 +280,7 @@ namespace mbi.rebarx.ui.drawing
                 double over = width * SpliceApart;
                 lines.Add(new Polyline(entity, beside.Select(q => paper.P(q.X, q.Y + over)).ToArray(), false,
                                        new StrokeStyle(PileRoles.Spiral, LineKind.Solid, width, SizeUnit.Paper)));
-                double words = bodyTop + SpliceWordsMm;
+                double words = bodyTop + SpliceWords(bars[0], paper.Ratio);
                 dims.Add(new Polyline(pile, new[] { paper.P(w / 2, words - 0.6), paper.P(w / 2, On(0).Y + over) }, false, DetailParts.Leader));
                 texts.Add(new Label(entity, paper.P(w / 2, words), BarLabels.SpiralLap(scheduled.SpiralLap.Value, scheduled.SpiralLapInBars.Value), TextMm, SizeUnit.Paper,
                                     LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
@@ -296,8 +308,11 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // s2:733-738: the extra turns at the spiral's ends, where this zone has one (#1374).
-            string extra = SpiralWinding.Words(scheduled);
-            if (extra != null) texts.Add(new Label(pile, paper.P(0, y), extra, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+            foreach (string extra in Turns(type, scheduled, paper.Ratio))
+            {
+                texts.Add(new Label(pile, paper.P(0, y), extra, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+                y -= LabelStepMm;
+            }
             return SpiralHeight(type, item, paper.Ratio);
         }
 

@@ -52,6 +52,11 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("04", BarLabels.Number("P1-04"));
             Assert.Equal("X", BarLabels.Number("X"));
 
+            // In a title, three or more numbers that follow one another are written as a range (#1222); two, or others, in full.
+            Assert.Equal("03, 04", BarLabels.Numbers(new[] { "P1-03", "P1-04" }));
+            Assert.Equal("03\u201310", BarLabels.Numbers(Enumerable.Range(3, 8).Select(n => "P1-" + n.ToString("00", CultureInfo.InvariantCulture))));
+            Assert.Equal("01, 03\u201305, 09, X", BarLabels.Numbers(new[] { "P1-01", "P1-03", "P1-04", "P1-05", "P1-09", "X" }));
+
             // A bar's size: the reference's steel letter, H in BS 8666:2005 (#1386, the owner's «H everywhere»).
             Assert.Equal("H25", BarLabels.Bar(25, BarShapeReference.Bs8666Of2005));
             Assert.Equal("H12", BarLabels.Bar(12, BarShapeReference.Bs8666Of2005));
