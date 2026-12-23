@@ -1,0 +1,47 @@
+{
+ "T-short": [
+  "",
+  null,
+  43
+ ],
+ "A-short": [
+  "",
+  true,
+  43
+ ],
+ "B-short": [
+  "",
+  true,
+  43
+ ],
+ "T-case": [
+  "",
+  null,
+  99
+ ],
+ "A-case": [
+  "4.2|RebarX case studies (#1513): a mixed-use development|with a long name, phase 2, foundations package",
+  true,
+  99
+ ],
+ "B-case": [
+  "3.1|RebarX case studies (#1513): a mixed-use development with a long name, phase 2, foundations package",
+  true,
+  99
+ ],
+ "T-long": [
+  "",
+  null,
+  182
+ ],
+ "A-long": [
+  "4.2|Mixed-use development of two residential towers, a hotel, a|shopping centre and an underground car park, phase 2, enabling|works, shoring and deep foundations package, plots 14 to 22",
+  true,
+  182
+ ],
+ "B-long": [
+  "2.57071|Mixed-use development of two residential towers, a hotel, a shopping centre and an underground car park, phase 2, enabling works, shoring and deep foundations package, plots 14 to 22",
+  false,
+  182
+ ]
+}
