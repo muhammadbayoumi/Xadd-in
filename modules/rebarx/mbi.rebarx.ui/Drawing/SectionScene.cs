@@ -103,6 +103,53 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// The section as the sheets print it, at 1:<paramref name="ratio"/>: <see cref="Draw"/>'s, with its dimensions
+        /// (<see cref="Dimensions"/>) and its title under it (#1412),
+        /// «SECTION A–A» and its scale, as rev 7 writes them (s3:179-180, <see cref="SectionUnits"/>). The window's canvas has its
+        /// own caption, and no scale on paper.
+        /// </summary>
+        internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version)
+        {
+            Scene drawn = Draw(type, cut, version);
+            var paper = new DetailParts.Paper(ratio);
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
+            string name = "SECTION " + cut.Letter + "–" + cut.Letter;
+            (double x, double line, double scaleLine) = SectionUnits.TitlePlace(type, ratio, name);
+            Label Line(string text, double y, double size) => new Label(pile, paper.P(x, y - Label.DescentPerEm * size / Label.CapHeightPerEm), text, size,
+                                                                        SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
+            var title = new Layer("title", PileRoles.Annotation, new Primitive[]
+            {
+                Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
+            }, 3);
+            var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
+            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { dimensions, title }).ToList(), 1, version);
+        }
+
+        /// <summary>
+        /// A section's dimensions at 1:<paramref name="ratio"/> (#1412), as rev 7 draws them (s3:145-155): the pile's diameter,
+        /// mm, on a line over the circle, with the sign Ø that rev 7 leaves out (the coordinator, on #1877), and the cover to the
+        /// spiral, mm, in from the circle's left at its middle, the figure outside the circle. No cover's where the schedule has none.
+        /// </summary>
+        internal static IReadOnlyList<Dimension> Dimensions(string mark, double diameter, double cover, double ratio)
+        {
+            var paper = new DetailParts.Paper(ratio);
+            var pile = new EntityRef(PileEntities.Type, mark);
+            double r = diameter / 2;
+            var dimensions = new List<Dimension>
+            {
+                new Dimension(pile, paper.M(-r, 0), paper.M(r, 0), r / 1000 + SectionUnits.DiameterOver * paper.Mm, "Ø" + DetailParts.Length(diameter),
+                              RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above),
+            };
+            if (cover > 0)
+            {
+                string words = DetailParts.Length(cover);
+                dimensions.Add(new Dimension(pile, paper.M(-r, 0), paper.M(-r + cover, 0), 0, words, RebarXSheet2.TextMm, SizeUnit.Paper,
+                                             paper.P(-r / ratio - SectionUnits.CoverOut - DetailParts.Width(words) / 2, 0), PileRoles.Annotation));
+            }
+            return dimensions;
+        }
+
+        /// <summary>
         /// The ring drawn at the cut: of the ring bars that hold it, the one whose rings have the smallest diameter; null
         /// where none does, or none of them has a ring placed. Where two ring marks hold one cut, the smallest is the ring
         /// inside the larger bar, the one the core counts on that level (Profile.Pieces).

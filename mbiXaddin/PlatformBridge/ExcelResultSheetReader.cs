@@ -195,7 +195,7 @@ namespace mbiXaddin.PlatformBridge
                         bool showsHeaders = listObject.ShowHeaders;
                         IReadOnlyList<string> headers = showsHeaders ? HeaderTexts(listObject, columns) : ColumnNames(listObject, columns);
                         if (!showsHeaders) headerRowHidden.Add(name);
-                        tables.Add(new ExistingTable(name, firstRow, range.Column, headers, firstRow + rows - 1));
+                        tables.Add(new ExistingTable(name, firstRow, range.Column, headers, firstRow + rows - 1, listObject.ShowTotals));
                     }
                     finally { ComInterop.Release(range, listObject); }
                 }

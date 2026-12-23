@@ -61,7 +61,7 @@ namespace mbi.platform.editing
         /// <summary>The total row's sheet row; 0 without one.</summary>
         public int TotalRow { get; }
 
-        /// <summary>The total row's values, <c>object[1, columns]</c> built like a body row; <c>null</c> without one. Written only once the table's total row is on, since Excel fills that row when it shows it.</summary>
+        /// <summary>The total row's values, <c>object[1, columns]</c>: a text as it is, a number as a formula such as <c>=21</c>; <c>null</c> without one. Written only once the table's total row is on, since Excel fills that row when it shows it.</summary>
         public object[,] TotalValues { get; }
     }
 
@@ -166,7 +166,7 @@ namespace mbi.platform.editing
                 if (table.TotalRow != null)
                 {
                     total = new object[1, n];
-                    for (int c = 0; c < n; c++) total[0, c] = Value2Of(table.TotalRow[c]);
+                    for (int c = 0; c < n; c++) total[0, c] = TotalOf(table.TotalRow[c]);
                 }
                 bool kept = plan.KeptTables.Any(k => ExcelNames.Comparer.Equals(k.Name, table.Name));
                 tables.Add(new ResultTableWrite(table.Name, kept, new SheetRange(place.HeaderRow, lastBody, 1, n), place.TotalRow, total));
@@ -225,6 +225,11 @@ namespace mbi.platform.editing
             if (plan == null) throw new ArgumentNullException(nameof(plan));
             if (plan.Refusal != null) throw new ArgumentException("A refused plan is not written.", nameof(plan));
         }
+
+        // Excel keeps a number written into a table's total row as text, and a SUM over it is 0; a formula stays a number. Value2
+        // reads a formula in Excel's English form, whatever the region.
+        private static object TotalOf(CellValue value) =>
+            value.Kind == CellKind.Number ? "=" + value.Number.ToString("R", CultureInfo.InvariantCulture) : Value2Of(value);
 
         // A result cell holds text, a number or nothing (ResultColumn.Fits).
         private static object Value2Of(CellValue value)

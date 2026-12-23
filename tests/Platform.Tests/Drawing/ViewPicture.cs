@@ -148,7 +148,7 @@ namespace Platform.Tests.Drawing
                     return 0;
                 case Label label:
                     PointF anchor = view.ToDevice(label.Anchor);
-                    SvgPicture.TextAt(svg, anchor.X, anchor.Y, view.DeviceLength(label.Size, label.Unit),
+                    SvgPicture.TextAt(svg, anchor.X, anchor.Y, view.DeviceLength(label.Em, label.Unit),
                         view.ToDeviceAngle(label.Angle) * 180 / Math.PI, label, view.DeviceLength(2 * Label.HaloDip, SizeUnit.Device));
                     return 0;
                 case Symbol symbol:

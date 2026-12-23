@@ -175,7 +175,7 @@ namespace Platform.Tests.Drawing
                     break;
                 case Label label:
                     // On the picture, y runs down and the exaggeration stretches it: the angle the text is drawn at.
-                    TextAt(svg, f.X(label.Anchor.X), f.Y(label.Anchor.Y), f.Length(label.Size, label.Unit),
+                    TextAt(svg, f.X(label.Anchor.X), f.Y(label.Anchor.Y), f.Length(label.Em, label.Unit),
                         -Math.Atan2(Math.Sin(label.Angle) * f.Ve, Math.Cos(label.Angle)) * 180 / Math.PI, label, 2 * Label.HaloDip);
                     return;
                 case Symbol symbol:

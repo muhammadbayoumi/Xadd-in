@@ -29,9 +29,9 @@ namespace mbi.rebarx.ui.drawing
         private const double PageWidth = 110;
 
         // The page's strokes (template.html): a section cut's marks, .cut, 1.8 px (55); a level's tick, .tick, 1 px (54). Its
-        // texts, .lb, are 11 px (56). Its spiral's 0.5 px (.sp and .spb, 49-50) gave way to the bar's width at the scale, the
+        // texts, .lb, are 11 px to the em (56). Its spiral's 0.5 px (.sp and .spb, 49-50) gave way to the bar's width at the scale, the
         // owner's decision 1 on #1313 (Turns).
-        private const double TextSize = 11;
+        private const double TextSize = 11 * Label.CapHeightPerEm;
         private static readonly StrokeStyle CutMark = new StrokeStyle(PileRoles.SectionCut, LineKind.Solid, 1.8, SizeUnit.Device);
         private static readonly StrokeStyle Tick = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 1, SizeUnit.Device);
 
@@ -48,13 +48,17 @@ namespace mbi.rebarx.ui.drawing
         // starts 6 mm into the band (s2e:399), its leader stops 0.8 mm short of it and, where it must slope, bends 3 mm into
         // the band (s2e:421). Its second line stands 1.45 text heights under its first (s2e:400); its leader runs at its first
         // line's middle; its dot is 1.2 mm across (r 0.6, s2:580) and its leader 0.25 mm (s2:580). Each of its lines stands at
-        // least 4 mm of paper from each cut mark (decision 3, -7905425590; rev 7's assert, s2:577), and from the line of the
+        // least a line of text from each cut mark, whose letter is as tall (rev 7's 4 mm, decision 3, -7905425590, s2:577, was
+        // for smaller letters: #1261), and from the line of the
         // cap's soffit or the cage's top (the session's own: the cut marks' distance, kept from the line above the column).
         // The text and the bend stand 2.2 mm nearer the pile than those 6 and 3 mm (#1734): the brackets make a label 2.11 mm
         // longer in Segoe UI, so it ends no further out than it did, and the view's edge cuts no digit it did not cut before.
         private const double CalloutMm = RebarXSheet2.TextMm, CutBandMm = 3.0 + 0.62 * CalloutMm, CalloutTextInMm = 3.8,
                              CalloutBendInMm = 0.8, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
-                             LeaderMm = 0.25, ClearMm = 4;
+                             LeaderMm = 0.25, ClearMm = CalloutPitchMm;
+
+        // On paper, how near under the cut-off the cap's soffit may be before the cut-off's level is lifted off it (Texts).
+        private const double LevelClearMm = 3;
 
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
@@ -169,9 +173,9 @@ namespace mbi.rebarx.ui.drawing
             };
             if (type.Cap != null)
             {
-                double half = CapHalfWidth(type, across, capReach);      // mm
+                double half = CapHalfWidth(type, across, capReach, paperRatio);      // mm
                 layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, half, across, tall), 0));
-                texts.AddRange(CapTexts(pile, type, half, across, tall));
+                texts.AddRange(CapTexts(pile, type, half, across, tall, paperRatio));
             }
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));
             if (type.Laps.Count > 0)
@@ -411,16 +415,21 @@ namespace mbi.rebarx.ui.drawing
             double down = Down(type, tall);                                              // mm: a page pixel, down
             var texts = new List<Primitive>();
 
+            // On paper, the cut-off's level stands on its tick, not beside it, where the cap's soffit is so near under it that
+            // its line would run through the figures: they reach 2 mm under the tick beside it.
+            bool onSoffit = paperRatio.HasValue && type.Cap != null
+                            && Math.Abs(Soffit(type.Cap)) * exaggeration / paperRatio.Value < LevelClearMm;
             foreach (double at in Levels(type))
             {
                 texts.Add(Line(pile, -halfWidth - 14 * across, at, -halfWidth, at, Tick));
-                texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000), LabelAlignment.MiddleRight));
+                texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000),
+                               onSoffit && at == 0 ? LabelAlignment.BottomRight : LabelAlignment.MiddleRight, paperRatio.HasValue));
             }
 
             foreach (SectionCut cut in cuts)
             {
-                texts.Add(Text(pile, -halfWidth - 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleRight));
-                texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft));
+                texts.Add(Text(pile, -halfWidth - 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleRight, paperRatio.HasValue));
+                texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
             }
 
             if (paperRatio.HasValue)
@@ -437,15 +446,15 @@ namespace mbi.rebarx.ui.drawing
             string steel = BarShapes.SteelLetter(type.ShapeReference);     // H in BS 8666:2005 (#669)
             foreach (LongitudinalZoneRow zone in type.LongitudinalZones)
                 texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
-                               BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft));
+                               BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft, paperRatio.HasValue));
             foreach (ScheduleBar stretch in stretches)
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
-                               steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft));
+                               steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
 
-            texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre));
+            texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre, paperRatio.HasValue));
             texts.Add(Text(pile, 0, length + 34 * down,
                            "drawn " + Number(Math.Round(tall, 2)) + "\u00D7 as tall as wide \u00B7 vertical " + TwoDecimals(exaggeration),
-                           LabelAlignment.Centre));
+                           LabelAlignment.Centre, paperRatio.HasValue));
             return texts;
         }
 
@@ -700,7 +709,9 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="half">Half the width the cap is drawn, mm: its breaks, which the texts stand in from.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
-        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double half, double across, double tall)
+        /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
+        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double half, double across, double tall,
+                                                double? paperRatio)
         {
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
             double down = Down(type, tall);                                                             // mm
@@ -708,9 +719,9 @@ namespace mbi.rebarx.ui.drawing
             return new List<Primitive>
             {
                 LevelMark(pile, left, top, 6 * down, across),
-                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft),
+                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft, paperRatio.HasValue),
                 LevelMark(pile, right, soffit, -6 * down, across),
-                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight),
+                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight, paperRatio.HasValue),
             };
         }
 
@@ -739,18 +750,37 @@ namespace mbi.rebarx.ui.drawing
         // session's own, from the design's rule: as far out as the levels need (build.py _cap_in_elevation, the owner 2026-12-18).
         private const double CapRoom = 110;
 
+        // The same room on paper (#1458), where a pile is drawn narrower than its words need: 14 px in from the break, then the
+        // longest of them, "CAP TOP" and a level of six figures, 41.5 mm in Segoe UI at the sheet's text height, and 2.5 mm
+        // clear of the face. The session's own. The tests measure the words in the font.
+        private const double CapInset = 14, CapWordsMm = 44;
+
         // How far a break line's zigzag stands out from the line, either way, in the page's pixels.
         private const double Zigzag = 4;
 
         /// <summary>
         /// Half the width the cap is drawn, mm: half the pile's diameter and <see cref="CapRoom"/> of the page's pixels; or,
         /// where its break line's zigzag would then pass <paramref name="reach"/>, the reach less the zigzag, so the zigzag
-        /// ends on it (#1329's break-line answer); never less than half the pile's diameter.
+        /// ends on it (#1329's break-line answer); never less than half the pile's diameter. On paper, at 1:<paramref name="paperRatio"/>,
+        /// it is wider where the cap's words need it (<see cref="CapWordsMm"/>).
         /// </summary>
-        private static double CapHalfWidth(PileTypeSchedule type, double across, double? reach)
+        private static double CapHalfWidth(PileTypeSchedule type, double across, double? reach, double? paperRatio)
         {
-            double face = type.Row.Diameter / 2, half = face + CapRoom * across;
+            double room = CapRoom * across;
+            if (paperRatio.HasValue) room = Math.Max(room, CapInset * across + CapWordsMm * paperRatio.Value);
+            double face = type.Row.Diameter / 2, half = face + room;
             return reach.HasValue ? Math.Max(face, Math.Min(half, reach.Value - Zigzag * across)) : half;
+        }
+
+        /// <summary>
+        /// How far left of the pile's axis the elevation reaches on paper at 1:<paramref name="ratio"/>, mm: its levels, which
+        /// end 17 px out from the face and take 13 mm in the sheet's text ("30.00" is 11.9), or its cap where it is just wide
+        /// enough for its words, whichever is further. <see cref="RebarXSheet2"/> gives the main bars' heading what this leaves of the elevation's box.
+        /// </summary>
+        internal static double LeftMm(PileTypeSchedule type, double ratio)
+        {
+            double across = type.Row.Diameter / PageWidth, levels = (type.Row.Diameter / 2 + 17 * across) / ratio + 13;
+            return type.Cap == null ? levels : Math.Max(levels, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }
 
         /// <summary>The cap's top as a depth below the cut-off, mm (#788 issuecomment-7836615841): the soffit less the thickness.</summary>
@@ -814,11 +844,13 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A text of the R2 drawing page at (x, at) of the cage, in mm: 11 px, level, and standing for the type.
+        /// A text of the R2 drawing page at (x, at) of the cage, in mm, level, and standing for the type: 11 px on the screen,
+        /// and the sheet's text height on paper (#1458).
         /// </summary>
-        private static Label Text(EntityRef pile, double x, double at, string text, LabelAlignment alignment)
+        private static Label Text(EntityRef pile, double x, double at, string text, LabelAlignment alignment, bool onPaper)
         {
-            return new Label(pile, new Point2(Metres(x), Metres(-at)), text, TextSize, SizeUnit.Device, alignment, 0,
+            return new Label(pile, new Point2(Metres(x), Metres(-at)), text, onPaper ? RebarXSheet2.TextMm : TextSize,
+                             onPaper ? SizeUnit.Paper : SizeUnit.Device, alignment, 0,
                              PileRoles.Annotation);
         }
 

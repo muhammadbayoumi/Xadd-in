@@ -88,7 +88,8 @@ namespace Platform.Tests.Drawing.Pdf
             FontSubset subset = FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet));
             PaperTransform model = sheet.Find("model").Transform;
 
-            double em = 3.5, upm = SegoeUI.UnitsPerEm;
+            // Capitals of 3.5 mm are set at 3.5 x 2048 / 1434 = 4.9986 mm to the em (#1261).
+            double em = 3.5 * 2048 / 1434, upm = SegoeUI.UnitsPerEm;
             double up = SegoeUI.Ascent / upm * em, down = -SegoeUI.Descent / upm * em, line = up + down;
             double halo = 2 * Dip;
 
@@ -124,7 +125,7 @@ namespace Platform.Tests.Drawing.Pdf
                     .Append(N(right + halo)).Append(' ').Append(N(top + halo)).Append(" l\n")
                     .Append(N(right + halo)).Append(' ').Append(N(bottom - halo)).Append(" l\n")
                     .Append(N(left - halo)).Append(' ').Append(N(bottom - halo)).Append(" l\nh\nf\n");
-            expected.Append("0 g\nBT\n/F1 3.5 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(top - up)).Append(" Tm\n<")
+            expected.Append("0 g\nBT\n/F1 4.9986 Tf\n1 0 0 1 ").Append(N(left)).Append(' ').Append(N(top - up)).Append(" Tm\n<")
                     .Append(Glyphs(subset, "2000")).Append("> Tj\nET\n");
 
             // The dimension, from (50, 50) to (90, 50) on paper, its line 10 mm below at y = 40. Each extension line starts
@@ -138,7 +139,7 @@ namespace Platform.Tests.Drawing.Pdf
                     .Append(N(90 + 4 * Dip)).Append(' ').Append(N(40 + 4 * Dip)).Append(" l\nS\n");
 
             // The label: its box's bottom left corner on (30, 110), so its baseline the descent above it.
-            expected.Append("BT\n/F1 3.5 Tf\n1 0 0 1 30 ").Append(N(110 + down)).Append(" Tm\n<")
+            expected.Append("BT\n/F1 4.9986 Tf\n1 0 0 1 30 ").Append(N(110 + down)).Append(" Tm\n<")
                     .Append(Glyphs(subset, "P1")).Append("> Tj\nET\n");
             expected.Append("Q\n");
 
@@ -448,7 +449,8 @@ namespace Platform.Tests.Drawing.Pdf
         {
             Sheet sheet = ModelOnly(Dimensions, 1,
                 new Label(default(EntityRef), new Point2(0, 0), "P1\n\u00D81000", 3.5, SizeUnit.Paper, LabelAlignment.TopLeft, 0, Dimensions));
-            double up = SegoeUI.Ascent * 3.5 / SegoeUI.UnitsPerEm, line = (SegoeUI.Ascent - SegoeUI.Descent) * 3.5 / SegoeUI.UnitsPerEm;
+            const double em = 3.5 * 2048 / 1434;
+            double up = SegoeUI.Ascent * em / SegoeUI.UnitsPerEm, line = (SegoeUI.Ascent - SegoeUI.Descent) * em / SegoeUI.UnitsPerEm;
 
             string content = ContentOf(sheet);
 
@@ -467,7 +469,7 @@ namespace Platform.Tests.Drawing.Pdf
             Sheet sheet = ModelOnly(Dimensions, 1,
                 new Label(default(EntityRef), new Point2(0, 0), "P1\n\u00D81000", 3.5, SizeUnit.Paper, alignment, 0, Dimensions));
             FontSubset subset = FontSubset.Of(SegoeUI, SheetPdf.TextOf(sheet));
-            double shortLine = Advance(subset, "P1", 3.5), longLine = Advance(subset, "\u00D81000", 3.5), left = 70 - share * longLine;
+            double shortLine = Advance(subset, "P1", 3.5 * 2048 / 1434), longLine = Advance(subset, "\u00D81000", 3.5 * 2048 / 1434), left = 70 - share * longLine;
 
             string content = SheetPdf.Content(sheet, SegoeUI, subset).Text;
 
