@@ -8,7 +8,7 @@ The model is the window itself and its code: the gallery's captures of the mock-
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
 into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r10.md (-7974188828), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -33,7 +33,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
 RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r10.md": "#1132 -7974188828",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -420,7 +420,8 @@ def build(args) -> tuple[str, dict]:
          "choices whole; and every word. So no pick and no refused value moves a column. A choice wider than its "
          "column, such as a two-choice list's other one, wraps at its spaces and its row grows, and no line in Unit "
          "starts with a \u201c\u00b7\u201d (the last picture: "
-         "Ring distribution on Even with both ends). The editor opens in the Value cell and wraps within it (the third picture: its "
+         "Ring distribution on Even with both ends). v26 keeps every row on one line, so Against concept v26 puts this "
+         "to you as better (Long values). The editor opens in the Value cell and wraps within it (the third picture: its "
          "text is selected only so the picture shows the editor's extent; F2 puts the caret at the end). No value takes "
          "a typed line break in the window: Enter and Shift+Enter both keep the value, as today. A paste is read as the "
          "grid reads Excel's: a row of cells keeps its tabs, without the line break Excel ends a copy with, and only "
@@ -603,7 +604,7 @@ def build(args) -> tuple[str, dict]:
     v26_map = [
         ("Settings: " + names(titles[0]), "Settings, Project specs: the project's own values, which a pile type may override. v26 keeps Cover there, and its drawing's notes say the steel grade comes from the project.", "%s, by who decides" % titles[0]),
         ("Settings: " + names(titles[1]), "Settings, Bars: stock, laps, and how the bars are cut and placed.", "%s, by who decides" % titles[1]),
-        ("Settings: " + names(titles[2]), "None: v26's Settings has no rows for the sheet, whose title block v26 draws on its Drawing page. The rows follow v26's table, as every other row does.", "%s, after Key plan piles" % titles[2]),
+        ("Settings: " + names(titles[2]), "None: v26's Settings has no rows for the sheet, whose title block v26 draws on its Drawing page. The rows follow v26's table, but the Test pile title's other choice wraps, where v26 keeps every row on one line (Long values, below).", "%s, after Key plan piles" % titles[2]),
         ("Pile types: " + ", ".join(news["PileTypes"]), "Pile types: Mark, Diameter, Cover, Cage, Piles, then Steel per pile and Total, one per pile and one per type, and Checks, then the inputs v26 adds later. Inputs that nothing reads yet sit there, after Checks.", "After Checks, with Bottom cover: #1607's results, on main since #1654, follow Pile count (the last item below)"),
         ("Piles: " + ", ".join(news["Piles"]), "Piles: Pile, Type, Easting, Northing, Cut-off, Toe, Cap top. A level, so beside Cut-off, Toe and Cap top, in metres to two decimals.", "After Toe, with the levels; in metres to two decimals, as Cut-off and Toe"),
     ]
@@ -622,26 +623,43 @@ def build(args) -> tuple[str, dict]:
          "Filed on #1289: one header for every record page, main's and not step 3's."),
         ("The record's look", "v26 sets larger type on taller rows, the section's line beside its title, and Source in grey; it also has the SETTINGS chip, the reference card and the laps and cover sketch beside the table.",
          "On #1289: the chip, the card and the sketch are on its concept-gap list already; the type, the line and the grey Source are filed now."),
-        ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them.",
-         "#1377 holds the grid's look and the units in the headers, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289 now. #1377's task 3 is #1665, a draft: units in the headers, number headers on the right, and columns that fill the width."),
+        ("Long values", ("html", "In v26, " + page.quote("Every record row is one line, 34 CSS px, which is 51 at 150 %", "v26-check-1132.md")
+          + ", and main keeps one line too. The mock wraps a value, or a list's other choices, where it is wider than its "
+          "column, and the row grows: " + page.quote("Ring distribution's Unit takes two lines, \"Even with both ends ·\" and \"From top\". The row is 61, rule to rule", "v26-check-1132.md")
+          + ", in a new project's Settings; the Test pile title's other choice takes two lines the same way; and "
+          + page.quote("A Pile tests line of 122 characters takes five lines in Value. The row is 121, rule to rule", "v26-check-1132.md") + "."),
+         ("html", "For you to judge as better, as To confirm's «A long text wraps» asks: wrapping cuts nothing in Value or "
+          "Unit, and no pick moves a column. One line would take its room from Source: "
+          + page.quote("Unit needs about 236 px (Ring distribution) to 241 px (Test pile title). Today it is 167 (964–1130), so it would grow by about 70.", "v26-check-1132.md")
+          + " " + page.quote("At 600 × 400 those 70 px come out of Source, which is 273 wide (652–924). That leaves about 203.", "v26-check-1132.md")
+          + " " + page.quote("The longest new Source, \"The engineer; blank = 75, for 1:75\", has 235 px of ink (656–890), so it would be cut.", "v26-check-1132.md"))),
+        ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them. v26 also draws the grid on white, in its own type sizes and cell insets, on taller rows.",
+         "#1377 holds the units in the headers and much of the grid's look, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289. The white ground, the type sizes and the cell inset were held by no record: they are filed on #1289 now. The row height is your answer on #147, as the checklist says. #1377's task 3 is #1665, a draft: units in the headers, number headers on the right, and columns that fill the width."),
         ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
          "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, CSL tube count is cut and Test pile is out of view, as the Pile types picture shows; a scroll brings them in. #1665's units in the headers would push them further out."),
     ]
-    v26_cite = {"Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read",
+    v26_cite = {"Long values": "#1132 -7974516739, miss 1 of the check against RebarX UI quality's checklist (#1644 -7973478070)",
+                "The grids' look": "#1132 -7974516739, note 1; #1289 -7974525279, the gaps filed now",
+                "Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read",
                 "Pile types' two inputs": "#1132 -7970605970, the ruling word for word; #1607 -7969865190, #1607's order; #1643 -7970715628, the paste"}
-    v26_list = "".join("<li><strong>%s.</strong> %s%s <em>%s</em></li>" % (esc(a), esc(b), (" <cite>Source: %s.</cite>" % esc(v26_cite[a])) if a in v26_cite else "", esc(c)) for a, b, c in v26_diffs)
+    v26_html = lambda x: x[1] if isinstance(x, tuple) else esc(x)
+    v26_list = "".join("<li><strong>%s.</strong> %s%s <em>%s</em></li>" % (esc(a), v26_html(b), (" <cite>Source: %s.</cite>" % esc(v26_cite[a])) if a in v26_cite else "", v26_html(c)) for a, b, c in v26_diffs)
     body.append(
         '<section id="v26"><h2>Against concept v26</h2>'
         "<p>Your rule of 2026-12-23 (#1644): each piece of the window is put beside concept v26 before it merges, "
         "like it or better. v26 has no row for any of the %d new inputs: it was drawn before #1132. So each is "
         "mapped to the v26 screen where it would sit, and takes that screen's look. Their look against the design "
         "system is the reference sheet's, row by row, below.</p>%s"
-        "<p>The differences, each settled one of three ways: matched in the mock, settled by your answer, or left "
-        "to the issue that holds it, #1289, #1377 or #1395, when it is bigger than step 3. Two are matched in the mock, Platform's place and Pile types' two inputs; "
+        "<p>The differences, each settled one of four ways: matched in the mock, settled by your answer, left "
+        "to the issue that holds it, #1289, #1377 or #1395, when it is bigger than step 3, or put to you as better. Two are matched in the mock, Platform's place and Pile "
+        "types' two inputs, and one is yours to judge, Long values; "
         "each of the others is main's own, bigger than step 3, or settled already.</p><ol>%s</ol>"
         "<p>v26 is drawn from its own page by headless Edge at 150 %%, opened on each page as its own review pins "
         "open it, at the mock's two sizes, above the mock in Clay light. RebarX UI quality read them apart from "
-        "this study (#1132 -7969736447): it agrees with the rest, and its two corrections are the last two items.</p>"
+        "this study (#1132 -7969736447): it agrees with the rest, and its two corrections are the last two items. Its checklist (#1644 "
+        "-7973478070) was then measured, row by row, on the new inputs' pictures (#1132 -7974516739): every row "
+        "matches, is held elsewhere or does not apply, but for Long values; and four gaps of the grids' look that it "
+        "counted as held by #1377 were held by no record (The grids' look).</p>"
         '<div class="gallery">%s</div></section>'
         % (counts["all"], v26_table, v26_list,
            page.figure("clay-light-v26-settings.webp") + page.figure("clay-light-v26-pile-types.webp")

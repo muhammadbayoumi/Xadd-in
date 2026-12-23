@@ -19,7 +19,7 @@ The page holds:
 Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, side by side, at 150 %. In each question the recommended option comes first.
 
 **State:**
-- `index.html` is round 10's draft. Stage 5's sixth round was clean: no must fix and no should fix.
+- `index.html` is round 10's draft, with the check against RebarX UI quality's v26 checklist. Stage 5's sixth round was clean: no must fix and no should fix.
 - Round 7 moved Platform to sit with the levels, as concept v26 does (the coordinator's ruling, #1132 -7969869990). Stage 5's seventh round found no must fix and one should fix.
 - Round 8 drew Pile types by the coordinator's ruling (#1132 -7970605970): its results right after Pile count, and the two new inputs after Checks. Stage 5's eighth round found no must fix and three should fix.
 - Round 9 answers round 8's review: Pile types opens unscrolled, to show what 600 × 400 cuts. It adds Q3, whether a row copied from Excel pastes across Pile types' results, by the coordinator's ruling (#1132 -7971711132; #1658). Stage 5's ninth round reviewed Q3 alone and found no must fix and five should fix, all answered. Stage 5's tenth round found no must fix and one should fix: draw main's #1626, which had merged as the page was built.
@@ -36,6 +36,7 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 - `review-r2.md` to `review-r10.md` are -7961105501, -7963381028, -7965342838, -7968035777, -7969841129, -7971248995, -7972543149, -7973125756 and -7974162867: rounds 2 to 10 of the review. Round 9 reviewed Q3 alone. Round 1's review is -7958190804.
 - `stage5.md` is the review section. `record/make_stage5.py` writes it from those files:
   `python -I make_stage5.py review-r2.md:-7961105501 dispositions-r2.md:-7961218563 review-r3.md:-7963381028 dispositions-r3.md:-7964026691 review-r4.md:-7965342838 dispositions-r4.md:-7966465997 review-r5.md:-7968035777 dispositions-r5.md:-7968717133 review-r6.md:-7969841129 dispositions-r6.md:-7969940328 review-r7.md:-7971248995 dispositions-r7.md:-7971276235 review-r8.md:-7972543149 dispositions-r8.md:-7972702364 review-r9.md:-7973125756 dispositions-r9.md:-7973127462 review-r10.md:-7974162867 dispositions-r10.md:-7974170255`
+- `v26-check-1132.md` is -7974516739: the mock checked, row by row for the 18 inputs, against RebarX UI quality's v26 checklist (#1644 -7973478070). Its one difference, Long values, is on the page for the owner to judge. Four grid gaps that no record held are filed on #1289 (-7974525279). The session corrected its row heights before posting, and says so at the end of its misses. Its scripts are in `v26check/`: `m.py` holds the shared helpers, and `rows.py` is the session's own correction.
 - `probe-1643.md` is #1643 -7970715628: the probe in the window that Q3 quotes, and whose four cases the builder checks.
 - `answers.md` is -7955839136: the owner's earlier answers on these inputs.
 
