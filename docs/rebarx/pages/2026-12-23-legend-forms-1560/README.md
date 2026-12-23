@@ -73,9 +73,37 @@ So every number on the page holds.
     §3.13. The 4th edition in the library is a scan without text;
   - BS 8666:2020.
 
-## Not done yet
+## The owner's answers: #1560 is settled
 
-- The owner's answers to the three questions.
-- Recording them here and on #1560, and telling the coordinator whether #1560 is buildable.
+2026-12-23, word for word:
 
-Waits on muhammadbayoumi/Xadd-in#1560: the owner's answers to the three questions.
+> «A · مفتاح في كتلة خاصة فوق الملاحظات (مُوصى به)»
+
+> «D · d في كل مكان (مُوصى به)»
+
+> «F · بلا فاصل في اللوحات (مُوصى به)»
+
+**The legend (A).** A LEGEND block stands above NOTES in the blocks column.
+- It lists the symbols and abbreviations printed on its own sheet. Each one is drawn as the sheet draws it, beside its
+  meaning. On CS-02 that is 12 entries in 6 rows of 2, and the block is 33.4 mm tall.
+- The key plan takes what is left: 160.9 mm on CS-02 with #1557's 60 mm title block, and 108.1 mm on CS-09.
+- Sheet 3 (#1597) draws the same column through `RebarXSheet2.Paper`, so it carries a legend too, with its own
+  entries.
+
+**The lap's multiple (D).** It is `d` everywhere.
+- The 3 lap labels on CS-02's drawings change from `LAP 1500 mm (60Ø)` to `LAP 1500 mm (60d)`. They come from
+  `BarLabels.Lap`, which draws in both the window and the sheets.
+- The notes already write `60d`.
+
+**Thousands (F).** The sheets write no separator.
+- «في اللوحات» is plural, so this covers every sheet the tool exports.
+- The 14 texts on CS-02 that write a comma today change. For example:
+  - `L = 12000`;
+  - `A = 1050`;
+  - `BARS ARE CUT FROM 12000 mm STOCK LENGTHS`;
+  - the notes' laps, `60d = 1500 mm (H25)`;
+  - #1557's subtitle, `24 PILES · DIAMETER 1200 · ELEVATION AND SECTIONS`.
+- The window's tables and fields keep Excel's commas (v26). Its Drawing tab shows the sheets' own scenes, so it shows
+  them as the sheets print them.
+
+The record, with what the build touches, is on #1560.
