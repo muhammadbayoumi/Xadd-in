@@ -7,8 +7,8 @@ study settled, to confirm, and Q3 (whether a row copied from Excel pastes across
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r12.md (-7976084706), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), dispositions-r12.md (-7976075921), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r13.md (-7977141694), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), dispositions-r12.md (-7976075921), dispositions-r13.md (-7977118443), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r12.md": "#1132 -7976084706",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "dispositions-r12.md": "#1132 -7976075921", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r13.md": "#1132 -7977141694",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "dispositions-r12.md": "#1132 -7976075921", "dispositions-r13.md": "#1132 -7977118443", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -568,11 +568,12 @@ def build(args) -> tuple[str, dict]:
         ("One value", z_excel[2], z_excel[2], 1, "over a zone"),
         ("One column of three zones", z_excel[2], z_excel[2], 3, "over three zones"),
     ]
-    # #1658 -7974463452 read four of these where no type is chosen: a whole row and a zone's sizes refused at From–to,
-    # the two inputs and a Length alone applied. The session's own reading (R10-2): where a type is chosen, the page
-    # fills Type and No., so a whole row is refused at Type wherever From–to sits.
+    # #1658 -7974463452 read four of these, naming no state: a whole row and a zone's sizes refused at From–to, the two
+    # inputs and a Length alone applied. The session's own reading of ZoneFillOf and CageShowsTypes (R10-2, R13-1):
+    # those are the outcomes where no type is chosen, which is only while Pile types could not be read; where a type is
+    # chosen, the page fills Type and No., so a whole row is refused at Type wherever From–to sits.
     z_read = {0: False, 2: False, 3: True, 4: True}
-    z_rows, z_taken, z_taken_moved, z_free_moved = [], 0, 0, 0
+    z_rows, z_taken, z_taken_moved, z_free_moved, z_free_drawn = [], 0, 0, 0, 0
     for i, (name, first, final, lines, where) in enumerate(z_cases):
         width = z_excel.index(final) - z_excel.index(first) + 1
         ok_drawn, said_drawn = zone_paste(z_drawn, first, width)
@@ -580,12 +581,13 @@ def build(args) -> tuple[str, dict]:
         ok_free, said_free = zone_paste(z_drawn, first, width, ())
         ok_free_moved, _ = zone_paste(z_moved, first, width, ())
         if i in z_read and (ok_free != z_read[i] or ok_drawn != z_read[i]):
-            raise SystemExit("Q3: %r does not do what #1658 -7974463452 read, where no type is chosen" % name)
+            raise SystemExit("Q3: %r does not give the outcome #1658 -7974463452 read" % name)
         if i == 0 and not said_free.startswith("Refused at " + span):
             raise SystemExit("Q3: #1658 -7974463452 reads a whole zone row as refused at From–to")
         if i == 0 and ok_moved:
             raise SystemExit("Q3: a whole zone row would be taken with From–to moved, against the session's reading")
         z_free_moved += ok_free_moved
+        z_free_drawn += ok_free
         z_taken += ok_drawn
         z_taken_moved += ok_moved
         paste_numbers |= {str(width), str(lines)}
@@ -596,10 +598,13 @@ def build(args) -> tuple[str, dict]:
     z_gained = z_taken_moved - z_taken
     if z_free_moved != len(z_cases):
         raise SystemExit("Q3: with no type chosen, From–to after the inputs no longer takes every zone paste")
+    if z_free_drawn != z_taken:
+        raise SystemExit("Q3: as drawn, the zone tables no longer take as many pastes with no type chosen as with one")
     paste_numbers |= {str(len(z_cases)), str(z_taken), str(z_refused), str(z_taken_moved), str(z_gained)}
     z_others = ", and ".join("%s and %s for %s" % (a, b, where) for where, (a, b) in zone_inputs[1:])
     z_table = ('<div class="scroll"><table><thead><tr><th>Copied from Excel</th><th>Its columns</th><th>Values</th>'
-               "<th>Pasted</th><th>As drawn</th><th>Had From–to come after the inputs</th></tr></thead><tbody>"
+               "<th>Pasted</th><th>As drawn, a type chosen</th><th>Had From–to come after the inputs, a type chosen</th>"
+               "</tr></thead><tbody>"
                + "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % esc(x) for x in r) for r in z_rows)
                + "</tbody></table></div>")
     paste_table += (
@@ -607,11 +612,13 @@ def build(args) -> tuple[str, dict]:
         "Excel's zone table holds its columns side by side: %s for %s, with %s, in place of %s and %s. In the window, "
         "From–to sits right after %s, and the results after the last column. Where a type is chosen, as one is once "
         "Pile types holds a type, the page fills %s and %s and closes them to a paste. #1658 reads a whole row as "
-        "refused at From–to: that is where no type is chosen, as when Pile types holds no type or is not read, and "
-        "there From–to after the inputs would take all %d. Excel's zone table has no From–to at all. Where a type is "
+        "refused at From–to: that is where no type is chosen, which is only while Pile types could not be read. A "
+        "Pile types read with no type shows Pile types itself on Cage, with no zone table. Where no type is chosen, "
+        "From–to after the inputs would take all %d. Excel's zone table has no From–to at all. Where a type is "
         "chosen, the last column moves From–to after the inputs only to show that it would not be enough: "
         "a whole row would still be refused, at %s.</p><p>As drawn, the zone tables take %d of these %d pastes and "
-        "refuse %d; with From–to after the inputs, they would take %d.</p>%s"
+        "refuse %d, whether a type is chosen or not; with From–to after the inputs, they would take %d where a type "
+        "is chosen. The table gives each paste where a type is chosen.</p>%s"
         % (", ".join(z_excel), zone_inputs[0][0], z_others, z_excel[3], z_excel[4], z_excel[2], z_filled[0],
            z_filled[1], len(z_cases), z_excel[0], z_taken, len(z_cases), z_refused, z_taken_moved, z_table))
     refusal = "Error: [words pending #296]"
@@ -762,8 +769,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a twelfth time, after the review's twelfth round, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r12.md") for b in blocks(record["stage4-r12.md"])))
+                "a thirteenth time, after the review's thirteenth round, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r13.md") for b in blocks(record["stage4-r13.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
