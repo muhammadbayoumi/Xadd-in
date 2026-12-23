@@ -111,6 +111,51 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Fact]
+        public void Cells_selected_beside_each_other_have_no_line_between_them_and_the_row_s_bar_stays()
+        {
+            TableEditorColours colours = TableEditorColours.For(Light);
+            With(Light, (window, view, table) =>
+            {
+                Shown(table);
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                DataGridViewColumn next = editor.Columns.GetNextColumn(editor.Columns["Pile"], DataGridViewElementStates.Visible, DataGridViewElementStates.None);
+                editor.Rows[0].Cells[next.Index].Selected = true;
+                int ring = colours.SelectionRing.ToArgb();
+                using (Bitmap picture = Drawn(table))
+                {
+                    Rectangle first = PlaceOf(table, 0, "Pile"), second = PlaceOf(table, 0, next.Name);
+                    int y = first.Top + 4;
+                    Assert.NotEqual(ring, picture.GetPixel(first.Right - 2, y).ToArgb());
+                    Assert.NotEqual(ring, picture.GetPixel(second.Left, y).ToArgb());
+                    Assert.Equal(ring, picture.GetPixel(second.Right - 2, y).ToArgb());
+                    // The current row's bar, 3 px, and the ring after it.
+                    for (int x = 0; x < 3; x++)
+                        Assert.Equal(colours.CurrentRowBar.ToArgb(), picture.GetPixel(first.Left + x, y).ToArgb());
+                    Assert.Equal(ring, picture.GetPixel(first.Left + 3, y).ToArgb());
+                }
+            });
+        }
+
+        [Fact]
+        public void The_delete_cell_on_the_keyboard_keeps_its_row_s_ground()
+        {
+            With(Light, (window, view, table) =>
+            {
+                Shown(table);
+                TableEditor editor = table.Editor;
+                DataGridViewColumn delete = editor.Columns.GetLastColumn(DataGridViewElementStates.Visible, DataGridViewElementStates.None);
+                Assert.IsType<TableDeleteCell>(editor.Rows[0].Cells[delete.Index]);
+                editor.CurrentCell = editor.Rows[0].Cells[delete.Index];
+                using (Bitmap picture = Drawn(table))
+                {
+                    Rectangle at = PlaceOf(table, 0, delete.Name);
+                    Assert.Equal(TableEditorColours.For(Light).CurrentRow.Value.ToArgb(), picture.GetPixel(at.Left + 3, at.Top + 3).ToArgb());
+                }
+            });
+        }
+
         [Theory]
         [InlineData("Length")]
         [InlineData("Pile")]
