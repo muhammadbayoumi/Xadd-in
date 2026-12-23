@@ -94,6 +94,10 @@ namespace mbi.rebarx.ui.drawing
         // ring's foot, and the detail ending 1.5 mm under the label's line (s2:776).
         private const double RingWidthMm = 0.6, LapInsideMm = 1, LapOutMm = 9, RingLabelUnderMm = 6.5, RingFootMm = 1.5;
 
+        // The lap's extension lines and ticks end 6 DIP past its arc (DimensionLayout.OvershootDip), 1.6 mm; a label's capitals
+        // stand 4.8 mm over its foot: 3.5 mm, and Segoe UI's 0.251 em under the baseline.
+        private const double LapEndMm = 1.6, LabelTopMm = 4.8;
+
         private const double FullTurn = 2 * Math.PI;
 
         private static readonly Point2 Origin = new Point2(0, 0);
@@ -268,7 +272,25 @@ namespace mbi.rebarx.ui.drawing
 
         // s2:776: from the detail's top to 1.5 mm under the label's line, the ring at the scale.
         private static double RingHeight(ScheduleBar ring, double ratio)
-            => BodyTopMm + ring.A.Value / ratio + RingLabelUnderMm + RingFootMm;
+            => RingTop(ring, ratio) + ring.A.Value / ratio + RingLabelUnder(ring, ratio) + RingFootMm;
+
+        // How far the lap's dimension reaches over the ring, and as far under it, mm of paper: its arc and the ends of its
+        // extension lines, round the ring's centre. Zero for a lap short enough to stay beside the ring.
+        private static double LapPast(ScheduleBar ring, double ratio)
+        {
+            double r = ring.A.Value / 2 / ratio, half = LapShare(ring) * Math.PI;
+            return Math.Max(0, (r + LapOutMm + LapEndMm) * Math.Sin(Math.Min(half, Math.PI / 2)) - r);
+        }
+
+        // The ring's top under the detail's, and its label's foot under the ring: the page's, or as much more as keeps the
+        // lap's dimension 1 mm clear of the title's foot and of the label's capitals (#1745).
+        private static double RingTop(ScheduleBar ring, double ratio) => Math.Max(BodyTopMm, TitleDownMm + LapPast(ring, ratio) + 1);
+
+        private static double RingLabelUnder(ScheduleBar ring, double ratio)
+            => Math.Max(RingLabelUnderMm, LapPast(ring, ratio) + 1 + LabelTopMm);
+
+        // The part of the ring's centre line its lap takes.
+        private static double LapShare(ScheduleBar ring) => ring.B.Value / (Math.PI * (ring.A.Value - ring.Bar));
 
         private static double DrawRing(PileTypeSchedule type, RingZoneRow zone, double at, Paper paper, double top, EntityRef pile,
                                        List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
@@ -276,8 +298,8 @@ namespace mbi.rebarx.ui.drawing
             ScheduleBar ring = Ring(type, zone, at);
             double a = ring.A.Value, b = ring.B.Value, bar = ring.Bar;
             double r = a / 2 / paper.Ratio;                                                 // mm of paper
-            Point2 centre = paper.P(r, top - BodyTopMm - r);
-            double cy = top - BodyTopMm - r;
+            double cy = top - RingTop(ring, paper.Ratio) - r;
+            Point2 centre = paper.P(r, cy);
             var entity = new EntityRef(PileEntities.Bar, ring.Mark);
             var stroke = new StrokeStyle(PileRoles.Ring, LineKind.Solid, RingWidthMm, SizeUnit.Paper);
 
@@ -289,7 +311,7 @@ namespace mbi.rebarx.ui.drawing
 
             // s2:748-753: the lap, the arc it takes on the ring's centre line, drawn 1 mm inside the ring on its right side,
             // centred on its axis. s2's y runs down, so its angles turn sign here; they are symmetric about 0, so the arc is the same.
-            double frac = b / (Math.PI * (a - bar));
+            double frac = LapShare(ring);
             double start = -Math.PI * frac, sweep = FullTurn * frac;
             lines.Add(new Arc(entity, centre, (r - LapInsideMm) * paper.Mm, start, sweep, stroke));
 
@@ -308,7 +330,7 @@ namespace mbi.rebarx.ui.drawing
             // s2:771-773, decision 4: the label under the ring.
             string words = BarLabels.Of(ring.Mark, ring.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar, type.ShapeReference)
                                                    + " @" + zone.Spacing.ToString("g", CultureInfo.InvariantCulture), ring.Length);
-            texts.Add(new Label(entity, paper.P(0, cy - r - RingLabelUnderMm), words, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0,
+            texts.Add(new Label(entity, paper.P(0, cy - r - RingLabelUnder(ring, paper.Ratio)), words, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0,
                                 PileRoles.Annotation));
             return RingHeight(ring, paper.Ratio);
         }

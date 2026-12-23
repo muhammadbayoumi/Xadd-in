@@ -352,9 +352,9 @@ namespace mbi.platform.drawing.pdf
                 Words(metres, new Point2(x + s / 2, y + s * SymbolLayout.ScaleBarTextLift), s * SymbolLayout.ScaleBarEm, 0, LabelAlignment.BottomCentre, false, ink);
             }
 
-            // A label at its anchor on paper, its em in millimetres and its direction steepened by the exaggeration.
+            // A label at its anchor on paper, its em in millimetres (Label.Em) and its direction steepened by the exaggeration.
             private void Text(Label label, PaperTransform paper)
-                => Words(label.Text, paper.ToPaper(label.Anchor), paper.PaperLength(label.Size, label.Unit), paper.ToPaperAngle(label.Angle),
+                => Words(label.Text, paper.ToPaper(label.Anchor), paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle),
                          label.Alignment, label.Halo, Gray(label.Role));
 
             // Text in a box whose `alignment` point sits on `at`, turned `angle` radians: each line the font's ascent plus

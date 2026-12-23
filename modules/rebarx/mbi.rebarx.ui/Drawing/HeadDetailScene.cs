@@ -28,7 +28,10 @@ namespace mbi.rebarx.ui.drawing
 
         // Across, mm: left of the break, the thickness's dimension 8 mm out (s10:201) and its text; the least of the cap
         // drawn beside the pile, for the projection's dimension 10 mm out from the bars (s10:204).
-        private const double LeftMm = 14, ThicknessOutMm = 8, ProjectionOutMm = 10, BesideMm = 15;
+        private const double LeftMm = 16, ThicknessOutMm = 8, ProjectionOutMm = 10, BesideMm = 17;
+
+        // What more of a cap is drawn beside the pile where PILE CAP stands over it on one line, 19.5 mm long, clear of the break.
+        private const double ThinBesideMm = 4;
 
         // The least of the pile drawn under the cut-off, mm of the model: rev 7's 300 (CAP_BELOW). More is drawn where the
         // slot has the room, until the callouts beside it end level with the pile's break.
@@ -36,10 +39,10 @@ namespace mbi.rebarx.ui.drawing
 
         // The first ring and turn's dimension, mm: its text hangs level under its line, this far under the soffit or, without a
         // cap, the cut-off: 75 mm is 3.75 mm of paper at 1:20, too short for a text along it (#1802).
-        private const double FirstTieDownMm = 6.5;
+        private const double FirstTieDownMm = 7.8;
 
         // The callouts, mm: their texts right of the pile's face, the first this far under the soffit, clear of its hung text.
-        private const double CalloutOutMm = 7, CalloutDownMm = 7.5;
+        private const double CalloutOutMm = 7, CalloutDownMm = 9.5;
 
         /// <summary>The scale and the extents the detail is drawn with in its slot.</summary>
         internal sealed class Plan
@@ -71,7 +74,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double pile = type.Row.Diameter / 2 / ratio, below = (heightMm - TopMm - FootMm) * ratio - over;
                 double half = type.Cap == null ? pile + BesideMm : Math.Min(type.Row.Diameter / ratio, room / 2);
-                half = Math.Max(half, pile + BesideMm);
+                half = Math.Max(half, pile + BesideMm + (Thin(type, ratio) ? ThinBesideMm : 0));
                 bool last = ratio == Ratios[Ratios.Length - 1];
                 if ((below < least || 2 * half > room) && !last) continue;
                 // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
@@ -121,7 +124,7 @@ namespace mbi.rebarx.ui.drawing
             Polyline Edge(params (double X, double Y)[] at)
                 => new Polyline(pile, at.Select(p => paper.P(p.X, p.Y)).ToArray(), false, PileStrokes.Concrete);
             concrete.Add(Edge((-face, foot), (-face, 0), (face, 0), (face, foot)));
-            concrete.Add(Edge((-face - 4, foot), (-2, foot), (0, foot + 3), (2, foot - 3), (4, foot), (face + 4, foot)));
+            concrete.Add(Edge((-face - 4, foot), (-2, foot), (0, foot + 2), (2, foot - 2), (4, foot), (face + 4, foot)));
             if (type.Cap != null)
             {
                 concrete.Add(Fill(pile, paper, -half, half, soffit, top));
@@ -161,8 +164,8 @@ namespace mbi.rebarx.ui.drawing
                 notes.Add(Dim(pile, paper, -half, top, soffit, ThicknessOutMm, type.Cap.Thickness));
                 // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
                 double over = top - projection / sc;
-                bool thin = top - soffit < 10;
-                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, thin ? top + 3 : (top + soffit) / 2),
+                bool thin = Thin(type, sc);
+                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, thin ? top + 3.5 : (top + soffit) / 2),
                                     over >= 8 || thin ? "PILE CAP" : "PILE\nCAP",
                                     RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation));
             }
@@ -180,7 +183,7 @@ namespace mbi.rebarx.ui.drawing
                                         DetailParts.Length(first), RebarXSheet2.TextMm, SizeUnit.Paper,
                                         paper.P(line, Math.Min(soffit, -first / sc) - FirstTieDownMm), PileRoles.Annotation));
             }
-            notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.5), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
+            notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.2), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             layers.Add(new Layer("head.texts", PileRoles.Annotation, notes, 1));
             return new Scene(new Point2(0, 0), layers, 1, version);
@@ -211,22 +214,26 @@ namespace mbi.rebarx.ui.drawing
             // of the CAP TOP and SOFFIT texts either side: no line passes over a text (#1230). Never nearer than 1 mm to the pile.
             double texts = elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                 .Where(l => l.Text.StartsWith("CAP TOP ", StringComparison.Ordinal) || l.Text.StartsWith("SOFFIT ", StringComparison.Ordinal))
-                .Select(l => Math.Abs(l.Anchor.X) / mm - 0.55 * l.Size * PaperTransform.MillimetresPerInch / 96 * l.Text.Length)
+                .Select(l => Math.Abs(l.Anchor.X) / mm - 0.55 * l.Em * l.Text.Length)
                 .DefaultIfEmpty(double.PositiveInfinity).Min();
             double right = Math.Max(face + 1, Math.Min(face + Math.Min(6, 15 * pixel), texts - 1));
             double high = Math.Min(top - 1.5, room - 0.5), low = Y(-plan.Below) - 1;
             // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
+            // Where that is left of the box's corner, the leader starts under the name's start, not to cross it.
             double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);
             return new Layer("detail-box.head", PileRoles.Annotation, new Primitive[]
             {
                 new Polyline(pile, new[] { P(-right, high), P(right, high), P(right, low), P(-right, low) }, true, DetailParts.DetailBox),
-                new Polyline(pile, new[] { P(right, high), P(x1, y1), P(x1 + 1.5, y1) }, false, DetailParts.Leader),
+                new Polyline(pile, new[] { P(Math.Min(right, x1), high), P(x1, y1), P(x1 + 1.5, y1) }, false, DetailParts.Leader),
                 new Label(pile, P(x1 + 2.5, y1), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
             }, 1);
         }
 
         /// <summary>How far the bars at the cut-off stand up over it, mm: the furthest one's start, as the core cut it.</summary>
         private static double Projection(PileTypeSchedule type) => Math.Max(0, -DetailParts.BarsAt(type, 0).Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
+
+        // Whether the cap is drawn too thin at 1:ratio for PILE CAP on two lines, 11.4 mm of letters.
+        private static bool Thin(PileTypeSchedule type, double ratio) => type.Cap != null && type.Cap.Thickness / ratio < 12;
 
         // The highest ring or spiral turn as the core placed it: its mark, the radius it is drawn at and its depth under the cut-off.
         private static (string Mark, double Radius, double At) FirstTie(PileTypeSchedule type)

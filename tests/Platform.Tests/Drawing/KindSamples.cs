@@ -33,10 +33,10 @@ namespace Platform.Tests.Drawing
                 new Marker(Entity("marker"), P(0, 0), MarkerKind.Ring, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Marker(Entity("dot"), P(0, 0), MarkerKind.Dot, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
                 new Marker(Entity("cross"), P(0, 0), MarkerKind.Cross, Pick(unit, 16, 4, 0.6), unit, "drawing.bar"),
-                new Label(Entity("label"), P(0, 0), "P1\n20T25", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomLeft, 0.5, "drawing.annotation"),
+                new Label(Entity("label"), P(0, 0), "P1\n20T25", Pick(unit, 14, 3.5, 0.4) * Label.CapHeightPerEm, unit, LabelAlignment.BottomLeft, 0.5, "drawing.annotation"),
                 // Its box lies above its anchor: PickTests probes each label straight down from its anchor, and from the
                 // middle of a centred label's box that probe never leaves the box.
-                new Label(Entity("halo-label"), P(0, 0), "A", Pick(unit, 14, 3.5, 0.4), unit, LabelAlignment.BottomCentre, 0, "drawing.annotation", true),
+                new Label(Entity("halo-label"), P(0, 0), "A", Pick(unit, 14, 3.5, 0.4) * Label.CapHeightPerEm, unit, LabelAlignment.BottomCentre, 0, "drawing.annotation", true),
                 new Symbol(Entity("symbol"), SymbolKind.NorthArrow, P(0, 0), 24),
                 new Symbol(Entity("scale-bar"), SymbolKind.ScaleBar, P(0, 0), 24),
                 // A dimension (#141 phase 2): the distance from (0, 0) to (2, 0) on a line half a metre below it, its
@@ -69,7 +69,7 @@ namespace Platform.Tests.Drawing
                     // Glyphs a little wider than common text (1.36 em at most, #331 issuecomment-7671385060), lines 1.33 em
                     // apart, and a halo's band, 2 DIP, round them (#141 phase 2).
                     string[] lines = label.Text.Split('\n');
-                    double em = Pixels(label.Size, label.Unit, view);
+                    double em = Pixels(label.Em, label.Unit, view);
                     double width = lines.Max(line => line.Length) * 1.36 * em, height = lines.Length * 1.33 * em;
                     return Math.Sqrt(width * width + height * height) + (label.Halo ? Pixels(Label.HaloDip, SizeUnit.Device, view) : 0);
                 case Symbol symbol:
@@ -81,7 +81,7 @@ namespace Platform.Tests.Drawing
                     // and half its 1 DIP; a tick 4 x sqrt(2) and half its 1.6, which is 6.46. Its text follows the
                     // label's rule, and its halo's band is always there (#141 phase 2), from an anchor among those points.
                     string[] text = dimension.Text.Split('\n');
-                    double size = Pixels(dimension.Size, dimension.Unit, view);
+                    double size = Pixels(dimension.Size / Label.CapHeightPerEm, dimension.Unit, view);
                     double across = text.Max(line => line.Length) * 1.36 * size, up = text.Length * 1.33 * size;
                     return Math.Max(Pixels(6.5, SizeUnit.Device, view),
                                     Math.Sqrt(across * across + up * up) + Pixels(Label.HaloDip, SizeUnit.Device, view));
@@ -89,7 +89,7 @@ namespace Platform.Tests.Drawing
                     // The dimension's rule (#141 phase 2), its text's term with the anchor's lift too: it stands
                     // Label.HaloDip off the dimension arc's middle, which lies in the bounds (#1328 part a2).
                     string[] words = arcDimension.Text.Split('\n');
-                    double font = Pixels(arcDimension.Size, arcDimension.Unit, view);
+                    double font = Pixels(arcDimension.Size / Label.CapHeightPerEm, arcDimension.Unit, view);
                     double wide = words.Max(line => line.Length) * 1.36 * font, tall = words.Length * 1.33 * font;
                     return Math.Max(Pixels(6.5, SizeUnit.Device, view),
                                     Math.Sqrt(wide * wide + tall * tall) + 2 * Pixels(Label.HaloDip, SizeUnit.Device, view));
@@ -186,7 +186,7 @@ namespace Platform.Tests.Drawing
                                                 arcDimension.Centre.Y + radius * Math.Sin(arcDimension.StartAngle + arcDimension.SweepAngle * i / 64)));
                     Bounds geometry = Bounds.Of(arcs);
                     if (arcDimension.Unit != SizeUnit.World) return geometry;
-                    double box = Math.Sqrt(Math.Pow(arcDimension.Text.Length * 1.5 * arcDimension.Size, 2) + Math.Pow(1.5 * arcDimension.Size, 2));
+                    double box = Math.Sqrt(Math.Pow(arcDimension.Text.Length * 1.5, 2) + Math.Pow(1.5, 2)) * arcDimension.Size / Label.CapHeightPerEm;
                     double outer = arcDimension.Radius + arcDimension.Offset, half = arcDimension.StartAngle + arcDimension.SweepAngle / 2;
                     Point2 middle = new Point2(arcDimension.Centre.X + outer * Math.Cos(half), arcDimension.Centre.Y + outer * Math.Sin(half));
                     return geometry.Union(Bounds.Of(middle).Inflate(box, box));
