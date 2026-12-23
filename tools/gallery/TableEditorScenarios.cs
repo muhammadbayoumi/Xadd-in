@@ -105,7 +105,7 @@ namespace mbi.gallery
                 }, null, h => new[]
             {
                 Whole(h),
-                RowHeaderOf(h, 120, "Row 121 of 200 at the top"),
+                FirstOf(h, 120, "Row 121 of 200 at the top"),
                 Cell(h, 120, "Pile", "Pile frozen: in view scrolled to the end"),
                 Delete(h, 120, "× frozen after Pile: in view scrolled to the end"),
             });
@@ -182,7 +182,7 @@ namespace mbi.gallery
             {
                 Whole(h),
                 Cell(h, 1, "Easting", "Editor kept open on the refused text"),
-                RowHeaderOf(h, 1, "Row glyph: Windows' error glyph, tooltip 'Error: 'Easting' needs a number, not the text '512 343.80'.'"),
+                FirstOf(h, 1, "The row's first cell: its text in the error's colour, with the edge"),
             });
 
             yield return Make("Piles, row menu open", name, theme, () => Editor(RebarXTables.Piles, theme),
@@ -195,7 +195,7 @@ namespace mbi.gallery
                 }, h => h.Editor.RowMenu.Visible, h => new[]
             {
                 Whole(h),
-                RowHeaderOf(h, 3, "Row header of B-01, its row selected"),
+                FirstOf(h, 3, "B-01, its row selected"),
                 Area(h, "Row menu: Delete row, Show in sheet (Windows' menu in the popover colours)", e => e.RectangleToClient(e.RowMenu.Bounds)),
             });
 
@@ -316,7 +316,7 @@ namespace mbi.gallery
                 Whole(h),
                 Cell(h, 0, "Toe", "Warning on its glyph, 'Warning:' first; the row in warning-600"),
                 Cell(h, 1, "Easting", "Conflict: Excel's value shown again, its words on the glyph; the row in destructive-600"),
-                RowHeaderOf(h, 3, "Refused delete: the row header's glyph, 'Error:' first"),
+                FirstOf(h, 3, "Refused delete: the glyph on the row's first cell, 'Row error:' first"),
             });
         }
 
@@ -415,8 +415,8 @@ namespace mbi.gallery
         private static Marker Delete(TableEditorHost host, int row, string element) =>
             Area(host, element, e => e.GetCellDisplayRectangle(e.DeleteColumn.Index, row, false));
 
-        private static Marker RowHeaderOf(TableEditorHost host, int row, string element) =>
-            Area(host, element, e => e.GetCellDisplayRectangle(-1, row, false));
+        private static Marker FirstOf(TableEditorHost host, int row, string element) =>
+            Area(host, element, e => e.GetCellDisplayRectangle(e.Columns.GetFirstColumn(DataGridViewElementStates.Visible).Index, row, false));
 
         /// <summary>An editor that shows the × of some rows under the pointer or pressed, for a still picture.</summary>
         private sealed class ShownStatesEditor : TableEditor
