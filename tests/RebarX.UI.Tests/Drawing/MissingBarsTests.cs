@@ -35,6 +35,7 @@ namespace RebarX.UI.Tests
                 yield return new object[] { "blank spiral bar", four, "mr" };
                 yield return new object[] { "blank ring bar", four, "ms" };
                 yield return new object[] { "blank main bar", four, "s" };
+                yield return new object[] { "no bars", four, "" };
             }
         }
 
@@ -107,7 +108,7 @@ namespace RebarX.UI.Tests
         internal static PileProject Project(string missing, bool four)
         {
             double Bar(string of, double size) => missing == "blank " + of + " bar" ? double.NaN : size;
-            bool Has(string of) => missing != "no " + of;
+            bool Has(string of) => missing != "no " + of && missing != "no bars";
             PileProject whole = Example.InCode();
             double spiral = Bar("spiral", 12), main = Bar("main", 25);
             SpiralZoneRow[] spirals = four

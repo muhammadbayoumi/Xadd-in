@@ -455,17 +455,27 @@ namespace RebarX.UI.Tests
                 Assert.Equal((ButtonState.Inactive, "No pile type is drawn, so there's no sheet to export."), (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
         }
 
+        // Whether the Drawing tab says, right under its list of types, that the one shown has no cage.
+        private static bool SaysNoCage(Control body)
+        {
+            System.Windows.Forms.Label words = body.Controls.OfType<System.Windows.Forms.Label>().SingleOrDefault(l => l.Text == "Cage not entered yet");
+            if (words == null) return false;
+            Assert.Equal(body.Controls.GetChildIndex(body.Controls.OfType<ComboBox>().Single()) - 1, body.Controls.GetChildIndex(words));
+            return true;
+        }
+
         [Fact]
-        public void Export_WhereNoTypeHasACageYet_SaysWhatToType()
+        public void Export_WhereNoTypeHasACageYet_IsOffAndSaysWhatToType_AndTheOutlineIsDrawn()
         {
             var reader = Reader.Example();
             reader.Add(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }.Select(t => Sheet.Read(RebarXTables.Find(t))).ToArray());
             using (var content = Content(new Context(), reader))
             using (Control body = content.CreateTabBody(RebarXDrawingTab.TabId))
             {
-                Assert.Equal((ButtonState.Inactive, "There's no sheet to export yet. Type a pile type's zones in Cage first."),
+                Assert.Equal((ButtonState.Inactive, "P1 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first."),
                              (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
-                Assert.Contains(body.Controls.Cast<Control>(), c => c.Text == "Not drawn: P1 (cage not entered yet)");
+                Assert.True(SaysNoCage(body));
+                Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == RebarXDrawingTab.ElevationCaption("P1")).Scene);
             }
         }
 
@@ -691,7 +701,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void Export_WithATypeWhoseCageIsNotEntered_WritesTheReadyOne_AndNamesTheOtherAsNotDrawn(bool first)
+        public void Export_WithATypeWhoseCageIsNotEntered_WritesTheReadyOne_AndNamesTheOther(bool first)
         {
             // P2 is typed and has no zones yet (#1886): neither an error nor a warning, and still named beside the drawings.
             // Above the ready type or under it, the ready one is exported.
@@ -703,7 +713,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal((0, 0), (page.Errors, page.Warnings));
             TypeWarnings p2 = Assert.Single(page.Types);
-            Assert.Equal(("P2", false, "Not drawn: cage not entered yet"), (p2.Mark, p2.Drawn, p2.State));
+            Assert.Equal("P2", p2.Mark);
             Finding why = Assert.Single(p2.Findings);
             Assert.Equal((Severity.Info, "P2 has no main bar zones."), (why.Severity, why.Title));
             Assert.Contains("P2 has no spiral zones.", why.Detail);
@@ -715,8 +725,24 @@ namespace RebarX.UI.Tests
             {
                 Slot(Export(content)).Press();
                 Assert.Contains("P1", Assert.Single(context.Asked).ToString());
-                Assert.Contains(Squeezed("Not drawn: cage not entered yet"), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
-                Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("Bridge - Warnings.pdf (1 pile type not drawn).", StringComparison.Ordinal));
+                Assert.Contains(Squeezed("P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first."), PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf")));
+                Assert.Contains(content.Content.StatusItems, i => i.Text.EndsWith("Bridge - Warnings.pdf (1 pile type with no sheet).", StringComparison.Ordinal));
+
+                // The tab shows the ready type first. With P2 chosen its outline is drawn, and its export is off, for its own reason.
+                using (Control body = content.CreateTabBody(RebarXDrawingTab.TabId))
+                {
+                    ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                    Assert.Equal(("P1", false), ((string)picker.SelectedItem, SaysNoCage(body)));
+                    picker.SelectedItem = "P2";
+                    Assert.True(SaysNoCage(body));
+                    Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == RebarXDrawingTab.ElevationCaption("P2")).Scene);
+                    Assert.Equal((ButtonState.Inactive, "P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first."),
+                                 (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
+                    Assert.False(Slot(Export(content)).Press());
+                    Assert.Single(context.Asked);
+                    picker.SelectedItem = "P1";
+                    Assert.Equal((false, ButtonState.Active), (SaysNoCage(body), Slot(Export(content)).State));
+                }
             }
         }
 

@@ -193,9 +193,8 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[] { CellValue.FromText("Cage not entered yet") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             Assert.Equal((0, 0), Counted(reads));
-            // An export still says why the type has no bars.
-            Assert.Equal("1 pile type not drawn", Warnings(reads).Count);
-            Assert.Equal("Not drawn: cage not entered yet", Assert.Single(Warnings(reads).Types).State);
+            // The warnings page still says why the type has no bars.
+            Assert.Equal("P1 has no main bar zones.", Assert.Single(Assert.Single(Warnings(reads).Types).Findings).Title);
         }
 
         [Fact]

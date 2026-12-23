@@ -233,11 +233,6 @@ namespace mbi.rebarx.ui.results
                || finding.RuleId == PileRules.ValueImpossible
                   && finding.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)));
 
-        /// <summary>Whether a finding says a pile type has no zones, main bars or a spiral (#1886).</summary>
-        internal static bool IsNoZonesOf(Finding finding, string mark)
-            => finding.RuleId == PileRules.NoZones
-               && finding.Subjects.Contains(TableEntities.Cell(PileTables.Types, mark, RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)));
-
         private static bool IsOn(Finding finding, string mark, string column)
             => finding.RuleId == PileRules.ValueImpossible
                && finding.Subjects.Contains(TableEntities.Cell(PileTables.Types, mark, RebarXTables.HeaderOf(PileTables.Types, column)));
