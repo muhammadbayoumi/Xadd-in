@@ -136,7 +136,8 @@ namespace RebarX.Core.Tests.Support
         /// <summary>
         /// The zones' results (#1422): one for each zone row, in the order of the zone lists, each naming its table and row;
         /// only a longitudinal zone of 2 bars or more has a clear spacing, and only a spiral zone turns and a length, every
-        /// spiral zone when the spiral is not stopped and none when it is; stopped longitudinal bars have no clear spacing;
+        /// spiral zone when the spiral is not stopped and none when it is, both 0, with no bar, where the zone ends in the top
+        /// 75 mm (#1561); stopped longitudinal bars have no clear spacing;
         /// and S-01 warns a zone whose bars are not stopped on the very clear spacing the zone carries.
         /// </summary>
         private static void ZonesAgree(PileSchedule schedule, PileTypeSchedule type)
@@ -163,7 +164,9 @@ namespace RebarX.Core.Tests.Support
                 bool helix = spiral && !type.IsBlocked(BarRole.Spiral);
                 Assert.True(helix == zone.Turns.HasValue && helix == zone.SpiralLength.HasValue,
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
-                Assert.True(!helix || (zone.Turns.Value > 0 && zone.SpiralLength.Value > 0),
+                bool wound = row.To > PilePreferences.FirstTransverseBelowHead + BarCutting.Tolerance;
+                Assert.True(!helix || (wound ? zone.Turns.Value > 0 && zone.SpiralLength.Value > 0
+                                             : zone.Turns.Value == 0 && zone.SpiralLength.Value == 0 && zone.Marks.Count == 0),
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
             }
             if (type.IsBlocked(BarRole.Longitudinal)) return;

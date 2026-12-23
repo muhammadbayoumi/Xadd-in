@@ -149,6 +149,7 @@ namespace RebarX.Core.Tests
                 { "laps-each-bar-alone", 361 },
                 { "rings-even", 201 },
                 { "rings-from-top", 201 },
+                { "head-zones-in-the-top-75", 276 },     // #1561: a first zone that ends above, at and just below 75
                 { "rings-bs8666-2020", 201 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
                 { "bottom-cover", 566 },
                 { "bottom-cover-refused", 144 },

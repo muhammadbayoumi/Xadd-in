@@ -111,6 +111,7 @@ namespace mbi.gallery
             // Nothing found, with the status line's green sign in Mint's own green (#1683).
             yield return NoIssues("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
             yield return NoIssues("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
+            yield return RingsMissing("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             yield return NoSheet2("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
             yield return NoSheet2("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             yield return ListsTooLong("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
@@ -354,6 +355,7 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, OpenIssues);
             yield return NoIssues(pack, theme);
+            yield return RingsMissing(pack, theme);
             yield return new Scenario(Surface, pack + "-issues-long", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-checking", sizes, ShowMode.Modeless,
@@ -368,6 +370,15 @@ namespace mbi.gallery
         private static Scenario NoIssues(string pack, WindowTheme theme) =>
             new Scenario(Surface, pack + "-issues-empty", IssueSizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run), Checked, Markers, OpenIssues);
+
+        // Nothing found, in a workbook without the Rings table (#1805): the status line names it, with no sign.
+        private static Scenario RingsMissing(string pack, WindowTheme theme) =>
+            new Scenario(Surface, pack + "-issues-rings-missing", IssueSizes, ShowMode.Modeless, () =>
+            {
+                InMemoryTableStore tables = CheckedTables(issues: false, stock: 20000);
+                tables.Remove(RebarXTables.RingZones.TableId);
+                return OpenChecked(theme, tables, Checks.Run);
+            }, Checked, Markers, OpenIssues);
 
         private static void OpenIssues(Form form)
         {

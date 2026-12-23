@@ -44,6 +44,10 @@ The rules of v0.1, as this model and the core both apply them:
   every lap, where a bar line's pieces overlap (a stock-length lap, or the lap where the bar size changes), with
   every bar there: each place's bars as one bar as wide as they are together, or each bar alone (the LapClearSpacing
   option);
+- the first ring and the first spiral turn sit 75 mm below the pile head (#1561, the owner's answer
+  issuecomment-7965409129; ACI MNL-66(20), FND-150 item 9), a fixed rule: the zones stay typed from 0, where Z-01 checks
+  them, and are read from 75 down for their rings and turns; a zone that ends there or above makes no turn, and one that
+  ends above it no ring, the spiral's top end then being the next zone's; even rings are spread from 75;
 - rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap, dl being the
   largest bar present where the ring sits (where two sizes lap, the larger); a ring zone's rings run from its top at
   its spacing with a ring at its bottom where the spacing leaves none, or evenly with a ring at each end, or from its
@@ -781,11 +785,15 @@ def stretches(groups):
     return out
 
 
+FIRST_TRANSVERSE = 75.0      # mm below the pile head: the first ring and the first spiral turn (#1561)
+
+
 def spiral_bars(zones, Di, stock, lap_phi, end_turns, step, dim):
     """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends. With a
     dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556)."""
     extra = 1.5 if end_turns == "OneAndAHalf" else 0.0
     bars = []
+    zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones if z["to"] > FIRST_TRANSVERSE + TOL]
     for i, z in enumerate(zones):
         ds, pitch = z["bar"], z["pitch"]
         A = Di + 2 * ds
@@ -812,11 +820,14 @@ def ring_positions(z, mode):
     """A ring zone's rings: from its top at its spacing, with a ring at its bottom where the spacing leaves none
     (FromTopWithBottomRing); evenly, as few as keep the spacing at most its own, with a ring at each end (EvenWithBothEnds); or
     from its top at its spacing alone (FromTop)."""
-    length, spacing = z["to"] - z["from"], z["spacing"]
+    start, spacing = max(z["from"], FIRST_TRANSVERSE), z["spacing"]
+    length = z["to"] - start
+    if length < -TOL:
+        return []                                       # the zone ends above the first ring's level
     if mode == "EvenWithBothEnds":
         n = int(math.ceil((length - TOL) / spacing))
-        return [z["from"]] if n < 1 else [z["from"] + length * i / n for i in range(n + 1)]
-    at = [z["from"] + i * spacing for i in range(int(math.floor((length + TOL) / spacing)) + 1)]
+        return [start] if n < 1 else [start + length * i / n for i in range(n + 1)]
+    at = [start + i * spacing for i in range(int(math.floor((length + TOL) / spacing)) + 1)]
     if mode == "FromTopWithBottomRing" and at[-1] < z["to"] - TOL:
         at.append(z["to"])
     return at
@@ -830,8 +841,10 @@ def ring_bars(zones, Di, sizes, lap_phi, mode, step, dim, extra):
     for z in zones:
         dr = z["bar"]
         at = ring_positions(z, mode)
+        if not at:
+            continue
         last = at[-1]
-        if last_position is not None and abs(z["from"] - last_position) < TOL:
+        if last_position is not None and abs(at[0] - last_position) < TOL:
             at = at[1:]
         last_position = last
         marks = []                                  # [stretch, rings]
@@ -1480,17 +1493,33 @@ def cases():
 
     yield dict(
         id="rings-even",
-        note="Rings spread evenly with a ring at each end (RingDistribution EvenWithBothEnds). G1: T16 at 2.6 m over "
-             "12 m become 6 at 2.4 m; the T25 bars end at 7.3 m, so 4 rings sit inside them and 2 inside the T20. G2: "
-             "4 T16 over 0 to 5 m at 1.67 m, then 3 T12 to 12 m at 2.33 m, the ring at 5 m counted once, with the zone "
+        note="Rings spread evenly with a ring at each end (RingDistribution EvenWithBothEnds). G1: T16 at 2.6 m from "
+             "75 mm (#1561) to 12 m become 6 at 2.385 m; the T25 bars end at 7.3 m, so 4 rings sit inside them and 2 inside the T20. G2: "
+             "4 T16 over 75 mm to 5 m at 1.64 m, then 3 T12 to 12 m at 2.33 m, the ring at 5 m counted once, with the zone "
              "above.",
         input=rings("EvenWithBothEnds"))
     yield dict(
         id="rings-from-top",
         note="Rings from each zone's top at its spacing alone (RingDistribution FromTop), v0.1's first reading. G1: 5 "
-             "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then "
+             "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 75, 2,075 and 4,075 mm, then "
              "3 T12 from 5 m.",
         input=rings("FromTop"))
+    yield dict(
+        id="head-zones-in-the-top-75",
+        note="The first ring and turn sit 75 mm below the head (#1561), whatever the first zone. H1's first spiral and ring "
+             "zones end at 40: they make nothing, and the next zones start at 75, the spiral with its top end's turns. H2's "
+             "end at 75: no turn, and one ring at 75, which the next ring zone does not count again. H3's end at 80: a turn "
+             "of 5 mm and the end's, and one ring at 75 and one at 80, its bottom, which the next zone does not count again.",
+        input=dict(preferences=preferences(40.0, 60.0, 40.0),
+                   types=[dict(mark=m, diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2) for m in ("H1", "H2", "H3")],
+                   longitudinal=[{"type": m, "from": 0.0, "to": 12000.0, "count": 16, "bar": 20.0} for m in ("H1", "H2", "H3")],
+                   spiral=[z for m, end in (("H1", 40.0), ("H2", 75.0), ("H3", 80.0)) for z in
+                           ({"type": m, "from": 0.0, "to": end, "bar": 10.0, "pitch": 100.0},
+                            {"type": m, "from": end, "to": 12000.0, "bar": 10.0, "pitch": 150.0})],
+                   ring=[z for m, end in (("H1", 40.0), ("H2", 75.0), ("H3", 80.0)) for z in
+                         ({"type": m, "from": 0.0, "to": end, "bar": 16.0, "spacing": 1000.0},
+                          {"type": m, "from": end, "to": 12000.0, "bar": 16.0, "spacing": 2500.0})],
+                   piles=grid("A", "H1", 2) + grid("B", "H2", 2) + grid("C", "H3", 2)))
     yield dict(
         id="rings-bs8666-2020",
         note="rings-from-top under BS 8666:2020 (BarShapeReference Bs8666Of2020, #1555), whose shape 75 adds 25 mm to "

@@ -99,7 +99,7 @@ namespace RebarX.UI.Tests
             Finding halfLap = Single(workbook, PileRules.LastBarHalfLap);
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", halfLap.Title);
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 10,500 to 12,000 mm (−129.5 kg a pile).", halfLap.Detail);
+                         + " H20 bars by 500 mm, so that it runs from 10,500 to 12,000 mm (−129.4 kg a pile).", halfLap.Detail);
         }
 
         [Fact]

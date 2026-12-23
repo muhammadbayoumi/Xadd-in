@@ -16,13 +16,13 @@
    "Bar mark": "P1-02",
    "Type and size": "H12",
    "No. of members": 4,
-   "No. in each": 17,
-   "Total no.": 68,
+   "No. in each": 16,
+   "Total no.": 64,
    "Length": 12000,
    "Shape code": "77",
    "A": 1000,
    "B": 150,
-   "Mass": 724.5
+   "Mass": 681.8
   },
   {
    "Bar mark": "P1-03",
@@ -30,11 +30,11 @@
    "No. of members": 4,
    "No. in each": 1,
    "Total no.": 4,
-   "Length": 1575,
+   "Length": 11450,
    "Shape code": "77",
    "A": 1000,
    "B": 150,
-   "Mass": 5.6
+   "Mass": 40.7
   },
   {
    "Bar mark": "P1-04",
@@ -76,11 +76,11 @@
    "No. of members": 4,
    "No. in each": 1,
    "Total no.": 4,
-   "Length": 10850,
+   "Length": 9750,
    "Shape code": "77",
    "A": 700,
    "B": 150,
-   "Mass": 38.5
+   "Mass": 34.6
   },
   {
    "Bar mark": "P2-04",
@@ -122,11 +122,11 @@
    "No. of members": 2,
    "No. in each": 1,
    "Total no.": 2,
-   "Length": 3775,
+   "Length": 1750,
    "Shape code": "77",
    "A": 1300,
    "B": 150,
-   "Mass": 6.7
+   "Mass": 3.1
   },
   {
    "Bar mark": "P3-04",
