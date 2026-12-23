@@ -335,31 +335,16 @@ namespace mbi.platform.window
 
     /// <summary>
     /// The box a list cell is edited in (#1718): Windows' own for a combo box cell, made to take text as
-    /// <see cref="TableEditor"/> opens it. Windows wrote its own for a fixed list, so it tells the grid of no text typed, leaves
-    /// the cell on the caret keys, and is emptied when its list closes with no item picked.
+    /// <see cref="TableEditor"/> opens it. Windows wrote its own for a fixed list, so it tells the grid of no text typed, and
+    /// leaves the cell on the caret keys.
     /// </summary>
     internal sealed class TableChoiceBox : DataGridViewComboBoxEditingControl
     {
-        private string _typed = string.Empty;
-
         protected override void OnTextUpdate(EventArgs e)
         {
             base.OnTextUpdate(e);
-            _typed = Text;
             EditingControlValueChanged = true;
             EditingControlDataGridView?.NotifyCurrentCellDirty(true);
-        }
-
-        protected override void OnDropDown(EventArgs e)
-        {
-            _typed = Text;
-            base.OnDropDown(e);
-        }
-
-        protected override void OnDropDownClosed(EventArgs e)
-        {
-            if (SelectedIndex < 0 && Text.Length == 0) Text = _typed;
-            base.OnDropDownClosed(e);
         }
 
         /// <summary>Enter on an open list takes the item and is then the grid's own Enter: one press picks and moves down.</summary>
@@ -380,7 +365,6 @@ namespace mbi.platform.window
                         if (SelectionLength > 0 || SelectionStart > 0) return true;
                         break;
                     case Keys.Right:
-                    case Keys.Delete:
                         if (SelectionLength > 0 || SelectionStart < Text.Length) return true;
                         break;
                     case Keys.Home:

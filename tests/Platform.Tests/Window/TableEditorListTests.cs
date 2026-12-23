@@ -205,7 +205,11 @@ namespace Platform.Tests.Window
                     Assert.True(editor.EndEdit());
                 }
                 Assert.Empty(editor.Edited);
-            }, e => e.SetList("Type", new[] { "P1", "P2" }, NotAType),
+            }, e =>
+               {
+                   e.SetList("Type", new[] { "P1", "P2" }, NotAType);
+                   e.SetFallback(new BlankFallback("Type", r => T("P1"), "The first type")); // shown in the blank cell, not in its box
+               },
                Read(new[] { T("A-01"), T("P9"), N(16), T("Bored") }, new[] { T("A-02"), CellValue.Empty, N(20), T("Driven") }));
         }
 

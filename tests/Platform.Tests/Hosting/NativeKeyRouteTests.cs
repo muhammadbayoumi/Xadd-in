@@ -609,7 +609,7 @@ namespace Platform.Tests.Hosting
         [InlineData(Keys.None)] // another cell clicked
         public void A_value_off_the_list_outlives_the_list_opened_over_it(Keys close)
         {
-            // Windows empties the box as its list closes with no item picked.
+            // Windows' completion emptied the box as the list closed with no item picked.
             WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
                 TableEditor grid = table.Editor;
@@ -635,8 +635,18 @@ namespace Platform.Tests.Hosting
                 Press(Keys.Left);
                 Press(Keys.Delete);
                 Type("5");
+                Assert.Equal("25", grid.EditingControl.Text);
+
+                Press(Keys.Home);
+                Type("1");
+                Assert.Equal("125", grid.EditingControl.Text);
+                Press(Keys.Right);
+                Type("3");
+                Assert.Equal("1235", grid.EditingControl.Text);
+                Press(Keys.End);
+                Type("4");
                 Press(Keys.Enter);
-                Assert.Equal(CellValue.FromNumber(25), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(CellValue.FromNumber(12354), grid.Rows[0].Cells["Length"].Value);
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
