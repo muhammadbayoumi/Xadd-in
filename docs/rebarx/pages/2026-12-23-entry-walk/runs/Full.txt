@@ -1,0 +1,163 @@
+keyboard layout 4090409
+words: Label:No RebarX element in this workbook | Label:Choose an element to create its tables, or recognize a workbook that RebarX made before. | Button:Choose element  ▾ | ActionButton:Recognize this workbook
+at open  ->  focus: WindowRoot ''
+clicked Choose element  ->  focus: Button 'Choose element  ▾'
+  !! 1 key message(s) went to Excel's loop for Down
+  Down  ->  focus: Button 'Choose element  ▾'
+  Return  ->  focus: WindowRoot ''
+after Pile  ->  focus: WindowRoot ''
+words: Label:No pile types yet. | ActionButton:Add pile type
+== create: chars=0 tab=0 enter=1 click=1 other=1 | non-value=3
+PAGE settings  ->  focus: PageTree '' node 'Settings'
+  click setting «Cover»  ->  focus: grid Design and code row 10/18 'Cover/Value' value «75»
+  type «100»  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «100»
+  Return  ->  focus: grid Design and code row 11/18 'Bottom cover/Value' value «75»
+  type «100»  ->  focus: grid Design and code row 11/18 'Bottom cover/Value' EDITING «100»
+  Return  ->  focus: grid Design and code row 12/18 'Minimum clear spacing/Value' value «100»
+  (wheel: scrolled to «Project»)
+  click setting «Project»  ->  focus: grid Drawing sheet row 2/6 'Project/Value' value «»
+  type «RebarX cases: 01 simple pile»  ->  focus: grid Drawing sheet row 2/6 'Project/Value' EDITING «RebarX cases: 01 simple pile»
+  Return  ->  focus: grid Drawing sheet row 3/6 'Drawn by/Value' value «»
+  type «AB»  ->  focus: grid Drawing sheet row 3/6 'Drawn by/Value' EDITING «AB»
+  Return  ->  focus: grid Drawing sheet row 4/6 'Checked by/Value' value «»
+  type «CD»  ->  focus: grid Drawing sheet row 4/6 'Checked by/Value' EDITING «CD»
+  Return  ->  focus: grid Drawing sheet row 5/6 'Approved by/Value' value «»
+  type «EF»  ->  focus: grid Drawing sheet row 5/6 'Approved by/Value' EDITING «EF»
+  Return  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' value «»
+== Settings (6 values): chars=40 tab=0 enter=6 click=3 other=0 | non-value=9
+PAGE pile-types  ->  focus: PageTree '' node 'Pile types'
+  click «Add pile type»  ->  focus: grid  row 1/2 'Type' value «»
+  type «P1»  ->  focus: grid  row 1/2 'Type' EDITING «P1»
+  Tab  ->  focus: grid  row 1/2 'Diameter' value «»
+  type «1200»  ->  focus: grid  row 1/2 'Diameter' EDITING «1200»
+  Tab  ->  focus: grid  row 1/2 'Cover' value «100»
+  Tab  ->  focus: grid  row 1/2 'Cage length' value «»
+  type «9000»  ->  focus: grid  row 1/2 'Cage length' EDITING «9000»
+  Return  ->  focus: grid  row 2/2 'Cage length' value «»
+== Pile types (1 row, 3 values): chars=10 tab=3 enter=1 click=2 other=0 | non-value=6
+  MARK row mark 1: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Type: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Pile count: Error: V-01 Error (type P1, field PileCount, value empty, min 0, max 100000, whole true)
+PAGE cage  ->  focus: PageTree '' node 'Cage'
+WORDS Label:No longitudinal zones yet. | ActionButton:Add zone | Label:No spiral zones yet. | Label:No ring zones yet.
+STATUS rebarx.calculate=Calculate · inputs changed
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  type «9000»  ->  focus: grid  row 1/2 'Length' EDITING «9000»
+  Tab  ->  focus: grid  row 1/2 'Count' value «»
+  type «12»  ->  focus: grid  row 1/2 'Count' EDITING «12»
+  Tab  ->  focus: grid  row 1/2 'Bar' value «»
+  type «25»  ->  focus: grid  row 1/2 'Bar' EDITING «25» list closed
+  Return  ->  focus: grid  row 2/2 'Bar' value «»
+== Cage LongitudinalZones (1 row, 3 values): chars=8 tab=2 enter=1 click=2 other=0 | non-value=5
+LongitudinalZones in the store: P1|1|9000|12|25
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  type «9000»  ->  focus: grid  row 1/2 'Length' EDITING «9000»
+  Tab  ->  focus: grid  row 1/2 'Bar' value «»
+  type «12»  ->  focus: grid  row 1/2 'Bar' EDITING «12» list closed
+  Tab  ->  focus: grid  row 1/2 'Pitch' value «»
+  type «150»  ->  focus: grid  row 1/2 'Pitch' EDITING «150»
+  Return  ->  focus: grid  row 2/2 'Pitch' value «»
+== Cage SpiralZones (1 row, 3 values): chars=9 tab=2 enter=1 click=1 other=0 | non-value=4
+SpiralZones in the store: P1|1|9000|12|150
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  type «9000»  ->  focus: grid  row 1/2 'Length' EDITING «9000»
+  Tab  ->  focus: grid  row 1/2 'Bar' value «»
+  type «20»  ->  focus: grid  row 1/2 'Bar' EDITING «20» list closed
+  Tab  ->  focus: grid  row 1/2 'Spacing' value «»
+  type «2000»  ->  focus: grid  row 1/2 'Spacing' EDITING «2000»
+  Return  ->  focus: grid  row 2/2 'Spacing' value «»
+== Cage RingZones (1 row, 3 values): chars=10 tab=2 enter=1 click=1 other=0 | non-value=4
+RingZones in the store: P1|1|9000|20|2000
+PAGE pile-caps  ->  focus: PageTree '' node 'Pile caps'
+  click «Add pile cap»  ->  focus: grid  row 1/2 'Cap' value «»
+  type «PC1»  ->  focus: grid  row 1/2 'Cap' EDITING «PC1»
+  Tab  ->  focus: grid  row 1/2 'Thickness' value «»
+  type «1500»  ->  focus: grid  row 1/2 'Thickness' EDITING «1500»
+  Return  ->  focus: grid  row 2/2 'Thickness' value «»
+== Pile caps (1 row, 2 values): chars=7 tab=1 enter=1 click=2 other=0 | non-value=4
+WORDS ActionButton:Add pile cap
+STATUS rebarx.calculate=Calculate · inputs changed
+PAGE piles  ->  focus: PageTree '' node 'Piles'
+  click «Add pile»  ->  focus: grid  row 1/2 'Pile' value «»
+  type «P-01»  ->  focus: grid  row 1/2 'Pile' EDITING «P-01»
+  Tab  ->  focus: grid  row 1/2 'Type' value «»
+  type «P1»  ->  focus: grid  row 1/2 'Type' EDITING «P1» list closed
+  Tab  ->  focus: grid  row 1/2 'Easting' value «»
+  type «1000»  ->  focus: grid  row 1/2 'Easting' EDITING «1000»
+  Tab  ->  focus: grid  row 1/2 'Northing' value «»
+  type «2000»  ->  focus: grid  row 1/2 'Northing' EDITING «2000»
+  Tab  ->  focus: grid  row 1/2 'Cut-off' value «»
+  type «-2»  ->  focus: grid  row 1/2 'Cut-off' EDITING «-2»
+  Tab  ->  focus: grid  row 1/2 'Toe' value «»
+  type «-11.1»  ->  focus: grid  row 1/2 'Toe' EDITING «-11.1»
+  Tab  ->  focus: grid  row 1/2 'On key plan' value «»
+  Tab  ->  focus: grid  row 1/2 'Cap' value «»
+  type «PC1»  ->  focus: grid  row 1/2 'Cap' EDITING «PC1» list closed
+  Tab  ->  focus: grid  row 2/2 'Pile' value «»
+== Piles row 1 (7 values): chars=24 tab=8 enter=0 click=2 other=0 | non-value=10
+  type «P-02»  ->  focus: grid  row 2/2 'Pile' EDITING «P-02»
+  Tab  ->  focus: grid  row 2/3 'Type' value «»
+  type «P1»  ->  focus: grid  row 2/3 'Type' EDITING «P1» list closed
+  Tab  ->  focus: grid  row 2/3 'Easting' value «»
+  type «1003.6»  ->  focus: grid  row 2/3 'Easting' EDITING «1003.6»
+  Tab  ->  focus: grid  row 2/3 'Northing' value «»
+  type «2000»  ->  focus: grid  row 2/3 'Northing' EDITING «2000»
+  Tab  ->  focus: grid  row 2/3 'Cut-off' value «»
+  type «-2»  ->  focus: grid  row 2/3 'Cut-off' EDITING «-2»
+  Tab  ->  focus: grid  row 2/3 'Toe' value «»
+  type «-11.1»  ->  focus: grid  row 2/3 'Toe' EDITING «-11.1»
+  Tab  ->  focus: grid  row 2/3 'On key plan' value «»
+  Tab  ->  focus: grid  row 2/3 'Cap' value «»
+  type «PC1»  ->  focus: grid  row 2/3 'Cap' EDITING «PC1» list closed
+  Tab  ->  focus: grid  row 3/3 'Pile' value «»
+== Piles row 2 (7 values): chars=26 tab=8 enter=0 click=0 other=0 | non-value=8
+  type «P-03»  ->  focus: grid  row 3/3 'Pile' EDITING «P-03»
+  Tab  ->  focus: grid  row 3/4 'Type' value «»
+  type «P1»  ->  focus: grid  row 3/4 'Type' EDITING «P1» list closed
+  Tab  ->  focus: grid  row 3/4 'Easting' value «»
+  type «1000»  ->  focus: grid  row 3/4 'Easting' EDITING «1000»
+  Tab  ->  focus: grid  row 3/4 'Northing' value «»
+  type «2003.6»  ->  focus: grid  row 3/4 'Northing' EDITING «2003.6»
+  Tab  ->  focus: grid  row 3/4 'Cut-off' value «»
+  type «-2»  ->  focus: grid  row 3/4 'Cut-off' EDITING «-2»
+  Tab  ->  focus: grid  row 3/4 'Toe' value «»
+  type «-11.1»  ->  focus: grid  row 3/4 'Toe' EDITING «-11.1»
+  Tab  ->  focus: grid  row 3/4 'On key plan' value «»
+  Tab  ->  focus: grid  row 3/4 'Cap' value «»
+  type «PC1»  ->  focus: grid  row 3/4 'Cap' EDITING «PC1» list closed
+  Tab  ->  focus: grid  row 4/4 'Pile' value «»
+== Piles row 3 (7 values): chars=26 tab=8 enter=0 click=0 other=0 | non-value=8
+  type «P-04»  ->  focus: grid  row 4/4 'Pile' EDITING «P-04»
+  Tab  ->  focus: grid  row 4/5 'Type' value «»
+  type «P1»  ->  focus: grid  row 4/5 'Type' EDITING «P1» list closed
+  Tab  ->  focus: grid  row 4/5 'Easting' value «»
+  type «1003.6»  ->  focus: grid  row 4/5 'Easting' EDITING «1003.6»
+  Tab  ->  focus: grid  row 4/5 'Northing' value «»
+  type «2003.6»  ->  focus: grid  row 4/5 'Northing' EDITING «2003.6»
+  Tab  ->  focus: grid  row 4/5 'Cut-off' value «»
+  type «-2»  ->  focus: grid  row 4/5 'Cut-off' EDITING «-2»
+  Tab  ->  focus: grid  row 4/5 'Toe' value «»
+  type «-11.1»  ->  focus: grid  row 4/5 'Toe' EDITING «-11.1»
+  Tab  ->  focus: grid  row 4/5 'On key plan' value «»
+  Tab  ->  focus: grid  row 4/5 'Cap' value «»
+  type «PC1»  ->  focus: grid  row 4/5 'Cap' EDITING «PC1» list closed
+  Tab  ->  focus: grid  row 5/5 'Pile' value «»
+== Piles row 4 (7 values): chars=28 tab=8 enter=0 click=0 other=0 | non-value=8
+Piles in the store: P-01|P1|1000|2000|-2|-11.1||PC1 ; P-02|P1|1003.6|2000|-2|-11.1||PC1 ; P-03|P1|1000|2003.5999999999999|-2|-11.1||PC1 ; P-04|P1|1003.6|2003.5999999999999|-2|-11.1||PC1
+WORDS ActionButton:Add pile
+STATUS rebarx.calculate=Calculate · inputs changed
+  status item «Calculate · inputs changed» enabled=True tip «Calculate · inputs changed»
+  SHEET table RebarX_BBS: P1|P1-01|H25|4|12|48|10000|00|10000|||1849.5999999999999 ; P1|P1-02|H12|4|17|68|12000|77|1000|150|3.861605332121488|724.5 ; P1|P1-03|H12|4|1|4|1575|77|1000|150|0.50683569984094534|5.5999999999999996 ; P1|P1-04|H20|4|6|24|3850|75|925|960||227.90000000000001
+  SHEET table RebarX_MassBySize: H12|730.10000000000002 ; H20|227.90000000000001 ; H25|1849.5999999999999
+  SHEET table RebarX_MassByType: P1|4|701.89999999999998|2807.5999999999999|
+  LOG warning: RebarX could not write the BBS sheet (the write threw ArgumentException, sheet 'RebarX BBS').
+  DIALOG warn: RebarX couldn't write the results / Nothing was written to the sheet 'RebarX BBS'. The reason is in the Log Viewer.
+  clicked it  ->  focus: grid  row 5/5 'Pile' value «»
+messages: DIALOG warn: RebarX couldn't write the results / Nothing was written to the sheet 'RebarX BBS'. The reason is in the Log Viewer.
+WORDS ActionButton:Add pile
+STATUS rebarx.calculate=Calculate · inputs changed
+WORDS ActionButton:Add pile
+STATUS rebarx.calculate=Calculate · inputs changed
+WORDS ActionButton:Add pile | RadioButton:Elevation and sections | RadioButton:Sheet 2 | ComboBox:P1
+STATUS rebarx.calculate=Calculate · inputs changed
+END

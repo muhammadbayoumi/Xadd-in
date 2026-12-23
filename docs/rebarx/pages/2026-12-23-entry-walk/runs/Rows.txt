@@ -1,0 +1,122 @@
+keyboard layout 4090409
+words: Label:No RebarX element in this workbook | Label:Choose an element to create its tables, or recognize a workbook that RebarX made before. | Button:Choose element  ▾ | ActionButton:Recognize this workbook
+at open  ->  focus: WindowRoot ''
+clicked Choose element  ->  focus: Button 'Choose element  ▾'
+  !! 1 key message(s) went to Excel's loop for Down
+  Down  ->  focus: Button 'Choose element  ▾'
+  Return  ->  focus: WindowRoot ''
+after Pile  ->  focus: WindowRoot ''
+words: Label:No pile types yet. | ActionButton:Add pile type
+== create: chars=0 tab=0 enter=1 click=1 other=1 | non-value=3
+PAGE pile-types  ->  focus: PageTree '' node 'Pile types'
+-- from the tree into the table by keyboard
+  Tab  ->  focus: ToolStrip 'B2'
+  Tab  ->  focus: Control ''
+  Tab  ->  focus: grid  row 1/1 'Type' value «»
+  Tab  ->  focus: grid  row 1/1 'Diameter' value «»
+  Tab  ->  focus: grid  row 1/1 'Cover' value «»
+  Tab  ->  focus: grid  row 1/1 'Cage length' value «»
+  Tab  ->  focus: grid  row 1/1 'Pile count' value «»
+  Tab  ->  focus: grid  row 1/1 'Bottom cover' value «»
+  Tab  ->  focus: ActionButton 'Add pile type'
+  Tab  ->  focus: ActionButton 'Add pile type'
+  Tab  ->  focus: StatusLine ''
+  Tab  ->  focus: ToolStrip 'A2.end'
+-- Add, then nothing, then Add
+  click «Add pile type»  ->  focus: grid  row 1/2 'Type' value «»
+  click «Add pile type»  ->  focus: grid  row 2/3 'Type' value «»
+PileTypes in the store: no rows
+rows shown 3
+-- a row by Enter
+  type «P1»  ->  focus: grid  row 1/3 'Type' EDITING «P1»
+  Return  ->  focus: grid  row 2/3 'Type' value «»
+  settled  ->  focus: grid  row 2/3 'Type' value «»
+  Home  ->  focus: grid  row 2/3 'Type' value «»
+  Return  ->  focus: grid  row 3/3 'Type' value «»
+rows shown 3
+PileTypes in the store: P1|||||
+WORDS ActionButton:Add pile type | Label:Typed | Label: ·  | Label:Inherited ↓ | Label:Derived | ActionButton:Got it
+  MARK row mark 1: Error: 'Diameter' is empty.
+'Cage length' is empty.
+  MARK cell mark 1/Type: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Diameter: Error: 'Diameter' is empty.
+V-01 Error (type P1, field Diameter, value empty, min 0, max 10000, above true)
+  MARK cell mark 1/Cage length: Error: 'Cage length' is empty.
+V-01 Error (type P1, field CageLength, value empty, min 0, max 200000, above true)
+  MARK cell mark 1/Pile count: Error: V-01 Error (type P1, field PileCount, value empty, min 0, max 100000, whole true)
+STATUS rebarx.calculate=Calculate · inputs changed
+-- Escape in an edit, on a committed cell, and on a new row
+  (cell 1/Diameter off screen, visible part {X=0,Y=0,Width=0,Height=0}, grid {Width=620, Height=234}, sideways 418: scrolled into view)
+  type «900»  ->  focus: grid  row 1/3 'Diameter' EDITING «900»
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid  row 1/3 'Diameter' value «»
+PileTypes in the store: P1|||||
+  type «900»  ->  focus: grid  row 1/3 'Diameter' EDITING «900»
+  Return  ->  focus: grid  row 2/3 'Diameter' value «»
+  Escape  ->  focus: grid  row 1/3 'Diameter' value «900»
+PileTypes in the store: P1|900||||
+-- Ctrl+Z
+  Ctrl+Z  ->  focus: grid  row 1/3 'Diameter' value «900»
+PileTypes in the store: P1|900||||
+WORDS ActionButton:Add pile type | Label:Typed | Label: ·  | Label:Inherited ↓ | Label:Derived | ActionButton:Got it
+  MARK row mark 1: Error: 'Cage length' is empty.
+  MARK cell mark 1/Type: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Cage length: Error: 'Cage length' is empty.
+V-01 Error (type P1, field CageLength, value empty, min 0, max 200000, above true)
+  MARK cell mark 1/Pile count: Error: V-01 Error (type P1, field PileCount, value empty, min 0, max 100000, whole true)
+STATUS rebarx.calculate=Calculate · inputs changed
+-- wrong values
+  type «12x»  ->  focus: grid  row 1/3 'Diameter' EDITING «12x»
+  Return  ->  focus: grid  row 1/3 'Diameter' EDITING «12x»
+WORDS DataGridViewTextBoxEditingControl:12x | ActionButton:Add pile type | Label:Typed | Label: ·  | Label:Inherited ↓ | Label:Derived | ActionButton:Got it
+  MARK row mark 1: Error: 'Diameter' needs a number, not the text '12x'.
+  MARK cell mark 1/Type: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Diameter: Error: 'Diameter' needs a number, not the text '12x'.
+  MARK cell mark 1/Cage length: Error: 'Cage length' is empty.
+V-01 Error (type P1, field CageLength, value empty, min 0, max 200000, above true)
+  MARK cell mark 1/Pile count: Error: V-01 Error (type P1, field PileCount, value empty, min 0, max 100000, whole true)
+STATUS rebarx.calculate=Calculate · inputs changed
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid  row 1/3 'Diameter' value «900»
+  type «1,200»  ->  focus: grid  row 1/3 'Diameter' EDITING «1,200»
+  Return  ->  focus: grid  row 2/3 'Diameter' value «»
+PileTypes in the store: P1|1200||||
+  type «P1»  ->  focus: grid  row 2/3 'Type' EDITING «P1»
+  Tab  ->  focus: grid  row 2/3 'Diameter' value «»
+WORDS ActionButton:Add pile type | Label:Typed | Label: ·  | Label:Inherited ↓ | Label:Derived | ActionButton:Got it
+  MARK row mark 1: Error: 'Cage length' is empty.
+  MARK cell mark 1/Type: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Cage length: Error: 'Cage length' is empty.
+V-01 Error (type P1, field CageLength, value empty, min 0, max 200000, above true)
+  MARK cell mark 1/Pile count: Error: V-01 Error (type P1, field PileCount, value empty, min 0, max 100000, whole true)
+  MARK row mark 2: Error: The key 'P1' is also on row 5.
+  MARK cell mark 2/Type: Error: The key 'P1' is also on row 5.
+STATUS rebarx.calculate=Calculate · inputs changed
+PileTypes in the store: P1|1200||||
+-- first value typed in another column of the new row
+  type «800»  ->  focus: grid  row 3/3 'Diameter' EDITING «800»
+  Tab  ->  focus: grid  row 2/4 'Cover' value «75»
+WORDS ActionButton:Add pile type | Label:Typed | Label: ·  | Label:Inherited ↓ | Label:Derived | ActionButton:Got it
+  MARK row mark 1: Error: 'Cage length' is empty.
+  MARK cell mark 1/Type: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Cage length: Error: 'Cage length' is empty.
+V-01 Error (type P1, field CageLength, value empty, min 0, max 200000, above true)
+  MARK cell mark 1/Pile count: Error: V-01 Error (type P1, field PileCount, value empty, min 0, max 100000, whole true)
+  MARK row mark 2: Error: 'Type' is empty, so the row has no key.
+'Cage length' is empty.
+  MARK cell mark 2/Type: Error: 'Type' is empty, so the row has no key.
+V-02 Error
+  MARK cell mark 2/Cage length: Error: 'Cage length' is empty.
+  MARK row mark 3: Error: The key 'P1' is also on row 5.
+  MARK cell mark 3/Type: Error: The key 'P1' is also on row 5.
+STATUS rebarx.calculate=Calculate · inputs changed
+PileTypes in the store: P1|1200|||| ; |800||||
+-- leaving the page with a value open, and coming back
+  type «9000»  ->  focus: grid  row 1/4 'Cage length' EDITING «9000»
+  !! page row not reached
+PAGE piles  ->  focus: PageTree '' node 'RebarX'
+PileTypes in the store: P1|1200||9000|| ; |800||||
+  !! page row not reached
+PAGE pile-types  ->  focus: PageTree '' node 'RebarX'
+  Tab  ->  focus: ToolStrip 'B2'
+END

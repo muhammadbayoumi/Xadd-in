@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حزمة من تلات أسياخ: لو وصلة السيخ التالت قربت من التاني، نعمل إيه؟ #1624</title>
+<meta name="claude:search" content="صفحة قرار هندسي لتسليح الخوازيق: السيخ التاني في الحزمة لما يبدأ تحت أول الخازوق، نقطّعه عادي ولا على شبكة الوصلات. A rebar design decision page: how a bundle bar added below a pile's top is cut, drawn to scale from the project's model.">
+
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set
+   of names; the project's drawing style, as its profile names it, sets their values. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1;--steel2:#0f8a6c;--new:#c2410c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff;--steel2:#5fd3b3;--new:#fdba74}}
+/* The viewer's own choice of theme wins over the system's. */
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff;--steel2:#5fd3b3;--new:#fdba74}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1200px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:75ch}
+.lead{color:var(--mute)}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.link{fill:none;stroke:var(--mute)}
+.bar{fill:var(--steel)}
+.dim{stroke:var(--measure);stroke-width:1}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+/* The explanation before the options (#1624): the pile and its rule, the two cuts, three worked examples,
+   the sweep. */
+.part h2{margin-top:22px}
+/* A source, a rule's name or a path keeps its own order inside the Arabic text. */
+code,cite{unicode-bidi:plaintext}
+code{white-space:nowrap}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+.option figure svg + svg{margin-top:8px}
+.run{stroke:var(--steel);stroke-width:3.5}
+.alt{stroke:var(--steel2);stroke-width:3.5}
+.lapshade{fill:var(--measure);opacity:.15}
+.zone{fill:var(--concrete);stroke:var(--line)}
+.axis,.tick{stroke:var(--mute);stroke-width:1}
+svg tspan.measure{fill:var(--measure)}
+table{border-collapse:collapse;margin:0 0 10px;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:4px 12px;text-align:center}
+th{background:var(--panel);font-weight:600}
+.example{border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:0 0 14px}
+.example h3{font-size:17px;margin:0 0 8px}
+tbody th{background:none;text-align:start}
+.rejected{stroke-dasharray:8 5;opacity:.75}
+.bad{color:var(--measure);font-weight:700}
+/* The sweep: each place the bundles can start at, coloured by what the two cuts do there. */
+.cell-dearer{fill:var(--measure);opacity:.7}
+.cell-staggered{fill:var(--steel);opacity:.55}
+.cell-same{fill:var(--line)}
+.legend{list-style:none;padding:0;margin:8px 0 0}
+.legend li{margin:0 0 4px}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:2px;margin-inline-end:6px;vertical-align:-1px}
+.swatch.dearer{background:var(--measure);opacity:.7}
+.swatch.staggered{background:var(--steel);opacity:.55}
+.swatch.same{background:var(--line)}
+bdi{font-variant-numeric:tabular-nums}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+.options{grid-template-columns:1fr !important}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>حزمة من تلات أسياخ: لو وصلة السيخ التالت قربت من التاني، نعمل إيه؟ <cite>#1624</cite></h1>
+<p class="lead">إنت اخترت إن السيخ التاني يتقطع عادي. الاختيار ده شغال مع حزم السيخين، بس مع حزم التلاتة لقينا حالة الوصلتين فيها بييجوا جنب بعض. كل رقم هنا من موديل الحساب <code>tools/rebarx/pile_model.py</code>، وكل اختيار متجرب عليه في الذاكرة بس.</p>
+<div class="warnings"></div>
+</header>
+<main>
+
+<section class="part">
+<h2>المشكلة بمثال</h2>
+<p>خازوق <cite>#1494</cite>: من فوق <bdi dir="ltr"><span data-key="pile.count">13</span>T<span data-key="pile.bar">32</span></bdi>، ومن <span data-key="pos.0">6,700</span> لحد <span data-key="pile.below">20,900</span>
+كل مكان بقى حزمة من تلاتة: <bdi dir="ltr"><span data-key="pile.count">13</span>×<span data-key="pile.per">3</span>T<span data-key="pile.bar">32</span></bdi>. يعني جنب كل سيخ نازل من فوق
+بيبدأ سيخين جداد، التاني والتالت، من نفس المنسوب (<span data-key="now.0.bar1.0.from">5,300</span>).</p>
+<p><b>الشرط:</b> في الحزمة الواحدة، بين بداية كل وصلة والتانية <span data-key="pile.stagger">1,820</span> مم على الأقل
+(<span data-key="now.0.factor">1.3</span> × الوصلة <span data-key="now.0.lap">1,400</span>، <cite>EN 1992-1-1 §8.9.3(3)</cite>).</p>
+<ol>
+<li>السيخ التاني اتقطع عادي: <bdi dir="ltr"><span data-key="now.0.bar1.0.length">12,000</span> + <span data-key="now.0.bar1.1.length">5,000</span></bdi>. وصلته عند <span data-key="now.0.bar1.1.from">15,900</span>، بعيدة عن وصلات الأول. تمام.</li>
+<li>السيخ التالت لو اتقطع عادي زيه، وصلته تيجي في نفس مكان وصلة التاني. ممنوع.</li>
+<li>فالقاعدة بترجّعه لمكانه في طريقة النهارده: <bdi dir="ltr"><span data-key="now.0.bar2.0.length">11,960</span> + <span data-key="now.0.bar2.1.length">5,040</span></bdi>، ووصلته عند <span data-key="now.0.bar2.1.from">15,860</span>.
+يعني على بعد <span data-key="now.0.near">40</span> مم بس من وصلة التاني. البرنامج بينبّه إن الفراغ بين الأسياخ هناك ضاق لـ<span data-key="now.0.clear">16</span> مم
+(<cite>S-01</cite>)، بس مش بيقول إن شرط المسافة بين الوصلات اتكسر.</li>
+</ol>
+<p>حركنا بداية الحزم كل <span data-key="pile.step">100</span> مم. ده بيحصل في <span data-key="C.one.hit">36</span> موضع من <span data-key="one.count">191</span> (من <span data-key="one.from">4,900</span>
+لـ<span data-key="one.to">8,400</span>). ولو الخازوق بيزيد سيخ سيخ (حزم من <span data-key="pile.pairs">2</span> الأول وبعدها من <span data-key="pile.per">3</span>)، بيحصل في
+<span data-key="C.two.hit">14</span> من <span data-key="two.count">151</span>. في باقي المواضع التلات اختيارات واحد.</p>
+<h2>تلات مواضع بالأرقام</h2>
+<table><thead><tr><th>الحزم تبدأ عند</th><th>الاختيار</th><th>السيخ التاني</th><th>السيخ التالت</th><th>أقرب وصلتين</th><th>وزن الأسياخ الطولية (كجم)</th></tr></thead><tbody><tr><th><span data-key="pos.1">4,900</span></th><td>A</td><td><bdi dir="ltr"><span data-key="A.1.bar1.0.length">12,000</span> + <span data-key="A.1.bar1.1.length">6,800</span></bdi></td><td><bdi dir="ltr"><span data-key="A.1.bar2.0.length">10,180</span> + <span data-key="A.1.bar2.1.length">8,620</span></bdi></td><td><span data-key="A.1.near">1,820</span></td><td><span data-key="A.1.kg">5,498.9</span></td></tr><tr><th><span data-key="pos.1">4,900</span></th><td>B</td><td><bdi dir="ltr"><span data-key="B.1.bar1.0.length">4,980</span> + <span data-key="B.1.bar1.1.length">12,000</span> + <span data-key="B.1.bar1.2.length">3,220</span></bdi></td><td><bdi dir="ltr"><span data-key="B.1.bar2.0.length">3,160</span> + <span data-key="B.1.bar2.1.length">12,000</span> + <span data-key="B.1.bar2.2.length">5,040</span></bdi></td><td><span data-key="B.1.near">1,820</span></td><td><span data-key="B.1.kg">5,728.7</span></td></tr><tr><th><span data-key="pos.1">4,900</span></th><td>C</td><td><bdi dir="ltr"><span data-key="C.1.bar1.0.length">12,000</span> + <span data-key="C.1.bar1.1.length">6,800</span></bdi></td><td><bdi dir="ltr"><span data-key="C.1.bar2.0.length">3,160</span> + <span data-key="C.1.bar2.1.length">12,000</span> + <span data-key="C.1.bar2.2.length">5,040</span></bdi></td><td><span data-key="C.1.near">1,760</span> <span class=bad>✕</span></td><td><span data-key="C.1.kg">5,613.8</span></td></tr><tr><th><span data-key="pos.0">6,700</span></th><td>A</td><td><bdi dir="ltr"><span data-key="A.0.bar1.0.length">12,000</span> + <span data-key="A.0.bar1.1.length">5,000</span></bdi></td><td><bdi dir="ltr"><span data-key="A.0.bar2.0.length">10,180</span> + <span data-key="A.0.bar2.1.length">6,820</span></bdi></td><td><span data-key="A.0.near">1,820</span></td><td><span data-key="A.0.kg">5,203.5</span></td></tr><tr><th><span data-key="pos.0">6,700</span></th><td>B</td><td><bdi dir="ltr"><span data-key="B.0.bar1.0.length">3,180</span> + <span data-key="B.0.bar1.1.length">12,000</span> + <span data-key="B.0.bar1.2.length">3,220</span></bdi></td><td><bdi dir="ltr"><span data-key="B.0.bar2.0.length">11,960</span> + <span data-key="B.0.bar2.1.length">5,040</span></bdi></td><td><span data-key="B.0.near">1,820</span></td><td><span data-key="B.0.kg">5,318.4</span></td></tr><tr><th><span data-key="pos.0">6,700</span></th><td>C</td><td><bdi dir="ltr"><span data-key="C.0.bar1.0.length">12,000</span> + <span data-key="C.0.bar1.1.length">5,000</span></bdi></td><td><bdi dir="ltr"><span data-key="C.0.bar2.0.length">11,960</span> + <span data-key="C.0.bar2.1.length">5,040</span></bdi></td><td><span data-key="C.0.near">40</span> <span class=bad>✕</span></td><td><span data-key="C.0.kg">5,203.5</span></td></tr><tr><th><span data-key="pos.2">8,400</span></th><td>A</td><td><bdi dir="ltr"><span data-key="A.2.bar1.0.length">12,000</span> + <span data-key="A.2.bar1.1.length">3,300</span></bdi></td><td><bdi dir="ltr"><span data-key="A.2.bar2.0.length">10,180</span> + <span data-key="A.2.bar2.1.length">5,120</span></bdi></td><td><span data-key="A.2.near">1,820</span></td><td><span data-key="A.2.kg">4,924.4</span></td></tr><tr><th><span data-key="pos.2">8,400</span></th><td>B</td><td><bdi dir="ltr"><span data-key="B.2.bar1.0.length">1,480</span> + <span data-key="B.2.bar1.1.length">12,000</span> + <span data-key="B.2.bar1.2.length">3,220</span></bdi></td><td><bdi dir="ltr"><span data-key="B.2.bar2.0.length">10,260</span> + <span data-key="B.2.bar2.1.length">5,040</span></bdi></td><td><span data-key="B.2.near">1,820</span></td><td><span data-key="B.2.kg">5,039.3</span></td></tr><tr><th><span data-key="pos.2">8,400</span></th><td>C</td><td><bdi dir="ltr"><span data-key="C.2.bar1.0.length">12,000</span> + <span data-key="C.2.bar1.1.length">3,300</span></bdi></td><td><bdi dir="ltr"><span data-key="C.2.bar2.0.length">10,260</span> + <span data-key="C.2.bar2.1.length">5,040</span></bdi></td><td><span data-key="C.2.near">1,740</span> <span class=bad>✕</span></td><td><span data-key="C.2.kg">4,924.4</span></td></tr></tbody></table>
+<h2>الاختيارات، مرسومة عند <span data-key="pos.0">6,700</span></h2>
+<p>الأحمر الفاتح هو الوصلات، والرقم بين التاني والتالت هو المسافة بين وصلتيهم.</p>
+</section>
+<div class="options"><article class="option recommended" id="option-A"><p class="badge">موصى به</p><h2>A · نقصّر أول قطعة في السيخ التالت، لحد ما وصلته تبعد عن الاتنين</h2><figure><svg viewBox="0 0 960 252" role="img" aria-label="الاختيار A"><rect class="lapshade" x="338.4" y="50.0" width="41.3" height="33.0"/><rect class="lapshade" x="650.8" y="50.0" width="41.3" height="33.0"/><rect class="lapshade" x="544.7" y="112.0" width="41.3" height="33.0"/><rect class="lapshade" x="491.1" y="174.0" width="41.3" height="33.0"/><line class="tick" stroke-dasharray="4 3" x1="273.6" y1="60.0" x2="273.6" y2="226.0"/><line class="run" x1="26.0" y1="64.0" x2="379.7" y2="64.0"/><text x="202.8" y="55.0" text-anchor="middle"><tspan data-key="A.0.bar0.0.length">12,000</tspan></text><line class="run" x1="338.4" y1="69.0" x2="692.1" y2="69.0"/><text x="515.3" y="55.0" text-anchor="middle"><tspan data-key="A.0.bar0.1.length">12,000</tspan></text><line class="run" x1="650.8" y1="64.0" x2="810.0" y2="64.0"/><text x="730.4" y="55.0" text-anchor="middle"><tspan data-key="A.0.bar0.2.length">5,400</tspan></text><text class="row" x="952" y="71.0" text-anchor="end">السيخ الأول</text><line class="run" x1="232.3" y1="126.0" x2="586.0" y2="126.0"/><text x="409.2" y="117.0" text-anchor="middle"><tspan data-key="A.0.bar1.0.length">12,000</tspan></text><line class="run" x1="544.7" y1="131.0" x2="692.1" y2="131.0"/><text x="618.4" y="117.0" text-anchor="middle"><tspan data-key="A.0.bar1.1.length">5,000</tspan></text><text class="row" x="952" y="133.0" text-anchor="end">السيخ التاني</text><line class="alt" x1="232.3" y1="188.0" x2="532.4" y2="188.0"/><text x="382.3" y="179.0" text-anchor="middle"><tspan data-key="A.0.bar2.0.length">10,180</tspan></text><line class="alt" x1="491.1" y1="193.0" x2="692.1" y2="193.0"/><text x="591.6" y="179.0" text-anchor="middle"><tspan data-key="A.0.bar2.1.length">6,820</tspan></text><text class="row" x="952" y="195.0" text-anchor="end">السيخ التالت</text><path class="dim" d="M491.1 157.0V165.0M491.1 161.0H544.7M544.7 157.0V165.0"/><text class="measure" x="517.9" y="155.0" text-anchor="middle"><tspan data-key="A.0.gap">1,820</tspan></text><line class="axis" x1="26.0" y1="226.0" x2="810.0" y2="226.0"/><line class="tick" x1="26.0" y1="222.0" x2="26.0" y2="230.0"/><text x="26.0" y="244.0" text-anchor="middle"><tspan data-key="A.0.bar0.0.from">-1,700</tspan></text><line class="tick" x1="273.6" y1="222.0" x2="273.6" y2="230.0"/><text x="273.6" y="244.0" text-anchor="middle"><tspan data-key="pos.0">6,700</tspan></text><line class="tick" x1="692.1" y1="222.0" x2="692.1" y2="230.0"/><text x="692.1" y="244.0" text-anchor="middle"><tspan data-key="pile.below">20,900</tspan></text><line class="tick" x1="810.0" y1="222.0" x2="810.0" y2="230.0"/><text x="810.0" y="244.0" text-anchor="middle"><tspan data-key="pile.cage">24,900</tspan></text></svg></figure><p class="outcome">عند <span data-key="pos.0">6,700</span>: التالت <bdi dir="ltr"><span data-key="A.0.bar2.0.length">10,180</span> + <span data-key="A.0.bar2.1.length">6,820</span></bdi>، ووصلته على بعد <span data-key="A.0.near">1,820</span> مم من وصلة التاني. الفراغ بين الأسياخ <span data-key="A.0.clear">48</span> مم. الوزن <span data-key="A.0.kg">5,203.5</span> كجم. أقصر أول قطعة في كل المواضع دي <span data-key="A.one.short">10,180</span> مم.</p><p class="why">بيحقق الشرط في كل المواضع، وبيسيب السيخ التاني عادي زي ما اخترت، ووزنه أقل من B وعمره ما بيزيد عن C. الشرط نفسه من الكود، واختيار طريقة التقصير توصية الجلسة. <cite>EN 1992-1-1 §8.9.3(3)</cite></p></article><article class="option" id="option-B"><h2>B · نرجّع التاني والتالت مع بعض لطريقة النهارده</h2><figure><svg viewBox="0 0 960 252" role="img" aria-label="الاختيار B"><rect class="lapshade" x="338.4" y="50.0" width="41.3" height="33.0"/><rect class="lapshade" x="650.8" y="50.0" width="41.3" height="33.0"/><rect class="lapshade" x="284.8" y="112.0" width="41.3" height="33.0"/><rect class="lapshade" x="597.2" y="112.0" width="41.3" height="33.0"/><rect class="lapshade" x="543.6" y="174.0" width="41.3" height="33.0"/><line class="tick" stroke-dasharray="4 3" x1="273.6" y1="60.0" x2="273.6" y2="226.0"/><line class="run" x1="26.0" y1="64.0" x2="379.7" y2="64.0"/><text x="202.8" y="55.0" text-anchor="middle"><tspan data-key="B.0.bar0.0.length">12,000</tspan></text><line class="run" x1="338.4" y1="69.0" x2="692.1" y2="69.0"/><text x="515.3" y="55.0" text-anchor="middle"><tspan data-key="B.0.bar0.1.length">12,000</tspan></text><line class="run" x1="650.8" y1="64.0" x2="810.0" y2="64.0"/><text x="730.4" y="55.0" text-anchor="middle"><tspan data-key="B.0.bar0.2.length">5,400</tspan></text><text class="row" x="952" y="71.0" text-anchor="end">السيخ الأول</text><line class="run" x1="232.3" y1="126.0" x2="326.0" y2="126.0"/><text x="279.2" y="117.0" text-anchor="middle"><tspan data-key="B.0.bar1.0.length">3,180</tspan></text><line class="run" x1="284.8" y1="131.0" x2="638.5" y2="131.0"/><text x="461.6" y="117.0" text-anchor="middle"><tspan data-key="B.0.bar1.1.length">12,000</tspan></text><line class="run" x1="597.2" y1="126.0" x2="692.1" y2="126.0"/><text x="644.7" y="117.0" text-anchor="middle"><tspan data-key="B.0.bar1.2.length">3,220</tspan></text><text class="row" x="952" y="133.0" text-anchor="end">السيخ التاني</text><line class="alt" x1="232.3" y1="188.0" x2="584.8" y2="188.0"/><text x="408.6" y="179.0" text-anchor="middle"><tspan data-key="B.0.bar2.0.length">11,960</tspan></text><line class="alt" x1="543.6" y1="193.0" x2="692.1" y2="193.0"/><text x="617.8" y="179.0" text-anchor="middle"><tspan data-key="B.0.bar2.1.length">5,040</tspan></text><text class="row" x="952" y="195.0" text-anchor="end">السيخ التالت</text><path class="dim" d="M543.6 157.0V165.0M543.6 161.0H597.2M597.2 157.0V165.0"/><text class="measure" x="570.4" y="155.0" text-anchor="middle"><tspan data-key="B.0.gap">1,820</tspan></text><line class="axis" x1="26.0" y1="226.0" x2="810.0" y2="226.0"/><line class="tick" x1="26.0" y1="222.0" x2="26.0" y2="230.0"/><text x="26.0" y="244.0" text-anchor="middle"><tspan data-key="B.0.bar0.0.from">-1,700</tspan></text><line class="tick" x1="273.6" y1="222.0" x2="273.6" y2="230.0"/><text x="273.6" y="244.0" text-anchor="middle"><tspan data-key="pos.0">6,700</tspan></text><line class="tick" x1="692.1" y1="222.0" x2="692.1" y2="230.0"/><text x="692.1" y="244.0" text-anchor="middle"><tspan data-key="pile.below">20,900</tspan></text><line class="tick" x1="810.0" y1="222.0" x2="810.0" y2="230.0"/><text x="810.0" y="244.0" text-anchor="middle"><tspan data-key="pile.cage">24,900</tspan></text></svg></figure><p class="outcome">عند <span data-key="pos.0">6,700</span>: التاني <bdi dir="ltr"><span data-key="B.0.bar1.0.length">3,180</span> + <span data-key="B.0.bar1.1.length">12,000</span> + <span data-key="B.0.bar1.2.length">3,220</span></bdi>، والتالت <bdi dir="ltr"><span data-key="B.0.bar2.0.length">11,960</span> + <span data-key="B.0.bar2.1.length">5,040</span></bdi>، والمسافة <span data-key="B.0.near">1,820</span> مم. الفراغ بين الأسياخ <span data-key="B.0.clear">48</span> مم. الوزن <span data-key="B.0.kg">5,318.4</span> كجم. بيحقق الشرط، بس بيزيد من <span data-key="B.one.least">114.9</span> لـ<span data-key="B.one.most">229.8</span> كجم في الخازوق عن الاختيار الأول، وبترجع القطع القصيرة لحد <span data-key="B.one.short">1,460</span> مم.</p></article><article class="option" id="option-C"><h2>C · منعملش حاجة</h2><figure><svg viewBox="0 0 960 252" role="img" aria-label="الاختيار C"><rect class="lapshade" x="338.4" y="50.0" width="41.3" height="33.0"/><rect class="lapshade" x="650.8" y="50.0" width="41.3" height="33.0"/><rect class="lapshade" x="544.7" y="112.0" width="41.3" height="33.0"/><rect class="lapshade" x="543.6" y="174.0" width="41.3" height="33.0"/><line class="tick" stroke-dasharray="4 3" x1="273.6" y1="60.0" x2="273.6" y2="226.0"/><line class="run" x1="26.0" y1="64.0" x2="379.7" y2="64.0"/><text x="202.8" y="55.0" text-anchor="middle"><tspan data-key="C.0.bar0.0.length">12,000</tspan></text><line class="run" x1="338.4" y1="69.0" x2="692.1" y2="69.0"/><text x="515.3" y="55.0" text-anchor="middle"><tspan data-key="C.0.bar0.1.length">12,000</tspan></text><line class="run" x1="650.8" y1="64.0" x2="810.0" y2="64.0"/><text x="730.4" y="55.0" text-anchor="middle"><tspan data-key="C.0.bar0.2.length">5,400</tspan></text><text class="row" x="952" y="71.0" text-anchor="end">السيخ الأول</text><line class="run" x1="232.3" y1="126.0" x2="586.0" y2="126.0"/><text x="409.2" y="117.0" text-anchor="middle"><tspan data-key="C.0.bar1.0.length">12,000</tspan></text><line class="run" x1="544.7" y1="131.0" x2="692.1" y2="131.0"/><text x="618.4" y="117.0" text-anchor="middle"><tspan data-key="C.0.bar1.1.length">5,000</tspan></text><text class="row" x="952" y="133.0" text-anchor="end">السيخ التاني</text><line class="alt" x1="232.3" y1="188.0" x2="584.8" y2="188.0"/><text x="408.6" y="179.0" text-anchor="middle"><tspan data-key="C.0.bar2.0.length">11,960</tspan></text><line class="alt" x1="543.6" y1="193.0" x2="692.1" y2="193.0"/><text x="617.8" y="179.0" text-anchor="middle"><tspan data-key="C.0.bar2.1.length">5,040</tspan></text><text class="row" x="952" y="195.0" text-anchor="end">السيخ التالت</text><path class="dim" d="M543.6 157.0V165.0M543.6 161.0H544.7M544.7 157.0V165.0"/><text class="measure" x="544.1" y="155.0" text-anchor="middle"><tspan data-key="C.0.gap">40</tspan> ✕</text><line class="axis" x1="26.0" y1="226.0" x2="810.0" y2="226.0"/><line class="tick" x1="26.0" y1="222.0" x2="26.0" y2="230.0"/><text x="26.0" y="244.0" text-anchor="middle"><tspan data-key="C.0.bar0.0.from">-1,700</tspan></text><line class="tick" x1="273.6" y1="222.0" x2="273.6" y2="230.0"/><text x="273.6" y="244.0" text-anchor="middle"><tspan data-key="pos.0">6,700</tspan></text><line class="tick" x1="692.1" y1="222.0" x2="692.1" y2="230.0"/><text x="692.1" y="244.0" text-anchor="middle"><tspan data-key="pile.below">20,900</tspan></text><line class="tick" x1="810.0" y1="222.0" x2="810.0" y2="230.0"/><text x="810.0" y="244.0" text-anchor="middle"><tspan data-key="pile.cage">24,900</tspan></text></svg></figure><p class="outcome">عند <span data-key="pos.0">6,700</span>: التالت <bdi dir="ltr"><span data-key="C.0.bar2.0.length">11,960</span> + <span data-key="C.0.bar2.1.length">5,040</span></bdi>، ووصلته على بعد <span data-key="C.0.near">40</span> مم بس من وصلة التاني. الوزن <span data-key="C.0.kg">5,203.5</span> كجم. مخالف للكود في <span data-key="C.one.hit">36</span> موضع من غير تنبيه بكده، والفراغ بين الأسياخ بيضيق لـ<span data-key="C.0.clear">16</span> مم.</p></article></div>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>

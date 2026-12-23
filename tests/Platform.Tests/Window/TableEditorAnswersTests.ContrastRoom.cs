@@ -49,6 +49,10 @@ namespace Platform.Tests.Window
             {
                 editor.Colours = TableEditorColours.Contrast();
                 IntPtr own = editor.Handle;
+                // The grid as wide as its columns need, so each column the grid scrolls is at its least width, with no room to
+                // share out: in a wider grid those columns fill it (#1377 task 3), and a framed value would fit without a wider column.
+                editor.Dock = DockStyle.None;
+                editor.Width = editor.ColumnsNeed();
                 DataGridViewColumn easting = editor.Columns["Easting"];
                 int width = easting.Width;
 
