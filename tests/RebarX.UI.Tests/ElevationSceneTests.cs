@@ -657,8 +657,8 @@ namespace RebarX.UI.Tests
             // follow. On paper the callouts take their place (#1328 b3a, tested above): eight, each a dot, a leader and its
             // lines, 25 primitives in all. Then the name stands in place of the title and the note on the cage's proportion,
             // and the cap's texts follow, alike.
-            Assert.Equal(25, shown.Count);
-            Assert.Equal(45, named.Count);
+            Assert.Equal(24, shown.Count);
+            Assert.Equal(44, named.Count);
             AssertSamePrimitives(shown.Take(14).ToList(), named.Take(14).ToList());
             string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
             Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
@@ -1047,15 +1047,13 @@ namespace RebarX.UI.Tests
             Assert.Equal(reach, drawn.MaxX, 9);
 
             // The cap's texts stand where they stand on a whole cap, from the breaks where the cap now stops: CAP TOP and its
-            // mark in from the left one, SOFFIT and its mark in from the right one, and SEE DETAIL 1 between the face and the
-            // right break.
+            // mark in from the left one, SOFFIT and its mark in from the right one.
             IReadOnlyList<Primitive> annotation = Layer(scene, "annotation").Primitives;
-            Assert.Equal(25, annotation.Count);
+            Assert.Equal(24, annotation.Count);
             AssertMark(annotation[20], -half + 8 * across, 1.425, -6 * down, across);
             AssertLabel(Assert.IsType<Label>(annotation[21]), -half + 14 * across, 1.425 - 3 * down, "CAP TOP \u22121.075", LabelAlignment.TopLeft);
             AssertMark(annotation[22], half - 8 * across, -0.075, 6 * down, across);
             AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomRight);
-            AssertLabel(Assert.IsType<Label>(annotation[24]), (0.6 + half) / 2, 0.675, "SEE DETAIL 1", LabelAlignment.Centre);
 
             // The reach cuts the cap alone: the pile, its bars and its other texts are drawn as without one.
             Scene whole = ElevationScene.Draw(Capped(), "v1");
@@ -1120,14 +1118,14 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void The_cap_s_levels_and_its_detail_are_written_on_it()
+        public void The_cap_s_levels_are_written_on_it()
         {
             Scene scene = ElevationScene.Draw(Capped(), "v1");
             double across = 1.2 / 110, down = 18.0 / 440, half = 1.8;      // m
             IReadOnlyList<Primitive> annotation = Layer(scene, "annotation").Primitives;
 
-            // The type's own 20 texts come first, as for a type with no cap; the cap's five follow.
-            Assert.Equal(25, annotation.Count);
+            // The type's own 20 texts come first, as for a type with no cap; the cap's four follow.
+            Assert.Equal(24, annotation.Count);
             Assert.Equal("drawn 4\u00D7 as tall as wide \u00B7 vertical 0.27", Assert.IsType<Label>(annotation[19]).Text);
 
             // CAP TOP on the left part, under the top: its mark 8 px in from the break, pointing up at the line.
@@ -1138,8 +1136,7 @@ namespace RebarX.UI.Tests
             AssertMark(annotation[22], half - 8 * across, -0.075, 6 * down, across);
             AssertLabel(Assert.IsType<Label>(annotation[23]), half - 14 * across, -0.075 + 3 * down, "SOFFIT \u22122.575", LabelAlignment.BottomRight);
 
-            // SEE DETAIL 1 in the middle of the right part, between the pile's face and the break.
-            AssertLabel(Assert.IsType<Label>(annotation[24]), (0.6 + half) / 2, 0.675, "SEE DETAIL 1", LabelAlignment.Centre);
+            // Neither names a detail: sheet 2 puts the detail's box and name on it (#1359, HeadDetailSceneTests).
         }
 
         [Theory]
@@ -1166,7 +1163,7 @@ namespace RebarX.UI.Tests
                 PileTypeSchedule type = TwoPatterns(embedment: embedment, capThickness: thickness, cutOff1: cutOff1, cutOff2: cutOff2);
                 Assert.Equal(cutOff1 == cutOff2 ? cutOff1 : (double?)null, type.CutOff);
                 string[] texts = Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(label => label.Text).ToArray();
-                Assert.Equal(new[] { top, soffit, "SEE DETAIL 1" }, texts.Skip(texts.Length - 3));
+                Assert.Equal(new[] { top, soffit }, texts.Skip(texts.Length - 2));
             }
             finally
             {
