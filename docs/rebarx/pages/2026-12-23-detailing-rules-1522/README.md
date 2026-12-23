@@ -65,11 +65,20 @@ warnings stop matching what options D and E say in words. The layout check was c
 To rerun the harness itself, see `docs/rebarx/pages/2026-12-22-pile-case-studies/harness`, then `python -P patch2020.py
 <export>` before the build (as in #1560's folder).
 
-## Waits on
+## The owner's answers: #1522 is settled
 
-- Waits on #1522: the owner's answers to the two questions, asked only on the coordinator's go.
+2026-12-23, word for word:
 
-## Not done yet
+> «A مرجع واحد» (#1522 -7984876684)
 
-- Ask the owner (AskUserQuestion, from `question.json`), and record the answers word for word on #1522.
-- Then write the build spec on #1522 for the session the coordinator names, and tell the coordinator.
+> «D ACI 318» (#1522 -7984965608)
+
+Both are the recommended options: one detailing reference, chosen in Settings, and a new project starts with ACI 318.
+
+- **The build's spec** is on #1522, comment -7985055403: part a, the core with ACI 318-25's rules only, and part b, the choice in Settings.
+  EN 1536, and AASHTO with GEC 10, follow as parts of their own. A reference is not offered before its rules are built.
+- **`spec/aci1522.py`** runs the spec's seven rules on a harness's `facts.json`. On `runs/out-y2020/facts.json` it gives this page's
+  5 ACI warnings on 3 types.
+- **Against the reading above of 25.7.3.1(b):** 25.7.3.3 exempts deep foundations by name, and 25.7.3.1 does not. This was not on the
+  page when the owner answered. The 75 mm cap would warn on all 19 types here, so it is not in the spec, and the question is with the
+  coordinator.
