@@ -145,7 +145,8 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// The number formats creation sets, as the input tables' page draws them (<c>shown</c> in its template.html): a
-        /// pile's coordinates to three decimals of a metre, its levels to two, every other column General. The design sets
+        /// pile's coordinates to three decimals of a metre, its levels to two, and no other column's. The names' Text is
+        /// <see cref="The_columns_that_hold_a_name_keep_what_is_typed"/>. The design sets
         /// formats once, at creation (4.2.3), so a table created without them would keep none (#335's gate, S3).
         /// </summary>
         [Fact]

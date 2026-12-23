@@ -291,6 +291,16 @@ namespace Modules.Tests
             Assert.Equal("'" + text, Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
         }
 
+        // Every text column, not only those whose sheet keeps what is typed (ColumnSpec.KeepsTyped).
+        [Fact]
+        public void Text_in_a_text_column_that_holds_no_name_is_written_as_text_too()
+        {
+            ColumnSpec drawnBy = RebarXTables.Settings.FindColumn("Drawn by");
+
+            Assert.False(drawnBy.KeepsTyped);
+            Assert.Equal("'007", TableWriteMap.ToValue2(CellValue.FromText("007"), drawnBy));
+        }
+
         [Fact]
         public void A_number_and_a_blank_in_a_text_column_are_written_as_they_are()
         {
