@@ -28,6 +28,7 @@ RebarX gives this schedule exactly, with no finding. The sections move to sheet 
 
 | On the sheet | Issue |
 |---|---|
+| The schedule holds the laps of the spirals at 3 m and 6 m, but the sheets do not show them | #1214 |
 | 03 and 07 are the same spiral bars, 8 of 12,000, under two marks; asked there | #1459 |
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
