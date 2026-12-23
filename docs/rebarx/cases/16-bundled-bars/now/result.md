@@ -1,4 +1,4 @@
-# 16-bundled-bars: printed by RebarX at `9767fe40`
+# 16-bundled-bars: printed by RebarX at `b2808bb7 + changes`
 
 **Against expected.json: 36 differences**
 
@@ -18,14 +18,14 @@
 - TP1-05 Mass: expected 2272.8, got 1058.7
 - TP1-06 No. in each: expected 1, got 30
 - TP1-06 Total no.: expected 4, got 120
-- TP1-06 Length: expected 10300, got 12000
-- TP1-06 Mass: expected 65.0, got 2272.8
+- TP1-06 Length: expected 11100, got 12000
+- TP1-06 Mass: expected 70.1, got 2272.8
 - TP1-07 Type and size: expected H12, got H16
 - TP1-07 No. in each: expected 6, got 1
 - TP1-07 Total no.: expected 24, got 4
-- TP1-07 Length: expected 12000, got 10300
+- TP1-07 Length: expected 12000, got 11100
 - TP1-07 A: expected 795, got 800
-- TP1-07 Mass: expected 255.7, got 65
+- TP1-07 Mass: expected 255.7, got 70.1
 - TP1-08 No. in each: expected 1, got 6
 - TP1-08 Total no.: expected 4, got 24
 - TP1-08 Length: expected 1025, got 12000
@@ -60,7 +60,7 @@ Lengths in mm, masses in kg.
 | TP1 | TP1-04 | H32 | 4 | 13 | 52 | 12000 | 00 | 12000 |  |  | 3939.5 |
 | TP1 | TP1-05 | H32 | 4 | 13 | 52 | 3225 | 00 | 3225 |  |  | 1058.7 |
 | TP1 | TP1-06 | H16 | 4 | 30 | 120 | 12000 | 77 | 800 | 150 | 4.863079988 | 2272.8 |
-| TP1 | TP1-07 | H16 | 4 | 1 | 4 | 10300 | 77 | 800 | 150 | 4.174143656 | 65 |
+| TP1 | TP1-07 | H16 | 4 | 1 | 4 | 11100 | 77 | 800 | 150 | 4.498348989 | 70.1 |
 | TP1 | TP1-08 | H12 | 4 | 6 | 24 | 12000 | 77 | 795 | 150 | 4.869267824 | 255.7 |
 | TP1 | TP1-09 | H12 | 4 | 1 | 4 | 1025 | 77 | 795 | 150 | 0.4159166266 | 3.6 |
 | TP1 | TP1-10 | H20 | 4 | 14 | 56 | 3125 | 75 | 700 | 960 |  | 431.6 |

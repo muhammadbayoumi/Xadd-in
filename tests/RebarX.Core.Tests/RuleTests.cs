@@ -2985,11 +2985,89 @@ namespace RebarX.Core.Tests
 
             Assert.Empty(schedule.Issues);
             BarRun top = BarCutting.Cut((2925.0 / 100 + 1.5) * BarCutting.HelixTurn(840, 100), 12000, 600, 25);     // from 75 (#1561)
-            BarRun end = BarCutting.Cut((3000.0 / 100 + 1.5) * BarCutting.HelixTurn(840, 100), 12000, 600, 25);
-            BarRun middle = BarCutting.Cut(6000.0 / 200 * BarCutting.HelixTurn(840, 200), 12000, 600, 25);
+            // The middle and the bottom each run on by their lap with the zone above, 600 (#1214).
+            BarRun end = BarCutting.Cut((3000.0 / 100 + 1.5) * BarCutting.HelixTurn(840, 100) + 600, 12000, 600, 25);
+            BarRun middle = BarCutting.Cut(6000.0 / 200 * BarCutting.HelixTurn(840, 200) + 600, 12000, 600, 25);
             Assert.Equal(new[] { (top.FullBars, 12000), (1, top.LastLength), (middle.FullBars, 12000), (1, middle.LastLength),
                                  (end.FullBars, 12000), (1, end.LastLength) },
                          Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Length)));
+        }
+
+        [Theory]
+        // The bar above and below 6000, the options, and how far each zone's bar runs on, mm: 60 bar diameters of the larger or
+        // the smaller bar, on the upper zone's bar running down or the lower's up (#1214, the owner's answers, -7890592237).
+        [InlineData(12, 10, SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 720, 0)]
+        [InlineData(12, 10, SizeChangeLapBar.Smaller, SizeChangeLapPosition.UpperBarsRunDown, 600, 0)]
+        [InlineData(12, 10, SizeChangeLapBar.Larger, SizeChangeLapPosition.LowerBarsRunUp, 0, 720)]
+        [InlineData(12, 10, SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 0, 600)]
+        [InlineData(10, 12, SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 720, 0)]
+        [InlineData(10, 12, SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 0, 600)]
+        // One bar: the lower zone starts one lap up whatever the options, one pitch or two.
+        [InlineData(10, 10, SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 0, 600)]
+        [InlineData(10, 10, SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 0, 600)]
+        public void Where_two_spiral_zones_meet_one_runs_on_by_their_lap(double above, double below, SizeChangeLapBar lapBar,
+            SizeChangeLapPosition position, double upperOn, double lowerOn)
+        {
+            var input = new Input { Preferences = Input.With(lapBar: lapBar, lapPosition: position, endTurns: SpiralEndTurns.None,
+                                                             roundAsCode: false) };
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 6000, above, 100));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 6000, 12000, below, 150));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            double inside = 1000 - 2 * 75 - 2 * Math.Max(above, below);
+            double upper = 5925.0 / 100 * BarCutting.HelixTurn(inside + above, 100);        // from 75 (#1561)
+            double lower = 6000.0 / 150 * BarCutting.HelixTurn(inside + below, 150);
+            CageZone[] zones = Expect.Type(schedule, "P1").Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
+            Assert.Equal(upper + upperOn, zones[0].SpiralLength.Value, 6);
+            Assert.Equal(lower + lowerOn, zones[1].SpiralLength.Value, 6);
+            BarRun first = BarCutting.Cut(upper + upperOn, 12000, 60 * above, 1), second = BarCutting.Cut(lower + lowerOn, 12000, 60 * below, 1);
+            Assert.Equal(new[] { (first.FullBars, 12000), (1, first.LastLength), (second.FullBars, 12000), (1, second.LastLength) },
+                         Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Length)));
+        }
+
+        [Fact]
+        public void A_spiral_zone_between_two_others_can_run_on_both_ways()
+        {
+            // T12, T12, then T10: the middle zone starts one lap up beside the same bar, and runs one on down past the change.
+            var input = new Input { Preferences = Input.With(endTurns: SpiralEndTurns.None, roundAsCode: false) };
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 4000, 12, 100));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 4000, 8000, 12, 150));
+            input.Spiral.Add(new SpiralZoneRow(2, "P1", 8000, 12000, 10, 150));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            CageZone[] zones = Expect.Type(schedule, "P1").Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
+            double inside = 1000 - 2 * 75 - 2 * 12;
+            Assert.Equal(3925.0 / 100 * BarCutting.HelixTurn(inside + 12, 100), zones[0].SpiralLength.Value, 6);
+            Assert.Equal(4000.0 / 150 * BarCutting.HelixTurn(inside + 12, 150) + 720 + 720, zones[1].SpiralLength.Value, 6);
+            Assert.Equal(4000.0 / 150 * BarCutting.HelixTurn(inside + 10, 150), zones[2].SpiralLength.Value, 6);
+        }
+
+        [Theory]
+        [InlineData(PileTables.SizeChangeLapBar)]
+        [InlineData(PileTables.SizeChangeLapPosition)]
+        public void A_refused_size_change_option_stops_a_spiral_whose_size_changes(string column)
+        {
+            var input = new Input { Preferences = column == PileTables.SizeChangeLapBar ? Input.With(lapBar: (SizeChangeLapBar)2)
+                                                                                      : Input.With(lapPosition: (SizeChangeLapPosition)2) };
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 6000, 12, 150));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 6000, 12000, 10, 150));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, column);
+            Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
+            Assert.Single(issue.Blocks);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.True(p1.IsBlocked(BarRole.Spiral));
+            Assert.False(p1.IsBlocked(BarRole.Longitudinal));
         }
 
         // ---- Input ----------------------------------------------------------------------------------------------
