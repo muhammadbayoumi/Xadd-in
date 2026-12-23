@@ -17,12 +17,13 @@ namespace RebarX.UI.Tests.Drawing
         private const double CutOff = -2.0;
 
         // One type of a 1,200 mm pile and a 9 m cage, or the size given, its bottom cover 100 mm; each pile's shaft below the cage, mm.
-        private static PileTypeSchedule Type(double?[] below, double diameter = 1200, double cage = 9000, double? cap = null, double[] cutOffs = null, double bottomCover = 100)
+        internal static PileTypeSchedule Type(double?[] below, double diameter = 1200, double cage = 9000, double? cap = null, double[] cutOffs = null, double bottomCover = 100,
+                                              LongitudinalZoneRow[] runs = null)
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: bottomCover),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, below.Length) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
+                runs ?? new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 below.Select((b, i) =>
                 {
@@ -33,9 +34,11 @@ namespace RebarX.UI.Tests.Drawing
             return PileSchedule.Build(project).Types.Single();
         }
 
-        private static Viewport Elevation(PileTypeSchedule type)
+        private static Viewport Elevation(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.ElevationId);
+
+        internal static PlatformSheet Sheet(PileTypeSchedule type)
             => RebarXSheet2.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1").Find(RebarXSheet2.ElevationId);
+                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1");
 
         private static IEnumerable<Primitive> All(Viewport view) => view.Scene.Layers.SelectMany(l => l.Primitives);
 
@@ -177,7 +180,7 @@ namespace RebarX.UI.Tests.Drawing
             // No room for a range beside the pile, so each takes two lines; the top one says what it is.
             Assert.Equal(new[] { "100 TO 4000", "CAGE BOTTOM", "TO \u221215.000", "TOE \u221211.100", "UNREINFORCED" },
                          All(Elevation(Type(new double?[] { 100, 4000 }, 1800))).Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
-                             .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
+                             .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal) && !t.StartsWith("DETAIL", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
             Viewport words = Elevation(Type(new double?[] { 100, 499 }));
             Assert.Single(Concrete(words));
             // On two lines where the pile leaves its words no room for one, on the callout's own pitch.
@@ -213,11 +216,13 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(2000.0, 24000.0, 3000.0)]     // drawn as wide as a pile is
         [InlineData(1800.0, 9000.0, null)]        // so wide that a short range takes two lines
         [InlineData(1500.0, 9000.0, null)]
+        [InlineData(1200.0, 9000.0, null)]
+        [InlineData(1200.0, 18000.0, null)]
         [InlineData(1200.0, 6000.0, null)]        // and here the cage's level
         public void TheBottomsWords_MeetNoOtherText_AndStayInTheElevationsBox(double diameter, double cage, double? cap)
         {
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
-            foreach (double?[] below in new[] { new double?[] { 100 }, new double?[] { 300 }, new double?[] { 100, 480 }, new double?[] { 4000 }, new double?[] { 4000, 15500 }, new double?[] { null } })
+            foreach (double?[] below in new[] { new double?[] { 100 }, new double?[] { 300 }, new double?[] { 100, 110 }, new double?[] { 100, 150 }, new double?[] { 100, 200 }, new double?[] { 100, 480 }, new double?[] { 4000 }, new double?[] { 4000, 15500 }, new double?[] { null } })
             {
                 Viewport view = Elevation(Type(below, diameter, cage, cap));
                 (string Text, double X0, double X1, double Y0, double Y1)[] texts = All(view).Select(p =>
@@ -232,8 +237,13 @@ namespace RebarX.UI.Tests.Drawing
                     return (l.Text, b.MinX, b.MaxX, foot, foot + l.Size);
                 }).ToArray();
                 double under = view.Transform.ToPaper(new Point2(0, -cage / 1000)).Y + 5;
+                // The toe detail's box and its leader (#1411), a point every hundredth of each of their lines.
+                Point2[] box = view.Scene.Layers.Single(l => l.Id == "detail-box.toe").Primitives.OfType<Polyline>()
+                    .SelectMany(l => l.Points.Zip(l.Points.Skip(1), (p, q) => (P: view.Transform.ToPaper(p), Q: view.Transform.ToPaper(q))))
+                    .SelectMany(s => Enumerable.Range(0, 101).Select(i => new Point2(s.P.X + (s.Q.X - s.P.X) * i / 100, s.P.Y + (s.Q.Y - s.P.Y) * i / 100))).ToArray();
                 foreach (var a in texts.Where(t => t.Y0 < under))
                 {
+                    Assert.False(box.Any(p => p.X > a.X0 && p.X < a.X1 && p.Y > a.Y0 && p.Y < a.Y1), "The toe detail's box or leader runs through " + a.Text + " with " + string.Join(",", below) + " below.");
                     Assert.True(a.X0 >= view.Paper.MinX - 0.01 && a.X1 <= view.Paper.MaxX + 0.01, a.Text + " passes the elevation's box.");
                     foreach (var b in texts.Where(t => t.Text != a.Text))
                         Assert.False(a.X0 < b.X1 && b.X0 < a.X1 && a.Y0 < b.Y1 && b.Y0 < a.Y1, a.Text + " meets " + b.Text + " with " + string.Join(",", below) + " below.");

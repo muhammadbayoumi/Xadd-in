@@ -608,14 +608,16 @@ namespace mbi.rebarx.ui.drawing
                                          new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
             }
 
-            // What is left below a cage that is not broken there, at its own middle; the callouts over it keep a line's pitch from it.
+            // What is left below a cage that is not broken there, at its own middle, or higher where its last line would else hang under
+            // the toe, into the toe detail's name (#1411); the callouts over it keep a line's pitch from it.
             double foot = type.Row.CageLength;
             string[] bottom = PileBottom.Words(type, (reach - type.Row.Diameter / 2) / across - CutBandMm - CalloutTextInMm);
             if (bottom != null)
             {
-                double middle = (foot + toe) / 2;
-                callouts.Add(new Callout(pile, bottom, new[] { (middle, middle, type.Row.Diameter / 2) }, middle));
-                foot = Math.Min(foot, middle - CalloutPitchMm * down);
+                double middle = (foot + toe) / 2, first = Math.Min(middle, toe - ((bottom.Length - 1) * CalloutPitchMm + CalloutMm / 2) * down);
+                if (bottom.Length == 1) first = middle;
+                callouts.Add(new Callout(pile, bottom, new[] { (middle, middle, type.Row.Diameter / 2) }, first));
+                foot = Math.Min(foot, first - CalloutPitchMm * down);
             }
 
             if (type.Cover > 0)

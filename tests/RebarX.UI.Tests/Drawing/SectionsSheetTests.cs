@@ -102,11 +102,11 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(sections.Concat(details), v => Near(20, v.Transform.Ratio));
             Assert.All(details.SelectMany(DetailTitles), t => Assert.EndsWith("   1:20", t));
 
-            // The stack centred in the frame's 574 mm, (574 - 436) / 2 = 69 mm under its top: the head and toe row, then the
-            // units 2 mm apart, each with its details' box 6 mm right of it, 1350 / 20 + 20 = 87.5 mm wide.
+            // The stack centred in the frame's 574 mm: the head and toe row, 8 mm more where the column has them (#1411), then the
+            // units 2 mm apart: (574 - 436 - 8) / 2 = 65 mm under its top, each with its details' box 6 mm right of it, 1350 / 20 + 20 = 87.5 mm wide.
             Bounds head = sheet.Find(RebarXSheet2.HeadDetailSlot).Paper;
-            Near(584 - 69, head.MaxY);
-            double x = head.MinX, top = 584 - 69 - 114.25 - 2;
+            Near(584 - 65, head.MaxY);
+            double x = head.MinX, top = 584 - 65 - 114.25 - 8 - 2;
             for (int i = 0; i < 3; i++)
             {
                 Box(x, top - 105.25, x + 122.04, top, sections[i].Paper);
@@ -188,7 +188,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Empty(Named(sheet, "section-"));
             Assert.Empty(Named(sheet, "details-"));
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
-            Assert.Equal(new[] { RebarXSheet2.ToeDetailSlot }, RebarXSheet2.Slots(type).Select(s => s.Id));
+            Assert.Empty(RebarXSheet2.Slots(type));
 
             // Under the row, 2 mm down, the line that sends the reader there, at the views' title size: the row and the line,
             // 114.25 + 2 + 5 mm, centred in the frame's height (the coordinator's ruling on #1521's Q3, in #788's form).
