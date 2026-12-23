@@ -106,9 +106,12 @@ namespace mbi.gallery
                 // run; and when they fail, so only the tables' own findings are shown.
                 foreach (Scenario issues in Issues(pack.Item1, theme)) yield return issues;
                 yield return NoSheet2(pack.Item1, theme);
+                yield return ListsTooLong(pack.Item1, theme);
             }
             yield return NoSheet2("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
             yield return NoSheet2("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
+            yield return ListsTooLong("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
+            yield return ListsTooLong("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             foreach (Scenario scenario in TypeRowStates()) yield return scenario;
         }
 
@@ -392,6 +395,20 @@ namespace mbi.gallery
                 List<CellValue[]> types = TableEditorSamples.PileTypesRows().Select(r => r.ToArray()).ToList();
                 types[0][1] = CellValue.FromNumber(700);
                 return OpenTakingData(theme, Tables(types));
+            }, RebarXContent.PileTypesPage, BoxSizes, after: ShowSheet);
+
+        // Sheet 2 stopped by 100 references and 100 lines of project notes (#1776 item 1): its longest sentence, which names both.
+        private static Scenario ListsTooLong(string pack, WindowTheme theme) =>
+            Make(pack + "-lists-too-long", () =>
+            {
+                InMemoryTableStore tables = Tables(newWorkbook: false);
+                TableSchema references = RebarXTables.References;
+                tables.Remove(references.TableId);
+                tables.Add(references.TableId, references.DefaultName, TableSheetLayout.HeaderRow, references.Columns.Select(c => c.Header).ToArray(),
+                           Enumerable.Range(1, 100).Select(i => Row("GENERAL ARRANGEMENT", "GA-" + i)).ToList());
+                tables.SetCell(RebarXTables.Settings.TableId, TableSheetLayout.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes),
+                               CellValue.FromText(string.Join("\n", Enumerable.Range(1, 100).Select(i => "Note " + i))));
+                return OpenTakingData(theme, tables);
             }, RebarXContent.PileTypesPage, BoxSizes, after: ShowSheet);
 
         // The Drawing tab on Sheet 2 (#1315), as a click on its view picker chooses it (#1357 fault e: the sheet opened
