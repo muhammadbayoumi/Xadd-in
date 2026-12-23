@@ -13,6 +13,18 @@ namespace mbi.platform.window
     // MOCK ONLY (#1438 stage 4, never merges): the options' looks the owner compares, and the parts the markers point at.
     public sealed partial class FindingsList
     {
+        /// <summary>
+        /// MOCK ONLY: logs Q1 C's table once its state has settled: its columns' widths, all of them, and the list's own width,
+        /// in device px (round 9). The grid sizes its columns to their cells as it lays them out, so a fill is too early.
+        /// </summary>
+        public void MockLogTable()
+        {
+            _grid.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells);
+            int all = _grid.Columns.Cast<DataGridViewColumn>().Sum(c => c.Width);
+            MockLook.Log((FindForm()?.Text ?? "?") + ": Q1 C's table is " + all + " px wide in a " + _grid.ClientSize.Width + " px list; columns "
+                         + string.Join(", ", _grid.Columns.Cast<DataGridViewColumn>().Select(c => c.Name + " " + c.Width)));
+        }
+
         /// <summary>MOCK ONLY: holds the bars at full colour for a picture (#1438 round 6, review A optional 3).</summary>
         public void MockHoldPulse() => MockLook.PulseClock = () => 0;
 
@@ -544,6 +556,10 @@ namespace mbi.platform.window
                 // v26 draws no line under the last row (tbody tr:last-child td{border-bottom:0}, v26.html:73; round 8, review A
                 // should 3), as the list's own rows don't (FR-B19).
                 DataGridViewPaintParts border = e.RowIndex == _items.Count - 1 ? DataGridViewPaintParts.None : DataGridViewPaintParts.Border;
+                // The cell's background leaves its border's pixel to the border: with no border, that pixel is filled too, or
+                // the grid's buffer shows through it in black (round 9's first capture).
+                if (border == DataGridViewPaintParts.None)
+                    using (var back = new SolidBrush(e.CellStyle.BackColor)) e.Graphics.FillRectangle(back, e.CellBounds);
                 if (column != "Rule" && column != "Found" && column != "Go")
                 {
                     e.Paint(e.ClipBounds, (DataGridViewPaintParts.All & ~DataGridViewPaintParts.Border) | border);
@@ -735,12 +751,6 @@ namespace mbi.platform.window
                     }
                 }
                 AutoResizeRows(DataGridViewAutoSizeRowsMode.AllCells);
-                if (MockLook.TableRows)
-                {
-                    int all = Columns.Cast<DataGridViewColumn>().Sum(c => c.Width);
-                    MockLook.Log((FindForm()?.Text ?? "?") + ": Q1 C's table is " + all + " px wide in a " + ClientSize.Width + " px list; columns "
-                                 + string.Join(", ", Columns.Cast<DataGridViewColumn>().Select(c => c.Name + " " + c.Width)));
-                }
                 return true;
             }
         }

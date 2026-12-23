@@ -165,7 +165,7 @@ namespace mbi.platform.window
                     AccessibleRole = AccessibleRole.PageTab,
                     AutoToolTip = false,
                 };
-                // MOCK: Q2 C draws its two lines itself.
+                // MOCK: Q2 D draws its two lines itself.
                 if (MockLook.CountWords && tab.Count != null) button.DisplayStyle = ToolStripItemDisplayStyle.None;
                 button.Click += (s, e) => _pick?.Invoke(id);
                 _tabButtons.Add(button);
@@ -235,7 +235,7 @@ namespace mbi.platform.window
         {
             var previous = new List<Image>(_images);
             _images.Clear();
-            // MOCK: Q2 C's tab has two lines, as Supabase's linter tab (px-6 py-3, flex-col, LintPageTabs.tsx@86c813ec:76-77).
+            // MOCK: Q2 D's tab has two lines, as Supabase's linter tab (px-6 py-3, flex-col, LintPageTabs.tsx@86c813ec:76-77).
             int strip = Px(StripHeight) + (MockLook.CountWords ? Px(20) : 0);
             int size = Px(ItemSize) + (MockLook.CountWords ? Px(20) : 0);
             int margin = Math.Max(0, (strip - size) / 2);
@@ -316,7 +316,7 @@ namespace mbi.platform.window
         /// </summary>
         internal void Recount(string title, int? count, string countWords)
         {
-            // MOCK: Q2 C draws its two lines itself, on a button kept across counts too.
+            // MOCK: Q2 D draws its two lines itself, on a button kept across counts too.
             if (MockLook.CountWords) DisplayStyle = count != null ? ToolStripItemDisplayStyle.None : ToolStripItemDisplayStyle.Text;
             Text = title;
             // Grouped in one culture, as the rows' numbers are (Counts, #1438 round 4); the name says the count's words, which
@@ -331,14 +331,15 @@ namespace mbi.platform.window
             Invalidate();
         }
 
-        // MOCK: Q2 C, two lines: the name, then the count's words in text-xs foreground-muted (LintPageTabs.tsx@86c813ec:42-49).
+        // MOCK: Q2 D, two lines: the name, then the count's words in text-xs foreground-muted (LintPageTabs.tsx@86c813ec:42-49), in
+        // Segoe UI's regular weight: the count's font is Segoe UI Semibold, a family of its own in GDI (round 9).
         public override Size GetPreferredSize(Size constrainingSize)
         {
             Size size = base.GetPreferredSize(constrainingSize);
             Font font = _font();
             if (Sign == null || !MockLook.CountWords || font == null) return size;
             int dpi = _dpi();
-            using (var small = new Font(font.FontFamily, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var small = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
             {
                 Size name = TextRenderer.MeasureText(Text, Font), words = TextRenderer.MeasureText(MockLook.TabWords ?? string.Empty, small);
                 return new Size(Math.Max(name.Width, words.Width) + DpiScale.ToPixels(16, dpi), name.Height + words.Height + DpiScale.ToPixels(8, dpi));
@@ -360,7 +361,7 @@ namespace mbi.platform.window
             if (MockLook.CountWords)
             {
                 WindowTheme look = _theme();
-                using (var small = new Font(font.FontFamily, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var small = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, DpiScale.ToPixels(12, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
                 {
                     int pad = DpiScale.ToPixels(8, dpi), top = DpiScale.ToPixels(4, dpi);
                     TextRenderer.DrawText(e.Graphics, Text, Font, new Point(pad, top), Selected || Pressed || Checked ? look.HoverForeground : look.Foreground, TextFormatFlags.NoPrefix);
@@ -383,7 +384,7 @@ namespace mbi.platform.window
                 WindowTheme look = _theme();
                 Color fill = look.IsContrast ? look.Foreground : look.IsDark ? Color.FromArgb(0xFF, 0x99, 0xA4) : Color.FromArgb(0xC4, 0x2B, 0x1C);
                 Color words = look.IsContrast ? look.Background : look.IsDark ? Color.Black : Color.White;
-                using (var small = new Font(font.FontFamily, DpiScale.ToPixels(11, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var small = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, DpiScale.ToPixels(11, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
                 {
                     Size value = TextRenderer.MeasureText(Sign, small, Size.Empty, TextFormatFlags.NoPadding);
                     int ph = DpiScale.ToPixels(16, dpi);

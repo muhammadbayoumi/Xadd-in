@@ -239,10 +239,13 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues-q1b-detail", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run, () => MockLook.Truncate = MockLook.Detail = true),
                 Checked, Markers, OpenIssues);
+            // Q1 C logs its table's width once settled (round 9).
             yield return new Scenario(Surface, pack + "-issues-q1c", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, OpenIssues);
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true),
+                AfterChecked(form => Descendants(form).OfType<FindingsList>().First().MockLogTable()), Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q1c-wide", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, form => { OpenIssues(form); Expand(form); });
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true),
+                AfterChecked(form => Descendants(form).OfType<FindingsList>().First().MockLogTable()), Markers, form => { OpenIssues(form); Expand(form); });
             // Q2, round 9's order: A no count, B the sign (the list itself), C Fluent's InfoBadge, D Supabase's words.
             yield return new Scenario(Surface, pack + "-issues-q2a", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.NoCount = true), Checked, Markers, OpenIssues);
