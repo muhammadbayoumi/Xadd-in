@@ -804,7 +804,7 @@ namespace mbi.rebarx.ui
                 view.SetAdd(words.Add);
                 view.ShowNewRowLine = true;
             }
-            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema));
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema));
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1209,6 +1209,30 @@ namespace mbi.rebarx.ui
                 [number] = CellValue.FromNumber((largest ?? 0) + 1),
             };
             return new NewRowFill(values, position);
+        }
+
+        // A zone table's numbers as a zone is deleted (#1769), where the page fills No. (ZoneFillOf): null anywhere else.
+        private Func<RowsDeleted, IReadOnlyList<RowSet>> ZoneNumbersOf(TableSchema schema) =>
+            _cageType == null || !IsZoneTable(schema) ? null : (Func<RowsDeleted, IReadOnlyList<RowSet>>)(deleted => ZoneNumbers(schema, deleted));
+
+        // A zone's No. is its place down the cage, as concept v26 numbers it (v26.html:319): the zones left of each type that lost
+        // one count from 1 again, in the order their numbers give. A type whose numbers give no order, one missing or repeated, is
+        // left as it is, as a number given there would choose one; and so is a table that holds a formula, which a number set
+        // over it would lose.
+        private static IReadOnlyList<RowSet> ZoneNumbers(TableSchema zones, RowsDeleted deleted)
+        {
+            var sets = new List<RowSet>();
+            if (deleted.Table.HasFormulas) return sets;
+            string type = RebarXTables.HeaderOf(zones.TableId, PileTables.Type);
+            string number = RebarXTables.HeaderOf(zones.TableId, RebarXTables.Zone);
+            foreach (string mark in deleted.Deleted.Select(row => PileInput.MarkOf(row[type])).Distinct(PileMarks.Comparer))
+            {
+                List<RowSnapshot> left = deleted.Left.Where(row => PileMarks.Comparer.Equals(PileInput.MarkOf(row[type]), mark)).ToList();
+                if (left.Any(row => row[number].Kind != CellKind.Number) || left.Select(row => row[number].Number).Distinct().Count() < left.Count) continue;
+                int no = 0;
+                foreach (RowSnapshot row in left.OrderBy(row => row[number].Number)) sets.Add(new RowSet(row, number, CellValue.FromNumber(++no)));
+            }
+            return sets;
         }
 
         // The larger of a No. so far and a cell's, where the cell holds a number: only a number counts.

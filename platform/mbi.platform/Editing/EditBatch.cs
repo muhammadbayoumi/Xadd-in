@@ -100,6 +100,13 @@ namespace mbi.platform.editing
         /// <summary>The rows to delete, in order.</summary>
         public IReadOnlyList<RowDelete> Deletes => new ReadOnlyCollection<RowDelete>(_deletes);
 
+        /// <summary>
+        /// Whether each table's rows are deleted before its cells are set, for cells that are right only once the rows are gone,
+        /// such as the new numbers of the rows left (#1769): where Excel does not take the delete, they are not set. Otherwise the
+        /// cells go first. An undo and a redo of the batch set the cells first, which their check for changes by hand rests on.
+        /// </summary>
+        internal bool DeletesFirst { get; set; }
+
         /// <summary>Whether the batch changes nothing.</summary>
         public bool IsEmpty => _sets.Count == 0 && _inserts.Count == 0 && _deletes.Count == 0;
 
