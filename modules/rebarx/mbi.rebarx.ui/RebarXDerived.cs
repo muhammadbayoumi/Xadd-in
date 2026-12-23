@@ -17,7 +17,7 @@ namespace mbi.rebarx.ui
     {
         /// <summary>
         /// The header of a zone table's span column (<see cref="ZoneSpans"/>), the window's own: no table holds the column.
-        /// Its unit comes with the units of every header (#1377 Q2 A).
+        /// Its unit is its Length's, which the window shows after its words as it shows every header's (#1377 Q2 A, task 3).
         /// </summary>
         internal const string SpanHeader = "From\u2013to";
 
@@ -39,8 +39,9 @@ namespace mbi.rebarx.ui
             string length = RebarXTables.HeaderOf(table, RebarXTables.Length);
             return new[]
             {
+                // In its Length's unit, which the window's header shows after its words (#1377 Q2 A, task 3).
                 new DerivedColumn(SpanHeader, length, rows => spans(rows).Select(s => Span(s.From, s.To)).ToList(),
-                                  description: TableEditorWords.Pending, numeric: true),
+                                  description: TableEditorWords.Pending, numeric: true, unit: zones.FindColumn(length).Unit),
             };
         }
 
