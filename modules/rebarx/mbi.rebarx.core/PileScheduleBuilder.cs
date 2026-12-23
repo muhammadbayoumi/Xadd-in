@@ -1622,8 +1622,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
-        /// <see cref="ScheduleBar"/> each is counted in, and numbered with the run it is cut for (<see cref="CageBar.Run"/>).
-        /// Each line has its laps too (<see cref="LineLaps"/>).
+        /// <see cref="ScheduleBar"/> each is counted in, and numbered with the run it is cut for (<see cref="CageBar.Run"/>)
+        /// and that run's place (<see cref="CageBar.Place"/>). Each line has its laps too (<see cref="LineLaps"/>).
         /// </summary>
         private List<CageLine> CageLines(Arrangement arrangement, Dictionary<Group, List<ScheduleBar>> barsOf,
                                          Dictionary<Group, int> runs)
@@ -1632,7 +1632,8 @@ namespace mbi.rebarx.core
             foreach (Line line in arrangement.Lines)
             {
                 List<StockBar> cut = StockBars(line, barsOf).ToList();
-                List<CageBar> bars = cut.Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar, runs[b.Group])).ToList();
+                List<CageBar> bars = cut.Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar, runs[b.Group],
+                                                                 line.Places[b.Run])).ToList();
                 lines.Add(new CageLine(bars, LineLaps(line, cut, bars)));
             }
             return lines;
@@ -1647,11 +1648,10 @@ namespace mbi.rebarx.core
         /// </summary>
         private IEnumerable<CageLineLap> LineLaps(Line line, List<StockBar> cut, List<CageBar> bars)
         {
-            int run = 0;
             for (int k = 1; k < bars.Count; k++)
             {
-                bool starts = cut[k].Place == 0;        // the first bar of the line's next run
-                if (starts) run++;
+                int run = cut[k].Run;
+                bool starts = run != cut[k - 1].Run;        // the first bar of the line's next run
                 Piece above = starts ? line.Runs[run - 1] : cut[k - 1].Piece, below = starts ? line.Runs[run] : cut[k].Piece;
                 double from = Math.Max(above.From, below.From), to = Math.Min(above.To, below.To);
                 if (to - from <= Tol) continue;
@@ -1704,7 +1704,7 @@ namespace mbi.rebarx.core
                 {
                     bool last = i == pieces.Count - 1;
                     ScheduleBar mark = last ? marks[marks.Count - 1] : i > 0 && marks.Count == 3 ? marks[1] : marks[0];
-                    yield return new StockBar(pieces[i], mark.Mark, group, i, last);
+                    yield return new StockBar(pieces[i], mark.Mark, group, i, last, r);
                 }
             }
         }
@@ -2737,13 +2737,14 @@ namespace mbi.rebarx.core
         /// </summary>
         private readonly struct StockBar
         {
-            internal StockBar(Piece piece, string mark, Group group, int place, bool last)
+            internal StockBar(Piece piece, string mark, Group group, int place, bool last, int run)
             {
                 Piece = piece;
                 Mark = mark;
                 Group = group;
                 Place = place;
                 Last = last;
+                Run = run;
             }
 
             internal Piece Piece { get; }
@@ -2755,6 +2756,9 @@ namespace mbi.rebarx.core
             internal int Place { get; }
 
             internal bool Last { get; }
+
+            /// <summary>Which of its bar line's runs it is cut for.</summary>
+            internal int Run { get; }
         }
 
         /// <summary>A lap with a third bar beside it, for K-05: the bar lapped, the third bar and its place in mark order, and where.</summary>

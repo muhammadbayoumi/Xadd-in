@@ -50,14 +50,14 @@ namespace mbi.gallery
             new[] { T("P3"), N(600), N(100), N(10000), CellValue.Empty, CellValue.Empty },
         };
 
-        /// <summary>Type, No., Length, Count, Bar.</summary>
+        /// <summary>Type, No., Length, Count, Bar, Bars per bundle (blank, single bars).</summary>
         public static IReadOnlyList<CellValue[]> LongitudinalRows() => new[]
         {
-            new[] { T("P1"), N(1), N(10000), N(20), N(25) },
-            new[] { T("P1"), N(2), N(8000), N(10), N(25) },
-            new[] { T("P2"), N(1), N(8000), N(14), N(20) },
-            new[] { T("P2"), N(2), N(6000), N(8), N(20) },
-            new[] { T("P3"), N(1), N(10000), N(8), N(16) },
+            new[] { T("P1"), N(1), N(10000), N(20), N(25), CellValue.Empty },
+            new[] { T("P1"), N(2), N(8000), N(10), N(25), CellValue.Empty },
+            new[] { T("P2"), N(1), N(8000), N(14), N(20), CellValue.Empty },
+            new[] { T("P2"), N(2), N(6000), N(8), N(20), CellValue.Empty },
+            new[] { T("P3"), N(1), N(10000), N(8), N(16), CellValue.Empty },
         };
 
         /// <summary>Pile, Type, Easting, Northing, Cut-off, Toe, On key plan: the concept page's five piles.</summary>

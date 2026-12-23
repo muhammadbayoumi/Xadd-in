@@ -486,6 +486,34 @@ namespace RebarX.Core.Tests
             Assert.All(p1.Lines, line => ExpectLineLaps(line, (11360, 12000, 16), (11000, 12280, 32)));
         }
 
+        [Fact]
+        public void A_size_change_lap_with_a_bar_that_stops_before_it_ends_is_sized_by_no_bar()
+        {
+            // The T25 bars run 1,000 past 5,000; eight of the T20 bars they lap stop at 5,300, 300 into that lap.
+            PileTypeSchedule p1 = Expect.Type(
+                Pile18000().WithLongitudinal(0, 5000, 16, 25, 5000, 5300, 16, 20, 5300, 18000, 8, 20).Build(), "P1");
+
+            List<CageLine> stopped = p1.Lines.Where(l => l.Bars.Last().To < 18000).ToList();
+            Assert.Equal((16, 8), (p1.Lines.Count, stopped.Count));
+            Assert.All(stopped, line => ExpectLineLaps(line, (5000, 5300, double.NaN)));
+            Assert.All(p1.Lines.Except(stopped), line => ExpectLineLaps(line, (5000, 6000, 25), (16200, 17000, 20)));
+        }
+
+        [Fact]
+        public void A_line_that_changes_size_then_stops_and_comes_back_sizes_the_first_lap_alone()
+        {
+            // The T20 bars run a T25 lap past 3,000. Ten lines stop at 6,000, run on 3,000, and come back at 8,000.
+            Input input = Pile18000().WithLongitudinal(0, 3000, 20, 20, 3000, 6000, 20, 25, 6000, 9000, 10, 25, 9000, 18000, 20, 25);
+            input.Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 3000);
+
+            PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
+
+            List<CageLine> back = p1.Lines.Where(l => l.Bars.Count == 3 && Math.Abs(l.Bars[1].To - 9000) < 1e-6).ToList();
+            Assert.Equal((20, 10), (p1.Lines.Count, back.Count));
+            Assert.All(back, line => ExpectLineLaps(line, (3000, 4000, 25), (8000, 9000, double.NaN)));
+            Assert.All(p1.Lines.Except(back), line => ExpectLineLaps(line, (3000, 4000, 25), (14000, 15000, 25)));
+        }
+
         private static CageLineLap SizeChangeLap(SizeChangeLapBar bar, SizeChangeLapPosition position)
         {
             Input input = Pile18000().WithLongitudinal(0, 5000, 12, 25, 5000, 9000, 12, 20);
