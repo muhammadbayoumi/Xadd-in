@@ -1,0 +1,109 @@
+{
+  "findings": [
+    "K-06",
+    "K-06"
+  ],
+  "refused": [],
+  "bbs": [
+    {
+      "Bar mark": "TP1-01",
+      "Type and size": "H32",
+      "No. of members": 4,
+      "No. in each": 39,
+      "Total no.": 156,
+      "Length": 12000,
+      "Shape code": "00",
+      "Mass": 11818.6
+    },
+    {
+      "Bar mark": "TP1-02",
+      "Type and size": "H32",
+      "No. of members": 4,
+      "No. in each": 13,
+      "Total no.": 52,
+      "Length": 5400,
+      "Shape code": "00",
+      "Mass": 1772.8
+    },
+    {
+      "Bar mark": "TP1-03",
+      "Type and size": "H32",
+      "No. of members": 4,
+      "No. in each": 13,
+      "Total no.": 52,
+      "Length": 10175,
+      "Shape code": "00",
+      "Mass": 3340.4
+    },
+    {
+      "Bar mark": "TP1-04",
+      "Type and size": "H32",
+      "No. of members": 4,
+      "No. in each": 13,
+      "Total no.": 52,
+      "Length": 3225,
+      "Shape code": "00",
+      "Mass": 1058.7
+    },
+    {
+      "Bar mark": "TP1-05",
+      "Type and size": "H16",
+      "No. of members": 4,
+      "No. in each": 30,
+      "Total no.": 120,
+      "Length": 12000,
+      "Shape code": "77",
+      "A": 800,
+      "B": 150,
+      "Mass": 2272.8
+    },
+    {
+      "Bar mark": "TP1-06",
+      "Type and size": "H16",
+      "No. of members": 4,
+      "No. in each": 1,
+      "Total no.": 4,
+      "Length": 11100,
+      "Shape code": "77",
+      "A": 800,
+      "B": 150,
+      "Mass": 70.1
+    },
+    {
+      "Bar mark": "TP1-07",
+      "Type and size": "H12",
+      "No. of members": 4,
+      "No. in each": 6,
+      "Total no.": 24,
+      "Length": 12000,
+      "Shape code": "77",
+      "A": 795,
+      "B": 150,
+      "Mass": 255.7
+    },
+    {
+      "Bar mark": "TP1-08",
+      "Type and size": "H12",
+      "No. of members": 4,
+      "No. in each": 1,
+      "Total no.": 4,
+      "Length": 1025,
+      "Shape code": "77",
+      "A": 795,
+      "B": 150,
+      "Mass": 3.6
+    },
+    {
+      "Bar mark": "TP1-09",
+      "Type and size": "H20",
+      "No. of members": 4,
+      "No. in each": 14,
+      "Total no.": 56,
+      "Length": 3125,
+      "Shape code": "75",
+      "A": 700,
+      "B": 960,
+      "Mass": 431.6
+    }
+  ]
+}

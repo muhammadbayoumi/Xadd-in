@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لما عدد الأسياخ يزيد لتحت: السيخ الزيادة يبدأ منين؟</title>
+<meta name="claude:search" content="Two choices for where the main bars added lower down a pile start: at the top of their zone, or one lap above it. Drawn side by side with weights, bar counts and marks, in Arabic.">
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set
+   of names; the project's drawing style, as its profile names it, sets their values. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1200px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:75ch}
+.lead{color:var(--mute)}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.link{fill:none;stroke:var(--mute)}
+.bar{fill:var(--steel)}
+.dim{stroke:var(--measure);stroke-width:1}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>لما عدد الأسياخ يزيد لتحت: السيخ الزيادة يبدأ منين؟</h1>
+<p class="lead">المثال: خازوق قطر <span data-key="case.dia">1,200</span> مم وقفصه <span data-key="case.cage">18,000</span> مم. فيه <span data-key="case.above">10</span> أسياخ قطر <span data-key="case.bar">25</span> من فوق، وعند <span data-key="case.change">7,000</span> مم بيبقوا <span data-key="case.below">20</span>. الأزرق هو الـ <span data-key="case.added">10</span> أسياخ الزيادة، والتاني هو النازل من فوق. الفرق هنا <span data-key="case.saved">115.6</span> كجم في الخازوق الواحد. في مثال تاني (قفص <span data-key="case.two_cage">20,000</span> مم والزيادة عند <span data-key="case.two_change">6,000</span> مم) عدد القطع والعلامات ما بيتغيرش، والفرق <span data-key="case.two_saved">57.8</span> كجم بس. السؤال عن الاختيار اللي أي مشروع جديد يبدأ بيه. الاختيارين هيفضلوا موجودين في Settings. لو رسمة المصمم بتحدد أول منسوب محتاج الحديد من غير طول رباط، يبقى B هو الصح للمشروع ده.</p>
+<div class="warnings"></div>
+</header>
+<main>
+<div class="options"><article class="option recommended" id="option-A"><p class="badge">موصى به</p><h2>A · من أول الجزء اللي زاد فيه الحديد</h2><figure><svg viewBox="0 0 420 480" role="img" aria-label="option A"><rect class="concrete" x="120.0" y="67.5" width="130.0" height="388.6"/><path d="M86.0 218.0H270.0" stroke="var(--measure)" stroke-width="1.4" stroke-dasharray="6 4" fill="none"/><text x="82.0" y="222.0" text-anchor="end" style="fill:var(--measure)"><tspan data-key="A.change">7,000</tspan></text><text x="82.0" y="71.5" text-anchor="end" style="fill:var(--ink)"><tspan data-key="case.zero">0</tspan></text><text x="82.0" y="458.5" text-anchor="end" style="fill:var(--ink)"><tspan data-key="A.cage">18,000</tspan></text><path d="M154.0 46.0V304.0" stroke="var(--ink)" stroke-width="3.4" fill="none"/><path d="M160.0 271.8V454.5" stroke="var(--ink)" stroke-width="3.4" fill="none"/><path d="M210.0 218.0V454.5" stroke="var(--steel)" stroke-width="3.4" fill="none"/><text x="274.0" y="336.2" text-anchor="start" style="fill:var(--steel)"><tspan data-key="A.added">10</tspan> H<tspan data-key="A.bar">25</tspan> · L = <tspan data-key="A.new1">11,000</tspan></text></svg></figure><p class="outcome">السيخ الزيادة يبدأ عند <span data-key="A.start">7,000</span> مم بالظبط، وييجي قطعة واحدة طولها <span data-key="A.new1">11,000</span> مم. الأسياخ الطولية للخازوق: <span data-key="A.bars">30</span> قطعة بـ <span data-key="A.marks">3</span> علامات، ووزنها <span data-key="A.kg">1,213.8</span> كجم.</p><p class="why">ده نفس منطق إجابتك في <cite>#1494</cite> لما الأسياخ تقل: حدود الجزء جاية من رسمة المصمم، وطول الرباط محسوب فيها. فلو زودنا وصلة كمان نبقى حسبناه مرتين. التوصية رأي الجلسة.</p></article><article class="option" id="option-B"><h2>B · وصلة واحدة قبل الجزء، زي دلوقتي</h2><figure><svg viewBox="0 0 420 480" role="img" aria-label="option B"><rect class="concrete" x="120.0" y="67.5" width="130.0" height="388.6"/><path d="M86.0 218.0H270.0" stroke="var(--measure)" stroke-width="1.4" stroke-dasharray="6 4" fill="none"/><text x="82.0" y="222.0" text-anchor="end" style="fill:var(--measure)"><tspan data-key="B.change">7,000</tspan></text><text x="82.0" y="71.5" text-anchor="end" style="fill:var(--ink)"><tspan data-key="case.zero">0</tspan></text><text x="82.0" y="458.5" text-anchor="end" style="fill:var(--ink)"><tspan data-key="B.cage">18,000</tspan></text><path d="M154.0 46.0V304.0" stroke="var(--ink)" stroke-width="3.4" fill="none"/><path d="M160.0 271.8V454.5" stroke="var(--ink)" stroke-width="3.4" fill="none"/><path d="M210.0 185.8V443.7" stroke="var(--steel)" stroke-width="3.4" fill="none"/><path d="M216.0 411.5V454.5" stroke="var(--steel)" stroke-width="3.4" fill="none"/><text x="274.0" y="330.9" text-anchor="start" style="fill:var(--steel)"><tspan data-key="B.added">10</tspan> H<tspan data-key="B.bar">25</tspan> · L = <tspan data-key="B.new1">12,000</tspan></text><text x="274.0" y="437.0" text-anchor="start" style="fill:var(--steel)"><tspan data-key="B.added">10</tspan> H<tspan data-key="B.bar">25</tspan> · L = <tspan data-key="B.new2">2,000</tspan></text><path d="M214.0 185.8H268.0M262.0 185.8V218.0" stroke="var(--measure)" stroke-width="1.4" fill="none"/><text x="274.0" y="205.9" text-anchor="start" style="fill:var(--measure)">LAP <tspan data-key="B.lap">1,500</tspan></text></svg></figure><p class="outcome">السيخ الزيادة يبدأ عند <span data-key="B.start">5,500</span> مم، يعني أعلى من الجزء بـ <span data-key="B.lap">1,500</span> مم. طوله الكلي عدى سيخ المخزن (<span data-key="B.stock">12,000</span> مم)، فبقى قطعتين: <span data-key="B.new1">12,000</span> و<span data-key="B.new2">2,000</span> مم، وبينهم وصلة. الأسياخ الطولية: <span data-key="B.bars">40</span> قطعة بـ <span data-key="B.marks">4</span> علامات، ووزنها <span data-key="B.kg">1,329.4</span> كجم.</p></article></div>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>

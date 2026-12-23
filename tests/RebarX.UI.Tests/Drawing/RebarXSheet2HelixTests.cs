@@ -178,7 +178,8 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_s_page_prints_the_helix_light_and_the_details_at_the_bar_s_width()
         {
-            // The widths the page strokes at: #1106 Q1's two, the helix's 0.35, and an H12's 1.2 and 0.84 in the details.
+            // The widths the page strokes at: #1106 Q1's two, the helix's 0.35, and an H12's 1.2 and 0.84 in the details at 1:10,
+            // and in the pile head's detail at 1:20 (#1359) an H12's 0.6 and 0.42; its bars and ring print at the reinforcement's weight.
             PlatformSheet sheet = Sheet2();
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             string content = SheetPdf.Content(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet))).Text;
@@ -186,7 +187,7 @@ namespace RebarX.UI.Tests.Drawing
             double[] widths = content.Split('\n').Where(line => line.EndsWith(" w", StringComparison.Ordinal))
                 .Select(line => double.Parse(line.Substring(0, line.Length - 2), CultureInfo.InvariantCulture))
                 .Distinct().OrderBy(w => w).ToArray();
-            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, PrintPalette.ThickMm, 0.84, 1.2 }, widths);
+            Assert.Equal(new[] { PrintPalette.ThinMm, RebarXSheet2.HelixMm, 0.42, PrintPalette.ThickMm, 0.6, 0.84, 1.2 }, widths);
         }
 
         [Theory]
