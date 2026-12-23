@@ -235,6 +235,25 @@ namespace RebarX.UI.Tests.Drawing
             Assert.DoesNotContain(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("SEE DETAIL", StringComparison.Ordinal));
         }
 
+        [Theory]
+        [InlineData(-12.0, "CAP TOP \u221210.900")]
+        [InlineData(612.5, "CAP TOP 613.600")]
+        public void On_a_narrow_pile_the_box_stays_clear_of_the_cap_s_texts(double cutOff, string capTop)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 100),
+                new[] { new PileTypeRow(0, "P1", 600, 75, 12000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 8, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 12000, 12, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, cutOff, cutOff - 12.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1200) });
+            Viewport elevation = Sheet(PileSchedule.Build(project).Types.Single()).Find(RebarXSheet2.ElevationId);
+            Bounds box = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First().Bounds;
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Label text = Assert.Single(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == capTop);
+            // The text runs right from its anchor, its size in pixels of 25.4 / 96 mm of paper.
+            double width = capTop.Sum(c => font.Advance(font.GlyphOf(c))) * text.Size * 25.4 / 96 / font.UnitsPerEm;
+            Assert.True(elevation.Transform.ToPaper(text.Anchor).X + width < elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X, "the box meets " + capTop);
+        }
+
         private static void AssertNamedInside(Viewport elevation)
         {
             Layer named = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head");

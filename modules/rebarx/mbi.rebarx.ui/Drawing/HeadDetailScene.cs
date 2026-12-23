@@ -177,11 +177,12 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="plan">The detail's plan, for how much of the pile it shows.</param>
+        /// <param name="elevation">The elevation, whose cap's texts the box stays clear of.</param>
         /// <param name="ratio">The elevation's scale across, as 1:this.</param>
         /// <param name="exaggeration">Its vertical exaggeration.</param>
         /// <param name="reach">How far from the axis its box lets it draw, mm of the model.</param>
         /// <param name="room">How far over the cut-off its box lets it draw, mm of paper.</param>
-        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, double ratio, double exaggeration, double reach, double room)
+        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach, double room)
         {
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double mm = ratio / 1000, up = mm / exaggeration;                                  // a mm of paper, in metres
@@ -191,8 +192,13 @@ namespace mbi.rebarx.ui.drawing
             double cap = type.Cap == null ? 0 : CapTop(type);
             // Over the bars' tops, or just inside the cap's where they stop in it.
             double top = Projection(type) > cap || type.Cap == null ? Y(Projection(type)) + 3 : Y(cap);
-            // 6 mm out, or short of the cut-off's level text, which ends 17 of the elevation's pixels out, on a narrow pile.
-            double right = face + Math.Min(6, 15 * pixel);
+            // 6 mm out, or on a narrow pile short of the cut-off's level text, which ends 17 of the elevation's pixels out, and
+            // of the CAP TOP and SOFFIT texts either side: no line passes over a text (#1230). Never nearer than 1 mm to the pile.
+            double texts = elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                .Where(l => l.Text.StartsWith("CAP TOP ", StringComparison.Ordinal) || l.Text.StartsWith("SOFFIT ", StringComparison.Ordinal))
+                .Select(l => Math.Abs(l.Anchor.X) / mm - 0.55 * l.Size * PaperTransform.MillimetresPerInch / 96 * l.Text.Length)
+                .DefaultIfEmpty(double.PositiveInfinity).Min();
+            double right = Math.Max(face + 1, Math.Min(face + Math.Min(6, 15 * pixel), texts - 1));
             double high = Math.Min(top - 1.5, room - 0.5), low = Y(-plan.Below) - 1;
             // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
             double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);

@@ -425,7 +425,7 @@ namespace mbi.rebarx.ui.drawing
             elevation = LightHelix(elevation);
             // The pile head's detail, and the box on the elevation that names it (#1359).
             HeadDetailScene.Plan head = HeadDetailScene.PlanOf(type, HeadWidth, HeadHeight);
-            elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y) }).ToList(),
+            elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y) }).ToList(),
                                   elevation.VerticalExaggeration, elevation.Version);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
