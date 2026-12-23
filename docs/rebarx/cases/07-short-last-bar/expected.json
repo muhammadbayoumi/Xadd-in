@@ -1,0 +1,64 @@
+{
+ "findings": [
+  "K-04"
+ ],
+ "refused": [],
+ "bbs": [
+  {
+   "Bar mark": "P1-01",
+   "Type and size": "H25",
+   "No. of members": 4,
+   "No. in each": 12,
+   "Total no.": 48,
+   "Length": 12000,
+   "Shape code": "00",
+   "Mass": 2219.5
+  },
+  {
+   "Bar mark": "P1-02",
+   "Type and size": "H25",
+   "No. of members": 4,
+   "No. in each": 12,
+   "Total no.": 48,
+   "Length": 2000,
+   "Shape code": "00",
+   "Mass": 369.9
+  },
+  {
+   "Bar mark": "P1-03",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 21,
+   "Total no.": 84,
+   "Length": 12000,
+   "Shape code": "77",
+   "A": 1000,
+   "B": 150,
+   "Mass": 894.9
+  },
+  {
+   "Bar mark": "P1-04",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 1,
+   "Total no.": 4,
+   "Length": 7675,
+   "Shape code": "77",
+   "A": 1000,
+   "B": 150,
+   "Mass": 27.3
+  },
+  {
+   "Bar mark": "P1-05",
+   "Type and size": "H20",
+   "No. of members": 4,
+   "No. in each": 7,
+   "Total no.": 28,
+   "Length": 3850,
+   "Shape code": "75",
+   "A": 925,
+   "B": 960,
+   "Mass": 265.9
+  }
+ ]
+}

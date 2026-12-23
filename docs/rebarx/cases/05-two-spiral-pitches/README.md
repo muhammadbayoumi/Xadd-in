@@ -1,0 +1,34 @@
+# 05: two spiral pitches
+
+[Case 01](../01-simple-pile/README.md) with one thing changed.
+
+| Input | Case 01 | Here |
+|---|---|---|
+| Spiral | H12 at 150 for 9 m | **H12 at 100 for 3 m, then at 150 for 6 m** |
+
+## The schedule by hand
+
+- **Main bars and rings:** case 01's.
+- **Spiral at 100:** one turn is √((π × 988)² + 100²) = 3,105.5. 3,000 / 100 + 1.5 end turns = 31.5 turns, 97,823 in all: **8 of 12,000 and one of 6,450**.
+- **Spiral at 150:** 6,000 / 150 + 1.5 = 41.5 turns of 3,107.5, 128,962 in all: **11 of 12,000 and one of 3,300**.
+- **Mass:** 2,921.8 kg for the four piles.
+
+`tools/rebarx/pile_model.py`, the independent model, gives the same bars.
+
+## What the print shows
+
+[now/](now/) was printed on 2026-12-23 with the product code of main `57431699`.
+
+RebarX gives this schedule exactly, with no finding. The sheet agrees with it: a section, a detail and a callout for each pitch.
+
+| On the sheet | Issue |
+|---|---|
+| The two spirals meet at 3 m with no lap | #1214 |
+
+The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1561 · #1557 · #1560 · #1734 · #1735.
+
+## Clauses that fail
+
+Both are the input's own choice of a 100 mm pitch, which leaves 88 mm clear between turns in the top 3 m. RebarX raises nothing (#1522).
+- **Gap between turns at least 100 mm (EN 1536 7.5.3.2, a requirement).**
+- **Gap between transverse bars at least 127 mm (AASHTO 5.12.9.5.2, a requirement).**
