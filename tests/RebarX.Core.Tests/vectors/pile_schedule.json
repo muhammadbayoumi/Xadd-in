@@ -1,5 +1,5 @@
 {
- "schema": "rebarx-pile-vectors/16",
+ "schema": "rebarx-pile-vectors/17",
  "generator": "tools/rebarx/pile_model.py",
  "units": "mm",
  "cases": [
@@ -79,6 +79,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 58.49432144011164,
       "kgTotal": 58.49432144011164,
@@ -426,6 +427,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 39615.35939452119,
@@ -879,6 +881,7 @@
        "ring": false
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 0.0,
       "kgTotal": 0.0,
@@ -990,6 +993,7 @@
        "ring": false
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 0.0,
       "kgTotal": 0.0,
@@ -1305,6 +1309,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.1158685241846,
       "kgTotal": 39602.78084458043,
@@ -1758,6 +1763,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.1158685241846,
       "kgTotal": 39602.78084458043,
@@ -2211,6 +2217,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1843.3079617301526,
       "kgTotal": 44239.39108152367,
@@ -2653,6 +2660,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 594.3206273548457,
       "kgTotal": 1188.6412547096913,
@@ -2740,6 +2748,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1099.7920271878347,
       "kgTotal": 3299.3760815635032,
@@ -2863,6 +2872,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1039.0014239427087,
       "kgTotal": 2078.0028478854174,
@@ -2968,6 +2978,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 880.1690181819649,
       "kgTotal": 1760.3380363639299,
@@ -3429,10 +3440,10 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": {
        "thickness": 1500.0,
-       "embedment": 75.0,
-       "cutOff": -2.5
+       "embedment": 75.0
       },
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 39615.35939452119,
@@ -3928,10 +3939,10 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": {
        "thickness": 1500.0,
-       "embedment": 100.0,
-       "cutOff": -2.5
+       "embedment": 100.0
       },
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 39615.35939452119,
@@ -4328,10 +4339,10 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": -2.5,
       "cap": {
        "thickness": 1800.0,
-       "embedment": 0.0,
-       "cutOff": -2.5
+       "embedment": 0.0
       },
       "kgPerPile": 401.18098916433496,
       "kgTotal": 2407.0859349860093,
@@ -4401,10 +4412,10 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": -2.5,
       "cap": {
        "thickness": 1500.0,
-       "embedment": 0.0,
-       "cutOff": -2.5
+       "embedment": 0.0
       },
       "kgPerPile": 401.18098916433496,
       "kgTotal": 802.3619783286699,
@@ -4474,6 +4485,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 401.18098916433496,
       "kgTotal": 401.18098916433496,
@@ -4688,6 +4700,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 401.18098916433496,
       "kgTotal": 802.3619783286699,
@@ -4766,7 +4779,7 @@
   },
   {
    "id": "caps-cut-offs",
-   "note": "The cap's cut-off level (#788 3b2, the owner's \u00abReal levels\u00bb, issuecomment-7864135860), embedment 75, every pile under PC1, 1500: K1's two piles share -1.5, so its cap knows it; K2's differ, -2.5 and -3.0; one of K3's is blank, and that pile's levels go unchecked: neither K2 nor K3 knows its cut-off. K2's piles are 11.5 and 11.0 m long (P-07).",
+   "note": "The type's cut-off level (#788 3b2, the owner's \u00abReal levels\u00bb, issuecomment-7864135860), embedment 75, every pile under PC1, 1500: K1's two piles share -1.5, so K1 has it; K2's differ, -2.5 and -3.0; one of K3's is blank, and that pile's levels go unchecked: neither K2 nor K3 has one. K2's piles are 11.5 and 11.0 m long (P-07).",
    "input": {
     "preferences": {
      "stockLength": 12000.0,
@@ -4934,10 +4947,10 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": -1.5,
       "cap": {
        "thickness": 1500.0,
-       "embedment": 75.0,
-       "cutOff": -1.5
+       "embedment": 75.0
       },
       "kgPerPile": 401.18098916433496,
       "kgTotal": 802.3619783286699,
@@ -5007,10 +5020,10 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": null,
       "cap": {
        "thickness": 1500.0,
-       "embedment": 75.0,
-       "cutOff": null
+       "embedment": 75.0
       },
       "kgPerPile": 401.18098916433496,
       "kgTotal": 802.3619783286699,
@@ -5080,10 +5093,10 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": null,
       "cap": {
        "thickness": 1500.0,
-       "embedment": 75.0,
-       "cutOff": null
+       "embedment": 75.0
       },
       "kgPerPile": 401.18098916433496,
       "kgTotal": 802.3619783286699,
@@ -5390,6 +5403,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 818.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 878.9975968212576,
       "kgTotal": 6152.9831777488025,
@@ -5567,6 +5581,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 680.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 464.0049332766253,
       "kgTotal": 2320.0246663831263,
@@ -5831,6 +5846,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 860.2024493574883,
       "kgTotal": 2580.607348072465,
@@ -6024,6 +6040,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1330.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 5736.547199780267,
       "kgTotal": 11473.094399560534,
@@ -6307,6 +6324,7 @@
        "ring": false
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 0.0,
       "kgTotal": 0.0,
@@ -6321,6 +6339,7 @@
        "ring": false
       },
       "spiralInsideDiameter": null,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 295.93802796815856,
       "kgTotal": 591.8760559363171,
@@ -6354,6 +6373,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 430.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 75.76013515984857,
       "kgTotal": 0.0,
@@ -6550,6 +6570,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 430.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 308.14547162184505,
       "kgTotal": 1232.5818864873802,
@@ -6819,6 +6840,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 425.6451994763694,
       "kgTotal": 2128.225997381847,
@@ -6906,6 +6928,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": -1.5,
       "cap": null,
       "kgPerPile": 425.6451994763694,
       "kgTotal": 425.6451994763694,
@@ -6993,6 +7016,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 530.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 163.1296725418647,
       "kgTotal": 0.0,
@@ -7238,6 +7262,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 730.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 470.08892590160406,
       "kgTotal": 1880.3557036064162,
@@ -7459,6 +7484,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1104.037504814061,
       "kgTotal": 3312.1125144421835,
@@ -7727,6 +7753,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1860.520457281851,
       "kgTotal": 7442.081829127404,
@@ -8010,6 +8037,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 887.4275148554422,
       "kgTotal": 1774.8550297108843,
@@ -8151,6 +8179,7 @@
        "ring": false
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 119.45415191423066,
       "kgTotal": 238.90830382846133,
@@ -8426,6 +8455,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1343.0586350156852,
       "kgTotal": 2686.1172700313705,
@@ -8567,6 +8597,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 756.701206763416,
       "kgTotal": 2270.1036202902483,
@@ -8708,6 +8739,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1111.4001963348858,
       "kgTotal": 2222.8003926697716,
@@ -9116,6 +9148,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1343.0586350156852,
       "kgTotal": 2686.1172700313705,
@@ -9257,6 +9290,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 756.701206763416,
       "kgTotal": 2270.1036202902483,
@@ -9398,6 +9432,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1111.4001963348858,
       "kgTotal": 2222.8003926697716,
@@ -9740,6 +9775,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 846.2446555758817,
       "kgTotal": 1692.4893111517633,
@@ -9863,6 +9899,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 643.0018164180494,
       "kgTotal": 1286.0036328360989,
@@ -10114,6 +10151,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 841.430730320933,
       "kgTotal": 1682.861460641866,
@@ -10237,6 +10275,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 638.1484327593716,
       "kgTotal": 1276.2968655187433,
@@ -10488,6 +10527,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 841.6280223395784,
       "kgTotal": 1683.2560446791567,
@@ -10611,6 +10651,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 638.3333940268518,
       "kgTotal": 1276.6667880537036,
@@ -10994,6 +11035,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -11153,6 +11195,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -11312,6 +11355,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -11471,6 +11515,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -12008,6 +12053,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 39615.35939452119,
@@ -12314,6 +12360,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -12601,6 +12648,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -12888,6 +12936,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -13174,6 +13223,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1650.6399747717162,
       "kgTotal": 3301.2799495434324,
@@ -13530,6 +13580,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5033.691004730071,
       "kgTotal": 5033.691004730071,
@@ -13847,6 +13898,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5263.496748048278,
       "kgTotal": 5263.496748048278,
@@ -14163,6 +14215,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5189.6306162674255,
       "kgTotal": 5189.6306162674255,
@@ -14509,6 +14562,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 650.967185732831,
       "kgTotal": 650.967185732831,
@@ -14596,6 +14650,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 776.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 2804.255484181236,
       "kgTotal": 2804.255484181236,
@@ -14840,6 +14895,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 650.967185732831,
       "kgTotal": 650.967185732831,
@@ -14927,6 +14983,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 776.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 2804.255484181236,
       "kgTotal": 2804.255484181236,
@@ -15332,6 +15389,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1026.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 1708.440370859247,
       "kgTotal": 41002.56890062193,
@@ -15594,6 +15652,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5033.691004730071,
       "kgTotal": 5033.691004730071,
@@ -15928,6 +15987,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3590.734006145686,
       "kgTotal": 3590.734006145686,
@@ -16310,6 +16370,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3490.951255699912,
       "kgTotal": 3490.951255699912,
@@ -16647,6 +16708,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3739.3912301791806,
       "kgTotal": 3739.3912301791806,
@@ -16965,6 +17027,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 2927.380130794854,
       "kgTotal": 2927.380130794854,
@@ -17247,6 +17310,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 4893.47093071632,
       "kgTotal": 4893.47093071632,
@@ -17568,6 +17632,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3829.653870053365,
       "kgTotal": 3829.653870053365,
@@ -17858,6 +17923,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3739.3912301791806,
       "kgTotal": 3739.3912301791806,
@@ -18162,6 +18228,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 1436.1706032154,
       "kgTotal": 1436.1706032154,
@@ -18369,6 +18436,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 4185.954778335602,
       "kgTotal": 4185.954778335602,
@@ -18651,6 +18719,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 4352.702601538156,
       "kgTotal": 4352.702601538156,
@@ -19060,6 +19129,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3517.043125165771,
       "kgTotal": 3517.043125165771,
@@ -19392,6 +19462,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3531.783767511987,
       "kgTotal": 3531.783767511987,
@@ -19749,6 +19820,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3552.678996033603,
       "kgTotal": 3552.678996033603,
@@ -20074,6 +20146,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 2693.9620939227593,
       "kgTotal": 2693.9620939227593,
@@ -20382,6 +20455,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3376.5684334712064,
       "kgTotal": 3376.5684334712064,
@@ -20742,6 +20816,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3702.1269294855756,
       "kgTotal": 3702.1269294855756,
@@ -21094,6 +21169,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 4425.412879531647,
       "kgTotal": 4425.412879531647,
@@ -21464,6 +21540,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 4081.7425138024573,
       "kgTotal": 4081.7425138024573,
@@ -21820,6 +21897,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1018.0,
+      "cutOff": null,
       "cap": null,
       "kgPerPile": 3405.336075939944,
       "kgTotal": 3405.336075939944,
@@ -22184,6 +22262,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5148.5938763891745,
       "kgTotal": 5148.5938763891745,
@@ -22537,6 +22616,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5148.5938763891745,
       "kgTotal": 5148.5938763891745,
@@ -22860,6 +22940,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5148.5938763891745,
       "kgTotal": 5148.5938763891745,
@@ -23213,6 +23294,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5148.850651951441,
       "kgTotal": 5148.850651951441,
@@ -23566,6 +23648,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 4520.603516439812,
       "kgTotal": 4520.603516439812,
@@ -24020,6 +24103,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 4516.628082264105,
       "kgTotal": 4516.628082264105,
@@ -24346,6 +24430,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5051.155294220566,
       "kgTotal": 5051.155294220566,
@@ -24716,6 +24801,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 4313.752995429028,
       "kgTotal": 4313.752995429028,
@@ -25042,6 +25128,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 4270.407642994596,
       "kgTotal": 4270.407642994596,
@@ -25368,6 +25455,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5854.425802295097,
       "kgTotal": 5854.425802295097,
@@ -25771,6 +25859,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5854.682577857364,
       "kgTotal": 5854.682577857364,
@@ -26174,6 +26263,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 6149.890329418507,
       "kgTotal": 6149.890329418507,
@@ -26577,6 +26667,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 6730.970566094545,
       "kgTotal": 6730.970566094545,
@@ -27021,6 +27112,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 3908.723282887962,
       "kgTotal": 3908.723282887962,
@@ -27363,6 +27455,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 3631.58502641526,
       "kgTotal": 3631.58502641526,
@@ -27708,6 +27801,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 3949.0584030249056,
       "kgTotal": 3949.0584030249056,
@@ -28068,6 +28162,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 3721.777997545359,
       "kgTotal": 3721.777997545359,
@@ -28392,6 +28487,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 3560.8521261747696,
       "kgTotal": 3560.8521261747696,
@@ -28958,6 +29054,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5226.228581664183,
       "kgTotal": 5226.228581664183,
@@ -29401,6 +29498,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 6459.777199042925,
       "kgTotal": 6459.777199042925,
@@ -29847,6 +29945,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5051.822437181616,
       "kgTotal": 5051.822437181616,
@@ -30217,6 +30316,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 5224.176744670271,
       "kgTotal": 5224.176744670271,
@@ -30606,6 +30706,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 4984.446916876169,
       "kgTotal": 4984.446916876169,
@@ -30930,6 +31031,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 6437.147508566265,
       "kgTotal": 6437.147508566265,
@@ -31352,6 +31454,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 768.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 650.967185732831,
       "kgTotal": 650.967185732831,
@@ -31439,6 +31542,7 @@
        "ring": false
       },
       "spiralInsideDiameter": 776.0,
+      "cutOff": 0.0,
       "cap": null,
       "kgPerPile": 391.2951793400586,
       "kgTotal": 391.2951793400586,
@@ -31624,6 +31728,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1568.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 811.8073337213203,
       "kgTotal": 1623.6146674426407,
@@ -31842,6 +31947,7 @@
        "ring": true
       },
       "spiralInsideDiameter": 1568.0,
+      "cutOff": -2.5,
       "cap": null,
       "kgPerPile": 809.8911349902264,
       "kgTotal": 1619.7822699804528,

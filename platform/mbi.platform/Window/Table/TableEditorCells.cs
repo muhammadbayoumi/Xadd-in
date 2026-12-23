@@ -228,8 +228,11 @@ namespace mbi.platform.window
                        advancedBorderStyle, paintParts & ~own);
 
             Rectangle edges = BorderWidths(advancedBorderStyle);
-            var box = new Rectangle(cellBounds.X + edges.X, cellBounds.Y + edges.Y,
-                                    cellBounds.Width - edges.X - edges.Width, cellBounds.Height - edges.Y - edges.Height);
+            // Inside the padding, where Windows draws its own box and lays the editor out.
+            Padding padding = cellStyle.Padding;
+            var box = new Rectangle(cellBounds.X + edges.X + padding.Left, cellBounds.Y + edges.Y + padding.Top,
+                                    cellBounds.Width - edges.X - edges.Width - padding.Horizontal,
+                                    cellBounds.Height - edges.Y - edges.Height - padding.Vertical);
             if (box.Width <= 0 || box.Height <= 0) return;
             // Windows' own width for the cell's arrow (DataGridViewComboBoxCell), so the box keeps the light pack's layout.
             int arrowWidth = Math.Max(0, Math.Min(SystemInformation.HorizontalScrollBarThumbWidth, box.Width - 2 * ArrowMargin - 1));
@@ -240,9 +243,7 @@ namespace mbi.platform.window
                 if (arrowWidth > 0) arrow.DrawBackground(graphics, arrowBox, clipBounds);
             }
 
-            Padding padding = cellStyle.Padding;
-            var text = new Rectangle(box.X + ArrowMargin + padding.Left, box.Y + padding.Top,
-                                     arrowBox.X - box.X - ArrowMargin - padding.Left, box.Height - padding.Top - padding.Bottom);
+            var text = new Rectangle(box.X + ArrowMargin, box.Y, arrowBox.X - box.X - ArrowMargin, box.Height);
             if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && text.Width > 0 && formattedValue is string shown)
             {
                 // The cell style's alignment, as Windows' own cell follows it: a number to the right (TableEditor.AlignmentOf).

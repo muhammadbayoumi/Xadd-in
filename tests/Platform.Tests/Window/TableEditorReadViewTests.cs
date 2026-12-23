@@ -330,20 +330,22 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void The_pack_s_colours_reach_the_grid_and_a_dark_pack_colours_the_headers()
+        public void The_pack_s_colours_reach_the_grid_and_its_headers()
         {
             With(Piles, editor =>
             {
                 TableEditorColours light = editor.Colours;
-                Assert.Equal(light.Background, editor.BackgroundColor);
+                Assert.Equal(light.Page, editor.BackgroundColor);
+                Assert.Equal(light.Background, editor.DefaultCellStyle.BackColor);
                 Assert.Equal(light.GridLine, editor.GridColor);
                 Assert.Equal(light.Foreground, editor.DefaultCellStyle.ForeColor);
-                Assert.True(editor.EnableHeadersVisualStyles);
+                Assert.False(editor.EnableHeadersVisualStyles);
+                Assert.Equal(light.HeaderBack.Value, editor.ColumnHeadersDefaultCellStyle.BackColor);
                 Assert.Equal(SystemColors.Highlight, editor.DefaultCellStyle.SelectionBackColor);
 
                 TableEditorColours dark = TableEditorColours.From(PackRegistry.ClayDark);
                 editor.Colours = dark;
-                Assert.Equal(dark.Background, editor.BackgroundColor);
+                Assert.Equal(dark.Page, editor.BackgroundColor);
                 Assert.False(editor.EnableHeadersVisualStyles);
                 Assert.Equal(dark.HeaderBack.Value, editor.ColumnHeadersDefaultCellStyle.BackColor);
                 Assert.Equal(dark.HeaderFore.Value, editor.ColumnHeadersDefaultCellStyle.ForeColor);
@@ -383,18 +385,18 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_dark_pack_colours_the_row_headers_and_a_selected_one_keeps_them()
+        public void A_row_header_takes_the_row_s_colours_and_a_selected_one_keeps_them()
         {
-            // #147 N3: where the pack draws the headers, a selected row's header keeps its colours.
+            // #147 N3: a selected row's header keeps its colours, which are the row's own (#1698): v26 has no shaded strip there.
             With(Piles, editor =>
             {
                 TableEditorColours dark = TableEditorColours.From(PackRegistry.ClayDark);
                 editor.Colours = dark;
                 DataGridViewCellStyle rows = editor.RowHeadersDefaultCellStyle;
-                Assert.Equal(dark.HeaderBack.Value, rows.BackColor);
-                Assert.Equal(dark.HeaderFore.Value, rows.ForeColor);
-                Assert.Equal(dark.HeaderBack.Value, rows.SelectionBackColor);
-                Assert.Equal(dark.HeaderFore.Value, rows.SelectionForeColor);
+                Assert.Equal(dark.Background, rows.BackColor);
+                Assert.Equal(dark.Foreground, rows.ForeColor);
+                Assert.Equal(dark.Background, rows.SelectionBackColor);
+                Assert.Equal(dark.Foreground, rows.SelectionForeColor);
                 Assert.Equal(dark.HeaderBack.Value, editor.ColumnHeadersDefaultCellStyle.SelectionBackColor);
             });
         }
@@ -579,40 +581,86 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void Rows_are_28_logical_pixels_high_at_the_window_s_DPI()
+        public void Rows_are_34_logical_pixels_high_at_the_window_s_DPI()
         {
             // The window passes its DPI in (design-shell 4.3); until then the grid is drawn at 96.
             With(Piles, editor =>
             {
                 editor.Bind(PilesRead());
-                Assert.Equal(28, editor.Rows[0].Height);
-                editor.ApplyDpi(120);
-                Assert.Equal(35, editor.Rows[0].Height);
-                Assert.Equal(35, editor.RowTemplate.Height);
-                editor.ApplyDpi(168);
-                Assert.Equal(DpiScale.ToPixels(TableEditor.RowHeight, 168), editor.Rows[0].Height);
-                Assert.Equal(49, editor.Rows[0].Height);
+                Assert.Equal(34, editor.Rows[0].Height);
+                editor.ApplyDpi(144);
+                Assert.Equal(51, editor.Rows[0].Height);
+                Assert.Equal(51, editor.RowTemplate.Height);
+                editor.ApplyDpi(192);
+                Assert.Equal(DpiScale.ToPixels(TableEditor.RowHeight, 192), editor.Rows[0].Height);
+                Assert.Equal(68, editor.Rows[0].Height);
                 editor.ApplyDpi(0);
-                Assert.Equal(28, editor.Rows[0].Height);
+                Assert.Equal(34, editor.Rows[0].Height);
             });
         }
 
         [Fact]
         public void The_text_follows_the_window_s_DPI_by_pixel_size()
         {
-            // design-shell 4.3 rule 4: pt x dpi / 72, in pixels, from the window's text; the last DPI's font is let go.
+            // #1698: the window's own font, 13 px, and its headers semibold at 12 px, as v26's; design-shell 4.3 rule 4: in
+            // pixels at the window's DPI, never the font WinForms gives a control.
             With(Piles, editor =>
             {
-                float points = editor.Font.SizeInPoints;
-                string family = editor.Font.FontFamily.Name;
+                void Text(float body, float header)
+                {
+                    Font head = editor.ColumnHeadersDefaultCellStyle.Font;
+                    Assert.Equal(("Segoe UI", body, GraphicsUnit.Pixel), (editor.Font.Name, editor.Font.Size, editor.Font.Unit));
+                    Assert.Equal(("Segoe UI Semibold", header, GraphicsUnit.Pixel), (head.Name, head.Size, head.Unit));
+                    Assert.Same(head, editor.Columns["Length"].HeaderCell.InheritedStyle.Font);
+                }
+                Text(13, 12);
                 editor.ApplyDpi(192);
                 Font at192 = editor.Font;
-                Assert.Equal(GraphicsUnit.Pixel, at192.Unit);
-                Assert.Equal(points * 192 / 72f, at192.Size, 3);
-                Assert.Equal(family, at192.FontFamily.Name);
+                Text(26, 24);
                 editor.ApplyDpi(96);
-                Assert.Equal(points * 96 / 72f, editor.Font.Size, 3);
+                Text(13, 12);
                 Assert.NotSame(at192, editor.Font);
+            });
+        }
+
+        [Fact]
+        public void Values_and_their_headers_stand_off_the_columns_edges_and_a_contrast_theme_keeps_windows_own()
+        {
+            // #1698: v26's 8 px, 5 beside the 3 Windows leaves by a text. With no line between columns, a number and the words
+            // of the next column would nearly touch without it.
+            With(Piles, editor =>
+            {
+                editor.AllowUserToAddRows = true;
+                void Sides(int side)
+                {
+                    var wanted = new Padding(side, 0, side, 0);
+                    Assert.Equal(wanted, editor.Rows[0].Cells["Length"].InheritedStyle.Padding);
+                    Assert.Equal(wanted, editor.Columns["Length"].HeaderCell.InheritedStyle.Padding);
+                }
+                Sides(5);
+                editor.ApplyDpi(192);
+                Sides(10);
+                editor.Colours = TableEditorColours.Contrast();
+                Sides(0);
+                editor.Colours = TableEditorColours.From(PackRegistry.ClayDark);
+                Sides(10);
+            });
+        }
+
+        [Theory]
+        [InlineData(96)]
+        [InlineData(144)]
+        public void A_press_anywhere_on_the_drawn_delete_button_is_on_its_content(int dpi)
+        {
+            // #1705's gate: Windows asks for the delete only on the cell's content, which the values' padding narrowed, while
+            // the lit button is drawn from the whole cell. A press near its side lit it and did nothing.
+            With(Piles, editor =>
+            {
+                editor.ApplyDpi(dpi);
+                editor.Bind(PilesRead());
+                Rectangle content = editor.Rows[0].Cells[editor.DeleteColumn.Index].ContentBounds;
+                Assert.InRange(content.Left, 0, DpiScale.ToPixels(1, dpi));
+                Assert.InRange(content.Right, editor.DeleteColumn.Width - DpiScale.ToPixels(3, dpi), editor.DeleteColumn.Width);
             });
         }
 

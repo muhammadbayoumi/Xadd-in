@@ -1,0 +1,72 @@
+{
+ "questions": [
+  {
+   "header": "Q1 Title list",
+   "multiSelect": false,
+   "question": "Which words should Settings' Test pile title list hold? (page, Q1)",
+   "options": [
+    {
+     "label": "Option A (Recommended)",
+     "description": "“TEST PILE TYPE <type>” and “PILE TYPE <type> (TEST PILE)”. The words the drawing states, with <type> standing for the type, as #755 writes the sheet's title. Cost: In Excel a choice is typed exactly as written, <type> included: a title typed with the type's own name in place of <type> is refused, as any value that is none of the choices is. Picking it from Excel's list works. Its other choice takes two lines in Unit, and its row grows by a line. Picked, the other title takes two lines in Value, broken inside (TEST PILE); a refused title shows both titles in Unit, on three lines. No pick and no refused title changes a column's width."
+    },
+    {
+     "label": "Option B",
+     "description": "““TEST PILE TYPE” in the title” and ““(TEST PILE)” after the title”. The names the six-choices page gave the two titles, which you kept from it. Cost: Its curly quotes cannot be typed: a value typed with straight quotes is refused, as a choice must match exactly. Picking it from Excel's list works. Its first title, as a blank shows it, is the widest value, so Value is 28 px wider than under A and C at both sizes, and Source 28 px narrower on every row. Of the Sources these pictures draw, that cuts three that A and C show whole: Spiral lap's at 600 and Ring lap's at 1100 (the third picture, Design and code from its top), and Verticality tolerance's at 600, one of #1132's own (the second picture). Its other choice takes two lines in Unit. Picked, the other title fits Value on one line; a refused title shows both titles in Unit, on three lines."
+    },
+    {
+     "label": "Option C",
+     "description": "“Test pile type” and “Pile type test pile”. The core's names in words, as Setting-out piles' and Key plan piles' lists are. Cost: “Pile type test pile” does not read as English, and neither choice shows the title's words. No column changes width; a refused title shows both titles in Unit, on two lines."
+    }
+   ]
+  },
+  {
+   "header": "Q2 Inputs",
+   "multiSelect": false,
+   "question": "When should the 18 new inputs show? (page, Q2)",
+   "options": [
+    {
+     "label": "Developer build first (Recommended)",
+     "description": "They show in a Developer build (a Debug build, or one with the diagnostic switch on), and reach a release with the first output that reads them. Cost: One switch, set at start from the build, where RebarXTables defines the tables: a release build defines the three tables without the 18 columns, so a new workbook, the window and the warnings all leave them out. It is tested both ways, and taken out when the first output reads them. Your Excel runs the Developer build (use-addin -Dev), where A looks exactly like B: they differ only in a release build. A workbook made by a release build before then lacks the columns, and lists their warnings once they reach a release."
+    },
+    {
+     "label": "Everyone now",
+     "description": "They show in every build from the UI PR on, as an exception to the rule that an unfinished feature merges hidden. Cost: A value typed there changes no sheet yet, in every build."
+    },
+    {
+     "label": "Hold the UI PR",
+     "description": "The UI PR waits for the first output that reads them; the core PR merges now. Cost: The UI PR waits on #1111 and #1106 and is rebased until then, and you see none of it before."
+    }
+   ]
+  },
+  {
+   "header": "The rest",
+   "multiSelect": false,
+   "question": "Do the placements, the words, the two section lines, the derived CSL count and the long-text wrap stand as drawn? (page, To confirm)",
+   "options": [
+    {
+     "label": "As drawn (Recommended)",
+     "description": "Build the core PR and the UI PR as the page shows. Piling method, Over-casting and CSL tube projection stay in Design and code, their Sources naming no one."
+    },
+    {
+     "label": "Keep today's two lines",
+     "description": "As drawn, but Design and code's line stays as it is today, and Drawing sheet's line keeps today's words after the sheet prints its new rows."
+    }
+   ]
+  },
+  {
+   "header": "Q3 Paste",
+   "multiSelect": false,
+   "question": "Should a row copied from Excel paste across a column that takes no input, such as Pile types' results or a zone table's From–to? (page, Q3)",
+   "options": [
+    {
+     "label": "Refuse it, as today (Recommended)",
+     "description": "As today, 5 of Pile types' 10 pastes are refused, each whole, with nothing written. A type, or many, goes in as two copies and two pastes: Type to Pile count, then Bottom cover to Test pile. In the zone tables, 3 of their 6 are refused: a zone goes in as two copies and two pastes, Length, then its two inputs, while the page fills Type and No. itself. Cost: None to build. A refused paste reads «Error: [words pending #296]» on Mass per pile, in the paste's first row. #296's words would say why; #296 is paused, so they have no date (#1658). A row copied in the window itself does not paste back whole either: today's copy starts with a blank field and holds the × and the results (#1664, open). Once #1664 lands, it holds Excel's columns in Excel's order, so under A it too goes back in two pastes."
+    },
+    {
+     "label": "Take it, after a study",
+     "description": "Once the study lands, the window takes all 10 of Pile types' pastes, each value still checked against its column; until then, as A. The study decides how a block lands in the inputs on either side of a column that takes no input. It reaches Pile types and the three zone tables, for the longitudinal bars, the spiral and the rings: their From–to, and their Type and No. where a type is chosen. There, moving From–to after the zone's inputs would take only 1 more of their 6 pastes: the page fills Type and No., so a whole zone row is taken only if the paste skips the columns the page fills, and the study decides what a pasted Type and No. do. Cost: An mbi-design study, then a change to the paste in the platform's grid (TableEditor.Input.cs), which every module's tables share: its own piece of work, outside RebarX's four tracks. The core PR and the UI PR do not wait for it."
+    }
+   ]
+  }
+ ]
+}

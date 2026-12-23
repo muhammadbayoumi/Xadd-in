@@ -334,7 +334,7 @@ namespace Platform.Tests.Window
                 // The list takes its words' height and the 8 px gap under it, and the first section its 22 px gap above
                 // (TableRecord's GridGap and SectionGap): the sections move down by both.
                 int words = TextRenderer.MeasureText(label.Text, label.Font, new Size(record.ClientSize.Width, int.MaxValue), TextFormatFlags.WordBreak).Height;
-                Assert.True(words >= label.Font.Height);
+                Assert.True(words >= label.Font.Size);
                 Assert.Equal(words + 8, label.Height);
                 Assert.Equal(clean + label.Height + 22, record.ContentHeight);
                 Assert.Equal(heading + label.Height + 22, record.Headings[0].Top);
@@ -509,7 +509,7 @@ namespace Platform.Tests.Window
                 view.ApplyTheme(Dark);
                 Assert.Equal(Dark.Background, table.Record.BackColor);
                 Assert.Equal(Dark.Foreground, table.Record.Headings[0].ForeColor);
-                Assert.Equal(TableEditorColours.For(Dark).Background, table.Record.Grids[0].BackgroundColor);
+                Assert.Equal(TableEditorColours.For(Dark).Page, table.Record.Grids[0].BackgroundColor);
                 // A dark pack's headers are drawn flat, with the edge under them (TableEditorColours.PaintHeaderEdge).
                 Made(table);
                 DataGridView grid = table.Record.Grids[0];
@@ -522,6 +522,10 @@ namespace Platform.Tests.Window
                 int before = table.Record.ContentHeight;
                 table.ApplyDpi(192);
                 Assert.Equal(table.Editor.RowTemplate.Height, table.Record.Grids[0].Rows[0].Height);
+                Font headers = table.Record.Grids[0].ColumnHeadersDefaultCellStyle.Font;
+                Assert.Equal(("Segoe UI Semibold", 24f), (headers.Name, headers.Size)); // the grid's own, #1698
+                table.ApplyDpi(192); // the same again keeps a font the headers can draw with (#1366)
+                table.Record.Grids[0].ColumnHeadersDefaultCellStyle.Font.ToHfont();
                 Assert.True(table.Record.ContentHeight > before);
                 Assert.Equal(table.Record.ContentHeight, table.GetPreferredSize(new Size(900, 0)).Height);
             });

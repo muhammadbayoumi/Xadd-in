@@ -1,0 +1,144 @@
+{
+ "findings": [],
+ "refused": [],
+ "bbs": [
+  {
+   "Bar mark": "P1-01",
+   "Type and size": "H25",
+   "No. of members": 4,
+   "No. in each": 12,
+   "Total no.": 48,
+   "Length": 10000,
+   "Shape code": "00",
+   "Mass": 1849.6
+  },
+  {
+   "Bar mark": "P1-02",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 17,
+   "Total no.": 68,
+   "Length": 12000,
+   "Shape code": "77",
+   "A": 1000,
+   "B": 150,
+   "Mass": 724.5
+  },
+  {
+   "Bar mark": "P1-03",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 1,
+   "Total no.": 4,
+   "Length": 1575,
+   "Shape code": "77",
+   "A": 1000,
+   "B": 150,
+   "Mass": 5.6
+  },
+  {
+   "Bar mark": "P1-04",
+   "Type and size": "H20",
+   "No. of members": 4,
+   "No. in each": 6,
+   "Total no.": 24,
+   "Length": 3850,
+   "Shape code": "75",
+   "A": 925,
+   "B": 960,
+   "Mass": 227.9
+  },
+  {
+   "Bar mark": "P2-01",
+   "Type and size": "H25",
+   "No. of members": 4,
+   "No. in each": 8,
+   "Total no.": 32,
+   "Length": 10000,
+   "Shape code": "00",
+   "Mass": 1233.1
+  },
+  {
+   "Bar mark": "P2-02",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 11,
+   "Total no.": 44,
+   "Length": 12000,
+   "Shape code": "77",
+   "A": 700,
+   "B": 150,
+   "Mass": 468.8
+  },
+  {
+   "Bar mark": "P2-03",
+   "Type and size": "H12",
+   "No. of members": 4,
+   "No. in each": 1,
+   "Total no.": 4,
+   "Length": 10850,
+   "Shape code": "77",
+   "A": 700,
+   "B": 150,
+   "Mass": 38.5
+  },
+  {
+   "Bar mark": "P2-04",
+   "Type and size": "H20",
+   "No. of members": 4,
+   "No. in each": 6,
+   "Total no.": 24,
+   "Length": 2900,
+   "Shape code": "75",
+   "A": 625,
+   "B": 960,
+   "Mass": 171.6
+  },
+  {
+   "Bar mark": "P3-01",
+   "Type and size": "H25",
+   "No. of members": 2,
+   "No. in each": 16,
+   "Total no.": 32,
+   "Length": 10000,
+   "Shape code": "00",
+   "Mass": 1233.1
+  },
+  {
+   "Bar mark": "P3-02",
+   "Type and size": "H12",
+   "No. of members": 2,
+   "No. in each": 22,
+   "Total no.": 44,
+   "Length": 12000,
+   "Shape code": "77",
+   "A": 1300,
+   "B": 150,
+   "Mass": 468.8
+  },
+  {
+   "Bar mark": "P3-03",
+   "Type and size": "H12",
+   "No. of members": 2,
+   "No. in each": 1,
+   "Total no.": 2,
+   "Length": 3775,
+   "Shape code": "77",
+   "A": 1300,
+   "B": 150,
+   "Mass": 6.7
+  },
+  {
+   "Bar mark": "P3-04",
+   "Type and size": "H20",
+   "No. of members": 2,
+   "No. in each": 6,
+   "Total no.": 12,
+   "Length": 4775,
+   "Shape code": "75",
+   "A": 1225,
+   "B": 960,
+   "Mass": 141.3
+  }
+ ]
+}

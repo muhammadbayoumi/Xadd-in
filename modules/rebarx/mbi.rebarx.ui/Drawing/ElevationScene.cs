@@ -50,8 +50,10 @@ namespace mbi.rebarx.ui.drawing
         // line's middle; its dot is 1.2 mm across (r 0.6, s2:580) and its leader 0.25 mm (s2:580). Each of its lines stands at
         // least 4 mm of paper from each cut mark (decision 3, -7905425590; rev 7's assert, s2:577), and from the line of the
         // cap's soffit or the cage's top (the session's own: the cut marks' distance, kept from the line above the column).
-        private const double CalloutMm = RebarXSheet2.TextMm, CutBandMm = 3.0 + 0.62 * CalloutMm, CalloutTextInMm = 6.0,
-                             CalloutBendInMm = 3.0, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
+        // The text and the bend stand 2.2 mm nearer the pile than those 6 and 3 mm (#1734): the brackets make a label 2.11 mm
+        // longer in Segoe UI, so it ends no further out than it did, and the view's edge cuts no digit it did not cut before.
+        private const double CalloutMm = RebarXSheet2.TextMm, CutBandMm = 3.0 + 0.62 * CalloutMm, CalloutTextInMm = 3.8,
+                             CalloutBendInMm = 0.8, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
                              LeaderMm = 0.25, ClearMm = 4;
 
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
@@ -449,8 +451,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// On paper, the elevation's callouts, rev 7's (s2:564-621) in the one label form (decision 4; <see cref="BarLabels"/>):
-        /// each longitudinal mark's «01 · 10 H25», each spiral stretch's «05, 06 · H12 @100», each ring zone's
-        /// «09 · 10 H20 @2000», and each lap's «LAP 1500 mm (60d)» over «TOP −12.000». Each has a dot on what it names and a
+        /// each longitudinal mark's «(01) · 10 H25», each spiral stretch's «(05, 06) · H12 @100», each ring zone's
+        /// «(09) · 10 H20 @2000», and each lap's «LAP 1500 mm (60d)» over «TOP −12.000». Each has a dot on what it names and a
         /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it:
         /// <list type="bullet">
         /// <item>a longitudinal mark's dot is on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
@@ -538,7 +540,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (BarLap lap in MainBarsScene.Laps(type))
             {
                 if (!laps.Add((lap.From, lap.To, lap.Below.Bar))) continue;
-                callouts.Add(new Callout(pile, new[] { lap.Words, "TOP " + Level(type.Cap, lap.From) },
+                callouts.Add(new Callout(pile, new[] { lap.Words, "TOP " + Level(type, lap.From) },
                                          new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
             }
 
@@ -706,24 +708,24 @@ namespace mbi.rebarx.ui.drawing
             return new List<Primitive>
             {
                 LevelMark(pile, left, top, 6 * down, across),
-                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type.Cap, top), LabelAlignment.TopLeft),
+                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft),
                 LevelMark(pile, right, soffit, -6 * down, across),
-                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type.Cap, soffit), LabelAlignment.BottomRight),
+                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight),
                 Text(pile, (face + half) / 2, (top + soffit) / 2, "SEE DETAIL 1", LabelAlignment.Centre),
             };
         }
 
         /// <summary>
         /// A level of the cap or the cage, written to three decimals (<see cref="ThreeDecimals"/>), from its depth below the
-        /// cut-off, mm: the real level, m, where the type's piles share one cut-off (<see cref="PileTypeCap.CutOff"/>), and the
-        /// depth in metres otherwise, a type without a cap among them (the owner's «Real levels», #788
+        /// cut-off, mm: the real level, m, where the type's piles share one cut-off (<see cref="PileTypeSchedule.CutOff"/>),
+        /// with a cap or without, and the depth in metres otherwise (the owner's «Real levels», #788
         /// issuecomment-7864135860). The cap's levels and a lap callout's TOP are written so.
         /// </summary>
-        /// <param name="cap">The type's cap, or null where it has none.</param>
+        /// <param name="type">The pile type's schedule.</param>
         /// <param name="depth">The depth below the cut-off, mm.</param>
-        private static string Level(PileTypeCap cap, double depth)
+        private static string Level(PileTypeSchedule type, double depth)
         {
-            return ThreeDecimals(cap != null && cap.CutOff.HasValue ? cap.CutOff.Value - depth / 1000 : depth / 1000);
+            return ThreeDecimals(type.CutOff.HasValue ? type.CutOff.Value - depth / 1000 : depth / 1000);
         }
 
         /// <summary>A level mark: a filled triangle 7 of the page's pixels wide, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>

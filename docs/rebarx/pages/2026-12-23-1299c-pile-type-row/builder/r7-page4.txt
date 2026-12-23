@@ -1,0 +1,84 @@
+@@@ EDIT the look test names foreground
+@@@ OLD
+     "512.3 kg», its cover inherited, in four packs and the contrast theme (5 cases): the mark, the words, the "
+     "separators and each typed value upright in the line's colour; the cover italic in the inherited colour, with its "
+     "«↓»; the count and the mass italic in the derived colour; each colour from <code>TableEditorColours.LookOf</code>."),
+@@@ NEW
+     "512.3 kg», its cover inherited, in four packs and the contrast theme (5 cases): the mark, the words and the "
+     "separators upright in the line's colour; each typed value upright in <code>foreground</code>, the tables' text "
+     "colour (<code>TableEditorColours.Foreground</code>); the cover italic in the inherited colour, with its «↓»; the "
+     "count and the mass italic in the derived colour, each kind's look from <code>TableEditorColours.LookOf</code>."),
+@@@ END
+@@@ EDIT the screen reader's look test hears each value's words
+@@@ OLD
+    ("A_screen_reader_hears_each_value_without_its_mark",
+     "The group's description, which a screen reader reads, is the line with no «↓»: «… · cover 75 mm · …»."),
+@@@ NEW
+    ("A_screen_reader_hears_each_value_without_its_mark_then_what_its_cell_says_of_it",
+     "The group's description, which a screen reader reads, is the line with no «↓», and after each value nobody typed "
+     "a comma and the words its cell says of it: «… · cover 75 mm, <i>the cover's words</i> · cage length 14000 mm · "
+     "2 piles, <i>the count's words</i> · …», the test's own words standing in for the cells'. A typed value says "
+     "nothing more."),
+    ("A_part_s_description_needs_its_value",
+     "A part's words of its value need a value: the mark or the dash given such words is refused, and empty words are "
+     "none."),
+@@@ END
+@@@ EDIT the legend test's dash is words
+@@@ OLD
+     "shows the inherited and the derived kinds; a line with none inherited, the derived alone; typed values, words "
+     "alone and the dash, neither; an inherited part with no value, neither, as a blank cell does; no line, neither. "
+@@@ NEW
+     "shows the inherited and the derived kinds; a line with none inherited, the derived alone; typed values, words "
+     "alone and the dash, which is words, neither; an inherited part with no value, neither, as a blank cell does; no "
+     "line, neither. "
+@@@ END
+@@@ EDIT Cage's dash tests: words of no kind
+@@@ OLD
+     "P2's Pile count typed 0, with no pile standing for it: Calculate prints no Mass per pile, and the line shows the "
+     "dash after «0 piles», with no kind."),
+    ("Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out",
+     "P2's spiral has no size, so the sheet leaves P2 out: the dash. P1 keeps its own mass."),
+    ("Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of",
+     "P2 typed twice: the row shows P2 once, and its line the dash."),
+@@@ NEW
+     "P2's Pile count typed 0, with no pile standing for it: Calculate prints no Mass per pile, and the line ends "
+     "«mass per pile –» after «0 piles», the dash as words, of no kind and with no words of its own. So do the next "
+     "two."),
+    ("Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out",
+     "P2's spiral has no size, so the sheet leaves P2 out: the dash. P1 keeps its own mass."),
+    ("Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of",
+     "P2 typed twice: the row shows P2 once, and its line the dash."),
+    ("Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it",
+     "P1's Cover and Pile count blank: the line's cover and count carry the words their cells in Pile types say of "
+     "them, read from the cells' tooltips, and its mass per pile the placeholder «[words pending #296]»; the group's "
+     "description says each after its value, after a comma. P1's typed Ø1200 mm and 18000 mm say nothing more, nor do "
+     "P2's typed Cover and Pile count, and no typed part carries words."),
+@@@ END
+@@@ EDIT the screen readers' paragraph names the new test
+@@@ OLD
+UNMARKED = named("A_screen_reader_hears_each_value_without_its_mark")
+@@@ NEW
+UNMARKED = named("A_screen_reader_hears_each_value_without_its_mark_then_what_its_cell_says_of_it")
+if "Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it" not in cage_tests:
+    fail("no Cage test Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it")
+SAYS = "<code>Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it</code>"
+@@@ END
+@@@ EDIT the screen readers hear each value's words
+@@@ OLD
+    "line, which the code does and no test checks. The description gives each value without its «↓» (" + UNMARKED + "), "
+    "so the arrow is not read out; the dash is the character «–» alone, with no words of its own, as Supabase's has "
+    "none. What Narrator speaks, the dash included, and in which order, is heard only in Excel: it waits for the build, "
+    "with the chosen look.</p>")
+@@@ NEW
+    "line, which the code does and no test checks. The description, and the announcement with it, gives each value "
+    "without its «↓», so the arrow is not read out; after each value nobody typed it says, after a comma, the words "
+    "the same value's cell in Pile types says, from the same place (" + UNMARKED + ", " + SAYS + "), as a cell says "
+    "them after its value (<code>TableEditor.DescribeCell</code>): Settings' cover's and the counted piles' from their "
+    "fallbacks' one description, and the mass per pile's as Pile types' Mass per pile column says of it, which comes "
+    "with #1378's part 2 (#1607). Each is #296's placeholder today, «" + html.escape(PENDING.group(1) if PENDING else "?")
+    + "», and is read aloud as a cell's is until #296 gives the words. A typed value says nothing more, as a typed cell "
+    "says nothing. The line's values take no tooltip of their own: the legend names each look, and the cells, where the "
+    "values are typed, keep theirs. The dash is words, the character «–» after «mass per pile», with no words of its "
+    "own, as Supabase's has none. What Narrator speaks, each value's words and the dash included, and in which order, "
+    "is heard only in Excel: it waits for the build, with the chosen look.</p>")
+@@@ END

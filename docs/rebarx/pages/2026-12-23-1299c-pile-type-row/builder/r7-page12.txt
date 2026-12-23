@@ -1,0 +1,108 @@
+@@@ EDIT GitHub's later main: checked to change pages and tests alone, and said so
+@@@ OLD
+        later_words = (" GitHub's main has since gained %s (main <code>%s</code>), which merges into this branch with no "
+                       "conflict; the build merges it." % (", ".join("#" + n for n in later), gh_main.group(1)))
+@@@ NEW
+        # What GitHub's main gained after the main this branch holds: the text says it is pages and tests alone, so the
+        # builder checks that every file it changes is under docs/ or tests/, and none of them the row's tests.
+        later_files = git("diff", "--name-only", THIRD_MAIN, gh_main.group(1)).split()
+        later_code = [f for f in later_files if not f.startswith(("docs/", "tests/"))
+                      or re.match(r"tests/Platform\.Tests/Window/ChoiceRow", f) or f in ROW_READS]
+        if later_code:
+            fail("GitHub's later main changes more than pages and tests, or the row's tests: %s" % later_code)
+        later_words = (" GitHub's main has since gained %s (main <code>%s</code>), which change%s pages and tests alone "
+                       "and merge%s into this branch with no conflict; the build merges %s." % (
+                           " and ".join(", ".join("#" + n for n in later).rsplit(", ", 1)), gh_main.group(1),
+                           "" if len(later) > 1 else "s", "" if len(later) > 1 else "s",
+                           "them" if len(later) > 1 else "it"))
+@@@ END
+@@@ EDIT the measure's main: said as GitHub had it only when it was
+@@@ OLD
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>%s</code>, as "
+    "GitHub had it at the measure below.%s Since round 6's main, <code>%s</code>, that brought #1606 (#788's schedule "
+@@@ NEW
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>%s</code>%s.%s "
+    "From round 6's main, <code>%s</code>, to <code>%s</code>, main merged #1606 (#788's schedule "
+@@@ END
+@@@ EDIT the measure's main: its arguments
+@@@ OLD
+        THIRD_MAIN, later_words, ROUND6_MAIN, open_when.group(1) if open_when else "?",
+@@@ NEW
+        THIRD_MAIN, ", as GitHub had it at the measure below" if not later else "", later_words, ROUND6_MAIN,
+        THIRD_MAIN, open_when.group(1) if open_when else "?",
+@@@ END
+@@@ EDIT the open PRs: a file where a PR conflicts with main itself
+@@@ OLD
+OPEN = {}
+for line in open_text[1:]:
+    m = re.match(r"#(\d+) draft=(true|false) head=[0-9a-f]{8} .* :: (.*)$", line)
+    if not m:
+        fail("an open PR's line is not as measured: " + line[:80])
+        continue
+    files = {}
+    for part in m.group(3).split("; "):
+        f = re.match(r"(\S+) (?:meets (\d+)|apart)$", part)
+        if not f:
+            fail("an open PR's file is not as measured: " + part)
+            continue
+        files[f.group(1)] = int(f.group(2) or 0)
+    OPEN[int(m.group(1))] = (m.group(2) == "true", files)
+@@@ NEW
+OPEN, CONFLICTS = {}, {}
+for line in open_text[1:]:
+    m = re.match(r"#(\d+) draft=(true|false) head=([0-9a-f]{8}) .* :: (.*)$", line)
+    if not m:
+        fail("an open PR's line is not as measured: " + line[:80])
+        continue
+    files = {}
+    for part in m.group(4).split("; "):
+        f = re.match(r"(\S+) (?:meets (\d+)|apart)( \(conflicts with main\))?$", part)
+        if not f:
+            fail("an open PR's file is not as measured: " + part)
+            continue
+        files[f.group(1)] = int(f.group(2) or 0)
+        if f.group(3):
+            CONFLICTS[(int(m.group(1)), f.group(1))] = m.group(3)
+    OPEN[int(m.group(1))] = (m.group(2) == "true", files)
+@@@ END
+@@@ EDIT the open PRs: #1599's conflict with main itself, found with git and said
+@@@ OLD
+for pr, (draft, files) in sorted(OPEN.items()):
+    if any(f.startswith("ChoiceRow") for f in files):
+@@@ NEW
+# Where an open PR's own change conflicts with the main this branch holds, apart from this branch: the text says where,
+# so the builder lays #1599 on that main again with git, and says it only while the one conflict is in the gallery
+# file's using lines.
+conflict_words = ""
+if set(CONFLICTS) - {(1599, "RebarXScenarios.cs")}:
+    fail("an open PR conflicts with main in a file the text does not name: %s" % sorted(CONFLICTS))
+if (1599, "RebarXScenarios.cs") in CONFLICTS and gh_main:
+    head_1599 = CONFLICTS[(1599, "RebarXScenarios.cs")]
+    base_1599 = git("merge-base", gh_main.group(1), head_1599).strip()
+    tried = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only",
+                            "--merge-base=" + base_1599, THIRD_MAIN, head_1599], capture_output=True, text=True,
+                           encoding="utf-8")
+    tree = tried.stdout.splitlines()[0].strip() if tried.stdout else ""
+    lines_1599 = git("show", tree + ":tools/gallery/RebarXScenarios.cs").splitlines() if tree else []
+    marks = [i for i, l in enumerate(lines_1599) if l.startswith(("<<<<<<< ", ">>>>>>> ")) or l == "======="]
+    block = lines_1599[marks[0]:marks[-1] + 1] if marks else []
+    if tried.returncode != 1 or len(marks) != 3 or any(
+            not (l.startswith(("using ", "<<<<<<< ", ">>>>>>> ")) or l == "=======") for l in block):
+        fail("#1599's conflict with main in the gallery's file is not one conflict in its using lines: %s" % marks)
+    conflict_words = (", where it also conflicts with main itself, in the file's <code>using</code> lines, which it "
+                      "settles when it merges main")
+for pr, (draft, files) in sorted(OPEN.items()):
+    if any(f.startswith("ChoiceRow") for f in files):
+@@@ END
+@@@ EDIT the open PRs: the conflict's words in the text
+@@@ OLD
+    "<code>RebarXContent.cs</code> and %s in the gallery's <code>RebarXScenarios.cs</code>. #1665 (#1377's task 3, a "
+@@@ NEW
+    "<code>RebarXContent.cs</code> and %s in the gallery's <code>RebarXScenarios.cs</code>%s. #1665 (#1377's task 3, a "
+@@@ END
+@@@ EDIT the open PRs: the conflict's words, their argument
+@@@ OLD
+        places(1599, "RebarXScenarios.cs")))
+@@@ NEW
+        places(1599, "RebarXScenarios.cs"), conflict_words))
+@@@ END

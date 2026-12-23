@@ -1,0 +1,1747 @@
+{
+ "crops": {
+  "A-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "A-06-call0": [
+   144.0,
+   22.0
+  ],
+  "A-06-call1": [
+   144.0,
+   22.0
+  ],
+  "B-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "B-06-call0": [
+   144.0,
+   22.0
+  ],
+  "B-06-call1": [
+   144.0,
+   22.0
+  ],
+  "C-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "C-15-call0": [
+   144.0,
+   22.0
+  ],
+  "C-15b-call0": [
+   144.0,
+   22.0
+  ],
+  "D-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "D-15-call0": [
+   144.0,
+   22.0
+  ],
+  "D-15b-call0": [
+   144.0,
+   22.0
+  ],
+  "E-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "E-15-call0": [
+   144.0,
+   22.0
+  ],
+  "E-15b-call0": [
+   144.0,
+   22.0
+  ],
+  "F-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "F-06-call0": [
+   144.0,
+   22.0
+  ],
+  "F-06-call1": [
+   144.0,
+   22.0
+  ],
+  "G-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "G-06-call0": [
+   144.0,
+   22.0
+  ],
+  "G-06-call1": [
+   144.0,
+   22.0
+  ],
+  "T-04-call0": [
+   143.99999999999997,
+   22.0
+  ],
+  "T-06-call0": [
+   144.0,
+   22.0
+  ],
+  "T-06-call1": [
+   144.0,
+   22.0
+  ],
+  "T-15-call0": [
+   144.0,
+   22.0
+  ],
+  "T-15b-call0": [
+   144.0,
+   22.0
+  ],
+  "T-04-detail": [
+   127,
+   234
+  ],
+  "A-04-detail": [
+   127,
+   234
+  ],
+  "B-04-detail": [
+   127,
+   234
+  ],
+  "T-06-detail": [
+   127,
+   121
+  ],
+  "A-06-detail": [
+   127,
+   121
+  ],
+  "F-06-detail": [
+   127,
+   121
+  ],
+  "A-04-one": [
+   127,
+   122
+  ]
+ },
+ "words": {
+  "A-04": [
+   "05, 06 \u00b7 6 H20 @2000"
+  ],
+  "A-06": [
+   "04 \u00b7 4 H20 @1000",
+   "05 \u00b7 3 H20 @2000"
+  ],
+  "B-04": [
+   "05, 06 \u00b7 6 H20 @2000"
+  ],
+  "B-06": [
+   "04 \u00b7 4 H20 @1000",
+   "05 \u00b7 3 H20 @2000"
+  ],
+  "C-04": [
+   "05, 06 \u00b7 6 H20 @2000, LAST 1000"
+  ],
+  "C-15": [
+   "04 \u00b7 6 H20 @1800"
+  ],
+  "C-15b": [
+   "04 \u00b7 8 H20 @1286"
+  ],
+  "D-04": [
+   "05, 06 \u00b7 6 H20 @2000 MAX."
+  ],
+  "D-15": [
+   "04 \u00b7 6 H20 EQUALLY SPACED, MAX. 2000"
+  ],
+  "D-15b": [
+   "04 \u00b7 8 H20 EQUALLY SPACED, MAX. 1400"
+  ],
+  "E-04": [
+   "05, 06 \u00b7 6 H20 (4 SPACES @2000 + 1000)"
+  ],
+  "E-15": [
+   "04 \u00b7 6 H20 (5 SPACES @1800)"
+  ],
+  "E-15b": [
+   "04 \u00b7 8 H20 (7 SPACES @1285.7)"
+  ],
+  "F-04": [
+   "05, 06 \u00b7 6 H20 @2000, LAST 1000"
+  ],
+  "F-06": [
+   "04 \u00b7 4 H20 @1000",
+   "04 \u00b7 3 H20 @2000"
+  ],
+  "G-04": [
+   "05, 06 \u00b7 6 H20 @2000, LAST 1000"
+  ],
+  "G-06": [
+   "04 \u00b7 4 H20 @1000",
+   "05 \u00b7 3 H20 @2000"
+  ],
+  "T-04": [
+   "05, 06 \u00b7 6 H20 @2000",
+   "06 \u00b7 2 H20 @2000 \u00b7 L = 3875"
+  ],
+  "T-06": [
+   "04 \u00b7 4 H20 @1000",
+   "05 \u00b7 3 H20 @2000",
+   "04 \u00b7 4 H20 @1000 \u00b7 L = 3850"
+  ],
+  "T-15": [
+   "04 \u00b7 6 H20 @2000",
+   "04 \u00b7 6 H20 @2000 \u00b7 L = 3850"
+  ],
+  "T-15b": [
+   "04 \u00b7 8 H20 @1400",
+   "04 \u00b7 8 H20 @1400 \u00b7 L = 3850"
+  ]
+ },
+ "bbs": {
+  "A-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "A-06": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 3,
+    "Total no.": 12,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 113.9
+   }
+  ],
+  "B-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "B-06": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 3,
+    "Total no.": 12,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 113.9
+   }
+  ],
+  "C-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "C-15": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 6,
+    "Total no.": 24,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 227.9
+   }
+  ],
+  "C-15b": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 8,
+    "Total no.": 32,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 303.8
+   }
+  ],
+  "D-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "D-15": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 6,
+    "Total no.": 24,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 227.9
+   }
+  ],
+  "D-15b": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 8,
+    "Total no.": 32,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 303.8
+   }
+  ],
+  "E-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "E-15": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 6,
+    "Total no.": 24,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 227.9
+   }
+  ],
+  "E-15b": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 8,
+    "Total no.": 32,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 303.8
+   }
+  ],
+  "F-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "F-06": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 3,
+    "Total no.": 12,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 113.9
+   }
+  ],
+  "G-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "G-06": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 3,
+    "Total no.": 12,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 113.9
+   }
+  ],
+  "T-04": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 7500,
+    "Shape code": "00",
+    "A": 7500,
+    "B": null,
+    "C": null,
+    "Mass": 1387.2
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 4000,
+    "Shape code": "00",
+    "A": 4000,
+    "B": null,
+    "C": null,
+    "Mass": 473.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-06",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 2,
+    "Total no.": 8,
+    "Length": 3875,
+    "Shape code": "75",
+    "A": 935,
+    "B": 960,
+    "C": null,
+    "Mass": 76.5
+   }
+  ],
+  "T-06": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 4,
+    "Total no.": 16,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 151.9
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-05",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 3,
+    "Total no.": 12,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 113.9
+   }
+  ],
+  "T-15": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 6,
+    "Total no.": 24,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 227.9
+   }
+  ],
+  "T-15b": [
+   {
+    "Member": "P1",
+    "Bar mark": "P1-01",
+    "Type and size": "H25",
+    "No. of members": 4,
+    "No. in each": 12,
+    "Total no.": 48,
+    "Length": 10000,
+    "Shape code": "00",
+    "A": 10000,
+    "B": null,
+    "C": null,
+    "Mass": 1849.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-02",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 17,
+    "Total no.": 68,
+    "Length": 12000,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 3.861605332121488,
+    "Mass": 724.5
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-03",
+    "Type and size": "H12",
+    "No. of members": 4,
+    "No. in each": 1,
+    "Total no.": 4,
+    "Length": 1575,
+    "Shape code": "77",
+    "A": 1000,
+    "B": 150,
+    "C": 0.5068356998409453,
+    "Mass": 5.6
+   },
+   {
+    "Member": "P1",
+    "Bar mark": "P1-04",
+    "Type and size": "H20",
+    "No. of members": 4,
+    "No. in each": 8,
+    "Total no.": 32,
+    "Length": 3850,
+    "Shape code": "75",
+    "A": 925,
+    "B": 960,
+    "C": null,
+    "Mass": 303.8
+   }
+  ]
+ },
+ "detail": {
+  "A-04": 116.15001627604164,
+  "A-06": 115.15001271565751,
+  "B-04": 226.65001135932073,
+  "B-06": 225.6500077989366,
+  "C-04": 116.15001627604164,
+  "C-15": 110.14999491373698,
+  "C-15b": 110.14999491373698,
+  "D-04": 116.15001627604164,
+  "D-15": 110.14999491373698,
+  "D-15b": 110.14999491373698,
+  "E-04": 116.15001627604164,
+  "E-15": 110.14999491373698,
+  "E-15b": 110.14999491373698,
+  "F-04": 116.15001627604164,
+  "F-06": 110.14999491373698,
+  "G-04": 116.15001627604164,
+  "G-06": 115.15001271565751,
+  "T-04": 111.15006306966143,
+  "T-06": 110.14999491373698,
+  "T-15": 110.14999491373698,
+  "T-15b": 110.14999491373698
+ }
+}

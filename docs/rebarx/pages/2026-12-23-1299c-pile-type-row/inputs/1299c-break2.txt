@@ -1,0 +1,11 @@
+# #1299c break run 2: ChoiceRow.cs lines 1134 and 1137, the ring's two frames rounded at every corner (first, last made true, true), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowEdgeTests.The_keyboards_ring_follows, at 256a3729 plus that one change, 2026-12-23T04:10Z; the file put back after
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "supabase.light") [2 s]
+   P2's ring at its square corner {X=36,Y=0}: #808080, not #0A844E
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "supabase.dark") [65 ms]
+   P2's ring at its square corner {X=36,Y=0}: #6B6C6B, not #00C573
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "clay.light") [2 s]
+   P2's ring at its square corner {X=36,Y=0}: #8C8B89, not #595856
+  Failed Platform.Tests.Window.ChoiceRowEdgeTests.The_keyboards_ring_follows_the_choices_own_corners_in_A(pack: "clay.dark") [2 s]
+   P2's ring at its square corner {X=36,Y=0}: #706F69, not #BBBAB7
+Failed!  - Failed:     4, Passed:     0, Skipped:     0, Total:     4, Duration: 6 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-ef784e42

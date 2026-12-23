@@ -49,6 +49,10 @@ namespace mbi.platform.window
         // The cells that wait for Excel on the rows the window's filter hides, by row and header: such a row has no cell to
         // mark, and its wait shows on the cell once the row is shown again (RestoreWaits).
         private readonly Dictionary<TableEditorRow, HashSet<string>> _hiddenWaits = new Dictionary<TableEditorRow, HashSet<string>>();
+        // The cell of a row the filter hides that refused a typed value (_refusal), by its column's header, with the words it
+        // says: on the cell again once the row is shown (RestoreWaits), so a type left and come back to still says that the
+        // value never went in (#1299 part c).
+        private readonly Dictionary<TableEditorRow, KeyValuePair<string, string>> _hiddenRefusals = new Dictionary<TableEditorRow, KeyValuePair<string, string>>();
         private readonly Dictionary<DataGridViewCell, Mark> _findings = new Dictionary<DataGridViewCell, Mark>();
         // The cells of _findings whose mark is a list column's off-list warning (MarkOffList), not a finding someone set.
         private readonly HashSet<DataGridViewCell> _offList = new HashSet<DataGridViewCell>();
@@ -567,9 +571,8 @@ namespace mbi.platform.window
         private sealed class Waits
         {
             public readonly Dictionary<TableEditorRow, List<string>> Cells = new Dictionary<TableEditorRow, List<string>>();
-            public TableEditorRow RefusalRow;
-            public string RefusalHeader;
-            public string RefusalText;
+            // A refused cell's header and words, by its row: the one the grid shows, and those on hidden rows.
+            public readonly Dictionary<TableEditorRow, KeyValuePair<string, string>> Refusals = new Dictionary<TableEditorRow, KeyValuePair<string, string>>();
         }
 
         private Waits KeepWaits()
@@ -585,13 +588,9 @@ namespace mbi.platform.window
             }
             // A row the filter hides keeps its waits by header, with no cell to stand on.
             foreach (KeyValuePair<TableEditorRow, HashSet<string>> hidden in _hiddenWaits) waits.Cells[hidden.Key] = new List<string>(hidden.Value);
+            foreach (KeyValuePair<TableEditorRow, KeyValuePair<string, string>> hidden in _hiddenRefusals) waits.Refusals[hidden.Key] = hidden.Value;
             var refused = _refusal?.OwningRow?.Tag as TableEditorRow;
-            if (refused != null)
-            {
-                waits.RefusalRow = refused;
-                waits.RefusalHeader = Columns[_refusal.ColumnIndex].Name;
-                waits.RefusalText = _refusalText;
-            }
+            if (refused != null) waits.Refusals[refused] = new KeyValuePair<string, string>(Columns[_refusal.ColumnIndex].Name, _refusalText);
             return waits;
         }
 
@@ -615,7 +614,7 @@ namespace mbi.platform.window
         /// <summary>
         /// On the rows the read found again: the waiting cells, the stage-1 refusal with the text kept in its editor (#147
         /// item 13), and Excel's refusals (#147 S5). A row the read did not find loses them; one the window's filter hides
-        /// keeps them as a shown one does, its waits by header and its refusals on the row.
+        /// keeps them as a shown one does, its waits and its stage-1 refusal by header and Excel's refusals on the row.
         /// </summary>
         private void RestoreWaits(Waits waits)
         {
@@ -633,11 +632,16 @@ namespace mbi.platform.window
             {
                 foreach (string header in answers.Value.Keys.Where(h => h != RowAnswer)) RefreshCell(CellOf(answers.Key, header));
             }
-            if (waits.RefusalRow != null && _gridRowOf.ContainsKey(waits.RefusalRow))
+            _hiddenRefusals.Clear();
+            foreach (KeyValuePair<TableEditorRow, KeyValuePair<string, string>> refused in waits.Refusals)
             {
-                _refusal = CellOf(waits.RefusalRow, waits.RefusalHeader);
-                _refusalText = waits.RefusalText;
-                RefreshCell(_refusal);
+                if (_hidden.Contains(refused.Key)) _hiddenRefusals.Add(refused.Key, refused.Value);
+                else if (_refusal == null && _gridRowOf.ContainsKey(refused.Key))
+                {
+                    _refusal = CellOf(refused.Key, refused.Value.Key);
+                    _refusalText = refused.Value.Value;
+                    RefreshCell(_refusal);
+                }
             }
         }
 
@@ -771,6 +775,7 @@ namespace mbi.platform.window
         {
             _hidden.Remove(row);
             _hiddenWaits.Remove(row);
+            _hiddenRefusals.Remove(row);
             _answers.Remove(row);
         }
 
