@@ -2,6 +2,8 @@
 
 `index.html` is the page the owner answered from on 2026-12-23, as it stood: «موافق على الأربعة» (#1438 issuecomment-7982205608). The coordinator ruled the other six choices (issuecomment-7981943020). Its pictures are in `shots/` and `extra/`. The same page: https://claude.ai/artifact/TybCerddEmjxGSKny6nvfe
 
+**A correction to D11** (#1683 issuecomment-7982575100): the page says Clay has no success colour. Clay's role list has none, but Claude's theme publishes a success green, `color-text-success`, #265B19 in light and #7AB948 in dark, and Oxygen holds it. So the choice between Claude's green and Fluent's went back to the owner. The page and `record/` stay as the owner read them.
+
 It shows the options as drawn before the answers. What was built is in PR #1599. The pictures come from the gallery on the branch `mock/1438-issues`, which draws every option and never merges, so the builder runs there and not on main.
 
 - `compose.py` composes the gallery's captures of the mock branch (`mbi.gallery.exe --capture <folder>`, run on a hidden desktop) into one image per state, both sizes side by side.

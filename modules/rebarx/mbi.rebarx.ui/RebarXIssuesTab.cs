@@ -324,7 +324,7 @@ namespace mbi.rebarx.ui
                     string words = Words(errors, warnings);
                     text = words.Length > 0 ? words : NoErrorsText;
                     // Nothing found is good news, as concept v26's status dot says in its good colour (v26.html:362; IS-35, FR-X20).
-                    // The owner gave every green mark a check sign in Fluent's success colour (D11 A, #1438 -7982205608). The window
+                    // The owner gave every green mark a check sign (D11, #1438 -7982205608); its colour is #1683's. The window
                     // draws it for this tone (#1683); until then Success is drawn as Neutral, words alone (StatusLine.KindOf).
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
                 }
