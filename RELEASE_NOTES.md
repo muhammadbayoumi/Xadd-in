@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - In RebarX, the elevation on sheet 2 now shows the pile's diameter over its top (or under its foot, where a line would cross it), and the cover to the spiral near its foot.
+- In RebarX's Settings, a long project title or long notes now wrap on more lines. Before, one long text pushed the numbers of every section out of view. You can also paste notes from Excel or a letter into Project notes, and each line stays on its own line.
 - In RebarX, each section on sheets 2 and 3 now shows the pile's diameter over it and the cover to the spiral on its left.
 - In RebarX, the centring mark at the foot of sheet 3 no longer stands in the words under a ring, where it could be read as a 1.
 - In RebarX, each section on sheets 2 and 3 now has its title and scale under it, such as SECTION A–A and 1:10, so you can tell which cut in the elevation it shows. The PDF, DWG and DXF all have them.
@@ -51,6 +52,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, you can now type a project's first pile type in Cage from start to end. Before, Cage changed to the zone tables after the type's name, and the next value you typed was lost. Now the zone tables come when the type has the values it needs and you leave its row, and Tab takes you to the first zone.
 - In RebarX's window, when you delete a zone in Cage, the zones left are numbered again from 1, in the same order. Before, they kept their old numbers, such as 1 and 3. One undo brings back the zone and the numbers.
 - In RebarX's window, Cage now shows the cell you are in when Tab takes you from one table to the next, or when you come back to the window from Excel. Before, the page could stop with that cell out of view.
+- In RebarX's window, the tables no longer have an empty column at their left, except Piles, so more of each table fits. The row where you type a new entry now says so in grey, such as "* New zone", and each row's × is at its end. Where a table is wider than the window, scroll sideways to reach the ×, or right-click the row to delete it. A problem with a whole row, such as Excel refusing to delete it, shows in the row's first cell and starts with "Row error:" or "Row warning:".
 - In RebarX's window and on its BBS sheet, zones that stop short of the cage or run past it now say so in plain words, such as "Longitudinal zones cover 21.7 m of the 32 m cage", in place of a rule's code and its values.
 - RebarX now tells you how each run of main bars is cut from stock bars: where a run longer than a stock bar laps, when the run's last bar is mostly lap and adds little length, and when that bar's lap overlaps another bar's lap. These notes appear on the BBS sheet's summary and in the window's Issues tab. They never stop a calculation.
 - In RebarX, a length in a finding now reads as your levels give it, such as 14100, where it could read 14100.000000000002. This covers the findings on a pile's length and its cage. A length that really has decimals keeps them.

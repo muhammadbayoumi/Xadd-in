@@ -66,11 +66,11 @@ namespace mbi.platform.window
         private const float MostWeight = 1000f;
 
         /// <summary>
-        /// The width of the row headers, in logical pixels. Windows keeps a strip for the current-row arrow and draws the
-        /// row's error glyph (the owner's mark for an error or a warning, #147 -7748702806) only when the rest holds it:
-        /// measured at 96 dpi, 39 with the light pack's raised header and 35 with the dark pack's single border (#984).
+        /// The width of the left column (<see cref="ShowsRowMarks"/>), in logical pixels: concept v26's on Piles (#1698
+        /// -7980521223). It holds the current-row arrow and the star. A row's own glyph stands in the row's first cell
+        /// (<see cref="GlyphOf"/>), as Windows draws none in a header this narrow (#984: 35 px at least).
         /// </summary>
-        private const int RowHeaderWidth = 40;
+        private const int RowHeaderWidth = 34;
 
         /// <summary>The delete button's text (#147: «one × per row»).</summary>
         private const string DeleteText = "×";
@@ -134,8 +134,8 @@ namespace mbi.platform.window
             SelectionMode = Keyed ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.CellSelect;
             MultiSelect = true;
             RightToLeft = RightToLeft.No;
-            // A table of one row has no row to pick, so it shows no row header (#147 item 17).
-            RowHeadersVisible = Keyed;
+            // No column at the left unless the page asks for one (ShowsRowMarks): the owner's answer 1 on #1698 (-7980693728).
+            RowHeadersVisible = false;
             RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
             // The header row is as high as a row (#976): Windows' own sizing gives it the text's height only, thinner than the
             // rows under it. ApplySizes sets it at the window's DPI.
@@ -735,6 +735,23 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc />
+        protected override void OnCurrentCellChanged(EventArgs e)
+        {
+            base.OnCurrentCellChanged(e);
+            // Within one row Windows draws the two cells alone, and the new row's words run over others too (#1698).
+            if (IsNewRowLineAt(CurrentCellAddress.Y)) InvalidateCurrentRow();
+        }
+
+        /// <inheritdoc />
+        protected override void OnScroll(ScrollEventArgs e)
+        {
+            base.OnScroll(e);
+            // Windows moves the pixels of the columns that scroll, and the new row's words, which start in the key, with them (#1698).
+            TableEditorRow star = NewRowLine;
+            if (e.ScrollOrientation == ScrollOrientation.HorizontalScroll && star != null) InvalidateRow(GridRowOf(star).Index);
+        }
+
+        /// <inheritdoc />
         protected override void OnRowEnter(DataGridViewCellEventArgs e)
         {
             base.OnRowEnter(e);
@@ -754,7 +771,7 @@ namespace mbi.platform.window
             base.OnCellContentClick(e);
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name != DeleteColumnName) return;
             TableEditorRow row = TableRowAt(e.RowIndex);
-            if (row != null) RequestDelete(new[] { row });
+            if (row != null && row != NewRowLine) RequestDelete(new[] { row });
         }
 
         /// <summary>
@@ -764,8 +781,9 @@ namespace mbi.platform.window
         /// </summary>
         internal string ToolTipOf(int columnIndex, int rowIndex)
         {
-            if (Columns[columnIndex].Name == DeleteColumnName) return DeleteOffReason(rowIndex) ?? DeleteName(rowIndex);
             TableEditorRow row = TableRowAt(rowIndex);
+            if (Columns[columnIndex].Name == DeleteColumnName)
+                return row != null && row == NewRowLine ? null : DeleteOffReason(rowIndex) ?? DeleteName(rowIndex);
             if (row != null && _pending.Contains(Rows[rowIndex].Cells[columnIndex])) return _words.Waiting;
             if (row != null && row.Pending == RowPending.Deleted) return _words.DeletingRowLocked;
             return ItalicDescription(columnIndex, rowIndex);
@@ -798,6 +816,7 @@ namespace mbi.platform.window
             if (e.ColumnIndex < 0)
             {
                 if (CurrentRowShownAt(e.RowIndex)) e.CellStyle.BackColor = _colours.CurrentRow.Value;
+                if (IsNewRowLineAt(e.RowIndex)) e.CellStyle.ForeColor = NewRowColour(e.RowIndex);
                 PaintCurrentBar(e);
                 return;
             }
@@ -825,7 +844,8 @@ namespace mbi.platform.window
 
         private void PaintCell(DataGridViewCellPaintingEventArgs e)
         {
-            if (Columns[e.ColumnIndex].Name == DeleteColumnName) PaintDelete(e);
+            if (IsNewRowLineAt(e.RowIndex)) PaintNewRow(e);
+            else if (Columns[e.ColumnIndex].Name == DeleteColumnName) PaintDelete(e);
             else if (ShowCellErrors && !string.IsNullOrEmpty(e.ErrorText))
             {
                 PaintGlyph(e);
@@ -994,6 +1014,23 @@ namespace mbi.platform.window
         // The inside
 
         private bool Keyed => _schema.KeyHeaders.Count > 0;
+
+        /// <summary>
+        /// Whether a table with keys shows a column at its left, with the current row's arrow and the star: concept v26 has one
+        /// on Piles alone (#1698 -7980693728). A click there selects the whole row. False by default.
+        /// </summary>
+        internal bool ShowsRowMarks
+        {
+            get => RowHeadersVisible;
+            set
+            {
+                bool shown = value && Keyed;
+                if (RowHeadersVisible == shown) return;
+                RowHeadersVisible = shown;
+                ApplySizes();
+                Invalidate();
+            }
+        }
 
         /// <summary>Where the user was when a read came, to be found again on the new rows.</summary>
         private sealed class Kept
@@ -1363,9 +1400,9 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Lays the columns out on screen in the collection's order, a derived column right after the column it follows,
-        /// and the × frozen right after the key columns, so it stays in view at every width (the owner's «(a) After the
-        /// key, fixed», #147 -7768873517); a table without keys keeps it last. The whole order is set each time: a column
-        /// inserted after the × was moved puts its index and its place on screen apart (#147 third review).
+        /// and the × last, at the row's end as in concept v26 (the owner's answer 3 on #1698, -7980693728, in place of #147
+        /// -7768873517's «(a) After the key, fixed»). The key columns stay in view at every width. The whole order is set each
+        /// time: a column inserted after the × was moved puts its index and its place on screen apart (#147 third review).
         /// </summary>
         private void PlaceDelete()
         {
@@ -1373,11 +1410,11 @@ namespace mbi.platform.window
             List<DataGridViewColumn> order = Columns.Cast<DataGridViewColumn>().Where(c => c != delete).OrderBy(c => c.Index).ToList();
             DataGridViewColumn lastKey = _schema.KeyHeaders.Select(h => Columns[_schema.FindColumn(h).Header])
                                                 .OrderBy(c => order.IndexOf(c)).LastOrDefault();
-            order.Insert(lastKey != null ? order.IndexOf(lastKey) + 1 : order.Count, delete);
+            order.Add(delete);
             foreach (DataGridViewColumn column in order) column.Frozen = false;
             for (int i = 0; i < order.Count; i++) order[i].DisplayIndex = i;
             // Freezing a column freezes every column before it on screen.
-            if (lastKey != null) delete.Frozen = true;
+            if (lastKey != null) lastKey.Frozen = true;
         }
 
         /// <summary>

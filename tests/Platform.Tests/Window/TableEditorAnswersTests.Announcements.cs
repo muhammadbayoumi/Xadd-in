@@ -128,7 +128,7 @@ namespace Platform.Tests.Window
                 Assert.Equal("Error: Easting changed in Excel.", editor.LastAnnouncement);
 
                 editor.ShowRefusedDelete(editor.FindRow("A-02"), "The row is locked.");
-                Assert.Equal("Error: The row is locked.", editor.LastAnnouncement);
+                Assert.Equal("Row error: The row is locked.", editor.LastAnnouncement);
 
                 editor.ShowPartlyWritten();
                 Assert.Equal("Error: " + PartlyWritten, editor.LastAnnouncement);

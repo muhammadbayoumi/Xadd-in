@@ -340,7 +340,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(new[] { 6, 8 }, rig.SheetRows);
                 Assert.All(rig.Editor.Rows.Cast<DataGridViewRow>().SelectMany(r => r.Cells.Cast<DataGridViewCell>()),
                            c => Assert.Equal(string.Empty, c.ErrorText));
-                Assert.All(rig.Editor.Rows.Cast<DataGridViewRow>(), r => Assert.Equal(string.Empty, r.ErrorText));
+                Assert.All(rig.Editor.Rows.Cast<DataGridViewRow>(), r => Assert.Equal(string.Empty, r.Cells[0].ErrorText));
 
                 rig.ShowOnly("B");
 
@@ -432,7 +432,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(Refused, refusal.Message);
                 Assert.Equal("Error: " + Refused, rig.Editor.Words.Prefixed(refusal));
                 Assert.All(rig.Cells, c => Assert.Equal(string.Empty, c.ErrorText));
-                Assert.All(rig.Editor.Rows.Cast<DataGridViewRow>(), r => Assert.Equal(string.Empty, r.ErrorText));
+                Assert.All(rig.Editor.Rows.Cast<DataGridViewRow>(), r => Assert.Equal(string.Empty, r.Cells[0].ErrorText));
 
                 rig.View.ShowOnly(null);
 
@@ -470,7 +470,7 @@ namespace Platform.Tests.Window
 
                 // Shown again, the row carries what it was told: each refusal where it would have stood, and no wait left.
                 Assert.Same(b1, rig.Editor.EditorRows[1]);
-                Assert.Equal("Error: The row is locked.", rig.Editor.Rows[1].ErrorText);
+                Assert.Equal("Row error: The row is locked.", rig.Editor.Rows[1].Cells[0].ErrorText);
                 Assert.Equal("Error: Changed in Excel.", rig.Editor.Rows[1].Cells["Length"].ErrorText);
                 Assert.Equal(N(200), (CellValue)rig.Editor.Rows[1].Cells["Length"].Value);
                 Assert.False(rig.Waiting(1, "Length"));
@@ -877,7 +877,7 @@ namespace Platform.Tests.Window
 
                 rig.Fail(WriteOutcome.Conflict);
                 Assert.Equal(0, rig.Edits.RetryPending());
-                Assert.StartsWith("Error: ", rig.Editor.Rows[4].ErrorText);
+                Assert.Contains(rig.Editor.Rows[4].Cells.Cast<DataGridViewCell>(), c => c.ErrorText.StartsWith("Error: ", StringComparison.Ordinal));
 
                 rig.View.AddRow();
                 rig.Type(5, "Length", "60");
@@ -953,7 +953,7 @@ namespace Platform.Tests.Window
                 rig.Type(5, "Length", "60");
                 Assert.Empty(reads[1].Placed);
                 // The waiting insert is refused as the duplicate it now is; the new row follows the row Excel holds.
-                Assert.StartsWith("Error: ", rig.Editor.Rows[4].ErrorText);
+                Assert.Contains(rig.Editor.Rows[4].Cells.Cast<DataGridViewCell>(), c => c.ErrorText.StartsWith("Error: ", StringComparison.Ordinal));
                 Assert.Equal(N(4), rig.Store.Inserts.Last()["No."]);
                 Assert.Equal(WithTwoMoreA, rig.Keys);
             }, fill: read =>
