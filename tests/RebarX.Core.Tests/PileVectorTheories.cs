@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/18): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/19): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/18";
+        private const string Schema = "rebarx-pile-vectors/19";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -178,6 +178,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-runs-apart", 178 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 110 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 110 },
+                { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
