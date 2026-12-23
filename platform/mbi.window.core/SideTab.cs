@@ -153,7 +153,7 @@ namespace mbi.window.core
 
         /// <summary>
         /// What <see cref="Count"/> counts, in the words a screen reader says after the tab's title, such as "1 error,
-        /// 2 warnings" (#1438); null where the number says it alone. They may stand with no count, such as "issue checks
+        /// 2 warnings" (#1438); null where the number says it alone. They may stand with no count, such as "checks
         /// failed". Set with the count, and read again at a redraw.
         /// </summary>
         public string CountWords { get; set; }

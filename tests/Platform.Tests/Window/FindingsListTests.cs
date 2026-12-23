@@ -561,6 +561,23 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void No_tick_both_measures_rows_and_gives_every_row_its_height()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                // The heights' pass takes a tick of its own, after the last slice: a tick that held both took 51.2 ms at
+                // 1,005 rows (#1438 round 6). The same at a new width.
+                findings.Raise(Set(false, Many(300)));
+                Assert.True(Until(() => list.Grid.Settled));
+                form.Width = 800;
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(0, list.Grid.RowsMeasuredInTheHeightsTick);
+            }
+        }
+
+        [Fact]
         public void A_long_list_keeps_its_rows_shared_however_its_heights_change()
         {
             var findings = new Findings();
