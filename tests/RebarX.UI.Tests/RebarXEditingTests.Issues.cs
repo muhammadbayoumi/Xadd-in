@@ -83,6 +83,56 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // #1439: a type's "Not drawn" line opens the tab on the first Error that stops that type, not another's.
+        [Fact]
+        public void Issues_ANotDrawnLine_OpensTheTabOnThatTypesFirstError()
+        {
+            var clock = new FakeScheduler();
+            Store store = TwoTypes();
+            Broken(store, PileTables.Longitudinal, 1, PileTables.Bar);
+            Broken(store, PileTables.Longitudinal, 4, PileTables.Bar);
+            string p2 = KeyOf(store, PileTables.Longitudinal, 4);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                FindingsList list = Issues(rig);
+                LinkLine[] lines = Descendants(drawing).OfType<LinkLine>().OrderBy(l => l.Text).ToArray();
+                Assert.Equal(new[] { "Not drawn: P1 (Error)", "Not drawn: P2 (Error)" }, lines.Select(l => l.Text));
+
+                Follow(lines[1]);
+
+                Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
+                Finding at = list.Grid.Items[list.Grid.CurrentCellAddress.Y].Finding;
+                Assert.True(RebarXFindings.StopsBarsOf(at, "P2"), at.Title);
+                Assert.True(TableEntities.TryRead(at.Subjects[0], out string table, out string key, out _));
+                Assert.Equal((PileTables.Longitudinal, p2), (table, key));
+                // Only moved to: nothing opened its page.
+                Assert.Empty(rig.Context.PagesShown);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // Before the tab was ever opened there is no list: the line asks for the tab, and nothing throws.
+        [Fact]
+        public void Issues_ANotDrawnLine_WithNoListYet_OpensTheTab()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store(SpiralZonesId);
+            With(store, rig =>
+            {
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                Follow(Assert.Single(Descendants(drawing).OfType<LinkLine>()));
+                Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // The link followed as Enter on it does (LinkLabel.OnLinkClicked, a left button).
+        private static void Follow(LinkLine link) =>
+            typeof(LinkLabel).GetMethod("OnLinkClicked", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(link, new object[] { new LinkLabelLinkClickedEventArgs(link.Links[0]) });
+
         [Fact]
         public void Issues_ARowDeletedSinceTheRun_IsSaidOnTheList()
         {

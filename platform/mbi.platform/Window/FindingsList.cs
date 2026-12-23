@@ -224,6 +224,22 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// Moves to the first row whose finding <paramref name="which"/> takes: it is the current row, in view and focused, and
+        /// nothing is chosen (#1439). False, with the list as it was, where no row's is.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="which"/> is null.</exception>
+        public bool MoveTo(Func<Finding, bool> which)
+        {
+            if (which == null) throw new ArgumentNullException(nameof(which));
+            if (IsDisposed) return false;
+            int row = _grid.Items.TakeWhile(item => !which(item.Finding)).Count();
+            if (row >= _grid.Rows.Count) return false;
+            _grid.CurrentCell = _grid.Rows[row].Cells[0];
+            _grid.Focus();
+            return true;
+        }
+
+        /// <summary>
         /// Says, at the list's top, what came of a press that could not go where its row points, such as a row deleted from its
         /// table since the last run: a warning the person closes, gone at the findings' next change. Null takes it away.
         /// </summary>

@@ -341,6 +341,14 @@ namespace Platform.Tests.Hosting
                 return null;
             }
 
+            public readonly List<string> LinksAsked = new List<string>();
+
+            public mbi.platform.window.LinkLine CreateLink(string text)
+            {
+                LinksAsked.Add(text);
+                return null;
+            }
+
             public IWindowFrame Frame => FrameHook;
 
             public void Show(WindowContent content, IShellContent bodies, ShellViewInfo info)

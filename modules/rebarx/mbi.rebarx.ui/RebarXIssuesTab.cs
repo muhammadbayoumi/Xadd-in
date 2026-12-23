@@ -157,6 +157,19 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
+        /// Opens the tab on the first Error that stops a pile type's bars, for the Drawing tab's "Not drawn" line (#1439): its
+        /// row is current, in view and focused, as Supabase's home opens its advisor on the item pressed
+        /// (AdvisorSection.tsx@86c813ec:78-81). Where the list holds none, such as before the checks answer, the tab opens as
+        /// its button opens it.
+        /// </summary>
+        internal void ShowWhatStops(string mark)
+        {
+            _context.ShowTab(TabId);
+            FindingsList list = _list;
+            if (list != null && !list.IsDisposed) list.MoveTo(finding => RebarXFindings.StopsBarsOf(finding, mark));
+        }
+
+        /// <summary>
         /// What the counts say: the Errors and the Warnings (#1438 Q3), each "N errors" as Supabase's linter tabs count
         /// (LintPageTabs.tsx@86c813ec:24-53), the two joined by " · ", a count of none left out: the window's one wording of a
         /// count (<see cref="Counts"/>, #1438 round 4). Empty where both are none.

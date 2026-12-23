@@ -61,6 +61,8 @@ namespace mbi.platform.window
         private readonly List<FindingsList> _lists = new List<FindingsList>();
         // The modules' choice rows it made (CreateChoiceRow; #1299 part c), redrawn the same way.
         private readonly List<ChoiceRow> _choiceRows = new List<ChoiceRow>();
+        // The modules' links it made (CreateLink, #1439), redrawn the same way; their font is the body's, which follows the DPI.
+        private readonly List<LinkLine> _links = new List<LinkLine>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
         // The confirm card open over the window, if any: an Office theme change rethemes it at once (#994).
@@ -351,6 +353,19 @@ namespace mbi.platform.window
 
         private void OnChoiceRowDisposed(object sender, EventArgs e) => _choiceRows.Remove((ChoiceRow)sender);
 
+        /// <inheritdoc/>
+        public LinkLine CreateLink(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A link has words.", nameof(text));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            var link = new LinkLine(text, _theme);
+            _links.Add(link);
+            link.Disposed += OnLinkDisposed;
+            return link;
+        }
+
+        private void OnLinkDisposed(object sender, EventArgs e) => _links.Remove((LinkLine)sender);
+
         /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
         internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
 
@@ -386,6 +401,7 @@ namespace mbi.platform.window
             foreach (FindingsList list in _lists.ToList()) list.ApplyTheme(theme);
             // And the modules' choice rows (#1299 part c).
             foreach (ChoiceRow row in _choiceRows.ToList()) row.ApplyTheme(theme);
+            foreach (LinkLine link in _links.ToList()) link.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -414,6 +430,8 @@ namespace mbi.platform.window
             _lists.Clear();
             foreach (ChoiceRow row in _choiceRows.ToList()) row.Dispose();
             _choiceRows.Clear();
+            foreach (LinkLine link in _links.ToList()) link.Dispose();
+            _links.Clear();
             _root.Dispose();
         }
 

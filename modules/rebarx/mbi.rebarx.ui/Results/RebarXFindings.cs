@@ -102,6 +102,16 @@ namespace mbi.rebarx.ui.results
             return cell.Header == null ? TableEntities.Row(cell.TableId, cell.Key) : TableEntities.Cell(cell.TableId, cell.Key, cell.Header);
         }
 
+        /// <summary>
+        /// Whether a finding stops bars of a pile type, so the drawings leave the type out (#1439): an Error that blocks one of
+        /// its bar outputs, or that output of every type. One that blocks the key plan alone stops no bars.
+        /// </summary>
+        internal static bool StopsBarsOf(Finding finding, string mark)
+            => finding.Severity == Severity.Error
+               && new[] { OutputKind.LongitudinalBars, OutputKind.SpiralBars, OutputKind.RingBars }.Any(kind =>
+                   finding.Blocks.Contains(BlockOf(new OutputKey(kind, mark)), PileMarks.Comparer)
+                   || finding.Blocks.Contains(BlockOf(new OutputKey(kind, null)), StringComparer.Ordinal));
+
         /// <summary>A blocked output as "Kind/Subject", the subject "*" for every type, such as "LongitudinalBars/P1".</summary>
         private static string BlockOf(OutputKey key)
             => string.Format(CultureInfo.InvariantCulture, "{0}/{1}", key.Kind, key.Subject ?? "*");
