@@ -48,8 +48,8 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// A data value as the user typed it: the core writes numbers in G17, so -2.1 reads -2.1000000000000001; such a value
-        /// is written again round-trip, and a blank (NaN) as "empty". Any other text stays as it is, so a mark that only looks
+        /// A data value as the user typed it: the core writes a number in the fewest digits that give it back, 15 or 17 (#1508);
+        /// one of 17 is written again round-trip, and a blank (NaN) as "empty". Any other text stays as it is, so a mark that only looks
         /// like a number, such as "01" or "1E3", is never rewritten: it is rewritten only when it is exactly the G17 of its number.
         /// </summary>
         private static string Value(string value)

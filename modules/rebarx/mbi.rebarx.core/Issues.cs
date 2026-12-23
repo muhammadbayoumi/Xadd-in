@@ -507,10 +507,32 @@ namespace mbi.rebarx.core
     /// <summary>Builds issue data written in the invariant culture.</summary>
     internal static class IssueText
     {
-        /// <summary>A number as text, with every digit kept (G17) and the invariant culture.</summary>
+        // A computed number's noise (#1508): the decimals it is held to, a thousandth, so that a real fraction does not come
+        // near one by chance; and how far off them doubles leave a length taken from two levels of up to 10,000 m, in mm: under
+        // 2e-9.
+        private const int NoiseDecimals = 3;
+        private const double Noise = 1e-8;
+
+        /// <summary>
+        /// A number as text in the invariant culture, in the fewest digits that give it back (15 where they do, else 17), and
+        /// without the noise of its arithmetic (#1508): one that needs more than 15 digits and is a number of three decimals to
+        /// within 1e-8 is written as that number, so (-2.5 - -16.6) x 1000 reads 14100 and not 14100.000000000002. A number
+        /// typed in 15 digits or fewer keeps them all.
+        /// </summary>
         internal static string Number(double value)
         {
+            string text;
+            if (Fits15Digits(value, out text)) return text;
+            double clean = Math.Round(value, NoiseDecimals);
+            if (Math.Abs(value - clean) <= Noise && Fits15Digits(clean, out text)) return text;
             return value.ToString("G17", CultureInfo.InvariantCulture);
+        }
+
+        private static bool Fits15Digits(double value, out string text)
+        {
+            text = value.ToString("G15", CultureInfo.InvariantCulture);
+            double back;
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out back) && back.Equals(value);
         }
 
         /// <summary>A count as text, in the invariant culture.</summary>

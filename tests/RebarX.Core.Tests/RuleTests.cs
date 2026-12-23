@@ -2612,6 +2612,54 @@ namespace RebarX.Core.Tests
             Expect.Cell(issue.Cells[5], PileTables.Piles, 0, PileTables.Toe);
         }
 
+        [Theory]
+        [InlineData(-2.5, -14.5, -16.6, "14100")]         // #1508: (cut-off - toe) x 1000 is 14100.000000000002
+        [InlineData(612.35, 600.35, 598.25, "14100")]     // levels far from zero leave more noise: 14100.000000000023
+        [InlineData(9999.7, 9987.7, 9985.6, "14100")]     // and the most near the highest level taken, 10,000 m
+        [InlineData(-2.5, -14.5, -16.6005, "14100.5")]    // half a millimetre typed is kept
+        [InlineData(-2.5, -14.5, -16.600123, "14100.123")]
+        public void A_piles_length_reads_as_its_levels_give_it(double cutOff, double toe, double lower, string length)
+        {
+            // Two lengths of one type, P-07, and a cage longer than both piles, P-05.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 15000, 2);
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, cutOff, toe);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, cutOff, lower);
+
+            PileSchedule schedule = input.Build();
+
+            Issue differ = Expect.Single(schedule, PileRules.PileLengthsDiffer);
+            Assert.Equal("12000", differ.Data["length1"]);
+            Assert.Equal(length, differ.Data["length2"]);
+            Issue cage = schedule.Issues.Single(i => i.RuleId == PileRules.LevelsDoNotHoldCage && i.Data["pile"] == "A2");
+            Assert.Equal(length, cage.Data["length"]);
+            Assert.Equal(lower.ToString("R", CultureInfo.InvariantCulture), cage.Data["toe"]);
+        }
+
+        [Fact]
+        public void A_bundles_stagger_reads_without_the_noise_of_its_product()
+        {
+            // #1508: 1.3 laps of 48 x 16 = 768 mm is 998.40000000000009 in doubles.
+            var input = new Input { Preferences = Input.With(stock: 1600, lapLong: 48) };
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16, barsPerBundle: 2));
+
+            Assert.Equal("998.4", Expect.Single(input.Build(), PileRules.LapTooLong).Data["stagger"]);
+        }
+
+        [Theory]
+        [InlineData(10000.000000001, "10000.000000001")]              // a typed digit past the limit is what V-01 refuses
+        [InlineData(10000 + 1.0 / 3, "10000.333333333334")]           // a real fraction keeps its digits
+        [InlineData(-1000.1, "-1000.1")]
+        [InlineData(10095.275019001359, "10095.275019001359")]        // near a number of six decimals by chance, not by noise
+        public void A_value_with_real_decimals_keeps_them(double level, string text)
+        {
+            var input = new Input();
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, level);
+
+            Assert.Equal(text, Expect.Single(input.Build(), PileRules.ValueImpossible).Data["value"]);
+        }
+
         [Fact]
         public void Each_length_of_a_type_is_listed_with_its_piles()
         {

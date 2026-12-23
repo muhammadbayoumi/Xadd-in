@@ -137,7 +137,7 @@ namespace RebarX.Core.Tests.Support
         /// The zones' results (#1422): one for each zone row, in the order of the zone lists, each naming its table and row;
         /// only a longitudinal zone of 2 bars or more has a clear spacing, and only a spiral zone turns and a length, every
         /// spiral zone when the spiral is not stopped and none when it is; stopped longitudinal bars have no clear spacing;
-        /// and S-01 warns a zone whose bars are not stopped on the very clear spacing the zone carries.
+        /// and S-01 warns a zone whose bars are not stopped on the clear spacing the zone carries.
         /// </summary>
         private static void ZonesAgree(PileSchedule schedule, PileTypeSchedule type)
         {
@@ -173,7 +173,8 @@ namespace RebarX.Core.Tests.Support
                 double from = Number(issue, "from"), to = Number(issue, "to");
                 CageZone zone = type.Zones.Single(z => z.Table == PileTables.Longitudinal && z.Row == issue.Cells[0].Row
                                                        && z.From == from && z.To == to);
-                Assert.True(zone.ClearSpacing == Number(issue, "clear"),
+                // The issue's text leaves out a double's noise (#1508), under 1e-8.
+                Assert.True(zone.ClearSpacing.HasValue && Math.Abs(zone.ClearSpacing.Value - Number(issue, "clear")) <= 1e-8,
                             type.Mark + ": S-01 warns at " + issue.Data["clear"] + " mm, the zone carries " + zone.ClearSpacing + ".");
             }
         }
