@@ -895,16 +895,15 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // The main bars' right edge (s2:431-462): x0 + i COL_W for the i-th run, and 1.2 past it, or 7.2 where the run is
-            // lapped. A run is lapped where its longest bar is shorter than the run: it takes more than one stock bar. One run's
+            // lapped. A run is lapped where it takes more than one stock bar. One run's
             // heading reaches further than either, and the column holds it (#1707).
             private static double MainBarsRight(PileTypeSchedule type, bool heading)
             {
                 double right = MainBarsLeft;
                 int i = 0;
-                foreach (IGrouping<(double From, double To, double Bar), ScheduleBar> run in
-                         type.Bars.Where(b => b.Role == BarRole.Longitudinal).GroupBy(b => (b.From, b.To, b.Bar)))
+                foreach (IReadOnlyList<CageBar> run in MainBarsScene.Runs(type))
                 {
-                    bool lapped = run.Max(b => b.Length) < run.Key.To - run.Key.From;
+                    bool lapped = run.Count > 1;
                     right = Math.Max(right, MainBarsLeft + i * BarColumn + (lapped ? LapReach : BarReach));
                     i++;
                 }
@@ -913,7 +912,7 @@ namespace mbi.rebarx.ui.drawing
 
             // How many longitudinal runs the type has, as MainBarsRight and MainBarsScene count them.
             private static int Runs(PileTypeSchedule type)
-                => type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => (b.From, b.To, b.Bar)).Distinct().Count();
+                => MainBarsScene.Runs(type).Count;
 
             // Every box the sheet prints in or keeps, the paper space aside: the main bars, the elevation, the sections, the details
             // drawn, the slots and the blocks column. The main bars' box and each drawn details box are named as their viewports

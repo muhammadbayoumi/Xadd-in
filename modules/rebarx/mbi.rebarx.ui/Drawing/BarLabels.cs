@@ -88,6 +88,21 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// A longitudinal zone's bars: their count, the steel letter and the size, «26H32», or, where the zone bundles them,
+        /// its bundles by the bars of each, «13×2H32», as the owner's decision writes it (#1494 -7955087371, #1501).
+        /// </summary>
+        /// <param name="zone">The zone, which the core accepted.</param>
+        /// <param name="reference">The project's bar-shapes reference, which gives the letter.</param>
+        internal static string Zone(LongitudinalZoneRow zone, BarShapeReference reference)
+        {
+            bool bundled = zone.BarsPerBundle > 1;      // NaN, a blank, is single bars
+            return (bundled ? Plain(zone.Count / zone.BarsPerBundle) + "\u00D7" + Plain(zone.BarsPerBundle) : Plain(zone.Count))
+                   + BarShapes.SteelLetter(reference) + Plain(zone.Bar);
+        }
+
+        private static string Plain(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>
         /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
         /// diameters that is, with "d": «LAP 1500 mm (60d)». The main bars beside the pile write a lap so (s2:672-678), and
         /// the elevation's lap callout writes it «as on the bars beside the pile» (s2:603-605); this is the one place both

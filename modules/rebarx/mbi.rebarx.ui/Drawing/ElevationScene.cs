@@ -435,7 +435,7 @@ namespace mbi.rebarx.ui.drawing
             string steel = BarShapes.SteelLetter(type.ShapeReference);     // H in BS 8666:2005 (#669)
             foreach (LongitudinalZoneRow zone in type.LongitudinalZones)
                 texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
-                               Number(zone.Count) + steel + Number(zone.Bar), LabelAlignment.MiddleLeft));
+                               BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft));
             foreach (ScheduleBar stretch in stretches)
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
                                steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft));
