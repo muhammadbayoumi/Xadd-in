@@ -545,8 +545,8 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.SizeChangeLapBar),
-                    H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
+                    H(PileTables.StockLength), H(PileTables.BarPastSizeChange),
+                    H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                 }, Column(sections[1]));
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
@@ -635,6 +635,7 @@ namespace RebarX.UI.Tests
                     // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).
                     { H(PileTables.Embedment), "Min. 75 mm: IBC 2018 §1810.3.11. Default 100 mm: CRSI pile caps guide, 4 in. for concrete piles" },
                     { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
+                    { H(PileTables.BarPastSizeChange), "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1" },
                     { H(PileTables.StockLength), "The supplier" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),
@@ -691,8 +692,7 @@ namespace RebarX.UI.Tests
                 string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
                 var expected = new Dictionary<string, string>
                 {
-                    { H(PileTables.SizeChangeLapBar), "Larger" },
-                    { H(PileTables.SizeChangeLapPosition), "Upper bars run down" },
+                    { H(PileTables.BarPastSizeChange), "Larger" },
                     { H(PileTables.AddedBarsStart), "One lap above" },
                     { H(PileTables.LapClearSpacing), "Pair as one bar" },
                     { H(PileTables.RingDistribution), "From top with bottom ring" },

@@ -173,7 +173,7 @@ namespace RebarX.UI.Tests
         public void An_error_in_settings_names_its_row_and_leaves_no_ring_line()
         {
             // A stock length of 0 is refused (V-01), and its Error stops every type.
-            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                                 "Pair as one bar", "From top with bottom ring", "One and a half"));
 
             Assert.Equal(new[]
@@ -190,7 +190,7 @@ namespace RebarX.UI.Tests
             // One pile from -2.1 to -10.1 m, 8000 mm, shorter than its 18000 mm cage (P-05, with the levels in its data);
             // and the Settings row has no stock length (V-01, value blank).
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.1, -10.1));
-            TableSnapshot settings = Example.Settings(Sheet.Row(null, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+            TableSnapshot settings = Example.Settings(Sheet.Row(null, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                                 "Pair as one bar", "From top with bottom ring", "One and a half"));
 
             IReadOnlyList<string> lines = Lines(piles, settings);

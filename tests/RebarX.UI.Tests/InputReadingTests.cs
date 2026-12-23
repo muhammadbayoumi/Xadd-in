@@ -117,7 +117,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(21, read);     // #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
+            Assert.Equal(19, read);     // #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
         }
 
         /// <summary>
