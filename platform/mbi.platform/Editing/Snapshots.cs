@@ -112,6 +112,10 @@ namespace mbi.platform.editing
             return named.FirstOrDefault(r => problem != null && r.SheetRow == problem.SheetRow) ?? named[0];
         }
 
+        /// <summary>The same read with other problems, for a view that shows only some of them.</summary>
+        internal TableSnapshot With(IReadOnlyList<TableProblem> problems) =>
+            new TableSnapshot(TableId, ExcelName, Headers, Rows, problems, HasFormulas, Fingerprint, HeaderRow, BodyRowCount);
+
         /// <summary>What is wrong: the table's own problems first, then each row's, in sheet order.</summary>
         public IReadOnlyList<TableProblem> Problems { get; }
 

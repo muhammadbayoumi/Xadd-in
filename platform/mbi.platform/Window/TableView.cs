@@ -104,13 +104,22 @@ namespace mbi.platform.window
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
-            _editor.CurrentCellChanged += (s, e) => CursorMoved?.Invoke(this, EventArgs.Empty);
+            _editor.CurrentCellChanged += (s, e) =>
+            {
+                CursorMoved?.Invoke(this, EventArgs.Empty);
+                FollowTypedRow();
+            };
             // The view's own, not the grid's: the keys on the table's Add button are still in the table.
-            Enter += (s, e) => _cursorLeft = false;
+            Enter += (s, e) =>
+            {
+                _cursorLeft = false;
+                FollowTypedRow();
+            };
             Leave += (s, e) =>
             {
                 _cursorLeft = true;
                 CursorMoved?.Invoke(this, EventArgs.Empty);
+                FollowTypedRow();
             };
             ApplyDpi(dpi);
         }
@@ -519,7 +528,16 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The read is of another table.</exception>
         public void Bind(TableSnapshot snapshot)
         {
-            _editor.Bind(snapshot);
+            // The grid moves its cursor as its rows are made again: the row typed is looked for once they stand.
+            _binding = true;
+            try
+            {
+                _editor.Bind(LeavesRowsToFindings && _findings != null ? snapshot.With(snapshot.Problems.Where(p => p.SheetRow <= 0).ToList()) : snapshot);
+            }
+            finally
+            {
+                _binding = false;
+            }
             _snapshot = snapshot;
             _problems = snapshot.Problems;
             // A record shows the grid's first row: under a row filter (ShowOnly) that is the first row the filter accepted.
@@ -529,7 +547,16 @@ namespace mbi.platform.window
             LegendChanged();
             ShowEmpty();
             Parent?.PerformLayout();
+            FollowTypedRow();
         }
+
+        /// <summary>
+        /// Whether the grid leaves what is wrong in a row to the findings the view follows (<see cref="Follow"/>), which hold the
+        /// read's own problems too (<see cref="Validator"/>), so that a cell has one note and not two (#334, #1916). Its mark then
+        /// comes with the findings, not with the read. A problem of the whole table or of a column is still the read's, and so
+        /// is every one a record lists. Set before the first <see cref="Bind"/>; it does nothing in a view that follows none.
+        /// </summary>
+        public bool LeavesRowsToFindings { get; set; }
 
         /// <summary>
         /// Shows only the rows of a read that <paramref name="show"/> accepts, such as the zones of one pile type (#1299 part
@@ -697,6 +724,47 @@ namespace mbi.platform.window
         /// keys, such as to Excel, leaves the cursor where it is.
         /// </summary>
         public bool HasCursor => !_cursorLeft;
+
+        // The row added in the window that the cursor has not left since, the row whose typing was ended while the cursor is
+        // still in it, the sheet row last told, and whether a read is being bound.
+        private TableEditorRow _typedRow, _endedRow;
+        private int _typedRowTold;
+        private bool _binding;
+
+        /// <summary>
+        /// The sheet row of the new row the user is typing (#1916): added in this window, and the cursor has been in it since. 0
+        /// for none, and while Excel does not hold the row yet. A row of the workbook, or one left and come back to, is none.
+        /// </summary>
+        public int TypedRow => _typedRow?.SheetRow ?? 0;
+
+        /// <summary><see cref="TypedRow"/> changed. It may come inside the grid's own move, as <see cref="CursorMoved"/> does.</summary>
+        public event EventHandler TypedRowChanged;
+
+        /// <summary>Takes the row being typed as finished, though the cursor is still in it, as a press that needs the tables does.</summary>
+        public void EndTypedRow()
+        {
+            // The blank «*» row holds nothing to finish: what is typed into it next is a new row's.
+            if (_typedRow != null && !ReferenceEquals(_typedRow, _editor.NewRowLine)) _endedRow = _typedRow;
+            _typedRow = null;
+            TellTypedRow();
+        }
+
+        private void FollowTypedRow()
+        {
+            if (_binding || IsDisposed) return;
+            var row = _cursorLeft ? null : _editor.CurrentCell?.OwningRow?.Tag as TableEditorRow;
+            if (!ReferenceEquals(row, _endedRow)) _endedRow = null;
+            // The same row goes on through the read that makes it the table's (TableEditor.Bind).
+            if (row == null || !ReferenceEquals(row, _typedRow)) _typedRow = row != null && row.IsNew && _endedRow == null ? row : null;
+            TellTypedRow();
+        }
+
+        private void TellTypedRow()
+        {
+            if (TypedRow == _typedRowTold) return;
+            _typedRowTold = TypedRow;
+            TypedRowChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         /// <summary>Whether the cursor is on the «*» row, with nothing typed there so far (<see cref="ShowNewRowLine"/>).</summary>
         public bool CursorOnNewRowLine =>

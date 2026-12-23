@@ -99,6 +99,9 @@ namespace mbi.rebarx.ui
         /// <summary>The new row the user is typing (<see cref="RebarXRead.Typed"/>), asked for each read.</summary>
         internal Func<TypedRow> Typed { get; set; }
 
+        /// <summary>Tells the read already made the row typed now.</summary>
+        internal void Refresh() => Told();
+
         // The read, told the row typed now.
         private RebarXRead Told()
         {
