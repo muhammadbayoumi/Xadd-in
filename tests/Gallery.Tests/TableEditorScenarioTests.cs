@@ -320,7 +320,7 @@ namespace Gallery.Tests
                 Color text = theme.GetColor(System.Windows.Forms.VisualStyles.ColorProperty.TextColor);
                 using (Bitmap picture = Drawn(editor))
                 {
-                    Rectangle box = Box(editor, "Ring distribution");
+                    Rectangle cell = CellBox(editor, "Ring distribution"), box = Box(editor, "Ring distribution");
                     Color face = picture.GetPixel(box.Left + 2, box.Top + box.Height / 2);
                     Assert.NotEqual(editor.Colours.Background.ToArgb(), face.ToArgb());
                     Assert.True(face.GetBrightness() < 0.4f, $"The face is not dark: {face}.");
@@ -332,8 +332,12 @@ namespace Gallery.Tests
                     Assert.True(Count(picture, Rectangle.Inflate(arrow, -3, -3), c => c.GetBrightness() - face.GetBrightness() > 0.3f) >= 5,
                                 "The box shows no arrow.");
                     Assert.True(Count(picture, box, c => c.ToArgb() == face.ToArgb()) * 2 > box.Width * box.Height, "The face does not fill the box.");
+                    // The box stands off the cell's edges, where Windows lays its editor out (#1698).
+                    Assert.Equal(5, box.Left - cell.Left);
+                    foreach (int x in new[] { cell.Left + 2, cell.Right - 3 })
+                        Assert.NotEqual(face.ToArgb(), picture.GetPixel(x, box.Top + box.Height / 2).ToArgb());
 
-                    Rectangle other = Box(editor, "Spiral end turns");
+                    Rectangle other = CellBox(editor, "Spiral end turns");
                     Assert.True(Count(picture, other, c => c.ToArgb() == face.ToArgb()) * 10 < other.Width * other.Height,
                                 "A choice cell that is not current is drawn as a box.");
                 }
@@ -359,7 +363,7 @@ namespace Gallery.Tests
                 {
                     cell.ErrorText = "Error: refused.";
                     Rectangle glyph = cell.ErrorIconBounds;
-                    glyph.Offset(box.Location);
+                    glyph.Offset(CellBox(editor, "Ring distribution").Location);
                     using (Bitmap after = Drawn(editor))
                     {
                         int changed = 0;
@@ -372,8 +376,16 @@ namespace Gallery.Tests
             }, step: true);
         }
 
-        /// <summary>A cell of the first row, as the grid lays it out; the closed box fills it within its borders.</summary>
+        /// <summary>The closed box of a cell of the first row: the cell within its padding (#1698).</summary>
         private static Rectangle Box(TableEditor editor, string column)
+        {
+            Rectangle cell = CellBox(editor, column);
+            Padding padding = editor.Rows[0].Cells[column].InheritedStyle.Padding;
+            return new Rectangle(cell.Left + padding.Left, cell.Top, cell.Width - padding.Horizontal, cell.Height);
+        }
+
+        /// <summary>A cell of the first row, as the grid lays it out, within its borders.</summary>
+        private static Rectangle CellBox(TableEditor editor, string column)
         {
             // A window never shown lays out no displayed cells: the cell is found from the sizes, from the first column shown.
             int index = editor.Columns[column].Index;

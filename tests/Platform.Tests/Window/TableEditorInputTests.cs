@@ -204,6 +204,8 @@ namespace Platform.Tests.Window
                 editor.Type(0, "Easting", "abc");
                 editor.FocusLeaves();
                 Assert.Equal(25, editor.Room("Easting"));
+                // The glyph stands off the cell's edge as the values do: 5 px beside the 4 Windows leaves by it (#1698).
+                Assert.InRange(editor.Rows[0].Cells["Easting"].ErrorIconBounds.Right, 1, editor.Columns["Easting"].Width - 9);
 
                 // The glyph goes with the user's next good value; the room stays, so no value of the column moves.
                 editor.Type(0, "Easting", "1");
