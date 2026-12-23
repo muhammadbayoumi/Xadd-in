@@ -318,15 +318,6 @@ namespace mbi.platform.hosting
                 session.View.OpenTab(tabId);
         }
 
-        private void ShowPage(Session session, string pageId)
-        {
-            Session held;
-            if (pageId == null || session == null || session.View == null) return;
-            if (!_sessions.TryGetValue(session.Window, out held) || !ReferenceEquals(held, session)) return;
-            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpi))
-                session.View.ShowPage(pageId);
-        }
-
         private static ShellViewInfo InfoOf(string productName, string glyph, IWorkbookInfo workbook, ShellAccount account)
             => new ShellViewInfo(productName, glyph, workbook.DisplayName, account);
 
@@ -444,7 +435,7 @@ namespace mbi.platform.hosting
             }
         }
 
-        private sealed class ShellContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellValidation
+        private sealed class ShellContext : IShellContext, IShellTabs, IShellValidation
         {
             private readonly ShellHost _host;
 
@@ -475,8 +466,6 @@ namespace mbi.platform.hosting
 
             public void ShowTab(string tabId) => _host.ShowTab(Session, tabId);
 
-            public void ShowPage(string pageId) => _host.ShowPage(Session, pageId);
-
             /// <summary>The host's validation scheduler (#870), or null where its services give none.</summary>
             public IValidationScheduler Scheduler => (_host._services as IHostValidation)?.Scheduler;
 
@@ -492,13 +481,6 @@ namespace mbi.platform.hosting
                 if (caption == null) throw new ArgumentNullException(nameof(caption));
                 if (View == null) throw new InvalidOperationException("The window has no view to draw a canvas in: ask from a page's or a tab's body.");
                 return View.CreateCanvas(caption);
-            }
-
-            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
-            {
-                if (findings == null) throw new ArgumentNullException(nameof(findings));
-                if (View == null) throw new InvalidOperationException("The window has no view to draw a list in: ask from a page's or a tab's body.");
-                return View.CreateFindingsList(findings, place, options);
             }
         }
     }
