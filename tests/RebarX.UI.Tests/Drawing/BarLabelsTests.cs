@@ -58,5 +58,17 @@ namespace RebarX.UI.Tests.Drawing
         {
             Assert.Equal(expected, BarLabels.Lap(overlap, bar));
         }
+
+        [Theory]
+        // A ring's lap (#1556, the owner's «LAP 770 mm (48Ø)», 2026-12-23): B in whole millimetres, rounded as a lap's overlap
+        // is, then the lap Settings asks for, which B meets. B over the bar is not what the brackets hold.
+        [InlineData(770.0, 48.0, "LAP 770 mm (48\u00D8)")]           // 48 H16s, 768, up to 5 mm
+        [InlineData(580.0, 48.0, "LAP 580 mm (48\u00D8)")]           // 48 H12s, 576, up to 5 mm
+        [InlineData(1187.5, 47.5, "LAP 1188 mm (47.5\u00D8)")]       // 47.5 H25s, not rounded: to the even mm, as Lap
+        [InlineData(1188.5, 47.54, "LAP 1188 mm (47.54\u00D8)")]
+        public void A_rings_lap_is_its_B_in_whole_millimetres_and_the_lap_settings_ask_for(double b, double lapInBars, string expected)
+        {
+            Assert.Equal(expected, BarLabels.RingLap(b, lapInBars));
+        }
     }
 }

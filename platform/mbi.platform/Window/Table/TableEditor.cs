@@ -579,15 +579,34 @@ namespace mbi.platform.window
         internal ValueKind ValueKindAt(int columnIndex, int rowIndex) => KindAt(columnIndex, rowIndex, out _);
 
         /// <summary><see cref="ValueKindAt"/>, with the fallback whose value the cell shows, or <c>null</c>.</summary>
-        private ValueKind KindAt(int columnIndex, int rowIndex, out BlankFallback shown)
+        private ValueKind KindAt(int columnIndex, int rowIndex, out BlankFallback shown) =>
+            ValueShownAt(columnIndex, rowIndex, out shown, out _);
+
+        /// <summary>
+        /// The value the cell at <paramref name="columnIndex"/>, <paramref name="rowIndex"/> shows, as the one decider finds it
+        /// (<see cref="KindOf"/>): what it holds, or the value of the fallback that fills its blank; empty outside the table's
+        /// cells. A record's box reads its kind from it (#1556), never the words the value is drawn as.
+        /// </summary>
+        internal CellValue ShownValueAt(int columnIndex, int rowIndex)
+        {
+            ValueShownAt(columnIndex, rowIndex, out _, out CellValue value);
+            return value;
+        }
+
+        /// <summary>
+        /// The value a cell shows (<see cref="ShownValueAt"/>), with where it comes from (<see cref="ValueKindAt"/>) and the
+        /// fallback whose value it is, or <c>null</c>.
+        /// </summary>
+        private ValueKind ValueShownAt(int columnIndex, int rowIndex, out BlankFallback shown, out CellValue value)
         {
             shown = null;
+            value = CellValue.Empty;
             if (rowIndex < 0 || columnIndex < 0 || rowIndex >= Rows.Count || columnIndex >= Columns.Count) return ValueKind.Typed;
             DataGridViewColumn column = Columns[columnIndex];
             TableEditorRow row = TableRowAt(rowIndex);
             if (row == null || column.Name == DeleteColumnName) return ValueKind.Typed;
             object raw = Rows[rowIndex].Cells[columnIndex].Value;
-            CellValue value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
+            value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
             return KindOf(column.Name, row, ref value, out shown);
         }
 

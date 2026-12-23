@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests.Drawing
             piles = piles ?? Grid();
             string[] types = otherType ? new[] { "P1", "P2" } : new[] { "P1" };
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005,     // P1's lengths, 2005's (#1555)
                                     cover: 75, projection: 40, keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
                                     barsPastZoneChange: BarsPastZoneChange.OneLap),
@@ -537,7 +537,7 @@ namespace RebarX.UI.Tests.Drawing
                                               RingZoneRow[] rings = null)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },

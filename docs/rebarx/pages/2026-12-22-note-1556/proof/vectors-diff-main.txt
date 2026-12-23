@@ -1,0 +1,82 @@
+Vectors diff: main 0e05b212 (rebarx-pile-vectors/14, 53 cases) against #1626 550f9770 (rebarx-pile-vectors/15, 55 cases)
+Inputs are compared with main's CutLengthRounding read as the box: TwentyFiveMm ticked, OneMm not ticked.
+
+Cases added (2): round-as-code, round-as-code-not-ticked
+Cases gone (0): none
+Inputs changed beyond the rounding key (0): none
+Expectations unchanged: 37 cases
+Expectations changed: 16 cases
+
+== example-p1 (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== example-p1-projection (box ticked): 1 leaves
+   /types/0/bars/8/A: 976.0 -> 975.0
+== projection-reaches-the-cut-off (box ticked): 2 leaves
+   /types/1/bars/4/A: 962.0 -> 960.0
+   /types/1/bars/5/A: 976.0 -> 975.0
+== caps-example-p1 (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== spiral-sizes-and-ring-zones (box ticked): 19 leaves
+   /kgTotal: 8470.033666950849 -> 8473.00784413193
+   /types/0/bars/5/A: 842.0 -> 845.0
+   /types/0/bars/5/C: 4.588592929029537 -> 4.572163518128665
+   /types/0/bars/6/A: 842.0 -> 845.0
+   /types/0/bars/6/C: 4.081935793115859 -> 4.2768779575828555
+   /types/0/bars/6/kgEach: 9.477415345680278 -> 9.965713091827737
+   /types/0/bars/6/kgTotal: 66.34190741976195 -> 69.75999164279416
+   /types/0/bars/6/length: 10675 -> 11225
+   /types/0/bars/7/A: 778.0 -> 775.0
+   /types/0/bars/8/A: 778.0 -> 775.0
+   /types/0/kgPerPile: 878.5092990751101 -> 878.9975968212576
+   /types/0/kgTotal: 6149.56509352577 -> 6152.9831777488025
+   /types/1/bars/4/A: 648.0 -> 645.0
+   /types/1/bars/5/A: 648.0 -> 645.0
+   /types/1/bars/5/kgEach: 2.1085584492731293 -> 2.086363097175518
+   /types/1/bars/5/kgTotal: 42.171168985462586 -> 41.727261943510356
+   /types/1/bars/5/length: 2375 -> 2350
+   /types/1/kgPerPile: 464.09371468501575 -> 464.0049332766253
+   /types/1/kgTotal: 2320.4685734250784 -> 2320.0246663831263
+== long-cage (box ticked): 1 leaves
+   /types/0/bars/4/A: 1266.0 -> 1265.0
+== size-change (box ticked): 2 leaves
+   /types/0/bars/4/A: 962.0 -> 960.0
+   /types/0/bars/5/A: 976.0 -> 975.0
+== bottom-cover (box ticked): 4 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+   /types/1/bars/7/A: 976.0 -> 975.0
+   /types/2/bars/7/A: 976.0 -> 975.0
+   /types/3/bars/7/A: 976.0 -> 975.0
+== bottom-cover-refused (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== model-fields (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== model-fields-low (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== model-fields-high (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== model-fields-refused (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== example-p1-one-lap (box ticked): 1 leaves
+   /types/0/bars/7/A: 976.0 -> 975.0
+== bundle-count-drop-25-mm (box ticked): 10 leaves
+   /kgTotal: 5148.6065030783675 -> 5148.850651951441
+   /types/0/bars/7/A: 792.0 -> 795.0
+   /types/0/bars/7/C: 4.887925997162643 -> 4.86926782382378
+   /types/0/bars/8/A: 792.0 -> 795.0
+   /types/0/bars/8/C: 0.3054953748226652 -> 0.4159166266182812
+   /types/0/bars/8/kgEach: 0.6658605629283567 -> 0.9100094360020874
+   /types/0/bars/8/kgTotal: 0.6658605629283567 -> 0.9100094360020874
+   /types/0/bars/8/length: 750 -> 1025
+   /types/0/kgPerPile: 5148.6065030783675 -> 5148.850651951441
+   /types/0/kgTotal: 5148.6065030783675 -> 5148.850651951441
+== bundle-first-bar-whole-25-mm (box ticked): 10 leaves
+   /kgTotal: 5051.578288308542 -> 5051.822437181616
+   /types/0/bars/6/A: 792.0 -> 795.0
+   /types/0/bars/6/C: 2.4439629985813216 -> 2.43463391191189
+   /types/0/bars/7/A: 792.0 -> 795.0
+   /types/0/bars/7/C: 1.7718731739714582 -> 1.8766969737654153
+   /types/0/bars/7/kgEach: 3.8619912649844683 -> 4.106140138058199
+   /types/0/bars/7/kgTotal: 3.8619912649844683 -> 4.106140138058199
+   /types/0/bars/7/length: 4350 -> 4625
+   /types/0/kgPerPile: 5051.578288308542 -> 5051.822437181616
+   /types/0/kgTotal: 5051.578288308542 -> 5051.822437181616

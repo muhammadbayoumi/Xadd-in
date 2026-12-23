@@ -21,7 +21,9 @@ namespace mbi.rebarx.core
         /// The notes block's lines for one pile type, in the page's order:
         /// <list type="number">
         /// <item>the units;</item>
-        /// <item>the bar-shapes reference, the project's edition of BS 8666 (#1555);</item>
+        /// <item>the bar-shapes reference, the project's edition of BS 8666 (#1555): the schedule complies with it where it
+        /// rounds as the code says, and takes its shape codes and steel notation alone where it does not (#1556, the
+        /// owner's answer issuecomment-7964322326);</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
         /// <item>the cover to the spiral, the type's own or the project's;</item>
         /// <item>the laps of each bar type the schedule has bars of, each of its sizes once in mark order, written as
@@ -46,7 +48,7 @@ namespace mbi.rebarx.core
         /// (<see cref="PileTypeSchedule.Blocked"/>). Sheet 2 draws no such type, and its notes would mislead: a cover V-01
         /// refused stops every bar type yet would print, and rings still cut lose their lap when the bars they sit in stop.
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference or a rounding RebarX does not have.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference RebarX does not have.</exception>
         public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -59,7 +61,8 @@ namespace mbi.rebarx.core
             var lines = new List<string>
             {
                 "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE.",
-                "THIS SCHEDULE COMPLIES WITH " + BarShapes.Name(type.ShapeReference) + ".",
+                (preferences.RoundAsCode == true ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
+                    + BarShapes.Name(type.ShapeReference) + ".",
             };
             lines.AddRange(Steel(letter, type.ShapeReference));
 
