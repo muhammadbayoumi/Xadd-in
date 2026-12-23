@@ -17,7 +17,7 @@
 
 ## What the print shows
 
-[now/](now/) was printed on 2026-12-23, after #1561's first piece.
+[now/](now/) was printed on 2026-12-23, after #1561's first piece and the lap of the two spirals (#1214).
 
 RebarX gives this schedule exactly, with no finding. The sheet agrees with it: a section, a detail and a callout for each pitch.
 
