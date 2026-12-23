@@ -78,6 +78,13 @@ namespace mbi.rebarx.ui
         public const string Notes = "ProjectNotes";
 
         /// <summary>
+        /// The Settings column that chooses the title block's legal owner (ISO 7200:2004, 5.1.2; #1557, the owner's answer D,
+        /// -7971087046): one of the parties' roles, the contractor when blank. A name of the reading's own. No table holds the
+        /// column until the sheets print it (#1557 part c): that part adds <see cref="LegalOwnerColumn"/> to Settings.
+        /// </summary>
+        internal const string LegalOwner = "LegalOwner";
+
+        /// <summary>
         /// The Settings column the project's bar sizes are typed in, a list separated by commas (#1301, part a): each entry
         /// checked by <see cref="CheckBarSizes"/> against the core's range (<see cref="PileTables.MinBar"/> to
         /// <see cref="PileTables.MaxBar"/>), and read by <see cref="PileInput.BarSizes"/>. A name of the reading's own.
@@ -164,6 +171,10 @@ namespace mbi.rebarx.ui
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
 
+        // The legal owner's column (LegalOwner), its choices the words the parties' Role cell offers. Part c of #1557 adds it
+        // last in Settings, so every column before it keeps its place.
+        private static readonly Column LegalOwnerColumn = Option<PartyRole>(LegalOwner, PartyRoleName);
+
         static RebarXTables()
         {
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
@@ -197,7 +208,7 @@ namespace mbi.rebarx.ui
                 // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»
                 // on #660 issuecomment-7834487602); the engineer types the project's own, or clears it.
                 Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
-                // A new project starts with 75 mm, the example the owner approved (#788 item 3; #344 issuecomment-7759859077).
+                // A new project starts with 100 mm, the owner's answer after the CRSI pile caps guide (#1635 -7967481323).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
                 // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
                 // values are #1106's (its blocks, -7891703007).
@@ -392,6 +403,19 @@ namespace mbi.rebarx.ui
             Column option = Get(table).Find(column);
             string choice = option.Spec.FindChoice(cell);
             return choice == null ? (int?)null : option.Choices[choice];
+        }
+
+        /// <summary>The legal owner's column (<see cref="LegalOwner"/>), which no table holds yet.</summary>
+        internal static ColumnSpec LegalOwnerSpec => LegalOwnerColumn.Spec;
+
+        /// <summary>What a new project's legal owner cell starts with: the contractor (#1557).</summary>
+        internal static CellValue LegalOwnerStart => LegalOwnerColumn.Start;
+
+        /// <summary>The role a legal owner cell chooses; null when the cell holds none of the six.</summary>
+        internal static PartyRole? LegalOwnerChoice(CellValue cell)
+        {
+            string choice = LegalOwnerColumn.Spec.FindChoice(cell);
+            return choice == null ? (PartyRole?)null : (PartyRole)LegalOwnerColumn.Choices[choice];
         }
 
         /// <summary>The column the core names so in a table the core names so; either one missing throws <see cref="KeyNotFoundException"/>.</summary>

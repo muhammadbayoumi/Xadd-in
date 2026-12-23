@@ -69,6 +69,7 @@ namespace RebarX.Core.Tests
                 { "example-p1-projection", 159 },
                 { "projection-reaches-the-cut-off", 351 },
                 { "caps-example-p1", 144 },      // #788: the pile caps
+                { "caps-new-project-embedment", 144 },     // #1635: caps-example-p1 at a new project's 100 mm
                 { "caps-embedment-refused", 62 },
                 { "caps-checks", 187 },
                 { "caps-cut-offs", 184 },
