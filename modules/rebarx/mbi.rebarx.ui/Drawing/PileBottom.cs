@@ -31,13 +31,13 @@ namespace mbi.rebarx.ui.drawing
                              PitchMm = 1.45 * RebarXSheet2.TextMm;
 
         // What these words, all capitals, may take over DetailParts.Width's estimate, mm: «CAGE BOTTOM −8.000» takes 0.5 (the code review of #1913).
-        private const double CapitalsMm = 1;
+        internal const double CapitalsMm = 1;
 
         /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
         internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom - Tol;
 
         // What is left below the cage, mm: the most of the type's piles, or its bottom cover where their levels are not known.
-        private static double Left(PileTypeSchedule type) => type.BelowCage?.Most ?? type.BottomCover ?? 0;
+        internal static double Left(PileTypeSchedule type) => type.BelowCage?.Most ?? type.BottomCover ?? 0;
 
         /// <summary>The shaft below the cage in the elevation's own mm down, where the cage is drawn <paramref name="cageMm"/> of paper tall.</summary>
         internal static double Depth(PileTypeSchedule type, double cageMm) => Broken(type) ? BrokenMm * type.Row.CageLength / cageMm : Left(type);
@@ -126,8 +126,11 @@ namespace mbi.rebarx.ui.drawing
 
         private const string Bare = "UNREINFORCED";
 
-        private static string Unreinforced(PileTypeSchedule type)
-            => Bare + " " + DetailParts.Length(type.BelowCage.Least)
-               + (type.BelowCage.Most > type.BelowCage.Least ? " TO " + DetailParts.Length(type.BelowCage.Most) : "");
+        /// <summary>The length without steel, in words: the shortest of the type's piles to the longest.</summary>
+        internal static string Unreinforced(PileTypeSchedule type) => Bare + " " + Lengths(type);
+
+        /// <summary>The shaft below the cage, mm, as the sheet writes it: the shortest of the type's piles to the longest.</summary>
+        internal static string Lengths(PileTypeSchedule type)
+            => DetailParts.Length(type.BelowCage.Least) + (type.BelowCage.Most > type.BelowCage.Least ? " TO " + DetailParts.Length(type.BelowCage.Most) : "");
     }
 }
