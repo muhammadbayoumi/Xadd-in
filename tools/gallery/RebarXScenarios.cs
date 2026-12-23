@@ -99,6 +99,8 @@ namespace mbi.gallery
                 // A new project's row: its blank laps' Sources name B500B's lap; then #1132's rows of Design and code.
                 yield return Make(pack.Item1 + "-settings-new-project", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-grades", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToGrades);
+                // Detailing and fabrication from Stock length down: #1222's rows for a pile made in cages.
+                yield return Make(pack.Item1 + "-settings-cages", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToCages);
                 yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
                 yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
@@ -567,17 +569,22 @@ namespace mbi.gallery
             return new[] { RebarXTables.Settings.Columns.Select(c => start[c.Header]).ToArray() };
         }
 
-        // Scrolls Settings' record until Concrete grade, the first of #1132's rows, is its top row.
-        private static void ToGrades(Form form)
+        // Concrete grade is the first of #1132's rows.
+        private static void ToGrades(Form form) => ToRow(form, "Design and code", PileTables.ConcreteGrade);
+
+        private static void ToCages(Form form) => ToRow(form, "Detailing and fabrication", PileTables.StockLength);
+
+        // Scrolls Settings' record until the column's row is its top row.
+        private static void ToRow(Form form, string section, string column)
         {
             TableView view = Descendants(form).OfType<TableView>().Single();
             ScrollableControl record = Descendants(view).OfType<ScrollableControl>().Single(c => c.AutoScroll);
-            DataGridView design = Descendants(view).OfType<DataGridView>().Single(g => g.AccessibleName == "Design and code");
-            string grade = RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade);
-            int row = design.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Cells["Column"].Value == grade).Index;
+            DataGridView grid = Descendants(view).OfType<DataGridView>().Single(g => g.AccessibleName == section);
+            string header = RebarXTables.HeaderOf(PileTables.Settings, column);
+            int row = grid.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Cells["Column"].Value == header).Index;
             // Summed, as Windows gives no rectangle for a row out of sight.
-            int above = design.ColumnHeadersHeight + design.Rows.Cast<DataGridViewRow>().Take(row).Sum(r => r.Height);
-            int top = record.PointToClient(design.PointToScreen(new System.Drawing.Point(0, above))).Y;
+            int above = grid.ColumnHeadersHeight + grid.Rows.Cast<DataGridViewRow>().Take(row).Sum(r => r.Height);
+            int top = record.PointToClient(grid.PointToScreen(new System.Drawing.Point(0, above))).Y;
             record.AutoScrollPosition = new System.Drawing.Point(0, top - record.AutoScrollPosition.Y);
         }
 

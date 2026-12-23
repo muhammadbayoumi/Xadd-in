@@ -169,6 +169,26 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// A cage longer than the stock bar with the limit blank: nobody typed what the crane lifts, so the words name the stock
+        /// bar (#1922). Few piles raise it, so the issue here is a typed limit's, citing the cell the core cites for a blank one.
+        /// </summary>
+        [Fact]
+        public void A_cage_past_a_blank_limit_is_told_against_the_stock_bar()
+        {
+            Issue typed = PileSchedule.Build(Cage(9000, 8000)).Issues.Single(i => i.RuleId == PileRules.CageOverLimit);
+            Assert.Contains(typed.Cells, c => c.Column == PileTables.MaxLiftedCageLength);
+            ConstructorInfo make = typeof(Issue).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+            var blank = (Issue)make.Invoke(new object[]
+            {
+                typed.RuleId, typed.Severity, new[] { typed.Cells[0], new SourceRef(PileTables.Settings, 0, PileTables.StockLength) }, typed.Blocks, typed.Data,
+            });
+            Assert.True(IssueWords.TryWord(blank, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 8,000 mm stock bar.", title);
+            Assert.Equal("It is still made and drawn, as no bar is cut short to suit a cage. If the crane lifts it, type its length:"
+                         + " Maximum lifted cage length in Settings. For shorter bars, correct Stock length in Settings.", detail);
+        }
+
+        /// <summary>
         /// Every rule of the core, each with a project that raises it. A rule with none here fails, so a new one gets its words
         /// and its place in this list together.
         /// </summary>
