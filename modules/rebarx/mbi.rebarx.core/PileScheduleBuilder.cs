@@ -772,7 +772,9 @@ namespace mbi.rebarx.core
                     }
                     continue;
                 }
-                if (type.HasUnplacedZone(role) || Covers(type, role, zones)) continue;
+                if (type.HasUnplacedZone(role)) continue;
+                TooShallow(type, role, zones);
+                if (Covers(type, role, zones)) continue;
                 if (role == BarRole.Longitudinal) StopArrangement(type);
                 else type.Blocked.Add(role);
             }
@@ -1028,6 +1030,25 @@ namespace mbi.rebarx.core
                 role == BarRole.Longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
                         IssueText.Pair("problem", problem), IssueText.Pair("from", from), IssueText.Pair("to", to) });
+        }
+
+        /// <summary>
+        /// Z-02 where a type has spiral or ring zones and all end above the level the first turn or ring may stand at
+        /// (<see cref="PilePreferences.FirstTransverseBelowHead"/>, #1561), as in a cage typed in metres: none is made, so the
+        /// Warning says so and names the cage's length (data: cage, first; #1839). A turn needs some depth below that level; a
+        /// ring stands on it.
+        /// </summary>
+        private void TooShallow(TypeState type, BarRole role, List<PileZoneRow> zones)
+        {
+            const double first = PilePreferences.FirstTransverseBelowHead;
+            if (role == BarRole.Longitudinal || type.IsBlocked(role)) return;
+            double bottom = zones.Max(z => z.To);
+            if (role == BarRole.Spiral ? bottom > first + Tol : bottom >= first - Tol) return;
+            Add(PileRules.NoZones, IssueSeverity.Warning, Cells(Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)),
+                Keys(type.Mark, role),
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("first", first) });
+            type.Blocked.Add(role);
         }
 
         /// <summary>

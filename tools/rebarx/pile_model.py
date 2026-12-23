@@ -1373,6 +1373,12 @@ def schedule(case, suggest=True, rise=None):
                 blocked.add(role)
                 if role == "longitudinal" and sizes_vary:
                     blocked.add("ring")
+        for role in ("spiral", "ring"):     # Z-02: every zone ends above the first turn's or ring's level, so none is made
+            if zones[role] and role not in blocked:
+                bottom = max(z["to"] for z in zones[role])
+                if bottom < 75.0 - TOL or role == "spiral" and bottom <= 75.0 + TOL:
+                    issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=75.0))
+                    blocked.add(role)
         changes = bundle_changes(zones["longitudinal"], mark)       # Z-03 stops the arrangement (#1501)
         if changes:
             issues += changes
@@ -2532,6 +2538,9 @@ def warned_cases():
             ("lap-stock", "A lap of 480Ø, 12,000, could cut no bar: the blank's 60Ø, 1,397.7 kg.",
              warned_pile(cage=18000.0, laps=(480.0, 48.0, 48.0))),
             ("lap-short", "A spiral lap of 20Ø, 240, used as typed: 695.2 kg.", warned_pile(laps=(60.0, 20.0, 48.0))),
+            ("cage-in-metres", "A cage and its zones typed 9 for 9,000: 12 bars of 1,025, and Z-02 says that no spiral and no ring "
+             "is made, the first standing 75 mm down.", warned_pile(cage=9.0)),
+            ("cage-75", "A cage of 75 mm holds one ring, at its bottom, and no spiral turn.", warned_pile(cage=75.0)),
             ("past-the-end", "The main zone to 9,500 in a 9,000 cage is cut at 9,000: 700.0 kg.", warned_pile(end=9500.0)),
             ("one-level", "Pairs of H32 in 6 m stock bars: two staggered laps of 1,920 do not fit, so they lap at one level (K-01).",
              warned_pile(cage=18000.0, bar=32.0, bundle=2, stock=6000.0)),

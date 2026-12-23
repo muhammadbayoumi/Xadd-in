@@ -371,6 +371,21 @@ namespace RebarX.Core.Tests
             Assert.NotEmpty(Expect.Bars(type, BarRole.Ring));
         }
 
+        /// <summary>A cage typed in metres holds no spiral turn and no ring, the first standing 75 mm down: the schedule says so.</summary>
+        [Fact]
+        public void A_cage_too_shallow_for_a_spiral_or_a_ring_says_that_none_is_made()
+        {
+            PileSchedule schedule = new Pile { Cage = 9 }.Build();
+            List<Issue> none = schedule.Issues.Where(i => i.RuleId == PileRules.NoZones).ToList();
+            Assert.Equal(new[] { "spiral", "ring" }, none.Select(i => i.Data["role"]));
+            Assert.All(none, i => Assert.Equal((IssueSeverity.Warning, "9", "75"), (i.Severity, i.Data["cage"], i.Data["first"])));
+            Assert.Equal(new[] { OutputKind.SpiralBars, OutputKind.RingBars }, none.Select(i => Assert.Single(i.Blocks).Kind));
+            Assert.False(schedule.IsComplete);
+            Assert.False(schedule.Types[0].DrawingStops);
+            ScheduleBar bar = Assert.Single(schedule.Types[0].Bars);
+            Assert.Equal((12, 1025), (bar.PerPile, bar.Length));     // 9 and the 40 bars above the cut-off, up to 25 mm
+        }
+
         [Fact]
         public void A_mark_given_twice_is_the_first_rows()
         {

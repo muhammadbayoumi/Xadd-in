@@ -173,7 +173,8 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string ZonesDoNotCover = "Z-01";
 
-        /// <summary>Z-02, Warning: a pile type has no longitudinal or no spiral zones; the other bars are made (#1839).</summary>
+        /// <summary>Z-02, Warning: a pile type has no longitudinal or no spiral zones; or all its spiral or ring zones end above the level
+        /// the first one may stand at, so none is made (data: cage, its length; first, that level). The other bars are made (#1839).</summary>
         public const string NoZones = "Z-02";
 
         /// <summary>

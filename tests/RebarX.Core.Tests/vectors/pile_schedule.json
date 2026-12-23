@@ -46209,6 +46209,266 @@
    }
   },
   {
+   "id": "warned-cage-in-metres",
+   "note": "#1839: A cage and its zones typed 9 for 9,000: 12 bars of 1,025, and Z-02 says that no spiral and no ring is made, the first standing 75 mm down.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 48.0,
+     "lapRing": 48.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "OneLapAbove",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2020",
+     "projection": 40.0,
+     "embedment": null,
+     "bottomCover": 75.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps"
+    },
+    "types": [
+     {
+      "mark": "P1",
+      "diameter": 1200.0,
+      "cover": 100.0,
+      "cageLength": 9.0,
+      "piles": 1
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 9.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 9.0,
+      "bar": 12.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 9.0,
+      "bar": 20.0,
+      "spacing": 2000.0
+     }
+    ],
+    "piles": []
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "P1",
+      "piles": 1,
+      "computed": {
+       "longitudinal": true,
+       "spiral": false,
+       "ring": false
+      },
+      "spiralInsideDiameter": 976.0,
+      "cutOff": null,
+      "cap": null,
+      "kgPerPile": 47.39632479177539,
+      "kgTotal": 47.39632479177539,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 1025,
+        "perPile": 12,
+        "A": 1025.0,
+        "B": null,
+        "C": null,
+        "from": -1000.0,
+        "to": 9.0,
+        "mark": "P1-01",
+        "piles": 1,
+        "total": 12,
+        "kgEach": 3.9496937326479493,
+        "kgTotal": 47.39632479177539
+       }
+      ],
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "Z-02",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "role": "spiral",
+       "cage": 9.0,
+       "first": 75.0
+      }
+     },
+     {
+      "rule": "Z-02",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "role": "ring",
+       "cage": 9.0,
+       "first": 75.0
+      }
+     }
+    ],
+    "kgTotal": 47.39632479177539
+   }
+  },
+  {
+   "id": "warned-cage-75",
+   "note": "#1839: A cage of 75 mm holds one ring, at its bottom, and no spiral turn.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 48.0,
+     "lapRing": 48.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "OneLapAbove",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2020",
+     "projection": 40.0,
+     "embedment": null,
+     "bottomCover": 75.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps"
+    },
+    "types": [
+     {
+      "mark": "P1",
+      "diameter": 1200.0,
+      "cover": 100.0,
+      "cageLength": 75.0,
+      "piles": 1
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 75.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 75.0,
+      "bar": 12.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 75.0,
+      "bar": 20.0,
+      "spacing": 2000.0
+     }
+    ],
+    "piles": []
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "P1",
+      "piles": 1,
+      "computed": {
+       "longitudinal": true,
+       "spiral": false,
+       "ring": true
+      },
+      "spiralInsideDiameter": 976.0,
+      "cutOff": null,
+      "cap": null,
+      "kgPerPile": 59.20301903258839,
+      "kgTotal": 59.20301903258839,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 1075,
+        "perPile": 12,
+        "A": 1075.0,
+        "B": null,
+        "C": null,
+        "from": -1000.0,
+        "to": 75.0,
+        "mark": "P1-01",
+        "piles": 1,
+        "total": 12,
+        "kgEach": 4.142361719606386,
+        "kgTotal": 49.708340635276635
+       },
+       {
+        "role": "ring",
+        "shape": "ring",
+        "code": "75",
+        "bar": 20.0,
+        "length": 3850,
+        "perPile": 1,
+        "A": 925.0,
+        "B": 960.0,
+        "C": null,
+        "from": 0.0,
+        "to": 75.0,
+        "mark": "P1-02",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 9.494678397311754,
+        "kgTotal": 9.494678397311754
+       }
+      ],
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "Z-02",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "role": "spiral",
+       "cage": 75.0,
+       "first": 75.0
+      }
+     }
+    ],
+    "kgTotal": 59.20301903258839
+   }
+  },
+  {
    "id": "warned-past-the-end",
    "note": "#1839: The main zone to 9,500 in a 9,000 cage is cut at 9,000: 700.0 kg.",
    "input": {

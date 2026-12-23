@@ -211,6 +211,8 @@ namespace RebarX.Core.Tests
                 { "warned-one-level", 96 },
                 { "warned-past-the-end", 79 },
                 { "warned-pile", 78 },
+                { "warned-cage-in-metres", 32 },
+                { "warned-cage-75", 47 },
                 { "warned-lap-three", 179 },
                 { "warned-lap-none-cuts", 47 },
                 { "warned-lap-rise", 195 },

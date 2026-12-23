@@ -13,7 +13,7 @@
 
 The columns are in mm, so a 9 typed for 9 m is a 9 mm cage. Up to #1839 RebarX refused it: three errors, no schedule and no sheet.
 
-Since #1839 a finding warns and the bars are still made. The zones are cut at the cage's end, 9 mm, with three warnings, so the schedule lists 12 bars of 1,025 mm: 9 mm and the 40Ø above the cut-off, up to 25 mm. The first spiral turn and ring would start below that. The sheet cannot hold such a cage and is still refused. `expected.json` says so.
+Since #1839 a finding warns and the bars are still made. The zones are cut at the cage's end, 9 mm, with three warnings, and two more say that no spiral and no ring is made, so the schedule lists 12 bars of 1,025 mm: 9 mm and the 40Ø above the cut-off, up to 25 mm. The first spiral turn and ring would start below that. The sheet cannot hold such a cage and is still refused. `expected.json` says so.
 
 **The reason is not clear.** The user reads, three times over:
 
