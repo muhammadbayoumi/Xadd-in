@@ -7,8 +7,8 @@ study settled, to confirm, and Q3 (whether a row copied from Excel pastes across
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r13.md (-7977141694), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), dispositions-r12.md (-7976075921), dispositions-r13.md (-7977118443), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r14.md (-7978386464), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), dispositions-r12.md (-7976075921), dispositions-r13.md (-7977118443), dispositions-r14.md (-7978361277), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r13.md": "#1132 -7977141694",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "dispositions-r12.md": "#1132 -7976075921", "dispositions-r13.md": "#1132 -7977118443", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r14.md": "#1132 -7978386464",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "dispositions-r12.md": "#1132 -7976075921", "dispositions-r13.md": "#1132 -7977118443", "dispositions-r14.md": "#1132 -7978361277", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -119,6 +119,10 @@ def render(block: str, src: str) -> str:
         out, depth = [], 0
         for l in lines:
             m = re.match(r"^( *)- (.*)$", l)
+            # A line under an item, indented as deep as the item's words, goes on with that item (round 14's review).
+            if not m and depth and l.strip() and len(l) - len(l.lstrip(" ")) >= 2 * depth:
+                out.append("<br>%s" % quoted(l.strip(), src))
+                continue
             if not m or len(m.group(1)) % 2:
                 raise SystemExit("a list line the renderer does not know: " + l)
             level = len(m.group(1)) // 2 + 1
@@ -570,8 +574,9 @@ def build(args) -> tuple[str, dict]:
     ]
     # #1658 -7974463452 read four of these, naming no state: a whole row and a zone's sizes refused at From–to, the two
     # inputs and a Length alone applied. The session's own reading of ZoneFillOf and CageShowsTypes (R10-2, R13-1):
-    # those are the outcomes where no type is chosen, which is only while Pile types could not be read; where a type is
-    # chosen, the page fills Type and No., so a whole row is refused at Type wherever From–to sits.
+    # those are the outcomes where no type is chosen, which is only while Pile types is not in the workbook or could not
+    # be read (Unread's words, R14-1); where a type is chosen, the page fills Type and No., so a whole row is refused at
+    # Type wherever From–to sits.
     z_read = {0: False, 2: False, 3: True, 4: True}
     z_rows, z_taken, z_taken_moved, z_free_moved, z_free_drawn = [], 0, 0, 0, 0
     for i, (name, first, final, lines, where) in enumerate(z_cases):
@@ -610,10 +615,11 @@ def build(args) -> tuple[str, dict]:
     paste_table += (
         "<p>The three zone tables refuse the same way (#1658 -7974463452, read from the code; no probe has run on them). "
         "Excel's zone table holds its columns side by side: %s for %s, with %s, in place of %s and %s. In the window, "
-        "From–to sits right after %s, and the results after the last column. Where a type is chosen, as one is once "
-        "Pile types holds a type, the page fills %s and %s and closes them to a paste. #1658 reads a whole row as "
-        "refused at From–to: that is where no type is chosen, which is only while Pile types could not be read. A "
-        "Pile types read with no type shows Pile types itself on Cage, with no zone table. Where no type is chosen, "
+        "From–to sits right after %s, and the results after the last column. Where a type is chosen, as one is "
+        "whenever Pile types is read and holds a type, the page fills %s and %s and closes them to a paste. #1658 "
+        "reads a whole row as refused at From–to: that is where no type is chosen, which is only while Pile types is "
+        "not in the workbook or could not be read. While Pile types is read and holds no type, Cage shows the Pile "
+        "types table and no zone table. Where no type is chosen, "
         "From–to after the inputs would take all %d. Excel's zone table has no From–to at all. Where a type is "
         "chosen, the last column moves From–to after the inputs only to show that it would not be enough: "
         "a whole row would still be refused, at %s.</p><p>As drawn, the zone tables take %d of these %d pastes and "
@@ -769,8 +775,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a thirteenth time, after the review's thirteenth round, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r13.md") for b in blocks(record["stage4-r13.md"])))
+                "a fourteenth time, after the review's fourteenth round, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r14.md") for b in blocks(record["stage4-r14.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
