@@ -121,7 +121,7 @@ namespace Platform.Tests.Window
         public void Notes_of_thousands_of_lines_still_open()
         {
             // A cell holds up to 32,767 characters, so its lines can stand taller than Windows lets a row be (65,536 pixels).
-            With(1000, (store, table) => Assert.True(Grid(table).Rows[Notes].Height > 10000), (Notes, new string('\n', 32000)));
+            With(1000, (store, table) => Assert.InRange(Grid(table).Rows[Notes].Height, 10000, 65536), (Notes, new string('\n', 32000)));
         }
 
         [Fact]
@@ -135,6 +135,33 @@ namespace Platform.Tests.Window
             }, (Grade, Sentence));
         }
 
+        [Theory]
+        [InlineData(520)]
+        [InlineData(400)]
+        [InlineData(340)]
+        public void A_narrow_record_never_cuts_a_number_and_Unit_s_lists_give_way(int width)
+        {
+            int wide = 0;
+            With(1000, (store, table) => wide = Widths(table)[2]);
+            With(width, (store, table) =>
+            {
+                DataGridView grid = Grid(table);
+                int[] widths = Widths(table);
+                Assert.True(widths[1] >= grid.Rows[Stock].Cells[TableRecord.ValueName].PreferredSize.Width, string.Join(" ", widths));
+                Assert.True(widths[2] <= wide);
+                // Unit gives way only for want of room, and a list it cannot hold on a line grows its row.
+                Assert.True(widths[2] == wide || widths.Sum() >= table.Record.ClientSize.Width, string.Join(" ", widths) + " in " + table.Record.ClientSize.Width);
+                DataGridViewRow laps = grid.Rows[Laps];
+                Assert.True(laps.Height >= laps.GetPreferredHeight(laps.Index, DataGridViewAutoSizeRowMode.AllCells, true));
+            }, (Tests, Sentence), (Grade, Sentence));
+        }
+
+        [Fact]
+        public void A_sentence_in_a_number_s_cell_leaves_every_column_in_view()
+        {
+            With(1000, (store, table) => Assert.True(Widths(table).Sum() < table.Record.ClientSize.Width, string.Join(" ", Widths(table))), (Stock, Sentence));
+        }
+
         [Fact]
         public void No_pick_and_no_refused_choice_moves_a_column()
         {
@@ -143,6 +170,21 @@ namespace Platform.Tests.Window
             foreach (string laps in new[] { "Even", "One lap above the zone", "At the zone's top", "a word the list does not hold, and a long one" })
                 foreach (string turns in new[] { "None", "One and a half turns at each of its two ends" })
                     With(1000, (store, table) => Assert.Equal(blank, Widths(table)), (Laps, laps), (Turns, turns));
+        }
+
+        [Theory]
+        [InlineData(Laps, "Even", TableRecord.UnitName)]                                              // a list's other choices, in Unit
+        [InlineData(Turns, "One and a half turns at each of its two ends", TableRecord.ValueName)]    // a pick wider than the first, in Value
+        [InlineData(Turns, "None", TableRecord.UnitName)]                                             // two choices: the other one, in Unit
+        public void A_choice_wider_than_its_column_wraps_and_its_row_grows_so_none_is_cut(int column, string pick, string cell)
+        {
+            With(1000, (store, table) =>
+            {
+                DataGridViewRow row = Grid(table).Rows[column];
+                Assert.Equal(DataGridViewTriState.True, row.Cells[cell].InheritedStyle.WrapMode);
+                Assert.True(row.Height > Grid(table).Rows[Stock].Height);
+                Assert.True(row.Height >= row.GetPreferredHeight(row.Index, DataGridViewAutoSizeRowMode.AllCells, true));
+            }, (column, pick));
         }
 
         [Fact]
@@ -200,6 +242,18 @@ namespace Platform.Tests.Window
             }, (Notes, "one\ntwo"));
         }
 
+        [Fact]
+        public void A_text_a_macro_wrote_with_its_own_line_breaks_is_not_rewritten_by_Escape()
+        {
+            With(1000, (store, table) =>
+            {
+                Open(table, Notes);
+                Grid(table).CancelEdit();
+                Assert.True(Grid(table).EndEdit());
+                Assert.Equal(0, store.Calls);
+            }, (Notes, "one\r\ntwo"));
+        }
+
         [Theory]
         [InlineData("C40\r\n", false, "C40")]                                   // Excel ends a copy with a line break
         [InlineData("\"a \"\"b\"\"\nc\"\r\n", false, "a \"b\"")]               // a quoted cell; a one-line value stops at its first line
@@ -218,6 +272,9 @@ namespace Platform.Tests.Window
             With(1000, (store, table) =>
             {
                 table.Record.ReadClipboard = () => "one\r\ntwo\r\n";
+                // From a one-line value to a wrapping one the box's window is made again, and the reader follows it.
+                Open(table, Stock);
+                Assert.True(Grid(table).EndEdit());
                 TextBox box = Open(table, Notes);
                 Paste(box);
                 Assert.Equal("one\r\ntwo", box.Text);
@@ -245,6 +302,8 @@ namespace Platform.Tests.Window
                 Assert.True(Grid(table).IsCurrentCellInEditMode);
                 Assert.Equal(table.Editor.Words.Prefixed(mbi.platform.validation.Severity.Error, table.Editor.Words.ClipboardBusy), value.ToolTipText);
                 Assert.NotEqual(tip, value.ToolTipText);
+                // Seen without a hover: the row takes the error's colour.
+                Assert.Equal(TableEditorColours.For(Light).Error.Value, value.Style.ForeColor);
 
                 table.Record.ReadClipboard = () => string.Empty;
                 Paste(box);

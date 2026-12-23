@@ -615,7 +615,7 @@ namespace mbi.platform.window
             }
             object raw = _editor.Rows[0].Cells[_editor.Columns[spec.Header].Index].Value;
             _editBlank = !(raw is CellValue) || ((CellValue)raw).IsBlank;
-            _editShown = grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value as string ?? string.Empty;
+            _editShown = (grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value as string ?? string.Empty).Replace("\r\n", "\n");
         }
 
         /// <summary>Reads the clipboard's text, empty when it holds none. A test gives its own, so none touches the user's.</summary>
@@ -937,14 +937,18 @@ namespace mbi.platform.window
             // A choice counts as its first, the value a new project shows, so no pick
             // and no refused value moves Value; one wider than Value wraps at its spaces, and its row grows.
             int value = _parts.Max(p => p.Grid.Columns[ValueName].HeaderCell.PreferredSize.Width);
+            // A number, a box and a fixed value do not wrap, so Value is never narrower than the widest of them. A text in a
+            // number's cell, which the read refuses, is not one: a sentence there would push the other columns out.
+            int whole = value;
             foreach (Part part in _parts)
                 foreach (DataGridViewRow line in part.Grid.Rows)
                 {
                     if (IsLong(part, line)) continue;
                     DataGridViewCell cell = line.Cells[ValueName];
                     ColumnSpec choice = ChoiceOf(part, line);
-                    value = Math.Max(value, choice != null ? FirstChoice(cell, choice)
-                                            : IsText(part, line) ? OneLine(cell) : cell.PreferredSize.Width);
+                    int needs = choice != null ? FirstChoice(cell, choice) : IsText(part, line) ? OneLine(cell) : cell.PreferredSize.Width;
+                    value = Math.Max(value, needs);
+                    if (choice == null && !IsText(part, line) && !HoldsText(part, line)) whole = Math.Max(whole, needs);
                 }
             if (_loading) value = Math.Max(value, SkeletonBlock.MinimumWidth(_dpi));
             // Unit's width comes from the table's columns,
@@ -954,6 +958,7 @@ namespace mbi.platform.window
             // spaces and wraps at them, and its row grows; no line starts with a list's dot. So no pick and no refused
             // value moves a column; in RebarX's Settings, the record's one user, a list's widest other choice sets it.
             int unit = _parts.Max(p => p.Grid.Columns[UnitName].HeaderCell.PreferredSize.Width);
+            int words = unit;
             foreach (Part part in _parts)
                 foreach (DataGridViewRow line in part.Grid.Rows)
                 {
@@ -961,16 +966,20 @@ namespace mbi.platform.window
                     ColumnSpec choice = ChoiceOf(part, line);
                     if (choice == null)
                     {
-                        unit = Math.Max(unit, OneLine(cell));
+                        words = Math.Max(words, OneLine(cell));
                         continue;
                     }
                     List<string> others = choice.Choices.Skip(1).ToList();
                     if (others.Count > 1) unit = Math.Max(unit, others.Max(c => Piece(cell, c)));
-                    if (choice.Choices.Count > 0) unit = Math.Max(unit, choice.Choices.Max(c => WidestWord(cell, c + ListEnd)));
+                    if (choice.Choices.Count > 0) words = Math.Max(words, choice.Choices.Max(c => WidestWord(cell, c + ListEnd)));
                 }
+            unit = Math.Max(unit, words);
             if (_loading) unit = Math.Max(unit, SkeletonBlock.MinimumWidth(_dpi));
+            int left = ClientSize.Width - widths[ColumnName];
+            widths[ValueName] = Math.Max(whole, Math.Min(value, (left - unit) / 2));
+            // In a narrow page Source gives way first, then Unit's lists, which wrap at their spaces down to their widest word.
+            unit = Math.Max(words, Math.Min(unit, left - widths[ValueName]));
             widths[UnitName] = unit;
-            widths[ValueName] = Math.Min(value, (ClientSize.Width - widths[ColumnName] - unit) / 2);
             // What each choice row's Unit shows now: a list's choice that fits is held whole.
             if (!_loading)
                 foreach (Part part in _parts)
@@ -1022,6 +1031,14 @@ namespace mbi.platform.window
         {
             RecordRow row = part.Section.Rows[line.Index];
             return !row.IsFixed && _editor.Schema.FindColumn(row.Header).Type == ColumnType.Text;
+        }
+
+        // A row whose cell in the sheet holds a text, whatever its column's kind.
+        private bool HoldsText(Part part, DataGridViewRow line)
+        {
+            RecordRow row = part.Section.Rows[line.Index];
+            int shown = RowShown();
+            return !row.IsFixed && shown >= 0 && _editor.EditorRows[shown][_editor.Schema.FindColumn(row.Header).Header].Kind == CellKind.Text;
         }
 
         // A long text, sentences or lines, counts toward no width.
