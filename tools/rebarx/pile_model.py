@@ -64,8 +64,8 @@ The rules of v0.1, as this model and the core both apply them:
   rounded up to the step, at most the whole lap, and not so far that the lap starts at the cut-off or above it
   (lap_rise). The type built again so gives the change in its kg a pile, and each other run the rise cuts from more
   stock bars is named (question 3, -7958877657; #1595's review), with the stock bars it then takes; there is none where
-  the rise would cut another run from fewer whole stock bars (the owner's answer, #1447 -7979059092). A run whose lines
-  stop or reach the cage bottom, past its zone end too (#1547), gets none;
+  the rise would cut another run that ends at that lap from fewer whole stock bars (the owner's answer, #1447
+  -7979059092). A run whose lines stop or reach the cage bottom, past its zone end too (#1547), gets none;
 - the schedule rounds as its bar-shapes reference says, or not (the RoundAsCode box, ticked in a new project; #1556,
   the owner's answers issuecomment-7964274316 and -7964322326, in the place of #670's 25 or 1 mm). Ticked, cut lengths
   are rounded up to a multiple of 25 mm (BS 8666:2005 7.1) and the bending dimensions to 5 mm (its Figure 1): a ring's
@@ -597,7 +597,7 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
     no suggestion, gives the change in its kg a pile; each other run the rise cuts from more stock bars is named, by its
     bar lines, how and where they end, the stock bars that held them and those that then do (question 3, -7958877657;
     #1595's review). None where that build stops a bar type this one does not, cuts a line of the run from other than one
-    stock bar fewer, or cuts another run from fewer whole stock bars: the owner wastes no upper bar (-7965792946; their
+    stock bar fewer, or cuts another run that ends at that lap from fewer whole stock bars: the owner wastes no upper bar (-7965792946; their
     answer, -7979059092)."""
     s = case["preferences"]
     stock, lap_phi = s["stockLength"], s["lapLongitudinal"]
@@ -657,8 +657,10 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
                 if bars != held - 1:
                     return {}
                 continue
-            if whole(cut_after) < whole(cut_before):
-                return {}       # the rise would cut another run's whole stock bar short (the owner's answer, -7979059092)
+            # A whole stock bar of another run at that lap, cut short (the owner's answer, -7979059092). A run lower down
+            # may lose one, where a bundle's staggered first bar moves and evens out its bars (#1501).
+            if (zone, how) == (k, "size") and whole(cut_after) < whole(cut_before):
+                return {}
             if bars <= held:
                 continue
             for g in longer:
@@ -1671,6 +1673,16 @@ def stopping_cases():
              "because the rise moves their staggered first bar (#1501).",
         input=dict(apart, longitudinal=[dict(z, bundle=2) if z["from"] == 14000.0 else z
                                         for z in apart["longitudinal"]]))
+    evens = pile_1447(zones=((0.0, 10250.0, 8, 32.0), (10250.0, 20250.0, 8, 20.0), (20250.0, 39500.0, 16, 20.0)),
+                      cage=39500.0)
+    yield dict(
+        id="lap-rise-bundle-evens-out",
+        note="#1595's review: 8 T32 to 10,250 mm, 8 T20 to 20,250, then 8 bundles of two T20 to the cage bottom at 39,500. "
+             "Raising the T32 bars' lap with the T20 by 1,450 mm moves the bundles' staggered first bars (#1501), so "
+             "their second bars, 20,450 mm before and after, are cut from two stock bars, neither whole, where three "
+             "held them, one whole. They do not end at the raised lap and nothing is wasted, so K-04 suggests the rise.",
+        input=dict(evens, longitudinal=[dict(z, bundle=2) if z["from"] == 20250.0 else z
+                                        for z in evens["longitudinal"]]))
 
 
 def rounding_input(round_as_code):

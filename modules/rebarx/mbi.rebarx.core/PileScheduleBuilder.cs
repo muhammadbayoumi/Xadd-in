@@ -1692,9 +1692,9 @@ namespace mbi.rebarx.core
         /// that lap raised: the change in its kg a pile is the suggestion's, and every other run the rise cuts from more stock
         /// bars is named, by its bar lines, how and where they end, the stock bars that held them and those that then do
         /// (question 3, -7958877657; #1595's review). There is none where that build stops a bar type the schedule does not,
-        /// cuts a line of the run from other than one stock bar fewer, or cuts another run from fewer whole stock bars: the
-        /// owner wastes no upper bar («مش عاوز اقلل من السيخ العلوى علشان مهدرش حديد», -7965792946; their answer,
-        /// -7979059092).
+        /// cuts a line of the run from other than one stock bar fewer, or cuts another run that ends at that lap from fewer
+        /// whole stock bars: the owner wastes no upper bar («مش عاوز اقلل من السيخ العلوى علشان مهدرش حديد»,
+        /// -7965792946; their answer, -7979059092).
         /// </summary>
         private List<KeyValuePair<string, string>> LapRise(TypeState type, Arrangement arrangement, Group group,
                                                            List<PileZoneRow> zones, double kgPerPile)
@@ -1728,10 +1728,10 @@ namespace mbi.rebarx.core
             if (!new HashSet<BarRole>(after.Blocked).SetEquals(type.Blocked)) return none;
 
             // The rise moves one lap alone, so each bar line keeps its runs, in the same order: the run's own lines must now
-            // take one stock bar fewer; no other run may lose a whole stock bar, as one that ends at the raised lap would
-            // where the rise cuts its whole bar short (the owner's answer, -7979059092); and each other run that now takes
-            // more is named, its lines by how and where they end and how many stock bars held them and then do: the lines of
-            // one run can end in different zones (#1595's review).
+            // take one stock bar fewer; no other run that ends at the raised lap may lose a whole stock bar, cut short (the
+            // owner's answer, -7979059092), while one lower down may, where a bundle's staggered first bar moves and evens
+            // out its bars (#1501); and each other run that now takes more is named, its lines by how and where they end and
+            // how many stock bars held them and then do: the lines of one run can end in different zones (#1595's review).
             var longer = new List<Longer>();
             for (int i = 0; i < arrangement.Lines.Count; i++)
             {
@@ -1746,7 +1746,8 @@ namespace mbi.rebarx.core
                         if (bars != held - 1) return none;
                         continue;
                     }
-                    if (Whole(nowCut) < Whole(wasCut)) return none;
+                    bool atTheLap = line.Ends[r] == RunEnd.SizeChange && line.Zones[r] == zones[k];
+                    if (atTheLap && Whole(nowCut) < Whole(wasCut)) return none;
                     if (bars <= held) continue;
                     Longer same = longer.FirstOrDefault(l => l.Alike(line.Runs[r], line.Ends[r], line.Zones[r], held, bars));
                     if (same == null) longer.Add(same = new Longer(line.Runs[r], line.Ends[r], line.Zones[r], held, bars));

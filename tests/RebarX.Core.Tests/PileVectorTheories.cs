@@ -131,6 +131,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-cut-off", 144 },        // the lap would start above the cut-off: nothing suggested
                 { "lap-rise-bundle-stagger", 177 }, // a bundle's second bars, their stagger raised, take a stock bar more
                 { "lap-rise-other-run-whole", 162 },    // a rise that cuts another run's whole stock bar short: not suggested
+                { "lap-rise-bundle-evens-out", 193 },     // a bundle lower down cut from fewer, evened out: still suggested
                 { "lap-rise-runs-apart", 176 },     // two runs alike but where they start, named apart in mark order
                 { "round-as-code", 109 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 109 },
