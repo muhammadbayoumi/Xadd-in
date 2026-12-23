@@ -68,7 +68,7 @@ namespace mbi.rebarx.ui.results
                 : new List<string>();
             BarShapeReference reference = input.Project.Preferences.BarShapeReference;
             string title, detail;
-            worded = IssueWords.TryWord(issue, reference, out title, out detail);
+            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project);
             if (!worded) title = BbsSummary.Item(issue, reference);
             return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
         }
@@ -79,7 +79,9 @@ namespace mbi.rebarx.ui.results
         private static Finding Merged(Finding first, Finding second, bool worded)
         {
             List<string> blocks = first.Blocks.Concat(second.Blocks).Distinct(StringComparer.Ordinal).ToList();
-            string detail = worded ? first.Detail + " " + second.Title + " " + second.Detail : first.Detail;
+            // Two of Z-01 say one sentence, which is said once.
+            if (worded && second.Detail == null && second.Title == first.Title) worded = false;
+            string detail = worded ? string.Join(" ", new[] { first.Detail, second.Title, second.Detail }.Where(s => !string.IsNullOrEmpty(s))) : first.Detail;
             return new Finding(first.RuleId, first.Severity, first.Title, detail, first.SectionId, first.Subjects, first.Fixes, blocks);
         }
 
