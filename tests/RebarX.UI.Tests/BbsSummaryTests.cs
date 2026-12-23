@@ -272,8 +272,9 @@ namespace RebarX.UI.Tests
         private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
 
         /// <summary>The example's cage split in two (K-11, #1222), under the cage's length.</summary>
-        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1's cage is made in 2, 12,000 and 7,500 mm long."
-                                           + " One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral";
+        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1 is made in 2 cages, 12,000 and 7,500 mm long."
+                                           + " Maximum lifted cage length in Settings is blank, so a cage is taken as no longer than a stock bar, 12,000 mm,"
+                                           + " and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there";
 
         private const string CountAdvice = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles";
 
