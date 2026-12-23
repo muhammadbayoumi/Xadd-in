@@ -262,6 +262,6 @@ namespace RebarX.UI.Tests
 
         private static KeyValuePair<string, object[][]> Piles(params object[][] rows) => Table(PileTables.Piles, rows);
 
-        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, cap);
+        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, null, cap);
     }
 }
