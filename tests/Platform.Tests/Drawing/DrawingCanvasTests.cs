@@ -546,6 +546,33 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void No_scene_says_the_words_the_module_gives_and_a_scene_takes_their_place()
+        {
+            const string why = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
+            using (TestCanvas canvas = Canvas(null, 96, 300, 200))
+            {
+                canvas.NoSceneText = why;
+                using (Bitmap picture = canvas.PaintOnce())
+                    Assert.Contains(AllPixels(picture), c => c.ToArgb() != canvas.Palette.Background.ToArgb());
+                Assert.Equal(why, canvas.Message);
+                Assert.False(canvas.ShowsLink);
+                Assert.Null(canvas.View);
+                canvas.Key(Keys.Oemplus);   // still no scene: the keys do nothing and nothing throws
+                canvas.Wheel(new Point(10, 10), 120);
+
+                canvas.Scene = new Scene(new Point2(0, 0), new Layer[0], 1, "v1");
+                canvas.PaintOnce().Dispose();
+                Assert.Equal(DrawingCanvas.EmptyText, canvas.Message);
+
+                // Without the words a canvas with no scene is blank, as before.
+                canvas.Scene = null;
+                canvas.NoSceneText = " ";
+                canvas.PaintOnce().Dispose();
+                Assert.Null(canvas.Message);
+            }
+        }
+
+        [Fact]
         public void An_empty_scene_says_so()
         {
             using (TestCanvas canvas = Canvas(new Scene(new Point2(0, 0), new Layer[0], 1, "v1"), 96, 300, 200))

@@ -1,0 +1,195 @@
+[
+ {
+  "question": "Q1: How does a row show what was found?",
+  "header": "Q1 Rows",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · Full rows. (Recommended)",
+    "description": "The full title, then the Detail and the place line, each wrapped (list). Its reason: every row shows in full what was found and where, at the smallest size, with nothing behind a press (axis 8: nothing that identifies a row is cut at the smallest size). Section Q1 · A of the page."
+   },
+   {
+    "label": "B · Supabase's cut rows.",
+    "description": "One line a row, with a badge on Error rows and a detail view opened from a row (q1b, q1b-detail). Nothing is measured. Section Q1 · B of the page."
+   },
+   {
+    "label": "C · Concept v26's table,",
+    "description": "drawn as v26 draws it (.ct, v26.html:140-141, 695): the rule's id in bold over its kind; \"What it found · what the rule checks\", the row's mark and the finding over its Detail in small words; \"If it stands\"; Source; and a \"Go to …\" button on each row at v26's small size (.btn.sm, :42). No cell wraps (:73), the headers are in Semibold on a band (:74, 141), and no line runs under the last row (:73) (q1c, q1c-wide). Section Q1 · C of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q2: Does the Issues tab show a count?",
+  "header": "Q2 Count",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · No count: Claude's tabs. (Recommended)",
+    "description": "The tab shows its name alone, as Claude's tabs show an icon and a name (oxygen#5 -7492881276) (q2a). Its reason: Oxygen 0034 takes a value Claude gives as it is, and the status line already counts the issues in words and opens the tab (row 30). Section Q2 · A of the page."
+   },
+   {
+    "label": "B · The sidebar's sign.",
+    "description": "B1b's approved sign (#1027; profile §3), after the tab's name: the count in 12 px Segoe UI Semibold, no fill (list). Section Q2 · B of the page."
+   },
+   {
+    "label": "C · Fluent's filled InfoBadge, in red as v26's pill.",
+    "description": "WinUI's InfoBadge with its value, in its Critical style: 16 px high, the count in 11 px, 4 px either side, rounded to half its height, at least as wide as it is high (InfoBadge_themeresources.xaml@1e1fac1a:9-15, :137-140; InfoBadge.cpp:32-34, :90) (q2c). Section Q2 · C of the page."
+   },
+   {
+    "label": "D · Supabase's count in words.",
+    "description": "Under the name, as Supabase's lint tabs show theirs (LintPageTabs.tsx@86c813ec:42-49) (q2d). On the open tab its words measure 4.16:1 in Clay light, under 4.5:1. Section Q2 · D of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q3: What do the counts count?",
+  "header": "Q3 Counts",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · Errors and Warnings. (Recommended)",
+    "description": "(list). This is the proposal's own. Its reason: these are the kinds that ask the engineer to act. An Error stops the outputs it feeds; a Warning is reported, and the outputs are still made (the product's own kinds, as concept v26's words put them). Info asks nothing. Section Q3 · A of the page."
+   },
+   {
+    "label": "B · All three kinds.",
+    "description": "As Supabase's lint page counts errors, warnings and suggestions (LintPageTabs.tsx@86c813ec:20-48), called \"info\" as the rows call it (q3b). Section Q3 · B of the page."
+   },
+   {
+    "label": "C · Errors only.",
+    "description": "As Supabase's entry point marks only ERROR lints and critical signals (AdvisorButton.tsx@86c813ec:33-37, 78-90) (q3c). Section Q3 · C of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q4: Whose words do the titles use?",
+  "header": "Q4 Words",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · The checks' words as they are. (Recommended)",
+    "description": "Until #296's word plan resumes (#296 -7689945061). The rows show the core's raw item words, with field names and raw data. Section Q4 · A of the page."
+   },
+   {
+    "label": "B · Words written for the window now.",
+    "description": "Rule by rule. q4b shows three of them: Z-02, P-05 and P-07. Section Q4 · B of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q5: Who draws the rows?",
+  "header": "Q5 Drawing",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · The window, inside the native grid. (Recommended)",
+    "description": "(list). The exception goes beyond B1b's: B1b's drawing, plus four keys (Enter, Space, Home and End) and the cell's accessible object (its name, description and action). Section Q5 · A of the page."
+   },
+   {
+    "label": "B · The grid's own drawing.",
+    "description": "One colour per cell, at row 4's spacing of 12 by 16 (native, native-focused). The grid hands the selected row's sign and chevron over as A's Ink draws them (CellFormatting), with no drawing of ours. Section Q5 · B of the page."
+   }
+  ]
+ },
+ {
+  "question": "Q6: What shows while the checks run?",
+  "header": "Q6 Loading",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · The window's skeleton, as a page shows it. (Recommended)",
+    "description": "The pages' own skeleton (PageArea's Skeleton): six bars 16 px high and 8 apart, in the skeleton colour, rounded 6, from the page's padding, 16 under a note (checking). Its reason: the coordinator's ruling 6 (#1644 -7973764542) gives the list the window's shared skeleton, and the owner approved it for a page (W-S5, #181 -7741202976; profile §3). Section Q6 · A of the page."
+   },
+   {
+    "label": "B · Windows' own progress bar.",
+    "description": "In its marquee style, a band that moves while the checks run (q6b, every pack). Its height is the control's own: 23 px at 100 %. Section Q6 · B of the page."
+   },
+   {
+    "label": "C · Supabase's Advisor panel's three bars.",
+    "description": "Three bars 24 px high and 8 apart, full, 3/4 and 1/2 wide, 16 px in from the edges (ShimmeringLoader/index.tsx@86c813ec:16, :32-38; AdvisorPanelBody.tsx@86c813ec:65-71), in the pages' colour and pulse (q6c). Section Q6 · C of the page."
+   }
+  ]
+ },
+ {
+  "question": "D3: How does the status line count the issues?",
+  "header": "D3 Status",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · #1599: the same counts as the tab. (Recommended)",
+    "description": "The status item's tone sign, then \"1 error · 2 warnings\": the same counts as the tab, a count of none left out (Counts, row 30). Its reason: it agrees with the tab and names both kinds. Section D3 · A of the page."
+   },
+   {
+    "label": "B · v26: a dot, then the errors alone.",
+    "description": "A dot in the bad colour, then \"N error\"; at none, a dot in the good colour, then \"No errors\" (v26.html:362). It counts the checks alone, so it says \"1 error\" while its tab says 7. Section D3 · B of the page."
+   }
+  ]
+ },
+ {
+  "question": "D11: Does the window draw concept v26's green?",
+  "header": "D11 Green",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · Fluent's success colour. (Recommended)",
+    "description": "Clay gets a success role from Fluent, with an Oxygen gap row: #0F7B0F in light and #6CCB5F in dark (Common_themeresources_any.xaml@1e1fac1a:289, 79). The status line at none shows a check sign in it before \"No errors or warnings\" (d11a). Its reason: Oxygen 0034 takes what Claude lacks from Fluent, and v26 draws the mark. Section D11 · A of the page."
+   },
+   {
+    "label": "B · v26's own green.",
+    "description": "Clay gets a success role from the concept, with an Oxygen gap row: #2f7d4f in light and #7fcf9b in dark (--good, v26.html:30) (d11b). Section D11 · B of the page."
+   },
+   {
+    "label": "C · Clay's info colour.",
+    "description": "No new role: the marks take a tone Clay holds, as Oxygen 0036 gives info to a row waiting to be added (d11c). Section D11 · C of the page."
+   },
+   {
+    "label": "D · No mark.",
+    "description": "The words alone, as the status line draws Success today (empty). Section D11 · D of the page."
+   }
+  ]
+ },
+ {
+  "question": "D8: Does each row say what happens if the issue stands?",
+  "header": "D8 Stands",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · v26: the phrase on every row. (Recommended)",
+    "description": "A line under the place, one phrase per kind: \"Stops the outputs it feeds\", \"Reported; the outputs are still made\" and \"For information\" (SEV, v26.html:663). It is in the text's colour, as v26's cells are (.win, :32) (d8-line). Its reason: note 6 asks for it on each row. Section D8 · A of the page."
+   },
+   {
+    "label": "B · The phrase in a tooltip on the sign, and in the row's spoken description.",
+    "description": "The same words, not on the row (d8-tip). Its reason: the phrase repeats for every row of a kind, and each line costs a row at 600 × 400. Section D8 · B of the page."
+   }
+  ]
+ },
+ {
+  "question": "D9: Does the list say where each rule comes from?",
+  "header": "D9 Source",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · v26: a source for each rule. (Recommended)",
+    "description": "v26 gives \"Issues.cs\" for 11 of its 19 rules, and issue links for the other 8, one of them with ACI 318-19's clauses (RULES, v26.html:663; the column, :695). On each row, a line after D8 A's: \"Source:\", then the rule's source (d9-source). In Q1 C, its Source column (q1c). Its reason: note 6 asks for it. Section D9 · A of the page."
+   },
+   {
+    "label": "B · #1599: no source.",
+    "description": "Its reason: a code file's name is nothing the engineer acts on. Section D9 · B of the page."
+   }
+  ]
+ },
+ {
+  "question": "D10: How does a row take you to its cell?",
+  "header": "D10 Action",
+  "multiSelect": false,
+  "options": [
+   {
+    "label": "A · #1599: the whole row is the press. (Recommended)",
+    "description": "Its place line names where it goes, and a chevron marks it, as Supabase's rows. Its reason: one large target per row, and v26's button column is behind the scroll at the pane's width. Section D10 · A of the page."
+   },
+   {
+    "label": "B · v26: a button on each row.",
+    "description": "A button naming where it goes, \"Go to spiral zones\" or \"Go to the zone\" (v26.html:292-293, 695), in the last column. Section D10 · B of the page."
+   }
+  ]
+ }
+]
