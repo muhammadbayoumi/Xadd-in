@@ -330,8 +330,6 @@ namespace mbi.platform.drawing
         // Capital heights by role, ISO 3098's sizes, as the owner chose on 2026-12-22 (#1469 -7951549115).
         private const double NameCapMm = 1.8, SecondLineCapMm = 1.8, ValueCapMm = 2.5, TitleCapMm = 3.5, NumberCapMm = 3.5;
 
-        // Segoe UI's box ends 514 of its em's 2048 units under the baseline (the hhea descender).
-        private const double DescentPerEm = 514.0 / 2048;
 
         /// <summary>The five-row title block's height: 60 mm, its rows 10, 16, 10, 10 and 14 mm (#1557 -7971087046).</summary>
         public static double IsoTitleBlockHeightMm() => 10 + 16 + 10 + 10 + 14;
@@ -403,7 +401,7 @@ namespace mbi.platform.drawing
         private static void CapText(List<Primitive> primitives, double x, double baseline, string text, double cap)
         {
             double em = cap / Label.CapHeightPerEm;
-            AddText(primitives, x, baseline - DescentPerEm * em, text, em, LabelAlignment.BottomCentre, SheetRoles.Text);
+            AddText(primitives, x, baseline - Label.DescentPerEm * em, text, em, LabelAlignment.BottomCentre, SheetRoles.Text);
         }
 
         // ---- helpers -----------------------------------------------------------------------------------------

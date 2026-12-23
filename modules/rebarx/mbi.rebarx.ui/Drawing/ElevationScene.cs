@@ -56,6 +56,9 @@ namespace mbi.rebarx.ui.drawing
                              CalloutBendInMm = 0.8, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
                              LeaderMm = 0.25, ClearMm = 4;
 
+        // On paper, how near under the cut-off the cap's soffit may be before the cut-off's level is lifted off it (Texts).
+        private const double LevelClearMm = 3;
+
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
 
@@ -169,7 +172,7 @@ namespace mbi.rebarx.ui.drawing
             };
             if (type.Cap != null)
             {
-                double half = CapHalfWidth(type, across, capReach);      // mm
+                double half = CapHalfWidth(type, across, capReach, paperRatio);      // mm
                 layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, half, across, tall), 0));
                 texts.AddRange(CapTexts(pile, type, half, across, tall, paperRatio));
             }
@@ -411,10 +414,15 @@ namespace mbi.rebarx.ui.drawing
             double down = Down(type, tall);                                              // mm: a page pixel, down
             var texts = new List<Primitive>();
 
+            // On paper, the cut-off's level stands on its tick, not beside it, where the cap's soffit is so near under it that
+            // its line would run through the figures: they reach 2 mm under the tick beside it.
+            bool onSoffit = paperRatio.HasValue && type.Cap != null
+                            && Math.Abs(Soffit(type.Cap)) * exaggeration / paperRatio.Value < LevelClearMm;
             foreach (double at in Levels(type))
             {
                 texts.Add(Line(pile, -halfWidth - 14 * across, at, -halfWidth, at, Tick));
-                texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000), LabelAlignment.MiddleRight, paperRatio.HasValue));
+                texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000),
+                               onSoffit && at == 0 ? LabelAlignment.BottomRight : LabelAlignment.MiddleRight, paperRatio.HasValue));
             }
 
             foreach (SectionCut cut in cuts)
@@ -742,17 +750,25 @@ namespace mbi.rebarx.ui.drawing
         // session's own, from the design's rule: as far out as the levels need (build.py _cap_in_elevation, the owner 2026-12-18).
         private const double CapRoom = 110;
 
+        // The same room on paper (#1458), where a pile is drawn narrower than its words need: 14 px in from the break, then the
+        // longest of them, "CAP TOP" and a level of six figures, 41.5 mm in Segoe UI at the sheet's text height, and 2.5 mm
+        // clear of the face. The session's own. The tests measure the words in the font.
+        private const double CapInset = 14, CapWordsMm = 44;
+
         // How far a break line's zigzag stands out from the line, either way, in the page's pixels.
         private const double Zigzag = 4;
 
         /// <summary>
         /// Half the width the cap is drawn, mm: half the pile's diameter and <see cref="CapRoom"/> of the page's pixels; or,
         /// where its break line's zigzag would then pass <paramref name="reach"/>, the reach less the zigzag, so the zigzag
-        /// ends on it (#1329's break-line answer); never less than half the pile's diameter.
+        /// ends on it (#1329's break-line answer); never less than half the pile's diameter. On paper, at 1:<paramref name="paperRatio"/>,
+        /// it is wider where the cap's words need it (<see cref="CapWordsMm"/>).
         /// </summary>
-        private static double CapHalfWidth(PileTypeSchedule type, double across, double? reach)
+        private static double CapHalfWidth(PileTypeSchedule type, double across, double? reach, double? paperRatio)
         {
-            double face = type.Row.Diameter / 2, half = face + CapRoom * across;
+            double room = CapRoom * across;
+            if (paperRatio.HasValue) room = Math.Max(room, CapInset * across + CapWordsMm * paperRatio.Value);
+            double face = type.Row.Diameter / 2, half = face + room;
             return reach.HasValue ? Math.Max(face, Math.Min(half, reach.Value - Zigzag * across)) : half;
         }
 

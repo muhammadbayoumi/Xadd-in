@@ -384,8 +384,9 @@ namespace mbi.cad
                 double height = paper.PaperLength(label.Size, label.Unit), angle = paper.ToPaperAngle(label.Angle);
                 var text = new MText
                 {
-                    InsertPoint = XYZ(paper.ToPaper(label.Anchor)),
+                    InsertPoint = XYZ(Up(paper.ToPaper(label.Anchor), LettersUp(label.Alignment) * height / Label.CapHeightPerEm, angle)),
                     Height = height,
+                    LineSpacing = LineSpacing,
                     // MTEXT keeps its direction as the x axis's direction vector (DXF code 11).
                     AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
                     AttachmentPoint = Attachment(label.Alignment),
@@ -401,6 +402,35 @@ namespace mbi.cad
 
                 return text;
             }
+
+            // How far up an MTEXT stands from its label's anchor, in ems, so that its letters print where the PDF's do (#1780).
+            // The label's alignment places the font's box; an MTEXT's places its letters, from the last line's baseline to the
+            // first line's capitals.
+            private static double LettersUp(LabelAlignment alignment)
+            {
+                const double top = Label.CapHeightPerEm - Label.AscentPerEm, bottom = Label.DescentPerEm;
+                switch (alignment)
+                {
+                    case LabelAlignment.TopLeft:
+                    case LabelAlignment.TopCentre:
+                    case LabelAlignment.TopRight:
+                        return top;
+                    case LabelAlignment.BottomLeft:
+                    case LabelAlignment.BottomCentre:
+                    case LabelAlignment.BottomRight:
+                        return bottom;
+                    default:
+                        return (top + bottom) / 2;
+                }
+            }
+
+            // An MTEXT's lines stand 5/3 of its height apart at a spacing of 1 (the DXF reference, code 44): this many times
+            // that is the font's own line, as the PDF's and the screen's.
+            private const double LineSpacing = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * 3 / 5;
+
+            // A place on paper moved up as a text at an angle reads.
+            private static Point2 Up(Point2 place, double by, double angle)
+                => new Point2(place.X - by * Math.Sin(angle), place.Y + by * Math.Cos(angle));
 
             // An arc dimension (#1328 part a3, #1371): a native ARC_DIMENSION of the measured arc on paper, its arc through
             // the dimension arc's middle, the module's text and #1335's style, its text where the screen stands it, and
@@ -431,7 +461,7 @@ namespace mbi.cad
                 {
                     // The text's box stands on its anchor (bottom centre) or hangs from it (top centre), as ArcParts puts it.
                     cad.IsTextUserDefinedLocation = true;
-                    cad.TextMiddlePoint = XYZ(BoxMiddle(text, text.Alignment != LabelAlignment.TopCentre, paper));
+                    cad.TextMiddlePoint = XYZ(LettersMiddle(text, text.Alignment != LabelAlignment.TopCentre, paper));
                 }
 
                 Add(cad, layer, null, LineKind.Solid);
@@ -519,19 +549,16 @@ namespace mbi.cad
                 cad.IsTextUserDefinedLocation = true;
                 cad.TextMiddlePoint = XYZ(dimension.TextAt.HasValue
                     ? paper.ToPaper(dimension.TextAt.Value)
-                    : BoxMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper));
+                    : LettersMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper));
                 Picture(cad, parts, layer, paper);
             }
 
-            // The middle of a text's box on paper, from an anchor on the box's bottom edge (`up`) or its top edge: the
-            // anchor moved half the text's height up as the text reads, or down.
-            private static Point2 BoxMiddle(Label text, bool up, PaperTransform paper)
+            // The middle of a text's letters on paper, from an anchor on its box's bottom edge (`up`) or its top edge.
+            private static Point2 LettersMiddle(Label text, bool up, PaperTransform paper)
             {
-                double half = paper.PaperLength(text.Size, text.Unit) / 2;
-                if (!up) half = -half;
-                double angle = paper.ToPaperAngle(text.Angle);
-                Point2 anchor = paper.ToPaper(text.Anchor);
-                return new Point2(anchor.X - half * Math.Sin(angle), anchor.Y + half * Math.Cos(angle));
+                double height = paper.PaperLength(text.Size, text.Unit);
+                double letters = LettersUp(up ? LabelAlignment.BottomCentre : LabelAlignment.TopCentre) * height / Label.CapHeightPerEm;
+                return Up(paper.ToPaper(text.Anchor), letters + (up ? height : -height) / 2, paper.ToPaperAngle(text.Angle));
             }
 
             // An arc's two ends as a CAD arc takes them, counter-clockwise from the smaller: a negative sweep starts
@@ -598,7 +625,7 @@ namespace mbi.cad
             {
                 Add(new MText
                 {
-                    InsertPoint = new XYZ(x, y, 0),
+                    InsertPoint = new XYZ(x, y + LettersUp(LabelAlignment.BottomCentre) * em, 0),
                     Height = em * Label.CapHeightPerEm,
                     AttachmentPoint = AttachmentPointType.BottomCenter,
                     Value = MTextValue(value),

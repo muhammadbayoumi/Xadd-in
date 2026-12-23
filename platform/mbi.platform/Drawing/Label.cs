@@ -132,6 +132,12 @@ namespace mbi.platform.drawing
         /// </summary>
         public const double CapHeightPerEm = 1434.0 / 2048;
 
+        /// <summary>
+        /// How far a line's box reaches over its baseline and under it, in ems: Segoe UI's ascent and descent, 2210 and 514 of
+        /// its 2048 units (the hhea table). An alignment places this box, not the letters alone, and lines stand the two apart.
+        /// </summary>
+        public const double AscentPerEm = 2210.0 / 2048, DescentPerEm = 514.0 / 2048;
+
         /// <summary>Which point of the label's box sits on the anchor.</summary>
         public LabelAlignment Alignment { get; }
 
