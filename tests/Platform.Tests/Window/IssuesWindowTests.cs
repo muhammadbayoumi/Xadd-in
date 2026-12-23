@@ -68,9 +68,13 @@ namespace Platform.Tests.Window
                 view.Redraw(Info);
                 string grouped = "1,234";
                 Assert.Equal(grouped, after.Sign);
-                using (var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, 12, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface + " Semibold", 12, FontStyle.Regular, GraphicsUnit.Pixel))
                     Assert.True(after.SignBox >= TextRenderer.MeasureText(grouped, sign, Size.Empty, TextFormatFlags.NoPadding).Width);
                 Assert.True(after.SignBox > 24);
+                // In Segoe UI Semibold, the profile's weight for emphasis, not Bold (D9; #1599's shell read, part 1).
+                Font drawn = view.SidePane.SignFont;
+                Assert.Equal(mbi.platform.drawing.SceneRenderer.LabelTypeface + " Semibold", drawn.FontFamily.Name);
+                Assert.False(drawn.Bold);
                 Assert.Equal("Issues, " + grouped, after.AccessibleName);
 
                 // A count that goes keeps the button too: no sign, and the title alone.
@@ -115,6 +119,36 @@ namespace Platform.Tests.Window
                 view.ShowPage("rebarx.nowhere");
                 Assert.Equal("rebarx.inputs", view.OpenPageId);
                 Assert.True(view.WidthRoot.Expanded);
+            }
+        }
+
+        // The content's ask is a press of the page's row in B1b (IShellPages.ShowPage): a pick in the sidebar over the page
+        // closes it (OnPageChosen), so the ask closes it too, and the cell a press goes to is never under it (WCAG 2.4.11;
+        // #1599's shell read, -7976526504, part 4).
+        [Fact]
+        public void The_content_s_page_closes_the_sidebar_over_the_page_as_a_press_of_its_row_does()
+        {
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi()))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                var bodies = new Bodies();
+                bodies.Drawn = TwoPages();
+                view.Show(bodies.Drawn, bodies, Info);
+                window.ClientSize = new Size(700, 600);
+                view.WidthRoot.Change(s => s.ToggleSidebar());
+                Assert.True(view.WidthRoot.SidebarOverPage);
+
+                view.ShowPage("rebarx.inputs");
+                Assert.Equal("rebarx.inputs", view.OpenPageId);
+                Assert.False(view.WidthRoot.SidebarOverPage);
+
+                // A page the content does not hold opens nothing, and leaves the sidebar as it is.
+                view.WidthRoot.Change(s => s.ToggleSidebar());
+                Assert.True(view.WidthRoot.SidebarOverPage);
+                view.ShowPage("rebarx.nowhere");
+                Assert.True(view.WidthRoot.SidebarOverPage);
             }
         }
 

@@ -53,6 +53,44 @@ namespace RebarX.UI.Tests
             }
         }
 
+        // A context that keeps the options the tab gives its list, and makes none.
+        private sealed class Keeps : mbi.platform.hosting.IShellContext, mbi.platform.hosting.IShellFindings
+        {
+            public mbi.platform.editing.IWorkbookInfo Workbook => null;
+            public mbi.platform.hosting.IShellDispatcher Dispatcher => null;
+            public mbi.platform.IDialogs Dialogs => null;
+            public mbi.platform.modules.IModuleLog Log => null;
+            public void Redraw() { }
+            public TableView CreateTable(mbi.platform.editing.TableSchema schema) => throw new NotSupportedException();
+            public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => throw new NotSupportedException();
+
+            public FindingsListOptions Options;
+
+            public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
+            {
+                Options = options;
+                return null;
+            }
+        }
+
+        [Fact]
+        public void The_tab_gives_its_list_RebarX_s_words_for_the_list_s_states()
+        {
+            // The states' words are content (the coordinator's ruling 6, #1644 -7973764542), so RebarX gives them and the
+            // window draws them (#1599's shell read, -7976526504, part 5): concept v26's "No issues." (v26.html:698), and a
+            // note while the tables were never read that says where a table that couldn't be read says so.
+            var context = new Keeps();
+            var tab = new RebarXIssuesTab(context, new NoFindings(), RebarXContent.SectionOf, page => Titles[page], tableId => null,
+                                          entity => TableGoTo.Gone, null);
+            tab.CreateBody();
+            FindingsListWords words = context.Options.Words;
+            Assert.Same(RebarXIssuesTab.ListWords, words);
+            Assert.Equal("No issues.", words.Empty);
+            Assert.Equal("Check again", words.CheckAgain);
+            Assert.EndsWith("a table that couldn't be read says so on its page.", words.Unread);
+            Assert.Contains("10 seconds", words.NoAnswer);
+        }
+
         [Fact]
         public void A_zone_row_s_press_while_Cage_shows_Pile_types_says_why_and_what_to_do()
         {

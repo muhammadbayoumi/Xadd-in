@@ -98,6 +98,9 @@ namespace mbi.platform.window
         /// <summary>D1: the pane's tabs, Open a tab and Move.</summary>
         public ToolStrip Tabs => _tabs;
 
+        /// <summary>The font the tabs' counts are drawn in, for a test.</summary>
+        internal Font SignFont => _sign;
+
         /// <summary>D2: the open tab's toolbar.</summary>
         public ToolStrip Header => _header;
 
@@ -238,7 +241,9 @@ namespace mbi.platform.window
             int margin = Math.Max(0, (strip - size) / 2);
             _tabs.Height = strip;
             _tabs.Padding = new Padding(Px(8), 0, Px(4), 0);
-            var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface, Px(PageTree.SignTextSize), FontStyle.Bold, GraphicsUnit.Pixel);
+            // The count in Segoe UI Semibold, the profile's weight for emphasis (D9, GDI naming the weight as its own family, as
+            // AlertCard's title does), not Bold (#1599's shell read, -7976526504, part 1).
+            var sign = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface + " Semibold", Px(PageTree.SignTextSize), FontStyle.Regular, GraphicsUnit.Pixel);
             if (sign.Equals(_sign)) sign.Dispose();
             else
             {

@@ -571,13 +571,16 @@ namespace mbi.platform.window
         /// Opens a page of the content in C as the content asks (<see cref="IShellPages.ShowPage"/>, #1438), as a press of its row
         /// in B1b does, and shows it: an expanded side pane, which hides the page (G6.2, WidthRoot), gives it its place back
         /// first, so a press in the pane that opens a page, such as an Issues row, never goes where nothing shows. B1b's own
-        /// presses leave the pane as it is. A page the content does not hold opens nothing.
+        /// presses leave the pane as it is. The sidebar over the page closes, as it closes when a page is picked in it
+        /// (<see cref="OnPageChosen"/>), so the cell the press goes to is never under it (WCAG 2.4.11; #1599's shell read,
+        /// -7976526504, part 4). A page the content does not hold opens nothing.
         /// </summary>
         public void ShowPage(string pageId)
         {
             if (pageId == null || _content == null || _shown?.Page(pageId) == null) return;
             if (_width.Expanded) _width.Change(s => s.ToggleExpand());
             OpenPage(pageId);
+            CloseSidebarOverPage();
         }
 
         // Opens a page in C: its body, made the first time, and its row marked in B1b.

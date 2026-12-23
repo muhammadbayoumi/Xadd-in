@@ -86,41 +86,123 @@ namespace Platform.Tests.Window
                     Assert.Equal(theme.Border.ToArgb(), bitmap.GetPixel(first.Left + first.Width / 2, first.Bottom - 1).ToArgb());
                     Assert.Equal(theme.Background.ToArgb(), bitmap.GetPixel(last.Left + last.Width / 2, last.Bottom - 1).ToArgb());
                 }
-                // A row added at the end: the row that was last paints again to gain its line, and the new last row too.
+                // A row added at the end: the row that was last paints again to gain its line, and the new last row too. The
+                // grid is asked to paint each of them again; today its own ask, for its whole area, covers both, and RepaintLast
+                // asks for the two rows as well (round 8, review A optional 1).
+                var painted = new List<Rectangle>();
+                list.Grid.Invalidated += (s, e) => painted.Add(e.InvalidRect);
+                Rectangle second = list.Grid.GetRowDisplayRectangle(1, false);
                 findings.Raise(Set(false, Found("A one", key: "A-01"), Found("B two", key: "A-02"), Found("C three", key: "A-03")));
                 Assert.True(Until(() => list.Grid.Rows.Count == 3));
                 Assert.Equal(new[] { 1, 2 }, list.Grid.LastRepainted);
+                Assert.Contains(painted, r => r.Contains(new Point(second.Left + second.Width / 2, second.Bottom - 1)));
                 // The last row taken away: the row that is last now paints again to lose its line.
+                painted.Clear();
                 findings.Raise(Set(false, Found("A one", key: "A-01"), Found("B two", key: "A-02")));
                 Assert.True(Until(() => list.Grid.Rows.Count == 2));
                 Assert.Equal(new[] { 1 }, list.Grid.LastRepainted);
+                second = list.Grid.GetRowDisplayRectangle(1, false);
+                Assert.Contains(painted, r => r.Contains(new Point(second.Left + second.Width / 2, second.Bottom - 1)));
             }
         }
 
         [Fact]
-        public void The_lines_under_a_title_take_concept_v26_s_fg3_and_keep_4_5_to_1_on_a_hovered_row()
+        public void The_lines_under_a_title_take_concept_v26_s_fg3_role_and_keep_a_second_level_at_4_5_to_1_on_a_hovered_row()
         {
             var findings = new Findings();
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
             {
                 FindingsList list = ListOn(form, findings);
-                // v26's --fg3 is the window's InactiveForeground: 4.58:1 on Clay light's background. On the hover fill it is
-                // 4.16:1, under 4.5:1, so a hovered row's lines take the hover foreground.
+                // v26's --fg3 role is the window's InactiveForeground, the pack's tertiary: 4.58:1 on Clay light's background.
+                // On the hover fill it is 4.16:1, under 4.5:1, so a hovered row's lines take the muted colour, 9.39:1, and stay
+                // a level under the title, as v26's keep theirs (round 8, review A should 2).
                 WindowTheme light = WindowTheme.From(PackRegistry.ClayLight);
                 Assert.Equal(light.InactiveForeground.ToArgb(), list.LinesInk(false).ToArgb());
-                Assert.Equal(light.HoverForeground.ToArgb(), list.LinesInk(true).ToArgb());
+                Assert.Equal(light.MutedForeground.ToArgb(), list.LinesInk(true).ToArgb());
+                Assert.NotEqual(light.HoverForeground.ToArgb(), list.LinesInk(true).ToArgb());
+                Assert.True(mbi.platform.designsystem.PackColours.ContrastRatio(list.LinesInk(true), light.Hover) >= 4.5);
+                // The chevron keeps the tertiary: 3:1 is what a sign needs.
+                Assert.Equal(light.InactiveForeground.ToArgb(), list.ChevronInk(false).ToArgb());
+                Assert.Equal(light.InactiveForeground.ToArgb(), list.ChevronInk(true).ToArgb());
                 // Clay dark's keeps 4.56:1 on its hover fill.
                 WindowTheme dark = WindowTheme.From(PackRegistry.ClayDark);
                 list.ApplyTheme(dark);
                 Assert.Equal(dark.InactiveForeground.ToArgb(), list.LinesInk(false).ToArgb());
                 Assert.Equal(dark.InactiveForeground.ToArgb(), list.LinesInk(true).ToArgb());
-                // In a contrast theme the lines keep WindowText: Windows keeps GrayText for disabled text.
+                // In a contrast theme the lines and the chevron keep WindowText: Windows keeps GrayText for disabled text
+                // (round 8, review A optional 3).
                 WindowTheme contrast = WindowTheme.Contrast();
                 list.ApplyTheme(contrast);
                 Assert.Equal(contrast.Foreground.ToArgb(), list.LinesInk(false).ToArgb());
                 Assert.Equal(contrast.HoverForeground.ToArgb(), list.LinesInk(true).ToArgb());
+                Assert.Equal(contrast.Foreground.ToArgb(), list.ChevronInk(false).ToArgb());
+                Assert.Equal(contrast.HoverForeground.ToArgb(), list.ChevronInk(true).ToArgb());
             }
         }
+
+        [Fact]
+        public void A_row_draws_its_detail_in_the_lines_ink_and_hovered_in_their_hovered_ink()
+        {
+            // The ink PaintRow draws a row's Detail with, read from the row's own pixels: its darkest, at a stem's full coverage
+            // (round 8, review A optional 1).
+            var findings = new Findings();
+            var options = new FindingsListOptions(f => true, "Failed, rows under it.", "Failed, no rows.", () => { });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                findings.Raise(Set(false, Found("Z-02 title", detail: "lllll IIIII dllb")));
+                Assert.True(Until(() => list.Grid.Settled && list.Grid.Rows.Count == 1));
+                List<Color> inks = InksOfRow(list, 0);
+                Assert.Equal(2, inks.Count);
+                Assert.True(Near(list.LinesInk(false), inks[1]), "unhovered: " + inks[1]);
+                typeof(DataGridView).GetMethod("OnCellMouseEnter", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(list.Grid, new object[] { new DataGridViewCellEventArgs(0, 0) });
+                Assert.Equal(0, list.Grid.HotRow);
+                inks = InksOfRow(list, 0);
+                Assert.Equal(2, inks.Count);
+                Assert.True(Near(list.LinesInk(true), inks[1]), "hovered: " + inks[1]);
+                Assert.False(Near(list.LinesInk(false), inks[1]), "hovered, still the unhovered ink: " + inks[1]);
+            }
+        }
+
+        // The darkest pixel of each line of words in a row, top to bottom: the title's, then each line's under it. The words'
+        // column alone is read, clear of the sign, the chevron and the focus ring.
+        private static List<Color> InksOfRow(FindingsList list, int row)
+        {
+            var inks = new List<Color>();
+            using (var bitmap = new Bitmap(list.Grid.Width, list.Grid.Height))
+            {
+                list.Grid.DrawToBitmap(bitmap, new Rectangle(Point.Empty, list.Grid.Size));
+                Rectangle bounds = list.Grid.GetRowDisplayRectangle(row, false);
+                int left = bounds.Left + FindingsList.PadX + FindingsList.Sign + FindingsList.Gap;
+                int right = bounds.Right - FindingsList.PadX - FindingsList.Sign - FindingsList.ChevronGap;
+                Color fill = bitmap.GetPixel(left, bounds.Top + 3);
+                Color darkest = Color.Empty;
+                for (int y = bounds.Top + 3; y < bounds.Bottom - 3; y++)
+                {
+                    Color line = Color.Empty;
+                    for (int x = left; x < right; x++)
+                    {
+                        Color c = bitmap.GetPixel(x, y);
+                        if (c.ToArgb() == fill.ToArgb()) continue;
+                        if (line.IsEmpty || Luma(c) < Luma(line)) line = c;
+                    }
+                    if (!line.IsEmpty) darkest = darkest.IsEmpty || Luma(line) < Luma(darkest) ? line : darkest;
+                    else if (!darkest.IsEmpty)
+                    {
+                        inks.Add(darkest);
+                        darkest = Color.Empty;
+                    }
+                }
+                if (!darkest.IsEmpty) inks.Add(darkest);
+            }
+            return inks;
+        }
+
+        private static double Luma(Color c) => 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B;
+
+        // Within 6 of each channel: a stem at full coverage draws the ink itself.
+        private static bool Near(Color a, Color b) => Math.Abs(a.R - b.R) <= 6 && Math.Abs(a.G - b.G) <= 6 && Math.Abs(a.B - b.B) <= 6;
 
         [Fact]
         public void Checks_that_take_long_are_said_over_the_skeleton_with_nothing_to_press_and_the_answer_replaces_the_note()
@@ -137,7 +219,7 @@ namespace Platform.Tests.Window
                 // still waits. It names no failure and offers nothing to press (#1438 round 3).
                 Assert.True(Until(() => list.ShowsNoAnswer));
                 Assert.True(list.ShowsSkeleton);
-                Assert.Equal(FindingsList.NoAnswerText, list.ChecksFailedWords);
+                Assert.Equal(FindingsListWords.Default.NoAnswer, list.ChecksFailedWords);
                 Assert.False(list.BannerOffersCheckAgain);
 
                 // A theme's remake keeps the note while the checks still have not answered.
@@ -311,7 +393,7 @@ namespace Platform.Tests.Window
                 findings.Raise(Set(false));
                 Assert.True(list.ShowsEmpty);
                 Assert.Equal(1, left);
-                Assert.Equal(FindingsList.EmptyText, list.LastAnnouncement);
+                Assert.Equal(FindingsListWords.Default.Empty, list.LastAnnouncement);
             }
         }
 
@@ -349,7 +431,7 @@ namespace Platform.Tests.Window
                 Assert.False(again.Enabled);
                 Assert.True(list.Grid.Focused);
                 Assert.Equal(0, left);
-                Assert.Equal(FindingsList.CheckingAgainText, list.LastAnnouncement);
+                Assert.Equal(FindingsListWords.Default.CheckingAgain, list.LastAnnouncement);
             }
         }
 
@@ -370,7 +452,7 @@ namespace Platform.Tests.Window
                 again.PerformClick();
                 Assert.False(again.Enabled);
                 Assert.Equal(1, left);
-                Assert.Equal(FindingsList.CheckingAgainText, list.LastAnnouncement);
+                Assert.Equal(FindingsListWords.Default.CheckingAgain, list.LastAnnouncement);
             }
         }
 
@@ -482,20 +564,22 @@ namespace Platform.Tests.Window
             using (FindingsList list = ListOn(form, findings, options))
             {
                 list.WaitMs = 50;
-                // Excel refused every read at the open: no check has started, and the list says so at once, over the skeleton,
-                // where it would have said after the wait that the checks are taking long (#1438 round 4).
+                // Excel refused every read at the open: no check has started, and the list says so at once, where it would have
+                // said after the wait that the checks are taking long (#1438 round 4). Nothing loads, so no skeleton stands
+                // under the note (#1599's shell read, -7976526504, part 2c).
                 Assert.True(list.WaitsForTables);
-                Assert.Equal(FindingsList.UnreadText, list.ChecksFailedWords);
-                Assert.True(list.ShowsSkeleton);
+                Assert.Equal(FindingsListWords.Default.Unread, list.ChecksFailedWords);
+                Assert.False(list.ShowsSkeleton);
+                Assert.False(list.ShowsEmpty);
                 Thread.Sleep(150);
                 Application.DoEvents();
-                Assert.Equal(FindingsList.UnreadText, list.ChecksFailedWords);
+                Assert.Equal(FindingsListWords.Default.Unread, list.ChecksFailedWords);
                 Assert.False(list.ShowsNoAnswer);
 
-                // Its × closes it, as the wait's note.
+                // Its × closes it, as the wait's note; the status line still says the list waits (RebarXIssuesTab's WaitingText).
                 PressClose(list);
                 Assert.True(Until(() => !list.ShowsChecksFailed));
-                Assert.True(list.ShowsSkeleton);
+                Assert.False(list.ShowsSkeleton);
 
                 // The tables are read at last: the list waits for the checks, as at a first showing, and says it once the wait
                 // is over.
@@ -504,7 +588,7 @@ namespace Platform.Tests.Window
                 Assert.False(list.WaitsForTables);
                 Assert.Null(list.ChecksFailedWords);
                 Assert.True(Until(() => list.ShowsNoAnswer));
-                Assert.Equal(FindingsList.NoAnswerText, list.ChecksFailedWords);
+                Assert.Equal(FindingsListWords.Default.NoAnswer, list.ChecksFailedWords);
                 Assert.True(list.ShowsSkeleton);
             }
         }
@@ -651,11 +735,11 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_set_that_takes_away_the_first_row_shown_keeps_its_index_and_measures_the_rows_there()
+        public void A_set_that_takes_away_the_first_row_shown_shows_the_row_after_the_last_one_above_it_that_stays_and_measures_the_rows_there()
         {
-            // The finding at the top goes, and new rows come above where it was: the grid keeps the first row shown at its
-            // index, as the current row is kept, and the set's own task measures the rows there (#1438 round 7, review B
-            // optional 3).
+            // The finding at the top goes, and new rows come above where it was: the grid shows the row after the last finding
+            // above it that stays, as the current row is kept, and the set's own task measures the rows there (#1438 round 7,
+            // review B optional 3; round 8, review B should 1).
             Finding[] Rows(IEnumerable<string> titles) => titles.Select(title => Found(title, key: "A-" + title)).ToArray();
             List<string> old = Enumerable.Range(0, 100).Select(i => "B " + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)).ToList();
             var findings = new Findings();
@@ -682,6 +766,92 @@ namespace Platform.Tests.Window
                 Assert.Contains("B 039 x05", measured);
             }
         }
+
+        [Fact]
+        public void A_set_that_takes_away_rows_above_the_first_row_shown_and_that_row_shows_the_row_that_followed_it()
+        {
+            // An index marks the reader's place only while the rows above it keep their count: ten rows go above the first row
+            // shown, and that row goes too, so the grid shows the row that followed it, not the row now at its index (#1438
+            // round 8, review B should 1).
+            List<string> old = Enumerable.Range(0, 100).Select(Name).ToList();
+            var gone = new HashSet<string>(Enumerable.Range(0, 10).Select(Name).Concat(new[] { "B 040" }));
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Titled(old)));
+                Assert.True(Until(() => list.Grid.Settled));
+                list.Grid.FirstDisplayedScrollingRowIndex = 40;
+                Application.DoEvents();
+                findings.Raise(Set(false, Titled(old.Where(title => !gone.Contains(title)))));
+                Assert.Equal(89, list.Grid.Rows.Count);
+                Assert.Equal(30, list.Grid.FirstDisplayedScrollingRowIndex);
+                Assert.Equal("B 041", list.Grid.Items[30].Finding.Title);
+            }
+        }
+
+        [Fact]
+        public void A_set_that_takes_away_rows_above_the_focused_row_and_that_row_puts_the_focus_on_the_row_that_followed_it()
+        {
+            // The focused row the same way: the ring stays where the reader was, not ten rows down (#1438 round 8, review B
+            // should 1).
+            List<string> old = Enumerable.Range(0, 100).Select(Name).ToList();
+            var gone = new HashSet<string>(Enumerable.Range(0, 10).Select(Name).Concat(new[] { "B 040" }));
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Titled(old)));
+                Assert.True(Until(() => list.Grid.Settled));
+                list.Grid.CurrentCell = list.Grid.Rows[40].Cells[0];
+                Application.DoEvents();
+                findings.Raise(Set(false, Titled(old.Where(title => !gone.Contains(title)))));
+                Assert.Equal("B 041", list.Grid.Items[list.Grid.CurrentCellAddress.Y].Finding.Title);
+                // Nothing above it stays: the first row.
+                findings.Raise(Set(false, Titled(old.Where(title => !gone.Contains(title) && string.CompareOrdinal(title, "B 041") > 0))));
+                Assert.Equal(0, list.Grid.CurrentCellAddress.Y);
+            }
+        }
+
+        [Fact]
+        public void A_set_whose_first_row_shown_falls_at_the_end_measures_the_rows_the_grid_shows_there()
+        {
+            // The first row shown lands on the last row, so the grid shows its last rows above it: the set's own task measures
+            // them first, and doesn't wrap to the list's start, where new rows off the screen would take its measures (#1438
+            // round 8, review B optional 1).
+            List<string> old = Enumerable.Range(0, 100).Select(Name).ToList();
+            IEnumerable<string> early = Enumerable.Range(0, 20).Select(j => "B 005 n" + j.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
+            IEnumerable<string> late = Enumerable.Range(0, 8).Select(j => "B 088 n" + j.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Titled(old)));
+                Assert.True(Until(() => list.Grid.Settled));
+                list.Grid.FirstDisplayedScrollingRowIndex = 95;
+                Application.DoEvents();
+                var measured = new List<string>();
+                list.Grid.HeightOf = (item, width) =>
+                {
+                    measured.Add(item.Finding.Title);
+                    return 40;
+                };
+                list.Grid.SliceBudgetMs = 10000;
+                findings.Raise(Set(false, Titled(old.Take(90).Concat(early).Concat(late).Concat(new[] { "B 089 z" }))));
+                Assert.Equal(119, list.Grid.Rows.Count);
+                int first = list.Grid.FirstDisplayedScrollingRowIndex, shown = list.Grid.DisplayedRowCount(true);
+                Assert.True(first + shown == 119, "the grid shows its last rows: " + first + " + " + shown);
+                for (int i = first; i < 119; i++)
+                {
+                    string title = list.Grid.Items[i].Finding.Title;
+                    if (title.Contains(" n") || title.EndsWith(" z")) Assert.Contains(title, measured);
+                }
+            }
+        }
+
+        private static string Name(int i) => "B " + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+
+        private static Finding[] Titled(IEnumerable<string> titles) => titles.Select(title => Found(title, key: "A-" + title)).ToArray();
 
         [Fact]
         public void A_grid_window_made_again_before_its_first_slice_posts_that_slice_once()
@@ -875,27 +1045,26 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void The_bars_take_the_page_skeleton_s_shade_at_each_moment_of_the_pulse()
+        public void The_list_s_loading_look_is_the_page_s_own_skeleton_its_first_bar_16_under_a_note()
         {
-            // One pulse in the window: 1,000 ms into its round, halfway, the bars are the page skeleton's shade of that moment,
-            // half the skeleton colour over the background (#1438 round 6, review A should 1).
-            WindowTheme theme = WindowTheme.From(PackRegistry.ClayLight);
+            // One loading look in the window: while a run is under way the list shows the page's skeleton, as a page shows while
+            // it reads its data (the coordinator's ruling 6, #1644 -7973764542; #1599's shell read, -7976526504, part 2a),
+            // named for the run. Its first bar starts at the page's padding, and 16 under a note, as a page's under its banners.
             var findings = new Findings();
-            using (var list = new FindingsList(findings, null, null, theme, 96, null, () => true) { Dock = DockStyle.Fill, PulseClock = () => 1000 })
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { });
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
             {
-                form.Controls.Add(list);
-                form.Show();
-                Application.DoEvents();
-                Control bars = list.Controls.Cast<Control>().Single(c => c.Name == "Issues.skeleton");
-                using (var bitmap = new Bitmap(bars.Width, bars.Height))
-                {
-                    bars.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bars.Size));
-                    // The first bar's middle: 16 in and 24 high, at 96 DPI (GenericSkeletonLoader's p-4 and py-3).
-                    Color drawn = bitmap.GetPixel(bars.Width / 2, 16 + 12);
-                    Assert.Equal(Skeleton.Shade(theme.Page.Skeleton, theme.Background, 1000).ToArgb(), drawn.ToArgb());
-                    Assert.NotEqual(theme.Page.Skeleton.ToArgb(), drawn.ToArgb());
-                }
+                Skeleton bars = list.Controls.OfType<Skeleton>().Single();
+                Assert.Equal(FindingsList.CheckingName, bars.Title);
+                Assert.Equal(PageArea.Gap, bars.BarsTop);
+
+                list.WaitMs = 50;
+                Assert.True(Until(() => list.ShowsNoAnswer));
+                bars = list.Controls.OfType<Skeleton>().Single();
+                Assert.Equal(16, bars.BarsTop);
+                Control note = list.Controls.Cast<Control>().Single(c => c.Name == FindingsList.FailedId);
+                Assert.Equal(note.Bottom, bars.Top);
             }
         }
 
@@ -923,11 +1092,12 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void While_the_tables_were_never_read_the_bars_stand_still_and_say_they_wait()
+        public void While_the_tables_were_never_read_no_bars_stand_and_once_they_are_read_the_skeleton_pulses()
         {
-            // No check runs until the tables are read, so the bars don't pulse, whatever Windows' setting, and their name is
-            // the status item's words. Once the tables are read the checks run: the bars pulse, under their own name (#1438
-            // round 6, review A should 2; WCAG 2.2.2).
+            // No check runs until the tables are read, and nothing loads, so the list shows its note and no bars, whatever
+            // Windows' setting: a skeleton is a placeholder while content loads (skeleton.mdx@86c813ec:3; #1599's shell read,
+            // -7976526504, part 2c). Once the tables are read the checks run: the skeleton comes, and pulses where Windows
+            // animates (#1438 round 6, review A should 2; WCAG 2.2.2).
             bool read = false;
             var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { }, null, () => read);
             var findings = new Findings();
@@ -937,14 +1107,75 @@ namespace Platform.Tests.Window
                 form.Controls.Add(list);
                 form.Show();
                 Application.DoEvents();
-                Assert.True(list.ShowsSkeleton);
-                Assert.False(list.SkeletonPulses);
-                Assert.Equal(FindingsList.WaitingName, list.SkeletonName);
+                Assert.False(list.ShowsSkeleton);
+                Assert.Null(list.SkeletonName);
+                Assert.Equal(FindingsListWords.Default.Unread, list.ChecksFailedWords);
                 read = true;
                 list.TablesWereRead();
                 Application.DoEvents();
+                Assert.True(list.ShowsSkeleton);
                 Assert.True(list.SkeletonPulses);
                 Assert.Equal(FindingsList.CheckingName, list.SkeletonName);
+            }
+        }
+
+        [Fact]
+        public void The_banners_take_C_s_words_and_stand_8_apart()
+        {
+            // C gives its banners 14 px Segoe UI (PageArea.NewFont) and stands them 8 apart (BannerStack); the list's do the
+            // same (#1599's shell read, -7976526504, part 2e): here the note that the checks are taking long, and a press's
+            // note under it.
+            var findings = new Findings();
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                list.WaitMs = 50;
+                Assert.True(Until(() => list.ShowsNoAnswer));
+                list.Say("A press's note.");
+                Control wait = list.Controls.Cast<Control>().Single(c => c.Name == FindingsList.FailedId);
+                Control note = list.Controls.Cast<Control>().Single(c => c.Name == FindingsList.NoteId);
+                foreach (Control banner in new[] { wait, note })
+                {
+                    Assert.Equal(mbi.platform.drawing.SceneRenderer.LabelTypeface, banner.Font.FontFamily.Name);
+                    Assert.Equal(14f, banner.Font.Size);
+                    Assert.Equal(GraphicsUnit.Pixel, banner.Font.Unit);
+                }
+                Assert.Equal(wait.Bottom + 8, note.Top);
+                Skeleton bars = list.Controls.OfType<Skeleton>().Single();
+                Assert.Equal(note.Bottom, bars.Top);
+                Assert.Equal(16, bars.BarsTop);
+            }
+        }
+
+        [Fact]
+        public void The_list_says_the_words_its_module_gives_in_each_state()
+        {
+            // The states' words are the module's (FindingsListOptions.Words; ruling 6): the empty state, the note while the
+            // tables were never read, the note while the checks take long, and Check again with its reason.
+            var words = new FindingsListWords("Nothing here.", "Run again", "Running again.", "Still running.", "Not read yet.");
+            bool read = false;
+            var findings = new Findings();
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { }, null, () => read, words);
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                Assert.Equal("Not read yet.", list.ChecksFailedWords);
+                read = true;
+                list.TablesWereRead();
+                list.WaitMs = 50;
+                Assert.True(Until(() => list.ShowsNoAnswer));
+                Assert.Equal("Still running.", list.ChecksFailedWords);
+                findings.Raise(Set(false));
+                Assert.True(list.ShowsEmpty);
+                EmptyState empty = list.Controls.OfType<EmptyState>().Single();
+                Assert.Equal("Nothing here.", empty.Controls.Cast<Control>().Single(c => c.Name == "C1.words").Text);
+
+                findings.Raise(Set(true));
+                Button again = Descendants(list).OfType<Button>().Single(b => b.Name == FindingsList.CheckAgainId);
+                Assert.Equal("Run again", again.Text);
+                list.CheckAgain();
+                Assert.Equal("Running again.", list.LastAnnouncement);
             }
         }
 
