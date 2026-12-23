@@ -621,19 +621,27 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1000.0, 30000.0, 1000.0, 1, true)]
         [InlineData(1000.0, 25000.0, 900.0, 1, true)]
         [InlineData(1200.0, 30000.0, 700.0, 1, true)]
+        // Drawn 14 mm wide, narrower than its figure.
+        [InlineData(1200.0, 18000.0, 500.0, 1, true)]
         // A thin cap whose top alone would run through the figure, and no cap at all.
         [InlineData(1200.0, 18000.0, 400.0, 1, true)]
         [InlineData(900.0, 20000.0, 600.0, 1, true)]
         [InlineData(900.0, 31000.0, 900.0, 1, true)]
         [InlineData(750.0, 25000.0, 750.0, 1, true)]
         [InlineData(1200.0, 18000.0, null, 1, false)]
-        public void TheElevationsDiameter_StandsWhereNoLineRunsThroughIt(double diameter, double cage, double? cap, int zones, bool under)
+        // The top of the pile head's dashed box alone: just inside a cap's top, and over bars without a cap.
+        [InlineData(900.0, 30000.0, 900.0, 1, true, 20.0)]
+        [InlineData(1200.0, 45000.0, null, 1, true)]
+        public void TheElevationsDiameter_StandsWhereNoLineRunsThroughIt(double diameter, double cage, double? cap, int zones, bool under, double bar = 25)
         {
             PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, cage,
-                Enumerable.Range(0, zones).Select(i => new LongitudinalZoneRow(i, "P1", cage / 5 * i, i == zones - 1 ? cage : cage / 5 * (i + 1), 6 * (zones - i) + 6, 25)).ToArray(),
+                Enumerable.Range(0, zones).Select(i => new LongitudinalZoneRow(i, "P1", cage / 5 * i, i == zones - 1 ? cage : cage / 5 * (i + 1), 6 * (zones - i) + 6, bar)).ToArray(),
                 new[] { Spiral(0, 0, cage, 150) }, cap);
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type), down = exaggeration * 1000 / ratio;
-            Primitive[] drawn = ElevationScene.Draw(type, "v1", exaggeration, null, ratio).Layers.SelectMany(l => l.Primitives).ToArray();
+            Scene elevation = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
+            // With the pile head's box, as sheet 2 adds it.
+            Layer box = HeadDetailScene.OnElevation(type, HeadDetailScene.PlanOf(type, 177.88, 114.25), elevation, ratio, exaggeration, 110 * ratio, 100);
+            Primitive[] drawn = elevation.Layers.Concat(new[] { box }).SelectMany(l => l.Primitives).ToArray();
             Dimension width = Assert.Single(drawn.OfType<Dimension>());
             Assert.False(width.Halo);
             Assert.Equal(DimensionTextSide.Above, width.TextSide);
@@ -642,13 +650,22 @@ namespace RebarX.UI.Tests.Drawing
             Near(under ? -7 : 8, width.Offset * down);
             Near(under ? -18.5 : -13, (name.Anchor.Y + cage / 1000) * down);
 
-            // The figure's letters, mm of paper from the axis and from the line: 3.5 mm tall, 1.1 to 1.6 over it, 2.9 mm a character.
-            double line = (width.From.Y + width.Offset) * down, half = width.Text.Length * 2.9 / 2;
+            // The figure's letters, mm of paper from the axis and from the line: 3.5 mm tall, 1.1 to 1.6 over it, 2.9 mm a character. They
+            // stand over the pile's own width, or, where that is too narrow for them, clear of its right face, on the line run out.
+            double line = (width.From.Y + width.Offset) * down, half = width.Text.Length * 2.9 / 2, face = diameter / 2 / ratio, middle = 0;
+            if (width.TextAt.HasValue)
+            {
+                Assert.True(half + 0.25 > face, "The figure had room between the extension lines.");
+                middle = width.TextAt.Value.X * 1000 / ratio;
+                Near(line, width.TextAt.Value.Y * down);
+                Assert.True(middle - half > face + 1.6, "The right extension line runs through the figure.");
+            }
+            else Assert.True(half < face, "The extension lines run through the figure.");
             foreach (Polyline p in drawn.OfType<Polyline>())
                 for (int i = 1; i < p.Points.Count; i++)
                 {
                     double x0 = p.Points[i - 1].X * 1000 / ratio, x1 = p.Points[i].X * 1000 / ratio, y0 = p.Points[i - 1].Y * down, y1 = p.Points[i].Y * down;
-                    Assert.False(Math.Min(x0, x1) < half && Math.Max(x0, x1) > -half && Math.Min(y0, y1) < line + 5.1 && Math.Max(y0, y1) > line + 1.1,
+                    Assert.False(Math.Min(x0, x1) < middle + half && Math.Max(x0, x1) > middle - half && Math.Min(y0, y1) < line + 5.1 && Math.Max(y0, y1) > line + 1.1,
                                  p.Stroke.Role + " runs through the figure.");
                 }
         }

@@ -208,9 +208,7 @@ namespace mbi.rebarx.ui.drawing
             Point2 P(double x, double y) => new Point2(x * mm, y * up);
             double Y(double over) => over * exaggeration / ratio;                              // the model's mm over the cut-off, on paper
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110;
-            double cap = type.Cap == null ? 0 : CapTop(type);
-            // Over the bars' tops, or just inside the cap's where they stop in it.
-            double top = Projection(type) > cap || type.Cap == null ? Y(Projection(type)) + 3 : Y(cap);
+            double top = Top(type, ratio, exaggeration);
             // 6 mm out, or on a narrow pile short of the cut-off's level text, which ends 17 of the elevation's pixels out, and
             // of the CAP TOP and SOFFIT texts either side: no line passes over a text (#1230). Never nearer than 1 mm to the pile.
             double texts = elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>()
@@ -218,7 +216,7 @@ namespace mbi.rebarx.ui.drawing
                 .Select(l => Math.Abs(l.Anchor.X) / mm - 0.55 * l.Em * l.Text.Length)
                 .DefaultIfEmpty(double.PositiveInfinity).Min();
             double right = Math.Max(face + 1, Math.Min(face + Math.Min(6, 15 * pixel), texts - 1));
-            double high = Math.Min(top - 1.5, room - 0.5), low = Y(-plan.Below) - 1;
+            double high = Math.Min(BoxTop(type, ratio, exaggeration), room - 0.5), low = Y(-plan.Below) - 1;
             // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
             // Where that is left of the box's corner, the leader starts under the name's start, not to cross it.
             double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);
@@ -228,6 +226,16 @@ namespace mbi.rebarx.ui.drawing
                 new Polyline(pile, new[] { P(Math.Min(right, x1), high), P(x1, y1), P(x1 + 1.5, y1) }, false, DetailParts.Leader),
                 new Label(pile, P(x1 + 2.5, y1), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
             }, 1);
+        }
+
+        /// <summary>How far over the cut-off the top of the box on the elevation is drawn where its view has room, mm of paper.</summary>
+        internal static double BoxTop(PileTypeSchedule type, double ratio, double exaggeration) => Top(type, ratio, exaggeration) - 1.5;
+
+        // What the box's top is measured from, mm of paper over the cut-off: over the bars' tops, or the cap's top where they stop in it.
+        private static double Top(PileTypeSchedule type, double ratio, double exaggeration)
+        {
+            double bars = Projection(type), cap = type.Cap == null ? 0 : CapTop(type);
+            return bars > cap || type.Cap == null ? bars * exaggeration / ratio + 3 : cap * exaggeration / ratio;
         }
 
         /// <summary>How far the bars at the cut-off stand up over it, mm: the furthest one's start, as the core cut it.</summary>
