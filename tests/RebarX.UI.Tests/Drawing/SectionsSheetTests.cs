@@ -442,6 +442,51 @@ namespace RebarX.UI.Tests.Drawing
             Assert.DoesNotContain(SectionScene.Draw(p1, PileSections.CutsOf(p1)[0], "v1").Layers, l => l.Id == "title");
         }
 
+        [Theory]
+        [InlineData(1500.0, 100.0)]
+        [InlineData(1900.0, 200.0)]
+        [InlineData(850.0, 200.0)]
+        public void Sheet3_NoWordsStandOnACentringMark(double diameter, double pitch)
+        {
+            // #1864: the frame's bottom mark stood between "=" and "4,750" in the label under the last ring, read as a 1.
+            int zones = diameter == 1500 ? 4 : 3;
+            double Down(int i) => 18000.0 * i / zones;
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(),
+                Enumerable.Range(0, zones).Select(i => Spiral(i, Down(i), Down(i + 1), pitch + 25 * (i % 3))).ToArray(), null,
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000), new RingZoneRow(1, "P1", 9000, 18000, 20, 3000) });
+            PlatformSheet sheet = Sheet3(type);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            double middle = SheetSize.A1.Width / 2, end = SheetFrame.DefaultMarginMm + SheetFrame.CentringMarkReachMm;
+            foreach (Viewport view in Named(sheet, "section-").Concat(Named(sheet, "details-")))
+            {
+                Assert.True(RebarXSheet3.Room.Contains(view.Paper), view.Id + " " + view.Paper + " passes the room.");
+                foreach (Label words in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>())
+                {
+                    Bounds box = RebarXSheet2Tests.OnPaper(view, words, font);
+                    Assert.True(box.MaxX < middle - 0.5 || box.MinX > middle + 0.5 || (box.MinY > end && box.MaxY < SheetSize.A1.Height - end),
+                                "«" + words.Text + "» " + box + " stands on a centring mark.");
+                }
+            }
+        }
+
+        [Fact]
+        public void Sheet2_TheElevationsLevelsCutLettersAndCapTop_KeepTheirSides()
+        {
+            // #1864: which side of its place each of these is written on. Turned, a level or a letter runs into the pile, and
+            // CAP TOP leaves the cap.
+            Viewport elevation = Sheet2(RebarXSheet2Tests.Type(1200, 18000, TwoRuns(), new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 18000, 150) }, 1500), 3)
+                                 .Find(RebarXSheet2.ElevationId);
+            Label[] words = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            string[] Sides(Func<Label, bool> which) => words.Where(which).Select(l => l.Text + " " + l.Alignment).ToArray();
+
+            Assert.Equal(new[] { "0.00 BottomRight", "3.00 MiddleRight", "10.00 MiddleRight", "18.00 MiddleRight" },
+                         Sides(l => l.Text.EndsWith(".00", StringComparison.Ordinal) && !l.Text.Contains(" ")));
+            Assert.Equal(new[] { "A MiddleRight", "B MiddleRight", "C MiddleRight" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
+            Assert.Equal(new[] { "A MiddleLeft", "B MiddleLeft", "C MiddleLeft" }, Sides(l => l.Text.Length == 1 && l.Anchor.X > 0));
+            Label cap = Assert.Single(words, l => l.Text.StartsWith("CAP TOP", StringComparison.Ordinal));
+            Assert.Equal(LabelAlignment.TopLeft, cap.Alignment);
+        }
+
         [Fact]
         public void Holding_NamesTheSheet_ItsDrawingDoesNotFit()
         {
