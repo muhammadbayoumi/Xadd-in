@@ -688,15 +688,19 @@ namespace RebarX.UI.Tests.Drawing
 
         [Theory]
         // #1734: a bar's words give its mark in brackets, «(01) \u00B7 12 H25», and are the longer for them.
-        // Beside the bars, in the elevation's callouts and under the details, they print whole and over no other text of their view.
-        [InlineData(800.0, 9000.0, 1500.0)]
-        [InlineData(1200.0, 18000.0, 1500.0)]
-        [InlineData(1500.0, 30000.0, null)]
-        [InlineData(2500.0, 18000.0, 1500.0)]
-        public void Sheet2_EveryBarsWords_PrintInFull_ClearOfEachOther(double diameter, double cage, double? cap)
+        // Beside the bars, in the elevation's callouts and under the details, they print whole and over no other label of their view.
+        // The last two are wide piles without a cap, at 1:20, whose callouts reach nearest the view's edge: the first with two sizes
+        // of main bars, so that a ring zone names two marks. Their last digit was cut, «@2000» printing as «@200» (#1743's gate).
+        [InlineData(800.0, 9000.0, 1500.0, 25.0)]
+        [InlineData(1200.0, 18000.0, 1500.0, 25.0)]
+        [InlineData(1500.0, 30000.0, null, 25.0)]
+        [InlineData(2500.0, 18000.0, 1500.0, 25.0)]
+        [InlineData(2480.0, 18000.0, null, 20.0)]
+        [InlineData(2700.0, 18000.0, null, 25.0)]
+        public void Sheet2_EveryBarsWords_PrintInFull_ClearOfEachOther(double diameter, double cage, double? cap, double lower)
         {
             PileTypeSchedule type = Type(diameter, cage,
-                new[] { new LongitudinalZoneRow(0, "P1", 0, cage / 2, 20, 25), new LongitudinalZoneRow(1, "P1", cage / 2, cage, 10, 25) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, cage / 2, 20, 25), new LongitudinalZoneRow(1, "P1", cage / 2, cage, 10, lower) },
                 new[] { new SpiralZoneRow(0, "P1", 0, cage / 2, 12, 100), new SpiralZoneRow(1, "P1", cage / 2, cage, 12, 150) }, cap);
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));

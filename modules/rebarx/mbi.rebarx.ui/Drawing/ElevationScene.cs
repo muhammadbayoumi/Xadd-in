@@ -50,8 +50,10 @@ namespace mbi.rebarx.ui.drawing
         // line's middle; its dot is 1.2 mm across (r 0.6, s2:580) and its leader 0.25 mm (s2:580). Each of its lines stands at
         // least 4 mm of paper from each cut mark (decision 3, -7905425590; rev 7's assert, s2:577), and from the line of the
         // cap's soffit or the cage's top (the session's own: the cut marks' distance, kept from the line above the column).
-        private const double CalloutMm = RebarXSheet2.TextMm, CutBandMm = 3.0 + 0.62 * CalloutMm, CalloutTextInMm = 6.0,
-                             CalloutBendInMm = 3.0, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
+        // The text and the bend stand 2.2 mm nearer the pile than those 6 and 3 mm (#1734): the brackets make a label 2.11 mm
+        // longer in Segoe UI, so it ends no further out than it did, and the view's edge cuts no digit it did not cut before.
+        private const double CalloutMm = RebarXSheet2.TextMm, CutBandMm = 3.0 + 0.62 * CalloutMm, CalloutTextInMm = 3.8,
+                             CalloutBendInMm = 0.8, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
                              LeaderMm = 0.25, ClearMm = 4;
 
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.

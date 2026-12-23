@@ -767,7 +767,7 @@ namespace RebarX.UI.Tests
 
             // The first zone's rings stand above the column's top, 4 mm of paper under the cage's top, so no leader to them can
             // run level. Its text stands at the nearest depth that keeps the rest: 4 mm of paper under cut A, which stands
-            // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 3 mm into the callouts' band, and then
+            // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 0.8 mm into the callouts' band, and then
             // runs level (s2e:421).
             Assert.Equal(50, Cuts(type)[0].At, 9);
             AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 4 * down), 0.6, ratio / 1000);
@@ -1364,7 +1364,7 @@ namespace RebarX.UI.Tests
         /// <summary>
         /// A callout's own form (ElevationScene.Placed). Its dot is 1.2 mm across (s2:580). Its leader is solid and 0.25 mm
         /// wide, runs from the dot, and stops 0.8 mm of paper short of the text. Its lines are 3.5 mm, level, set middle left
-        /// 11.17 mm of paper right of the pile's face: a cut band of 3 + 0.62 × 3.5 mm (s2e:288), then 6 mm into the
+        /// 8.97 mm of paper right of the pile's face: a cut band of 3 + 0.62 × 3.5 mm (s2e:288), then 3.8 mm (#1734) into the
         /// callouts' band (s2e:399). Each line stands 1.45 text heights under the one before (s2e:400). Every part stands for
         /// what the dot stands for, in the annotation role.
         /// </summary>
@@ -1380,7 +1380,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(dot.Entity, leader.Entity);
             Assert.Equal(dot.Point, leader.Points[0]);
             Assert.NotEmpty(lines);
-            double text = face + (3 + 0.62 * 3.5 + 6) * across;
+            double text = face + (3 + 0.62 * 3.5 + 3.8) * across;
             Point2 end = leader.Points[leader.Points.Count - 1];
             Assert.Equal(text - 0.8 * across, end.X, 9);
             Assert.Equal(lines[0].Anchor.Y, end.Y, 9);
@@ -1415,7 +1415,7 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// A ring callout whose leader slopes: its dot is on the ring's right end, at <paramref name="ring"/> m down, and its
-        /// text stands at <paramref name="text"/> (a y, m). Its leader bends 3 mm of paper into the callouts' band, at the
+        /// text stands at <paramref name="text"/> (a y, m). Its leader bends 0.8 mm of paper into the callouts' band, at the
         /// text's level (s2e:421).
         /// </summary>
         private static void AssertSloped((Marker Dot, Polyline Leader, Label[] Lines) callout, string mark, double ring, double text, double face, double across)
@@ -1424,7 +1424,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(0.48, callout.Dot.Point.X, 9);
             Assert.Equal(-ring, callout.Dot.Point.Y, 9);
             Assert.Equal(3, callout.Leader.Points.Count);
-            Assert.Equal(face + (3 + 0.62 * 3.5 + 3) * across, callout.Leader.Points[1].X, 9);
+            Assert.Equal(face + (3 + 0.62 * 3.5 + 0.8) * across, callout.Leader.Points[1].X, 9);
             Assert.Equal(text, callout.Leader.Points[1].Y, 9);
             Assert.Equal(text, callout.Lines[0].Anchor.Y, 9);
         }
