@@ -111,13 +111,21 @@ namespace mbi.rebarx.ui.drawing
                     // A lapped bar stands to the left of the bar it laps (s2:663).
                     double xx = x - (j % 2 == 1 ? BarGapMm * across : 0);
                     double from = Metres(-piece.From), to = Metres(-piece.To), middle = (from + to) / 2;
+                    string words = BarLabels.Of(new[] { piece.Mark }, count, piece.Bar, type.ShapeReference, null, bar.Length);
 
                     // s2:664-665: the bar's line, its ends plain.
                     lines.Add(new Polyline(entity, new[] { new Point2(xx, from), new Point2(xx, to) }, false,
                                            new StrokeStyle(role, LineKind.Solid, BarWidthMm, SizeUnit.Paper)));
 
-                    // s2:667-669: its words, reading from below, their bottom 1.2 mm left of the line at the piece's middle depth.
-                    string words = BarLabels.Of(new[] { piece.Mark }, count, piece.Bar, type.ShapeReference, null, bar.Length);
+                    // s2:667-669: its words, reading from below, their bottom 1.2 mm left of the line at the piece's middle depth. The
+                    // bars this one laps stand in the words' way, 3.5 mm left of it: where its length between the laps holds the
+                    // words, they stand there (#1261).
+                    if (j % 2 == 0)
+                    {
+                        double high = (j > 0 ? Math.Min(from, Metres(-pieces[j - 1].To)) : from) - (DetailParts.Width(words) / 2 + 1) * up;
+                        double low = (j + 1 < pieces.Count ? Math.Max(to, Metres(-pieces[j + 1].From)) : to) + (DetailParts.Width(words) / 2 + 1) * up;
+                        if (low <= high) middle = Math.Min(Math.Max(middle, low), high);
+                    }
                     texts.Add(new Label(entity, new Point2(xx - WordsOffMm * across, middle), words, TextMm, SizeUnit.Paper,
                                         LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 

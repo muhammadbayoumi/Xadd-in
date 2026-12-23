@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1416" height="970" viewBox="0 0 1416 970" font-family="monospace">
+<svg xmlns="http://www.w3.org/2000/svg" width="1416" height="972" viewBox="0 0 1416 972" font-family="monospace">
 <title>The pile head of a 1200 mm pile under a 1500 mm cap</title>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <g data-layer="head.concrete" data-role="drawing.concrete" data-hit-priority="0">
 <path d="M321.56,819.2 801.56,819.2 801.56,652 321.56,652Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" data-entity="type:P1"/>
 <polyline points="321.56,819.2 321.56,622 801.56,622 801.56,819.2" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
-<polyline points="289.56,819.2 545.56,819.2 561.56,795.2 577.56,843.2 593.56,819.2 833.56,819.2" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="289.56,819.2 545.56,819.2 561.56,803.2 577.56,835.2 593.56,819.2 833.56,819.2" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
 <path d="M92,652 1031.13,652 1031.13,52 92,52Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" data-entity="type:P1"/>
 <polyline points="92,52 1031.13,52" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
 <polyline points="92,652 321.56,652" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
@@ -77,12 +77,12 @@
 <polyline points="277.36,648 285.36,656" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <polyline points="281.36,637 281.36,714.4" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
 <text x="281.36" y="714.4" font-size="18.89" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="281.36" dy="0em">75</tspan></text>
-<text x="28" y="903.2" font-size="26.99" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0em">DETAIL: PILE HEAD   1:20</tspan></text>
+<text x="28" y="905.6" font-size="26.99" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0em">DETAIL: PILE HEAD   1:20</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
 <rect x="321.56" y="652" width="480" height="167.2"/>
 <rect x="321.56" y="622" width="480" height="197.2"/>
-<rect x="289.56" y="795.2" width="544" height="48"/>
+<rect x="289.56" y="803.2" width="544" height="32"/>
 <rect x="92" y="52" width="939.13" height="600"/>
 <rect x="92" y="52" width="939.13" height="0"/>
 <rect x="92" y="652" width="229.56" height="0"/>
@@ -122,6 +122,6 @@
 <rect x="281.36" y="222" width="80" height="400"/>
 <rect x="281.36" y="622" width="89" height="92.4"/>
 </g>
-<text x="28" y="937.2" font-size="12" fill="#2b2b2b">The pile head of a 1200 mm pile under a 1500 mm cap</text>
-<text x="28" y="953.2" font-size="11" fill="#6b6b6b">extents [-1.334, -0.703 .. 2.064, 1.485] m; local origin (0, 0); vertical exaggeration 1; bounds dashed</text>
+<text x="28" y="939.6" font-size="12" fill="#2b2b2b">The pile head of a 1200 mm pile under a 1500 mm cap</text>
+<text x="28" y="955.6" font-size="11" fill="#6b6b6b">extents [-1.334, -0.709 .. 2.064, 1.485] m; local origin (0, 0); vertical exaggeration 1; bounds dashed</text>
 </svg>

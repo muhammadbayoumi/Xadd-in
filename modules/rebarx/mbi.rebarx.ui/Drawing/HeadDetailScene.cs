@@ -124,7 +124,7 @@ namespace mbi.rebarx.ui.drawing
             Polyline Edge(params (double X, double Y)[] at)
                 => new Polyline(pile, at.Select(p => paper.P(p.X, p.Y)).ToArray(), false, PileStrokes.Concrete);
             concrete.Add(Edge((-face, foot), (-face, 0), (face, 0), (face, foot)));
-            concrete.Add(Edge((-face - 4, foot), (-2, foot), (0, foot + 3), (2, foot - 3), (4, foot), (face + 4, foot)));
+            concrete.Add(Edge((-face - 4, foot), (-2, foot), (0, foot + 2), (2, foot - 2), (4, foot), (face + 4, foot)));
             if (type.Cap != null)
             {
                 concrete.Add(Fill(pile, paper, -half, half, soffit, top));
@@ -183,7 +183,7 @@ namespace mbi.rebarx.ui.drawing
                                         DetailParts.Length(first), RebarXSheet2.TextMm, SizeUnit.Paper,
                                         paper.P(line, Math.Min(soffit, -first / sc) - FirstTieDownMm), PileRoles.Annotation));
             }
-            notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.5), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
+            notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.2), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             layers.Add(new Layer("head.texts", PileRoles.Annotation, notes, 1));
             return new Scene(new Point2(0, 0), layers, 1, version);

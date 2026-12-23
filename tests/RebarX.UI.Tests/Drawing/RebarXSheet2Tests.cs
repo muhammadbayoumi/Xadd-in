@@ -768,6 +768,23 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit, " + slab.MinY + ", runs through 0.00, " + foot + " to " + figures.MaxY);
         }
 
+        [Fact]
+        public void Sheet2_ABarsWords_StandBetweenItsLaps_WhereItsLengthHoldsThem()
+        {
+            // docs/rebarx/cases/16-bundled-bars: 26.6 m of H32 in three bars. The third, 5.4 m, laps the second 1.4 m, which stands
+            // 3.5 mm left of it, where its words were: its middle put them across the second's end (#1261).
+            PileTypeSchedule type = Type(1000, 24900, new[] { new LongitudinalZoneRow(0, "P1", 0, 24900, 13, 32) }, new[] { new SpiralZoneRow(0, "P1", 0, 24900, 12, 150) }, 2500);
+            Viewport bars = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            List<Bounds> lines = bars.Scene.Layers.Single(l => l.Id == "main-bars").Primitives.Select(p => OnPaper(bars, new[] { p })).ToList();
+            Assert.Equal(3, lines.Count);
+            foreach (Label words in bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains("L = ")))
+            {
+                Bounds box = OnPaper(bars, words, font);
+                Assert.All(lines, line => Assert.False(line.MinX < box.MaxX && line.MaxX > box.MinX && line.MinY < box.MaxY && line.MaxY > box.MinY, words.Text + " " + box + " over " + line));
+            }
+        }
+
         [Theory]
         // #1707's gate: at 1:20 the sections of a pile this wide leave no room for the heading beside them. Its sheet printed before
         // the heading took any, and still does, without it; a narrower one has both.
