@@ -707,8 +707,8 @@ namespace RebarX.UI.Tests
             // - 06, 07 stands nearest its stretch's middle, 10.5 m: at the first of two front halves ending 75 mm from it,
             //   10.425 m.
             // - The lap stands at its middle, 11.5 m, on its box's right edge, 513 mm out. Its length is counted in its lower
-            //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is its top's depth, 11 m: the type has no cap, and so no shared
-            //   cut-off.
+            //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is a level, though the type has no cap: its piles share
+            //   the cut-off −2.5, and −2.5 − 11 = −13.500 (#1544).
             // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands 4 mm of paper above it.
             Assert.Equal(1500, Cuts(type)[0].At, 9);
             Assert.Equal(14500, Cuts(type)[2].At, 9);
@@ -719,7 +719,7 @@ namespace RebarX.UI.Tests
                 ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -6.0),
                 ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000", 0.48, -8.0),
                 ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150", 0.519, -10.425),
-                ("type:P1", "lap", "LAP 1000 mm (40d) / TOP 11.000", 0.513, -11.5),
+                ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.5),
                 ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
@@ -760,7 +760,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 "(08) \u00B7 2 H16 @2000", "(04, 05) \u00B7 H12 @100", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000",
-                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP 11.000", "(02) \u00B7 10 H25",
+                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
@@ -780,7 +780,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(-3.3, stopping.Lines[0].Anchor.Y, 9);
 
             // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands 4 mm of paper under the soffit,
-            // lower than cut A alone would put it. The lap's TOP is a level, since the type's piles share the cut-off −2.5:
+            // lower than cut A alone would put it. The lap's TOP is a level from the same cut-off, −2.5:
             // −2.5 − 10 = −12.500.
             PileTypeSchedule capped = TwoRingZones(projection: 40, embedment: 75, capThickness: 1500);
             ratio = RebarXSheet2.ElevationRatioOf(capped);
@@ -825,12 +825,12 @@ namespace RebarX.UI.Tests
             // - SizeChange's one lap, T25 over T20, changes size: no lap is called out.
             // - ThirtyMetres laps at 11 and at 22 m. Its 01 is counted in its 20 bar lines, though the pile takes 40 of it
             //   (architecture SHOULD-1; s2:615).
-            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP 11.000" }, LapCallouts(FourBars()));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500" }, LapCallouts(FourBars()));
             Assert.Empty(LapCallouts(SizeChange()));
 
             PileTypeSchedule thirty = ThirtyMetres();
             Assert.Equal(40, thirty.Bars.First(bar => bar.Role == BarRole.Longitudinal).PerPile);
-            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP 11.000", "LAP 1000 mm (40d) / TOP 22.000" }, LapCallouts(thirty));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500", "LAP 1000 mm (40d) / TOP \u221224.500" }, LapCallouts(thirty));
             // Its 01 is two pieces on each line, so the bars beside the pile bracket two laps: none beside the upper 01, which
             // starts no lap, though the lower 01, of its mark, does (my own read of fix round 2: MainBarsScene.Same).
             Assert.Equal(2, MainBarsScene.Draw(thirty, "v1", RebarXSheet2.ElevationExaggeration(thirty)).Layers
@@ -838,6 +838,18 @@ namespace RebarX.UI.Tests
             string[] texts = PaperCallouts(thirty);
             Assert.Contains("(01) \u00B7 20 H25", texts);
             Assert.Contains("(02) \u00B7 20 H25", texts);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(1500.0)]
+        public void On_paper_a_lap_s_top_is_a_depth_where_the_piles_share_no_cut_off_with_a_cap_or_without(double? capThickness)
+        {
+            // #1544: the shared cut-off is the type's, so its cap changes nothing. The lap starts 11 m down the cage.
+            PileTypeSchedule shared = TwoPatterns(capThickness: capThickness), differ = TwoPatterns(cutOff2: -3.0, capThickness: capThickness);
+            Assert.Equal(capThickness == null, shared.Cap == null);
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500" }, LapCallouts(shared));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP 11.000" }, LapCallouts(differ));
         }
 
         [Fact]
@@ -849,11 +861,11 @@ namespace RebarX.UI.Tests
             // Where 03 stops at the zone change, 6 m, it does not reach 04, and there is no lap.
             string lap = "LAP 1000 mm (40d)";
             PileTypeSchedule restart = Restart(BarsPastZoneChange.TypedLength, 3000);
-            Assert.Equal(new[] { lap + " / TOP 8.000", lap + " / TOP 11.000" }, LapCallouts(restart));
+            Assert.Equal(new[] { lap + " / TOP \u221210.500", lap + " / TOP \u221213.500" }, LapCallouts(restart));
             Scene beside = MainBarsScene.Draw(restart, "v1", RebarXSheet2.ElevationExaggeration(restart));
             Assert.Equal(new[] { lap }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
                                               .Where(label => label.Text.StartsWith("LAP ", StringComparison.Ordinal)).Select(label => label.Text));
-            Assert.Equal(new[] { lap + " / TOP 11.000" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
+            Assert.Equal(new[] { lap + " / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
         }
 
         [Fact]
@@ -1152,7 +1164,7 @@ namespace RebarX.UI.Tests
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
                 double cutOff1 = cutOff2 == 1.0 ? 1.0 : -2.5;
                 PileTypeSchedule type = TwoPatterns(embedment: embedment, capThickness: thickness, cutOff1: cutOff1, cutOff2: cutOff2);
-                Assert.Equal(cutOff1 == cutOff2 ? cutOff1 : (double?)null, type.Cap.CutOff);
+                Assert.Equal(cutOff1 == cutOff2 ? cutOff1 : (double?)null, type.CutOff);
                 string[] texts = Labels(ElevationScene.Draw(type, "v1"), "annotation").Select(label => label.Text).ToArray();
                 Assert.Equal(new[] { top, soffit, "SEE DETAIL 1" }, texts.Skip(texts.Length - 3));
             }

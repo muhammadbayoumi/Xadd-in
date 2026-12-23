@@ -538,7 +538,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (BarLap lap in MainBarsScene.Laps(type))
             {
                 if (!laps.Add((lap.From, lap.To, lap.Below.Bar))) continue;
-                callouts.Add(new Callout(pile, new[] { lap.Words, "TOP " + Level(type.Cap, lap.From) },
+                callouts.Add(new Callout(pile, new[] { lap.Words, "TOP " + Level(type, lap.From) },
                                          new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
             }
 
@@ -706,24 +706,24 @@ namespace mbi.rebarx.ui.drawing
             return new List<Primitive>
             {
                 LevelMark(pile, left, top, 6 * down, across),
-                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type.Cap, top), LabelAlignment.TopLeft),
+                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft),
                 LevelMark(pile, right, soffit, -6 * down, across),
-                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type.Cap, soffit), LabelAlignment.BottomRight),
+                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight),
                 Text(pile, (face + half) / 2, (top + soffit) / 2, "SEE DETAIL 1", LabelAlignment.Centre),
             };
         }
 
         /// <summary>
         /// A level of the cap or the cage, written to three decimals (<see cref="ThreeDecimals"/>), from its depth below the
-        /// cut-off, mm: the real level, m, where the type's piles share one cut-off (<see cref="PileTypeCap.CutOff"/>), and the
-        /// depth in metres otherwise, a type without a cap among them (the owner's «Real levels», #788
+        /// cut-off, mm: the real level, m, where the type's piles share one cut-off (<see cref="PileTypeSchedule.CutOff"/>),
+        /// with a cap or without, and the depth in metres otherwise (the owner's «Real levels», #788
         /// issuecomment-7864135860). The cap's levels and a lap callout's TOP are written so.
         /// </summary>
-        /// <param name="cap">The type's cap, or null where it has none.</param>
+        /// <param name="type">The pile type's schedule.</param>
         /// <param name="depth">The depth below the cut-off, mm.</param>
-        private static string Level(PileTypeCap cap, double depth)
+        private static string Level(PileTypeSchedule type, double depth)
         {
-            return ThreeDecimals(cap != null && cap.CutOff.HasValue ? cap.CutOff.Value - depth / 1000 : depth / 1000);
+            return ThreeDecimals(type.CutOff.HasValue ? type.CutOff.Value - depth / 1000 : depth / 1000);
         }
 
         /// <summary>A level mark: a filled triangle 7 of the page's pixels wide, its point at (x, at) and its base <paramref name="depth"/> below it, mm.</summary>
