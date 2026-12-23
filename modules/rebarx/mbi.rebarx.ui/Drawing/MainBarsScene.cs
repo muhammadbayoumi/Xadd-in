@@ -42,24 +42,25 @@ namespace mbi.rebarx.ui.drawing
         // s2:674 and s2:678: a lap's bracket from 1.5 to 2.5 mm right of the run's line, and its length 6.2 mm right of it.
         private const double BracketFromMm = 1.5, BracketToMm = 2.5, LapTextOffMm = 6.2;
 
-        // s2:657-658: the title 6 mm left of the first run's line, 11 mm over the highest piece, and its note 6 mm over it.
-        private const double TitleOffMm = 6, TitleAboveMm = 11, NoteAboveMm = 6;
+        // s2:657-658: the title 6 mm left of the first run's line and over the highest piece, and its note between the two. The
+        // page's note is one line, 60 mm at the sheet's text heights (#1261), which passes the column of two runs: it takes two
+        // lines, whatever the runs. The note's foot stands 2 mm over the piece and the title's 10.5, which leaves 2 mm between
+        // the title and the capitals under it. This session's own places.
+        private const double TitleOffMm = 6, TitleAboveMm = 10.5, NoteAboveMm = 2;
 
-        // The heading of a type of one run (#1707). The page draws two runs, whose column holds the heading; one run's column is
-        // its bar's own and a few millimetres. So its heading starts 14 mm left of the line, 2 mm inside the frame, and its note
-        // takes two lines, the second one line lower: the elevation moves less than the note's one line would move it, a wide pile
-        // keeps its sections' scale, and the title stands no nearer the frame's top. This session's own places.
-        private const double OneRunTitleOffMm = 14, NoteLineMm = 3.35;
+        // The heading of a type of one run (#1707). One run's column is its bar's own and a few millimetres, so its heading
+        // starts 14 mm left of the line, 2 mm inside the frame.
+        private const double OneRunTitleOffMm = 14;
 
-        // The title's width, 25.89 mm: Segoe UI's advances of "MAIN BARS" at 5 mm, 5.18 em. The note's two lines are narrower, 19.35
-        // and 22.12 mm; its one line, 42.16 mm, ends in the column of two runs. The tests measure them in the font.
-        private const double TitleWidthMm = 25.9;
+        // The title's width, 36.98 mm: Segoe UI's advances of "MAIN BARS" at capitals of 5 mm, 5.18 em. The note's two lines are
+        // narrower, 27.6 and 31.6 mm. The tests measure them in the font.
+        private const double TitleWidthMm = 37;
 
-        // One run's heading needs 17.7 mm over the highest piece: the title's 11 and its line, 1.33 em of 5 mm. Bars that run far
-        // into a thin cap leave less under the frame (#1707's gate: H32 under a 1000 mm cap). It then stands under the lowest
-        // piece, the title's foot 8.7 mm down and the note as far under it as above: 17.05 mm of the 20 that RebarXSheet2 leaves
+        // One run's heading needs 20 mm over the highest piece: the title's 10.5 and its line, 1.33 em of 7.14 mm. Bars that run
+        // far into a thin cap leave less under the frame (#1707's gate: H32 under a 1000 mm cap). It then stands under the lowest
+        // piece, the title's foot 10.5 mm down and the note as far under it as above: 19 mm of the 20 that RebarXSheet2 leaves
         // between the cage's foot and the frame, at the level of the elevation's own name.
-        private const double HeadingRoomMm = 17.7, FootTitleMm = 8.7;
+        private const double HeadingRoomMm = 20, FootTitleMm = 10.5;
 
         // The direction the words and a lap's length read in: from below, up the page.
         private const double Reading = Math.PI / 2;
@@ -138,10 +139,10 @@ namespace mbi.rebarx.ui.drawing
 
             if (heading && lines.Count > 0)
             {
-                // s2:657-658: the title over the highest piece, and the note under it; one run's in its own places (#1707).
+                // s2:657-658: the title over the highest piece, and the note under it; one run's further left (#1707).
                 bool one = i == 1;
                 double left = -(one ? OneRunTitleOffMm : TitleOffMm) * across;
-                double title = top + TitleAboveMm * up, note = top + (NoteAboveMm - (one ? NoteLineMm : 0)) * up;
+                double title = top + TitleAboveMm * up, note = top + NoteAboveMm * up;
                 if (one && RebarXSheet2.AboveCutOffMm(type) - top / up < HeadingRoomMm)
                 {
                     note += foot - FootTitleMm * up - title;
@@ -150,8 +151,8 @@ namespace mbi.rebarx.ui.drawing
                 texts.Add(new Label(pile, new Point2(left, title), "MAIN BARS", TitleMm, SizeUnit.Paper,
                                     LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
                 texts.Add(new Label(pile, new Point2(left, note),
-                                    one ? "LENGTHS TO THE\nELEVATION'S SCALE" : "LENGTHS TO THE ELEVATION'S SCALE",
-                                    SmallMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+                                    "LENGTHS TO THE\nELEVATION'S SCALE", SmallMm, SizeUnit.Paper,
+                                    LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             }
 
             var layers = new List<Layer>();
