@@ -673,8 +673,11 @@ namespace RebarX.UI.Tests
                 foreach (Action<string> watcher in Watchers.ToList()) watcher(tableId);
             }
 
+            // A bool is Excel's TRUE or FALSE, as the box beside the code holds it (#1556): read as a number, 1, the core refuses
+            // it as a box that is neither (the review of #1626).
             private static CellValue Cell(object cell) =>
-                cell == null ? CellValue.Empty : cell is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(cell));
+                cell == null ? CellValue.Empty : cell is string text ? CellValue.FromText(text)
+                : cell is bool flag ? CellValue.FromBoolean(flag) : CellValue.FromNumber(Convert.ToDouble(cell));
 
             private sealed class Watch : IDisposable
             {

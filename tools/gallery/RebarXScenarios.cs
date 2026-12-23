@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
@@ -52,6 +53,13 @@ namespace mbi.gallery
             ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
         };
 
+        // The box beside the code (#1556) at the window's default size and its smallest (WindowSizes), where its row is still
+        // in the picture (#1556's design review, 3).
+        private static readonly ScenarioSize[] BoxSizes =
+        {
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight),
+        };
+
         public static IEnumerable<Scenario> All()
         {
             foreach (var pack in new[] { ("clay-light", PackRegistry.ClayLight), ("clay-dark", PackRegistry.ClayDark) })
@@ -65,6 +73,15 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-data-new-" + page, () => OpenTakingData(theme, newWorkbook: true), page);
                 yield return Make(pack.Item1 + "-data-drawing", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: OpenDrawing);
                 yield return Make(pack.Item1 + "-data-sheet-2", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: ShowSheet);
+                // The box beside the code (#1556), as the host shows it: ticked, cleared, blank (ticked by its fallback), a
+                // value that is neither (Windows' mixed box, the row says why), the workbook read-only (Windows' disabled
+                // box), and the box current with the keyboard's focus.
+                yield return Make(pack.Item1 + "-data-settings-box-ticked", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, BoxSizes);
+                yield return Make(pack.Item1 + "-data-settings-box-cleared", () => OpenTakingData(theme, newWorkbook: false, box: CellValue.FromBoolean(false)), RebarXContent.SettingsPage, BoxSizes);
+                yield return Make(pack.Item1 + "-data-settings-box-blank", () => OpenTakingData(theme, newWorkbook: false, box: CellValue.Empty), RebarXContent.SettingsPage, BoxSizes);
+                yield return Make(pack.Item1 + "-data-settings-box-wrong", () => OpenTakingData(theme, newWorkbook: false, box: CellValue.FromText("Yes")), RebarXContent.SettingsPage, BoxSizes);
+                yield return Make(pack.Item1 + "-data-settings-box-readonly", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, BoxSizes, after: ReadOnlyBox);
+                yield return Make(pack.Item1 + "-data-settings-box-focused", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, BoxSizes, after: FocusBox);
                 yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
                 yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
                 // #1022's review: the states with no picture yet. Every option blank, each in italics as the choice RebarX
@@ -107,6 +124,49 @@ namespace mbi.gallery
             RadioButton sheet = Descendants(form).OfType<RadioButton>().SingleOrDefault(r => r.Text == RebarXDrawingTab.SheetView)
                                 ?? throw new InvalidOperationException("The Drawing tab shows no '" + RebarXDrawingTab.SheetView + "' view to choose.");
             sheet.Checked = true;
+        }
+
+        // The box beside the code (#1556), in its section's grid.
+        private static DataGridViewCell BoxCell(Form form)
+        {
+            string header = RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode);
+            return Descendants(form).OfType<DataGridView>()
+                                    .Where(g => g.Columns.Contains("Column"))
+                                    .SelectMany(g => g.Rows.Cast<DataGridViewRow>())
+                                    .Where(r => (r.Cells["Column"].Value as string) == header)
+                                    .Select(r => r.Cells["Value"]).Single();
+        }
+
+        // The box current and selected, as a click leaves it. The record's posted unselect runs first, as it does long before
+        // anyone presses a key; a capture that does not reach the state fails (#1556's design review, 1). The capture desktop
+        // gives no window the keyboard's focus (the form is never active there), so the picture has the selection a click
+        // draws and not the focus rectangle Windows adds for the keyboard.
+        private static void FocusBox(Form form)
+        {
+            Application.DoEvents();
+            DataGridViewCell box = BoxCell(form);
+            DataGridView grid = box.DataGridView;
+            grid.Focus();
+            grid.CurrentCell = box;
+            Application.DoEvents();
+            if (grid.CurrentCell != box || !box.Selected)
+                throw new InvalidOperationException("The box beside the code is not current and selected.");
+        }
+
+        // The workbook read-only (#1556's design review, 5): Settings' table takes no press, and the box shows it. The table is
+        // bound again to what it holds, as a read that finds the workbook read-only binds it (TableEdits.Refused). The editor
+        // and the table held are the platform's own, reached by name: a rename fails the capture, not the picture.
+        private static void ReadOnlyBox(Form form)
+        {
+            Application.DoEvents();
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            object editor = typeof(TableView).GetProperty("Editor", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(view)
+                            ?? throw new InvalidOperationException("The Settings page's table has no editor to make read-only.");
+            editor.GetType().GetMethod("SetReadOnly").Invoke(editor, new object[] { "The workbook is read-only." });
+            var held = typeof(TableView).GetField("_snapshot", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(view) as TableSnapshot
+                       ?? throw new InvalidOperationException("The Settings page's table holds no table to bind again.");
+            view.Bind(held);
+            if (!BoxCell(form).ReadOnly) throw new InvalidOperationException("The box beside the code still takes a press.");
         }
 
         // The record scrolled to its end, so its last section, Project specs, is in the picture: the record is the one
@@ -215,7 +275,7 @@ namespace mbi.gallery
         /// Calculate writes for them, or with <paramref name="newWorkbook"/> as Choose element › Pile leaves a workbook, each
         /// input table empty, Settings in its starting row, and no schedule, as Calculate has not run in it.
         /// </summary>
-        private static InMemoryTableStore Tables(bool newWorkbook)
+        private static InMemoryTableStore Tables(bool newWorkbook, CellValue? box = null)
         {
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
@@ -224,6 +284,12 @@ namespace mbi.gallery
                 IReadOnlyList<CellValue[]> rows = !newWorkbook ? SampleRows(schema)
                     : schema == RebarXTables.Settings ? new[] { schema.Columns.Select(c => start[c.Header]).ToArray() }
                     : new CellValue[0][];
+                // The Settings row's box as the state gives it (#1556).
+                if (box.HasValue && schema == RebarXTables.Settings)
+                {
+                    int at = schema.Columns.ToList().FindIndex(c => c.Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode));
+                    rows = rows.Select(r => { CellValue[] copy = r.ToArray(); copy[at] = box.Value; return copy; }).ToList();
+                }
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
             }
             if (!newWorkbook)
@@ -240,9 +306,9 @@ namespace mbi.gallery
         private static Form Open(WindowTheme theme, Reader reader) => Open(theme, view => new RebarXContent(new Context(view), reader));
 
         // RebarX as the host makes it in Excel: reading and writing the tables in memory, and drawing what it reads.
-        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook)
+        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook, CellValue? box = null)
         {
-            InMemoryTableStore tables = Tables(newWorkbook);
+            InMemoryTableStore tables = Tables(newWorkbook, box);
             return Open(theme, view => new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
                                                          workbook: Workbook, store: new Store(tables)));
         }

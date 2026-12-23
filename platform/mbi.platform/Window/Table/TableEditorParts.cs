@@ -122,13 +122,18 @@ namespace mbi.platform.window
         /// <param name="description">What a screen reader says of each of its values besides the value, or <c>null</c>.</param>
         /// <param name="refusal">What a paste that reaches it says, or <c>null</c> for the editor's words.</param>
         /// <param name="numeric">Whether its values are numbers, or spans of them, set on the right (#1377 Q1 A).</param>
+        /// <param name="unit">
+        /// The unit its header shows after its words in the window only, such as "mm" (#1377 Q2 A), or <c>null</c>; as
+        /// <see cref="ColumnSpec.Unit"/>, never part of <paramref name="header"/>.
+        /// </param>
         /// <exception cref="ArgumentException">The header or the column it follows is blank.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
         public DerivedColumn(string header, string after, Func<IReadOnlyList<TableEditorRow>, IReadOnlyList<CellValue>> values,
                              string numberFormat = null, ColumnTip tip = null, string description = null, string refusal = null,
-                             bool numeric = false)
+                             bool numeric = false, string unit = null)
         {
             Numeric = numeric;
+            Unit = unit;
             Refusal = refusal;
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A derived column needs a header.", nameof(header));
             if (string.IsNullOrWhiteSpace(after)) throw new ArgumentException("A derived column follows one of the table's columns.", nameof(after));
@@ -163,6 +168,9 @@ namespace mbi.platform.window
 
         /// <summary>Whether its values are numbers, or spans of them, set on the right (#1377 Q1 A).</summary>
         public bool Numeric { get; }
+
+        /// <summary>The unit its header shows after its words in the window only, or <c>null</c> (#1377 Q2 A).</summary>
+        public string Unit { get; }
     }
 
     /// <summary>

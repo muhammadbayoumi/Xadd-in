@@ -45,25 +45,28 @@ code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
 <body>
 <header class="band top"><div class="wrap">
 <h1>أين وصل RebarX</h1>
-<p class="meta">الطريق إلى المنتج النهائي: البيانات، ثم الرسم في النافذة، ثم التصدير (الخطة <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328"><bdi dir="ltr">#328</bdi></a>). آخر تحديث: 23 ديسمبر 2026، الساعة 01:30</p>
-<p class="rev">النسخ: هذه الحالية · <a href="rev-1.html">rev-1</a> (22 ديسمبر 09:28، بأجزاء الخطة R0 إلى R5)</p>
+<p class="meta">الطريق إلى المنتج النهائي: البيانات، ثم الرسم في النافذة، ثم التصدير (الخطة <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328"><bdi dir="ltr">#328</bdi></a>). آخر تحديث: 23 ديسمبر 2026، الساعة 06:05</p>
+<p class="rev">النسخ: هذه الحالية · <a href="rev-4.html">rev-4</a> (23 ديسمبر 02:30) · <a href="rev-3.html">rev-3</a> (23 ديسمبر 02:05) · <a href="rev-2.html">rev-2</a> (23 ديسمبر 01:30) · <a href="rev-1.html">rev-1</a> (22 ديسمبر 09:28، بأجزاء الخطة R0 إلى R5)</p>
 <p class="big">المسار كله يعمل في Excel منذ 21 ديسمبر: إدخال البيانات في النافذة، ثم «احسب»، ثم الرسم في النافذة، ثم Export PDF وExport CAD.</p>
 <p>ومن 23 ديسمبر يمشي الشغل على أربعة مسارات بقرارك «خط خط». في كل مسار جلسة واحدة في المرة، والقطعة التالية تبدأ حين تُدمج التي قبلها على نفس الملفات <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328#issuecomment-7970533460"><bdi dir="ltr">#328</bdi></a>.</p>
 <ol class="lanes" aria-label="مسارات RebarX الأربعة">
 <li class="lane doing"><span class="nm">الحسابات</span><span class="files">PileScheduleBuilder · pile_model · vectors</span><ul>
-<li><span class="chip doing">في المراجعة</span><span><bdi dir="ltr">#1626</bdi>: التقريب كما يقول BS 8666، وخانة بجانب الكود (<bdi dir="ltr">#1556</bdi>) <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1626">PR <bdi dir="ltr">#1626</bdi></a></span></li>
+<li><span class="chip done">دُمج</span><span><bdi dir="ltr">#1626</bdi>: التقريب كما يقول BS 8666، وخانة بجانب الكود (<bdi dir="ltr">#1556</bdi>)، 23 ديسمبر. Excel عليه الآن <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1626">PR <bdi dir="ltr">#1626</bdi></a></span></li>
 <li><span class="chip doing">في المراجعة</span><span><bdi dir="ltr">#1595</bdi>: K-04 يقترح رفع الوصلة حيث يتغيّر قطر السيخ (<bdi dir="ltr">#1447</bdi>) <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1595">PR <bdi dir="ltr">#1595</bdi></a></span></li>
-<li><span class="chip todo">بعدهما</span><span><bdi dir="ltr">#1544</bdi>، ثم <bdi dir="ltr">#1561</bdi>، و<bdi dir="ltr">#1459</bdi>، و<bdi dir="ltr">#1618</bdi>، و<bdi dir="ltr">#1594</bdi>. و<bdi dir="ltr">#1635</bdi> بعد <bdi dir="ltr">#1626</bdi>.</span></li>
+<li><span class="chip todo">بعدهما</span><span><bdi dir="ltr">#1635</bdi> يبدأ الآن (جلسته لم تُفتح بعد)، و<bdi dir="ltr">#1544</bdi> بعد <bdi dir="ltr">#1595</bdi>، ثم <bdi dir="ltr">#1561</bdi>، و<bdi dir="ltr">#1459</bdi>، و<bdi dir="ltr">#1618</bdi>، و<bdi dir="ltr">#1594</bdi>.</span></li>
 </ul></li>
 <li class="lane doing"><span class="nm">اللوحات</span><span class="files">RebarXSheet2 · SectionScene</span><ul>
-<li><span class="chip doing">في المراجعة</span><span><bdi dir="ltr">#1597</bdi>: لوحة القطاعات موصولة، والقطاعات بمقياس 1:20 حين لا يكفي 1:10 (<bdi dir="ltr">#1521</bdi> الجزء 2) <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1597">PR <bdi dir="ltr">#1597</bdi></a></span></li>
-<li><span class="chip todo">بعده</span><span>الجزء b من <bdi dir="ltr">#1501</bdi> (الحزم في اللوحة)، ثم الجزء c من <bdi dir="ltr">#1557</bdi> (مربع العنوان الجديد، 60 مم)، ثم b3b وb3c من <bdi dir="ltr">#1328</bdi>، و<bdi dir="ltr">#1359</bdi>، و<bdi dir="ltr">#1374</bdi>، و<bdi dir="ltr">#1411</bdi> و<bdi dir="ltr">#1410</bdi> و<bdi dir="ltr">#1412</bdi>، و<bdi dir="ltr">#1650</bdi>، وb4 <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328#issuecomment-7971225769"><bdi dir="ltr">#328</bdi></a></span></li>
+<li><span class="chip done">دُمج</span><span><bdi dir="ltr">#1597</bdi>: لوحة القطاعات موصولة، والقطاعات بمقياس 1:20 حين لا يكفي 1:10 (<bdi dir="ltr">#1521</bdi> الجزء 2)، 23 ديسمبر. Excel عليه الآن <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1668">PR <bdi dir="ltr">#1668</bdi></a></span></li>
+<li><span class="chip todo">بعده</span><span>الجزء b من <bdi dir="ltr">#1501</bdi> (الحزم في اللوحة)، ثم الجزء c من <bdi dir="ltr">#1557</bdi> (مربع العنوان الجديد، 60 مم)، ثم <bdi dir="ltr">#1655</bdi> (النوع الذي فيه أربعة أطوال أو أكثر من الأسياخ الرئيسية لا تُرسم له اللوحة 2 الآن)، ثم b3b وb3c من <bdi dir="ltr">#1328</bdi>، و<bdi dir="ltr">#1359</bdi>، و<bdi dir="ltr">#1374</bdi>، و<bdi dir="ltr">#1411</bdi> و<bdi dir="ltr">#1410</bdi> و<bdi dir="ltr">#1412</bdi>، و<bdi dir="ltr">#1650</bdi>، وb4 <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328#issuecomment-7972687406"><bdi dir="ltr">#328</bdi></a></span></li>
 </ul></li>
 <li class="lane doing"><span class="nm">النافذة</span><span class="files">RebarXContent · BbsSchedule</span><ul>
 <li><span class="chip done">دُمج</span><span><bdi dir="ltr">#1654</bdi>: النتائج بجانب المدخلات في Pile types وCage (<bdi dir="ltr">#1378</bdi>)، 23 ديسمبر <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1654">PR <bdi dir="ltr">#1654</bdi></a></span></li>
 <li><span class="chip doing">في التصميم</span><span>1299c: صف نوع الخازوق في Cage، وهو الفجوة الوحيدة في الإدخال: مناطق النوع P2 وما بعده لا تُدخل في النافذة حتى يُدمج <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1299"><bdi dir="ltr">#1299</bdi></a></span></li>
-<li><span class="chip doing">قيد العمل</span><span><bdi dir="ltr">#1377</bdi> الخطوة 3 (شكل الجدول): تستعمل ملفات النافذة حتى يبدأ بناء 1299c <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1377"><bdi dir="ltr">#1377</bdi></a></span></li>
+<li><span class="chip done">دُمج</span><span><bdi dir="ltr">#1665</bdi>: شكل الجدول، العناوين فوق قيمها والأعمدة تملأ الصفحة بالنسبة (<bdi dir="ltr">#1377</bdi> الخطوة 3)، 23 ديسمبر. Excel عليه الآن <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1665">PR <bdi dir="ltr">#1665</bdi></a></span></li>
+<li><span class="chip doing">قيد العمل</span><span>خيار محاذاة لكل عمود في الجدول، ليضع 1299c عمود No. في Cage على اليسار كما في v26 (<bdi dir="ltr">#1377</bdi>)</span></li>
+<li><span class="chip done">جاهز</span><span>قائمة مراجعة v26: ستة محاور لكل شاشة، وكل قطعة في النافذة تُقارَن بها قبل الدمج <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1644#issuecomment-7973478070"><bdi dir="ltr">#1644</bdi></a></span></li>
 <li><span class="chip todo">بعدها</span><span><bdi dir="ltr">#1649</bdi>: جدول الأسياخ في A4، بعد <bdi dir="ltr">#1648</bdi></span></li>
+<li><span class="chip todo">بعد المسار</span><span>تبويبا Details وHelp في اللوحة الجانبية، واسم «Plan» في صفحة Piles، كما في v26 (<bdi dir="ltr">#1681</bdi>)</span></li>
 </ul></li>
 <li class="lane waiting"><span class="nm">الأوزان</span><span class="files">BbsMasses</span><ul>
 <li><span class="chip waiting">ينتظر فتح جلسته</span><span><bdi dir="ltr">#1648</bdi>: وزن السيخ الواحد لأقرب 0.01 كجم، ووزن أسياخ كل خازوق لأقرب 0.1 كجم، ومجاميع الملخص من الصفوف المطبوعة، كما اتفقنا في <bdi dir="ltr">#788</bdi> <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1648"><bdi dir="ltr">#1648</bdi></a></span></li>
@@ -86,6 +89,7 @@ code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
 <h2 style="margin-top:28px">دُمج منذ صباح 22 ديسمبر</h2>
 <h3>النافذة</h3>
 <ul class="now">
+<li><span class="t">شكل الجدول: العناوين فوق قيمها، والأعمدة تملأ الصفحة بالنسبة كما في v26 (<bdi dir="ltr">#1377</bdi> الخطوة 3). Excel عليه الآن.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1665">PR <bdi dir="ltr">#1665</bdi></a></li>
 <li><span class="t">النتائج بجانب المدخلات في Pile types وCage. دُمج أولًا باسم <bdi dir="ltr">#1607</bdi>، ثم رجع بسبب عطل متقطّع في اختبارات x86 لا علاقة له بالتغيير، وأُعيد دمجه. Excel عليه الآن.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1654">PR <bdi dir="ltr">#1654</bdi></a></li>
 <li><span class="t">ضغطة واحدة تكفي على قائمة العرض أو النوع في لوحة الرسم بعد تعديل مفتوح (<bdi dir="ltr">#1574</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1605">PR <bdi dir="ltr">#1605</bdi></a></li>
 <li><span class="t">كل نوع قيمة بشكله، ومفتاح الأشكال فوق أول جدول، وعمود From–to واحد، وPile count مشتق (<bdi dir="ltr">#1377</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1562">PR <bdi dir="ltr">#1562</bdi></a></li>
@@ -96,6 +100,7 @@ code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
 </ul>
 <h3>الحسابات</h3>
 <ul class="now">
+<li><span class="t">التقريب كما يقول BS 8666، وخانة بجانب الكود في Settings بدل خيار التقريب القديم (<bdi dir="ltr">#1556</bdi>). وأُعيد اختبار K-02 الذي سقط منه، في <bdi dir="ltr">#1673</bdi>.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1626">PR <bdi dir="ltr">#1626</bdi></a></li>
 <li><span class="t">الوصلة الفارغة تأخذ وصلة ACI 318-19 (<bdi dir="ltr">#1368</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1409">PR <bdi dir="ltr">#1409</bdi></a></li>
 <li><span class="t">إشعارات القص K-04 إلى K-06: كيف يُقطع كل سيخ رئيسي من أسياخ المخزون (<bdi dir="ltr">#1447</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1492">PR <bdi dir="ltr">#1492</bdi></a></li>
 <li><span class="t">الأسياخ الرئيسية التي تتوقف تنتهي عند منطقتها، مع خيار في Settings لتمديدها (<bdi dir="ltr">#1500</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1534">PR <bdi dir="ltr">#1534</bdi></a></li>
@@ -106,13 +111,14 @@ code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
 </ul>
 <h3>اللوحات والتصدير</h3>
 <ul class="now">
+<li><span class="t">لوحة القطاعات موصولة: النوع الذي فيه أكثر من ثلاثة قطاعات تُرسم قطاعاته في اللوحة 3، والقطاعات بمقياس 1:20 حين لا يكفي 1:10 (<bdi dir="ltr">#1521</bdi>). دُمج أولًا ثم رجع بسبب عطل متقطّع في الاختبارات، وأُعيد دمجه. والخوازيق الأعرض من Ø2400 بثلاثة قطاعات ما زالت تُرفض (<bdi dir="ltr">#1670</bdi>، بعد المسار).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1668">PR <bdi dir="ltr">#1668</bdi></a></li>
 <li><span class="t">بُعد القوس في DWG وDXF صار بُعد قوس حقيقيًا (<bdi dir="ltr">#1328</bdi> a3).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1404">PR <bdi dir="ltr">#1404</bdi></a></li>
 <li><span class="t">مسقط المفتاح في اللوحة 2، وتفاصيل الحلزون والحلقة (<bdi dir="ltr">#1314</bdi> b).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1406">PR <bdi dir="ltr">#1406</bdi></a></li>
 <li><span class="t">الواجهة بمقياس النوع، والحلزون الحقيقي، وتسمية كل سيخ وحلزون ومنطقة حلقة ووصلة (<bdi dir="ltr">#1328</bdi> b1 إلى b3a).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1546">PR <bdi dir="ltr">#1546</bdi></a></li>
 <li><span class="t">ملاحظات النموذج فوق PROJECT NOTES، وملاحظة الوصلة الفارغة المرفوعة (<bdi dir="ltr">#1450</bdi>، <bdi dir="ltr">#1481</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1457">PR <bdi dir="ltr">#1457</bdi></a></li>
 <li><span class="t">DATE من أحدث مراجعة، و«1 PILE» لخازوق واحد.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1502">PR <bdi dir="ltr">#1502</bdi></a></li>
 <li><span class="t">الحلزون بعرضه: خط خفيف في الواجهة، وعرض السيخ في التفاصيل (<bdi dir="ltr">#1518</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1585">PR <bdi dir="ltr">#1585</bdi></a></li>
-<li><span class="t">وحدات القطاعات وبنّاء لوحة القطاعات، غير موصول حتى <bdi dir="ltr">#1597</bdi> (<bdi dir="ltr">#1521</bdi> الجزء 1).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1620">PR <bdi dir="ltr">#1620</bdi></a></li>
+<li><span class="t">وحدات القطاعات وبنّاء لوحة القطاعات، ووصّله <bdi dir="ltr">#1597</bdi> (<bdi dir="ltr">#1521</bdi> الجزء 1).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1620">PR <bdi dir="ltr">#1620</bdi></a></li>
 </ul>
 </div></section>
 <footer class="band" style="padding-top:0"><div class="wrap">

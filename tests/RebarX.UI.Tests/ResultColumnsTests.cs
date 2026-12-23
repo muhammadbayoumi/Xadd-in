@@ -31,16 +31,22 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "Mass per pile", "Mass", "Checks" }, columns.Select(c => c.Header));
             // The sheet's own formats for its masses (BbsMasses.ByTypeColumns), found by their words.
             Assert.Equal(new[] { "0.0", "0.0", null }, columns.Select(c => c.NumberFormat));
+            // Masses in kg, as the owner answered (#1378 -7945365417) and the sheet's own line says (RebarXBbs.Units); the
+            // window's header shows it after the words (#1377 Q2 A). Checks is words, with no unit.
+            Assert.Equal(new[] { "kg", "kg", null }, columns.Select(c => c.Unit));
+            Assert.Contains("masses in " + columns[0].Unit, RebarXBbs.Units);
             // Right after Pile count, as the study's map placed them (row 11, -7943814720) and concept v26 draws them.
             Assert.All(columns, c => Assert.Equal(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), c.After));
             Assert.All(columns, c => Assert.Equal(TableEditorWords.Pending, c.Description));
         }
 
         [Theory]
-        [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { TableEditor.WholeNumberFormat })]
-        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", TableEditor.WholeNumberFormat, null })]
-        [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { TableEditor.WholeNumberFormat, TableEditor.WholeNumberFormat })]
-        public void A_zone_table_shows_its_zones_results_after_its_last_column(string table, string[] headers, string[] formats)
+        [InlineData(PileTables.Longitudinal, new[] { "Clear spacing" }, new[] { TableEditor.WholeNumberFormat }, new[] { "mm" })]
+        [InlineData(PileTables.Spiral, new[] { "Turns", "Spiral length", "Bars" }, new[] { "0.0", TableEditor.WholeNumberFormat, null },
+                    new[] { null, "mm", null })]
+        [InlineData(PileTables.Rings, new[] { "Rings", "Cut length" }, new[] { TableEditor.WholeNumberFormat, TableEditor.WholeNumberFormat },
+                    new[] { null, "mm" })]
+        public void A_zone_table_shows_its_zones_results_after_its_last_column(string table, string[] headers, string[] formats, string[] units)
         {
             TableSchema schema = RebarXTables.Find(table);
             IReadOnlyList<DerivedColumn> columns = Results(Reads()).ZoneColumns(schema);
@@ -48,6 +54,11 @@ namespace RebarX.UI.Tests
             Assert.Equal(headers, columns.Select(c => c.Header));
             Assert.Equal(formats, columns.Select(c => c.NumberFormat));
             Assert.All(columns, c => Assert.Equal(schema.Columns.Last().Header, c.After));
+            // A zone's lengths in mm (#1378 -7945365417), the unit of its table's lengths and of the sheet's (RebarXBbs.Units);
+            // a count, such as Turns or Rings, has none.
+            Assert.Equal(units, columns.Select(c => c.Unit));
+            Assert.Equal("mm", schema.FindColumn(RebarXTables.HeaderOf(table, RebarXTables.Length)).Unit);
+            Assert.Contains("Lengths and dimensions in mm", RebarXBbs.Units);
         }
 
         [Fact]
@@ -223,8 +234,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("4175, 4225") }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
-        // Main bars of 25 mm, then 22: two ring marks, which Settings' 25 mm rounding gives one cut length. The zone shows that
-        // length once, as a number, not twice in words (#1607's gate, tests SHOULD-1).
+        // Main bars of 25 mm, then 22: two ring marks, which the code's 25 mm rounding gives one cut length (the box beside the code,
+        // ticked, #1556). The zone shows that length once, as a number, not twice in words (#1607's gate, tests SHOULD-1).
         [Fact]
         public void A_ring_zone_of_two_marks_of_one_cut_length_shows_one_number()
         {
@@ -237,7 +248,9 @@ namespace RebarX.UI.Tests
         }
 
         // Two ring zones meet at 10,000 mm: the lower zone's first ring there is left out, since the upper zone's last ring
-        // is there (PileScheduleBuilder.RingPositions), so each zone's rings are its own.
+        // is there (PileScheduleBuilder.RingPositions), so each zone's rings are its own. The ring inside the 25 mm bars is
+        // 976 mm across, which the code's rounding takes down to 975 (#1556, the owner's own example): it is cut 3975 long,
+        // where 976 gave 4000.
         [Fact]
         public void Two_ring_zones_each_show_their_own_rings()
         {
@@ -246,7 +259,7 @@ namespace RebarX.UI.Tests
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
-            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromNumber(4000) },
+            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromNumber(3975) },
                          Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
@@ -265,7 +278,7 @@ namespace RebarX.UI.Tests
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
-            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3950, 4000") },
+            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3950, 3975") },
                          Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
@@ -287,7 +300,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(CellValue.FromText(Cell(10) + " (last " + Cell(1250) + ")"),
                                  Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads)[0]);
                     reads = BoundaryRings();
-                    Assert.Equal(CellValue.FromText(Cell(3950) + ", " + Cell(4000)),
+                    Assert.Equal(CellValue.FromText(Cell(3950) + ", " + Cell(3975)),
                                  Values(Results(reads), PileTables.Rings, RebarXResults.CutLength, reads)[1]);
                 }
             }

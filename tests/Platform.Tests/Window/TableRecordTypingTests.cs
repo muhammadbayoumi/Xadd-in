@@ -16,7 +16,7 @@ namespace Platform.Tests.Window
     /// grid's commit as one Set, as a typed cell does. The view is never shown: handles are made, nothing is drawn on screen,
     /// and the store is in memory, as in <see cref="TableViewAddTests"/>.
     /// </summary>
-    public class TableRecordTypingTests
+    public partial class TableRecordTypingTests
     {
         private static readonly WindowTheme Light = WindowTheme.From(PackRegistry.ClayLight);
 

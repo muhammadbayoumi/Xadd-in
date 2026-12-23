@@ -113,7 +113,7 @@ internal static class Program
              "bottom_cover", p.BottomCover, "size_change_lap_bar", p.SizeChangeLapBar.ToString(),
              "size_change_lap_position", p.SizeChangeLapPosition.ToString(), "added_bars_start", p.AddedBarsStart.ToString(),
              "lap_clear_spacing", p.LapClearSpacing.ToString(), "ring_distribution", p.RingDistribution.ToString(),
-             "spiral_end_turns", p.SpiralEndTurns.ToString(), "rounding", p.CutLengthRounding.ToString(),
+             "spiral_end_turns", p.SpiralEndTurns.ToString(), "rounding", p.RoundAsCode == null ? "Refused" : p.RoundAsCode.Value ? "AsCode" : "OneMm",
              "key_plan", p.KeyPlanPiles.ToString(), "test_title", p.TestPileTitle.ToString(),
              "spacer_fewest", p.SpacerFewestOrDefault, "spacer_spacing", p.SpacerSpacingOrDefault,
              "csl_diameter", p.CslTubeDiameterOrDefault, "csl_above", p.CslAboveCutOffOrDefault,
@@ -247,10 +247,10 @@ internal static class Cases
                                          LapClearSpacing lapClear = LapClearSpacing.PairAsOneBar,
                                          RingDistribution rings = RingDistribution.FromTopWithBottomRing,
                                          SpiralEndTurns ends = SpiralEndTurns.OneAndAHalf,
-                                         CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm,
+                                         bool roundAsCode = true,
                                          KeyPlanPiles keyPlan = KeyPlanPiles.Type,
                                          TestPileTitle testTitle = TestPileTitle.TestPileType)
-        => new PilePreferences(12000, lapLong, lapSpiral, lapRing, 100, sizeBar, sizePos, added, lapClear, rings, ends, rounding,
+        => new PilePreferences(12000, lapLong, lapSpiral, lapRing, 100, sizeBar, sizePos, added, lapClear, rings, ends, roundAsCode,
                                BarShapeReference.Bs8666Of2005, keyPlan, cover, projection, embedment, bottomCover,
                                concreteGrade: "C35/45", steelGrade: "B500B", testPileTitle: testTitle);
 
@@ -285,7 +285,7 @@ internal static class Cases
         {
             Id = "cs02", Title = "The sample pile P1 (the reference case)",
             Purpose = "D 1200, cage 18 m: bars curtailed 20 to 10, spiral 100 then 150, typed laps 60d, cap 1500.",
-            Project = new PileProject(Prefs(lapLong: 60, lapSpiral: 60, lapRing: 60, rounding: CutLengthRounding.OneMm),
+            Project = new PileProject(Prefs(lapLong: 60, lapSpiral: 60, lapRing: 60, roundAsCode: false),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 24) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
@@ -351,7 +351,7 @@ internal static class Cases
             Project = new PileProject(Prefs(lapLong: 50, lapSpiral: 40, lapRing: 30, sizeBar: SizeChangeLapBar.Smaller,
                                             sizePos: SizeChangeLapPosition.LowerBarsRunUp, added: AddedBarsStart.AtZoneTop,
                                             lapClear: LapClearSpacing.EachBarAlone, rings: RingDistribution.EvenWithBothEnds,
-                                            ends: SpiralEndTurns.None, rounding: CutLengthRounding.OneMm,
+                                            ends: SpiralEndTurns.None, roundAsCode: false,
                                             keyPlan: KeyPlanPiles.Project),
                 new[] { new PileTypeRow(0, "R1", 1000, 75, 16000, null), new PileTypeRow(1, "R2", 1000, 75, 16000, null) },
                 new[]
