@@ -353,7 +353,7 @@ namespace mbi.gallery
         private static Marker GridMarker(Form form, string header, int row, string element)
         {
             TableEditor grid = Descendants(form).OfType<TableEditor>().First();
-            DataGridViewColumn col = grid.Columns.Cast<DataGridViewColumn>().First(c => c.HeaderText == header);
+            DataGridViewColumn col = grid.Columns.Cast<DataGridViewColumn>().First(c => c.Name == header);
             return new Marker(element, grid, () => grid.GetCellDisplayRectangle(col.Index, row, false));
         }
 
@@ -361,7 +361,7 @@ namespace mbi.gallery
         private static void ShowColumn(Form form, string header)
         {
             DataGridView grid = Descendants(form).OfType<TableEditor>().First();
-            DataGridViewColumn col = grid.Columns.Cast<DataGridViewColumn>().First(c => c.HeaderText == header);
+            DataGridViewColumn col = grid.Columns.Cast<DataGridViewColumn>().First(c => c.Name == header);
             if (grid.GetColumnDisplayRectangle(col.Index, false).Width < col.Width) grid.FirstDisplayedScrollingColumnIndex = col.Index;
         }
 
