@@ -52,12 +52,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_left_out_adds_nothing_to_the_masses_by_size()
         {
-            // P2's ring zone has no size (V-01), so P2 is left out; P1 is whole. Every bar of both is size 16.
+            // P2 has no Diameter (V-01), so P2 is left out; P1 is whole. Every bar of both is size 16.
             PileSchedule schedule = Schedule(1,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", double.NaN, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 16) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 16, 150), new SpiralZoneRow(1, "P2", 0, 12000, 16, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500) });
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
             PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1");
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).BySize;
@@ -69,21 +69,21 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Masses_by_type_keep_a_row_for_each_type_left_out()
+        public void Masses_by_type_keep_a_row_for_each_type_with_the_rules_that_left_bars_out()
         {
-            // P1 is whole. P2's ring zone has no size (V-01) and its spiral zone stops at 6000 of a 12000 cage (Z-01). P3 is
-            // and P4 are each typed twice (V-03), so the core builds neither. Two piles of each type row.
+            // P1 is whole. P2's ring zone has no size (V-01) and its spiral zone stops at 6000 of a 12000 cage (Z-01), so its
+            // main bars alone are weighed. P3 has no Diameter (V-01) and no zone (Z-02), so it is left out. Two piles of each.
             PileSchedule schedule = Schedule(2,
                 new[]
                 {
                     new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null),
-                    new PileTypeRow(2, "P3", 1000, 75, 12000, null), new PileTypeRow(3, "P3", 1000, 75, 12000, null),
-                    new PileTypeRow(4, "P4", 1000, 75, 12000, null), new PileTypeRow(5, "P4", 1000, 75, 12000, null),
+                    new PileTypeRow(2, "P3", double.NaN, 75, 12000, null),
                 },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 6000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500) });
-            PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1");
+            PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1"), p2 = schedule.Types.Single(t => t.Mark == "P2");
+            Assert.All(p2.Bars, b => Assert.Equal(BarRole.Longitudinal, b.Role));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
 
@@ -91,11 +91,10 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 new[] { CellValue.FromText("P1"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(Printed(p1.Bars) / 2)), CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
-                new[] { CellValue.FromText("P2"), CellValue.FromNumber(2), CellValue.Empty, CellValue.Empty, CellValue.FromText("V-01, Z-01") },
-                new[] { CellValue.FromText("P3"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("V-03") },
-                new[] { CellValue.FromText("P4"), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("V-03") },
+                new[] { CellValue.FromText("P2"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(Printed(p2.Bars) / 2)), CellValue.FromNumber(Printed(p2.Bars)), CellValue.FromText("V-01, Z-01") },
+                new[] { CellValue.FromText("P3"), CellValue.FromNumber(2), CellValue.Empty, CellValue.Empty, CellValue.FromText("V-01, Z-02") },
             }, table.Rows);
-            Assert.Equal(new[] { CellValue.FromText("Total written"), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
+            Assert.Equal(new[] { CellValue.FromText("Total written"), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(BbsSchedule.Kg(Printed(p1.Bars) + Printed(p2.Bars))), CellValue.Empty },
                          table.TotalRow);
         }
 
@@ -169,12 +168,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_left_out_with_no_piles_has_an_empty_count()
         {
-            // P1 has no piles, and its ring zone has no size (V-01), so it is left out with a count of 0.
+            // P1 has no piles and no Diameter (V-01), so it is left out with a count of 0.
             PileSchedule schedule = Schedule(0,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new PileTypeRow(0, "P1", double.NaN, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
             Assert.Equal(0, schedule.Types.Single().Piles);
 
             IReadOnlyList<CellValue> row = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType.Rows.Single();
@@ -200,7 +199,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void An_Error_that_blocks_nothing_makes_the_totals_read_total_written()
+        public void A_Warning_that_leaves_a_value_out_makes_the_totals_read_total_written()
         {
             // P1 types 2.5 piles while its one pile counts it: the typed count is refused, and blocks nothing.
             PileSchedule schedule = Schedule(1,
@@ -208,12 +207,56 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Empty(schedule.Issues.Single(i => i.Severity == IssueSeverity.Error).Blocks);
+            Assert.Equal(IssueSeverity.Warning, schedule.Issues.Single(i => i.RuleId == PileRules.ValueImpossible).Severity);
 
             BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
 
             Assert.Equal("P1", masses.ByType.Rows.Single()[0].Text);
             Assert.Equal(new[] { "Total written", "Total written" }, new[] { masses.BySize.TotalRow[0].Text, masses.ByType.TotalRow[0].Text });
+        }
+
+        [Fact]
+        public void A_type_written_without_its_rings_names_the_rule_beside_its_mass()
+        {
+            // P1's ring zone has no size (V-01): its other bars are weighed, and the total says it is partial (#1839).
+            PileSchedule schedule = Schedule(2,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+
+            ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
+
+            IReadOnlyList<CellValue> row = table.Rows.Single();
+            Assert.Equal("P1 2 V-01", row[0].Text + " " + row[1].Number + " " + row[4].Text);
+            Assert.Equal(Printed(schedule.Types.Single().Bars), row[3].Number);
+            Assert.Equal("Total written", table.TotalRow[0].Text);
+        }
+
+        [Fact]
+        public void A_pile_count_that_cannot_be_used_shows_no_count_and_names_its_rule()
+        {
+            // No pile names P1, and it types 2.5: 0 piles, which nobody typed.
+            PileSchedule schedule = Schedule(0,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 2.5) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new RingZoneRow[0]);
+
+            ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
+
+            IReadOnlyList<CellValue> row = table.Rows.Single();
+            Assert.Equal((CellKind.Empty, "V-01"), (row[1].Kind, row[4].Text));
+            Assert.Equal("Total written", table.TotalRow[0].Text);
+        }
+
+        [Fact]
+        public void A_value_that_is_only_replaced_leaves_the_totals_reading_total()
+        {
+            // A stock length of 0: 12000 is used, and nothing is left out (#1839).
+            BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(PileInput.Read(Example.Workbook(Example.SettingsWithStock(0)))));
+
+            Assert.Equal(new[] { "Total", "Total" }, new[] { masses.BySize.TotalRow[0].Text, masses.ByType.TotalRow[0].Text });
         }
 
         [Fact]
@@ -235,9 +278,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void No_type_written_leaves_no_total_by_size_and_a_total_of_zero_by_type()
         {
-            // A stock length of 0 is refused (V-01), and its Error blocks every role of every type.
-            var project = new PileProject(new PilePreferences(0, 40, 60, 40, 100),
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+            // P1 has no Diameter (V-01), so none of its bars can be made.
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100),
+                new[] { new PileTypeRow(0, "P1", double.NaN, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) },

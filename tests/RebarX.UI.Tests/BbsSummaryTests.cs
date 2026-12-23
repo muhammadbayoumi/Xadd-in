@@ -55,26 +55,40 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_left_out_is_named_with_its_rule_ids()
         {
-            // P1's ring zone has no size (V-01), so P1, the only type, is left out.
+            // P1 has no Diameter (V-01), so P1, the only type, is left out.
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 0, 75, 18000, 24));
+
+            Assert.Equal(new[]
+            {
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0",
+                "P1 is not written: V-01.",
+                "RebarX_PileTypes row 5, Diameter: Diameter is 0 mm; it must be more than 0 and at most 10,000 mm. P1's bars are left out",
+            }, Lines(types));
+        }
+
+        [Fact]
+        public void A_type_written_without_some_of_its_bars_says_which_with_the_rule_ids()
+        {
+            // P1's ring zone has no size (V-01): the rest of P1 is written (#1839).
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
-                "P1 is not written: V-01.",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "P1 is written without its rings: V-01.",
                 ExampleLap,
-                "RebarX_RingZones row 5, Bar: V-01 Error (type P1, field Bar, value 0, min 4, max 60)",
+                "RebarX_RingZones row 5, Bar: Bar is 0 mm; it must be 4 to 60 mm. P1's rings are left out",
             }, Lines(rings));
         }
 
         [Fact]
-        public void A_type_stopped_by_two_rules_lists_both()
+        public void A_type_without_two_of_its_bars_lists_both_rules()
         {
             // P1's ring zone has no size (V-01), and its spiral zones cover 3000 of its 18000 mm cage (Z-01).
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
             TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100));
 
-            Assert.Contains("P1 is not written: V-01, Z-01.", Lines(rings, spiral));
+            Assert.Contains("P1 is written without its spiral and rings: V-01, Z-01.", Lines(rings, spiral));
         }
 
         [Fact]
@@ -132,13 +146,13 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Text_in_an_optional_number_column_counts_as_one_error_with_the_cores_on_it()
         {
-            // P1's Cover is text: the platform's WrongType is an Error, and the core refuses the blank it reads (V-01) on the
+            // P1's Cover is text: the platform's WrongType is an Error, and the core warns of the blank it reads (V-01) on the
             // same cell, so the two are one finding (#587).
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, "wide", 18000, 24));
 
             IReadOnlyList<string> lines = Lines(types);
 
-            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 0", lines[0]);
+            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 1", lines[0]);
         }
 
         [Fact]
@@ -170,17 +184,18 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void An_error_in_settings_names_its_row_and_leaves_no_ring_line()
+        public void A_setting_that_is_replaced_names_both_values_and_leaves_every_type_complete()
         {
-            // A stock length of 0 is refused (V-01), and its Error stops every type.
+            // A stock length of 0 (V-01): 12000 is used (#1839).
             TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                                 "Pair as one bar", "From top with bottom ring", "One and a half"));
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 0",
-                "P1 is not written: V-01.",
-                "RebarX_Settings row 5, Stock length: V-01 Error (field StockLength, value 0, min 1000, max 30000)",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Every pile type is complete.",
+                "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm",
+                ExampleLap,
             }, Lines(settings));
         }
 
@@ -196,7 +211,7 @@ namespace RebarX.UI.Tests
             IReadOnlyList<string> lines = Lines(piles, settings);
 
             Assert.Contains(lines, l => l.Contains("cutOff -2.1, toe -10.1,"));
-            Assert.Contains(lines, l => l.Contains("(field StockLength, value empty, min 1000, max 30000)"));
+            Assert.Contains(lines, l => l.Contains("Stock length is blank or not a number; 12,000 mm is used."));
         }
 
         [Fact]

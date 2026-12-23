@@ -42,9 +42,9 @@ namespace Gallery.Tests
         // P1 zone 1, whose Count is 20 (TableEditorSamples.LongitudinalRows).
         private const int ZoneRow = 0;
         private const string SampleCount = "20";
-        // No bar is an Error (V-01) that leaves P1 out: confirmed inside the press, it puts "Not drawn: P1 (Error)" above the
-        // views, which would move the view pressed from under the pointer before the button comes up.
-        private const string LeavesP1Out = "0";
+        // 400 main bars run into each other (S-01), which leaves P1 out: confirmed inside the press, it puts its "Not drawn"
+        // line above the views, which would move the view pressed from under the pointer before the button comes up.
+        private const string LeavesP1Out = "400";
 
         [Theory]
         [InlineData("clay-light-data-drawing", SheetView, null)]
@@ -74,10 +74,10 @@ namespace Gallery.Tests
                 Assert.True(View(form, other).Checked, other + " after one press, with " + (typed ?? "no value") + " open");
                 Assert.False(View(form, other == SheetView ? DrawingsView : SheetView).Checked, state);
                 Assert.Equal(other == SheetView, Descendants(form).OfType<DrawingCanvas>().Any(c => c.Visible && c.AccessibleName.StartsWith(SheetView + ", ", StringComparison.Ordinal)));
-                // The drawings follow the value confirmed: with no bar, P1 is listed as not drawn and P2 is shown.
+                // The drawings follow the value confirmed: with bars that run into each other, P1 is listed as not drawn and P2 is shown.
                 if (typed == LeavesP1Out)
                 {
-                    Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (Error)");
+                    Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (bars run into each other)");
                     Assert.Equal(new object[] { "P2", "P3" }, TypeList(form).Items.Cast<object>());
                     Assert.Equal("P2", TypeList(form).SelectedItem);
                 }
@@ -147,7 +147,7 @@ namespace Gallery.Tests
 
                 Assert.Equal(1, entered);
                 Assert.False(zones.IsCurrentCellInEditMode);
-                Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (Error)");
+                Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (bars run into each other)");
                 Assert.Equal(new object[] { "P2", "P3" }, TypeList(form).Items.Cast<object>());
                 Assert.Empty(thrown);
             });
@@ -236,7 +236,7 @@ namespace Gallery.Tests
 
                 List<Exception> thrown = Press(drawing, on);
 
-                Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (Error)");
+                Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (bars run into each other)");
                 DrawingCanvas next = Drawing(form, "Elevation, P2");
                 Assert.True(next.Selected.IsEmpty);
                 AssertFitted(next);
@@ -245,7 +245,7 @@ namespace Gallery.Tests
         }
 
         // #1439: one press on a type's "Not drawn" line opens the Issues tab on its Error, with a value left open or none, even
-        // where that value moves the line: "0" leaves P1 out too, whose line comes above P4's.
+        // where that value moves the line: "400" leaves P1 out too, whose line comes above P4's.
         [Theory]
         [InlineData(null)]
         [InlineData("19")]
@@ -268,7 +268,7 @@ namespace Gallery.Tests
                 FindingsList list = Descendants(form).OfType<FindingsList>().Single(l => l.Visible);
                 DataGridView rows = Descendants(list).OfType<DataGridView>().Single();
                 Assert.True(rows.Focused, "the row has the focus");
-                Assert.Contains("SpiralBars/P4", list.Shown.ElementAt(rows.CurrentCellAddress.Y).Blocks);
+                Assert.Contains("Drawing/P4", list.Shown.ElementAt(rows.CurrentCellAddress.Y).Blocks);
             });
         }
 
@@ -323,7 +323,7 @@ namespace Gallery.Tests
         private static readonly Point OnItsWords = new Point(30, 8);
 
         private static LinkLine NotDrawn(Form form, string mark) =>
-            Descendants(form).OfType<LinkLine>().Single(l => !l.IsDisposed && l.Text == "Not drawn: " + mark + " (Error)");
+            Descendants(form).OfType<LinkLine>().Single(l => !l.IsDisposed && l.Text == "Not drawn: " + mark + " (bars run into each other)");
 
         // An edit with no press on a drawing leaves the pane as before #1603: the drawings fitted, nothing selected.
         [Fact]

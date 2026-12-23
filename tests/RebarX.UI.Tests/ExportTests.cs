@@ -444,9 +444,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Export_WhereNoTypeIsDrawn_SaysSo()
         {
-            // No spiral zone (Z-02) leaves P1, the only type, out: the window's own «Not available yet» said nothing of it (#1439).
+            // Turns that run into each other (V-01) leave P1, the only type, out: the window's own «Not available yet» said nothing of it (#1439).
             var reader = Reader.Example();
-            reader.Add(new[] { Sheet.Read(RebarXTables.SpiralZones) });
+            reader.Add(new[] { Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12)) });
             using (var content = Content(new Context(), reader))
             using (content.CreateTabBody(RebarXDrawingTab.TabId))
                 Assert.Equal((ButtonState.Inactive, "No pile type is drawn, so there's no sheet to export."), (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
@@ -591,6 +591,47 @@ namespace RebarX.UI.Tests
                 Typed[0], Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),
             }).ToArray()),
         };
+
+        // A setting the core replaces prints as the value the bars are made with, not as it was typed (#1839).
+        [Fact]
+        public void SheetView_PrintsTheSettingsTheScheduleUsed()
+        {
+            Reader reader = Reader.Example();
+            reader.Add(new[] { Example.Settings(Sheet.Row(0, 60, 60, 60, 25)) });
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Choices(body)[1].Checked = true;
+                string words = string.Join(" ", Texts(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1").Scene));
+                Assert.Contains("CUT FROM 12,000 mm STOCK", words.Replace("\n", " "));
+            }
+        }
+
+        // Docs' case 13: a Cage length typed 9 for 9,000 (#1839). Its bars are made, and no sheet holds them: the view and the
+        // export name the cause, not only that the drawings don't fit.
+        [Fact]
+        public void SheetView_OfACageShorterThanThePileIsWide_NamesItsCageLength_AndSoDoesTheExport()
+        {
+            const string why = "P1 has no Sheet 2: its Cage length, 9 mm, is too short to draw. Lengths are in mm.";
+            Reader reader = Reader.Example();
+            object[] settings = Example.SettingsRow();
+            settings[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Projection)] = 40;
+            settings[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Embedment)] = 75;
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 9, 24)), Example.Settings(settings),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 9000, 12, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
+            });
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Choices(body)[1].Checked = true;
+                Assert.Equal(why, body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1").NoSceneText);
+                Assert.Equal((ButtonState.Inactive, why), (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
+            }
+        }
 
         [Fact]
         public void NoSheetWords_SayOnlyWhatIsKnown()

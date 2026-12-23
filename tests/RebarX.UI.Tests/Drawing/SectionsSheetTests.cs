@@ -363,17 +363,18 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void ATypeAnErrorStopped_IsRefused_ByTheSectionsSheet_AsBySheet2()
+        public void ATypeWhoseBarsCollide_IsRefused_ByTheSectionsSheet_AsBySheet2()
         {
-            // At 3700 mm an Error stops the ring bars (the type's Blocked list), so no scene draws the type (PileScenes.Drawable).
-            PileTypeSchedule four = Four(3700), three = Three(3700);
-            Assert.NotEmpty(four.Blocked);
-            Assert.Equal(PileLeftOutReason.Error, PileScenes.Refusal(four));
+            // Rings no further apart than their bar's size run into each other, so no scene draws the type (PileScenes.Drawable).
+            var rings = new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 20) };
+            PileTypeSchedule four = Four(1200, rings);
+            PileTypeSchedule three = RebarXSheet2Tests.Type(1200, 18000, TwoRuns(), new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 18000, 150) }, null, rings);
+            Assert.Equal(PileLeftOutReason.BarsCollide, PileScenes.Refusal(four));
             foreach (ArgumentException e in new[] { Assert.Throws<ArgumentException>(() => Sheet3(four)),
                                                     Assert.Throws<ArgumentException>(() => Sheet2(three, 3)) })
             {
                 Assert.Equal("type", e.ParamName);
-                Assert.StartsWith("The pile type is not drawn: an Error stopped it.", e.Message);
+                Assert.StartsWith("The pile type is not drawn: its drawing stops.", e.Message);
             }
         }
 

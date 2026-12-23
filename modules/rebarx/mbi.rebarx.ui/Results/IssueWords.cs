@@ -14,7 +14,8 @@ namespace mbi.rebarx.ui.results
     /// #706 took its parts. Each has a title and a line under it. Lengths read in mm with a thousands separator, and a bar
     /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). K-04's line goes on with its suggestion, where the
     /// core gives one (<see cref="Suggestion"/>). K-07 to K-09, on the project's steel and concrete grades, have words too
-    /// (#1527, #1800), and so has K-10, on a bundle of three's lap (#1580). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
+    /// (#1527, #1800), and so has K-10, on a bundle of three's lap (#1580). So have the rules that warn
+    /// and let the drawing go on, or stop it where bars run into each other (#1839; <see cref="FindingWords"/>). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
     {
@@ -104,7 +105,8 @@ namespace mbi.rebarx.ui.results
                     break;
                 }
                 default:
-                    return false;
+                    if (!FindingWords.TryWord(issue, data, out title, out detail)) return false;
+                    break;
             }
             if (data.Failed)
             {
@@ -189,14 +191,14 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>Parts joined as a sentence lists them: "a", "a and b", "a, b and c".</summary>
-        private static string And(IList<string> parts)
+        internal static string And(IList<string> parts)
         {
             if (parts.Count < 2) return string.Concat(parts);
             return string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[parts.Count - 1];
         }
 
         /// <summary>An issue's data, read for words: a value it lacks, or a number that does not read, fails the words.</summary>
-        private sealed class Reader
+        internal sealed class Reader
         {
             private readonly Issue _issue;
 
@@ -264,6 +266,15 @@ namespace mbi.rebarx.ui.results
                 double value = Number(key);
                 if (Failed || value != Math.Floor(value) || value > int.MaxValue) Failed = true;
                 return Failed ? 0 : (int)value;
+            }
+
+            /// <summary>A number that may be blank (NaN) or without end, as a value typed wrong can be.</summary>
+            internal double Any(string key)
+            {
+                double value;
+                if (double.TryParse(Text(key), NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return value;
+                Failed = true;
+                return 0;
             }
 
             internal double Number(string key)

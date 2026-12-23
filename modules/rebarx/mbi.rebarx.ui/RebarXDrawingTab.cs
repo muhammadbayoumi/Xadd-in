@@ -414,15 +414,16 @@ namespace mbi.rebarx.ui
             _context?.Redraw();
         }
 
-        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). An Error's line is a link to
-        // the issues that stop the type (#1439); a proportion's is words alone, as the drawings leave that type out by a rule of
-        // their own and no issue need say it. A type's line stays the control it was while its words do.
+        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). Its line is a link to
+        // the issues that stop the type (#1439), as where its bars run into each other (#1839); a proportion's is words alone, as
+        // the drawings leave that type out by a rule of their own and no issue need say it. A type's line stays the control it
+        // was while its words do.
         private Label[] NotDrawnLines(PileDrawings drawings)
         {
             if (drawings == null) return new Label[0];
             return drawings.LeftOut.Select(type =>
             {
-                string words = "Not drawn: " + type.Mark + " (" + type.Reason + ")";
+                string words = "Not drawn: " + type.Mark + " (" + type.Why + ")";
                 return _notDrawn.FirstOrDefault(line => InBody(line) && line.Text == words) ?? NotDrawnLine(type, words);
             }).ToArray();
         }
@@ -430,7 +431,7 @@ namespace mbi.rebarx.ui
         private Label NotDrawnLine(PileLeftOut type, string words)
         {
             Label line = null;
-            if (type.Reason == PileLeftOutReason.Error && ShowWhatStops != null)
+            if (type.Reason != PileLeftOutReason.Proportion && ShowWhatStops != null)
             {
                 LinkLine link = _context.CreateLink(words);
                 string mark = type.Mark;
@@ -645,8 +646,11 @@ namespace mbi.rebarx.ui
         /// <param name="refusal">What the sheet's making threw.</param>
         internal static string NoSheetText(string mark, string sheet, PileTypeSchedule type, Exception refusal)
         {
-            string why = RebarXSheet2.IsNoFit(refusal) ? "its drawings don't fit on the sheet"
-                : !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type)) ? "its Cage length is too long or too short to draw on the sheet"
+            bool noFit = RebarXSheet2.IsNoFit(refusal), proportion = !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type));
+            // A cage shorter than the pile is wide is named, with the unit it was likely typed without (#1839).
+            string why = (noFit || proportion) && PileScenes.ShortCage(type) != null ? PileScenes.ShortCage(type)
+                : noFit ? "its drawings don't fit on the sheet"
+                : proportion ? "its Cage length is too long or too short to draw on the sheet"
                 : "RebarX couldn't draw it";
             return mark + " has no " + sheet + ": " + why + ".";
         }
@@ -674,8 +678,8 @@ namespace mbi.rebarx.ui
         {
             double? over = RebarXSheet2.ListsOver(refusal);
             if (over == null) return NoSheetText(mark, sheet, type, refusal);
-            int projectLines = SheetNotes.Lines(type, project.Preferences, project.Notes).Count
-                             - SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()).Count;
+            int projectLines = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes).Count
+                             - SheetNotes.Lines(type, project.Schedule.Preferences, Array.Empty<string>()).Count;
             return ListsTooLongText(mark, sheet, over.Value, project.References.Count, projectLines);
         }
 
@@ -733,7 +737,7 @@ namespace mbi.rebarx.ui
             try
             {
                 // The notes block: the model's notes for the type, then the project's (#1450).
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Preferences, project.Notes);
+                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes);
                 _sheet = RebarXSheet2.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
                                          project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
@@ -763,7 +767,7 @@ namespace mbi.rebarx.ui
             if (type == null || !RebarXSheet3.Needed(type)) return null;
             try
             {
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Preferences, project.Notes);
+                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes);
                 _sectionsSheet = RebarXSheet3.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
                                                  project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
             }
@@ -998,15 +1002,14 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// What one read of the tables gives the tab: the drawings the body shows, and what every sheet 2 of the read is made
-        /// of, the schedule, the Settings it was built with, the title block, the notes, the parties, the revisions, the
-        /// references and the version.
+        /// of, the schedule and the Settings it was built with (PileSchedule.Preferences, #1839), the title block, the notes, the
+        /// parties, the revisions, the references and the version.
         /// </summary>
         private sealed class TabRead
         {
             internal TabRead(PileInput input, PileSchedule schedule, PileDrawings drawings, string version)
             {
                 Schedule = schedule;
-                Preferences = input.Project.Preferences;
                 Drawings = drawings;
                 Notes = input.ProjectNotes;
                 Parties = input.Parties;
@@ -1021,7 +1024,6 @@ namespace mbi.rebarx.ui
             }
 
             internal PileSchedule Schedule { get; }
-            internal PilePreferences Preferences { get; }
             internal PileDrawings Drawings { get; }
             internal IReadOnlyList<string> Notes { get; }
             internal IReadOnlyList<Party> Parties { get; }

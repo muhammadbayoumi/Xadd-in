@@ -5,10 +5,11 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 
 namespace mbi.rebarx.ui.results
 {
-    /// <summary>A pile type the BBS leaves out, and the rule ids of the Errors that stop it (#310 issuecomment-7651189388, answer 1).</summary>
+    /// <summary>A pile type the BBS leaves out, as it has no bars, and the rule ids of what left them out (#1839).</summary>
     public sealed class BbsLeftOut
     {
         internal BbsLeftOut(string mark, IList<string> ruleIds)
@@ -20,15 +21,15 @@ namespace mbi.rebarx.ui.results
         /// <summary>The type's mark, as the core gives it.</summary>
         public string Mark { get; }
 
-        /// <summary>The rule ids of the Errors that stop the type, each once, in the order of the core's issues.</summary>
+        /// <summary>The rule ids of the issues that left its bars out, each once, in the order of the core's issues.</summary>
         public IReadOnlyList<string> RuleIds { get; }
     }
 
     /// <summary>
-    /// The bar bending schedule of the BBS sheet (plan #310, part R3, task 2). Each pile type is written whole or left out,
-    /// as the owner chose (#310 issuecomment-7651189388, answer 1): a type an Error stops in any part is left out, and so is
-    /// a mark typed twice, which the core builds no type under (V-03). The bar marks are the core's, one series per type
-    /// (answer 2), and the columns are the owner's (answer 3).
+    /// The bar bending schedule of the BBS sheet (plan #310, part R3, task 2). Each pile type is written with the bars
+    /// it has, those of a type whose bars run into each other too (the owner's rule on #1839, in place of #310
+    /// issuecomment-7651189388, answer 1's whole or left out); a type with none is left out. The bar marks are the core's,
+    /// one series per type (answer 2), and the columns are the owner's (answer 3).
     /// </summary>
     public sealed class BbsSchedule
     {
@@ -52,18 +53,18 @@ namespace mbi.rebarx.ui.results
         public PileInput Input { get; }
 
         /// <summary>
-        /// Whether an Error stands: one of the core's, or one of the platform's findings in the input
-        /// (<see cref="PileInput.IsWarning"/>). The summary's complete line and the mass tables' totals both read it, as the
-        /// page the owner answered reads one <c>hasError</c> for both (#310 issuecomment-7651189388, answer 1).
+        /// Whether the schedule is partial: the core left something typed out of it, by an Error or a Warning
+        /// (<see cref="PileSchedule.IsComplete"/>; a value only replaced leaves nothing out, #1839), or one of the platform's
+        /// findings in the input is an Error (<see cref="PileInput.IsWarning"/>). The summary's complete line and the mass
+        /// tables' totals both read it (#310 issuecomment-7651189388, answer 1).
         /// </summary>
-        public bool HasError => !Schedule.IsComplete || (Input != null && Input.HasError);
+        public bool IsPartial => !Schedule.IsComplete || (Input != null && Input.HasError);
 
         /// <summary>The types written, in the schedule's order.</summary>
         public IReadOnlyList<PileTypeSchedule> Written { get; }
 
         /// <summary>
-        /// The types left out: first each type an Error stops in any part, in the schedule's order; then each mark typed
-        /// twice, in the order of its V-03 issue.
+        /// The types left out, in the schedule's order: those with no bars, where a bar type was left out.
         /// </summary>
         public IReadOnlyList<BbsLeftOut> LeftOut { get; }
 
@@ -93,11 +94,11 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// Splits the schedule's types into those written and those left out, and builds the table of those written. A type
-        /// is stopped when its <see cref="PileTypeSchedule.Blocked"/> is not empty. Its rule ids are those of the Errors that
-        /// block an output of its mark, or of every type (no subject). An Error that blocks nothing leaves its type written.
+        /// is left out when a bar type of it is (<see cref="PileTypeSchedule.Blocked"/>) and it has no other bars. Its rule ids
+        /// are <see cref="NotCalculated"/>'s.
         /// </summary>
         /// <remarks>
-        /// A BBS of a schedule alone has no input, so its <see cref="HasError"/> reads the core's Errors only and the summary
+        /// A BBS of a schedule alone has no input, so its <see cref="IsPartial"/> reads the core's issues only and the summary
         /// refuses it. The sheet builds its BBS from the input (<see cref="Of(PileInput)"/>); this one serves the tests of the
         /// split, which build their schedules in code.
         /// </remarks>
@@ -124,12 +125,9 @@ namespace mbi.rebarx.ui.results
             var leftOut = new List<BbsLeftOut>();
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                if (type.Blocked.Count > 0) leftOut.Add(new BbsLeftOut(type.Mark, RuleIds(schedule.Issues, type.Mark)));
+                if (type.Blocked.Count > 0 && type.Bars.Count == 0) leftOut.Add(new BbsLeftOut(type.Mark, NotCalculated(schedule, type)));
                 else written.Add(type);
             }
-
-            foreach (string mark in RepeatedMarks.Of(schedule))
-                leftOut.Add(new BbsLeftOut(mark, RuleIds(schedule.Issues, mark)));
 
             var rows = new List<IReadOnlyList<CellValue>>();
             foreach (PileTypeSchedule type in written)
@@ -158,22 +156,38 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         public static double Kg(double kg) => (double)Math.Round((decimal)kg, 1, MidpointRounding.AwayFromZero);
 
-        private static IList<string> RuleIds(IEnumerable<Issue> issues, string mark)
+        /// <summary>
+        /// The rule ids of what a pile type's masses lack, each once, in the order of the core's issues: a bar type left out
+        /// (<see cref="Issue.Blocks"/>), a ring zone with no room (F-01), and a pile count that cannot be used (V-01), which
+        /// leaves its Mass at 0. Empty for a type whose masses are whole.
+        /// </summary>
+        internal static IList<string> NotCalculated(PileSchedule schedule, PileTypeSchedule type)
         {
-            return issues.Where(i => Stops(i, mark))
+            return schedule.Issues
+                         .Where(i => LeavesBarsOut(i, type.Mark)
+                                     || Names(i, type.Mark)
+                                        && (i.RuleId == PileRules.NoRoom
+                                            || i.RuleId == PileRules.ValueImpossible && !type.PilesKnown()
+                                               && i.Cells.Any(c => c.Table == PileTables.Types && c.Column == PileTables.PileCount)))
                          .Select(i => i.RuleId)
                          .Distinct(StringComparer.Ordinal)
                          .ToList();
         }
 
         /// <summary>
-        /// Whether <paramref name="issue"/> stops an output of the pile type <paramref name="mark"/>: one of its blocks names
-        /// the type, or every type (a null subject). Only an Error blocks an output (<see cref="Issue.Blocks"/>). The sheet
-        /// names such an issue's rule where it leaves the type out (<see cref="LeftOut"/>), and the window counts it in the
-        /// type's Checks (#1378 part 2): one test for both.
+        /// Whether <paramref name="issue"/>, an Error or a Warning, leaves out an output of the pile type
+        /// <paramref name="mark"/>: one of its blocks names the type, or every type (a null subject). The window counts it in the
+        /// type's Checks (#1378 part 2).
         /// </summary>
         internal static bool Stops(Issue issue, string mark) =>
             issue.Blocks.Any(b => b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark));
+
+        // Whether it leaves out bars of the type: the key plan is no bars.
+        private static bool LeavesBarsOut(Issue issue, string mark) =>
+            issue.Blocks.Any(b => b.Kind != OutputKind.KeyPlan && (b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark)));
+
+        private static bool Names(Issue issue, string mark) =>
+            issue.Data.TryGetValue("type", out string named) && PileMarks.Comparer.Equals(PileMarks.Normalize(named), mark);
 
         private static IReadOnlyList<CellValue> Row(PileTypeSchedule type, ScheduleBar bar)
         {

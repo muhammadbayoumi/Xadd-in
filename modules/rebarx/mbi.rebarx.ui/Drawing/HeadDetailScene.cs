@@ -64,8 +64,9 @@ namespace mbi.rebarx.ui.drawing
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
         {
             double over = Math.Max(0, Math.Max(type.Cap == null ? 0 : type.Cap.Thickness - type.Cap.Embedment, Projection(type)));
-            // The bars drawn are the first zone's: the detail stops where it does.
-            double deepest = Math.Min(type.Row.CageLength, type.LongitudinalZones[0].To), least = Math.Min(LeastBelow, deepest);
+            // The bars drawn are the first zone's: the detail stops where it does, or where the cage does with no main bars (#1839).
+            IReadOnlyList<LongitudinalZoneRow> zones = PileScenes.LongitudinalZones(type);
+            double deepest = zones.Count == 0 ? type.Row.CageLength : Math.Min(type.Row.CageLength, zones[0].To), least = Math.Min(LeastBelow, deepest);
             double room = widthMm - LeftMm - DetailParts.LevelsWidth(Levels(type, 1));
             foreach (double ratio in Ratios)
             {
@@ -104,7 +105,7 @@ namespace mbi.rebarx.ui.drawing
             => new Point2(slot.MinX + LeftMm + plan.Half, slot.MinY + plan.Foot);
 
         /// <summary>Draws the detail as <paramref name="plan"/> gives it.</summary>
-        /// <param name="type">The pile type's schedule, which no Error stopped.</param>
+        /// <param name="type">The pile type's schedule, whose drawing does not stop.</param>
         /// <param name="plan">The scale and the extents.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         internal static Scene Draw(PileTypeSchedule type, Plan plan, string version)

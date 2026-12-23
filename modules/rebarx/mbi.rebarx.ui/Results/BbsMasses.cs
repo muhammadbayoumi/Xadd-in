@@ -4,13 +4,15 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 
 namespace mbi.rebarx.ui.results
 {
     /// <summary>
     /// The two mass tables of the BBS sheet (plan #310, part R3, task 3): the mass by bar size, which sums the bars written,
-    /// and the mass by pile type, which keeps a row for each type left out, with empty masses and its rule ids. Both total
-    /// rows read "Total written" while an Error stands (#310 issuecomment-7651189388, answer 1), and a table with no rows has
+    /// and the mass by pile type, which keeps a row for each type left out, with empty masses, and gives the rule ids of what a
+    /// type lacks. Both total rows read "Total written" while the schedule is partial (#310 issuecomment-7651189388, answer 1;
+    /// <see cref="BbsSchedule.IsPartial"/>), and a table with no rows has
     /// no total row, as the page draws it (#581 issuecomment-7767008832).
     /// </summary>
     public sealed class BbsMasses
@@ -34,8 +36,7 @@ namespace mbi.rebarx.ui.results
         public ResultTable BySize { get; }
 
         /// <summary>
-        /// The mass by pile type: one row for each type, written or left out, in the schedule's order, then each mark typed
-        /// twice, in the order of <see cref="BbsSchedule.LeftOut"/>.
+        /// The mass by pile type: one row for each type, written or left out, in the schedule's order.
         /// </summary>
         public ResultTable ByType { get; }
 
@@ -48,7 +49,8 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// The by-type table's columns, as the BBS page the owner answered heads them: Member, No. of members, Mass per pile and
-        /// Mass, both in kg; then Not calculated, which holds the rule ids of a type left out and is there at every press, so
+        /// Mass, both in kg; then Not calculated, which holds the rule ids of what a type's masses lack
+        /// (<see cref="BbsSchedule.NotCalculated"/>), left out or written in part (#1839), and is there at every press, so
         /// the columns never change between presses.
         /// </summary>
         public static IReadOnlyList<ResultColumn> ByTypeColumns { get; } = Array.AsReadOnly(new[]
@@ -62,8 +64,8 @@ namespace mbi.rebarx.ui.results
 
         /// <summary>
         /// Builds both tables from the BBS and the schedule it was written from (<see cref="BbsSchedule.Schedule"/>), so the
-        /// two can never disagree. A total row reads "Total written" while any Error stands (<see cref="BbsSchedule.HasError"/>),
-        /// even one that blocks nothing or, for a BBS of an input, one of the platform's, and "Total" otherwise. Every mass is as printed
+        /// two can never disagree. A total row reads "Total written" while anything was left out, by an Error or a Warning
+        /// (<see cref="BbsSchedule.IsPartial"/>), and "Total" otherwise, as where a value was only replaced. Every mass is as printed
         /// (<see cref="BbsSchedule.Kg"/>): a row sums its bars' printed masses, and a total sums the rows as printed (#659), the by-type
         /// total 0 when no type is written. A type's Mass per pile is its Mass over its pile count, as printed, and empty for a type of
         /// no pile (<see cref="KgPerPile(PileTypeSchedule)"/>, #1449). A table with no rows has none: the by-size table when no bar is
@@ -74,14 +76,14 @@ namespace mbi.rebarx.ui.results
             if (bbs == null) throw new ArgumentNullException(nameof(bbs));
             PileSchedule schedule = bbs.Schedule;
 
-            string total = bbs.HasError ? "Total written" : "Total";
+            string total = bbs.IsPartial ? "Total written" : "Total";
 
             var sizes = SizesOf(bbs.Written.SelectMany(t => t.Bars));
             var sizeRows = sizes.Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Key), CellValue.FromNumber(PrintedKg(s)) })
                                 .ToList();
             var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(PrintedKg(sizes.SelectMany(s => s))) };
 
-            // One row per type in the schedule's order, then the marks typed twice: linear in the types.
+            // One row per type in the schedule's order: linear in the types.
             var leftOut = bbs.LeftOut.ToDictionary(l => l.Mark, PileMarks.Comparer);
             var typeRows = new List<IReadOnlyList<CellValue>>();
             double written = 0;
@@ -92,7 +94,6 @@ namespace mbi.rebarx.ui.results
                 {
                     // The page writes a left-out type's pile count; 0 is a count the core refused or found none for.
                     typeRows.Add(LeftOutRow(left, type.Piles > 0 ? CellValue.FromNumber(type.Piles) : CellValue.Empty));
-                    leftOut.Remove(type.Mark);
                     continue;
                 }
                 // The type's Mass and Mass per pile, read where every place that shows them reads them (#1449).
@@ -100,15 +101,11 @@ namespace mbi.rebarx.ui.results
                 double? perPile = KgPerPile(type);
                 typeRows.Add(new[]
                 {
-                    CellValue.FromText(type.Mark), CellValue.FromNumber(type.Piles),
+                    CellValue.FromText(type.Mark), type.PilesKnown() ? CellValue.FromNumber(type.Piles) : CellValue.Empty,
                     perPile.HasValue ? CellValue.FromNumber(perPile.Value) : CellValue.Empty,
-                    CellValue.FromNumber(kg), CellValue.Empty,
+                    CellValue.FromNumber(kg), Ids(BbsSchedule.NotCalculated(schedule, type)),
                 });
                 written += kg;
-            }
-            foreach (BbsLeftOut left in bbs.LeftOut)
-            {
-                if (leftOut.ContainsKey(left.Mark)) typeRows.Add(LeftOutRow(left, CellValue.Empty));
             }
             var typeTotal = new[] { CellValue.FromText(total), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(BbsSchedule.Kg(written)), CellValue.Empty };
 
@@ -150,8 +147,14 @@ namespace mbi.rebarx.ui.results
             return new[]
             {
                 CellValue.FromText(left.Mark), piles, CellValue.Empty, CellValue.Empty,
-                CellValue.FromText(string.Join(", ", left.RuleIds)),
+                Ids(left.RuleIds),
             };
+        }
+
+        private static CellValue Ids(IEnumerable<string> ruleIds)
+        {
+            string ids = string.Join(", ", ruleIds);
+            return ids.Length == 0 ? CellValue.Empty : CellValue.FromText(ids);
         }
 
         /// <summary>

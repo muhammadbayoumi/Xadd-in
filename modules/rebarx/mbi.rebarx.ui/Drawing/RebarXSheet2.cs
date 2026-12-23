@@ -298,7 +298,7 @@ namespace mbi.rebarx.ui.drawing
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
@@ -333,7 +333,7 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
         /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, one of the three lists holds a null item, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
@@ -370,7 +370,7 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
         /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, one of the lists holds a null item, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
@@ -396,8 +396,7 @@ namespace mbi.rebarx.ui.drawing
             if (keyPlan != null) NoNullItem(keyPlan, nameof(keyPlan));
             if (sheets < 2) throw new ArgumentOutOfRangeException(nameof(sheets), sheets, "Sheet 2 is one of 2 sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
-            if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
-                throw new ArgumentException("The pile type is not drawn: an Error stopped it.", nameof(type));
+            if (PileScenes.Stops(type)) throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
             if (RebarXSheet3.Needed(type) && sheets < RebarXSheet3.Number)
                 throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
                     "A type whose sections are on its sheet " + RebarXSheet3.Number + " has " + RebarXSheet3.Number + " sheets or more.");
@@ -715,8 +714,8 @@ namespace mbi.rebarx.ui.drawing
             switch (id)
             {
                 case "title":
-                    // blk:223-224: the title and the line under it.
-                    string subtitle = PileCount(type.Piles) + " · DIA. " + Thousands(type.Row.Diameter)
+                    // blk:223-224: the title and the line under it, without a pile count where the one typed can't be used (#1839).
+                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIA. " + Thousands(type.Row.Diameter)
                                       + " · CAGE " + Thousands(type.Row.CageLength) + " · " + heading.Shows;
                     return SheetBlockContent.TitleBlock(box, heading.Title, subtitle,
                                                         titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),

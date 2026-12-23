@@ -105,7 +105,7 @@ namespace mbi.rebarx.ui.drawing
         /// <paramref name="revisions"/> or <paramref name="references"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, the type has no sections sheet (<see cref="Needed"/>), the version is blank, one of the
+        /// The type's drawing stops, the type has no sections sheet (<see cref="Needed"/>), the version is blank, one of the
         /// lists holds a null item, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 3.</exception>
@@ -131,8 +131,7 @@ namespace mbi.rebarx.ui.drawing
                 throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
                                                       "The sections sheet is one of " + Number.ToString(CultureInfo.InvariantCulture) + " sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
-            if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
-                throw new ArgumentException("The pile type is not drawn: an Error stopped it.", nameof(type));
+            if (PileScenes.Stops(type)) throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
             if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
             SheetSize size = RebarXSheet2.Size;
@@ -230,7 +229,7 @@ namespace mbi.rebarx.ui.drawing
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it
         // draws beside them, each named only where the sheet draws it, in the words and order of the owner's line, «SECTIONS,
         // SPIRAL AND RING DETAILS» (the coordinator's ruling on #1521, -7968882412). The line says what the layout holds, so it
-        // stays true of a type with no spiral or no ring detail, though every type drawn today has a spiral (PileScenes.Drawable).
+        // stays true of a type with no spiral or no ring detail, whose bars may have been left out (#1839).
         internal static string Shows(SectionsLayout sections)
         {
             bool spiral = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Spiral));
