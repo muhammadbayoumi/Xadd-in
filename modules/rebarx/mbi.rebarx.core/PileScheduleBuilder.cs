@@ -276,12 +276,12 @@ namespace mbi.rebarx.core
                 {
                     var countRange = new ValueRange(0, false, MaxPiles, true);
                     countOk = row.Piles.HasValue && countRange.Contains(row.Piles.Value);
-                    // A type with no zones yet is not finished: a count left blank is not wrong (#1886), as in Z-02.
-                    bool started = _project.Longitudinal.Concat<PileZoneRow>(_project.Spiral).Concat(_project.Rings)
-                                           .Any(z => PileMarks.Comparer.Equals(Trim(z.Type), mark));
+                    // With no pile in Piles at all, the user has not come to it yet: a count left blank is not wrong (#1915). Once
+                    // it holds one, of any type or of none, this type was missed.
+                    bool piles = _project.Piles.Count > 0;
                     if (!countOk)
                         Refuse(typedCell, mark, row.Piles ?? double.NaN, countRange, new OutputKey[0], null,
-                               row.Piles.HasValue || started ? IssueSeverity.Warning : IssueSeverity.Info);
+                               row.Piles.HasValue || piles ? IssueSeverity.Warning : IssueSeverity.Info);
                     type.Piles = countOk ? (int)row.Piles.Value : 0;
                 }
                 type.SectionOk = diameterOk;

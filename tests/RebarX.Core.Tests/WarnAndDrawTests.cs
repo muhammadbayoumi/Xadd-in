@@ -105,13 +105,13 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(null)]
-        [InlineData(-3.0)]
-        [InlineData(1.5)]
-        public void A_number_of_piles_refused_gives_one_piles_bars_and_no_total(double? piles)
+        [InlineData(null, IssueSeverity.Info)]     // #1915: Piles holds no pile yet
+        [InlineData(-3.0, IssueSeverity.Warning)]
+        [InlineData(1.5, IssueSeverity.Warning)]
+        public void A_number_of_piles_refused_gives_one_piles_bars_and_no_total(double? piles, IssueSeverity severity)
         {
             PileSchedule schedule = new Pile { Piles = piles }.Build();
-            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.ValueImpossible).Severity);
+            Assert.Equal(severity, Expect.Single(schedule, PileRules.ValueImpossible).Severity);
             Assert.Equal(700.0, Kg(schedule), 1);
             Assert.All(schedule.Types[0].Bars, b => Assert.Equal(0, b.Total));
         }
@@ -347,16 +347,22 @@ namespace RebarX.Core.Tests
             Assert.Empty(Expect.Type(schedule, "P1").Bars);
         }
 
-        /// <summary>The coordinator on #1886: a type with no zones yet has no count to miss either; a count typed wrong still warns.</summary>
+        /// <summary>
+        /// The coordinator on #1915: a blank count is not wrong while Piles holds no pile, zones or not; once it holds one that
+        /// names another type, or none, this type was missed. A count typed wrong always warns.
+        /// </summary>
         [Theory]
-        [InlineData(false, null, IssueSeverity.Info)]
-        [InlineData(true, null, IssueSeverity.Warning)]
-        [InlineData(false, 2.5, IssueSeverity.Warning)]
-        public void A_blank_pile_count_is_information_until_the_type_has_a_zone(bool ring, double? count, IssueSeverity severity)
+        [InlineData(false, null, null, IssueSeverity.Info)]
+        [InlineData(true, null, null, IssueSeverity.Info)]
+        [InlineData(true, null, "P9", IssueSeverity.Warning)]
+        [InlineData(false, null, "", IssueSeverity.Warning)]
+        [InlineData(false, 2.5, null, IssueSeverity.Warning)]
+        public void A_blank_pile_count_is_information_until_Piles_holds_a_pile(bool ring, double? count, string pileOf, IssueSeverity severity)
         {
             var input = new Input();
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, count);
             input.Piles.Clear();
+            if (pileOf != null) input.Piles.Add(new PileRow(0, "A1", pileOf, null, null, null, null));
             input.Longitudinal.Clear();
             input.Spiral.Clear();
             if (!ring) input.Rings.Clear();

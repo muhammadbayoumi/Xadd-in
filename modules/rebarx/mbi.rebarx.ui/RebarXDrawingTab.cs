@@ -165,6 +165,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal Action<string> ShowWhatStops { get; set; }
 
+        /// <summary>Called first by an export: the new row being typed is judged in full, as the files say what is wrong (#1916).</summary>
+        internal Action Exporting { get; set; }
+
         /// <summary>The status line's item that says which file was saved last, for a few seconds after; null otherwise.</summary>
         internal StatusItem Saved { get; private set; }
 
@@ -890,6 +893,7 @@ namespace mbi.rebarx.ui
         // that fails shows the error and leaves no file; one that ends says so in the status line, never in a dialog.
         private void Run(bool cad)
         {
+            Exporting?.Invoke();
             string title = cad ? ExportCadTitle : ExportPdfTitle;
             string mark = ChosenMark();
             Sheet sheet = SheetOf(mark);

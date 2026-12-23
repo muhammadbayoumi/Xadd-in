@@ -236,7 +236,7 @@ namespace mbi.rebarx.ui
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
             _create = new RebarXCreate(creation, workbook);
-            _results = new RebarXResults(hasher, context?.Log, () => _reads);
+            _results = new RebarXResults(hasher, context?.Log, () => _reads) { Typed = () => _typed };
             // The tab's export writes the sheet of the tables read now, and its "Saved" item joins the status line (#1315).
             // It draws from the results' own read of the tables: one schedule for each change (#1377 task 5, -7961871097).
             _drawing = new RebarXDrawingTab(context, _results.ReadOf, () => _reads, () =>
@@ -271,9 +271,11 @@ namespace mbi.rebarx.ui
                 if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
                     _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
                                                ShellContextValidation.Debounce);
+                _typedWait = scheduler;
                 if (_validator != null)
                     _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageHasNoType, _edits, NotRead);
                 if (_issues != null) _drawing.ShowWhatStops = _issues.ShowWhatStops;
+                _drawing.Exporting = EndTypedRow;
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
@@ -520,13 +522,72 @@ namespace mbi.rebarx.ui
 
         /// <summary>RebarX's checks, stage 2 (#870 part 2): the core's issues as findings. Pure, so it runs off the UI thread.</summary>
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation)
-            => Task.FromResult(RebarXFindings.Of(snapshot, cancellation));
+            => Task.FromResult(RebarXFindings.Of(snapshot, cancellation, _typed));
+
+        // The new row the user is typing, whose blank cells are not wrong yet (#1916); read off the UI thread by the checks.
+        private volatile TypedRow _typed;
+        // The wait after a row was left, and the timer that makes it.
+        private IDisposable _leaving;
+        private IValidationScheduler _typedWait;
+
+        // Follows the row typed in a view. A row left is judged after the checks' own wait, as its last value is still on its way
+        // to Excel when the cursor goes; the next new row typed judges it at once.
+        private void FollowTypedRow(TableView view, TableSchema schema)
+        {
+            view.TypedRowChanged += (s, e) =>
+            {
+                if (view.TypedRow > 0) SetTyped(new TypedRow(schema.TableId, view.TypedRow));
+                else if (_typed?.TableId == schema.TableId) LeaveTyped();
+            };
+            view.Disposed += (s, e) =>
+            {
+                if (!_disposed && _typed?.TableId == schema.TableId) LeaveTyped();
+            };
+        }
+
+        private void LeaveTyped()
+        {
+            _leaving?.Dispose();
+            _leaving = null;
+            if (_typedWait == null) SetTyped(null);
+            else _leaving = _typedWait.After(ShellContextValidation.Debounce, () => SetTyped(null));
+        }
+
+        private void SetTyped(TypedRow typed)
+        {
+            _leaving?.Dispose();
+            _leaving = null;
+            if (_disposed || Equals(_typed, typed)) return;
+            _typed = typed;
+            _validator?.Start();
+            // The counts follow from the next turn of the message loop: the change may come inside the grid's own move.
+            if (_context?.Dispatcher == null) CountTyped();
+            else _context.Dispatcher.Post(CountTyped);
+        }
+
+        private void CountTyped()
+        {
+            if (_disposed) return;
+            foreach (TableView view in _typeViews.ToList()) Recompute(view);
+        }
+
+        // A press that needs the tables, Calculate or an export: the row being typed is judged in full, now.
+        internal void EndTypedRow()
+        {
+            foreach (TableView view in _typedViews.ToList()) view.EndTypedRow();
+            SetTyped(null);
+            _results.Refresh();      // the read the sheets were made of counts it from here
+        }
+
+        private readonly List<TableView> _typedViews = new List<TableView>();
+
 
         /// <summary>Stops following the workbook and detaches every table from the service.</summary>
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
+            _leaving?.Dispose();
             // Before the service: a run in progress is cancelled, and a result that comes back later is dropped.
             _issues?.Dispose();
             _validator?.Dispose();
@@ -749,6 +810,7 @@ namespace mbi.rebarx.ui
         // of the open or of the last Recognize.
         private void Calculate()
         {
+            EndTypedRow();
             ResultSheetsWrite write;
             try
             {
@@ -932,7 +994,12 @@ namespace mbi.rebarx.ui
                 view.Disposed += (s, e) => _listViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
             // The validator's findings on the table's cells, rows and columns (#870 part 4), set before the first Bind.
-            if (_validator != null) view.Follow(_validator);
+            // A row's own faults come with them, one note to a cell (#334); Settings' record lists the read's own (#1022).
+            if (_validator != null)
+            {
+                view.LeavesRowsToFindings = schema != RebarXTables.Settings;
+                view.Follow(_validator);
+            }
             if (read.Found)
             {
                 view.Bind(read.Snapshot);
@@ -957,13 +1024,17 @@ namespace mbi.rebarx.ui
                 view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
-            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema));
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema),
+                (ticket, table) => KeyFaults.Refused(ticket, table));
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
                 attached.Dispose();
                 _attached.Remove(attached);
             };
+            _typedViews.Add(view);
+            view.Disposed += (s, e) => _typedViews.Remove(view);
+            FollowTypedRow(view, schema);
         }
 
         // The store's signal, on Excel's thread: the service reads the changed tables from the window's own message handling

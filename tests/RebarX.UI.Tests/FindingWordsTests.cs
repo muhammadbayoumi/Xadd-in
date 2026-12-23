@@ -27,15 +27,13 @@ namespace RebarX.UI.Tests
         [InlineData(PileTables.Settings, PileTables.LapSpiral, -5, "Spiral lap is -5d; the code's lap is used, as for a blank cell.", "It must be 0 to 200d. Correct Spiral lap in Settings.")]
         [InlineData(PileTables.Settings, PileTables.StockLength, 12030, "Stock length is 12,030 mm; 12,025 mm is used.", "It goes in steps of 25 mm. Correct Stock length in Settings.")]
         [InlineData(PileTables.Settings, PileTables.StockLength, 0, "Stock length is 0 mm; 12,000 mm is used.", "It must be 1,000 to 30,000 mm. Correct Stock length in Settings.")]
-        [InlineData(PileTables.Settings, PileTables.StockLength, null, "Stock length is blank or not a number; 12,000 mm is used.", "It must be 1,000 to 30,000 mm. Correct Stock length in Settings.")]
-        [InlineData(PileTables.Settings, PileTables.BarShapeReference, "Another", "Bar shape reference holds none of its choices; BS 8666:2020 is used.", "It is what a blank cell takes. Correct Bar shape reference in Settings.")]
         public void A_value_that_is_replaced_is_named_beside_the_one_used(string table, string column, object typed, string title, string detail)
             => Assert.Equal(new[] { Warning(title.Replace("-", Minus), detail) }, Of(PileRules.ValueImpossible, Put(table, 0, column, typed)));
 
         // A value nothing takes the place of: the words say what is left out.
         [Theory]
         [InlineData(PileTables.Rings, PileTables.Bar, 0, "Bar is 0 mm; it must be 4 to 60 mm.", "P1's rings are left out. Correct Bar in Ring zones.")]
-        [InlineData(PileTables.Types, PileTables.Diameter, null, "Diameter is blank or not a number; it must be more than 0 and at most 10,000 mm.",
+        [InlineData(PileTables.Types, PileTables.Diameter, 0, "Diameter is 0 mm; it must be more than 0 and at most 10,000 mm.",
                     "P1's bars are left out. Correct Diameter in Pile types.")]
         public void A_value_nothing_takes_the_place_of_says_what_is_left_out(string table, string column, object typed, string title, string detail)
             => Assert.Equal(new[] { Warning(title, detail) }, Of(PileRules.ValueImpossible, Put(table, 0, column, typed)));
