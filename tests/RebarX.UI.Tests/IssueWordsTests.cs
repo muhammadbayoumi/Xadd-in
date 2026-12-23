@@ -458,18 +458,15 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Every_other_issue_keeps_its_rule_id_and_data()
+        public void An_issue_without_the_data_its_words_need_has_none()
         {
-            // A type with no pile: the core's P-03, an Info, which has no words yet (#296).
-            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
-                                                         Sheet.Read(RebarXTables.Piles));
-            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutPiles);
+            // K-04 with a length that is no number: the summary then writes its rule id and data (BbsSummaryTests).
+            Issue issue = HalfLap(CuttingKeys.Length, "long");
 
             Assert.False(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out string title, out string detail));
             Assert.Null(title);
             Assert.Null(detail);
             Assert.False(IssueWords.TryWord(null, BarShapeReference.Bs8666Of2005, out title, out detail));
-            Assert.Equal("P-03 Info (type P1)", Single(workbook, PileRules.TypeWithoutPiles).Title);
         }
 
         // The window reads neither grade until #1132, so the findings are taken from the core and worded here (#1527, #1800).

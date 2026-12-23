@@ -15,7 +15,7 @@ namespace mbi.rebarx.ui.results
     /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). K-04's line goes on with its suggestion, where the
     /// core gives one (<see cref="Suggestion"/>). K-07 to K-09, on the project's steel and concrete grades, have words too
     /// (#1527, #1800), and so has K-10, on a bundle of three's lap (#1580). So have the rules that warn
-    /// and let the drawing go on, or stop it where bars run into each other (#1839; <see cref="FindingWords"/>). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
+    /// and let the drawing go on, or stop it where bars run into each other (#1839; <see cref="FindingWords"/>), and those on piles, caps and bundles (#1851; <see cref="PileWords"/>). An issue whose words fail keeps its rule id and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
     {
