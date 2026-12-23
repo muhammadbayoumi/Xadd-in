@@ -31,8 +31,16 @@ python -X utf8 -P assemble.py                            # build.py, from #1560'
 python -X utf8 -P build.py --model model.json --work . --out index.html > question.json
 ```
 
-Waits on muhammadbayoumi/Xadd-in#1524: the owner's answer, asked by the coordinator (#328).
+## The owner's answer: #1524 is settled
 
-## Not done yet
+2026-12-23, word for word:
 
-- The owner's answer, recorded on #1524, and the build's spec.
+> «A يتنقل بره الوصلة» (#1524 -7984789917)
+
+It is the recommended option: the section is cut at the nearest place in its zone clear of laps, and the elevation's cut mark moves
+with it.
+
+- **A zone with no clear place** (a short zone inside a lap, or staggered laps that leave no gap) keeps the section at its middle,
+  titled «AT LAP», option B's words. This is the coordinator's ruling, and option A on the page said the same.
+- **The build's spec** is on #1524, comment -7984925453. Its rule is in `spec/rule1524.py`, which runs on the cases' `facts.json`.
+- **Order:** the Drawings lane, with #1523 part b, after #1374.
