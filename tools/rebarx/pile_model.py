@@ -17,7 +17,9 @@ The rules of v0.1, as this model and the core both apply them:
   Table 3 length for B > A/5;
 - each spiral zone is its own run of bars (the owner's answer on #231); the spiral's top zone and its bottom zone each
   take 1.5 extra turns for that end, and a change of pitch is no end (the SpiralEndTurns option, #231
-  issuecomment-7550283817);
+  issuecomment-7550283817); where two spiral zones meet, one runs on by a spiral lap, measured along its bar (#1214
+  issuecomment-7890592237): with one bar the lower zone starts a lap up, and where the bar size changes the lap's bar and
+  side are the longitudinal bars' (SizeChangeLapBar, SizeChangeLapPosition);
 - longitudinal bars of size dl sit on the circle Di - dl; each zone has its own count and bar (#231
   issuecomment-7517656844). Bar line i runs wherever a zone has more than i bars: where it stops above the cage
   bottom it ends at the end of its last zone, as the design drawing gives it, or runs past it one lap of its own bar
@@ -131,7 +133,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/18"
+SCHEMA = "rebarx-pile-vectors/19"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -788,12 +790,29 @@ def stretches(groups):
 FIRST_TRANSVERSE = 75.0      # mm below the pile head: the first ring and the first spiral turn (#1561)
 
 
-def spiral_bars(zones, Di, stock, lap_phi, end_turns, step, dim):
+def spiral_laps(zones, s):
+    """How far each spiral zone's bar runs on to lap the zone it meets, mm along the bar (#1214): the lower zone's by its
+    lap where the bar is one; where the size changes, by the larger or the smaller bar's lap (SizeChangeLapBar), the upper
+    zone's running down or the lower's up (SizeChangeLapPosition)."""
+    on = [0.0] * len(zones)
+    for i, (above, below) in enumerate(zip(zones, zones[1:])):
+        if above["bar"] == below["bar"]:
+            on[i + 1] += s["lapSpiral"] * below["bar"]
+            continue
+        bar = (max if s["sizeChangeLapBar"] == "Larger" else min)(above["bar"], below["bar"])
+        on[i if s["sizeChangeLapPosition"] == "UpperBarsRunDown" else i + 1] += s["lapSpiral"] * bar
+    return on
+
+
+def spiral_bars(zones, Di, stock, s, step, dim):
     """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends. With a
-    dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556)."""
-    extra = 1.5 if end_turns == "OneAndAHalf" else 0.0
+    dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556). Where two
+    zones meet, one runs on by the lap between them (spiral_laps, #1214)."""
+    lap_phi = s["lapSpiral"]
+    extra = 1.5 if s["spiralEndTurns"] == "OneAndAHalf" else 0.0
     bars = []
     zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones if z["to"] > FIRST_TRANSVERSE + TOL]
+    on = spiral_laps(zones, s)
     for i, z in enumerate(zones):
         ds, pitch = z["bar"], z["pitch"]
         A = Di + 2 * ds
@@ -804,7 +823,8 @@ def spiral_bars(zones, Di, stock, lap_phi, end_turns, step, dim):
         dc = A - ds
         around = math.pi * dc
         per_turn = math.sqrt(around * around + pitch * pitch)
-        turns = (z["to"] - z["from"]) / pitch + (extra if i == 0 else 0.0) + (extra if i == len(zones) - 1 else 0.0)
+        turns = (z["to"] - z["from"]) / pitch + (extra if i == 0 else 0.0) + (extra if i == len(zones) - 1 else 0.0) \
+            + on[i] / per_turn
         total = turns * per_turn
         n, full, last = pieces(total, stock, lap_phi * ds, step)
         if full:
@@ -1053,7 +1073,7 @@ def schedule(case, suggest=True, rise=None):
             bars += longitudinal_bars(groups, stock, laps["longitudinal"], step)
         n_long = len(bars)
         if "spiral" not in blocked:
-            bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"], s["spiralEndTurns"], step, dim)
+            bars += spiral_bars(zones["spiral"], Di, stock, s, step, dim)
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
             bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
@@ -1831,6 +1851,22 @@ def rounding_input(round_as_code):
                 piles=grid("R", "R1", 2))
 
 
+def spiral_lap_cases():
+    yield dict(
+        id="spiral-laps-both-ways",
+        note="A spiral of T12 at 100 to 3 m, T16 at 100 to 6 m, T12 at 150 to 8 m and T12 at 200 below (#1214), Smaller and "
+             "Upper bars run down: the two upper zones each run 60 x 12 = 720 mm of bar on below, and the last zone, whose "
+             "bar is the one above's, starts 720 mm up.",
+        input=dict(preferences=preferences(lap_bar="Smaller"),
+                   types=[dict(mark="S1", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=2)],
+                   longitudinal=[{"type": "S1", "from": 0.0, "to": 12000.0, "count": 16, "bar": 25.0}],
+                   spiral=[{"type": "S1", "from": a, "to": b, "bar": d, "pitch": p}
+                           for a, b, d, p in ((0.0, 3000.0, 12.0, 100.0), (3000.0, 6000.0, 16.0, 100.0),
+                                              (6000.0, 8000.0, 12.0, 150.0), (8000.0, 12000.0, 12.0, 200.0))],
+                   ring=[],
+                   piles=grid("S", "S1", 2)))
+
+
 def rounding_cases():
     """#1556: the schedule rounds as BS 8666 says, or to the whole mm alone."""
     yield dict(
@@ -2047,7 +2083,8 @@ def bundle_cases():
 
 def vectors():
     out = []
-    for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()):
+    for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
+            + list(spiral_lap_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}
