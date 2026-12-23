@@ -475,8 +475,8 @@ namespace mbi.rebarx.core
         public double Length => To - From;
 
         /// <summary>
-        /// The bar diameter the lap is sized by, mm: its run's, or, where the bar size changes, the larger or the smaller bar's
-        /// (<see cref="PilePreferences.SizeChangeLapBar"/>). NaN where the overlap is no lap rule's length, so that no reader
+        /// The bar diameter the lap is sized by, mm: its run's, or, where the bar size changes, the larger bar's
+        /// (#1558). NaN where the overlap is no lap rule's length, so that no reader
         /// writes it as bar diameters: where a line stops and is added again beside itself; where the cage's end, or a zone
         /// shorter than the lap, cuts a lap short; or where a lap raised to the cut-off grows by the projection into the cap.
         /// </summary>

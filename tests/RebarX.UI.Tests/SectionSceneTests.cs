@@ -187,15 +187,16 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Sizes_that_grow_downward_take_roles_largest_first_and_lap_on_the_larger_bar()
         {
-            // 16T20 over the first 6 m and 16T25 below: each line is P1-01 T20 from 0 to 7.00 m, then P1-02 T25 from 6.00 m.
+            // 16T20 over the first 6 m and 16T25 below: each line is P1-01 T20 from 0 to 6.00 m, then P1-02 T25, the larger,
+            // which runs on up from 5.00 m (#1558). The spiral changes pitch at 5.20 m, so cut B falls at 5.60 m, in the lap.
             (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = Sectioned(Schedule(Pile,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 7600, 10, 150), new SpiralZoneRow(1, "P1", 7600, 12000, 10, 100) }, Rings));
+                new[] { new SpiralZoneRow(0, "P1", 0, 5200, 10, 150), new SpiralZoneRow(1, "P1", 5200, 12000, 10, 100) }, Rings));
             Assert.Equal(Bar1, PileRoles.Bar(type, 25));
             Assert.Equal(Bar2, PileRoles.Bar(type, 20));
 
             // Both on the circle of the larger bar, the T25: the upper bar, the T20, counter-clockwise of the place.
-            Scene scene = SectionScene.Draw(type, At(cuts, 1, "B", 6800), "v1");
+            Scene scene = SectionScene.Draw(type, At(cuts, 1, "B", 5600), "v1");
             double y = Math.Sqrt(Math.Pow(0.4025, 2) - Math.Pow(0.01125, 2));
             AssertDot(Dots(scene, "bar.2")[0], -0.01125, y, 0.02, Bar2, "bar", "P1-01");
             AssertDot(Dots(scene, "bar.1")[0], 0.01125, y, 0.025, Bar1, "bar", "P1-02");
@@ -204,13 +205,13 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Where_two_ring_marks_meet_at_the_cut_the_ring_inside_the_larger_bar_is_drawn()
         {
-            // 12T20 over the first 6 m, then 16T25: the four T25 lines added start one lap above 6 m, at 5.00 m, so the rings
-            // inside the T20, P1-08, end at 5.00 m and those inside the T25, P1-09, start there. Cut B falls at 5.00 m.
+            // 12T20 over the first 6 m, then 16T25: the T25 lines start one lap above 6 m, at 5.00 m, so the rings
+            // inside the T20, P1-07, end at 5.00 m and those inside the T25, P1-08, start there. Cut B falls at 5.00 m.
             (PileTypeSchedule largerBelow, IReadOnlyList<SectionCut> belowCuts) = Sectioned(Schedule(Pile,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings));
             AssertCircle(Circle(SectionScene.Draw(largerBelow, At(belowCuts, 1, "B", 5000), "v1"), "ring"), 764 / 2000.0, PileRoles.Ring, 1.6,
-                "bar", "P1-09");
+                "bar", "P1-08");
 
             // 16T25 over the first 6 m, then 16T20: the T25 runs to 7.00 m, so the rings inside it, P1-07, end there and those
             // inside the T20, P1-08, start there. Cut B falls at 7.00 m.

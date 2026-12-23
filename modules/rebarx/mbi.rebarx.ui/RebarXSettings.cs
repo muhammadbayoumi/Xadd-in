@@ -59,6 +59,10 @@ namespace mbi.rebarx.ui
         // The bundle stagger's Source (#1501): each choice's clause, the default first.
         internal const string BundleLapStaggerSource = "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap";
 
+        // Which bar runs on past a size change (#1558): the lap's clause, and whose decision the other choice is (#1559).
+        internal const string BarPastSizeChangeSource =
+            "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1";
+
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
         // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
         // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
@@ -125,8 +129,7 @@ namespace mbi.rebarx.ui
             new RecordSection(DetailingTitle, DetailingLine, new[]
             {
                 Row(PileTables.StockLength, "The supplier"),
-                Row(PileTables.SizeChangeLapBar),
-                Row(PileTables.SizeChangeLapPosition),
+                Row(PileTables.BarPastSizeChange, BarPastSizeChangeSource),
                 Row(PileTables.AddedBarsStart),
                 Row(PileTables.RingDistribution),
             }),

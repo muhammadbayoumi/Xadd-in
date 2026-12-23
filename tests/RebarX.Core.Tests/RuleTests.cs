@@ -690,25 +690,26 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 7000.0, 6000.0, 7000.0)]
-        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.UpperBarsRunDown, 6800.0, 6000.0, 6800.0)]
-        [InlineData(SizeChangeLapBar.Larger, SizeChangeLapPosition.LowerBarsRunUp, 6000.0, 5000.0, 6000.0)]
-        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 6000.0, 5200.0, 6000.0)]
-        public void Where_the_bar_size_changes_the_bars_lap_as_the_options_say(SizeChangeLapBar lapBar,
-            SizeChangeLapPosition position, double upperEnd, double lowerStart, double ringsChange)
+        [InlineData(25, 20, BarPastSizeChange.Larger, 7000.0, 6000.0, 7000.0, 3)]
+        [InlineData(25, 20, BarPastSizeChange.Smaller, 6000.0, 5000.0, 6000.0, 3)]
+        [InlineData(20, 25, BarPastSizeChange.Larger, 6000.0, 5000.0, 5000.0, 2)]
+        [InlineData(20, 25, BarPastSizeChange.Smaller, 7000.0, 6000.0, 6000.0, 3)]
+        public void Where_the_bar_size_changes_the_chosen_bar_runs_on_by_the_larger_bars_lap(double above, double below,
+            BarPastSizeChange past, double upperEnd, double lowerStart, double ringsChange, int ringsAbove)
         {
-            // 16T25 then 16T20 at 6 m: the lap is 40 x 25 = 1000 or 40 x 20 = 800, run down by the T25 bars or up by the T20.
-            var input = new Input { Preferences = Input.With(lapBar: lapBar, lapPosition: position) }
-                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+            // The owner's table on #1558: by size and not by place. The lap is the T25 bars', 40 x 25 = 1000, in every row.
+            var input = new Input { Preferences = Input.With(pastSize: past) }
+                .WithLongitudinal(0, 6000, 16, above, 6000, 12000, 16, below);
 
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
-            Assert.Equal(new[] { (25.0, (int)upperEnd, 16, 0.0, upperEnd), (20.0, (int)(12000 - lowerStart), 16, lowerStart, 12000.0) },
+            Assert.Equal(new[] { (above, (int)upperEnd, 16, 0.0, upperEnd), (below, (int)(12000 - lowerStart), 16, lowerStart, 12000.0) },
                          Lines(schedule));
-            // Each ring sits inside the largest bar where it is (#231 issuecomment-7517656844, decision 4): the rings at 0,
-            // 2500 and 5000 inside the T25 bars, those at 7500, 10000 and the bottom, 12000, inside the T20.
-            Assert.Equal(new[] { (3, 0.0, ringsChange, RingLength(25)), (3, ringsChange, 12000.0, RingLength(20)) }, Rings(schedule));
+            // Each ring sits inside the largest bar where it is (#231 issuecomment-7517656844, decision 4). They sit at 75,
+            // 2575, 5075, 7575, 10075 and the bottom.
+            Assert.Equal(new[] { (ringsAbove, 0.0, ringsChange, RingLength((int)above)),
+                                 (6 - ringsAbove, ringsChange, 12000.0, RingLength((int)below)) }, Rings(schedule));
         }
 
         [Fact]
@@ -726,8 +727,8 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Bars_added_where_the_size_changes_start_a_lap_of_their_own_bar_above()
         {
-            // 10T20 then 16T25: the 10 bars lap the larger bar's 1000 mm down to 7000; the 6 added start 1000 mm above 6000.
-            var input = new Input().WithLongitudinal(0, 6000, 10, 20, 6000, 12000, 16, 25);
+            // 10T20 then 16T25, the T20 running on: they lap 1000 mm down to 7000; the 6 added start 1000 mm above 6000.
+            var input = new Input { Preferences = Input.With(pastSize: BarPastSizeChange.Smaller) }.WithLongitudinal(0, 6000, 10, 20, 6000, 12000, 16, 25);
 
             PileSchedule schedule = input.Build();
 
@@ -738,63 +739,65 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(SizeChangeLapBar.Larger, 7000.0)]
-        [InlineData(SizeChangeLapBar.Smaller, 6800.0)]
-        public void Bars_that_stop_where_the_size_changes_end_there_and_the_rest_lap_as_the_option_says(SizeChangeLapBar lapBar,
-                                                                                                         double lapEnd)
+        [InlineData(BarPastSizeChange.Larger)]
+        [InlineData(BarPastSizeChange.Smaller)]
+        public void Bars_that_stop_where_the_size_changes_end_there_and_the_rest_lap_as_the_option_says(BarPastSizeChange past)
         {
             // 20T25 then 10T20 at 6 m (#1494, BarsPastZoneChange None): the 10 lines that stop end at 6000, their zone's end;
-            // the 10 that go on lap the T20 by the larger bar's 1000 or the smaller's 800, #231's decisions 1 and 2.
-            var input = new Input { Preferences = Input.With(lapBar: lapBar) }.WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
+            // the 10 that go on lap the T20 by 1000, running down, or the T20 up (#1558). With the T20
+            // up beside the lines that stop, 80.9 mm is left clear, which S-01 warns of: no minimum here.
+            var input = new Input { Preferences = Input.With(pastSize: past, minimum: 0) }.WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
 
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
-            Assert.Equal(new[] { (25.0, (int)lapEnd, 10, 0.0, lapEnd), (25.0, 6000, 10, 0.0, 6000.0), (20.0, 6000, 10, 6000.0, 12000.0) },
-                         Lines(schedule));
+            var expected = past == BarPastSizeChange.Larger
+                ? new[] { (25.0, 7000, 10, 0.0, 7000.0), (25.0, 6000, 10, 0.0, 6000.0), (20.0, 6000, 10, 6000.0, 12000.0) }
+                : new[] { (25.0, 6000, 20, 0.0, 6000.0), (20.0, 7000, 10, 5000.0, 12000.0) };
+            Assert.Equal(expected, Lines(schedule));
         }
 
         [Theory]
-        [InlineData(SizeChangeLapBar.Larger)]
-        [InlineData(SizeChangeLapBar.Smaller)]
-        public void Bars_that_stop_where_the_size_changes_run_their_own_lap(SizeChangeLapBar lapBar)
+        [InlineData(BarPastSizeChange.Larger)]
+        [InlineData(BarPastSizeChange.Smaller)]
+        public void Bars_that_stop_where_the_size_changes_run_their_own_lap(BarPastSizeChange past)
         {
             // BarsPastZoneChange OneLap, as before #1494: the lines that stop run their own bar's lap, 40 x 25 = 1000. The lap
             // leaves 80.9 mm clear, which S-01 warns of (Bars_that_stop_at_a_lap_are_counted_there): no minimum here.
-            var input = new Input { Preferences = Input.With(lapBar: lapBar, minimum: 0, pastChange: BarsPastZoneChange.OneLap) }
+            var input = new Input { Preferences = Input.With(pastSize: past, minimum: 0, pastChange: BarsPastZoneChange.OneLap) }
                 .WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
 
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
-            var expected = lapBar == SizeChangeLapBar.Larger
+            var expected = past == BarPastSizeChange.Larger
                 ? new[] { (25.0, 7000, 20, 0.0, 7000.0), (20.0, 6000, 10, 6000.0, 12000.0) }
-                : new[] { (25.0, 7000, 10, 0.0, 7000.0), (25.0, 6800, 10, 0.0, 6800.0), (20.0, 6000, 10, 6000.0, 12000.0) };
+                : new[] { (25.0, 7000, 10, 0.0, 7000.0), (25.0, 6000, 10, 0.0, 6000.0), (20.0, 7000, 10, 5000.0, 12000.0) };
             Assert.Equal(expected, Lines(schedule));
         }
 
         public static IEnumerable<object[]> Ends()
         {
-            // name, lap position, the run past a zone change, zones (from, to, count, bar), the lines, the rings (per pile, to)
-            yield return new object[] { "added at the top", SizeChangeLapPosition.UpperBarsRunDown, BarsPastZoneChange.None,
+            // name, the bar past a size change, the run past a zone change, zones (from, to, count, bar), the lines, the rings (per pile, to)
+            yield return new object[] { "added at the top", BarPastSizeChange.Larger, BarsPastZoneChange.None,
                 new[] { 0.0, 500, 10, 20, 500, 12000, 16, 20 },
                 new[] { (20.0, 12000, 16, 0.0, 12000.0) }, new[] { (6, 12000.0) } };
-            yield return new object[] { "upper bars at the bottom", SizeChangeLapPosition.UpperBarsRunDown, BarsPastZoneChange.None,
+            yield return new object[] { "larger bars at the bottom", BarPastSizeChange.Larger, BarsPastZoneChange.None,
                 new[] { 0.0, 11500, 16, 25, 11500, 12000, 16, 20 },
                 new[] { (25.0, 12000, 16, 0.0, 12000.0), (20.0, 500, 16, 11500.0, 12000.0) }, new[] { (6, 12000.0) } };
-            yield return new object[] { "lower bars at the top", SizeChangeLapPosition.LowerBarsRunUp, BarsPastZoneChange.None,
+            yield return new object[] { "smaller bars at the top", BarPastSizeChange.Smaller, BarsPastZoneChange.None,
                 new[] { 0.0, 500, 16, 25, 500, 12000, 16, 20 },
                 new[] { (20.0, 12000, 16, 0.0, 12000.0), (25.0, 500, 16, 0.0, 500.0) }, new[] { (1, 500.0), (5, 12000.0) } };
             // The 10 T32 bars lap 40 x 32 = 1280 down to 1780; the 8 T25 bars added for 500 to 780 start at the top and run
             // their lap, 1000, to 1780 too (BarsPastZoneChange OneLap): two runs alike but for their bar, kept apart, the
             // larger first.
-            yield return new object[] { "added at the top beside larger bars that run alike", SizeChangeLapPosition.UpperBarsRunDown,
+            yield return new object[] { "added at the top beside larger bars that run alike", BarPastSizeChange.Larger,
                 BarsPastZoneChange.OneLap,
                 new[] { 0.0, 500, 10, 32, 500, 780, 18, 25, 780, 12000, 10, 25 },
                 new[] { (32.0, 1780, 10, 0.0, 1780.0), (25.0, 1780, 8, 0.0, 1780.0), (25.0, 11500, 10, 500.0, 12000.0) },
                 new[] { (1, 1780.0), (5, 12000.0) } };
             // The same cage under the default: the 8 T25 bars end at 780, their zone's end (#1494).
-            yield return new object[] { "added at the top, ending at their zone", SizeChangeLapPosition.UpperBarsRunDown,
+            yield return new object[] { "added at the top, ending at their zone", BarPastSizeChange.Larger,
                 BarsPastZoneChange.None,
                 new[] { 0.0, 500, 10, 32, 500, 780, 18, 25, 780, 12000, 10, 25 },
                 new[] { (32.0, 1780, 10, 0.0, 1780.0), (25.0, 780, 8, 0.0, 780.0), (25.0, 11500, 10, 500.0, 12000.0) },
@@ -803,12 +806,12 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [MemberData(nameof(Ends))]
-        public void No_bar_starts_above_the_top_or_runs_past_the_bottom(string name, SizeChangeLapPosition position,
+        public void No_bar_starts_above_the_top_or_runs_past_the_bottom(string name, BarPastSizeChange pastSize,
             BarsPastZoneChange past, double[] zones, (double, int, int, double, double)[] lines, (int, double)[] rings)
         {
             // No minimum: from 500 to 1780 the OneLap case's 10 lapped pairs beside 8 T25 bars leave 81.6 mm clear (S-01).
             // Lengths to the whole mm, so that each bar's length is its extent.
-            var input = new Input { Preferences = Input.With(lapPosition: position, minimum: 0, roundAsCode: false,
+            var input = new Input { Preferences = Input.With(pastSize: pastSize, minimum: 0, roundAsCode: false,
                                                              pastChange: past) }
                 .WithLongitudinal(zones);
 
@@ -825,14 +828,10 @@ namespace RebarX.Core.Tests
             double[] sizes = { 0, 6000, 16, 25, 6000, 12000, 16, 20 };
             double[] rising = { 0, 6000, 12, 20, 6000, 12000, 16, 20 };
             double[] both = { 0, 6000, 10, 20, 6000, 12000, 16, 25 };
-            yield return new object[] { "lap bar, the size changes", Input.With(lapBar: (SizeChangeLapBar)2), sizes,
-                                        PileTables.SizeChangeLapBar, true, true };
-            yield return new object[] { "lap bar, one size", Input.With(lapBar: (SizeChangeLapBar)2), rising,
-                                        PileTables.SizeChangeLapBar, false, false };
-            yield return new object[] { "lap position, the size changes", Input.With(lapPosition: (SizeChangeLapPosition)(-1)), sizes,
-                                        PileTables.SizeChangeLapPosition, true, true };
-            yield return new object[] { "lap position, one size", Input.With(lapPosition: (SizeChangeLapPosition)(-1)), rising,
-                                        PileTables.SizeChangeLapPosition, false, false };
+            yield return new object[] { "bar past a size change, the size changes", Input.With(pastSize: (BarPastSizeChange)2), sizes,
+                                        PileTables.BarPastSizeChange, true, true };
+            yield return new object[] { "bar past a size change, one size", Input.With(pastSize: (BarPastSizeChange)(-1)), rising,
+                                        PileTables.BarPastSizeChange, false, false };
             yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)2), rising,
                                         PileTables.AddedBarsStart, true, false };
             yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)2), sizes,
@@ -1076,13 +1075,13 @@ namespace RebarX.Core.Tests
         public void A_bar_size_refused_is_not_a_size_the_bars_change_to()
         {
             // T25, then a T70 that V-01 refuses: the bars have one valid size, so the option on where they change feeds nothing.
-            var input = new Input { Preferences = Input.With(lapBar: (SizeChangeLapBar)2) }
+            var input = new Input { Preferences = Input.With(pastSize: (BarPastSizeChange)2) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 70);
 
             PileSchedule schedule = input.Build();
 
             Issue option = schedule.Issues.Single(i => i.RuleId == PileRules.ValueImpossible
-                                                       && i.Data["field"] == PileTables.SizeChangeLapBar);
+                                                       && i.Data["field"] == PileTables.BarPastSizeChange);
             Assert.Empty(option.Blocks);
         }
 
@@ -1105,9 +1104,9 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_bar_on_the_end_of_its_range_is_a_size_the_bars_change_from()
         {
-            // T4, the smallest bar V-01 accepts, then T20: the size changes, so the rings down to 6 m sit inside the T4 bars.
+            // T4, the smallest bar V-01 accepts, then T20: the size changes, so the rings down to 6 m sit inside the T4 bars, which run on.
             // A lap of 75 bar diameters is 300 mm with the T4, the shortest K-03 accepts.
-            var input = new Input { Preferences = Input.With(lapLong: 75) }.WithLongitudinal(0, 6000, 16, 4, 6000, 12000, 16, 20);
+            var input = new Input { Preferences = Input.With(lapLong: 75, pastSize: BarPastSizeChange.Smaller) }.WithLongitudinal(0, 6000, 16, 4, 6000, 12000, 16, 20);
 
             PileSchedule schedule = input.Build();
 
@@ -2071,13 +2070,13 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(SizeChangeLapPosition.UpperBarsRunDown, 11500.0, 11500.0, 12000.0)]     // the T25 bars run down to the bottom
-        [InlineData(SizeChangeLapPosition.LowerBarsRunUp, 500.0, 0.0, 500.0)]               // the T20 bars run up to the top
-        public void A_lap_at_the_bottom_or_the_top_of_the_cage_is_checked(SizeChangeLapPosition position, double change,
+        [InlineData(BarPastSizeChange.Larger, 11500.0, 11500.0, 12000.0)]     // the T25 bars run down to the bottom
+        [InlineData(BarPastSizeChange.Smaller, 500.0, 0.0, 500.0)]            // the T20 bars run up to the top
+        public void A_lap_at_the_bottom_or_the_top_of_the_cage_is_checked(BarPastSizeChange past, double change,
                                                                            double from, double to)
         {
             // 16T25 then 16T20, the lap cut off by the cage's end: the 16 lapped pairs leave 112 mm, under 120.
-            var input = new Input { Preferences = Input.With(minimum: 120, lapPosition: position) }
+            var input = new Input { Preferences = Input.With(minimum: 120, pastSize: past) }
                 .WithLongitudinal(0, change, 16, 25, change, 12000, 16, 20);
 
             PileSchedule schedule = input.Build();
@@ -2994,21 +2993,19 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        // The bar above and below 6000, the options, and how far each zone's bar runs on, mm: 60 bar diameters of the larger or
-        // the smaller bar, on the upper zone's bar running down or the lower's up (#1214, the owner's answers, -7890592237).
-        [InlineData(12, 10, SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 720, 0)]
-        [InlineData(12, 10, SizeChangeLapBar.Smaller, SizeChangeLapPosition.UpperBarsRunDown, 600, 0)]
-        [InlineData(12, 10, SizeChangeLapBar.Larger, SizeChangeLapPosition.LowerBarsRunUp, 0, 720)]
-        [InlineData(12, 10, SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 0, 600)]
-        [InlineData(10, 12, SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 720, 0)]
-        [InlineData(10, 12, SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 0, 600)]
-        // One bar: the lower zone starts one lap up whatever the options, one pitch or two.
-        [InlineData(10, 10, SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 0, 600)]
-        [InlineData(10, 10, SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 0, 600)]
-        public void Where_two_spiral_zones_meet_one_runs_on_by_their_lap(double above, double below, SizeChangeLapBar lapBar,
-            SizeChangeLapPosition position, double upperOn, double lowerOn)
+        // The bar above and below 6000, the option, and how far each zone's bar runs on, mm: 60 diameters of the larger bar, on
+        // the larger or the smaller bar, wherever it stands (#1214, the owner's answers, -7890592237; #1558).
+        [InlineData(12, 10, BarPastSizeChange.Larger, 720, 0)]
+        [InlineData(12, 10, BarPastSizeChange.Smaller, 0, 720)]
+        [InlineData(10, 12, BarPastSizeChange.Larger, 0, 720)]
+        [InlineData(10, 12, BarPastSizeChange.Smaller, 720, 0)]
+        // One bar: the lower zone starts one lap up whatever the option, one pitch or two.
+        [InlineData(10, 10, BarPastSizeChange.Larger, 0, 600)]
+        [InlineData(10, 10, BarPastSizeChange.Smaller, 0, 600)]
+        public void Where_two_spiral_zones_meet_one_runs_on_by_their_lap(double above, double below, BarPastSizeChange past,
+            double upperOn, double lowerOn)
         {
-            var input = new Input { Preferences = Input.With(lapBar: lapBar, lapPosition: position, endTurns: SpiralEndTurns.None,
+            var input = new Input { Preferences = Input.With(pastSize: past, endTurns: SpiralEndTurns.None,
                                                              roundAsCode: false) };
             input.Spiral.Clear();
             input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 6000, above, 100));
@@ -3048,13 +3045,11 @@ namespace RebarX.Core.Tests
             Assert.Equal(4000.0 / 150 * BarCutting.HelixTurn(inside + 10, 150), zones[2].SpiralLength.Value, 6);
         }
 
-        [Theory]
-        [InlineData(PileTables.SizeChangeLapBar)]
-        [InlineData(PileTables.SizeChangeLapPosition)]
-        public void A_refused_size_change_option_stops_a_spiral_whose_size_changes(string column)
+        [Fact]
+        public void A_refused_size_change_option_stops_a_spiral_whose_size_changes()
         {
-            var input = new Input { Preferences = column == PileTables.SizeChangeLapBar ? Input.With(lapBar: (SizeChangeLapBar)2)
-                                                                                      : Input.With(lapPosition: (SizeChangeLapPosition)2) };
+            const string column = PileTables.BarPastSizeChange;
+            var input = new Input { Preferences = Input.With(pastSize: (BarPastSizeChange)2) };
             input.Spiral.Clear();
             input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 6000, 12, 150));
             input.Spiral.Add(new SpiralZoneRow(1, "P1", 6000, 12000, 10, 150));
@@ -3254,11 +3249,11 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_run_that_starts_below_the_cut_off_does_not_project()
         {
-            // 16T25 to 6 m, then 16T20, the lower bars running up the smaller bar's lap (40 x 20 = 800): the T20 runs start at
-            // 5.2 m and keep their length; the T25 runs, 6 m, start 1000 mm above the cut-off.
+            // 16T25 to 6 m, then 16T20, the smaller bars running up the larger bar's lap (40 x 25 = 1000): the T20 runs start at
+            // 5 m and keep their length; the T25 runs, 6 m, start 1000 mm above the cut-off.
             var input = new Input
             {
-                Preferences = Input.With(lapBar: SizeChangeLapBar.Smaller, lapPosition: SizeChangeLapPosition.LowerBarsRunUp,
+                Preferences = Input.With(pastSize: BarPastSizeChange.Smaller,
                                          projection: 40),
             }.WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
 
@@ -3268,8 +3263,8 @@ namespace RebarX.Core.Tests
             ScheduleBar upper = bars.Single(b => b.Bar == 25), lower = bars.Single(b => b.Bar == 20);
             Assert.Equal(-1000.0, upper.From);
             Assert.Equal(7000, upper.Length);
-            Assert.Equal(5200.0, lower.From);
-            Assert.Equal(6800, lower.Length);
+            Assert.Equal(5000.0, lower.From);
+            Assert.Equal(7000, lower.Length);
         }
 
         [Fact]
