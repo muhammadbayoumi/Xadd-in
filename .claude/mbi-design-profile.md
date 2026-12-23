@@ -189,7 +189,7 @@ short:
     the side pane (D), such as Issues, waits under it too (#1438's Q6 A, issuecomment-7981943020,
     the coordinator's ruling);
   - **the Issues tab's rows** (`FindingsList`, #1438, 2026-12-23): each issue in full, its words
-    wrapped, over its place and what happens if it stands, with its sign at the start and a
+    wrapped, over its place and, where known, what happens if it stands, with its sign at the start and a
     chevron at the end. The whole row is the press. No native list wraps rows of different
     heights beside a sign. A `DataGridView` keeps the selection, scrolling, keyboard and UI
     Automation; only the drawing is the window's. «موافق على الأربعة» (Q1 with Q5 A and D10 A,

@@ -56,7 +56,17 @@ namespace RebarX.UI.Tests
             Finding unknown = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.UnknownType);
             Assert.Empty(unknown.Blocks);
             Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(unknown));
-            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(Found(TableRuleIds.DuplicateKey, "The key 'P1' is on rows 5 and 6.")));
+        }
+
+        [Fact]
+        public void An_Error_of_the_tables_own_checks_claims_nothing_of_the_outputs_whether_or_not_it_stops_one()
+        {
+            // A spiral lap typed as text: the schedule is made all the same, with the lap a blank gives. The row said it stopped.
+            WorkbookSnapshot lap = Example.Workbook(Example.Settings(Sheet.Row(12000, 60, "zz", 60, 25)));
+            Finding text = RebarXFindings.Of(lap, CancellationToken.None).Findings.Concat(TableFindings.Of(lap, RebarXContent.SectionOf)).First(f => f.RuleId == TableRuleIds.WrongType);
+            Assert.Equal(Severity.Error, text.Severity);
+            Assert.Null(RebarXIssuesTab.IfItStands(text));
+            Assert.Null(RebarXIssuesTab.IfItStands(Found(TableRuleIds.DuplicateKey, "The key 'P1' is on rows 5 and 6.")));
         }
 
         private static string Of(WorkbookSnapshot workbook, string rule) =>

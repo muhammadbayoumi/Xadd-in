@@ -201,12 +201,15 @@ namespace mbi.rebarx.ui
         /// ruled A in -7981943020), in v26's one phrase for each kind. An Error says it stops nothing only where that is known:
         /// a value out of its range (V-01) that names no output it stops, such as the minimum clear spacing (Issues.cs). Naming
         /// none means nothing of the kind elsewhere: a type with no mark (V-02) and a zone of an unknown type (V-04) name none
-        /// and are left out of the schedule, and the tables' own checks never name any (TableFindings).
+        /// and are left out of the schedule. An Error of the tables' own checks says nothing, so null: it never names an output
+        /// (TableFindings), and only sometimes stops one. A lap typed as text is read as blank and the schedule is made with the
+        /// lap a blank gives, where a stock length typed as text stops every bar (#1599's gate).
         /// </summary>
         internal static string IfItStands(Finding finding)
         {
             if (finding.Severity == Severity.Warning) return ReportedText;
             if (finding.Severity == Severity.Info) return ForInformationText;
+            if (finding.RuleId != null && TablesOwnRules.Contains(finding.RuleId)) return null;
             return finding.Blocks.Count == 0 && string.Equals(finding.RuleId, PileRules.ValueImpossible, StringComparison.Ordinal)
                 ? StopsNothingText
                 : StopsOutputsText;
