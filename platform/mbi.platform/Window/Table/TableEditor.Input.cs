@@ -797,7 +797,7 @@ namespace mbi.platform.window
             int frame = FrameOf(cell);
             if (IsChoice(cell.OwningColumn))
             {
-                if (glyph || frame > 0) cell.Style.Padding = new Padding(frame, 0, frame + (glyph ? Scaled(GlyphRoom) : 0), 0);
+                if (glyph || frame > 0) cell.Style.Padding = new Padding(Side + frame, 0, Side + frame + (glyph ? Scaled(GlyphRoom) : 0), 0);
                 else if (cell.HasStyle) cell.Style.Padding = Padding.Empty;
             }
             else if (frame > 0) cell.Style.Padding = new Padding(frame, 0, Math.Max(frame, ColumnRoom(cell.OwningColumn)), 0);
@@ -839,9 +839,10 @@ namespace mbi.platform.window
                 frame = Math.Max(frame, FrameOf(cell));
             }
             int room = (glyph ? Scaled(GlyphRoom) : 0) + frame;
+            if (room > 0) room += Side;
             int kept = ColumnRoom(column);
             if (kept == room || (kept > room && !takeBack)) return;
-            column.DefaultCellStyle.Padding = room > 0 ? new Padding(0, 0, room, 0) : Padding.Empty;
+            column.DefaultCellStyle.Padding = room > 0 ? new Padding(Side, 0, room, 0) : Padding.Empty;
             if (room > kept && IsHandleCreated) Widen(column, column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
             foreach (DataGridViewCell framed in _pending.Where(c => c.DataGridView == this && c.OwningColumn == column).ToList()) PadCell(framed);
         }
@@ -901,8 +902,8 @@ namespace mbi.platform.window
             e.Handled = true;
         }
 
-        /// <summary>The padding Windows lays a cell's glyph out with: the cell's own, less its trailing side, the room it kept.</summary>
-        private static Padding GlyphPadding(Padding padding) => new Padding(padding.Left, padding.Top, 0, padding.Bottom);
+        /// <summary>The padding Windows lays a cell's glyph out with: the cell's own, its trailing side less the room it kept.</summary>
+        private Padding GlyphPadding(Padding padding) => new Padding(padding.Left, padding.Top, Side, padding.Bottom);
 
         /// <summary>
         /// The style a cell's glyph is laid out with, for its hit test (#147 S6): Windows shows the glyph's tooltip over
