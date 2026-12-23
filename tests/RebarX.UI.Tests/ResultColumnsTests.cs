@@ -77,6 +77,8 @@ namespace RebarX.UI.Tests
         // -7944721620): clear spacing 132 and 284 mm, turns 31.5 and 101.5, spiral lengths 102,769 and 331,339 mm, bars
         // "10 (last 1,250)" and "30 (last 4,225)", and 10 rings cut to 4,225 mm. Since #1561 the first turn
         // sits 75 mm below the head: 30.75 turns, 100,322 mm and "9 (last 10,100)" in the first zone.
+        // Since #1214 the second zone's spiral runs its 720 mm lap up past the change: 0.2206 turn more of 3,264.4 mm, 332,059 mm
+        // and a last bar of 4,950.
         [Fact]
         public void A_zones_results_are_the_cores_own_numbers()
         {
@@ -91,10 +93,10 @@ namespace RebarX.UI.Tests
             IReadOnlyList<CellValue> turns = Values(results, PileTables.Spiral, RebarXResults.Turns, reads);
             IReadOnlyList<CellValue> length = Values(results, PileTables.Spiral, RebarXResults.SpiralLength, reads);
             IReadOnlyList<CellValue> bars = Values(results, PileTables.Spiral, RebarXResults.Bars, reads);
-            Assert.Equal(new[] { 30.75, 101.5 }, turns.Select(v => v.Number));
+            Assert.Equal(new[] { 30.75, 101.7205597705243 }, turns.Select(v => v.Number));
             Assert.Equal(p1.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => CellValue.FromNumber(z.SpiralLength.Value)), length);
-            Assert.Equal(new[] { 100322.0, 331339 }, length.Select(v => Math.Round(v.Number)));
-            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 4225)") }, bars);
+            Assert.Equal(new[] { 100322.0, 332059 }, length.Select(v => Math.Round(v.Number)));
+            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 4950)") }, bars);
 
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
             Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));

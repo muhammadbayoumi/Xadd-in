@@ -178,7 +178,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-runs-apart", 178 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 110 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 110 },
-                { "spiral-laps-both-ways", 1 },     // #1214: the size changes both ways, then the pitch alone
+                { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);

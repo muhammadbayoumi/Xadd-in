@@ -89,9 +89,9 @@ namespace RebarX.UI.Tests
     {
         /// <summary>
         /// The model's total for example-p1, kg (tools/rebarx/pile_model.py, schedule(example-p1)["kgTotal"]): the bars that
-        /// stop at 10 m end there, Bars past zone change's default (#1494, #1500).
+        /// stop at 10 m end there, Bars past zone change's default (#1494, #1500), and the spiral laps where its zones meet (#1214).
         /// </summary>
-        public const double ModelKgTotal = 39548.24064977801;
+        public const double ModelKgTotal = 39563.68861483795;
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
