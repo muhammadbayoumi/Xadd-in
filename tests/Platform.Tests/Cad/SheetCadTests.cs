@@ -323,6 +323,18 @@ namespace Platform.Tests.Cad
 
         [Theory]
         [MemberData(nameof(Formats))]
+        public void A_text_placed_away_hides_its_leader(string format)
+        {
+            // The leader ends at the text's foot, so it runs up through the text: drawn first, as SheetPdf draws it, it lies under
+            // the text's background mask. Drawn last, a "75" reads as "7|5" (#1834's review).
+            var dimension = new Dimension(default(EntityRef), new Point2(-2, 2), new Point2(-2, 1.8), -0.5, "75", 3.5, SizeUnit.Paper, new Point2(-2.5, 1), Dimensions);
+            List<Entity> block = RoundTrip(format, With(1, dimension)).Entities.OfType<DimensionAligned>().Single(d => d.Text == "75").Block.Entities.ToList();
+            Assert.Equal(6, block.OfType<LwPolyline>().Count());          // two extension lines, the line, two ticks and the leader
+            Assert.IsType<MText>(block.Last());
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
         public void A_straight_dimensions_block_is_the_drawing_cores_picture(string format)
         {
             // A level one, 40 mm on paper at y = 210, and a vertical one, 80 mm at x = 90, whose text reads from below (#1780).

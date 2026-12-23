@@ -236,7 +236,7 @@ namespace RebarX.Core.Tests
             CageZone top = type.Zones.Single(z => z.Table == PileTables.Spiral && z.From == 0);
             CageZone bottom = type.Zones.Single(z => z.Table == PileTables.Spiral && z.To == 18000);
             Assert.Equal((3000 - 75) / 100.0 + 1.5, top.Turns.Value, 9);
-            Assert.Equal(15000 / 150.0 + 1.5, bottom.Turns.Value, 9);
+            Assert.Equal(15000 / 150.0 + 1.5 + 720 / BarCutting.HelixTurn(1038, 150), bottom.Turns.Value, 9);     // its lap too (#1214)
             Assert.Contains("THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
                             SheetNotes.Lines(type, input.Preferences, None));
         }

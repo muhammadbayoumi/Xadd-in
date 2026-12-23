@@ -734,13 +734,20 @@ namespace RebarX.UI.Tests.Drawing
         // #1458: the elevation's own texts at the sheet's height. A narrow pile under a thin cap (docs/rebarx/cases/14-thin-cap),
         // whose bars ran through «CAP TOP» and «SOFFIT», and caps whose soffit is 3.6 and 2 mm of paper under the cut-off, the
         // second of which struck «0.00» through (docs/rebarx/cases/02-lapped-bars).
+        // The first two read as + where a main bar crossed their minus signs (#1460).
+        [InlineData(600.0, 9000.0, 300.0)]
+        [InlineData(800.0, 9000.0, 400.0)]
         [InlineData(800.0, 9000.0, 600.0)]
         [InlineData(1200.0, 9000.0, 1500.0)]
         [InlineData(1200.0, 18000.0, 1500.0)]
         [InlineData(1500.0, 6000.0, 1500.0)]
         public void Sheet2_TheCapsWords_StandClearOfThePile_AndNoLineCrossesTheCutOffsLevel(double diameter, double cage, double cap)
         {
-            Viewport elevation = RebarXSheet2.Of(OneRun(diameter, cage, cap), Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            // An H20 ring's lap is longer than so small a pile's ring, which is refused on its own account (#1456).
+            PileTypeSchedule type = Type(diameter, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 20, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap,
+                                         new[] { new RingZoneRow(0, "P1", 0, cage, diameter > 600 ? 20 : 12, 2000) });
+            Viewport elevation = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            Bounds detail = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "detail-box.head").Primitives.Take(1));
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             List<Label> texts = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
             Bounds pile = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "concrete").Primitives);
@@ -750,6 +757,7 @@ namespace RebarX.UI.Tests.Drawing
             {
                 Bounds box = OnPaper(elevation, Assert.Single(texts, l => l.Text.StartsWith(start, StringComparison.Ordinal)), font);
                 Assert.True(box.MaxX < pile.MinX || box.MinX > pile.MaxX, start + " " + box + " over the pile " + pile);
+                Assert.True(box.MaxX < detail.MinX || box.MinX > detail.MaxX, start + " " + box + " over the detail's box " + detail);
                 Assert.True(box.MinX > slab.MinX && box.MaxX < slab.MaxX, start + " " + box + " past the cap " + slab);
             }
 
