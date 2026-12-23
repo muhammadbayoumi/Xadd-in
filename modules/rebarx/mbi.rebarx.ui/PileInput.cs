@@ -459,7 +459,17 @@ namespace mbi.rebarx.ui
 
         private static double? Optional(CellValue cell) => cell.IsBlank ? (double?)null : Number(cell);
 
-        private static string Mark(CellValue cell) => cell.Kind == CellKind.Error ? string.Empty : cell.ToString();
+        // A name as Excel shows it. A number, from a table made before the names were Text or pasted into one, reads in Excel's
+        // 15 digits where they are that number exactly, so the type 1.1 is the "1.1" the window writes (#1768). The platform's
+        // key of it stays in 17 digits (the owner's answer on #314), and nothing here compares the two.
+        private static string Mark(CellValue cell)
+        {
+            if (cell.Kind == CellKind.Error) return string.Empty;
+            if (cell.Kind != CellKind.Number) return cell.ToString();
+            string shown = cell.Number.ToString("G15", CultureInfo.InvariantCulture);
+            double read;
+            return double.TryParse(shown, NumberStyles.Float, CultureInfo.InvariantCulture, out read) && read == cell.Number ? shown : cell.ToString();
+        }
 
         /// <summary>A type's mark in a cell as the core matches it (<see cref="PileMarks.Normalize"/>); "" for an error.</summary>
         internal static string MarkOf(CellValue cell) => PileMarks.Normalize(Mark(cell));

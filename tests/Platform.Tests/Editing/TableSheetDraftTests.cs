@@ -110,6 +110,24 @@ namespace Platform.Tests.Editing
         public void A_column_keeps_its_number_format() =>
             Assert.Equal(new[] { null, "0.000", null, null }, TableSheetDraft.For(S).Columns.Select(c => c.NumberFormat));
 
+        // #1768: Excel's Text, which keeps a name such as 1-01 as typed; the window's own format of the column stays none.
+        [Fact]
+        public void A_column_that_keeps_what_is_typed_is_formatted_as_text()
+        {
+            var name = new ColumnSpec("Pile", ColumnType.Text, required: true, keepsTyped: true);
+            var schema = new TableSchema("piles", "Mod_Piles", new[] { "Pile" }, new[] { name }, new TableSheetLayout("Mod Piles"));
+
+            Assert.Equal("@", Assert.Single(TableSheetDraft.For(schema).Columns).NumberFormat);
+            Assert.Null(name.NumberFormat);
+        }
+
+        [Fact]
+        public void Only_a_text_column_with_no_number_format_keeps_what_is_typed()
+        {
+            Assert.Throws<ArgumentException>(() => new ColumnSpec("Length", ColumnType.Number, required: true, keepsTyped: true));
+            Assert.Throws<ArgumentException>(() => new ColumnSpec("Pile", ColumnType.Text, required: true, numberFormat: "0", keepsTyped: true));
+        }
+
         [Fact]
         public void A_column_keeps_its_width() =>
             Assert.Equal(new double?[] { null, null, 12.5, null }, TableSheetDraft.For(S).Columns.Select(c => c.Width));
