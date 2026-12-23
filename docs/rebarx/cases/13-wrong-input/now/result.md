@@ -1,4 +1,4 @@
-# 13-wrong-input: printed by RebarX at `096abd5f`
+# 13-wrong-input: printed by RebarX at `4bcc6add`
 
 **Against expected.json: matches**
 
@@ -9,9 +9,9 @@ Parameter name: type
 
 ## RebarX's findings
 
-- Error Z-01: Z-01 Error (type P1, role longitudinal, problem beyond, from 9, to 9000) and 1 more cell. 
-- Error Z-01: Z-01 Error (type P1, role spiral, problem beyond, from 9, to 9000) and 1 more cell. 
-- Error Z-01: Z-01 Error (type P1, role ring, problem beyond, from 9, to 9000) and 1 more cell. 
+- Error Z-01: Longitudinal zones cover 9 m of the 0.009 m cage.. 
+- Error Z-01: Spiral zones cover 9 m of the 0.009 m cage.. 
+- Error Z-01: Ring zones cover 9 m of the 0.009 m cage.. 
 
 ## Bar bending schedule
 

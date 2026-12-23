@@ -1,4 +1,4 @@
-# 18-all-in-metres: printed by RebarX at `10c7fc3d`
+# 18-all-in-metres: printed by RebarX at `4bcc6add`
 
 **Against expected.json: 1 differences**
 
@@ -6,7 +6,7 @@
 
 ## Sheets
 
-- P1 - Sheet 2: refused, InvalidOperationException: The box "elevation" (40.9, 10)-(257.38, 584) does not hold its drawing (56.97, 1.88)-(241.34, 560.27): the pile type does not fit sheet 2.
+- P1 - Sheet 2: refused, InvalidOperationException: The box "elevation" (52, 10)-(246.68, 584) does not hold its drawing (52, 0.81)-(224.91, 560.27): the pile type does not fit sheet 2.
 
 ## RebarX's findings
 
