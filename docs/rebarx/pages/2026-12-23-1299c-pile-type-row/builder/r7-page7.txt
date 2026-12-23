@@ -1,0 +1,103 @@
+@@@ EDIT the cost reads the row's whole update on a change and its own share
+@@@ OLD
+                  r"change, the line's mass \(BbsSchedule\.Of, KgPerPile\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+) "
+                  r"kg=([\d.]+)")
+@@@ NEW
+                  r"change, the line's mass \(BbsSchedule\.Of, KgPerPile\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+) "
+                  r"kg=([\d.]+); "
+                  r"change, the row's whole update \(Refill, ShowTypeRow; Drawing tab body (made|not made)\) median ([\d.]+) "
+                  r"ms, min ([\d.]+), max ([\d.]+); "
+                  r"the row's own share \(ShowTypeRow, the read kept\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+)")
+@@@ END
+@@@ EDIT the cost's whole update ran with the Drawing tab never opened
+@@@ OLD
+if len(cost) != 4:
+    fail("cost: %d lines, 4 expected" % len(cost))
+@@@ NEW
+if len(cost) != 4:
+    fail("cost: %d lines, 4 expected" % len(cost))
+if any(c[26] != "not made" for c in cost):
+    fail("cost: the row's whole update ran with the Drawing tab's body made, and the page says it was not")
+@@@ END
+@@@ EDIT section 7: a choice, then a change, each its own table
+@@@ OLD
+    "(<code>ChoiceRow.SetLine</code>, with a line of six parts, two of them derived), which makes the page's legend "
+    "line again too, as the row tells the legend after each line (#1630); and that line again with the legend unhooked "
+    "from the row, for the legend's share. "
+    "When the tables change, the row asks only which types the drawings leave out "
+    "(<code>PileDrawings.LeftOutOf</code>, which the Drawing tab's own drawing uses too); before stage 5's first round "
+    "it had every drawing made to learn that. With the Drawing tab open, the row takes the list the tab has built. "
+    "The line's mass per pile adds, on a change, the sheet's split of the new schedule (<code>BbsSchedule.Of</code>), "
+    "made once for each schedule, and the type's mass (<code>BbsMasses.KgPerPile</code>); a choice's time includes "
+    "the type's mass, as the schedule and its split are already made.</p>"
+    "<div class=\"wide\"><table><thead><tr><th>Types</th>" % (cost_sha.group(1) if cost_sha else "?"))
+add("<th>Piles</th><th>A choice</th><th>Its three tables alone</th><th>Its line alone</th>"
+    "<th>Its line, the legend unhooked</th>"
+    "<th>A change, Drawing tab shut</th><th>A change, as before round 1</th><th>A change, the line's mass</th></tr>"
+    "</thead><tbody>")
+
+
+def timed(med, lo, hi):
+    return "%s<br><small>%s to %s</small>" % (ms(med), ms(lo), ms(hi))
+
+
+for (types, piles, drawn, left, cm, clo, chi, tm, tlo, thi, sm, slo, shi, bm, blo, bhi, lm, llo, lhi, dm, dlo, dhi, mm,
+     mlo, mhi, kg) in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        types, "{:,}".format(int(piles)), timed(cm, clo, chi), timed(tm, tlo, thi), timed(sm, slo, shi),
+        timed(bm, blo, bhi), timed(lm, llo, lhi), timed(dm, dlo, dhi), timed(mm, mlo, mhi)))
+add("</tbody></table></div>")
+@@@ NEW
+    "(<code>ChoiceRow.SetLine</code>, with a line of six parts, two of them derived and each of those two saying its "
+    "cell's words), which makes the page's legend line again too, as the row tells the legend after each line (#1630); "
+    "and that line again with the legend unhooked from the row, for the legend's share. A choice's time includes the "
+    "type's mass per pile, as the schedule and the sheet's split of it are already made.</p>"
+    "<div class=\"wide\"><table><thead><tr><th>Types</th>" % (cost_sha.group(1) if cost_sha else "?"))
+add("<th>Piles</th><th>A choice</th><th>Its three tables alone</th><th>Its line alone</th>"
+    "<th>Its line, the legend unhooked</th></tr></thead><tbody>")
+
+
+def timed(med, lo, hi):
+    return "%s<br><small>%s to %s</small>" % (ms(med), ms(lo), ms(hi))
+
+
+for (types, piles, drawn, left, cm, clo, chi, tm, tlo, thi, sm, slo, shi, bm, blo, bhi, lm, llo, lhi, dm, dlo, dhi, mm,
+     mlo, mhi, kg, body, wm, wlo, whi, om, olo, ohi) in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        types, "{:,}".format(int(piles)), timed(cm, clo, chi), timed(tm, tlo, thi), timed(sm, slo, shi),
+        timed(bm, blo, bhi)))
+add("</tbody></table></div>")
+add("<p>When the tables change, Cage updates the row as its change handler does: the Drawing tab forgets its read "
+    "(<code>RebarXDrawingTab.Refill</code>); then the row reads the schedule once, with no scene drawn, and asks it only "
+    "which types the drawings leave out (<code>PileDrawings.LeftOutOf</code>, which the Drawing tab's own drawing uses "
+    "too), sets its choices, and sets the chosen type's line with its mass per pile, which lays the row out again and "
+    "makes the legend line again (<code>RebarXContent.ShowTypeRow</code>). That is timed whole, ten times with the first "
+    "left out, with the Drawing tab not opened, so that <code>Refill</code> draws nothing; and the row's own share, "
+    "<code>ShowTypeRow</code> again with the read kept. Its parts are also timed alone: the read and the left-out list; "
+    "the same with every drawing made, as the row had them made at each change before stage 5's first round; and the "
+    "line's mass, the sheet's split of the new schedule (<code>BbsSchedule.Of</code>), made once for each schedule, and "
+    "the type's mass (<code>BbsMasses.KgPerPile</code>). With the Drawing tab open, the tab draws again at each change "
+    "for its own sake, and the row takes the list the tab has built.</p>"
+    "<div class=\"wide\"><table><thead><tr><th>Types</th><th>Piles</th><th>A change: the row's whole update</th>"
+    "<th>Its own share</th><th>The read and the left-out list</th><th>The same, as before round 1</th>"
+    "<th>The line's mass</th></tr></thead><tbody>")
+for (types, piles, drawn, left, cm, clo, chi, tm, tlo, thi, sm, slo, shi, bm, blo, bhi, lm, llo, lhi, dm, dlo, dhi, mm,
+     mlo, mhi, kg, body, wm, wlo, whi, om, olo, ohi) in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        types, "{:,}".format(int(piles)), timed(wm, wlo, whi), timed(om, olo, ohi), timed(lm, llo, lhi),
+        timed(dm, dlo, dhi), timed(mm, mlo, mhi)))
+add("</tbody></table></div>")
+@@@ END
+@@@ EDIT the whole update, said
+@@@ OLD
+add("<p>These sizes are this study's own; the largest real list is not on record.</p></section>")
+@@@ NEW
+whole = [c for c in cost if int(c[0]) == largest][0]
+if not float(whole[27]) >= float(whole[16]):
+    fail("cost: the row's whole update at %d types takes less than its read alone" % largest)
+add("<p>On a change, at %d types, the row's whole update takes %s, of which its read and the left-out list alone take "
+    "%s; its own share, its choices, its line and the legend line, takes %s, and %s at %d types. Laying out only the "
+    "line when the choices are the same, not the whole row, is left to the build, as round 6's review says "
+    "(section 9).</p>" % (largest, ms(whole[27]), ms(whole[16]), ms(whole[30]), ms(cost[0][30]), int(cost[0][0])))
+add("<p>These sizes are this study's own; the largest real list is not on record.</p></section>")
+@@@ END

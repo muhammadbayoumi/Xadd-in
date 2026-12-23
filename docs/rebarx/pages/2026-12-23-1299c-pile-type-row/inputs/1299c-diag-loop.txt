@@ -1,0 +1,39 @@
+# tests/Platform.Tests::FullyQualifiedName~ChoiceRow run 12 times at ecac74f5, 2026-12-22T14:59Z
+=== run 1
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-df7c44c1
+=== run 2
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-2d3a4813
+=== run 3
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-6cf5afb1
+=== run 4
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-8e1778b2
+=== run 5
+  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_move_among_the_choices_and_choose_as_they_move [1 s]
+   DIAG1299c chose []: enter P1 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | focus P1 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | enter P2 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | focus P2 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | enter P3 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | focus P3 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | enter P2 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | focus P2 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | enter P1 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0 | focus P1 Tab=0 Shift=1 L=-128 R=0 M=0 X1=0 X2=0 buttons=Left cancelled=False active=True fg=False asyncL=0 asyncTab=0
+Failed!  - Failed:     1, Passed:    30, Skipped:     0, Total:    31, Duration: 16 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-71637464
+=== run 6
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 12 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-b4c624b6
+=== run 7
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-a95344fb
+=== run 8
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 12 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-ee4c31eb
+=== run 9
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 15 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-3c7b57d7
+=== run 10
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-f05dde6f
+=== run 11
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-77157220
+=== run 12
+Passed!  - Failed:     0, Passed:    31, Skipped:     0, Total:    31, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-0b576d9d

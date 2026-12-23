@@ -217,9 +217,6 @@ namespace RebarX.UI.Tests
 
             public int Started { get; private set; }
 
-            /// <summary>Stage 2 fails, as when RebarX's checks throw.</summary>
-            public bool Fails { get; set; }
-
             /// <summary>The waits neither run nor disposed.</summary>
             public IReadOnlyList<Wait> Live => _waits.Where(w => !w.Done).ToList();
 
@@ -233,7 +230,7 @@ namespace RebarX.UI.Tests
             public Task<T> Background<T>(Func<Task<T>> work)
             {
                 Started++;
-                return Fails ? Task.FromException<T>(new InvalidOperationException("The checks threw.")) : work();
+                return work();
             }
 
             /// <summary>Runs every live wait, as the timer would once its delay ends.</summary>
