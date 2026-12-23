@@ -12,7 +12,17 @@ The pile: Ø1200, a 9,000 cage, 12 H25 above and 12 H20 below, laps of 1,500. Th
 Both give the Warning. A's bars are the model's own; B's are the typed lengths.
 
 - **The artifact:** https://claude.ai/artifact/RaQPqKKzJtHDnturcgT9TQ
-- **The record:** #1839. The owner has not answered yet.
+- **The record:** #1839.
+
+## The owner's answer
+
+2026-12-23, word for word:
+
+> «B · يترسم زي الجدول بالظبط
+> علشان المستخدم يشوف المشكلة ويصلحها
+> مهم جدا اى تحذير او تعديل او شى يحصل لازم المستحد يعرف يشوف السبب»
+
+**B:** the bars are drawn exactly as the table says, so that the user sees the problem and corrects it. And a rule for all of RebarX: for every warning, change or anything else that happens, the user must be able to see the reason.
 
 ## Rebuild
 
