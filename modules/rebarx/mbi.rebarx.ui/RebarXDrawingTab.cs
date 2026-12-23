@@ -567,6 +567,34 @@ namespace mbi.rebarx.ui
             return mark + " has no " + sheet + ": " + why + ".";
         }
 
+        /// <summary>
+        /// Why a type has no sheet where the lists beside the drawings overfill their column: it names the list whose
+        /// shortening is enough, either one where each is, or both where neither is (#1776 item 1).
+        /// </summary>
+        /// <param name="mark">The type's mark.</param>
+        /// <param name="sheet">The sheet as its view names it: «Sheet 2».</param>
+        /// <param name="over">How much more height the blocks need than their column has, in mm.</param>
+        /// <param name="references">How many references are typed.</param>
+        /// <param name="projectLines">How many lines of the notes block the project's notes take, their heading included.</param>
+        internal static string ListsTooLongText(string mark, string sheet, double over, int references, int projectLines)
+        {
+            bool byReferences = SheetBlockContent.ReferencesHeightMm(references) - SheetBlockContent.ReferencesHeightMm(0) >= over;
+            bool byNotes = SheetBlockContent.NotesHeightMm(projectLines) - SheetBlockContent.NotesHeightMm(0) >= over;
+            const string table = "the References table", notes = "Project notes in Settings";
+            string shorten = byReferences == byNotes ? table + (byReferences ? " or " : " and ") + notes : byReferences ? table : notes;
+            return mark + " has no " + sheet + ": the lists beside the drawings don't fit on it. Shorten " + shorten + ".";
+        }
+
+        // The words of a sheet's refusal: the lists' where they are too long, or else NoSheetText's.
+        private static string WhyNoSheet(string mark, string sheet, PileTypeSchedule type, TabRead project, Exception refusal)
+        {
+            double? over = RebarXSheet2.ListsOver(refusal);
+            if (over == null) return NoSheetText(mark, sheet, type, refusal);
+            int projectLines = SheetNotes.Lines(type, project.Preferences, project.Notes).Count
+                             - SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()).Count;
+            return ListsTooLongText(mark, sheet, over.Value, project.References.Count, projectLines);
+        }
+
         // Why the export is off for the chosen type: the reason of the first of its sheets that does not compose, as it writes
         // them together or not at all. Null, the window's own words, where no type is chosen or the reads are not usable.
         private string WhyNoExport() => WhyNoExport(ChosenMark());
@@ -627,7 +655,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _context?.Log?.Warning("RebarX has no sheet 2 of pile type " + mark + " (" + ex.GetType().Name + ").");
-                _noSheet = NoSheetText(mark, SheetView, type, ex);
+                _noSheet = WhyNoSheet(mark, SheetView, type, project, ex);
             }
             return _sheet;
         }
@@ -655,7 +683,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _context?.Log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + mark + " (" + ex.GetType().Name + ").");
-                _noSectionsSheet = NoSheetText(mark, SectionsSheetView, type, ex);
+                _noSectionsSheet = WhyNoSheet(mark, SectionsSheetView, type, project, ex);
             }
             return _sectionsSheet;
         }
