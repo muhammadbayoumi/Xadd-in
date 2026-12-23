@@ -34,7 +34,8 @@ namespace mbi.rebarx.ui.results
         /// Puts one finding in the place of each two that tell one fault: it takes the table's rule and subjects, so that it
         /// takes that finding's place in the set too (<see cref="Validator"/>), and the core's words. One with no such pair,
         /// as a name that holds an Excel error, stays as it is. <paramref name="detailsOf"/> gives the lines a finding of several
-        /// issues says, by its place, or null for one of a single issue: the title names the rows, so their own titles go.
+        /// issues says, by its place, or null for one of a single issue: the title names the rows, so their own titles go, and of
+        /// lines that differ the shortest is said, which tells what is true of every row (a row left out is not counted).
         /// </summary>
         internal static void Join(List<(Finding Finding, Issue Issue)> findings, PileInput input, Func<int, IEnumerable<string>> detailsOf)
         {
@@ -55,7 +56,7 @@ namespace mbi.rebarx.ui.results
                 string title = Title(findings[i].Issue, Rows(table, rule, key)) ?? core.Title;
                 Severity severity = own.Severity > core.Severity ? own.Severity : core.Severity;
                 IEnumerable<string> details = detailsOf(i);
-                string detail = details == null ? core.Detail ?? "" : string.Join(" ", details);
+                string detail = details == null ? core.Detail ?? "" : details.OrderBy(d => d.Length).FirstOrDefault() ?? "";
                 findings[i] = (new Finding(rule, severity, title, detail.Length == 0 ? null : detail, own.SectionId, own.Subjects, own.Fixes, core.Blocks), findings[i].Issue);
             }
         }

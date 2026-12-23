@@ -90,6 +90,31 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain("of type P", one.Detail);
         }
 
+        // One of a type there is none of, or of no type, is not counted, so the line for them all does not say they are.
+        [Theory]
+        [InlineData("P1", "P9")]
+        [InlineData("P9", "P1")]
+        [InlineData("P1", null)]
+        public void Piles_with_no_name_that_are_not_all_counted(string first, string second)
+        {
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Piles,
+                new[] { first, second }.Select(type => Sheet.Row(null, type, 1000, 2000, -2.5, -20.5)).ToArray()));
+
+            Assert.Equal("Correct Pile in Piles.", Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == TableRuleIds.MissingKey).Detail);
+        }
+
+        [Theory]
+        [InlineData(8, 35)]
+        [InlineData(5, 35)]
+        [InlineData(2, 38)]
+        public void Many_piles_with_no_name_in_a_few_lengths_are_counted_as_piles(int lengths, int more)
+        {
+            object[][] rows = Enumerable.Range(0, 40).Select(i => Sheet.Row(null, "P1", 1000, 2000, -2.5, -5 - i % lengths)).ToArray();
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Piles, rows));
+
+            Assert.EndsWith("The same is wrong on " + more + " more.", Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == "P-05").Detail);
+        }
+
         [Fact]
         public void Many_piles_with_no_name_each_wrong_in_its_own_way_are_counted_after_the_fifth()
         {

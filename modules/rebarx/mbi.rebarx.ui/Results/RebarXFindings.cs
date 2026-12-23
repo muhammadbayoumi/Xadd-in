@@ -55,8 +55,8 @@ namespace mbi.rebarx.ui.results
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
                     Told all;
-                    if (!told.TryGetValue(at, out all)) told.Add(at, all = new Told(findings[at].Finding));
-                    all.Add(finding, worded);
+                    if (!told.TryGetValue(at, out all)) told.Add(at, all = new Told(findings[at].Finding, findings[at].Issue));
+                    all.Add(finding, issue, worded);
                     continue;
                 }
                 byKey.Add(finding.Key, findings.Count);
@@ -101,20 +101,24 @@ namespace mbi.rebarx.ui.results
         {
             private readonly List<(string Title, string Detail)> _words = new List<(string, string)>();
             private readonly HashSet<(string, string)> _said = new HashSet<(string, string)>();
+            // The rows of the issues' first cells.
+            private readonly HashSet<int> _rows = new HashSet<int>();
             private readonly List<string> _blocks = new List<string>();
             private readonly HashSet<string> _blocked = new HashSet<string>(StringComparer.Ordinal);
             private Finding _first;
 
-            internal Told(Finding first)
+            internal Told(Finding first, Issue issue)
             {
                 _first = first;
                 _words.Add((first.Title, first.Detail));
                 _said.Add(_words[0]);
+                Row(issue);
                 Block(first);
             }
 
-            internal void Add(Finding next, bool worded)
+            internal void Add(Finding next, Issue issue, bool worded)
             {
+                Row(issue);
                 Block(next);
                 bool graver = next.Severity > _first.Severity;
                 if (graver) _first = next;
@@ -137,10 +141,16 @@ namespace mbi.rebarx.ui.results
             {
                 IEnumerable<string> said = new[] { _words[0].Detail }.Concat(_words.Skip(1).Take(most - 1)
                     .SelectMany(w => new[] { w.Title, w.Detail }));
-                int more = _words.Count - most;
+                // Several rows may say one sentence, so the rest are the rows past the sentences told; none is counted where all are told.
+                int more = most == int.MaxValue ? 0 : _rows.Count - Math.Min(_words.Count, most);
                 if (more > 0) said = said.Concat(new[] { "The same is wrong on " + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more." });
                 string detail = string.Join(" ", said.Where(w => !string.IsNullOrEmpty(w)));
                 return new Finding(_first.RuleId, _first.Severity, _first.Title, detail.Length == 0 ? null : detail, _first.SectionId, _first.Subjects, _first.Fixes, _blocks);
+            }
+
+            private void Row(Issue issue)
+            {
+                if (issue.Cells.Count > 0) _rows.Add(issue.Cells[0].Row);
             }
 
             private void Block(Finding finding) => _blocks.AddRange(finding.Blocks.Where(_blocked.Add));
