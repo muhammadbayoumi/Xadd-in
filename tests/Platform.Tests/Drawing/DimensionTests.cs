@@ -203,6 +203,18 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void A_dimensions_text_goes_without_its_halo_when_asked()
+        {
+            foreach (Point2? at in new Point2?[] { null, P(0, 30) })
+            {
+                var bare = new Dimension(Pile, P(-40, 0), P(40, 0), 0, "80", 14, SizeUnit.Device, at, Role, halo: false);
+                Assert.False(bare.Halo);
+                Assert.False(TextOf(bare.Parts(View())).Halo);
+            }
+            Assert.True(TheDimension().Halo);
+        }
+
+        [Fact]
         public void A_dimensions_text_stands_above_or_below_its_line()
         {
             // The dimension's line runs along row 70, its middle at (50, 70), and its text reads left to right, so "above"
