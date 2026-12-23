@@ -3605,6 +3605,505 @@
    }
   },
   {
+   "id": "caps-new-project-embedment",
+   "note": "caps-example-p1 at the embedment a new project starts with, 100 mm (#1635, the owner's answer, issuecomment-7967481323, after the CRSI Design Guide for Pile Caps (2015), 4 in. for concrete piles; IBC 2018 1810.3.11's minimum is 75 mm): the soffit is 100 below the cut-off, and the bars are example-p1's.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "sizeChangeLapBar": "Larger",
+     "sizeChangeLapPosition": "UpperBarsRunDown",
+     "addedBarsStart": "OneLapAbove",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": null,
+     "embedment": 100.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps"
+    },
+    "types": [
+     {
+      "mark": "P1",
+      "diameter": 1200.0,
+      "cover": 75.0,
+      "cageLength": 18000.0,
+      "piles": 24
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 20,
+      "bar": 25.0
+     },
+     {
+      "type": "P1",
+      "from": 10000.0,
+      "to": 18000.0,
+      "count": 10,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 3000.0,
+      "bar": 12.0,
+      "pitch": 100.0
+     },
+     {
+      "type": "P1",
+      "from": 3000.0,
+      "to": 18000.0,
+      "bar": 12.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 18000.0,
+      "bar": 20.0,
+      "spacing": 2000.0
+     }
+    ],
+    "piles": [
+     {
+      "mark": "P1",
+      "type": "P1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "P2",
+      "type": "P1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "P3",
+      "type": "P1",
+      "x": 1007.2,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "P4",
+      "type": "P1",
+      "x": 1010.8,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "P5",
+      "type": "P1",
+      "x": 1014.4,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "P6",
+      "type": "P1",
+      "x": 1018.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "P7",
+      "type": "P1",
+      "x": 1000.0,
+      "y": 2003.6,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC2"
+     },
+     {
+      "mark": "P8",
+      "type": "P1",
+      "x": 1003.6,
+      "y": 2003.6,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC2"
+     },
+     {
+      "mark": "P9",
+      "type": "P1",
+      "x": 1007.2,
+      "y": 2003.6,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC2"
+     },
+     {
+      "mark": "P10",
+      "type": "P1",
+      "x": 1010.8,
+      "y": 2003.6,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC2"
+     },
+     {
+      "mark": "P11",
+      "type": "P1",
+      "x": 1014.4,
+      "y": 2003.6,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC2"
+     },
+     {
+      "mark": "P12",
+      "type": "P1",
+      "x": 1018.0,
+      "y": 2003.6,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC2"
+     },
+     {
+      "mark": "P13",
+      "type": "P1",
+      "x": 1000.0,
+      "y": 2007.2,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC3"
+     },
+     {
+      "mark": "P14",
+      "type": "P1",
+      "x": 1003.6,
+      "y": 2007.2,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC3"
+     },
+     {
+      "mark": "P15",
+      "type": "P1",
+      "x": 1007.2,
+      "y": 2007.2,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC3"
+     },
+     {
+      "mark": "P16",
+      "type": "P1",
+      "x": 1010.8,
+      "y": 2007.2,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC3"
+     },
+     {
+      "mark": "P17",
+      "type": "P1",
+      "x": 1014.4,
+      "y": 2007.2,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC3"
+     },
+     {
+      "mark": "P18",
+      "type": "P1",
+      "x": 1018.0,
+      "y": 2007.2,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC3"
+     },
+     {
+      "mark": "P19",
+      "type": "P1",
+      "x": 1000.0,
+      "y": 2010.8,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC4"
+     },
+     {
+      "mark": "P20",
+      "type": "P1",
+      "x": 1003.6,
+      "y": 2010.8,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC4"
+     },
+     {
+      "mark": "P21",
+      "type": "P1",
+      "x": 1007.2,
+      "y": 2010.8,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC4"
+     },
+     {
+      "mark": "P22",
+      "type": "P1",
+      "x": 1010.8,
+      "y": 2010.8,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC4"
+     },
+     {
+      "mark": "P23",
+      "type": "P1",
+      "x": 1014.4,
+      "y": 2010.8,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC4"
+     },
+     {
+      "mark": "P24",
+      "type": "P1",
+      "x": 1018.0,
+      "y": 2010.8,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC4"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 1500.0
+     },
+     {
+      "cap": "PC2",
+      "thickness": 1500.0
+     },
+     {
+      "cap": "PC3",
+      "thickness": 1500.0
+     },
+     {
+      "cap": "PC4",
+      "thickness": 1500.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "P1",
+      "piles": 24,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 1026.0,
+      "cap": {
+       "thickness": 1500.0,
+       "embedment": 100.0,
+       "cutOff": -2.5
+      },
+      "kgPerPile": 1650.6399747717162,
+      "kgTotal": 39615.35939452119,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 12000,
+        "perPile": 10,
+        "A": 12000.0,
+        "B": null,
+        "C": null,
+        "from": 0.0,
+        "to": 18000.0,
+        "mark": "P1-01",
+        "piles": 24,
+        "total": 240,
+        "kgEach": 46.24031687002478,
+        "kgTotal": 11097.676048805946
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 7500,
+        "perPile": 10,
+        "A": 7500.0,
+        "B": null,
+        "C": null,
+        "from": 0.0,
+        "to": 18000.0,
+        "mark": "P1-02",
+        "piles": 24,
+        "total": 240,
+        "kgEach": 28.900198043765485,
+        "kgTotal": 6936.047530503716
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 10000,
+        "perPile": 10,
+        "A": 10000.0,
+        "B": null,
+        "C": null,
+        "from": 0.0,
+        "to": 10000.0,
+        "mark": "P1-03",
+        "piles": 24,
+        "total": 240,
+        "kgEach": 38.533597391687316,
+        "kgTotal": 9248.063374004956
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 9,
+        "A": 1050.0,
+        "B": 100.0,
+        "C": 3.6781540437971656,
+        "from": 0.0,
+        "to": 3000.0,
+        "mark": "P1-04",
+        "piles": 24,
+        "total": 216,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 2301.2141054804006
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1250,
+        "perPile": 1,
+        "A": 1050.0,
+        "B": 100.0,
+        "C": 0.3831410462288714,
+        "from": 0.0,
+        "to": 3000.0,
+        "mark": "P1-05",
+        "piles": 24,
+        "total": 24,
+        "kgEach": 1.1097676048805944,
+        "kgTotal": 26.63442251713427
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 29,
+        "A": 1050.0,
+        "B": 150.0,
+        "C": 3.6759961754050723,
+        "from": 3000.0,
+        "to": 18000.0,
+        "mark": "P1-06",
+        "piles": 24,
+        "total": 696,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 7415.02322877018
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 4225,
+        "perPile": 1,
+        "A": 1050.0,
+        "B": 150.0,
+        "C": 1.2942569867572027,
+        "from": 3000.0,
+        "to": 18000.0,
+        "mark": "P1-07",
+        "piles": 24,
+        "total": 24,
+        "kgEach": 3.751014504496409,
+        "kgTotal": 90.02434810791382
+       },
+       {
+        "role": "ring",
+        "shape": "ring",
+        "code": "75",
+        "bar": 20.0,
+        "length": 4225,
+        "perPile": 10,
+        "A": 975.0,
+        "B": 1200.0,
+        "C": null,
+        "from": 0.0,
+        "to": 18000.0,
+        "mark": "P1-08",
+        "piles": 24,
+        "total": 240,
+        "kgEach": 10.419484734712247,
+        "kgTotal": 2500.676336330939
+       }
+      ]
+     }
+    ],
+    "issues": [
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-01",
+       "last": "P1-02",
+       "bar": 25.0,
+       "run": 18000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 10500.0,
+       "to1": 12000.0
+      }
+     }
+    ],
+    "kgTotal": 39615.35939452119
+   }
+  },
+  {
    "id": "caps-checks",
    "note": "The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name and an impossible thickness, -1, left out unchecked (C-01, no V-01), PC2 1800, ' pc1' again at 2000 and 'PC1 ' a third time at 2100 (C-02 count 3, PC1's 1500 counts), PC3 at 0 (V-01), PC4 1200, PC5 1800.0000005, a hair above PC2. C1: two piles under PC2, one under pc1 and one under PC5, so 1500 x 1 and 1800 x 3, PC5 within the tolerance of 1800 (C-04) and the cap is 1800; one under PC9, which the table lacks (C-03); one under none. C2: one under PC1, then one under PC4: a tie, so the first pile's 1500 is drawn, though 1200 is listed first. C3: its one pile under PC3, whose thickness was refused: no cap.",
    "input": {

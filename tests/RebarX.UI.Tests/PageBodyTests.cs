@@ -613,6 +613,8 @@ namespace RebarX.UI.Tests
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
+                    // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).
+                    { H(PileTables.Embedment), "Default: 100 mm, CRSI Design Guide for Pile Caps (2015), 4 in. for concrete piles. Minimum 75 mm, IBC 2018 §1810.3.11" },
                     { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
                     { H(PileTables.StockLength), "The supplier" },
                 };

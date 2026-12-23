@@ -81,10 +81,21 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void The_embedment_a_new_project_starts_with_is_75_mm()
+        public void The_embedment_a_new_project_starts_with_is_100_mm()
         {
-            Assert.Equal(75, PilePreferences.DefaultEmbedment);
+            // The owner's «100 مم هو الافتراضي للمشروع الجديد» (#1635 -7967481323).
+            Assert.Equal(100, PilePreferences.DefaultEmbedment);
             Assert.True(double.IsNaN(new PilePreferences(12000, 40, 60, 40, 100).Embedment));
+        }
+
+        [Fact]
+        public void The_vector_case_of_a_new_project_s_caps_takes_the_default_embedment()
+        {
+            // So the model's case and the core's default cannot part (#1635; the gap #1621 found in the edition's default).
+            PileProject project = PileVectorTheories.CaseInput("caps-new-project-embedment");
+
+            Assert.Equal(PilePreferences.DefaultEmbedment, project.Preferences.Embedment);
+            Assert.Equal(100.0, Expect.Type(PileSchedule.Build(project), "P1").Cap.Embedment);
         }
 
         [Theory]

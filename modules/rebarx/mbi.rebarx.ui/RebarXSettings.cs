@@ -49,6 +49,12 @@ namespace mbi.rebarx.ui
         internal const string RoundAsCodeSource =
             "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out";
 
+        // The embedment's Source (#1635, the owner's «مع وضع الفقرات الداعمة فى settings», -7967496042): what a new project
+        // starts with (PilePreferences.DefaultEmbedment) and the code's minimum, each with its source.
+        internal static readonly string EmbedmentSource =
+            "Default: " + PilePreferences.DefaultEmbedment.ToString(CultureInfo.InvariantCulture)
+            + " mm, CRSI Design Guide for Pile Caps (2015), 4 in. for concrete piles. Minimum 75 mm, IBC 2018 §1810.3.11";
+
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
         // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
         // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
@@ -96,7 +102,7 @@ namespace mbi.rebarx.ui
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),
                 Row(PileTables.Projection),
-                Row(PileTables.Embedment),
+                Row(PileTables.Embedment, EmbedmentSource),
                 // How far the bars that stop where a zone has fewer bars run past it (#1500): the engineer's, since the design
                 // drawing sets where a bar is no longer needed and its anchorage past it (#1494; ACI 318-19 §9.7.3.3).
                 Row(PileTables.BarsPastZoneChange, "Default: the design drawing's zone end"),
