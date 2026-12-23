@@ -120,12 +120,13 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // #1802: a pile of the zones given, H25 bars, under a 1500 mm cap or none.
-        private static PileTypeSchedule Ties(IEnumerable<SpiralZoneRow> spirals, IEnumerable<RingZoneRow> rings, bool cap = true, double diameter = 1200)
+        private static PileTypeSchedule Ties(IEnumerable<SpiralZoneRow> spirals, IEnumerable<RingZoneRow> rings, bool cap = true, double diameter = 1200, double embedment = 75, double firstBars = 0)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 75),
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals, rings,
+                firstBars > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, firstBars, 12, 25), new LongitudinalZoneRow(1, "P1", firstBars, 9000, 12, 25) }
+                              : new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals, rings,
                 new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -11.6, cap: cap ? "PC1" : null) },
                 cap ? new[] { new PileCapRow(0, "PC1", 1500) } : null);
             return PileSchedule.Build(project).Types.Single();
@@ -146,6 +147,17 @@ namespace RebarX.UI.Tests.Drawing
             // A first zone too short to make a ring or a turn: the core starts the next one at 75 too (#1561).
             yield return new object[] { Ties(twoSpirals, new RingZoneRow[0]), "75" };
             yield return new object[] { Ties(twoSpirals, twoRings), "75" };
+            // A pile deep in its cap: the text hangs under the soffit, not under the ring.
+            yield return new object[] { Ties(spiral, rings, embedment: 300), "75" };
+        }
+
+        [Fact]
+        public void A_first_ring_below_the_pile_drawn_is_not_dimensioned()
+        {
+            // The detail stops with the first zone of main bars, here above the first ring and turn.
+            Viewport detail = Detail(Ties(new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, firstBars: 50));
+            Assert.DoesNotContain(Drawn<Dimension>(detail, "head.texts"), d => d.Text == "75");
+            AssertStandsInside(detail);
         }
 
         [Theory]
@@ -166,6 +178,7 @@ namespace RebarX.UI.Tests.Drawing
             var words = new Label(dimension.Entity, dimension.TextAt.Value, dimension.Text, dimension.Size, dimension.Unit, LabelAlignment.BottomCentre, 0, dimension.Role, true);
             Bounds paper = RebarXSheet2Tests.OnPaper(detail, words, font);
             Assert.True(paper.MaxY < detail.Transform.ToPaper(new Point2(0, soffit)).Y, "under the cap");
+            Assert.True(paper.MaxY < detail.Transform.ToPaper(dimension.To).Y, "under the line");
             Assert.True(paper.MaxX < detail.Transform.ToPaper(new Point2(-type.Row.Diameter / 2000, 0)).X, "left of the pile");
             Dimension projection = Assert.Single(Drawn<Dimension>(detail, "head.texts"), d => Math.Abs(d.To.Y) < 1e-9 && d.From.Y > 0);
             Near(projection.From.X + projection.Offset, dimension.From.X + dimension.Offset);
