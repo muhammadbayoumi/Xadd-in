@@ -425,13 +425,62 @@ namespace mbi.rebarx.core
     /// <summary>One longitudinal bar line.</summary>
     public sealed class CageLine
     {
-        internal CageLine(IEnumerable<CageBar> bars)
+        internal CageLine(IEnumerable<CageBar> bars, IEnumerable<CageLineLap> laps)
         {
             Bars = new ReadOnlyCollection<CageBar>(bars.ToList());
+            Laps = new ReadOnlyCollection<CageLineLap>(laps.ToList());
         }
 
         /// <summary>Its stock bars, top down.</summary>
         public IReadOnlyList<CageBar> Bars { get; }
+
+        /// <summary>
+        /// Its laps, in the order of <see cref="Bars"/>: where two of a run's bars overlap, and where two runs do (#1583).
+        /// The bar lines of a run are cut alike, so they repeat its laps.
+        /// </summary>
+        public IReadOnlyList<CageLineLap> Laps { get; }
+    }
+
+    /// <summary>
+    /// One lap of a longitudinal bar line (#1583): where a bar and the next bar of its run lie side by side, or where the line's
+    /// run and its next run do.
+    /// </summary>
+    public sealed class CageLineLap
+    {
+        internal CageLineLap(CageBar above, CageBar below, double from, double to, double bar)
+        {
+            Above = above;
+            Below = below;
+            From = from;
+            To = to;
+            Bar = bar;
+        }
+
+        /// <summary>The bar above, one of the line's <see cref="CageLine.Bars"/>: between two runs, the upper run's last bar.</summary>
+        public CageBar Above { get; }
+
+        /// <summary>The next bar of the line: between two runs, the lower run's first bar, of another <see cref="CageBar.Run"/>.</summary>
+        public CageBar Below { get; }
+
+        /// <summary>
+        /// Where the lap starts, mm down from the top of the cage: the lower bar's top. Between two runs it can be above
+        /// <see cref="Above"/>'s own top, where the upper run's last bar starts inside the lap.
+        /// </summary>
+        public double From { get; }
+
+        /// <summary>Where the lap ends, mm down from the top of the cage: the first of the two ends.</summary>
+        public double To { get; }
+
+        /// <summary>The lap's length, mm.</summary>
+        public double Length => To - From;
+
+        /// <summary>
+        /// The bar diameter the lap is sized by, mm: its run's, or, where the bar size changes, the larger or the smaller bar's
+        /// (<see cref="PilePreferences.SizeChangeLapBar"/>). NaN where the overlap is no lap rule's length, so that no reader
+        /// writes it as bar diameters: where a line stops and is added again beside itself; where the cage's end, or a zone
+        /// shorter than the lap, cuts a lap short; or where a lap raised to the cut-off grows by the projection into the cap.
+        /// </summary>
+        public double Bar { get; }
     }
 
     /// <summary>A stretch of the cage where a bar line's bars overlap.</summary>
