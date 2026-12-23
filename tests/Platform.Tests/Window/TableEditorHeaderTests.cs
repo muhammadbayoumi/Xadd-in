@@ -33,7 +33,7 @@ namespace Platform.Tests.Window
             new ColumnSpec("Kind", ColumnType.Choice, false, choices: new[] { "Bored", "Driven" }),
         }, new TableSheetLayout("Piles"));
 
-        // The columns the grid scrolls, which fill its width. Pile is the key, frozen with the × after it.
+        // The columns the grid scrolls, which fill its width. Pile is the key, which stays in view.
         private static readonly string[] Scrolled = { "Length", "Count", "Type", "Bar", "Kind" };
 
         // Every table column's least width, whatever its header and values (TableEditor's TextColumn and ChoiceColumn).
@@ -120,11 +120,11 @@ namespace Platform.Tests.Window
             Whole(editor);
         }
 
-        // The scrolled columns share the room the key, the × and the row headers leave, in proportion to what each needs, as the
+        // The scrolled columns share the room the key and the × leave, in proportion to what each needs, as the
         // approved mock (#1377 stage 4, round 2) and concept v26 do.
         private static void Shares(TableEditor editor)
         {
-            int room = editor.ClientSize.Width - editor.RowHeadersWidth - editor.Columns["Pile"].Width - editor.DeleteColumn.Width;
+            int room = editor.ClientSize.Width - editor.Columns["Pile"].Width - editor.DeleteColumn.Width;
             int needs = Scrolled.Sum(c => Least(editor.Columns[c]));
             foreach (string name in Scrolled)
             {
@@ -464,6 +464,29 @@ namespace Platform.Tests.Window
             }, e => e.AddDerived(span));
         }
 
+        [Theory]
+        [InlineData("Kind")]
+        [InlineData("Bar")]
+        public void A_glyph_that_widens_a_column_brings_no_scroll_bar_where_the_columns_have_room(string column)
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(1000, 400) })
+                using (var table = new TableView(Piles, WindowTheme.From(PackRegistry.ClayLight), 96, null))
+                {
+                    form.Controls.Add(table);
+                    table.Dock = DockStyle.Fill;
+                    form.Show();
+                    table.Bind(PilesRead());
+                    TableEditor editor = table.Editor;
+                    Assert.True(editor.SetFinding(editor.EditorRows[0], column, Severity.Warning, "Long."));
+                    Application.DoEvents();
+                    Assert.False(editor.Controls.OfType<HScrollBar>().Single().Visible);
+                    Fills(editor);
+                }
+            });
+        }
+
         [Fact]
         public void A_view_counts_a_scroll_bar_only_where_its_columns_least_widths_overflow_it()
         {
@@ -479,7 +502,7 @@ namespace Platform.Tests.Window
                     table.Bind(PilesRead());
                     TableEditor editor = table.Editor;
                     // The card's edge takes a pixel at each side (#1698).
-                    int least = 2 + editor.RowHeadersWidth
+                    int least = 2
                                 + editor.Columns.Cast<DataGridViewColumn>().Sum(c => c == editor.DeleteColumn ? c.Width : Least(c));
                     int fits = table.GetPreferredSize(new Size(1200, 0)).Height;
                     // Narrower than the columns are at 1,200 px, but as wide as their least widths: they shrink, and no scroll bar shows.

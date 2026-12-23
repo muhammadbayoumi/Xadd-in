@@ -477,8 +477,8 @@ namespace Platform.Tests.Window
                 Assert.Equal(2, rig.Stored.Rows.Count);
                 Assert.Equal(2, rig.Editor.EditorRows.Count);
                 Assert.Equal(RowPending.None, rig.Editor.EditorRows[0].Pending);
-                Assert.Equal("Error: " + Refused, rig.Editor.Rows[0].ErrorText);
-                Assert.Equal("Error: " + Refused, rig.Editor.LastAnnouncement);
+                Assert.Equal("Row error: " + Refused, rig.Editor.Rows[0].Cells[0].ErrorText);
+                Assert.Equal("Row error: " + Refused, rig.Editor.LastAnnouncement);
             });
         }
 
