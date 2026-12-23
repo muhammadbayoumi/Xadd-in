@@ -36,8 +36,20 @@ python -X utf8 -P assemble.py  # build.py, from #1560's page builder and part174
 python -X utf8 -P build.py --model model.json --work . --out index.html > question.json
 ```
 
-Waits on muhammadbayoumi/Xadd-in#1744: the owner's three answers, asked by the coordinator (#328).
+## The owner's answers: #1744, #1746 and #1459 are settled
 
-## Not done yet
+2026-12-23, word for word:
 
-- The owner's answers, recorded on #1744, #1746 and #1459, and the build's spec.
+> «A تفصيلة واحدة» (#1744 -7984551436)
+
+> «C المرسومة» (#1746 -7984723235)
+
+> «F علامة واحدة» (#1459 -7984758501)
+
+All three are the recommended options. The build comes in two steps:
+
+- **#1459 first, in the core:** one mark for identical main bars, rings and spirals. The BBS row counts every zone; the elevation's
+  callout keeps each zone's own count. Spec: #1459, comment -7984822365.
+- **Then #1744 with #1746, on sheet 2, as one PR,** after #1655 too. Spec: #1744, comment -7984823258.
+- One mark with two spacings, as case 06 has after #1459, reads «(04) · 7 H20 · L = 3850» on the detail. The spacings are on the
+  elevation: «(04) · 4 H20 @1000» and «(04) · 3 H20 @2000».
