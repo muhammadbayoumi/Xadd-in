@@ -537,15 +537,15 @@ namespace RebarX.UI.Tests.Drawing
         // embedment, step 10's at docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:79; 40 diameters' projection, :80).
         // Its ring zones are P1's one ring zone down the cage unless a test gives its own, none included.
         internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null,
-                                              RingZoneRow[] rings = null, double stock = 12000)
+                                              RingZoneRow[] rings = null, double stock = 12000, double below = 0)
         {
             var project = new PileProject(
                 new PilePreferences(stock, 60, 60, 60, 100, roundAsCode: false,
-                                    barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75),
+                                    barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75, bottomCover: below),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,
-                                                                -2.5 - cage / 1000, cap: cap.HasValue ? "PC1" : null)),
+                                                                -2.5 - (cage + below) / 1000, cap: cap.HasValue ? "PC1" : null)),
                 cap.HasValue ? new[] { new PileCapRow(0, "PC1", cap.Value) } : null);
             return PileSchedule.Build(project).Types.Single();
         }
@@ -744,8 +744,14 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1100.0, null, "4000 30 20, 4500 30 25, 5000 34 25, 6000 34 32", 1, 12000)]
         [InlineData(1400.0, null, "9000 26 20, 14000 18 16, 23500 18 16", 1, 9000)]
         [InlineData(900.0, 600.0, "29000 18 32", 1, 9000)]
+        [InlineData(1200.0, 1500.0, "60000 24 25", 1, 9000)]
         [InlineData(1600.0, 1500.0, "16000 32 32, 17000 32 40, 29000 36 40, 31500 40 40", 1, 9000)]
         [InlineData(1700.0, 1500.0, "6000 32 32, 15000 28 32, 15500 22 25, 17000 20 25", 1, 9000)]
+        [InlineData(1500.0, 1500.0, "8000 30 32, 15500 22 32, 21000 22 25, 31000 18 20", 1, 12000)]
+        [InlineData(1200.0, 1000.0, "29000 24 40, 30000 24 32", 1, 18000)]
+        [InlineData(1800.0, 600.0, "1500 24 20, 2500 24 25, 22500 24 32", 1, 9000)]
+        [InlineData(1700.0, 1500.0, "12000 18 40, 23500 18 32, 27500 14 32", 1, 14000)]
+        [InlineData(1500.0, null, "3500 18 25, 4500 16 20, 22000 14 16, 31500 6 16", 1, 12000)]
         public void Sheet2_MainBars_ReadCleanOnShortZones(double diameter, double? cap, string zones, int bundle, double stock)
         {
             double[][] rows = zones.Split(',').Select(z => z.Trim().Split(' ').Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray()).ToArray();
@@ -754,6 +760,38 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new SpiralZoneRow(0, "P1", 0, rows.Last()[0], 12, 150) }, cap, stock: stock);
             Viewport bars = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot));
             Assert.Empty(MainBarsFaults(bars));
+            // Every bar of every run is there, with its words.
+            string[] marks = MainBarsScene.Runs(type).SelectMany(run => run).Select(bar => bar.Mark).OrderBy(mark => mark, StringComparer.Ordinal).ToArray();
+            Assert.Equal(marks, MainBars(bars).Select(piece => piece.Entity.Key).OrderBy(mark => mark, StringComparer.Ordinal));
+            Assert.Equal(marks, bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Entity.Kind == PileEntities.Bar)
+                                    .Select(l => l.Entity.Key).OrderBy(mark => mark, StringComparer.Ordinal));
+        }
+
+        [Theory]
+        // A bar size that changes near the cage's foot: the last bar's callout and its lap's stand over the foot, clear of one another
+        // and of the diameter, which stands right under it on a thin cap (the review of #1874).
+        [InlineData(30000.0, 1000.0, 800.0)]
+        [InlineData(45000.0, 2000.0, 800.0)]
+        [InlineData(45000.0, 1000.0, 800.0)]
+        [InlineData(60000.0, 2000.0, 1500.0)]
+        [InlineData(60000.0, 1000.0, 800.0)]
+        [InlineData(60000.0, 500.0, 1500.0)]
+        [InlineData(30000.0, 1000.0, 1500.0, 100.0)]
+        [InlineData(60000.0, 1000.0, 800.0, 100.0)]
+        [InlineData(45000.0, 2000.0, 800.0, 100.0)]
+        public void Sheet2_Elevation_KeepsItsCalloutsOverTheCagesFoot(double cage, double last, double cap, double below = 0)
+        {
+            PileTypeSchedule type = Type(1200, cage, new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, cage - last, 16, 32, double.NaN), new LongitudinalZoneRow(1, "P1", cage - last, cage, 16, 25, double.NaN),
+            }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap, below: below);
+            Viewport view = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.ElevationId));
+            Label[] callouts = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                                   .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1 && !l.Text.StartsWith("BOTTOM", StringComparison.Ordinal)).ToArray();
+            Assert.Contains(callouts, l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+            Assert.All(callouts, l => Assert.True(l.Anchor.Y * 1000 >= -cage - 1, l.Text + " stands under the cage's foot."));
+            double[] levels = callouts.Select(l => view.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
+            Assert.All(levels.Zip(levels.Skip(1), (low, high) => high - low), gap => Assert.True(gap > 1.4 * RebarXSheet2.TextMm, "Two callouts' lines meet."));
         }
 
         // What cannot be read in the main bars' column: a text out of the box, on the frame's centring mark, on a line or on another
