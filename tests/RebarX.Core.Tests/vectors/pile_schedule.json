@@ -1,5 +1,5 @@
 {
- "schema": "rebarx-pile-vectors/22",
+ "schema": "rebarx-pile-vectors/24",
  "generator": "tools/rebarx/pile_model.py",
  "units": "mm",
  "cases": [
@@ -138,6 +138,15 @@
         "kgTotal": 7.858042456638514
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 17000.0,
+       "most": 17000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -576,6 +585,15 @@
         "kgTotal": 2500.676336330939
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -892,6 +910,15 @@
       "kgPerPile": 0.0,
       "kgTotal": 0.0,
       "bars": [],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -1004,6 +1031,15 @@
       "kgPerPile": 0.0,
       "kgTotal": 0.0,
       "bars": [],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -1465,6 +1501,15 @@
         "kgTotal": 2488.2469391562768
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10510.0,
@@ -1926,6 +1971,15 @@
         "kgTotal": 2488.2469391562768
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -2405,6 +2459,15 @@
         "kgTotal": 2500.676336330939
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -2765,6 +2828,15 @@
         "kgTotal": 48.13925254948711
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 9000.0,
+       "most": 9000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -2890,6 +2962,15 @@
         "kgTotal": 113.19629569782063
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 1720.0,
@@ -3004,6 +3085,15 @@
         "kgTotal": 17.534328157113393
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": -1000.0,
@@ -3106,6 +3196,15 @@
         "kgTotal": 1.818785796887641
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10400.0,
@@ -3650,6 +3749,15 @@
         "kgTotal": 2500.676336330939
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -4156,6 +4264,15 @@
         "kgTotal": 2500.676336330939
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -4473,6 +4590,15 @@
         "kgTotal": 5.733799291883072
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -4547,6 +4673,15 @@
         "kgTotal": 1.9112664306276907
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -4618,6 +4753,15 @@
         "kgTotal": 0.9556332153138454
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -4833,6 +4977,15 @@
         "kgTotal": 1.9112664306276907
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -5083,6 +5236,15 @@
         "kgTotal": 1.9112664306276907
        }
       ],
+      "toe": {
+       "least": -12.0,
+       "most": -12.0
+      },
+      "belowCage": {
+       "least": 500.0,
+       "most": 500.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -5157,6 +5319,15 @@
         "kgTotal": 1.9112664306276907
        }
       ],
+      "toe": {
+       "least": -14.0,
+       "most": -14.0
+      },
+      "belowCage": {
+       "least": 1000.0,
+       "most": 1500.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -5231,6 +5402,15 @@
         "kgTotal": 1.9112664306276907
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -5646,6 +5826,15 @@
         "kgTotal": 95.29204500574703
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 3000.0,
+       "most": 3000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 11200.0,
@@ -5778,6 +5967,15 @@
         "kgTotal": 41.727261943510356
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 3000.0,
+       "most": 3000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 11360.0,
@@ -6032,6 +6230,15 @@
         "kgTotal": 78.12763938359384
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -6226,6 +6433,15 @@
         "kgTotal": 302.9665561324023
        }
       ],
+      "toe": {
+       "least": -32.5,
+       "most": -32.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10400.0,
@@ -6432,6 +6648,15 @@
       "kgPerPile": 0.0,
       "kgTotal": 0.0,
       "bars": [],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -6467,6 +6692,15 @@
         "kgTotal": 591.8760559363171
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -6502,6 +6736,15 @@
         "kgTotal": 0.0
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -6753,6 +6996,15 @@
         "kgTotal": 17.571320410609413
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 9000.0,
+       "most": 9000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -7023,6 +7275,15 @@
         "kgTotal": 122.3210515601722
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -7112,6 +7373,15 @@
         "kgTotal": 24.46421031203444
        }
       ],
+      "toe": {
+       "least": -11.5,
+       "most": -11.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -7183,6 +7453,15 @@
         "kgTotal": 0.0
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -7447,6 +7726,15 @@
         "kgTotal": 117.4282094977653
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -7723,6 +8011,15 @@
         "kgTotal": 101.09243035392294
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 3000.0,
+       "most": 3000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 11000.0,
@@ -7981,6 +8278,15 @@
         "kgTotal": 150.92839426376085
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 4000.0,
+       "most": 4000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 5000.0,
@@ -8272,6 +8578,15 @@
         "kgTotal": 38.51140203958969
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 5000.0,
+       "most": 5000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6000.0,
@@ -8332,6 +8647,15 @@
         "kgTotal": 14.581113253014477
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -8711,6 +9035,15 @@
         "kgTotal": 38.827069269422395
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 11000.0,
@@ -8867,6 +9200,15 @@
         "kgTotal": 43.680452928100195
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6000.0,
@@ -8999,6 +9341,15 @@
         "kgTotal": 57.76710305938454
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6500.0,
@@ -9433,6 +9784,15 @@
         "kgTotal": 38.827069269422395
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 11000.0,
@@ -9589,6 +9949,15 @@
         "kgTotal": 43.680452928100195
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6000.0,
@@ -9721,6 +10090,15 @@
         "kgTotal": 57.76710305938454
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6500.0,
@@ -10071,6 +10449,15 @@
         "kgTotal": 19.413534634711198
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6300.0,
@@ -10185,6 +10572,15 @@
         "kgTotal": 15.581137172523547
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -10455,6 +10851,15 @@
         "kgTotal": 19.413534634711198
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6300.0,
@@ -10569,6 +10974,15 @@
         "kgTotal": 15.581137172523547
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -10875,6 +11289,15 @@
         "kgTotal": 58.24060390413359
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -10982,6 +11405,15 @@
         "kgTotal": 48.533836586777994
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      },
      {
@@ -11107,6 +11539,15 @@
         "kgTotal": 48.533836586777994
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -11377,6 +11818,15 @@
         "kgTotal": 19.57136824962755
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6300.0,
@@ -11491,6 +11941,15 @@
         "kgTotal": 15.714309285109218
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -11929,6 +12388,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 75.0,
       "laps": [
        {
         "from": 10500.0,
@@ -12097,6 +12565,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -12265,6 +12742,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.575,
+       "most": -20.575
+      },
+      "belowCage": {
+       "least": 75.0,
+       "most": 75.0
+      },
+      "bottomCover": 75.0,
       "laps": [
        {
         "from": 10500.0,
@@ -12433,6 +12919,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.45,
+       "most": -20.45
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": null,
       "laps": [
        {
         "from": 10500.0,
@@ -12978,6 +13473,15 @@
         "kgTotal": 2500.676336330939
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": null,
       "laps": [
        {
         "from": 10500.0,
@@ -13292,6 +13796,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -13587,6 +14100,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -13882,6 +14404,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -14176,6 +14707,15 @@
         "kgTotal": 208.38969469424495
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -14540,6 +15080,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -14871,6 +15420,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -15201,6 +15759,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -15489,6 +16056,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": []
      },
      {
@@ -15578,6 +16154,15 @@
         "kgTotal": 6.658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -15836,6 +16421,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": []
      },
      {
@@ -15925,6 +16519,15 @@
         "kgTotal": 6.658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -16416,6 +17019,15 @@
         "kgTotal": 2500.676336330939
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -16686,6 +17298,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -17088,6 +17709,15 @@
         "kgTotal": 87.18226409869254
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -17496,6 +18126,15 @@
         "kgTotal": 87.18226409869254
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -17817,6 +18456,15 @@
         "kgTotal": 104.61871691843106
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -18119,6 +18767,15 @@
         "kgTotal": 121.38083178381504
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -18433,6 +19090,15 @@
         "kgTotal": 221.66451899568125
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10000.0,
@@ -18774,6 +19440,15 @@
         "kgTotal": 208.0814259151115
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -19077,6 +19752,15 @@
         "kgTotal": 208.0814259151115
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9787.5,
@@ -19423,6 +20107,15 @@
         "kgTotal": 104.61871691843106
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -19675,6 +20368,15 @@
         "kgTotal": 156.06106943633364
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10000.0,
@@ -19926,6 +20628,15 @@
         "kgTotal": 86.70059413129647
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -20318,6 +21029,15 @@
         "kgTotal": 52.30935845921553
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -20699,6 +21419,15 @@
         "kgTotal": 104.61871691843106
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -21069,6 +21798,15 @@
         "kgTotal": 87.18226409869254
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -21428,6 +22166,15 @@
         "kgTotal": 104.61871691843106
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -21755,6 +22502,15 @@
         "kgTotal": 310.3881269900413
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": -120.0,
@@ -22155,6 +22911,15 @@
         "kgTotal": 225.4215447413708
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -22523,6 +23288,15 @@
         "kgTotal": 86.70059413129647
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -22919,6 +23693,15 @@
         "kgTotal": 364.1424953514451
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9500.0,
@@ -23321,6 +24104,15 @@
         "kgTotal": 312.1221388726673
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 8800.0,
@@ -23727,6 +24519,15 @@
         "kgTotal": 225.4215447413708
        }
       ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 8800.0,
@@ -24087,6 +24888,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7080.0,
@@ -24466,6 +25276,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7500.0,
@@ -24815,6 +25634,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7080.0,
@@ -25194,6 +26022,15 @@
         "kgTotal": 0.9100094360020874
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7075.0,
@@ -25627,6 +26464,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 6734.125,
@@ -26047,6 +26893,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -26393,6 +27248,15 @@
         "kgTotal": 3.8619912649844683
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 2900.0,
@@ -26813,6 +27677,15 @@
         "kgTotal": 0.9100094360020874
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -27159,6 +28032,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -27541,6 +28423,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -27970,6 +28861,15 @@
         "kgTotal": 0.9100094360020874
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -28399,6 +29299,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -28846,6 +29755,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 5148.0,
@@ -29286,6 +30204,15 @@
         "kgTotal": 1.3761118300519373
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7080.0,
@@ -29648,6 +30575,15 @@
         "kgTotal": 1.3761118300519373
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 6780.0,
@@ -30049,6 +30985,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7080.0,
@@ -30423,6 +31368,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -30875,6 +31829,15 @@
         "kgTotal": 2.6856376038110388
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 5237.5,
@@ -31419,6 +32382,15 @@
         "kgTotal": 4.81639140518178
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 3385.6,
@@ -31924,6 +32896,15 @@
         "kgTotal": 1.9753863366874582
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 5464.0,
@@ -32360,6 +33341,15 @@
         "kgTotal": 4.106140138058199
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 2900.0,
@@ -32780,6 +33770,15 @@
         "kgTotal": 4.106140138058199
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 2900.0,
@@ -33237,6 +34236,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8900.0,
@@ -33599,6 +34607,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7080.0,
@@ -33939,6 +34956,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": []
      },
      {
@@ -33992,6 +35018,15 @@
         "kgTotal": 6.658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": []
      }
     ],
@@ -34250,6 +35285,15 @@
         "kgTotal": 69.44679056319453
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 12000.0,
+       "most": 12000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -34469,6 +35513,15 @@
         "kgTotal": 69.28264360368152
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 12000.0,
+       "most": 12000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -34769,6 +35822,15 @@
         "kgTotal": 117.63536611734304
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -35147,6 +36209,15 @@
         "kgTotal": 131.69242244583057
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9800.0,
@@ -35525,6 +36596,15 @@
         "kgTotal": 126.51350695638777
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10050.0,
@@ -35911,6 +36991,15 @@
         "kgTotal": 117.63536611734304
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 10500.0,
@@ -36306,6 +37395,15 @@
         "kgTotal": 142.0502534247161
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 9250.0,
@@ -36695,6 +37793,15 @@
         "kgTotal": 137.24126047023353
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 0.0,
+       "most": 0.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 11025.0,
@@ -37093,6 +38200,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 2004.0,
@@ -37595,6 +38711,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 3388.0,
@@ -38010,6 +39135,15 @@
         "kgTotal": 4.278376070335668
        }
       ],
+      "toe": {
+       "least": -35.0,
+       "most": -35.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 5000.0,
@@ -38487,6 +39621,15 @@
         "kgTotal": 10.141500280440825
        }
       ],
+      "toe": {
+       "least": -36.1,
+       "most": -36.1
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 5000.0,
@@ -38947,6 +40090,15 @@
         "kgTotal": 5.530193928640979
        }
       ],
+      "toe": {
+       "least": -32.3,
+       "most": -32.3
+      },
+      "belowCage": {
+       "least": 99.99999999999636,
+       "most": 99.99999999999636
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 8800.0,
@@ -39315,6 +40467,15 @@
         "kgTotal": 3.420747665283945
        }
       ],
+      "toe": {
+       "least": -23.1,
+       "most": -23.1
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 9696.0,
@@ -39696,6 +40857,15 @@
         "kgTotal": 9.132943481125341
        }
       ],
+      "toe": {
+       "least": -22.1,
+       "most": -22.1
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 6499.0,
@@ -40003,6 +41173,15 @@
         "kgTotal": 11.188824961420137
        }
       ],
+      "toe": {
+       "least": -19.9,
+       "most": -19.9
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 7084.0,
@@ -40372,6 +41551,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 4540.0,
@@ -40834,6 +42022,15 @@
         "kgTotal": 0.6658605629283567
        }
       ],
+      "toe": {
+       "least": -25.0,
+       "most": -25.0
+      },
+      "belowCage": {
+       "least": 100.0,
+       "most": 100.0
+      },
+      "bottomCover": 100.0,
       "laps": [
        {
         "from": 3388.0,
@@ -41243,6 +42440,15 @@
         "kgTotal": 5.238103095036406
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": []
      }
     ],
@@ -41668,6 +42874,15 @@
         "kgTotal": 31.443415471616845
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6000.0,
@@ -41836,6 +43051,15 @@
         "kgTotal": 41.67793893884899
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 4500.0,
@@ -42040,6 +43264,15 @@
         "kgTotal": 20.962276981077895
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 2500.0,
@@ -42286,6 +43519,15 @@
         "kgTotal": 10.419484734712247
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 1500.0,
@@ -42730,6 +43972,15 @@
         "kgTotal": 41.92455396215579
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 4500.0,
@@ -42898,6 +44149,15 @@
         "kgTotal": 41.67793893884899
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 6000.0,
@@ -43102,6 +44362,15 @@
         "kgTotal": 31.443415471616845
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 4000.0,
@@ -43348,6 +44617,15 @@
         "kgTotal": 20.838969469424494
        }
       ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 6000.0,
+       "most": 6000.0
+      },
+      "bottomCover": 0.0,
       "laps": [
        {
         "from": 3000.0,

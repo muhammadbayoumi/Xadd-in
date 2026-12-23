@@ -135,7 +135,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/22"
+SCHEMA = "rebarx-pile-vectors/24"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -1194,6 +1194,7 @@ def schedule(case, suggest=True, rise=None):
                                 max=500.0))
             bottoms[key(t["mark"])] = None
         refuse(issues, t.get("cslTubes"), 0.0, 16.0, True, type=t["mark"].strip(), field="CslTubes")
+    shafts = {}                                         # type key -> each pile's cut-off and toe, m, or None (#1523)
     rows, coordinates, lengths, under, cut_offs = {}, {}, {}, {}, {}
     for p in case["piles"]:
         cap = (p.get("cap") or "").strip()
@@ -1211,6 +1212,8 @@ def schedule(case, suggest=True, rise=None):
         if t:                                           # the type's levels: the cut-off all its piles share
             ok = cut_off is not None and -1000 <= cut_off <= 10000          # m: V-01's range of a level
             cut_offs.setdefault(key(p["type"]), []).append(cut_off if ok else None)
+            whole = ok and toe is not None and -1000 <= toe <= min(cut_off, 10000)
+            shafts.setdefault(key(p["type"]), []).append((cut_off, toe) if whole else None)
         if cut_off is None or toe is None:
             continue
         length = (cut_off - toe) * 1000                 # mm: what P-05 holds against the cage, and P-07 compares
@@ -1249,6 +1252,10 @@ def schedule(case, suggest=True, rise=None):
         drawn = min(caps_found, key=lambda k: (-k[1], k[2])) if caps_found else None
         shared = cut_offs.get(key(mark), [])           # the owner's «Real levels» (#788 issuecomment-7864135860)
         shared = shared[0] if shared and None not in shared and len(set(shared)) == 1 else None
+        shaft = shafts.get(key(mark), [])              # the toes, m, and what is left below the cage, mm (#1523)
+        shaft = shaft if shaft and None not in shaft else []
+        toe_out = value_range([b for _, b in shaft])
+        below = value_range([max(0.0, (a - b) * 1000 - cage) for a, b in shaft])
         cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment)
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
@@ -1331,8 +1338,17 @@ def schedule(case, suggest=True, rise=None):
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars,
+                              toe=toe_out, belowCage=below, bottomCover=bottoms[key(mark)],
                               laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock)))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
+
+
+def value_range(values):
+    """The least and the most of a type's values, one value where they are within TOL; None for both with none."""
+    if not values:
+        return dict(least=None, most=None)
+    least, most = min(values), max(values)
+    return dict(least=least, most=least if most - least <= TOL else most)
 
 
 def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe=-20.5):
