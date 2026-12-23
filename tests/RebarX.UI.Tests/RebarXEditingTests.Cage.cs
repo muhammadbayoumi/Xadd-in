@@ -427,6 +427,19 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_DeleteZone_WhereTheTableHoldsAFormula_LeavesTheNumbers()
+        {
+            Store store = ThreeZones();
+            store.Counted.Formulas.Add(PileTables.Longitudinal);
+            With(store, rig =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 0);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P2|1|6000", "P1|2|10300", "P1|3|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
         public void Cage_DeleteZones_WhileExcelIsBusy_DeletesBoth_AndTheNextDeleteClosesTheGap()
         {
             Store store = ThreeZones();
