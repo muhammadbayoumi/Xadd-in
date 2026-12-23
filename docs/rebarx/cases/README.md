@@ -13,6 +13,9 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [07-short-last-bar](07-short-last-bar/README.md) | A run 500 mm over the stock length | Schedule right, and RebarX warns of the short bar (K-04) |
 | [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; no real level on the sheet (#1412) |
 | [09-diameter-700](09-diameter-700/README.md) | A Ø700 pile | **Fails:** the schedule is right, but there is no sheet 2 (#1608), and the window does not say why (#1748) |
+| [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right; case 01's open problems only |
+| [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right; sheet 3's sections have no titles (#1412); the same spiral has two pairs of marks (#1459) |
+| [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule right; on Ø900 the ring's lap dimension crosses its texts (#1745) |
 
 ## What a case holds
 
