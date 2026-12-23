@@ -312,7 +312,7 @@ namespace mbi.rebarx.core
         /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:
         /// bundle, where the zone bundles its bars; #1501); or at a lap, with every bar there (data: lap = pairs, the bars
         /// at each place, a bundle's and those lapping them, counted as one bar, or bars, each bar alone; count, the bars so
-        /// counted; clear, the smallest over the lap). One of the two checks the v0.1 draft lists (#231,
+        /// counted; clear, the smallest over the lap; level, at a cage joint where K-13 is raised, its bundle's bars that lap there, #1222). One of the two checks the v0.1 draft lists (#231,
         /// issuecomment-7507302329).
         /// </summary>
         public const string ClearSpacing = "S-01";

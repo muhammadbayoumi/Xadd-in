@@ -197,7 +197,12 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             title = type + "'s " + bars + " are " + data.Mm("clear") + " mm apart" + where + ", under the least, " + data.Mm("minimum") + " mm.";
-            detail = "They are made as typed, but concrete may not flow between them. Correct "
+            // At the joint K-13 is raised for, the reason is the same: the bundles lap level there (#1222).
+            bool level = data.Has("level");
+            detail = (level ? "Two cages meet there, so " + (data.Count("level") == 2 ? "both" : "all " + data.Text("level"))
+                              + " bars of each bundle lap at one place, which its own warning explains. The bars are made as typed" : "They are made as typed")
+                     + ", but concrete may not flow between them. Correct "
+                     + (level ? RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.BarsPerBundle) + ", " : "")
                      + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or " + Cell(PileTables.Longitudinal, PileTables.Bar) + ", or "
                      + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";
         }

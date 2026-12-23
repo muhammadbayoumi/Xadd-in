@@ -941,14 +941,15 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
     return (groups, chains, ends, cages) if with_ends else (groups, chains)
 
 
-def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark):
+def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, joints=()):
     """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
     more of one line's pieces overlap (a stock-length lap, the lap where the bar size changes, or a bar added where one
     stopped), they are lapped. Over
     every stretch with a lap, each bar there is counted: each place's pieces there, a bundle's and the bars lapping
     them (#1501), as one bar as wide as they are together (PairAsOneBar), or each piece alone (EachBarAlone), on the
     circle Di - the largest bar there. Neighbouring
-    stretches with a lap are one lap, warned once, at its smallest clear spacing."""
+    stretches with a lap are one lap, warned once, at its smallest clear spacing. A lap at one of `joints` (level_joints) gives how
+    many bars of a bundle lap level there, K-13's: the two findings are of one joint (#1222)."""
     lines = []
     for chain in chains:
         parts = []
@@ -993,7 +994,8 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark):
     if lap:
         laps.append(lap)
     return [issue("S-01", "Warning" if stands > TOL else "Error", type=mark, count=n, clear=c, minimum=minimum,
-                  lap="pairs" if pairs else "bars", **{"from": a, "to": b})
+                  lap="pairs" if pairs else "bars", **{"from": a, "to": b},
+                  **{"level": k for k in sorted(k for k, _, foot in joints if a < foot <= b + TOL)[-1:]})
             for a, b, c, n, stands in laps if c < minimum - TOL or stands <= TOL]
 
 
@@ -1151,8 +1153,8 @@ def cage_findings(cages, s, mark):
     return found
 
 
-def level_bundles(cages, chains, stock, lap_of, mark):
-    """K-13, a Warning (#1222): at a cage joint the bars of a bundle lap level, where two or more of one place go on past it."""
+def level_joints(cages, chains, stock, lap_of):
+    """Each cage joint where two or more bars of one place go on past it, and so lap level (#1222): (how many, the lap's top, its foot)."""
     joints = []
     for _, foot in cages[:-1]:
         places = {}
@@ -1165,6 +1167,11 @@ def level_bundles(cages, chains, stock, lap_of, mark):
         most = max((len(tops) for tops in places.values()), default=0)
         if most > 1:
             joints.append((most, min(top for tops in places.values() if len(tops) > 1 for top in tops), foot))
+    return joints
+
+
+def level_bundles(joints, mark):
+    """K-13, a Warning (#1222): at `joints` the bars of a bundle lap level."""
     if not joints:
         return []
     return [issue("K-13", "Warning", type=mark, bundle=max(n for n, _, _ in joints), joints=len(joints),
@@ -1618,7 +1625,8 @@ def schedule(case, suggest=True, rise=None):
                                 if "longitudinal" not in blocked else (None, None, None, []))
         if chains is not None:
             issues += lap_spacing(chains, Di, stock, main, minimum,
-                                  s["lapClearSpacing"], mark)
+                                  s["lapClearSpacing"], mark,
+                                  joints=level_joints(cages, chains, stock, main))
         if groups is not None:
             bars += longitudinal_bars(groups, stock, main, step)
         n_long = len(bars)
@@ -1648,7 +1656,7 @@ def schedule(case, suggest=True, rise=None):
                 hint = lambda run: lap_rise(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run)  # noqa: E731
             issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint)
             issues += cage_findings(cages, s, mark)
-            issues += level_bundles(cages, chains, stock, main, mark)
+            issues += level_bundles(level_joints(cages, chains, stock, main), mark)
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
@@ -2848,6 +2856,8 @@ def cage_cases():
              zoned(18000.0, (0.0, 18000.0, 12, 25.0),
                    spiral=[(0.0, 5000.0, 16.0, 100.0), (5000.0, 12000.0, 12.0, 150.0), (12000.0, 18000.0, 12.0, 200.0)])),
             ("pairs", "30 m of pairs: both bars of each lap level at both joints, K-13.", paired(30000.0, (0.0, 30000.0, 24, 2))),
+            ("pairs-close", "The same on Ø800: S-01 at each joint's lap names K-13's bundle, level, as the two are of one joint.",
+             paired(30000.0, (0.0, 30000.0, 24, 2), diameter=800.0)),
             ("pairs-two-bars", "40 m of pairs, 24,000 typed: laps inside a cage stay 1.3 laps apart, and the cage ends at 19,550, "
              "where 12,000 + 10,050 and 10,050 + 12,000 are level.", paired(40000.0, (0.0, 40000.0, 24, 2), lifted=24000.0)),
             ("threes-two-bars", "The same in bundles of three, a lap apart.", paired(40000.0, (0.0, 40000.0, 24, 3), lifted=24000.0, stagger="OneLap")),

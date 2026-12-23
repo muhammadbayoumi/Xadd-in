@@ -931,7 +931,7 @@ namespace mbi.rebarx.core
             if (cageFits)
             {
                 SpacingCheck(type, longZones, clear);
-                if (lapStretches != null) LapSpacingCheck(type, longZones, lapStretches);
+                if (lapStretches != null) LapSpacingCheck(type, longZones, lapStretches, LevelJoints(arrangement));
             }
 
             // The bars of every bar type no Error stopped, in mark order. The spiral's give each spiral zone's turns and length.
@@ -1035,10 +1035,10 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// K-13 (#1222): the bars of a bundle lap level at a cage joint, where two or more of one place go on past it (the
-        /// owner: at one place, with a warning). A bundle whose other bars end at the joint has one lap there, and no K-13.
+        /// Each cage joint where two or more bars of one place go on past it, and so lap level (#1222), top down: how many at
+        /// the most, and where that lap runs.
         /// </summary>
-        private void LevelBundles(TypeState type, Arrangement arrangement, List<PileZoneRow> zones)
+        private List<(int Bars, double From, double To)> LevelJoints(Arrangement arrangement)
         {
             var joints = new List<(int Bars, double From, double To)>();
             foreach (Piece cage in arrangement.Cages.Take(arrangement.Cages.Count - 1))
@@ -1058,6 +1058,16 @@ namespace mbi.rebarx.core
                 List<List<double>> level = places.Values.Where(tops => tops.Count > 1).ToList();
                 if (level.Count > 0) joints.Add((level.Max(tops => tops.Count), level.Min(tops => tops.Min()), foot));
             }
+            return joints;
+        }
+
+        /// <summary>
+        /// K-13 (#1222): the bars of a bundle lap level at a cage joint, where two or more of one place go on past it (the
+        /// owner: at one place, with a warning). A bundle whose other bars end at the joint has one lap there, and no K-13.
+        /// </summary>
+        private void LevelBundles(TypeState type, Arrangement arrangement, List<PileZoneRow> zones)
+        {
+            List<(int Bars, double From, double To)> joints = LevelJoints(arrangement);
             if (joints.Count == 0) return;
             var data = new List<KeyValuePair<string, string>>
             {
@@ -1527,20 +1537,27 @@ namespace mbi.rebarx.core
             return laps;
         }
 
-        /// <summary>S-01 at the laps <see cref="LapStretches"/> finds: each lap whose smallest clear spacing is below the minimum is warned once.</summary>
-        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, List<LapStretch> laps)
+        /// <summary>S-01 at the laps <see cref="LapStretches"/> finds: each lap whose smallest clear spacing is below the minimum is warned once.
+        /// One at a cage joint where the bars of a bundle lap level (<paramref name="joints"/>) says how many, K-13's: the two are of one joint (#1222).</summary>
+        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, List<LapStretch> laps,
+                                     List<(int Bars, double From, double To)> joints)
         {
             double minimum = _preferences.MinClearSpacing;
             bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             foreach (LapStretch found in laps.Where(l => l.Clear < minimum - Tol || l.Real <= Tol))
             {
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("from", found.From), IssueText.Pair("to", found.To),
+                    IssueText.Pair("count", (long)found.Count), IssueText.Pair("clear", found.Clear),
+                    IssueText.Pair("minimum", minimum), IssueText.Pair("lap", pairs ? "pairs" : "bars"),
+                };
+                data.AddRange(joints.Where(j => found.From < j.To && j.To <= found.To + Tol).OrderByDescending(j => j.Bars).Take(1)
+                                    .Select(j => IssueText.Pair("level", (long)j.Bars)));
                 Add(PileRules.ClearSpacing, found.Real > Tol ? IssueSeverity.Warning : IssueSeverity.Error,
                     zones.Where(z => z.From <= found.To + Tol && z.To >= found.From - Tol)
                          .Select(z => Cell(PileTables.Longitudinal, z.Row, PileTables.Count)),
-                    null,
-                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", found.From), IssueText.Pair("to", found.To),
-                            IssueText.Pair("count", (long)found.Count), IssueText.Pair("clear", found.Clear),
-                            IssueText.Pair("minimum", minimum), IssueText.Pair("lap", pairs ? "pairs" : "bars") });
+                    null, data);
             }
         }
 
