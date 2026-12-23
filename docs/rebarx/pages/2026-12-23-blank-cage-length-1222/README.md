@@ -11,7 +11,7 @@ When «longest cage length» is left blank, where does RebarX put the joints bet
 
 - **The artifact:** https://claude.ai/artifact/7nHa8GJogwKyn3wdePg79L
 - **The record:** #1222. It was not put to the owner.
-- **`index.html`** is the page, and `question.json` the question's words.
+- **`rev-1.html`** is the page before it was withdrawn, **`index.html`** the page now, and `question.json` the question's words.
 
 ## The choices
 
