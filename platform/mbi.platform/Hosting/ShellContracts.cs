@@ -265,6 +265,27 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
+    /// The window's link, as a content may ask for one for a body (#1439): the shell's own context gives it beside
+    /// <see cref="IShellContext"/>, as <see cref="IShellTabs"/> is. The link is the view's, as a table is
+    /// (<see cref="IShellContext.CreateTable"/>): in its theme, kept so at each change of it.
+    /// </summary>
+    public interface IShellLinks
+    {
+        /// <summary>
+        /// A line of words that is a link; what follows it is the caller's (<see cref="System.Windows.Forms.LinkLabel.LinkClicked"/>).
+        /// UI thread, from a page's or a tab's body.
+        /// </summary>
+        LinkLine CreateLink(string text);
+    }
+
+    /// <summary>The link a content's context makes (#1439).</summary>
+    public static class ShellContextLinks
+    {
+        /// <summary>The window's link of those words (<see cref="IShellLinks.CreateLink"/>), or null where the context makes none.</summary>
+        public static LinkLine CreateLink(this IShellContext context, string text) => (context as IShellLinks)?.CreateLink(text);
+    }
+
+    /// <summary>
     /// What a host's <see cref="IHostServices"/> may also implement, so that its contents' validation has a timer and a
     /// background thread (#870). Implemented by the host, never the platform (guard G13: no thread pool or threading timer
     /// under platform/). Its <see cref="IValidationScheduler.After"/> runs on the UI thread; its

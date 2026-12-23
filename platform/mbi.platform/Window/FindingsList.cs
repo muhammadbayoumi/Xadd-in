@@ -224,6 +224,22 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// Moves to the first row whose finding <paramref name="which"/> takes: it is the current row, in view and focused, and
+        /// nothing is chosen (#1439). False, with the list as it was, where no row's is.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="which"/> is null.</exception>
+        public bool MoveTo(Func<Finding, bool> which)
+        {
+            if (which == null) throw new ArgumentNullException(nameof(which));
+            if (IsDisposed) return false;
+            int row = _grid.Items.TakeWhile(item => !which(item.Finding)).Count();
+            if (row >= _grid.Rows.Count) return false;
+            _grid.CurrentCell = _grid.Rows[row].Cells[0];
+            _grid.Focus();
+            return true;
+        }
+
+        /// <summary>
         /// Says, at the list's top, what came of a press that could not go where its row points, such as a row deleted from its
         /// table since the last run: a warning the person closes, gone at the findings' next change. Null takes it away.
         /// </summary>
@@ -282,7 +298,7 @@ namespace mbi.platform.window
         private void OnChanged(object sender, FindingsChanged change)
         {
             if (IsDisposed) return;
-            if (!_checkingAgain && !_stale && !_noAnswer && Same(change)) return;
+            if (!_checkingAgain && !_stale && !_noAnswer && !EmptyReworded() && Same(change)) return;
             if (Parent == null || !Visible)
             {
                 _stale = true;
@@ -290,6 +306,16 @@ namespace mbi.platform.window
             }
             SafeFill();
         }
+
+        // The empty state's words now: the module's own for this set, else the ones its list always has (#1823).
+        private string EmptyWords()
+        {
+            string words = _options.EmptyText?.Invoke();
+            return string.IsNullOrWhiteSpace(words) ? _options.Words.Empty : words;
+        }
+
+        // Whether the empty state shown says something else than it would now, as when a table was read at last.
+        private bool EmptyReworded() => ShowsEmpty && !string.Equals(StateWords, EmptyWords(), StringComparison.Ordinal);
 
         // Every fill goes through here: the first, a set's, a shown list's, and a theme's or a DPI's remake. A fill that
         // throws leaves the list stale, so the next set fills it again even where it changes nothing the rows show, as
@@ -429,9 +455,9 @@ namespace mbi.platform.window
                 // them and the tab is never blank (#1599's shell read at round 9, new finding 1).
                 Control state = unread ? Empty(_options.Words.Unread, "Issues.unread")
                     : !checkedOnce ? (Control)NewSkeleton()
-                    : items.Count == 0 && !failed ? Empty(_options.Words.Empty, "Issues.empty")
+                    : items.Count == 0 && !failed ? Empty(EmptyWords(), "Issues.empty")
                     : null;
-                Replace(ref _state, state, remake || barsChange);
+                Replace(ref _state, state, remake || barsChange || EmptyReworded());
             }
             finally
             {
@@ -445,7 +471,7 @@ namespace mbi.platform.window
             bool lost = hadFocus && (!ContainsFocus || (!_grid.Visible && _grid.ContainsFocus));
             if (lost && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false))) HandTheFocusOn();
             // The last row went: the empty state is said, as a banner is (round 3).
-            if (hadRows && ShowsEmpty && Visible) Announce(_options.Words.Empty);
+            if (hadRows && ShowsEmpty && Visible) Announce(StateWords);
             // Before the first set the list waits for the checks' answer, once, from when the tables are read; a set ends the
             // wait (round 4). Check again starts none: its button waits, unpressable, for the set that answers it (round 3).
             if (!checkedOnce && !unread && !slow && !_wait.Enabled) _wait.Start();
@@ -1665,9 +1691,10 @@ namespace mbi.platform.window
         /// <param name="tablesRead">Whether the module's tables were read, so its checks can run; null: they always are.</param>
         /// <param name="words">The words of the list's other states; null: words that name no module.</param>
         /// <param name="lastLines">The lines a row ends with, under where its finding is; null, or a null answer: none.</param>
+        /// <param name="emptyText">The empty state's words for the set shown, asked at each set; null, or a null answer: <paramref name="words"/>' own.</param>
         public FindingsListOptions(Func<Finding, bool> canGoTo, string checksFailedText, string checksFailedNoneText, Action checkAgain,
                                    IModuleLog log = null, Func<bool> tablesRead = null, FindingsListWords words = null,
-                                   Func<Finding, IReadOnlyList<string>> lastLines = null)
+                                   Func<Finding, IReadOnlyList<string>> lastLines = null, Func<string> emptyText = null)
         {
             if (string.IsNullOrWhiteSpace(checksFailedText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedText));
             if (string.IsNullOrWhiteSpace(checksFailedNoneText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedNoneText));
@@ -1679,7 +1706,14 @@ namespace mbi.platform.window
             TablesRead = tablesRead;
             Words = words ?? FindingsListWords.Default;
             LastLines = lastLines;
+            EmptyText = emptyText;
         }
+
+        /// <summary>
+        /// The empty state's words for the set shown, such as which table the checks ran without (#1823); null, or a null answer:
+        /// <see cref="FindingsListWords.Empty"/>.
+        /// </summary>
+        public Func<string> EmptyText { get; }
 
         /// <summary>
         /// The lines a row ends with, under where its finding is and in the title's colour, such as what happens if it stands
