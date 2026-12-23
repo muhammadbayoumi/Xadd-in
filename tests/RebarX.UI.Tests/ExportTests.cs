@@ -716,7 +716,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("P2", p2.Mark);
             Finding why = Assert.Single(p2.Findings);
             Assert.Equal((Severity.Info, "P2's cage isn't entered yet, so it has no bars and no sheet."), (why.Severity, why.Title));
-            Assert.Contains("P2 has no spiral zones.", why.Detail);
+            Assert.Equal("Type its zones in Cage.", why.Detail);
 
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             var reader = Reader.Example();
