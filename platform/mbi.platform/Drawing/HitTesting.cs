@@ -97,7 +97,7 @@ namespace mbi.platform.drawing
                 {
                     if (shape.Entity.IsEmpty) continue;
                     // A label the renderer leaves out, too small or too large to draw, is not there to pick (#149, C2).
-                    if (shape is Label label && !SceneRenderer.LabelDrawn(view.PixelsOf(label.Size, label.Unit), view.Dpi)) continue;
+                    if (shape is Label label && !SceneRenderer.LabelDrawn(view.PixelsOf(label.Em, label.Unit), view.Dpi)) continue;
 
                     // Only a candidate is measured: its bounds grown by its reach on the device, then by the tolerance.
                     Bounds grown = Culling.Grown(shape, view)
@@ -182,7 +182,7 @@ namespace mbi.platform.drawing
         {
             double u, v;
             Offsets(point, label.Anchor, view, out u, out v);
-            double em = view.PixelsOf(label.Size, label.Unit);
+            double em = view.PixelsOf(label.Em, label.Unit);
             SizeF box = measure(label, em);
             if (NoSize(box.Width) || NoSize(box.Height))
                 throw new InvalidOperationException("The measure gives no size for the label \"" + label.Text + "\": "

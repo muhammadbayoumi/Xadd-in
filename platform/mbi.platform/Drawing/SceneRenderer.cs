@@ -459,7 +459,7 @@ namespace mbi.platform.drawing
         // Draws a label's text: over a halo of the paper when it asks for one. A highlight, drawn in `over`, wears no halo.
         private void Text(Graphics g, ViewTransform view, Label label, PenCache pens, Color? over)
         {
-            double em = view.DeviceLength(label.Size, label.Unit);
+            double em = view.DeviceLength(label.Em, label.Unit);
             if (!LabelDrawn(em, view.Dpi)) return;
 
             SizeF box = Measure(label, em);

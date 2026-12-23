@@ -33,7 +33,7 @@ namespace mbi.platform.drawing
         /// <param name="to">The second of the two points: a different point, far enough from the first for the dimension line to have two ends.</param>
         /// <param name="offset">Where the dimension line lies from the two points, in metres: along the normal to the left of the line from <paramref name="from"/> to <paramref name="to"/>, so a positive offset puts it on that left; 0 on the points themselves.</param>
         /// <param name="text">The text, as the module gives it.</param>
-        /// <param name="size">The text's em size, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>: the size of the font it is drawn with.</param>
+        /// <param name="size">The height of the text's capitals, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>, as ISO 3098 names a text height.</param>
         /// <param name="unit">The unit of <paramref name="size"/>.</param>
         /// <param name="textAt">Where the text is placed, hanging level over a leader from the middle of the line; null to stand it along the line, beside it.</param>
         /// <param name="role">The colour role of every part.</param>
@@ -70,7 +70,7 @@ namespace mbi.platform.drawing
         /// <summary>The text, as the module gives it.</summary>
         public string Text { get; }
 
-        /// <summary>The text's em size, in <see cref="Unit"/>: the size of the font it is drawn with.</summary>
+        /// <summary>The height of the text's capitals, in <see cref="Unit"/>, as <see cref="Label.Size"/>.</summary>
         public double Size { get; }
 
         /// <summary>The unit of <see cref="Size"/>.</summary>
