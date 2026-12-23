@@ -37,6 +37,18 @@ namespace Sync.Tests
                             SourceTextGuard.Body(content, "privatestaticvoidShowTotals("));
         }
 
+        // A block written over filtered rows lands in the wrong ones, and the write still ends as written (probed 2026-12-23, #1767).
+        [Fact]
+        public void EveryKeptTableShowsAllItsRowsBeforeAnythingChanges()
+        {
+            string steps = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "PlatformBridge", "ExcelResultSheetSteps.cs"));
+            string prepare = SourceTextGuard.Body(steps, "publicstaticvoidPrepare(");
+            int shown = prepare.IndexOf("foreach(KeptTablekeptinplan.KeptTables)WithTable(sheet,kept.FoundName,ShowAllRows);", StringComparison.Ordinal);
+            Assert.True(shown >= 0, "Prepare does not show every kept table's rows");
+            Assert.True(shown < prepare.IndexOf("table.Name=kept.Name", StringComparison.Ordinal), "a step runs before the rows show");
+            Assert.Contains("if(filter!=null&&filter.FilterMode)filter.ShowAllData();", SourceTextGuard.Body(steps, "privatestaticvoidShowAllRows("));
+        }
+
         // Turning a total row off moves the cells under it, and Excel leaves on, with no error, one that a formula refers to: a
         // table that keeps its total row is neither turned off nor resized (probed 2026-12-23, #1767).
         [Fact]

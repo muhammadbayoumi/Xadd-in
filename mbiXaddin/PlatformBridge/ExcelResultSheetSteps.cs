@@ -68,7 +68,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
-        /// Steps 1 to 6 of a rewrite in place, in the plan's order: renames, deletes, the total rows off that do not stay,
+        /// Steps 1 to 6 of a rewrite in place, in the plan's order, once every kept table shows all its rows: renames, deletes, the total rows off that do not stay,
         /// shrinking resizes, row changes, growing resizes, clears. Nothing for a sheet the plan creates. The stamp is left as
         /// it is: the writer writes the new one last (the owner's answer on #303, «اترك الختم للنهاية»). Runs on Excel's
         /// thread, inside the caller's fast-write scope.
@@ -79,6 +79,10 @@ namespace mbiXaddin.PlatformBridge
             if (resultSheet == null) throw new ArgumentNullException(nameof(resultSheet));
             CheckPlan(plan);
             if (plan.CreatesSheet) return;
+
+            // Excel writes a block over filtered rows into the wrong ones, and deletes only the rows that show (#1767).
+            foreach (KeptTable kept in plan.KeptTables)
+                WithTable(sheet, kept.FoundName, ShowAllRows);
 
             // Step 1: renames, so every later step finds a kept table under the module's name.
             foreach (KeptTable kept in plan.KeptTables.Where(k => !string.Equals(k.FoundName, k.Name, StringComparison.Ordinal)))
@@ -126,6 +130,18 @@ namespace mbiXaddin.PlatformBridge
             // Step 6: the cells the old results held that the new ones do not cover: values and formats (#303 lane call 7).
             foreach (SheetRange clear in plan.ClearRanges)
                 WorksheetRenderer.WithRange(sheet, clear.FirstRow, clear.FirstColumn, clear.LastRow, clear.LastColumn, r => r.Clear());
+        }
+
+        // Clears the choices of the table's filter, if any hides rows; its buttons stay.
+        private static void ShowAllRows(Excel.ListObject table)
+        {
+            Excel.AutoFilter filter = null;
+            try
+            {
+                filter = table.AutoFilter;
+                if (filter != null && filter.FilterMode) filter.ShowAllData();
+            }
+            finally { ComInterop.Release(filter); }
         }
 
         // Inserts the rows in parts, each no longer than the rows already inserted and the one at the place: Excel refuses to
