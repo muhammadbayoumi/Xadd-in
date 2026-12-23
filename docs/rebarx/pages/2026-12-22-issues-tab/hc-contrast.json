@@ -1,0 +1,312 @@
+[
+ {
+  "row": "A row's title",
+  "needs": 4.5,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 12.954271614661916,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 21.0,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 16.29325535858735,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 10.434295682933229,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 21.0,
+    "passes": true
+   }
+  ]
+ },
+ {
+  "row": "The count on the open tab",
+  "needs": 4.5,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 7.332827932655725,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 7.9601390873931965,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 7.893273424942036,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 6.998845147208939,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 4.498861479739532,
+    "passes": false
+   }
+  ]
+ },
+ {
+  "row": "Q2 C's words on the open tab (they take the hover foreground there)",
+  "needs": 4.5,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 7.332827932655725,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 7.9601390873931965,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 7.893273424942036,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 6.998845147208939,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 4.498861479739532,
+    "passes": false
+   }
+  ]
+ },
+ {
+  "row": "Q2 C's words on another tab",
+  "needs": 4.5,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 5.3214421967293015,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 8.626520228650602,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 6.693052235305886,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 5.433464426505217,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 5.174296115465296,
+    "passes": true
+   }
+  ]
+ },
+ {
+  "row": "A hovered row's title, and Q5 B's selected words",
+  "needs": 4.5,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 7.332827932655725,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 7.9601390873931965,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 7.893273424942036,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 6.998845147208939,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 4.498861479739532,
+    "passes": false
+   }
+  ]
+ },
+ {
+  "row": "A sign or the ring on a hovered row, before the Ink rule (WindowText on Highlight)",
+  "needs": 3.0,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 1.905190568196187,
+    "passes": false
+   },
+   {
+    "look": "Night sky",
+    "ratio": 1.7787412910829192,
+    "passes": false
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 1.458734005247212,
+    "passes": false
+   },
+   {
+    "look": "Desert",
+    "ratio": 1.4353962359616057,
+    "passes": false
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 4.667847653139083,
+    "passes": true
+   }
+  ]
+ },
+ {
+  "row": "Q5 B's chevron on the selected row (GrayText on Highlight)",
+  "needs": 3.0,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 1.2777480500313272,
+    "passes": false
+   },
+   {
+    "look": "Night sky",
+    "ratio": 1.3685821235805966,
+    "passes": false
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 1.668812494049046,
+    "passes": false
+   },
+   {
+    "look": "Desert",
+    "ratio": 1.337871826742854,
+    "passes": false
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 1.1501345704391122,
+    "passes": false
+   }
+  ]
+ },
+ {
+  "row": "Q5 B's sign on the selected row (WindowText on Highlight)",
+  "needs": 3.0,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 1.905190568196187,
+    "passes": false
+   },
+   {
+    "look": "Night sky",
+    "ratio": 1.7787412910829192,
+    "passes": false
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 1.458734005247212,
+    "passes": false
+   },
+   {
+    "look": "Desert",
+    "ratio": 1.4353962359616057,
+    "passes": false
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 4.667847653139083,
+    "passes": true
+   }
+  ]
+ },
+ {
+  "row": "A banner's words, and Q1 B's badge",
+  "needs": 4.5,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 12.954271614661916,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 21.0,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 16.29325535858735,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 10.434295682933229,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 21.0,
+    "passes": true
+   }
+  ]
+ },
+ {
+  "row": "Q5 B's focused row without the cues: its selection fill on the page (Highlight on Window)",
+  "needs": 3.0,
+  "cells": [
+   {
+    "look": "Dusk",
+    "ratio": 6.799462390225287,
+    "passes": true
+   },
+   {
+    "look": "Night sky",
+    "ratio": 11.806101373637615,
+    "passes": true
+   },
+   {
+    "look": "Aquatic",
+    "ratio": 11.16944919360136,
+    "passes": true
+   },
+   {
+    "look": "Desert",
+    "ratio": 7.269278977830847,
+    "passes": true
+   },
+   {
+    "look": "this machine's system colours (the stand-in)",
+    "ratio": 4.498861479739532,
+    "passes": true
+   }
+  ]
+ }
+]
