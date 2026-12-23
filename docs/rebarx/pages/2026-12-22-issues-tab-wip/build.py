@@ -76,6 +76,7 @@ STATES = {
     "q3c": "Q3 C, errors only", "q3c-stock": "Q3 C, warnings alone give no count",
     "q4b": "Q4 B, words written for the window", "native": "Q5 B, the grid's own drawing",
     "native-focused": "Q5 B, focused, with the focus cues shown", "q6b": "Q6 B, Windows' own progress bar",
+    "d8a": "D8 A, the first row's sign with its tooltip open", "d8b": "D8 B, the kind's phrase on every row",
     "marked": "the list, marked", "empty-marked": "no issues, marked", "checking-marked": "while the checks run, marked",
     "failed-marked": "the checks failed, marked",
 }
@@ -111,6 +112,8 @@ CONCEPT_HEADING = "## Concept v26's differences"
 DIFFS = ["3", "8", "9", "10"]
 DIFF_TITLES = {"3": "The status line's count", "8": "If it stands", "9": "Source", "10": "The row's action"}
 DIFF_HEADERS = {"3": "D3 Status", "8": "D8 Stands", "9": "D9 Source", "10": "D10 Action"}
+# The Clay light pictures a difference's option is drawn on, where the concept pairs above don't draw it in the rows' form.
+DIFF_PICTURES = {("8", "A"): ["d8a"], ("8", "B"): ["d8b"]}
 
 
 def squeeze(text: str) -> str:
@@ -438,10 +441,11 @@ def build(args) -> str:
     for d in ds:
         part.append('<div class="diff" id="d%s"><h3>D%s · %s</h3><p>%s</p>' % (d["n"], d["n"], DIFF_TITLES[d["n"]], ask(d)))
         for o in d["options"]:
-            part.append('<div class="option%s" id="d%s-%s">%s<h3>%s · %s</h3><p>%s</p>%s</div>' % (
+            part.append('<div class="option%s" id="d%s-%s">%s<h3>%s · %s</h3>%s<p>%s</p>%s</div>' % (
                 " recommended" if o["recommended"] else "", d["n"], o["key"].lower(),
                 '<span class="badge">Recommended</span>' if o["recommended"] else "", o["key"], quote(o["label"], "stage5"),
-                quote(o["text"], "stage5"), points(o["points"])))
+                "".join(clay(s) for s in DIFF_PICTURES.get((d["n"], o["key"]), [])), quote(o["text"], "stage5"),
+                points(o["points"])))
         part.append(points(d["notes"]) + "</div>")
     body.append("".join(part) + "</section>")
     if sorted(extra.used) != sorted(extra.sizes):

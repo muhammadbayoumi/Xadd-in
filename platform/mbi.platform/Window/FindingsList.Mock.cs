@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using System.Windows.Forms.VisualStyles;
 using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.window.core;
@@ -14,6 +15,65 @@ namespace mbi.platform.window
     {
         /// <summary>MOCK ONLY: holds the bars at full colour for a picture (#1438 round 6, review A optional 3).</summary>
         public void MockHoldPulse() => PulseClock = () => 0;
+
+        /// <summary>
+        /// D8 A: the first row's sign with its tooltip open, where Windows shows one, under the pointer resting on the sign: the
+        /// kind's word, a new line, then concept v26's phrase for it (<see cref="MockLook.Stands"/>), as the window words a
+        /// tooltip (its name, a new line, then the rest: ActionButton's InactiveTip, PageArea.cs). MOCK: a capture holds no
+        /// tooltip window of Windows', so the mock paints one in Windows' tooltip look on the form (round 8; the owner's note 6,
+        /// IS-15/-20).
+        /// </summary>
+        public void MockShowSignTip()
+        {
+            Form form = FindForm();
+            if (form == null || Grid.Items.Count == 0) return;
+            FindingItem item = Grid.Items[0];
+            Rectangle row = Grid.GetRowDisplayRectangle(0, false);
+            var sign = new Rectangle(row.Left + Px(PadX), row.Top + Px(PadY), Px(Sign), Px(Sign));
+            Point under = form.PointToClient(Grid.PointToScreen(new Point(sign.Left + sign.Width / 2, sign.Bottom + Px(8))));
+            var tip = new MockTipView(WordOf(item.Finding.Severity) + "\n" + MockLook.Stands(item.Finding), Px(12), Px(8), Px(5));
+            form.Controls.Add(tip);
+            tip.Location = new Point(Math.Max(0, Math.Min(under.X, form.ClientSize.Width - tip.Width - Px(4))), under.Y);
+            tip.BringToFront();
+            MockLook.Log("D8 A's tooltip: " + tip.Text.Replace("\n", " / "));
+        }
+
+        // Windows' tooltip look (VisualStyleElement.ToolTip.Standard.Normal), in Segoe UI at 12 px, the size Windows gives a
+        // tooltip's words at 100 % (9 pt).
+        private sealed class MockTipView : Control
+        {
+            private readonly int _padX, _padY;
+
+            internal MockTipView(string text, int fontPx, int padX, int padY)
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+                Font = new Font("Segoe UI", fontPx, FontStyle.Regular, GraphicsUnit.Pixel);
+                Text = text;
+                _padX = padX;
+                _padY = padY;
+                Size words = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPrefix);
+                Size = new Size(words.Width + 2 * padX, words.Height + 2 * padY);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Color ink = SystemColors.InfoText;
+                if (VisualStyleRenderer.IsSupported && VisualStyleRenderer.IsElementDefined(VisualStyleElement.ToolTip.Standard.Normal))
+                {
+                    var look = new VisualStyleRenderer(VisualStyleElement.ToolTip.Standard.Normal);
+                    look.DrawBackground(e.Graphics, ClientRectangle);
+                    Color drawn = look.GetColor(ColorProperty.TextColor);
+                    if (!drawn.IsEmpty && drawn.A != 0) ink = drawn;
+                }
+                else
+                {
+                    e.Graphics.Clear(SystemColors.Info);
+                    ControlPaint.DrawBorder(e.Graphics, ClientRectangle, SystemColors.InfoText, ButtonBorderStyle.Solid);
+                }
+                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(_padX, _padY, Width - 2 * _padX, Height - 2 * _padY), ink,
+                                      TextFormatFlags.NoPrefix);
+            }
+        }
 
         private const TextFormatFlags Cut = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
                                             | TextFormatFlags.Left | TextFormatFlags.Top;
@@ -312,25 +372,44 @@ namespace mbi.platform.window
                 DefaultCellStyle.Padding = new Padding(_list.Px(8), _list.Px(8), _list.Px(8), _list.Px(8));
                 if (MockLook.TableRows)
                 {
+                    // Concept v26's table (.ct, v26.html:140-141): 12 px cells padded 5 by 6 with a line under each, the
+                    // headers in weight 600 and --fg2, the rule's id in bold over its kind in small --fg3, the finding over its
+                    // small --fg3 line, and a Go to button last (v26.html:292-293, 695). Round 8, from the UI lane's read
+                    // (#1599 -7975100398: "Redraw it as v26's table, or stop calling it that").
+                    var cell = new Padding(_list.Px(6), _list.Px(5), _list.Px(6), _list.Px(5));
+                    DefaultCellStyle.Padding = cell;
                     ColumnHeadersVisible = true;
                     EnableHeadersVisualStyles = false;
                     ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-                    ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+                    AdvancedColumnHeadersBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
+                    AdvancedColumnHeadersBorderStyle.Bottom = DataGridViewAdvancedCellBorderStyle.Single;
                     DataGridViewCellStyle head = ColumnHeadersDefaultCellStyle;
                     head.WrapMode = DataGridViewTriState.True;
-                    head.Font = _list._text;
+                    head.Font = MockBold;
+                    // v26's --fg2 (#5e5d59 in Clay light) has no role of its own in the window: the nearest is MutedForeground.
                     head.BackColor = theme.Background;
                     head.ForeColor = theme.MutedForeground;
                     head.SelectionBackColor = theme.Background;
                     head.SelectionForeColor = theme.MutedForeground;
-                    head.Padding = DefaultCellStyle.Padding;
+                    head.Padding = cell;
                     // The column that names a row keeps its words whole: as wide as its longest cell (round 2, A9).
                     DataGridViewTextBoxColumn rule = MockText("Rule", "Rule", 16);
                     rule.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+                    rule.CellTemplate = new MockTwoPartCell();
                     Columns.Add(rule);
-                    Columns.Add(MockText("Found", "What it found", 44));
+                    DataGridViewTextBoxColumn found = MockText("Found", "What it found · what the rule checks", 44);
+                    found.CellTemplate = new MockTwoPartCell();
+                    Columns.Add(found);
                     Columns.Add(MockText("Stands", "If it stands", 22));
                     Columns.Add(MockText("Source", "Source", 18));
+                    // The button's look is the shell's shared button, which Windows draws (ActionButton, FlatStyle.System;
+                    // ruling 1, #1289 -7970104138); its place and words are v26's. The column is as wide as its widest button.
+                    DataGridViewTextBoxColumn button = MockText("Go", string.Empty, 10);
+                    button.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+                    button.CellTemplate = new MockButtonCell();
+                    Columns.Add(button);
+                    CellPainting -= MockTableCells;
+                    CellPainting += MockTableCells;
                     return;
                 }
                 // The grid's own selection, in the pack's colours where the grid takes them (DefaultCellStyle.Selection*): the
@@ -357,6 +436,129 @@ namespace mbi.platform.window
                 Columns.Add(go);
                 CellFormatting -= MockSelectedMarks;
                 CellFormatting += MockSelectedMarks;
+            }
+
+            private Font _mockBold, _mockSmall;
+
+            // v26's bold rule id (.ct b) and its small words (.ct small), which the checklist measures at 10 px (FR-T16).
+            private Font MockBold => _mockBold ?? (_mockBold = new Font(_list._text, FontStyle.Bold));
+
+            private Font MockSmall => _mockSmall ?? (_mockSmall = new Font(_list._text.FontFamily, _list._text.Size * 10f / 12f,
+                                                                           _list._text.Style, _list._text.Unit));
+
+            // Q1 C's two-part cells, as v26 draws them: the rule's id in bold over its kind in small --fg3, and the finding over
+            // its Detail in small --fg3, where v26 puts the rule's own words, which the checks don't carry (IS-18, #1289).
+            private void MockTableCells(object sender, DataGridViewCellPaintingEventArgs e)
+            {
+                if (!MockLook.TableRows || e.RowIndex < 0 || e.RowIndex >= _items.Count || e.ColumnIndex < 0) return;
+                string column = Columns[e.ColumnIndex].Name;
+                if (column != "Rule" && column != "Found" && column != "Go") return;
+                WindowTheme theme = _list._theme;
+                FindingItem item = _items[e.RowIndex];
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.Border);
+                Padding pad = e.CellStyle.Padding;
+                if (column == "Go")
+                {
+                    // v26's small button (.btn.sm, v26.html:42): 26 px high, 8 px at its ends, at the cell's top.
+                    string words = MockGoTo(item);
+                    if (words != null)
+                        ButtonRenderer.DrawButton(e.Graphics, new Rectangle(e.CellBounds.Location + new Size(pad.Left, pad.Top), MockButtonSize(e.Graphics, words)),
+                                                  words, _list._text, false, PushButtonState.Normal);
+                    e.Handled = true;
+                    return;
+                }
+                var box = new Rectangle(e.CellBounds.Left + pad.Left, e.CellBounds.Top + pad.Top,
+                                        Math.Max(0, e.CellBounds.Width - pad.Horizontal), Math.Max(0, e.CellBounds.Height - pad.Vertical));
+                string top, under;
+                Font first;
+                MockParts(column, item, out top, out under, out first);
+                int h = string.IsNullOrEmpty(top) ? 0 : MockHeight(e.Graphics, top, first, box.Width);
+                if (h > 0) TextRenderer.DrawText(e.Graphics, top, first, new Rectangle(box.Left, box.Top, box.Width, h), theme.Foreground, MockFlags);
+                if (!string.IsNullOrWhiteSpace(under))
+                    TextRenderer.DrawText(e.Graphics, under, MockSmall, new Rectangle(box.Left, box.Top + h, box.Width, Math.Max(0, box.Height - h)),
+                                          theme.InactiveForeground, MockFlags);
+                e.Handled = true;
+            }
+
+            private const TextFormatFlags MockFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
+
+            // A two-part cell's parts: the rule's id in bold over its kind, or the finding, after its mark, over its Detail.
+            private void MockParts(string column, FindingItem item, out string top, out string under, out Font first)
+            {
+                bool rule = column == "Rule";
+                top = rule ? MockRuleId(item) : MockMark(item) + item.Finding.Title;
+                under = rule ? WordOf(item.Finding.Severity) : item.Finding.Detail;
+                first = rule ? MockBold : _list._text;
+            }
+
+            private static int MockHeight(IDeviceContext g, string words, Font font, int width) =>
+                TextRenderer.MeasureText(g, words, font, new Size(Math.Max(1, width), 100000), MockFlags).Height;
+
+            private Size MockButtonSize(IDeviceContext g, string words)
+            {
+                Size size = TextRenderer.MeasureText(g, words, _list._text, Size.Empty, TextFormatFlags.NoPrefix);
+                return new Size(size.Width + 2 * _list.Px(8), Math.Max(_list.Px(26), size.Height + _list.Px(4)));
+            }
+
+            // Q1 C's two-part cells measure as MockTableCells draws them, the second part in the small font, so the grid sizes
+            // each row to what it shows (round 8).
+            private sealed class MockTwoPartCell : DataGridViewTextBoxCell
+            {
+                protected override Size GetPreferredSize(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex, Size constraintSize)
+                {
+                    var grid = DataGridView as FindingsGrid;
+                    if (grid == null || rowIndex < 0 || rowIndex >= grid._items.Count)
+                        return base.GetPreferredSize(graphics, cellStyle, rowIndex, constraintSize);
+                    string top, under;
+                    Font first;
+                    grid.MockParts(OwningColumn.Name, grid._items[rowIndex], out top, out under, out first);
+                    Padding pad = cellStyle.Padding;
+                    int width = constraintSize.Width > 0 ? constraintSize.Width - pad.Horizontal : 100000;
+                    Size a = string.IsNullOrEmpty(top) ? Size.Empty : TextRenderer.MeasureText(graphics, top, first, new Size(Math.Max(1, width), 100000), MockFlags);
+                    Size b = string.IsNullOrWhiteSpace(under) ? Size.Empty
+                        : TextRenderer.MeasureText(graphics, under, grid.MockSmall, new Size(Math.Max(1, width), 100000), MockFlags);
+                    return new Size(Math.Max(a.Width, b.Width) + pad.Horizontal, a.Height + b.Height + pad.Vertical);
+                }
+            }
+
+            // Q1 C's button cell measures as its button: v26's small button and the cell's padding around it.
+            private sealed class MockButtonCell : DataGridViewTextBoxCell
+            {
+                protected override Size GetPreferredSize(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex, Size constraintSize)
+                {
+                    var grid = DataGridView as FindingsGrid;
+                    string words = grid == null || rowIndex < 0 || rowIndex >= grid._items.Count ? null : MockGoTo(grid._items[rowIndex]);
+                    if (words == null) return new Size(cellStyle.Padding.Horizontal, cellStyle.Padding.Vertical);
+                    Size button = grid.MockButtonSize(graphics, words);
+                    return new Size(button.Width + cellStyle.Padding.Horizontal, button.Height + cellStyle.Padding.Vertical);
+                }
+            }
+
+            // The rule's id as v26's Rule column shows it: a module's rule ("Z-02"), and none for the tables' own checks, which
+            // v26 doesn't list.
+            private static string MockRuleId(FindingItem item)
+            {
+                string rule = item.Finding.RuleId;
+                return !string.IsNullOrEmpty(rule) && System.Text.RegularExpressions.Regex.IsMatch(rule, "^[A-Z]+-[0-9]+$") ? rule : string.Empty;
+            }
+
+            // v26's finding begins with the pile type's mark ("${P[k.p].mark} · ${k.msg}", v26.html:695): here the row's key,
+            // as a person reads it, where the finding names a row.
+            private static string MockMark(FindingItem item)
+            {
+                string tableId, key, header;
+                if (item.Finding.Subjects.Count == 0 || !TableEntities.TryRead(item.Finding.Subjects[0], out tableId, out key, out header)
+                    || string.IsNullOrWhiteSpace(key)) return string.Empty;
+                return mbi.platform.editing.TableReading.DisplayKey(key) + " · ";
+            }
+
+            // v26's button names where it goes ("Go to spiral zones", v26.html:292-293): here the place's page, in its words.
+            private static string MockGoTo(FindingItem item)
+            {
+                if (!item.CanGoTo || string.IsNullOrWhiteSpace(item.Place)) return null;
+                string[] parts = item.Place.Split(new[] { " · " }, StringSplitOptions.None);
+                string page = parts.Length > 1 && parts[0] == item.Finding.RuleId ? parts[1] : parts[0];
+                return "Go to " + page.ToLowerInvariant();
             }
 
             // Q5 B: the grid asks for each cell's value as it paints it, so the selected row's sign and chevron are handed over as
@@ -416,17 +618,15 @@ namespace mbi.platform.window
                     DataGridViewRow row = Rows[i];
                     if (MockLook.TableRows)
                     {
-                        // The rule as the place line shows it (RebarXIssuesTab.RuleShown): none of the tables' own check ids, and
-                        // none where the title begins with it; the place under the title, without the rule (round 3, A S9).
-                        string rule = item.Finding.RuleId, place = item.Place;
-                        bool shown = place != null && !string.IsNullOrEmpty(rule) && place.StartsWith(rule + " · ", StringComparison.Ordinal);
-                        if (shown) place = place.Substring(rule.Length + 3);
-                        row.Cells["Rule"].Value = (shown ? rule + "\n" : string.Empty) + WordOf(item.Finding.Severity);
-                        row.Cells["Found"].Value = item.Finding.Title + (string.IsNullOrWhiteSpace(place) ? string.Empty : "\n" + place)
+                        // The cells' values size the rows (AllCells); MockTableCells draws the Rule and Found cells as v26 does.
+                        string rule = MockRuleId(item);
+                        row.Cells["Rule"].Value = (rule.Length > 0 ? rule + "\n" : string.Empty) + WordOf(item.Finding.Severity);
+                        row.Cells["Found"].Value = MockMark(item) + item.Finding.Title
                                                    + (string.IsNullOrWhiteSpace(item.Finding.Detail) ? string.Empty : "\n" + item.Finding.Detail);
                         row.Cells["Stands"].Value = MockLook.Stands(item.Finding);
                         // The checks carry no source: the column stands empty, as the product would fill it (round 2, B10).
                         row.Cells["Source"].Value = null;
+                        row.Cells["Go"].Value = MockGoTo(item);
                     }
                     else
                     {

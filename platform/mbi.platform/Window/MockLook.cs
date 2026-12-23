@@ -99,6 +99,20 @@ namespace mbi.platform.window
         /// <summary>Q6 B: Windows' progress bar, in its marquee style, in place of the skeleton's bars (round 4).</summary>
         public static bool Marquee;
 
+        /// <summary>
+        /// D8 B in A's rows: the kind's phrase, as concept v26's "If it stands" words it, as a line of its own under the place
+        /// (the owner's note 6, IS-15/-20; round 8).
+        /// </summary>
+        public static bool EffectLine;
+
+        /// <summary>A row's lines under its title, with D8 B's phrase last when the mock draws it.</summary>
+        public static string[] WithEffect(Finding finding, string[] lines)
+        {
+            if (!EffectLine) return lines;
+            var all = new System.Collections.Generic.List<string>(lines) { Stands(finding) };
+            return all.ToArray();
+        }
+
         /// <summary>Each posted measure of the list's rows since the last reset: rows, time and width.</summary>
         public static readonly List<string> Measured = new List<string>();
 
@@ -145,7 +159,7 @@ namespace mbi.platform.window
         /// <summary>Back to the recommended options.</summary>
         public static void Reset()
         {
-            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = Marquee = false;
+            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = Marquee = EffectLine = false;
             Measured.Clear();
             _slices = _sliceRows = 0;
             _sliceLongest = _sliceAll = _waitLongest = 0;

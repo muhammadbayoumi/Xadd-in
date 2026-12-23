@@ -818,7 +818,8 @@ namespace mbi.platform.window
                 Finding = finding;
                 Place = place;
                 CanGoTo = canGoTo;
-                Lines = new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+                // MOCK: D8 B adds the kind's phrase as a last line (MockLook.EffectLine).
+                Lines = MockLook.WithEffect(finding, new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray());
             }
 
             internal Finding Finding { get; }

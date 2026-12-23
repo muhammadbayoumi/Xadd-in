@@ -251,6 +251,13 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TabText = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q4b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.PlainTitles = true), Checked, Markers, OpenIssues);
+            // D8 A: the kind's phrase in the sign's tooltip, open on the first row (round 8; the owner's note 6, IS-15/-20).
+            yield return new Scenario(Surface, pack + "-issues-d8a", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run),
+                AfterChecked(form => Descendants(form).OfType<FindingsList>().First().MockShowSignTip()), Markers, OpenIssues);
+            // D8 B in A's rows: the kind's phrase on every row (round 8; the owner's note 6, IS-15/-20).
+            yield return new Scenario(Surface, pack + "-issues-d8b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.EffectLine = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountInfo = true), Checked, Markers, OpenIssues);
             // Q3 B's longest status: two-digit counts with Info (round 2, A10).

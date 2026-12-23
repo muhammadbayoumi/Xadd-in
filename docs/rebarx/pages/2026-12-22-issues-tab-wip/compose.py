@@ -35,7 +35,9 @@ LOOKS = ["list", "empty", "long", "checking", "failed", "failed-none", "press", 
 BEHAVIOUR = ["note-edit", "note-hidden", "press-keyless", "no-answer", "thousand", "tick", "tick-fixed", "tick-none", "saved",
              "keys", "keys-shift-tab", "keys-enter", "keys-space", "keys-check-again", "many-edit",
              # Round 4's asks (round 5): the note's x from the keys, tables never read, the two notes from real edits.
-             "keys-no-answer-x", "never-read", "note-hidden-real", "cage-note"]
+             "keys-no-answer-x", "never-read", "note-hidden-real", "cage-note",
+             # Round 8: concept v26's difference 8, its two options (the UI lane's read, #1599 -7975100398).
+             "d8a", "d8b"]
 MARKED = ["marked", "empty-marked", "checking-marked", "failed-marked"]
 # The tab's own states in the other themes the window draws, to be checked.
 OWN = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "native", "native-focused", "today-failed", "q2c", "q2d", "hover", "q6b"]
