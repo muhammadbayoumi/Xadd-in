@@ -275,7 +275,7 @@ namespace mbi.rebarx.ui.results
         /// V-01 on a cell the table itself finds wrong, in the words of both (#334): what is wrong with the cell, then what RebarX
         /// does without it, and where to put it right. False where the issue's data does not read.
         /// </summary>
-        /// <param name="issue">The core's V-01.</param>
+        /// <param name="issue">The core's V-01, or its V-04 on a Type left blank.</param>
         /// <param name="problem">The table's own problem on the same cell.</param>
         /// <param name="line">The line the core's words say (<see cref="Value"/>).</param>
         /// <param name="title">The cause and the effect.</param>
@@ -283,13 +283,16 @@ namespace mbi.rebarx.ui.results
         internal static bool OfCell(Issue issue, TableProblem problem, string line, out string title, out string detail)
         {
             var data = new IssueWords.Reader(issue);
-            string table = issue.Cells[0].Table, field = data.Text("field"), quoted = "'" + problem.Header + "'";
-            bool blank = problem.Kind == TableProblemKind.MissingValue;
-            string cause = problem.Message.TrimEnd('.');
+            bool type = issue.RuleId == PileRules.UnknownType;
+            string table = issue.Cells[0].Table, field = type ? PileTables.Type : data.Text("field"), quoted = "'" + problem.Header + "'";
+            bool key = problem.Kind == TableProblemKind.MissingKey, blank = key || problem.Kind == TableProblemKind.MissingValue;
+            // "Key" is not a word the user types (#1897).
+            string cause = key ? problem.Header + " is empty" : problem.Message.TrimEnd('.');
             if (cause.StartsWith(quoted, StringComparison.Ordinal)) cause = problem.Header + cause.Substring(quoted.Length);
             string where = (blank ? "Type it in " : "Correct it in ") + RebarXTables.Words(table) + ".";
             detail = where;
-            if (data.Has(Used))
+            if (type) title = cause + ", so the " + (data.Has("pile") ? "pile" : "zone") + " is left out.";
+            else if (data.Has(Used))
             {
                 string used = RebarXTables.IsOption(table, field) ? RebarXTables.ChoiceText(table, field, data.Number(Used))
                               : data.Text(Used) == Blank ? NoneOf(field) : With(data.Number(Used), RebarXTables.Spec(table, field).Unit);

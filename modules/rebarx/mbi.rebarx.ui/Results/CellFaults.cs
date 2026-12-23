@@ -10,7 +10,7 @@ namespace mbi.rebarx.ui.results
 {
     /// <summary>
     /// A cell left blank, or holding a value of the wrong kind, is one fault that both the table's own check and the core's
-    /// V-01 find: the first as an Error that says what is wrong with the cell, the second as a Warning that says what RebarX
+    /// V-01 find, or its V-04 for the Type of a pile or a zone: the first as an Error that says what is wrong with the cell, the second as a Warning that says what RebarX
     /// does without it. They are shown as one, the cause and then the effect, at the graver level (#334). Pure: no COM, no UI.
     /// </summary>
     internal static class CellFaults
@@ -60,16 +60,19 @@ namespace mbi.rebarx.ui.results
             return told;
         }
 
-        // The table's own problem on the one cell a V-01 is on; null for none, and for any other issue.
+        // The table's own problem on the one cell a V-01 is on, or a V-04 of a Type left blank; null for none, and for any other
+        // issue. A zone's Type is part of its key, so the table calls a blank one a missing key.
         private static TableProblem ProblemOf(Issue issue, PileInput input, Dictionary<string, Problems> tables, out Problems table)
         {
             table = null;
-            if (issue.RuleId != PileRules.ValueImpossible || issue.Cells.Count != 1) return null;
+            bool type = issue.RuleId == PileRules.UnknownType && issue.Data.TryGetValue("type", out string mark) && mark.Length == 0;
+            if (!type && issue.RuleId != PileRules.ValueImpossible || issue.Cells.Count != 1) return null;
             InputCell cell = input.Find(issue.Cells[0]);
             TableSnapshot read;
             if (cell == null || cell.Header == null || cell.SheetRow <= 0 || !input.Tables.TryGetValue(cell.TableId, out read)) return null;
             if (!tables.TryGetValue(cell.TableId, out table)) tables.Add(cell.TableId, table = new Problems(read));
-            return table.At(cell.SheetRow, cell.Header);
+            TableProblem problem = table.At(cell.SheetRow, cell.Header);
+            return problem != null && problem.Kind == TableProblemKind.MissingKey && !type ? null : problem;
         }
 
         // One table's own problems on what its cells hold, by cell, and the findings they are.
@@ -79,11 +82,13 @@ namespace mbi.rebarx.ui.results
             private readonly Dictionary<(int, string), TableProblem> _at = new Dictionary<(int, string), TableProblem>();
             private Dictionary<(string, EntityRef), Finding> _findings;
 
+            private static bool IsOnACell(string rule) => TableRules.Contains(rule) || rule == TableRuleIds.MissingKey;
+
             internal Problems(TableSnapshot table)
             {
                 _table = table;
                 foreach (TableProblem problem in table.Problems)
-                    if (problem.SheetRow > 0 && problem.Header != null && TableRules.Contains(problem.RuleId)) _at[(problem.SheetRow, problem.Header)] = problem;
+                    if (problem.SheetRow > 0 && problem.Header != null && IsOnACell(problem.RuleId)) _at[(problem.SheetRow, problem.Header)] = problem;
             }
 
             internal TableProblem At(int row, string header) => _at.TryGetValue((row, header), out TableProblem problem) ? problem : null;
@@ -94,7 +99,7 @@ namespace mbi.rebarx.ui.results
                 {
                     _findings = new Dictionary<(string, EntityRef), Finding>();
                     foreach (Finding own in TableFindings.Of(_table, RebarXContent.SectionOf(_table.TableId)))
-                        if (TableRules.Contains(own.RuleId) && own.Subjects.Count > 0) _findings[(own.RuleId, own.Subjects[0])] = own;
+                        if (IsOnACell(own.RuleId) && own.Subjects.Count > 0) _findings[(own.RuleId, own.Subjects[0])] = own;
                 }
                 if (problem.Key == null) return null;
                 return _findings.TryGetValue((problem.RuleId, TableEntities.Cell(_table.TableId, problem.Key, problem.Header)), out Finding found) ? found : null;

@@ -743,8 +743,10 @@ namespace mbi.platform.window
         /// <summary>Takes the row being typed as finished, though the cursor is still in it, as a press that needs the tables does.</summary>
         public void EndTypedRow()
         {
-            // The blank «*» row holds nothing to finish: what is typed into it next is a new row's.
-            if (_typedRow != null && !ReferenceEquals(_typedRow, _editor.NewRowLine)) _endedRow = _typedRow;
+            // The blank «*» row holds nothing to finish, and is followed on: a press leaves the cursor in it, and what is typed
+            // into it next is a new row's.
+            if (_typedRow == null || ReferenceEquals(_typedRow, _editor.NewRowLine)) return;
+            _endedRow = _typedRow;
             _typedRow = null;
             TellTypedRow();
         }

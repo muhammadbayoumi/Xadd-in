@@ -54,23 +54,22 @@ namespace RebarX.UI.Tests
             Assert.Empty(Errors(workbook, new TypedRow(table, last)));
         }
 
-        // The table does not ask for a pile's Type; RebarX does, with a Warning (the UI lane's read of #1919).
+        // The table asks for a pile's Type and RebarX warns of it too: one fault, so both are quiet (the UI lane's read of #1919).
         [Fact]
-        public void A_blank_cell_only_RebarX_asks_for_is_quiet_too()
+        public void A_pile_with_no_Type_yet_is_quiet_and_one_with_a_wrong_Type_is_not()
         {
             object[][] example = Example.Rows()[PileTables.Piles];
             int last = Example.Table(PileTables.Piles).Rows.Last().SheetRow + 1;
             string[] Told(object[] row, TypedRow typed) =>
                 Shown(FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Piles, example.Concat(new[] { row }).ToArray())), typed)
-                    .Where(f => f.RuleId == PileRules.UnknownType && f.Severity != Severity.Info).Select(f => f.Title).ToArray();
+                    .Where(f => f.Title.Contains("ype") && f.Severity != Severity.Info).Select(f => f.Title).ToArray();
 
-            Assert.Equal(new[] { "A pile has no Type." }, Told(Sheet.Row("New"), null));
+            Assert.Equal(new[] { "Type is empty, so the pile is left out." }, Told(Sheet.Row("New"), null));
             Assert.Empty(Told(Sheet.Row("New"), new TypedRow(PileTables.Piles, last)));
             // A type typed wrong is told at once.
             Assert.Equal(new[] { "A pile names type P7, which Pile types does not hold." }, Told(Sheet.Row("New", "P7"), new TypedRow(PileTables.Piles, last)));
         }
 
-        // A zone's From and To are names of the core's that no table holds: every row of the zones is read without a throw.
         [Theory]
         [InlineData(PileTables.Longitudinal)]
         [InlineData(PileTables.Spiral)]

@@ -335,7 +335,7 @@ namespace RebarX.UI.Tests
 
                     rig.Content.EndTypedRow();
                     Checked(rig, clock);
-                    Assert.Contains(Marks(piles), m => m.StartsWith("Type: ", StringComparison.Ordinal));
+                    Assert.Equal(new[] { "Type: Error: Type is empty, so the pile is left out." }, Marks(piles));
                 }, clock);
             }
 
@@ -374,6 +374,27 @@ namespace RebarX.UI.Tests
                     TypeRow(rig, "75");
                     Checked(rig, clock);
                     Assert.Equal((1, 0), Counts(rig));
+                }, clock);
+            }
+
+            // Calculate pressed with the cursor in the blank «*» row, as after a whole type: the next type is a new row still.
+            [Fact]
+            public void A_row_begun_after_Calculate_is_not_judged_while_it_is_typed()
+            {
+                var clock = new FakeScheduler();
+                WithEmptyProject((rig, store) =>
+                {
+                    TableEditor types = AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    Checked(rig, clock);
+                    Assert.Equal(1, types.CurrentCellAddress.Y);
+
+                    rig.Content.EndTypedRow();
+                    Pump(rig);
+                    TypeRow(rig, "102");
+                    Checked(rig, clock);
+                    Assert.Empty(Marks(types));
+                    Assert.Equal(0, Counts(rig).Errors);
                 }, clock);
             }
 

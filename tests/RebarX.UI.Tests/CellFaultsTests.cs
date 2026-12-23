@@ -58,6 +58,22 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain(lines, l => l.Contains("'" + header + "' ") || l.Contains(header + " is blank or not a number"));
         }
 
+        // A blank Type, which the core tells as V-04 and a zone's table as a missing key.
+        [Theory]
+        [InlineData(PileTables.Piles, "pile", "Piles")]
+        [InlineData(PileTables.Spiral, "zone", "Spiral zones")]
+        public void A_blank_Type_is_one_line_too(string table, string row, string where)
+        {
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(FindingWordsTests.Put(table, 0, PileTables.Type, null));
+            string title = "Type is empty, so the " + row + " is left out.";
+
+            Finding one = Assert.Single(Shown(workbook), f => f.Subjects.Any(s => TableEntities.TryRead(s, out string t, out _, out string h) && t == table && h == "Type"));
+            Assert.Equal((Severity.Error, title, "Type it in " + where + "."), (one.Severity, one.Title, one.Detail));
+
+            string line = Assert.Single(BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(workbook))), l => l.Contains("Type is empty") || l.Contains("has no Type"));
+            Assert.EndsWith(": " + title + " Type it in " + where, line);
+        }
+
         // A size left blank still says the type is not drawn for want of it, though the finding is the table's rule now.
         [Fact]
         public void It_is_still_on_the_size_or_the_cover_of_its_type()
