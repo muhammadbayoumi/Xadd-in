@@ -64,12 +64,11 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// True when no Error was found: every row was read, every check was made, and every bar of every pile type is
-        /// in the schedule.
+        /// True when no Error was found and nothing was left out: every bar of every pile type is in the schedule.
         /// </summary>
         public bool IsComplete
         {
-            get { return Issues.All(i => i.Severity != IssueSeverity.Error); }
+            get { return Issues.All(i => i.Severity != IssueSeverity.Error && i.Blocks.Count == 0); }
         }
 
         /// <summary>Builds the schedule. Data problems come back as <see cref="Issues"/>, never as exceptions.</summary>

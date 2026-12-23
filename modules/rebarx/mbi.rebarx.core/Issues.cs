@@ -99,8 +99,8 @@ namespace mbi.rebarx.core
             Severity = severity;
             Cells = new ReadOnlyCollection<SourceRef>((cells ?? Enumerable.Empty<SourceRef>()).ToList());
             Blocks = new ReadOnlyCollection<OutputKey>((blocks ?? Enumerable.Empty<OutputKey>()).ToList());
-            if (severity != IssueSeverity.Error && Blocks.Count > 0)
-                throw new ArgumentException("Only an Error blocks an output.", nameof(blocks));
+            if (severity == IssueSeverity.Info && Blocks.Count > 0)
+                throw new ArgumentException("An Info leaves no output out.", nameof(blocks));
             var copy = new Dictionary<string, string>(StringComparer.Ordinal);
             if (data != null)
             {
@@ -120,8 +120,8 @@ namespace mbi.rebarx.core
         public IReadOnlyList<SourceRef> Cells { get; }
 
         /// <summary>
-        /// For an Error, the outputs it stops, those that need them included; empty otherwise. An Error whose value
-        /// feeds only a check (the minimum clear spacing) blocks nothing, and the check is not made.
+        /// The outputs left out because of it, those that need them included (#1839); empty where nothing is left out, as where
+        /// a value was replaced, and for every Info.
         /// </summary>
         public IReadOnlyList<OutputKey> Blocks { get; }
 

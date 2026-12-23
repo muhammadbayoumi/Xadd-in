@@ -44,7 +44,9 @@ namespace mbi.rebarx.core
 
         // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
         // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
-        private static readonly ValueRange BarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
+        private static readonly ValueRange BarRange = new ValueRange(0, true, PileTables.MaxBar, false);
+        private static readonly ValueRange MadeBarRange = new ValueRange(PileTables.MinBar, false, PileTables.MaxBar, false);
+        private static readonly ValueRange CoverRange = new ValueRange(0, false, MaxCover, false);
         private static readonly ValueRange CountRange = new ValueRange(1, false, MaxCount, true);
 
         // The bars a longitudinal zone may bundle, blank being 1 (#1501): V-01's range, which Z-03 and K-01 read too.
@@ -56,17 +58,11 @@ namespace mbi.rebarx.core
         private readonly PilePreferences _preferences;
         private readonly Dictionary<BarRole, Lap> _laps;
         private readonly List<Issue> _issues = new List<Issue>();
-        private bool _ringsOk;          // the RingDistribution option passed V-01: the rings have places
         private int _step = 1;          // the step cut lengths round up to, mm; the whole mm while the reference is refused
         private int _dimension;         // the step dimensions go to, mm (#1556); 0 leaves them as worked out
-        private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
         // Where three bars stand together in the type being scheduled, where its blank laps are longer (#1580): MainLaps.
         private List<KeyValuePair<double, double>> _threes = new List<KeyValuePair<double, double>>();
-        private bool _staggerOk;        // the BundleLapStagger option passed V-01: K-01 checks a bundle's laps (#1501)
         private bool _marksOk = true;   // every pile's OnKeyPlan passed V-01: a key plan of chosen piles can read them
-        private double _projection;     // bar diameters the runs that reach the cut-off start above it; 0 blank or refused
-        private double? _embedment;     // mm the piles' heads enter their caps; 0 blank, null refused: no type has a cap
-        private bool _shapesOk;         // the BarShapeReference option passed V-01: its edition gives a ring's length (#1555)
 
         // Each pile cap by its name, trimmed and ignoring case: its thickness, mm, or null when V-01 refused it (#788).
         private readonly Dictionary<string, double?> _caps = new Dictionary<string, double?>(PileMarks.Comparer);
@@ -107,10 +103,7 @@ namespace mbi.rebarx.core
 
         internal PileSchedule Build()
         {
-            // The marks of type rows read but scheduled under no type, one typed twice (V-03) or too long (V-05): a zone or
-            // a pile naming one raises no V-04, since its type is there and has its own Error.
-            var unscheduled = new HashSet<string>(PileMarks.Comparer);
-            List<TypeState> types = ReadTypes(unscheduled);
+            List<TypeState> types = ReadTypes();
             var byMark = types.ToDictionary(t => t.Mark, PileMarks.Comparer);
             // The sizes first: where they vary, a longitudinal zone's V-01 stops the rings too (ArrangementKeys).
             foreach (LongitudinalZoneRow zone in _project.Longitudinal)
@@ -118,64 +111,21 @@ namespace mbi.rebarx.core
                 TypeState type;
                 if (byMark.TryGetValue(Trim(zone.Type), out type) && IsValidBar(zone.Bar)) type.Sizes.Add(zone.Bar);
             }
-            ReadZones(_project.Longitudinal, byMark, unscheduled);
-            ReadZones(_project.Spiral, byMark, unscheduled);
-            ReadZones(_project.Rings, byMark, unscheduled);
+            ReadZones(_project.Longitudinal, byMark);
+            ReadZones(_project.Spiral, byMark);
+            ReadZones(_project.Rings, byMark);
 
-            // The preferences, once the zones are read: where a type's longitudinal bar size changes, its rings sit inside
-            // the arrangement of those bars, so a preference that stops the arrangement stops those rings too.
-            bool stockOk = CheckPreference(PileTables.StockLength, _preferences.StockLength, MinStock, MaxStock,
-                                        AllRoles.Select(r => new OutputKey(Kind(r), null)));
-            if (!stockOk)
-            {
-                foreach (TypeState type in types)
-                    type.Blocked.UnionWith(AllRoles);
-            }
-            foreach (BarRole role in AllRoles)
-            {
-                Lap lap = _laps[role];
-                if (!lap.Typed)
-                {
-                    lap.Ok = true;      // blank: the code's lap (#1368), which no check refuses
-                    continue;
-                }
-                if (role == BarRole.Longitudinal)
-                {
-                    lap.Ok = CheckArrangementPreference(lap.Column, lap.InBars, MaxLap, types);
-                    continue;
-                }
-                lap.Ok = CheckPreference(lap.Column, lap.InBars, 0, MaxLap, new[] { new OutputKey(Kind(role), null) });
-                if (lap.Ok) continue;
-                foreach (TypeState type in types)
-                    type.Blocked.Add(role);
-            }
             CheckGrades();
-            CheckProjection(types);
-            bool minimumOk = CheckPreference(PileTables.MinClearSpacing, _preferences.MinClearSpacing, 0, MaxMinSpacing,
-                                          Enumerable.Empty<OutputKey>());
-            CheckSizeChangeOption(PileTables.BarPastSizeChange, _preferences.BarPastSizeChange, types);
-            CheckArrangementOption(PileTables.AddedBarsStart, _preferences.AddedBarsStart, types.Where(CountRises));
-            CheckArrangementOption(PileTables.BarsPastZoneChange, _preferences.BarsPastZoneChange, types.Where(CountDrops));
-            _staggerOk = CheckArrangementOption(PileTables.BundleLapStagger, _preferences.BundleLapStagger, types.Where(Bundles));
-            CheckBarsPastZoneChangeLength(types);
-            // S-01 is a Warning, so a refused LapClearSpacing stops that check alone. The rings' spread and the spiral's end
-            // turns shape those bars: refused, either stops its bars in every type that has zones of them.
-            _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _preferences.LapClearSpacing, Enumerable.Empty<OutputKey>());
-            _ringsOk = CheckBarOption(PileTables.RingDistribution, _preferences.RingDistribution, types, BarRole.Ring);
-            CheckBarOption(PileTables.SpiralEndTurns, _preferences.SpiralEndTurns, types, BarRole.Spiral);
-            bool referenceOk = CheckShapeReference(types);
-            bool roundingOk = CheckRounding(types);
-            if (stockOk && referenceOk && roundingOk) stockOk = CheckStockOnStep(types);
-            bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
-            CheckEmbedment();
+            _step = _preferences.CutLengthStep;
+            _dimension = _preferences.DimensionStep;
             CheckedInputs inputs = CheckInputs();
             ReadCaps();
 
-            List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
-            if (keyPlanOk && _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles) keyPlanOk = _marksOk;
+            List<SchedulePile> piles = ReadPiles(byMark);
+            bool keyPlanOk = _preferences.KeyPlanPiles != KeyPlanPiles.ChosenPiles || _marksOk;
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
-                schedules.Add(Schedule(type, stockOk, minimumOk));
+                schedules.Add(Schedule(type));
             return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null,
                                     inputs);
         }
@@ -209,7 +159,7 @@ namespace mbi.rebarx.core
 
         // ---- Reading -------------------------------------------------------------------------------------------
 
-        private List<TypeState> ReadTypes(HashSet<string> unscheduled)
+        private List<TypeState> ReadTypes()
         {
             // Each type's rows in the piles table, by its mark trimmed and ignoring case, as a pile names its type.
             IReadOnlyDictionary<string, int> rows = PileMarks.CountByType(_project.Piles.Select(p => p.Type));
@@ -221,16 +171,14 @@ namespace mbi.rebarx.core
                 string mark = Trim(row.Mark);
                 if (mark.Length == 0)
                 {
-                    Add(PileRules.TypeWithoutMark, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                    Add(PileRules.TypeWithoutMark, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
                         null, null);
                     continue;
                 }
                 if (mark.Length > PileMarks.MaxLength)
                 {
-                    unscheduled.Add(mark);
-                    Add(PileRules.TypeMarkTooLong, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                    Add(PileRules.TypeMarkTooLong, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
                         null, new[] { IssueText.Pair("length", (long)mark.Length), IssueText.Pair("max", (long)PileMarks.MaxLength) });
-                    continue;
                 }
                 List<PileTypeRow> group;
                 if (!groups.TryGetValue(mark, out group))
@@ -248,12 +196,10 @@ namespace mbi.rebarx.core
                 List<PileTypeRow> group = groups[mark];
                 if (group.Count > 1)
                 {
-                    unscheduled.Add(mark);
-                    Add(PileRules.TypeMarkRepeated, IssueSeverity.Error,
-                        group.Select(r => Cell(PileTables.Types, r.Row, PileTables.Type)),
-                        AllRoles.Select(r => new OutputKey(Kind(r), mark)),
+                    // The first row's type is scheduled, and the later rows are left out (#1839).
+                    Add(PileRules.TypeMarkRepeated, IssueSeverity.Warning,
+                        group.Select(r => Cell(PileTables.Types, r.Row, PileTables.Type)), null,
                         new[] { IssueText.Pair("type", mark), IssueText.Pair("count", (long)group.Count) });
-                    continue;
                 }
 
                 var type = new TypeState(group[0], mark);
@@ -264,16 +210,23 @@ namespace mbi.rebarx.core
                 // A type that gives its own cover is checked on its cell; one that takes the preferences' is checked
                 // once for all of them, below.
                 bool coverOk = true;
+                bool negative = row.Cover.HasValue && !(row.Cover.Value >= 0);      // or no number
                 if (row.Cover.HasValue)
                 {
-                    type.Cover = row.Cover.Value;
                     type.CoverCell = Cell(PileTables.Types, row.Row, PileTables.Cover);
-                    coverOk = Check(type.CoverCell, mark, type.Cover, 0, false, MaxCover, false, all);
+                    if (!CoverRange.Contains(row.Cover.Value))
+                        Refuse(type.CoverCell, mark, row.Cover.Value, CoverRange, null, negative ? _preferences.Cover : row.Cover.Value);
+                }
+                if (row.Cover.HasValue && !negative)
+                {
+                    type.Cover = row.Cover.Value;
+                    coverOk = !double.IsInfinity(type.Cover);
                 }
                 else
                 {
                     type.Cover = _preferences.Cover;
-                    type.CoverCell = Cell(PileTables.Settings, 0, PileTables.Cover);
+                    if (!negative) type.CoverCell = Cell(PileTables.Settings, 0, PileTables.Cover);
+                    type.TakesProjectCover = true;
                 }
                 bool cageOk = Check(Cell(PileTables.Types, row.Row, PileTables.CageLength), mark, row.CageLength,
                                     0, true, MaxCage, false, all);
@@ -299,7 +252,7 @@ namespace mbi.rebarx.core
                           PileTables.MaxCslTubes, true, new OutputKey[0]);
                 // Whether it is a test pile (#1132), refused in the same way.
                 CheckChoice(Cell(PileTables.Types, row.Row, PileTables.TestPile), mark, row.TestPile, Enumerable.Empty<OutputKey>());
-                // Every bar line carries the type's number of piles, so a number refused stops them all; a type with
+                // Every bar line carries the type's number of piles, so a number refused gives one pile's bars and no total; a type with
                 // rows in the piles table is counted from them, and the number typed for it then feeds only P-06.
                 int counted;
                 rows.TryGetValue(mark, out counted);
@@ -314,13 +267,13 @@ namespace mbi.rebarx.core
                 }
                 else
                 {
-                    countOk = Check(typedCell, mark, row.Piles ?? double.NaN, 0, false, MaxPiles, true, all);
+                    countOk = Check(typedCell, mark, row.Piles ?? double.NaN, 0, false, MaxPiles, true, new OutputKey[0]);
                     type.Piles = countOk ? (int)row.Piles.Value : 0;
                 }
                 type.SectionOk = diameterOk && coverOk;
                 type.CageOk = cageOk;
                 type.CountOk = countOk;
-                if (!(type.SectionOk && type.CageOk && countOk)) type.Blocked.UnionWith(AllRoles);
+                if (!(type.SectionOk && type.CageOk)) type.Blocked.UnionWith(AllRoles);
                 if (!cageOk) type.ArrangementStopped = true;     // the runs end at the cage bottom
                 types.Add(type);
             }
@@ -335,13 +288,16 @@ namespace mbi.rebarx.core
                 foreach (TypeState type in bottomInheriting) type.BottomCoverOk = false;
             }
 
-            // The preferences' cover, checked once for every type that takes it: refused, it stops them all.
-            List<TypeState> inheriting = types.Where(t => !t.Row.Cover.HasValue).ToList();
-            if (inheriting.Count > 0
-                && !Check(Cell(PileTables.Settings, 0, PileTables.Cover), null, _preferences.Cover, 0, false, MaxCover, false,
-                          inheriting.SelectMany(t => AllRoles.Select(r => new OutputKey(Kind(r), t.Mark))).ToArray()))
+            // The preferences' cover, checked once for every type that takes it: one over its range is used as typed, and one that
+            // is no cover leaves those types out.
+            List<TypeState> inheriting = types.Where(t => t.TakesProjectCover).ToList();
+            if (inheriting.Count > 0 && !CoverRange.Contains(_preferences.Cover))
             {
-                foreach (TypeState type in inheriting)
+                bool usable = _preferences.Cover >= 0 && !double.IsInfinity(_preferences.Cover);
+                Refuse(Cell(PileTables.Settings, 0, PileTables.Cover), null, _preferences.Cover, CoverRange,
+                       usable ? null : inheriting.SelectMany(t => AllRoles.Select(r => new OutputKey(Kind(r), t.Mark))).ToArray(),
+                       usable ? _preferences.Cover : (double?)null);
+                foreach (TypeState type in usable ? new List<TypeState>() : inheriting)
                 {
                     type.SectionOk = false;
                     type.Blocked.UnionWith(AllRoles);
@@ -350,20 +306,18 @@ namespace mbi.rebarx.core
             return types;
         }
 
-        private void ReadZones<T>(IEnumerable<T> rows, Dictionary<string, TypeState> byMark, HashSet<string> unscheduled)
+        private void ReadZones<T>(IEnumerable<T> rows, Dictionary<string, TypeState> byMark)
             where T : PileZoneRow
         {
-            foreach (T zone in rows)
+            foreach (T row in rows)
             {
+                PileZoneRow zone = row;
                 string mark = Trim(zone.Type);
                 TypeState type;
                 if (!byMark.TryGetValue(mark, out type))
                 {
-                    if (!unscheduled.Contains(mark))
-                    {
-                        Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(zone.Table, zone.Row, PileTables.Type)),
-                            null, new[] { IssueText.Pair("type", mark) });
-                    }
+                    Add(PileRules.UnknownType, IssueSeverity.Warning, Cells(Cell(zone.Table, zone.Row, PileTables.Type)),
+                        null, new[] { IssueText.Pair("type", mark) });
                     continue;
                 }
 
@@ -378,7 +332,20 @@ namespace mbi.rebarx.core
                                     0, false, MaxCage, false, placed);
                 bool toOk = Check(Cell(zone.Table, zone.Row, PileTables.To), type.Mark, zone.To,
                                   fromOk ? zone.From : 0, true, MaxCage, false, placed);
-                bool barOk = Check(Cell(zone.Table, zone.Row, PileTables.Bar), type.Mark, zone.Bar, BarRange, withRings);
+                bool barOk = CheckBar(zone, type.Mark, withRings);
+                if (longitudinal) zone = UsableCount((LongitudinalZoneRow)zone, type.Mark);
+                if (fromOk && toOk && type.CageOk && zone.To > type.Row.CageLength + Tol)
+                {
+                    // Past the cage's end, the zone is cut there: the cage's length also sets the bottom cover (#1839).
+                    double cage = type.Row.CageLength;
+                    Add(PileRules.ZonesDoNotCover, IssueSeverity.Warning,
+                        Cells(Cell(zone.Table, zone.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)), null,
+                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                                IssueText.Pair("problem", "beyond"), IssueText.Pair("from", Math.Max(zone.From, cage)),
+                                IssueText.Pair("to", zone.To) });
+                    if (zone.From >= cage - Tol) continue;
+                    zone = zone.EndingAt(cage);
+                }
                 bool ownOk;
                 var longitudinalZone = zone as LongitudinalZoneRow;
                 var spiral = zone as SpiralZoneRow;
@@ -387,17 +354,16 @@ namespace mbi.rebarx.core
                 {
                     ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Count), type.Mark, longitudinalZone.Count,
                                   CountRange, placed);
-                    ownOk &= CheckBundle(longitudinalZone, type.Mark, ownOk, placed);
                 }
                 else if (spiral != null)
                 {
-                    ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Pitch), type.Mark, spiral.Pitch,
-                                  barOk ? zone.Bar : 0, true, MaxPitch, false, own);
+                    ownOk = CheckSpacing(Cell(zone.Table, zone.Row, PileTables.Pitch), type.Mark, spiral.Pitch,
+                                         barOk ? zone.Bar : 0, MaxPitch, own);
                 }
                 else
                 {
-                    ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Spacing), type.Mark, ring.Spacing,
-                                  barOk ? zone.Bar : 0, true, MaxCage, false, own);
+                    ownOk = CheckSpacing(Cell(zone.Table, zone.Row, PileTables.Spacing), type.Mark, ring.Spacing,
+                                         barOk ? zone.Bar : 0, MaxCage, own);
                 }
 
                 type.Zones(role).Add(zone);
@@ -418,20 +384,57 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// V-01 on a longitudinal zone's bars per bundle (#1501): blank, single bars, or a whole number 1 to
-        /// <see cref="PileTables.MaxBarsPerBundle"/>; and, where the count passed, a count that is a whole number of bundles
-        /// (data: field = Count, value, bundle). Refused, the zone is refused, as for its count.
+        /// A zone's bar: over 0 and up to the largest, it is used, with a Warning where it is under the smallest made (#1839);
+        /// any other leaves the zone's bars out.
         /// </summary>
-        private bool CheckBundle(LongitudinalZoneRow zone, string type, bool countOk, OutputKey[] placed)
+        private bool CheckBar(PileZoneRow zone, string type, OutputKey[] blocks)
         {
-            double bundle = zone.BarsPerBundle;
-            if (double.IsNaN(bundle)) return true;
-            if (!Check(Cell(zone.Table, zone.Row, PileTables.BarsPerBundle), type, bundle, BundleRange, placed)) return false;
-            if (!countOk || zone.Count % bundle == 0) return true;
-            Add(PileRules.ValueImpossible, IssueSeverity.Error,
-                Cells(Cell(zone.Table, zone.Row, PileTables.Count), Cell(zone.Table, zone.Row, PileTables.BarsPerBundle)), placed,
-                new[] { IssueText.Pair("type", type), IssueText.Pair("field", PileTables.Count), IssueText.Pair("value", zone.Count),
-                        IssueText.Pair("bundle", bundle) });
+            if (MadeBarRange.Contains(zone.Bar)) return true;
+            bool usable = IsValidBar(zone.Bar);
+            Refuse(Cell(zone.Table, zone.Row, PileTables.Bar), type, zone.Bar, MadeBarRange, usable ? null : blocks,
+                   usable ? zone.Bar : (double?)null);
+            return usable;
+        }
+
+        /// <summary>
+        /// A longitudinal zone with a count its bars can be laid by (#1839): a count that is not whole goes up to the next one,
+        /// and bars per bundle outside 1 to <see cref="PileTables.MaxBarsPerBundle"/>, or that do not divide the count, are laid
+        /// single (data: used, the value taken; and for a count its bundle does not divide, field = Count, bundle; #1501).
+        /// </summary>
+        private LongitudinalZoneRow UsableCount(LongitudinalZoneRow zone, string type)
+        {
+            double count = zone.Count, bundle = zone.BarsPerBundle;
+            SourceRef countCell = Cell(zone.Table, zone.Row, PileTables.Count), bundleCell = Cell(zone.Table, zone.Row, PileTables.BarsPerBundle);
+            if (count > 0 && count <= MaxCount && Math.Floor(count) != count)
+            {
+                Refuse(countCell, type, count, CountRange, null, Math.Ceiling(count));
+                count = Math.Ceiling(count);
+            }
+            if (!double.IsNaN(bundle) && !BundleRange.Contains(bundle))
+            {
+                Refuse(bundleCell, type, bundle, BundleRange, null, 1);
+                bundle = 1;
+            }
+            else if (!double.IsNaN(bundle) && CountRange.Contains(count) && count % bundle != 0)
+            {
+                Add(PileRules.ValueImpossible, IssueSeverity.Warning, Cells(countCell, bundleCell), null,
+                    new[] { IssueText.Pair("type", type), IssueText.Pair("field", PileTables.Count), IssueText.Pair("value", count),
+                            IssueText.Pair("bundle", bundle), IssueText.Pair(UsablePreferences.UsedKey, 1L) });
+                bundle = 1;
+            }
+            return count == zone.Count && bundle.Equals(zone.BarsPerBundle)
+                ? zone : new LongitudinalZoneRow(zone.Row, zone.Type, zone.From, zone.To, count, zone.Bar, bundle);
+        }
+
+        /// <summary>
+        /// A spiral's pitch or a ring zone's spacing: one that is not more than its bar puts the bars into each other, the one
+        /// Error left (#1839); any other refused leaves the zone's bars out.
+        /// </summary>
+        private bool CheckSpacing(SourceRef cell, string type, double value, double bar, double max, OutputKey[] blocks)
+        {
+            var range = new ValueRange(bar, true, max, false);
+            if (range.Contains(value)) return true;
+            Refuse(cell, type, value, range, blocks, null, value > 0 && value <= bar ? IssueSeverity.Error : IssueSeverity.Warning);
             return false;
         }
 
@@ -439,7 +442,7 @@ namespace mbi.rebarx.core
         /// Gives each pile the type it belongs to, for the shop drawing; the types were counted from the same rows
         /// (<see cref="ReadTypes"/>). P-01 and P-02 look at every row, its mark alone; P-05 at its levels.
         /// </summary>
-        private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> unscheduled)
+        private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark)
         {
             var piles = new List<SchedulePile>();
             var groups = new Dictionary<string, List<PileRow>>(PileMarks.Comparer);
@@ -473,9 +476,9 @@ namespace mbi.rebarx.core
                 {
                     if (pile.HasCoordinates) type.Coordinates++;
                 }
-                else if (!unscheduled.Contains(typeMark))
+                else
                 {
-                    Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Type)),
+                    Add(PileRules.UnknownType, IssueSeverity.Warning, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Type)),
                         null,
                         new[] { IssueText.Pair("pile", mark), IssueText.Pair("type", typeMark) });
                 }
@@ -539,21 +542,6 @@ namespace mbi.rebarx.core
         }
 
         // ---- Pile caps (#788) -------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// V-01 on the embedment, when it is given: refused, it stops no bar, and no type has a cap, since no soffit is
-        /// known; blank, it is none.
-        /// </summary>
-        private void CheckEmbedment()
-        {
-            double embedment = _preferences.Embedment;
-            if (double.IsNaN(embedment))
-            {
-                _embedment = 0;
-                return;
-            }
-            if (CheckPreference(PileTables.Embedment, embedment, 0, MaxEmbedment, Enumerable.Empty<OutputKey>())) _embedment = embedment;
-        }
 
         /// <summary>
         /// V-01 on #1132's inputs in Settings (#1488): a number typed out of its range, or an option outside its choices,
@@ -665,9 +653,8 @@ namespace mbi.rebarx.core
                     kinds.SelectMany(k => k.OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Cap))), null,
                     KindsData(type, "thicknesses", "thickness", kinds));
 
-            if (!_embedment.HasValue) return null;
             List<PileValue> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
-            return new PileTypeCap(drawn[0].Value, _embedment.Value);
+            return new PileTypeCap(drawn[0].Value, double.IsNaN(_preferences.Embedment) ? 0 : _preferences.Embedment);
         }
 
         /// <summary>
@@ -737,7 +724,7 @@ namespace mbi.rebarx.core
         /// One type's checks, then the bars of every bar type no Error stopped. Each check is made whenever the values it
         /// reads are valid, whatever else is stopped (owner ruling R4: an Error stops only what it feeds).
         /// </summary>
-        private PileTypeSchedule Schedule(TypeState type, bool stockOk, bool minimumOk)
+        private PileTypeSchedule Schedule(TypeState type)
         {
             PileTypeRow row = type.Row;
             if (type.CountOk && type.Piles == 0)
@@ -771,12 +758,14 @@ namespace mbi.rebarx.core
                 {
                     if (role != BarRole.Ring)
                     {
-                        Add(PileRules.NoZones, IssueSeverity.Error, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
-                            Keys(type.Mark, role, BarRole.Ring),
+                        // With no spiral the main bars stand as if its bar were 0, and the rings with them (#1839).
+                        bool main = role == BarRole.Longitudinal;
+                        Add(PileRules.NoZones, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                            main ? Keys(type.Mark, role, BarRole.Ring) : Keys(type.Mark, role),
                             new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)) });
                         type.Blocked.Add(role);
-                        type.Blocked.Add(BarRole.Ring);
-                        if (role == BarRole.Longitudinal) type.ArrangementStopped = true;
+                        if (main) type.Blocked.Add(BarRole.Ring);
+                        if (main) type.ArrangementStopped = true;
                     }
                     continue;
                 }
@@ -798,9 +787,9 @@ namespace mbi.rebarx.core
 
             // The section: the spiral's inside diameter needs the pile's diameter and cover and the largest spiral bar; the
             // cage fits when the largest longitudinal bar has room inside it.
-            bool spiralKnown = type.SectionOk && spiralZones.Count > 0 && type.SpiralBarsOk;
+            bool spiralKnown = type.SectionOk && type.SpiralBarsOk;
             bool longKnown = longZones.Count > 0 && type.LongitudinalBarsOk;
-            double dsMax = spiralKnown ? spiralZones.Max(z => z.Bar) : double.NaN;
+            double dsMax = spiralKnown ? spiralZones.Select(z => z.Bar).DefaultIfEmpty(0).Max() : double.NaN;
             double dlMax = longKnown ? longZones.Max(z => z.Bar) : double.NaN;
             double inner = row.Diameter - 2 * type.Cover - 2 * dsMax;    // the spiral's inside diameter
             bool cageFits = false, noRoom = false;
@@ -826,11 +815,11 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength, stockOk);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
             if (!_suggest) _priced = arrangement;
             // The bars whose bundles cannot stagger their laps: K-01 refuses their cutting, so S-01 does not cut them (#1501).
-            var unstaggered = new HashSet<double>(stockOk ? UnstaggeredZones(longZones).Select(z => z.Bar) : Enumerable.Empty<double>());
-            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, stockOk, unstaggered);
+            var unstaggered = new HashSet<double>(UnstaggeredZones(longZones).Select(z => z.Bar));
+            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner, unstaggered);
 
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
             // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
@@ -868,25 +857,19 @@ namespace mbi.rebarx.core
 
             // Laps a run cannot be cut with, and rings no stock bar can make. Where a longitudinal run can be cut, S-01 finds
             // the laps between its stock bars too.
-            if (stockOk)
+            LapCheck(type, BarRole.Longitudinal, longZones);
+            LapCheck(type, BarRole.Spiral, spiralZones);
+            foreach (KeyValuePair<PileZoneRow, List<double>> fit in ringsThatFit)
             {
-                LapCheck(type, BarRole.Longitudinal, longZones);
-                LapCheck(type, BarRole.Spiral, spiralZones);
-                if (_laps[BarRole.Ring].Ok && _shapesOk)
-                {
-                    foreach (KeyValuePair<PileZoneRow, List<double>> fit in ringsThatFit)
-                    {
-                        PileZoneRow zone = fit.Key;
-                        int length = fit.Value.Max(dl => RingLength(inner, dl, zone.Bar));     // the ring inside the smallest bar
-                        if (length <= _preferences.StockLength) continue;
-                        Add(PileRules.RingLongerThanStock, IssueSeverity.Error,
-                            Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Settings, 0, PileTables.StockLength)),
-                            Keys(type.Mark, BarRole.Ring),
-                            new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("length", (long)length),
-                                    IssueText.Pair("stock", _preferences.StockLength) });
-                        type.Blocked.Add(BarRole.Ring);
-                    }
-                }
+                PileZoneRow zone = fit.Key;
+                int length = fit.Value.Max(dl => RingLength(inner, dl, zone.Bar));     // the ring inside the smallest bar
+                if (length <= _preferences.StockLength) continue;
+                Add(PileRules.RingLongerThanStock, IssueSeverity.Error,
+                    Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar), Cell(PileTables.Settings, 0, PileTables.StockLength)),
+                    Keys(type.Mark, BarRole.Ring),
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("length", (long)length),
+                            IssueText.Pair("stock", _preferences.StockLength) });
+                type.Blocked.Add(BarRole.Ring);
             }
 
             // The clear spacing of each zone's longitudinal bars, where the cage fits. It is geometry, so it is known whether or
@@ -895,10 +878,10 @@ namespace mbi.rebarx.core
 
             // The spacing of the longitudinal bars: in each zone whose values are valid, and, where the arrangement is known,
             // at each lap, with every bar there.
-            if (cageFits && minimumOk)
+            if (cageFits)
             {
                 SpacingCheck(type, longZones, clear);
-                if (_lapSpacingOk && lapStretches != null) LapSpacingCheck(type, longZones, lapStretches);
+                if (lapStretches != null) LapSpacingCheck(type, longZones, lapStretches);
             }
 
             // The bars of every bar type no Error stopped, in mark order. The spiral's give each spiral zone's turns and length.
@@ -1019,11 +1002,6 @@ namespace mbi.rebarx.core
                     Coverage(type, role, "overlap", zone.From, Math.Min(cursor, zone.To),
                              Cells(Cell(reacher.Table, reacher.Row, PileTables.To), Cell(zone.Table, zone.Row, PileTables.From)));
                 }
-                if (cageKnown && zone.To > cage + Tol)
-                {
-                    Coverage(type, role, "beyond", Math.Max(zone.From, cage), zone.To,
-                             Cells(Cell(zone.Table, zone.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)));
-                }
                 if (zone.To > cursor)
                 {
                     cursor = zone.To;
@@ -1053,7 +1031,6 @@ namespace mbi.rebarx.core
         private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             Lap lap = _laps[role];
-            if (!lap.Ok) return;
             List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && !(ZoneLap(role, z) < _preferences.StockLength / 2)).ToList();
             if (over.Count == 0)
             {
@@ -1103,7 +1080,7 @@ namespace mbi.rebarx.core
         /// </summary>
         private bool StaggerCuts(double bundle, double bar)
         {
-            if (!_staggerOk || !BundleRange.Contains(bundle) || bundle < 2) return true;
+            if (!BundleRange.Contains(bundle) || bundle < 2) return true;
             return StaggerFits((int)bundle, LapLength(BarRole.Longitudinal, bar) * _preferences.BundleLapFactor(bundle));
 
         }
@@ -1219,7 +1196,7 @@ namespace mbi.rebarx.core
         private void BundleLapShort(TypeState type, List<PileZoneRow> zones)
         {
             Lap lap = _laps[BarRole.Longitudinal];
-            if (!lap.Ok || !lap.Typed || !_staggerOk || _preferences.BundleLapStagger != BundleLapStagger.OneLap) return;
+            if (!lap.Typed || _preferences.BundleLapStagger != BundleLapStagger.OneLap) return;
             Func<double, double> asked = bar => PilePreferences.BundleOfThreeLap
                 * Math.Max(PilePreferences.MinimumLap, _preferences.LapGrades.LapInBars(BarRole.Longitudinal, bar) * bar);
             List<PileZoneRow> tight = zones.Where(z => ((LongitudinalZoneRow)z).BarsPerBundle == 3 && IsValidBar(z.Bar)
@@ -1253,7 +1230,6 @@ namespace mbi.rebarx.core
         private void LapMinimum(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             Lap lap = _laps[role];
-            if (!lap.Ok) return;
             List<PileZoneRow> under = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) < MinLap - Tol).ToList();
             if (under.Count == 0) return;
             var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column) };
@@ -1310,18 +1286,18 @@ namespace mbi.rebarx.core
         /// bars overlap, at a stock-length lap, at the lap where the bar size changes, or where a bar added stands beside the
         /// one that stopped in its place, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
         /// there: the bars at each place, a bundle's and those lapping them (#1501), as one bar as wide as they are together,
-        /// or each bar alone (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="stockOk"/>, each run whose
+        /// or each bar alone (<see cref="mbi.rebarx.core.LapClearSpacing"/>). Each run whose
         /// own bar's lap cuts it (<see cref="LapCuts"/>), and whose bar is not in <paramref name="unstaggered"/>, the bars
         /// whose bundles cannot stagger their laps (<see cref="StaggerCuts"/>), is cut as its bars are, full stock bars from
         /// its top, a staggered bundle bar's first bar first; any other run is one bar, and its stock-length laps are not
         /// found, as K-01 refuses its cutting. Neighbouring stretches with a lap are one lap, at its smallest clear spacing.
         /// </summary>
-        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, bool stockOk, ICollection<double> unstaggered)
+        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, ICollection<double> unstaggered)
         {
             bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             // Each line's pieces, with the place each stands at: its run's (#1501).
             List<List<KeyValuePair<int, Piece>>> lines = arrangement.Lines
-                .Select(line => line.Runs.SelectMany((run, r) => (stockOk && RunCuts(run)
+                .Select(line => line.Runs.SelectMany((run, r) => (RunCuts(run)
                                                                   && !unstaggered.Contains(run.Bar)
                                                                      ? StockPieces(run, line.Groups[r].First) : new[] { run })
                                                                  .Select(p => new KeyValuePair<int, Piece>(line.Places[r], p)))
@@ -1463,9 +1439,9 @@ namespace mbi.rebarx.core
         /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022). Where a
         /// zone bundles its bars, bar line i stands in the bundle at place i modulo the zone's places, the bundle's bar of
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
-        /// bars before it in its bundle, where <paramref name="stockOk"/> lets the runs be cut (#1501, #1624).
+        /// bars before it in its bundle (#1501, #1624).
         /// </summary>
-        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage, bool stockOk)
+        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage)
         {
             bool lapAbove = _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove;
             var ended = new List<PlacedRun>();      // every run, in the order they end
@@ -1487,7 +1463,7 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(ended, last, end + StoppingRunOn(above), cage, zones, above, RunEnd.Stop, stockOk);
+                        EndRun(ended, last, end + StoppingRunOn(above), cage, zones, above, RunEnd.Stop);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -1497,7 +1473,7 @@ namespace mbi.rebarx.core
                         double rise = upperRunDown && j - 1 == _riseAt ? _rise : 0;     // the build that prices K-04's suggestion
                         foreach (Line line in lines)
                         {
-                            EndRun(ended, line, upperRunDown ? end + lap - rise : end, cage, zones, above, RunEnd.SizeChange, stockOk);
+                            EndRun(ended, line, upperRunDown ? end + lap - rise : end, cage, zones, above, RunEnd.SizeChange);
                             line.Start = upperRunDown ? start - rise : Math.Max(0, start - lap);
                             line.Bar = zone.Bar;
                             line.LapBar = Math.Max(above.Bar, zone.Bar);
@@ -1526,7 +1502,7 @@ namespace mbi.rebarx.core
             }
             double bottom = zones[zones.Count - 1].To;
             foreach (Line line in lines)
-                EndRun(ended, line, bottom, cage, zones, zones[zones.Count - 1], RunEnd.Bottom, stockOk);
+                EndRun(ended, line, bottom, cage, zones, zones[zones.Count - 1], RunEnd.Bottom);
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
             return new Arrangement(GroupRuns(ended), every);
@@ -1568,11 +1544,11 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Where a bar line's run starts: where the line started it, or, at the top of the cage, the cut-off,
-        /// <see cref="_projection"/> of its own bar's diameters above it, into the pile cap (#788).
+        /// <see cref="PilePreferences.Projection"/> of its own bar's diameters above it, into the pile cap (#788).
         /// </summary>
         private double RunStart(Line line)
         {
-            return line.Start > Tol ? line.Start : 0.0 - _projection * line.Bar;
+            return line.Start > Tol ? line.Start : 0.0 - (double.IsNaN(_preferences.Projection) ? 0 : _preferences.Projection) * line.Bar;
         }
 
         /// <summary>
@@ -1583,7 +1559,7 @@ namespace mbi.rebarx.core
         /// by a lap, so K-04 suggests no lap rise for it.
         /// </summary>
         private void EndRun(List<PlacedRun> ended, Line line, double end, double cage, List<PileZoneRow> zones, PileZoneRow zone,
-                            RunEnd how, bool stockOk)
+                            RunEnd how)
         {
             if (end >= cage - Tol)
             {
@@ -1592,7 +1568,7 @@ namespace mbi.rebarx.core
                 how = RunEnd.Bottom;
             }
             double start = RunStart(line);
-            line.Grids.Add(stockOk ? StaggeredFirst(line, start, end) : double.NaN);
+            line.Grids.Add(StaggeredFirst(line, start, end));
             ended.Add(new PlacedRun(line, line.Runs.Count));
             line.Runs.Add(new Piece(start, end, line.Bar));
             line.Places.Add(line.Place);
@@ -1776,13 +1752,6 @@ namespace mbi.rebarx.core
         private static int BarsPerBundle(LongitudinalZoneRow zone)
         {
             return double.IsNaN(zone.BarsPerBundle) ? 1 : (int)zone.BarsPerBundle;
-        }
-
-        /// <summary>A longitudinal zone of the type bundles its bars: 2 or more to a bundle, as V-01 lets them (#1501).</summary>
-        private static bool Bundles(TypeState type)
-        {
-            return type.Zones(BarRole.Longitudinal).Cast<LongitudinalZoneRow>()
-                       .Any(z => BundleRange.Contains(z.BarsPerBundle) && z.BarsPerBundle >= 2);
         }
 
         /// <summary>
@@ -2232,7 +2201,6 @@ namespace mbi.rebarx.core
         private Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type)
         {
             var positions = new Dictionary<PileZoneRow, List<double>>();
-            if (!_ringsOk) return positions;
             double? last = null;
             foreach (PileZoneRow zone in zones)
             {
@@ -2374,11 +2342,6 @@ namespace mbi.rebarx.core
 
         // ---- Helpers -------------------------------------------------------------------------------------------
 
-        private bool CheckPreference(string column, double value, double min, double max, IEnumerable<OutputKey> blocks)
-        {
-            return Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, false, blocks.ToArray());
-        }
-
         /// <summary>
         /// V-01 on one of the options: a value outside its choices, 0 to the enum's last, is refused, and stops what
         /// <paramref name="blocks"/> names.
@@ -2411,154 +2374,6 @@ namespace mbi.rebarx.core
         private static readonly OutputKey[] KeyPlanKeys = { new OutputKey(OutputKind.KeyPlan, null) };
 
         /// <summary>
-        /// V-01 on the projection into the pile cap (#788), when it is given: refused, it stops the longitudinal bars'
-        /// arrangement in every type, as a refused longitudinal lap does; blank, it projects nothing.
-        /// </summary>
-        private void CheckProjection(List<TypeState> types)
-        {
-            double projection = _preferences.Projection;
-            if (double.IsNaN(projection)) return;
-            if (CheckArrangementPreference(PileTables.Projection, projection, MaxProjection, types)) _projection = projection;
-        }
-
-        /// <summary>
-        /// V-01 on a preference the longitudinal bars' arrangement reads, 0 to <paramref name="max"/> (the longitudinal lap,
-        /// the projection): refused, it stops the arrangement in every type, and so the rings where the bar size changes.
-        /// </summary>
-        private bool CheckArrangementPreference(string column, double value, double max, List<TypeState> types)
-        {
-            IEnumerable<OutputKey> keys = new[] { new OutputKey(OutputKind.LongitudinalBars, null) }
-                .Concat(types.Where(t => t.SizesVary).Select(t => new OutputKey(OutputKind.RingBars, t.Mark)));
-            if (CheckPreference(column, value, 0, max, keys)) return true;
-            foreach (TypeState type in types)
-                StopArrangement(type);
-            return false;
-        }
-
-        /// <summary>
-        /// V-01 on the length the bars that stop run past their zone (#1500), 0 to <see cref="MaxBarsPastZoneChange"/>: read only
-        /// when <see cref="BarsPastZoneChange.TypedLength"/> is chosen, when a blank one is refused too. Refused while read,
-        /// it stops the arrangement of every type whose count drops; typed and not read, it is checked and stops nothing.
-        /// </summary>
-        private void CheckBarsPastZoneChangeLength(List<TypeState> types)
-        {
-            double length = _preferences.BarsPastZoneChangeLength;
-            bool read = _preferences.BarsPastZoneChange == BarsPastZoneChange.TypedLength;
-            if (!read && double.IsNaN(length)) return;
-            List<TypeState> fed = read ? types.Where(CountDrops).ToList() : new List<TypeState>();
-            if (CheckPreference(PileTables.BarsPastZoneChangeLength, length, 0, MaxBarsPastZoneChange,
-                                fed.SelectMany(ArrangementKeys))) return;
-            foreach (TypeState type in fed)
-                StopArrangement(type);
-        }
-
-        /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
-        private bool CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum
-        {
-            List<TypeState> types = fed.ToList();
-            if (CheckOption(column, value, types.SelectMany(ArrangementKeys))) return true;
-            foreach (TypeState type in types)
-                StopArrangement(type);
-            return false;
-        }
-
-        /// <summary>
-        /// An option the laps at a change of bar size are made by: refused, it stops the longitudinal bars' arrangement of the
-        /// types whose longitudinal size changes, and the spiral of those whose spiral size does (#1214).
-        /// </summary>
-        private void CheckSizeChangeOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
-        {
-            List<TypeState> spirals = types.Where(t => t.Zones(BarRole.Spiral).Select(z => z.Bar).Where(IsValidBar).Distinct().Count() > 1)
-                                           .ToList();
-            List<TypeState> bars = types.Where(t => t.SizesVary).ToList();
-            if (CheckOption(column, value, bars.SelectMany(ArrangementKeys)
-                                               .Concat(spirals.Select(t => new OutputKey(OutputKind.SpiralBars, t.Mark))))) return;
-            foreach (TypeState type in bars)
-                StopArrangement(type);
-            foreach (TypeState type in spirals)
-                type.Blocked.Add(BarRole.Spiral);
-        }
-
-        /// <summary>An option one bar type's bars are cut by: refused, it stops those bars in every type with zones of them.</summary>
-        private bool CheckBarOption<T>(string column, T value, List<TypeState> types, BarRole role) where T : struct, Enum
-        {
-            List<TypeState> fed = types.Where(t => t.Zones(role).Count > 0).ToList();
-            if (CheckOption(column, value, fed.Select(t => new OutputKey(Kind(role), t.Mark)))) return true;
-            foreach (TypeState type in fed)
-                type.Blocked.Add(role);
-            return false;
-        }
-
-        /// <summary>
-        /// V-01 on a stock length in its range: it must be a whole number of the rounding step (#697, the owner's answer
-        /// issuecomment-7833210681). Every cut length is rounded up to the step, the full stock bars' too, so a stock length off
-        /// the step would schedule a full bar longer than the stock bar it is cut from. Refused, it stops every bar of every
-        /// type, as a stock length out of its range does, and the checks that read it (K-01, K-02, S-01 at the stock laps) are
-        /// not made.
-        /// </summary>
-        private bool CheckStockOnStep(List<TypeState> types)
-        {
-            double stock = _preferences.StockLength;
-            double steps = stock / _step;
-            if (Math.Abs(steps - Math.Round(steps)) * _step <= BarCutting.Tolerance) return true;
-
-            Add(PileRules.ValueImpossible, IssueSeverity.Error, Cells(Cell(PileTables.Settings, 0, PileTables.StockLength)),
-                AllRoles.Select(r => new OutputKey(Kind(r), null)),
-                new[] { IssueText.Pair("field", PileTables.StockLength), IssueText.Pair("value", stock),
-                        IssueText.Pair("step", (long)_step) });
-            foreach (TypeState type in types)
-                type.Blocked.UnionWith(AllRoles);
-            return false;
-        }
-
-        /// <summary>
-        /// The bar-shapes reference every bar's shape code is read from (#669): refused, it stops every bar type in every type
-        /// with zones of it. Its edition gives a ring's length (#1555), so K-02 reads no ring of a refused one, as no rule reads
-        /// a refused stock length; and the steps the schedule rounds to while the project rounds as the code says (#1556), so
-        /// with a refused one the checks left measure at the whole mm, the least a length can be.
-        /// </summary>
-        private bool CheckShapeReference(List<TypeState> types)
-        {
-            _shapesOk = CheckEveryBarOption(PileTables.BarShapeReference, _preferences.BarShapeReference, types);
-            if (!_shapesOk) return false;
-            _step = _preferences.CutLengthStep;
-            _dimension = _preferences.DimensionStep;
-            return true;
-        }
-
-        /// <summary>
-        /// The box that says whether the schedule rounds as its reference says (#1556): one neither ticked nor cleared is
-        /// refused, as #670's step outside its choices was, and stops every bar type in every type with zones of it. V-01
-        /// holds it as an option to its two choices, 0 and 1. The steps it leaves are the whole mm and none
-        /// (<see cref="PilePreferences.CutLengthStep"/>), so the checks left measure at the least a length can be.
-        /// </summary>
-        private bool CheckRounding(List<TypeState> types)
-        {
-            if (_preferences.RoundAsCode.HasValue) return true;
-            return CheckEveryBar(types, keys => Check(Cell(PileTables.Settings, 0, PileTables.RoundAsCode), null, -1, 0, false, 1,
-                                                      true, keys.ToArray()));
-        }
-
-        /// <summary>An option every bar is made by: refused, it stops every bar type in every type with zones of it.</summary>
-        private bool CheckEveryBarOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
-        {
-            return CheckEveryBar(types, keys => CheckOption(column, value, keys));
-        }
-
-        /// <summary>
-        /// A value every bar is made by, held by <paramref name="check"/> against every bar type in every type with zones of
-        /// it: refused, it stops them all.
-        /// </summary>
-        private bool CheckEveryBar(List<TypeState> types, Func<IEnumerable<OutputKey>, bool> check)
-        {
-            var fed = types.SelectMany(t => AllRoles.Where(r => t.Zones(r).Count > 0).Select(r => (Type: t, Role: r))).ToList();
-            if (check(fed.Select(f => new OutputKey(Kind(f.Role), f.Type.Mark)))) return true;
-            foreach (var f in fed)
-                f.Type.Blocked.Add(f.Role);
-            return false;
-        }
-
-        /// <summary>
         /// What stops the longitudinal bars' arrangement stops the bars, and the rings when the bar size changes: they sit
         /// inside the largest bar present where they sit.
         /// </summary>
@@ -2575,22 +2390,8 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>The longitudinal count rises going down between two neighbouring zones whose counts are valid.</summary>
-        private static bool CountRises(TypeState type) => CountChanges(type, (above, below) => below > above);
 
         /// <summary>The longitudinal count drops going down between two neighbouring zones whose counts are valid (#1500).</summary>
-        private static bool CountDrops(TypeState type) => CountChanges(type, (above, below) => below < above);
-
-        private static bool CountChanges(TypeState type, Func<double, double, bool> change)
-        {
-            List<PileZoneRow> zones = Sorted(type.Zones(BarRole.Longitudinal));
-            for (int i = 1; i < zones.Count; i++)
-            {
-                double above = ((LongitudinalZoneRow)zones[i - 1]).Count;
-                double below = ((LongitudinalZoneRow)zones[i]).Count;
-                if (IsValidCount(above) && IsValidCount(below) && change(above, below)) return true;
-            }
-            return false;
-        }
 
         private static List<PileZoneRow> Sorted(IEnumerable<PileZoneRow> zones)
         {
@@ -2603,11 +2404,21 @@ namespace mbi.rebarx.core
             return Check(cell, type, value, new ValueRange(min, minExcluded, max, whole), blocks);
         }
 
-        /// <summary>V-01: the value is finite and in its range, and whole when asked; otherwise an Error.</summary>
+        /// <summary>V-01: the value is finite and in its range, and whole when asked; otherwise a Warning.</summary>
         private bool Check(SourceRef cell, string type, double value, ValueRange range, OutputKey[] blocks)
         {
             if (range.Contains(value)) return true;
+            Refuse(cell, type, value, range, blocks, null);
+            return false;
+        }
 
+        /// <summary>
+        /// V-01 on a value outside its range (data: used, the value taken in its place, or the one typed where it can still be
+        /// worked with; absent where <paramref name="blocks"/> is left out for want of one).
+        /// </summary>
+        private void Refuse(SourceRef cell, string type, double value, ValueRange range, OutputKey[] blocks, double? used,
+                            IssueSeverity severity = IssueSeverity.Warning)
+        {
             var data = new List<KeyValuePair<string, string>>();
             if (type != null) data.Add(IssueText.Pair("type", type));
             data.Add(IssueText.Pair("field", cell.Column));
@@ -2616,8 +2427,8 @@ namespace mbi.rebarx.core
             data.Add(IssueText.Pair("max", range.Max));
             if (range.MinExcluded) data.Add(IssueText.Pair("above", "true"));
             if (range.Whole) data.Add(IssueText.Pair("whole", "true"));
-            Add(PileRules.ValueImpossible, IssueSeverity.Error, Cells(cell), blocks, data);
-            return false;
+            if (used.HasValue) data.Add(IssueText.Pair(UsablePreferences.UsedKey, used.Value));
+            Add(PileRules.ValueImpossible, severity, Cells(cell), blocks, data);
         }
 
         private static bool IsValidBar(double bar)
@@ -2727,6 +2538,9 @@ namespace mbi.rebarx.core
             /// <summary>The cover the type takes, mm: its own, or the preferences' when it gives none.</summary>
             internal double Cover { get; set; }
 
+            /// <summary>The cover is the preferences': the type gives none, or one that is no cover (#1839).</summary>
+            internal bool TakesProjectCover { get; set; }
+
             /// <summary>The cell <see cref="Cover"/> comes from: the type's, or the preferences'.</summary>
             internal SourceRef CoverCell { get; set; }
 
@@ -2834,8 +2648,6 @@ namespace mbi.rebarx.core
 
             /// <summary>The engineer gave a value: a blank (NaN) lap takes the code's (#1368).</summary>
             internal bool Typed => !double.IsNaN(InBars);
-
-            internal bool Ok { get; set; }
         }
 
         /// <summary>

@@ -375,7 +375,9 @@ namespace mbi.rebarx.core
         /// </summary>
         internal static string BarMark(string typeMark, int number)
         {
-            return string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", typeMark, number);
+            // A mark too long for its bars' marks to fit a cell is cut short there (V-05, #1839).
+            string type = typeMark.Length > MaxLength ? typeMark.Substring(0, MaxLength) : typeMark;
+            return string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", type, number);
         }
     }
 
@@ -1146,6 +1148,9 @@ namespace mbi.rebarx.core
         internal abstract BarRole Role { get; }
 
         internal abstract string Table { get; }
+
+        /// <summary>The same row with its zone ending higher, at the cage's end (Z-01, #1839).</summary>
+        internal abstract PileZoneRow EndingAt(double to);
     }
 
     /// <summary>A longitudinal zone: how many bars of which size.</summary>
@@ -1184,6 +1189,8 @@ namespace mbi.rebarx.core
             get { return BarRole.Longitudinal; }
         }
 
+        internal override PileZoneRow EndingAt(double to) => new LongitudinalZoneRow(Row, Type, From, to, Count, Bar, BarsPerBundle);
+
         internal override string Table
         {
             get { return PileTables.Longitudinal; }
@@ -1214,6 +1221,8 @@ namespace mbi.rebarx.core
             get { return BarRole.Spiral; }
         }
 
+        internal override PileZoneRow EndingAt(double to) => new SpiralZoneRow(Row, Type, From, to, Bar, Pitch);
+
         internal override string Table
         {
             get { return PileTables.Spiral; }
@@ -1243,6 +1252,8 @@ namespace mbi.rebarx.core
         {
             get { return BarRole.Ring; }
         }
+
+        internal override PileZoneRow EndingAt(double to) => new RingZoneRow(Row, Type, From, to, Bar, Spacing);
 
         internal override string Table
         {
