@@ -225,10 +225,8 @@ namespace mbi.platform.window
                 KindWord("Derived", ValueKind.Derived);
             }
             _legend.BackColor = _theme.Background;
-            // The page's first line keeps a caption's gap above it and half of it under it, as LookCaption does; half is
-            // also the mock's key's 4 px. The caption under it adds its own gap.
-            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
-            _legend.Padding = new Padding(0, gap, 0, gap / 2);
+            // The line is one of the page's blocks: the room between two is under it (#1698).
+            _legend.Padding = new Padding(0, 0, 0, DpiScale.ToPixels(PageArea.BodyInset, _dpi));
             _legend.Visible = inherited || derived;
             _legend.ResumeLayout();
         }
@@ -736,7 +734,7 @@ namespace mbi.platform.window
             if (_add == null || _caption == null) return;
             Size size = _add.PreferredSize;
             _add.Size = size;
-            _add.Location = new Point(Math.Max(0, _caption.ClientSize.Width - size.Width), Math.Max(0, (_caption.ClientSize.Height - size.Height) / 2));
+            _add.Location = new Point(Math.Max(0, _caption.ClientSize.Width - size.Width), _caption.Padding.Top + Math.Max(0, (_caption.ClientSize.Height - _caption.Padding.Vertical - size.Height) / 2));
         }
 
         // Checks the «*» row from the next turn of the message loop (#1285 rule 6); before the handle is made, at once.
@@ -938,8 +936,28 @@ namespace mbi.platform.window
         internal static int FrameHeight(BorderStyle style) =>
             style == BorderStyle.FixedSingle ? 2 : style == BorderStyle.Fixed3D ? 2 * SystemInformation.Border3DSize.Height : 0;
 
-        // The gap above a page's first line, its caption or its legend, at 96 DPI; half of it goes under the line.
-        private const int CaptionGap = 8;
+        // The gap between a heading and its table at 96 DPI: concept v26's, measured on Cage (#1698 -7980521223).
+        private const int CaptionGap = 6;
+
+        /// <summary>
+        /// Whether the table stands under another on its page, as Cage's second and third do: it then keeps the room between two
+        /// blocks above it (#1698).
+        /// </summary>
+        public bool UnderAnother
+        {
+            get => _underAnother;
+            set
+            {
+                if (_underAnother == value) return;
+                _underAnother = value;
+                LookCaption();
+                Parent?.PerformLayout();
+            }
+        }
+
+        private bool _underAnother;
+
+        private int RoomAbove => _underAnother ? DpiScale.ToPixels(PageArea.BodyInset, _dpi) : 0;
 
         // The words between two of the legend's kinds.
         private const string LegendBetween = " \u00B7 ";
@@ -953,16 +971,16 @@ namespace mbi.platform.window
             _captionFont = BoldFont.Swap(_captionFont, _font, f => _caption.Font = f);
             _caption.ForeColor = _theme.Foreground;
             _caption.BackColor = _theme.Background;
-            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
-            _caption.Padding = new Padding(0, gap, 0, gap / 2);
-            int line = _captionFont.Height + gap + gap / 2;
+            int above = RoomAbove, gap = DpiScale.ToPixels(CaptionGap, _dpi);
+            _caption.Padding = new Padding(0, above, 0, gap);
+            int line = _captionFont.Height;
             if (_add != null)
             {
                 // The button in the table's own font, not the heading's bold; the line as high as it needs.
                 _add.Font = _font;
-                line = Math.Max(line, _add.PreferredSize.Height + gap / 2);
+                line = Math.Max(line, _add.PreferredSize.Height);
             }
-            _caption.Height = line;
+            _caption.Height = above + line + gap;
             PlaceAdd();
         }
 

@@ -6,6 +6,7 @@ using mbi.platform;
 using mbi.platform.designsystem;
 using mbi.platform.editing;
 using mbi.platform.window;
+using mbi.window.core;
 using Oxygen.Tokens;
 using Xunit;
 
@@ -131,6 +132,45 @@ namespace Platform.Tests.Window
                 // The corner is 12 at 96 DPI and 18 at 144.
                 Assert.False(table.Editor.Region.IsVisible(new Point(3, 3)));
             });
+        }
+
+        [Theory]
+        [InlineData(96, 14, 6)]
+        [InlineData(144, 21, 9)]
+        public void A_heading_stands_close_over_its_table_and_a_block_apart_from_the_table_above_it(int dpi, int apart, int close)
+        {
+            With(Light, (window, view, table) =>
+            {
+                if (dpi != 96) ChangeDpi(window, dpi);
+                table.Caption = "Spiral";
+                Assert.Equal((0, close), (table.CaptionControl.Padding.Top, table.CaptionControl.Padding.Bottom));
+                int first = table.CaptionControl.Height;
+
+                table.UnderAnother = true;
+                Assert.Equal((apart, close), (table.CaptionControl.Padding.Top, table.CaptionControl.Padding.Bottom));
+                Assert.Equal(first + apart, table.CaptionControl.Height);
+            });
+        }
+
+        [Fact]
+        public void A_pages_body_stands_in_from_the_pages_sides_and_its_empty_state_does_not()
+        {
+            using (var area = new PageArea(Light, Light.Page, null) { Size = new Size(600, 400) })
+            using (var body = new Panel())
+            {
+                IntPtr made = area.Handle;
+                area.Show(new WindowPage("piles", "Piles"), body);
+                area.PerformLayout();
+                Assert.Equal(new Rectangle(14, 14, 572, 372), body.Bounds);
+
+                area.ApplyDpi(144);
+                area.PerformLayout();
+                Assert.Equal(new Rectangle(21, 21, 558, 358), body.Bounds);
+
+                area.Show(new WindowPage("piles", "Piles", emptyText: "Nothing yet.") { State = PageState.Empty }, body);
+                area.PerformLayout();
+                Assert.Equal(area.Content.ClientRectangle, area.Content.Controls[0].Bounds);
+            }
         }
 
         [Fact]

@@ -248,6 +248,8 @@ namespace mbi.platform.window
                     ? _state : new EmptyState(_theme, _colours, page, _font, _dpi);
             else wanted = body;
 
+            // A page's body stands clear of the page's sides (#1698); its empty state and its skeleton have the whole of it.
+            _content.Padding = wanted != null && ReferenceEquals(wanted, body) ? new Padding(DpiScale.ToPixels(BodyInset, _dpi)) : Padding.Empty;
             ((wanted as Skeleton))?.SetTop(_banners.HasBanners);
             for (int i = _content.Controls.Count - 1; i >= 0; i--)
             {
@@ -324,6 +326,9 @@ namespace mbi.platform.window
             _banners.ApplyTheme(theme);
             Show(_page, _body, true);
         }
+
+        /// <summary>The room around a page's body at 96 DPI, and between the tables it stacks: concept v26's (<c>.main</c>, v26.html:53).</summary>
+        internal const int BodyInset = 14;
 
         // The page's padding: Supabase PageContainer's px-6 (layout.mdx@86c813ec), 24.
         internal const int Gap = 24;
