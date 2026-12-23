@@ -206,6 +206,8 @@ namespace mbi.rebarx.ui.drawing
             double width = columns.Count * columnWidth + (columns.Count - 1) * SectionUnits.DetailsGapMm;
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
+            left -= OffTheMark(type, columns, heights, details, ratio, left + unitWidth + SectionUnits.DetailsGapMm, columnWidth, top, left - room.MinX);
+
             var sections = new SectionsLayout(ratio, Number);
             for (int m = 0; m < columns.Count; m++)
             {
@@ -225,6 +227,27 @@ namespace mbi.rebarx.ui.drawing
             refusal = RebarXSheet2.Conflict(boxes, RebarXSheet2.Inside);
             if (refusal != null) refusal += " The sections at " + SectionUnits.Scale(ratio) + " do not fit the pile type's sections sheet.";
             return refusal == null ? sections : null;
+        }
+
+        // How far left the group moves off the room's middle so that the frame's bottom centring mark, which ends 10 mm inside it
+        // (SheetFrame), does not stand in the words under a column's last details, where it read as a 1 (#1864): to 1 mm clear of
+        // the mark, the session's own. None where no words reach it, or where the room on the left does not hold the move.
+        private static double OffTheMark(PileTypeSchedule type, List<List<int>> columns, List<double> heights, IReadOnlyList<IReadOnlyList<DetailItem>> details,
+                                         double ratio, double detailsX, double columnWidth, double top, double most)
+        {
+            const double clear = 1;
+            double mark = RebarXSheet2.Size.Width / 2, end = Room.MinY + SheetFrame.CentringMarkReachMm + clear, move = 0;
+            for (int m = 0; m < columns.Count; m++)
+            {
+                IReadOnlyList<DetailItem> last = details[columns[m][columns[m].Count - 1]];
+                if (last.Count == 0) continue;
+                double height = heights[columns[m][columns[m].Count - 1]];
+                double foot = top - columns[m].Sum(i => heights[i]) - (columns[m].Count - 1) * SectionUnits.GapMm
+                              + (height - DetailsScene.Height(type, last, ratio)) / 2;
+                double x = detailsX + m * (columnWidth + SectionUnits.DetailsGapMm), right = x + DetailsScene.WordsWidth(type, last, ratio);
+                if (foot < end && x < mark + clear && right > mark - clear) move = Math.Max(move, right - (mark - clear));
+            }
+            return move <= most ? move : 0;
         }
 
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it
