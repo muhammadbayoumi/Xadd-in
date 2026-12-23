@@ -114,7 +114,7 @@ namespace mbi.platform
         /// What a reference of this class's own form names (#870 part 4): its table, and for a row its key, for a column its
         /// header, for a cell both; the others null. False for a reference of any other form, which names no table.
         /// </summary>
-        internal static bool TryRead(EntityRef subject, out string tableId, out string key, out string header)
+        public static bool TryRead(EntityRef subject, out string tableId, out string key, out string header)
         {
             tableId = key = header = null;
             if (subject.IsEmpty || subject.Key == null) return false;

@@ -1,0 +1,214 @@
+def squeeze(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def plain_md(md: str) -> str:
+    """The words of a markdown passage as a reader sees them: no emphasis marks, no code ticks."""
+    return re.sub(r"\*\*|`", "", md)
+
+
+def inline(md: str) -> str:
+    out = html.escape(md, quote=False)
+    out = re.sub(r"`([^`]+)`", r"<code>\1</code>", out)
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", out)
+
+
+def quote(md: str, src: str, tag: str = "span") -> str:
+    return '<%s class="quote" data-src="%s">%s</%s>' % (tag, src, inline(md), tag)
+
+
+def blocks(md: str) -> list[str]:
+    return [b.strip("\n") for b in re.split(r"\n\s*\n", md) if b.strip()]
+
+
+def render(block: str, src: str) -> str:
+    """One markdown block of the record as HTML: a table, a list (two levels) or a paragraph, each passage quoted."""
+    lines = block.splitlines()
+    first_item = next((i for i, l in enumerate(lines) if l.startswith("- ")), None)
+    if first_item:  # a lead line, such as "**Classes:**", then its list
+        return render("\n".join(lines[:first_item]), src) + render("\n".join(lines[first_item:]), src)
+    if lines[0].startswith("|"):
+        rows = [[c.strip() for c in l.strip().strip("|").split(" | ")] for l in lines if not re.match(r"^\|[-| ]+\|$", l)]
+        head = "".join("<th>%s</th>" % quote(c, src) for c in rows[0])
+        body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % quote(c, src) for c in r) for r in rows[1:])
+        return '<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body)
+    if lines[0].startswith("- "):
+        out, open_inner = ["<ul>"], False
+        for l in lines:
+            if l.startswith("  - "):
+                if not open_inner:
+                    out[-1] = out[-1][:-5] + "<ul>"
+                    open_inner = True
+                out.append("<li>%s</li>" % quote(l[4:], src))
+            elif l.startswith("- "):
+                if open_inner:
+                    out.append("</ul></li>")
+                    open_inner = False
+                out.append("<li>%s</li>" % quote(l[2:], src))
+            else:
+                out[-1] = out[-1][:-12] + " " + inline(l.strip()) + "</span></li>"
+        if open_inner:
+            out.append("</ul></li>")
+        out.append("</ul>")
+        return "".join(out)
+    return "<p>%s</p>" % quote(" ".join(l.strip() for l in lines), src)
+
+
+def passage(md: str, start: str, count: int) -> list[str]:
+    """The block of the record that starts with `start`, and the count - 1 blocks after it."""
+    found = blocks(md)
+    for i, b in enumerate(found):
+        if b.startswith(start):
+            return found[i:i + count]
+    raise SystemExit("not in the record: " + start)
+
+
+def section_blocks(md: str, heading: str) -> list[str]:
+    """The blocks under a "## " heading of the record, up to the next heading or the signature line."""
+    found = blocks(md)
+    start = next((i for i, b in enumerate(found) if b == heading), None)
+    if start is None:
+        raise SystemExit("not in the record: " + heading)
+    out = []
+    for b in found[start + 1:]:
+        if b.startswith("## ") or b.startswith("\U0001f916"):
+            break
+        out.append(b)
+    return out
+
+
+def sheet_rows(md: str) -> dict[str, list[str]]:
+    rows = {}
+    for line in md.splitlines():
+        m = re.match(r"^\| (\d+) \| (.+) \|$", line)
+        if m:
+            rows[m[1]] = [m[1]] + [c.strip() for c in m[2].split(" | ")]
+    return rows
+
+
+def questions(md: str) -> list[dict]:
+    found = []
+    for line in md.splitlines():
+        m = re.match(r"^- \*\*Q(\d)\. (.+?)\*\*\s*$", line)
+        if m:
+            found.append({"n": m[1], "ask": m[2], "options": []})
+            continue
+        m = re.match(r"^  - \*\*([A-Z])(, recommended)?\. (.+?)\*\* (.+)$", line)
+        if m and found:
+            found[-1]["options"].append({"key": m[1], "recommended": bool(m[2]), "label": m[3], "text": m[4]})
+    if [q["n"] for q in found] != ["1", "2", "3", "4"]:
+        raise SystemExit("the record holds %r, not Q1 to Q4" % [q["n"] for q in found])
+    for q in found:
+        flags = [o["recommended"] for o in q["options"]]
+        if len(flags) < 2 or not flags[0] or sum(flags) != 1:
+            raise SystemExit("Q%s: the recommended option must come first, and only one" % q["n"])
+    return found
+
+
+class Values:
+    def __init__(self) -> None:
+        self.v: dict[str, str] = {}
+
+    def put(self, key: str, text) -> str:
+        self.v[key] = str(text)
+        return self.v[key]
+
+    def show(self, key: str) -> str:
+        return '<span data-v="%s">%s</span>' % (key, html.escape(self.v[key]))
+
+
+class Shots:
+    def __init__(self, folder: pathlib.Path, v: Values) -> None:
+        self.folder = folder
+        self.all = json.loads((folder / "shots.json").read_text(encoding="utf-8"))
+        self.used: set[str] = set()
+        scales = {s["scale"] for s in self.all.values()}
+        if len(scales) != 1:
+            raise SystemExit("shots at more than one scale: %r" % scales)
+        for name, s in self.all.items():
+            if [f["size"] for f in s["from"]] != ["1100x640", "600x400"] or not (folder / name).exists():
+                raise SystemExit("not both sizes, or missing: " + name)
+        v.put("scale", scales.pop())
+        v.put("big", "1100 × 640")
+        v.put("small", "600 × 400")
+        v.put("pictures", sum(len(s["from"]) for s in self.all.values()))
+        v.put("images", len(self.all))
+        for theme, _ in THEMES:
+            v.put("count-" + theme, sum(1 for s in self.all.values() if s["theme"] == theme))
+
+    def figure(self, theme: str, state: str) -> str:
+        name = "%s-%s.webp" % (theme, state)
+        if name not in self.all:
+            raise SystemExit("no such picture: " + name)
+        self.used.add(name)
+        words = "%s: %s" % (dict(THEMES)[theme].capitalize(), STATES[state])
+        s = self.all[name]
+        return ('<figure><button type="button" aria-label="Open at full size: %s"><img src="shots/%s" width="%d" height="%d" '
+                'loading="lazy" alt="%s"></button><figcaption>%s</figcaption></figure>'
+                % (html.escape(words), name, s["width"], s["height"], html.escape(words), html.escape(words)))
+
+
+class Reader(HTMLParser):
+    """Reads the page as its reader would, to tie every number to a value and every quote to the record."""
+    SKIP = {"head", "script", "style", "code", "cite", "time", "title"}
+    VOID = {"img", "br", "meta", "link", "input", "hr", "source", "wbr"}
+    NUMBER = re.compile(r"(?<![\w#\-/.])\d+(?:[.,]\d+)*(?!\w)")
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.stack: list[tuple[str, object, list[str]]] = []
+        self.done: list[tuple[object, str]] = []
+        self.loose: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.VOID:
+            return
+        a = dict(attrs)
+        kind = None
+        if tag in self.SKIP:
+            kind = "skip"
+        elif "data-v" in a:
+            kind = ("v", a["data-v"])
+        elif "quote" in (a.get("class") or "").split():
+            kind = ("q", a.get("data-src"))
+        self.stack.append((tag, kind, []))
+
+    def handle_endtag(self, tag):
+        while self.stack:
+            t, kind, text = self.stack.pop()
+            if kind not in (None, "skip"):
+                self.done.append((kind, "".join(text)))
+            if t == tag:
+                return
+
+    def handle_data(self, data):
+        holder = next((e for e in reversed(self.stack) if isinstance(e[1], tuple)), None)
+        if holder is not None:
+            holder[2].append(data)
+            return
+        if any(e[1] == "skip" for e in self.stack):
+            return
+        self.loose += self.NUMBER.findall(data)
+
+
+def check(page: str, v: Values, record: dict[str, str], shots: Shots) -> int:
+    reader = Reader()
+    reader.feed(page)
+    wrong = ["a number with no value behind it: " + n for n in reader.loose]
+    flat = {k: squeeze(plain_md(t)) for k, t in record.items()}
+    quotes = 0
+    for (kind, key), text in reader.done:
+        if kind == "v" and text != v.v.get(key):
+            wrong.append("%s shows %r, not %r" % (key, text, v.v.get(key)))
+        if kind == "q":
+            quotes += 1
+            if squeeze(text) not in flat.get(key, ""):
+                wrong.append("not word for word in %s: %s" % (key, squeeze(text)[:120]))
+    unused = sorted(set(shots.all) - shots.used)
+    if unused:
+        wrong.append("pictures not on the page: %s" % unused)
+    if wrong:
+        raise SystemExit("no page written:\n  " + "\n  ".join(wrong))
+    return quotes
+
+

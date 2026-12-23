@@ -127,7 +127,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/16"
+SCHEMA = "rebarx-pile-vectors/17"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -909,7 +909,7 @@ def schedule(case, suggest=True, rise=None):
         type_mark = t["mark"].strip() if t else p["type"].strip()
         cut_off, toe = p.get("cutOff"), p.get("toe")
         refuse(issues, p.get("platform"), -1000.0, 10000.0, False, type=p["type"].strip(), field="Platform")
-        if t:                                           # the cap's levels: the cut-off all the type's piles share
+        if t:                                           # the type's levels: the cut-off all its piles share
             ok = cut_off is not None and -1000 <= cut_off <= 10000          # m: V-01's range of a level
             cut_offs.setdefault(key(p["type"]), []).append(cut_off if ok else None)
         if cut_off is None or toe is None:
@@ -950,8 +950,7 @@ def schedule(case, suggest=True, rise=None):
         drawn = min(caps_found, key=lambda k: (-k[1], k[2])) if caps_found else None
         shared = cut_offs.get(key(mark), [])           # the owner's «Real levels» (#788 issuecomment-7864135860)
         shared = shared[0] if shared and None not in shared and len(set(shared)) == 1 else None
-        cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment,
-                                                                        cutOff=shared)
+        cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment)
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
@@ -1030,7 +1029,7 @@ def schedule(case, suggest=True, rise=None):
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
-                              spiralInsideDiameter=Di, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
+                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 
 
@@ -1222,9 +1221,9 @@ def cases():
                    caps=[dict(cap="PC1", thickness=1500.0)]))
     yield dict(
         id="caps-cut-offs",
-        note="The cap's cut-off level (#788 3b2, the owner's «Real levels», issuecomment-7864135860), embedment 75, every "
-             "pile under PC1, 1500: K1's two piles share -1.5, so its cap knows it; K2's differ, -2.5 and -3.0; one of K3's "
-             "is blank, and that pile's levels go unchecked: neither K2 nor K3 knows its cut-off. K2's piles are 11.5 "
+        note="The type's cut-off level (#788 3b2, the owner's «Real levels», issuecomment-7864135860), embedment 75, every "
+             "pile under PC1, 1500: K1's two piles share -1.5, so K1 has it; K2's differ, -2.5 and -3.0; one of K3's "
+             "is blank, and that pile's levels go unchecked: neither K2 nor K3 has one. K2's piles are 11.5 "
              "and 11.0 m long (P-07).",
         input=dict(preferences=preferences(embedment=75.0),
                    types=[dict(mark=k, diameter=900.0, cover=75.0, cageLength=10000.0, piles=None) for k in ("K1", "K2", "K3")],
@@ -2001,7 +2000,7 @@ if __name__ == "__main__":
         r = schedule(case["input"])
         print("==", case["id"])
         for t in r["types"]:
-            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "inside", t["spiralInsideDiameter"], "cap", t["cap"],
+            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "inside", t["spiralInsideDiameter"], "cut-off", t["cutOff"], "cap", t["cap"],
                   "kg/pile %.1f kg %.1f" % (t["kgPerPile"], t["kgTotal"]))
             for b in t["bars"]:
                 print("  %-6s %-12s %-4s T%-4g L=%-6d x%-4d tot %-5d C=%s" % (
