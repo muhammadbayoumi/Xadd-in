@@ -756,7 +756,7 @@ namespace Platform.Tests.Cad
             MText n = document.Entities.OfType<MText>().Single();
             Assert.Equal("N", n.Value);
             Assert.Equal(180 + s / 2, n.InsertPoint.Y, 9);
-            Assert.Equal(s * SymbolLayout.NorthEm * SheetCad.CapHeightPerEm, n.Height, 9);
+            Assert.Equal(s * SymbolLayout.NorthEm * Label.CapHeightPerEm, n.Height, 9);
         }
 
         [Fact]
@@ -777,7 +777,7 @@ namespace Platform.Tests.Cad
             Assert.Equal("0.529 m", text.Value);
             Assert.Equal(160 + s / 2, text.InsertPoint.X, 9);
             Assert.Equal(180 + s * SymbolLayout.ScaleBarTextLift, text.InsertPoint.Y, 9);
-            Assert.Equal(s * SymbolLayout.ScaleBarEm * SheetCad.CapHeightPerEm, text.Height, 9);
+            Assert.Equal(s * SymbolLayout.ScaleBarEm * Label.CapHeightPerEm, text.Height, 9);
         }
 
         [Fact]

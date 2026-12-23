@@ -787,10 +787,11 @@ namespace mbi.rebarx.ui.drawing
         private static string PileCount(int piles)
             => piles.ToString(CultureInfo.InvariantCulture) + (piles == 1 ? " PILE" : " PILES");
 
-        private static void PlanText(List<Primitive> primitives, double x, double y, string text, double size)
+        // The key plan's sizes are their font's ems, as the side column's others are, until #1469 gives them capital heights.
+        private static void PlanText(List<Primitive> primitives, double x, double y, string text, double em)
         {
             if (!string.IsNullOrWhiteSpace(text))
-                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, size, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
+                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, em * Label.CapHeightPerEm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
         }
 
         private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);

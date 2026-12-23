@@ -68,15 +68,6 @@ namespace mbi.cad
         /// <summary>The text style's font file: Segoe UI, the font the screen and the PDF draw with.</summary>
         public const string FontFile = "segoeui.ttf";
 
-        /// <summary>
-        /// A CAD text height per em: Segoe UI's capital height, 1434 of its 2048 units (the OS/2 table's sCapHeight in
-        /// Windows 11's segoeui.ttf). A CAD text height is the height of the capitals. A label's and a dimension's size is
-        /// already that height: 3.5 mm text is 3.5 mm capitals, as ISO 3098-1 measures text (owner, #1200 2026-12-21), so
-        /// they are written as they are. Only a symbol's caption, whose size is an em share of the symbol
-        /// (<see cref="SymbolLayout"/>), goes through this ratio, to keep the proportions the screen draws.
-        /// </summary>
-        public const double CapHeightPerEm = 1434.0 / 2048;
-
         /// <summary>The key, in the drawing's named-object dictionary, of the XRECORD that holds the coordinate-system name (#1206).</summary>
         public const string CoordinateSystemKey = "MBI_COORDINATE_SYSTEM";
 
@@ -608,7 +599,7 @@ namespace mbi.cad
                 Add(new MText
                 {
                     InsertPoint = new XYZ(x, y, 0),
-                    Height = em * CapHeightPerEm,
+                    Height = em * Label.CapHeightPerEm,
                     AttachmentPoint = AttachmentPointType.BottomCenter,
                     Value = MTextValue(value),
                     Style = textStyle,

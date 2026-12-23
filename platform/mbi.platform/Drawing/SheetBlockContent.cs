@@ -330,9 +330,8 @@ namespace mbi.platform.drawing
         // Capital heights by role, ISO 3098's sizes, as the owner chose on 2026-12-22 (#1469 -7951549115).
         private const double NameCapMm = 1.8, SecondLineCapMm = 1.8, ValueCapMm = 2.5, TitleCapMm = 3.5, NumberCapMm = 3.5;
 
-        // A Label's size is its font's em until #1261 makes it the capital height. Segoe UI's capitals are 1434 of the em's
-        // 2048 units, and its box ends 514 units under the baseline (OS/2 sCapHeight, hhea descender).
-        private const double CapPerEm = 1434.0 / 2048, DescentPerEm = 514.0 / 2048;
+        // Segoe UI's box ends 514 of its em's 2048 units under the baseline (the hhea descender).
+        private const double DescentPerEm = 514.0 / 2048;
 
         /// <summary>The five-row title block's height: 60 mm, its rows 10, 16, 10, 10 and 14 mm (#1557 -7971087046).</summary>
         public static double IsoTitleBlockHeightMm() => 10 + 16 + 10 + 10 + 14;
@@ -398,12 +397,12 @@ namespace mbi.platform.drawing
 
         // A cell's name: its box 0.6 mm under the cell's top, which puts its capitals 1.6 mm under it, as #1469's page does.
         private static void IsoName(List<Primitive> primitives, double x, double top, string name)
-            => AddText(primitives, x + SheetBlocks.LabelInsetMm, top - 0.6, name, NameCapMm / CapPerEm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);
+            => AddText(primitives, x + SheetBlocks.LabelInsetMm, top - 0.6, name, NameCapMm / Label.CapHeightPerEm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);
 
         // A centred text by its baseline and its capitals' height.
         private static void CapText(List<Primitive> primitives, double x, double baseline, string text, double cap)
         {
-            double em = cap / CapPerEm;
+            double em = cap / Label.CapHeightPerEm;
             AddText(primitives, x, baseline - DescentPerEm * em, text, em, LabelAlignment.BottomCentre, SheetRoles.Text);
         }
 
@@ -426,10 +425,11 @@ namespace mbi.platform.drawing
         private static void CellName(List<Primitive> primitives, double x, double top, string name)
             => AddText(primitives, x + SheetBlocks.LabelInsetMm, top - 1, name, CellLabelMm, LabelAlignment.TopLeft, SheetRoles.BlockLabel);
 
-        private static void AddText(List<Primitive> primitives, double x, double y, string text, double size, LabelAlignment alignment, string role)
+        // The blocks' sizes are their font's ems, the agreed example's, until #1469 gives them ISO 3098's capital heights.
+        private static void AddText(List<Primitive> primitives, double x, double y, string text, double em, LabelAlignment alignment, string role)
         {
             if (!string.IsNullOrWhiteSpace(text))
-                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, size, SizeUnit.Paper, alignment, 0, role));
+                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, em * Label.CapHeightPerEm, SizeUnit.Paper, alignment, 0, role));
         }
 
         private static Polyline Segment(double x1, double y1, double x2, double y2)
@@ -441,10 +441,10 @@ namespace mbi.platform.drawing
         // SheetTable sets every cell at one size: the body's. The header's labels, on its middle line, are set again at the header's size.
         private static IReadOnlyList<Primitive> Table(Point2 topLeft, IReadOnlyList<SheetTableRow> rows, double headerMiddle)
         {
-            Layer table = SheetTable.Build("table", topLeft, rows, BodyTextMm);
+            Layer table = SheetTable.Build("table", topLeft, rows, BodyTextMm * Label.CapHeightPerEm);
             return table.Primitives
                         .Select(p => p is Label l && Math.Abs(l.Anchor.Y - headerMiddle) < 1e-9
-                                         ? new Label(l.Entity, l.Anchor, l.Text, HeaderTextMm, l.Unit, l.Alignment, l.Angle, l.Role)
+                                         ? new Label(l.Entity, l.Anchor, l.Text, HeaderTextMm * Label.CapHeightPerEm, l.Unit, l.Alignment, l.Angle, l.Role)
                                          : p)
                         .ToList()
                         .AsReadOnly();

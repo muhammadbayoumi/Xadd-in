@@ -29,9 +29,9 @@ namespace mbi.rebarx.ui.drawing
         private const double PageWidth = 110;
 
         // The page's strokes (template.html): a section cut's marks, .cut, 1.8 px (55); a level's tick, .tick, 1 px (54). Its
-        // texts, .lb, are 11 px (56). Its spiral's 0.5 px (.sp and .spb, 49-50) gave way to the bar's width at the scale, the
+        // texts, .lb, are 11 px to the em (56). Its spiral's 0.5 px (.sp and .spb, 49-50) gave way to the bar's width at the scale, the
         // owner's decision 1 on #1313 (Turns).
-        private const double TextSize = 11;
+        private const double TextSize = 11 * Label.CapHeightPerEm;
         private static readonly StrokeStyle CutMark = new StrokeStyle(PileRoles.SectionCut, LineKind.Solid, 1.8, SizeUnit.Device);
         private static readonly StrokeStyle Tick = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 1, SizeUnit.Device);
 
@@ -171,7 +171,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double half = CapHalfWidth(type, across, capReach);      // mm
                 layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, half, across, tall), 0));
-                texts.AddRange(CapTexts(pile, type, half, across, tall));
+                texts.AddRange(CapTexts(pile, type, half, across, tall, paperRatio));
             }
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));
             if (type.Laps.Count > 0)
@@ -414,13 +414,13 @@ namespace mbi.rebarx.ui.drawing
             foreach (double at in Levels(type))
             {
                 texts.Add(Line(pile, -halfWidth - 14 * across, at, -halfWidth, at, Tick));
-                texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000), LabelAlignment.MiddleRight));
+                texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000), LabelAlignment.MiddleRight, paperRatio.HasValue));
             }
 
             foreach (SectionCut cut in cuts)
             {
-                texts.Add(Text(pile, -halfWidth - 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleRight));
-                texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft));
+                texts.Add(Text(pile, -halfWidth - 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleRight, paperRatio.HasValue));
+                texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
             }
 
             if (paperRatio.HasValue)
@@ -437,15 +437,15 @@ namespace mbi.rebarx.ui.drawing
             string steel = BarShapes.SteelLetter(type.ShapeReference);     // H in BS 8666:2005 (#669)
             foreach (LongitudinalZoneRow zone in type.LongitudinalZones)
                 texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
-                               BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft));
+                               BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft, paperRatio.HasValue));
             foreach (ScheduleBar stretch in stretches)
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
-                               steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft));
+                               steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
 
-            texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre));
+            texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre, paperRatio.HasValue));
             texts.Add(Text(pile, 0, length + 34 * down,
                            "drawn " + Number(Math.Round(tall, 2)) + "\u00D7 as tall as wide \u00B7 vertical " + TwoDecimals(exaggeration),
-                           LabelAlignment.Centre));
+                           LabelAlignment.Centre, paperRatio.HasValue));
             return texts;
         }
 
@@ -700,7 +700,9 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="half">Half the width the cap is drawn, mm: its breaks, which the texts stand in from.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
-        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double half, double across, double tall)
+        /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
+        private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double half, double across, double tall,
+                                                double? paperRatio)
         {
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
             double down = Down(type, tall), face = type.Row.Diameter / 2;                               // mm
@@ -708,10 +710,10 @@ namespace mbi.rebarx.ui.drawing
             return new List<Primitive>
             {
                 LevelMark(pile, left, top, 6 * down, across),
-                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft),
+                Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft, paperRatio.HasValue),
                 LevelMark(pile, right, soffit, -6 * down, across),
-                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight),
-                Text(pile, (face + half) / 2, (top + soffit) / 2, "SEE DETAIL 1", LabelAlignment.Centre),
+                Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight, paperRatio.HasValue),
+                Text(pile, (face + half) / 2, (top + soffit) / 2, "SEE DETAIL 1", LabelAlignment.Centre, paperRatio.HasValue),
             };
         }
 
@@ -815,11 +817,13 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A text of the R2 drawing page at (x, at) of the cage, in mm: 11 px, level, and standing for the type.
+        /// A text of the R2 drawing page at (x, at) of the cage, in mm, level, and standing for the type: 11 px on the screen,
+        /// and the sheet's text height on paper (#1458).
         /// </summary>
-        private static Label Text(EntityRef pile, double x, double at, string text, LabelAlignment alignment)
+        private static Label Text(EntityRef pile, double x, double at, string text, LabelAlignment alignment, bool onPaper)
         {
-            return new Label(pile, new Point2(Metres(x), Metres(-at)), text, TextSize, SizeUnit.Device, alignment, 0,
+            return new Label(pile, new Point2(Metres(x), Metres(-at)), text, onPaper ? RebarXSheet2.TextMm : TextSize,
+                             onPaper ? SizeUnit.Paper : SizeUnit.Device, alignment, 0,
                              PileRoles.Annotation);
         }
 

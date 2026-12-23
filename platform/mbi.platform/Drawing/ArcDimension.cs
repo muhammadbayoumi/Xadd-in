@@ -21,7 +21,7 @@ namespace mbi.platform.drawing
         /// <param name="sweepAngle">How far it turns, in radians: positive counter-clockwise and negative clockwise; not 0, and under a full turn either way, as a full turn has no two ends.</param>
         /// <param name="offset">Where the dimension arc lies from the measured arc, in metres: its radius is the radius and the offset together, over 0 and at most <see cref="Scene.MostSize"/>, so a positive offset puts it outside the measured arc; 0 on the measured arc itself.</param>
         /// <param name="text">The text, as the module gives it.</param>
-        /// <param name="size">The height of the text's capitals, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>, as <see cref="Label.Size"/>. It is drawn with.</param>
+        /// <param name="size">The height of the text's capitals, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>, as <see cref="Label.Size"/>.</param>
         /// <param name="unit">The unit of <paramref name="size"/>.</param>
         /// <param name="role">The colour role of every part.</param>
         /// <exception cref="ArgumentException">The dimension arc is shorter than the least length a dimension takes, or the text or the role is null, empty or white space.</exception>
