@@ -65,3 +65,13 @@ python -X utf8 -P tally.py
 ```
 
 Two things differ from the page's drawing of A: a main bar keeps 4 mm from a ring, not 5, and stays out of a lap's band.
+
+## The owner's second answer, 2026-12-23: the spiral's dot in the middle
+
+His words are on #1735, comment -7985254875. The main bar's dot stays as the spec had it. The spiral's dot moves from the turn's right
+end to the turn at the pile's axis. Rule 4 of the spec (#1735 -7984392940) is changed to that.
+
+- **`spec/middle.py`** draws it on the same export, after `spec/clear.py`.
+- **`case01-middle.png`** is case 01 today and with the rule.
+- **On cases 01 to 15** (13 is refused input) no leader slopes, no main bar's or lap's dot is on a ring, and the nearest main bar is
+  11 mm of paper or more from the spiral's dot.
