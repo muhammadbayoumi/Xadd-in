@@ -382,9 +382,13 @@ namespace Platform.Tests.Window
         /// One Settings row in an in-memory store, read by a service, shown as its record in a window table that is never
         /// shown, attached to the service after the first read, as RebarX attaches it (<paramref name="attach"/> false: never
         /// attached). The handles are made, so a post runs at the next DoEvents. <paramref name="blankRing"/> stores the ring
-        /// distribution blank, with "Even" as its fallback.
+        /// distribution blank, with "Even" as its fallback; <paramref name="show"/> shows the form.
         /// </summary>
-        private static void With(Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false)
+        private static void With(Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false, bool show = false) =>
+            // A choice's list box takes text only on Windows' own kind of UI thread.
+            Sta.Run(() => Open(act, attach, blankRing, show));
+
+        private static void Open(Action<InMemoryTableStore, EditService, TableView> act, bool attach, bool blankRing, bool show)
         {
             var store = new InMemoryTableStore(TextHasher.Instance);
             CellValue ring = blankRing ? CellValue.Empty : CellValue.FromText("Even");
@@ -409,6 +413,12 @@ namespace Platform.Tests.Window
                     IntPtr record = table.Record.Handle;
                     foreach (DataGridView grid in table.Record.Grids) { IntPtr g = grid.Handle; }
                     table.Bind(edits.Current.Tables[Settings.TableId]);
+                    // Shown, so that the focus moves as it does for the user (TableRecordTypingTests.Keys.cs).
+                    if (show)
+                    {
+                        form.Show();
+                        Application.DoEvents();
+                    }
                     if (!attach)
                     {
                         act(store, edits, table);

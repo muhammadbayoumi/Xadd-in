@@ -24,7 +24,7 @@ namespace mbi.platform.window
     /// column colours its row's label and value and says why on their tooltips, and every problem is listed above the
     /// sections. While the table loads, the values show the window's skeleton. UI thread only.
     /// </summary>
-    internal sealed class TableRecord : Panel
+    internal sealed partial class TableRecord : Panel
     {
         internal const string ColumnName = "Column";
         internal const string ValueName = "Value";
@@ -553,6 +553,8 @@ namespace mbi.platform.window
                 {
                     // A TRUE or FALSE value is a box (#1556): Windows' own check box, which a click or Space ticks or clears.
                     if (_editor.Schema.FindColumn(record.Header).Type == ColumnType.Boolean) line.Cells[ValueName] = new RecordBoxCell();
+                    // A choice opens its list (#1721).
+                    else if (_editor.Schema.FindColumn(record.Header).Type == ColumnType.Choice) line.Cells[ValueName] = new RecordChoiceCell();
                     line.Cells[ValueName].ReadOnly = true;
                 }
             }
@@ -585,8 +587,10 @@ namespace mbi.platform.window
             };
             grid.CellValueChanged += (s, e) => { if (!_showing) Tick(grid, e.RowIndex, e.ColumnIndex); };
             grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Space && !e.Alt && !e.Control && !e.Shift) EditBox(grid); };
+            grid.CellMouseClick += (s, e) => OpenList(grid);
             grid.CellMouseDown += (s, e) =>
             {
+                PressArrow(grid, e);
                 if (e.Button == MouseButtons.Left && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)) EditBox(grid);
             };
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };
@@ -594,6 +598,7 @@ namespace mbi.platform.window
             {
                 PaintCell(grid, e);
                 PaintRing(e);
+                PaintArrow(grid, e);
             };
             return grid;
         }
@@ -651,6 +656,8 @@ namespace mbi.platform.window
             // keeps the blank, as in the table (TableEditor.OnEditingControlShowing).
             if (_editBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = _font;
+            if (e.Control is TableChoiceBox choice && grid.CurrentCell != null)
+                ShowChoices(choice, TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex));
             // A wrapping text's editor is a multi-line box, which DataGridView lets take
             // Return; no value takes a typed line break in the window, as main's one-line editor took none, so Enter and
             // Shift+Enter both keep the value.
@@ -747,21 +754,26 @@ namespace mbi.platform.window
         private void CheckTyping(DataGridView grid, DataGridViewCellValidatingEventArgs e)
         {
             // A box holds no text to check: Tick sends TRUE or FALSE, which the table's check takes.
-            if (!grid.IsCurrentCellInEditMode || grid.CurrentCell is RecordBoxCell) return;
-            ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
+            if (grid.IsCurrentCellInEditMode && !(grid.CurrentCell is RecordBoxCell)) e.Cancel = Refuses(grid, e.RowIndex, e.ColumnIndex, e.FormattedValue as string);
+        }
+
+        // Whether the check refuses the text typed in a value, which its row then says.
+        private bool Refuses(DataGridView grid, int rowIndex, int columnIndex, string text)
+        {
+            ColumnSpec spec = TypedSpec(grid, rowIndex, columnIndex);
             // No row to type into (a read with none, a load) or a table that takes nothing now: nothing to check, and
             // EndTyping sends nothing.
             int row = RowShown();
-            if (spec == null || row < 0 || !_editor.TakesTyping(row, spec.Header)) return;
-            TableProblem refused = _editor.CheckTyped(row, spec.Header, e.FormattedValue as string);
-            if (refused == null) return;
+            if (spec == null || row < 0 || !_editor.TakesTyping(row, spec.Header)) return false;
+            TableProblem refused = _editor.CheckTyped(row, spec.Header, text);
+            if (refused == null) return false;
             // A refused value's words replace a refused paste's.
             ClearPasteRefusal();
-            DataGridViewRow line = grid.Rows[e.RowIndex];
+            DataGridViewRow line = grid.Rows[rowIndex];
             line.Tag = new List<TableProblem> { refused };
             line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText = Said(refused);
             ColourProblems();
-            e.Cancel = true;
+            return true;
         }
 
         // The row being typed when Windows refused a paste, until a paste
@@ -894,6 +906,12 @@ namespace mbi.platform.window
             value.Style = new DataGridViewCellStyle();
             // A text value wraps (FitColumns sizes its row).
             if (spec.Type == ColumnType.Text) value.Style.WrapMode = DataGridViewTriState.True;
+            // A choice keeps its arrow's room selected or not, so selecting it moves no word.
+            if (value is RecordChoiceCell)
+            {
+                Padding padding = value.InheritedStyle.Padding;
+                value.Style.Padding = new Padding(padding.Left, padding.Top, Math.Max(padding.Right, Scaled(ArrowRoom)), padding.Bottom);
+            }
             FollowTyping(line, spec);
             if (row < 0)
             {
@@ -1314,7 +1332,7 @@ namespace mbi.platform.window
         /// A record's value: an inherited one carries its «↓» where it is drawn or measured, and nowhere it is copied, edited
         /// or read out, as the table's cell does (<see cref="TableCellWords.Shown"/>, #1377 Q1 A).
         /// </summary>
-        internal sealed class RecordValueCell : DataGridViewTextBoxCell
+        internal class RecordValueCell : DataGridViewTextBoxCell
         {
             /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
             public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
@@ -1461,6 +1479,14 @@ namespace mbi.platform.window
 
             /// <summary>In a pack the ring shows the current value, and Windows' dotted box would be a second frame (#1887).</summary>
             protected override bool ShowFocusCues => _record._colours.IsContrast && base.ShowFocusCues;
+
+            /// <inheritdoc />
+            protected override bool ProcessDataGridViewKey(KeyEventArgs e) =>
+                ((e.KeyData & ~Keys.Shift) == Keys.Tab && !IsCurrentCellInEditMode && _record.TabToValue(this, e.Shift)) || base.ProcessDataGridViewKey(e);
+
+            /// <summary>Tab while a value is typed: its editor hands it to the grid.</summary>
+            protected override bool ProcessDialogKey(Keys keyData) =>
+                ((keyData & ~Keys.Shift) == Keys.Tab && _record.TabToValue(this, (keyData & Keys.Shift) != 0)) || base.ProcessDialogKey(keyData);
 
             /// <summary>Turns the wheel over the grid, for tests: true when the grid left the turn to no one else.</summary>
             internal bool Turn(int delta)
