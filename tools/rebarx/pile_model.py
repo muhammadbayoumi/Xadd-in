@@ -740,6 +740,50 @@ def count_drops(zones):
     return any(zones[i]["count"] < zones[i - 1]["count"] for i in range(1, len(zones)))
 
 
+def lift_limit(s):
+    """The longest cage the crane lifts, mm; blank is the stock length (the owner, #1222: «A نحسب 12 متر»)."""
+    limit = s.get("maxLiftedCageLength")
+    return s["stockLength"] if limit is None else limit
+
+
+def cages_of(zones, chain, s, stock):
+    """The cages a pile is made in (#1222), as (from, to), mm from the cut-off, top down; `chain` is the runs of the first
+    bar line, which stands in every zone. The crane's limit alone decides: a cage gathers that line's whole stock bars while
+    their feet are within the limit of its top, the projection counted. So a joint is a lap that is there anyway, from the
+    lower bar's top to the upper bar's foot. One bar longer than the limit is still a cage. None where a zone bundles its bars:
+    their laps at a joint are the next part's."""
+    if any(bundle_of(z) > 1 for z in zones):
+        return []
+    lap_of, limit = MainLaps(s, zones), lift_limit(s)
+    line = [p for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
+    cages = [list(line[0])]
+    for a, b in line[1:]:
+        if b - cages[-1][0] <= limit + TOL:
+            cages[-1][1] = b
+        else:
+            cages.append([a, b])
+    return [tuple(c) for c in cages]
+
+
+def split_at_joints(chain, ends, cages, lap_of, stock):
+    """A bar line's runs and their ends, no bar crossing a joint between two cages: a run that starts above a joint and
+    ends below it, and has no stock lap there already, ends at the upper cage's foot, and the bar goes on from one lap above it."""
+    line, line_ends = [], []
+    for (a, b, d, place, first), end in zip(chain, ends):
+        for (_, foot), (top, _) in zip(cages, cages[1:]):
+            if not (a < top - TOL and b > foot + TOL):
+                continue
+            cut = stock_pieces(a, b, stock, lap_of.on(d, a, b), first)
+            if any(abs(to - foot) <= TOL for _, to in cut):
+                continue
+            line.append((a, foot, d, place, first))
+            line_ends.append((end[0], "joint"))
+            a, first = foot - lap_of.ending(d, foot), None
+        line.append((a, b, d, place, first))
+        line_ends.append(end)
+    return line, line_ends
+
+
 def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
     every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
@@ -823,6 +867,10 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
             cut = bundle_firsts([(i, *chains[i][j][:3], chains[i][j][4]) for i, j in at], stock, lap_of, stagger, step)
             for (i, j), first in zip(at, cut):
                 chains[i][j] = (*chains[i][j][:4], first)
+        cages = cages_of(zones, chains[0], s, stock)
+        if len(cages) > 1:
+            split = [split_at_joints(line, line_ends, cages, lap_of, stock) for line, line_ends in zip(chains, ends)]
+            chains, ends = [line for line, _ in split], [line_ends for _, line_ends in split]
     groups = []
     for a, b, d, _, first in (run for line in chains for run in line):
         for g in groups:
@@ -890,7 +938,7 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark):
             for a, b, c, n, stands in laps if c < minimum - TOL or stands <= TOL]
 
 
-def line_laps(zones, chains, s, stock):
+def line_laps(zones, chains, s, stock, ends):
     """Each bar line's laps (#1583), as {from, to, bar, lines}, the bar lines that lap alike counted together, top first:
     where two neighbouring bars of a run overlap, and where two neighbouring runs of a line do, whole, though the upper
     run's last bar can start inside that lap. `bar` is the diameter the lap is sized by: its run's own, or the larger
@@ -910,8 +958,9 @@ def line_laps(zones, chains, s, stock):
                     joins.append(None)
             elif zones[j]["bar"] != zones[j - 1]["bar"]:
                 joins.append(max(zones[j]["bar"], zones[j - 1]["bar"]))
-        assert len(joins) == len(chain) - 1
-        pairs = [(one, other, bar) for one, other, bar in zip(chain, chain[1:], joins)]
+        joins = iter(joins)
+        pairs = [(one, other, one[2] if how == "joint" else next(joins)) for one, other, (_, how) in zip(chain, chain[1:], ends[i])]
+        assert next(joins, 0) == 0
         for a, b, d, _, first in chain:
             cut = stock_pieces(a, b, stock, lap_of.on(d, a, b), first)
             pairs += [(one, other, d) for one, other in zip(cut, cut[1:])]
@@ -1026,6 +1075,23 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
     return notices
 
 
+def cage_findings(cages, s, mark):
+    """K-11, an Info: a blank limit was read as the stock length, and it splits the cage. Where the last cage is half lap or
+    more, K-04's measure, it names the limit that keeps the last two whole. K-12, a Warning: a cage longer than the limit."""
+    limit, blank = lift_limit(s), s.get("maxLiftedCageLength") is None
+    found = []
+    if blank and len(cages) > 1:
+        (above, foot), (top, bottom) = cages[-2:]
+        more = {"whole": bottom - above} if 2 * (foot - top) >= bottom - top - TOL else {}
+        found.append(issue("K-11", "Info", type=mark, limit=limit, cages=len(cages), **more,
+                           **{k + str(i): v for i, c in enumerate(cages, 1) for k, v in zip(("from", "to"), c)}))
+    for a, b in cages:
+        if b - a > limit + TOL:
+            found.append(issue("K-12", "Warning", type=mark, length=b - a, limit=limit, **({"blank": "true"} if blank else {}),
+                               **{"from": a, "to": b}))
+    return found
+
+
 def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
     """K-04's suggestion (#1447), the core's LapRise, for `run`, (start, end, bar, first), of type `t` with its sorted
     longitudinal `zones`, its bar lines' `chains` and `ends` (runs' with_ends), the bar types an Error `blocked` and its kg
@@ -1085,8 +1151,8 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
     _, now, now_ends = runs(zones, t["cageLength"], s, stock, step, with_ends=True, rise=(k, rise))
-    if len(now) != len(chains):
-        return {}
+    if len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in cages_of(zones, now[0], s, stock)):
+        return {}       # the joint moves with the lap, and no rise takes a cage over the crane's limit (#1447)
     longer = []         # [start, end, bar, how, zone, held, bars, lines]: each line's own zone, as the core's Line.Zones
     for was, line, line_ends in zip(chains, now, now_ends):
         if len(line) != len(was):
@@ -1110,6 +1176,8 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
                     break
             else:
                 longer.append([after[0], after[1], after[2], how, zone, held, bars, 1])
+    if any(g[3] == "joint" for g in longer):
+        return {}       # a run cut at a cage joint ends there whatever the zones say, so the words can't name its end
     # In mark order, as longitudinal_bars orders the runs; one run's lines by how, then where they end, then by the stock
     # bars that held them and then do.
     longer.sort(key=lambda g: (max(0.0, g[0]), -g[1], -g[2], ("stop", "size", "bottom").index(g[3]), g[4], g[5], g[6]))
@@ -1159,15 +1227,30 @@ def spiral_laps(zones, s):
     return on
 
 
-def spiral_bars(zones, Di, stock, s, step, dim):
+def spiral_bars(zones, Di, stock, s, step, dim, joints=()):
     """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends. With a
     dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556). Where two
-    zones meet, one runs on by the lap between them (spiral_laps, #1214)."""
+    zones meet, one runs on by the lap between them (spiral_laps, #1214). Each cage has its own spiral (#1222): a zone is cut at
+    the foot of the upper cage, `joints`, whose spiral runs on past it by one lap, by the larger bar, and covers the main bars'
+    lap; the lower cage's starts there. There are no closing turns at a joint («تداخل 60Ø فقط»)."""
     lap_of = lap_for(s, "spiral")
     extra = 1.5 if s["spiralEndTurns"] == "OneAndAHalf" else 0.0
     bars = []
     zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones if z["to"] > FIRST_TRANSVERSE + TOL]
-    on = spiral_laps(zones, s)
+    whole, zones = zones, []
+    for z in whole:
+        for at in joints:
+            if z["from"] + TOL < at < z["to"] - TOL:
+                zones.append(dict(z, to=at))
+                z = dict(z, **{"from": at})
+        zones.append(z)
+    on = [0.0] * len(zones)
+    for cage in {sum(z["from"] > at - TOL for at in joints) for z in zones}:
+        mine = [i for i, z in enumerate(zones) if sum(z["from"] > at - TOL for at in joints) == cage]
+        for i, lap in zip(mine, spiral_laps([zones[i] for i in mine], s)):
+            on[i] = lap
+        if mine[-1] + 1 < len(zones):
+            on[mine[-1]] += lap_mm(s, "spiral", max(zones[mine[-1]]["bar"], zones[mine[-1] + 1]["bar"]))
     for i, z in enumerate(zones):
         ds, pitch = z["bar"], z["pitch"]
         A = Di + 2 * ds
@@ -1413,6 +1496,7 @@ def schedule(case, suggest=True, rise=None):
         groups, chains, ends = (runs(zones["longitudinal"], cage, s, stock, step, with_ends=True, rise=rise,
                                      level=level)
                                 if "longitudinal" not in blocked else (None, None, None))
+        cages = cages_of(zones["longitudinal"], chains[0], s, stock) if chains is not None else []
         if chains is not None:
             issues += lap_spacing(chains, Di, stock, main, minimum,
                                   s["lapClearSpacing"], mark)
@@ -1420,7 +1504,7 @@ def schedule(case, suggest=True, rise=None):
             bars += longitudinal_bars(groups, stock, main, step)
         n_long = len(bars)
         if "spiral" not in blocked:
-            bars += spiral_bars(zones["spiral"], Di, stock, s, step, dim)
+            bars += spiral_bars(zones["spiral"], Di, stock, s, step, dim, [to for _, to in cages[:-1]])
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
             bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
@@ -1442,11 +1526,13 @@ def schedule(case, suggest=True, rise=None):
             if suggest:         # called inside cutting_notices, before this loop moves on
                 hint = lambda run: lap_rise(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run)  # noqa: E731
             issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint)
+        issues += cage_findings(cages, s, mark)
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars,
-                              laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock)))
+                              laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends),
+                              cages=[{"from": a, "to": b} for a, b in cages]))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 
 
