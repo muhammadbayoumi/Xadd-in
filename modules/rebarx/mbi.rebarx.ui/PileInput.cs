@@ -191,12 +191,13 @@ namespace mbi.rebarx.ui
                     Number(setting(PileTables.Embedment)),
                     Number(setting(PileTables.BottomCover)),
                     barsPastZoneChange: Option<BarsPastZoneChange>(PileTables.BarsPastZoneChange, setting),
-                    barsPastZoneChangeLength: Number(setting(PileTables.BarsPastZoneChangeLength))),
+                    barsPastZoneChangeLength: Number(setting(PileTables.BarsPastZoneChangeLength)),
+                    bundleLapStagger: Option<BundleLapStagger>(PileTables.BundleLapStagger, setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)))),
                 Zones(tables, PileTables.Longitudinal, before, (i, from, to, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
-                    from, to, Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)))),
+                    from, to, Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)), Bundle(cell(PileTables.BarsPerBundle)))),
                 Zones(tables, PileTables.Spiral, before, (i, from, to, cell) => new SpiralZoneRow(i, Mark(cell(PileTables.Type)),
                     from, to, Number(cell(PileTables.Bar)), Number(cell(PileTables.Pitch)))),
                 Zones(tables, PileTables.Rings, before, (i, from, to, cell) => new RingZoneRow(i, Mark(cell(PileTables.Type)),
@@ -453,6 +454,9 @@ namespace mbi.rebarx.ui
         private static CellValue Cell(RowSnapshot row, string table, string column) => row[RebarXTables.HeaderOf(table, column)];
 
         private static double Number(CellValue cell) => cell.Kind == CellKind.Number ? cell.Number : double.NaN;
+
+        // Bars per bundle: a blank is single bars, which the core reads as NaN; a cell that is no number is 0, which V-01 refuses.
+        private static double Bundle(CellValue cell) => cell.IsBlank ? double.NaN : cell.Kind == CellKind.Number ? cell.Number : 0;
 
         private static double? Optional(CellValue cell) => cell.IsBlank ? (double?)null : Number(cell);
 

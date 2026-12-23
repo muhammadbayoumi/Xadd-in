@@ -43,8 +43,9 @@ namespace mbi.rebarx.ui.results
                     break;
                 case PileRules.RunOverStock:
                     // Lap j joins stock bar j - 1 to bar j, and every bar but the last is a whole stock bar of the first mark
-                    // (Issues.cs), so only the last lap joins the two marks. The words for three bars or more are the session's
-                    // own: #1447's example has two.
+                    // (Issues.cs), so only the last lap joins the two marks. In a bundle's staggered run the first bar has a mark
+                    // of its own and the whole stock bars another, full (#1501), so its first lap joins those two. The words for
+                    // three bars or more are the session's own: #1447's example has two.
                     int laps = data.Count(CuttingKeys.Laps);
                     if (laps < 1)
                     {
@@ -55,6 +56,13 @@ namespace mbi.rebarx.ui.results
                         j => "from " + data.Mm(CuttingKeys.LapFrom(j)) + " to " + data.Mm(CuttingKeys.LapTo(j))).ToList();
                     string first = data.Text(CuttingKeys.First), last = data.Text(CuttingKeys.Last);
                     if (laps == 1) title = "Bars " + first + " and " + last + " lap " + where[0] + " mm.";
+                    else if (data.Has(CuttingKeys.Full))
+                    {
+                        string full = data.Text(CuttingKeys.Full);
+                        title = "Bars " + first + " and " + full + " lap " + where[0] + " mm, "
+                                + (laps == 2 ? "" : "bars " + full + " lap each other " + And(where.Skip(1).Take(laps - 2).ToList()) + " mm, ")
+                                + "and bars " + full + " and " + last + " " + where[laps - 1] + " mm.";
+                    }
                     else title = "Bars " + first + " lap each other " + And(where.Take(laps - 1).ToList()) + " mm, and bars "
                                  + first + " and " + last + " " + where[laps - 1] + " mm.";
                     detail = Run(data, reference);
