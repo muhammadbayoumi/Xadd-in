@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>السيخ وقف ورجع بعد مسافة أقصر من وصلة: نعمل إيه؟</title>
+<meta name="claude:search" content="Three ways RebarX can treat a pile bar that stops and starts again within less than a lap, drawn side by side with steel weights, in Arabic.">
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set
+   of names; the project's drawing style, as its profile names it, sets their values. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1200px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:75ch}
+.lead{color:var(--mute)}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.link{fill:none;stroke:var(--mute)}
+.bar{fill:var(--steel)}
+.dim{stroke:var(--measure);stroke-width:1}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>السيخ وقف ورجع بعد مسافة أقصر من وصلة: نعمل إيه؟</h1>
+<p class="lead">المثال: <span data-key="case.many">20</span> سيخ قطر <span data-key="case.bar">25</span> لحد <span data-key="case.z1">6,000</span> مم، وبعدهم <span data-key="case.few">10</span> لحد <span data-key="case.z2">6,500</span>، وبعدهم <span data-key="case.many">20</span> تاني. يعني العدد بيقل في <span data-key="case.gap">500</span> مم بس. الرسمة على سيخ واحد من اللي بيقفوا (الأزرق)، وجنبه سيخ مستمر.</p>
+<div class="warnings"></div>
+</header>
+<main>
+<div class="options"><article class="option recommended" id="option-A"><p class="badge">موصى به</p><h2>A · السيخ يكمّل من غير ما يقف</h2><figure><svg viewBox="0 0 440 426" role="img" aria-label="option A"><rect class="concrete" x="60.0" y="20.0" width="320.0" height="390.0"/><rect x="60.0" y="215.0" width="320.0" height="75.0" fill="var(--line)" opacity=".5"/><line x1="52.0" y1="215.0" x2="386.0" y2="215.0" stroke="var(--mute)" stroke-dasharray="6 4"/><text x="48.0" y="219.0" text-anchor="end"><tspan data-key="A.z1">6,000</tspan></text><line x1="52.0" y1="290.0" x2="386.0" y2="290.0" stroke="var(--mute)" stroke-dasharray="6 4"/><text x="48.0" y="294.0" text-anchor="end"><tspan data-key="A.z2">6,500</tspan></text><text x="70.0" y="69.0"><tspan data-key="A.many">20</tspan> H<tspan data-key="A.bar">25</tspan></text><text x="70.0" y="256.5"><tspan data-key="A.many">20</tspan> H<tspan data-key="A.bar">25</tspan></text><text x="70.0" y="384.0"><tspan data-key="A.many">20</tspan> H<tspan data-key="A.bar">25</tspan></text><line x1="160" y1="20.0" x2="160" y2="410.0" stroke="var(--mute)" stroke-width="5"/><line x1="225" y1="20.0" x2="225" y2="410.0" stroke="var(--steel)" stroke-width="5"/></svg></figure><p class="outcome">السيخ يعدّي المنطقة القصيرة، فمفيش وصلة هناك أصلًا. المنطقة القصيرة يبقى فيها <span data-key="A.many">20</span> سيخ بدل <span data-key="A.few">10</span>. الحديد الطولي <span data-key="A.kg">1,464.3</span> كجم في <span data-key="A.count">40</span> قطعة، أقل من النهارده بـ <span data-key="A.less">19.3</span> كجم. والبرنامج يكتبلك ملاحظة إنه عمل كده.</p><p class="why">أقل حديد وأقل قطع، ومفيش وصلة ناقصة. التوصية رأي الجلسة، مفيش بند كود بيحسمها.</p></article><article class="option" id="option-B"><h2>B · السيخ يطول لحد وصلة كاملة</h2><figure><svg viewBox="0 0 440 426" role="img" aria-label="option B"><rect class="concrete" x="60.0" y="20.0" width="320.0" height="390.0"/><rect x="60.0" y="215.0" width="320.0" height="75.0" fill="var(--line)" opacity=".5"/><line x1="52.0" y1="215.0" x2="386.0" y2="215.0" stroke="var(--mute)" stroke-dasharray="6 4"/><text x="48.0" y="219.0" text-anchor="end"><tspan data-key="B.z1">6,000</tspan></text><line x1="52.0" y1="290.0" x2="386.0" y2="290.0" stroke="var(--mute)" stroke-dasharray="6 4"/><text x="48.0" y="294.0" text-anchor="end"><tspan data-key="B.z2">6,500</tspan></text><text x="70.0" y="69.0"><tspan data-key="B.many">20</tspan> H<tspan data-key="B.bar">25</tspan></text><text x="70.0" y="256.5"><tspan data-key="B.few">10</tspan> H<tspan data-key="B.bar">25</tspan></text><text x="70.0" y="384.0"><tspan data-key="B.many">20</tspan> H<tspan data-key="B.bar">25</tspan></text><line x1="160" y1="20.0" x2="160" y2="410.0" stroke="var(--mute)" stroke-width="5"/><line x1="225" y1="20.0" x2="225" y2="290.0" stroke="var(--steel)" stroke-width="5"/><line x1="233" y1="140.0" x2="233" y2="410.0" stroke="var(--steel)" stroke-width="5"/><path d="M256 140.0h12M256 290.0h12M262 140.0V290.0" fill="none" stroke="var(--ink)" stroke-width="1.5"/><text x="274" y="207.0" style="fill:var(--ink)">LAP <tspan data-key="B.overlap">1,000</tspan> mm</text></svg></figure><p class="outcome">السيخ يقف بعد ما يعمل وصلة <span data-key="B.overlap">1,000</span> مم. الحديد الطولي <span data-key="B.kg">1,502.8</span> كجم في <span data-key="B.count">50</span> قطعة، أكتر من النهارده بـ <span data-key="B.more">19.3</span> كجم.</p></article><article class="option" id="option-C"><h2>C · تحذير بس</h2><figure><svg viewBox="0 0 440 426" role="img" aria-label="option C"><rect class="concrete" x="60.0" y="20.0" width="320.0" height="390.0"/><rect x="60.0" y="215.0" width="320.0" height="75.0" fill="var(--line)" opacity=".5"/><line x1="52.0" y1="215.0" x2="386.0" y2="215.0" stroke="var(--mute)" stroke-dasharray="6 4"/><text x="48.0" y="219.0" text-anchor="end"><tspan data-key="C.z1">6,000</tspan></text><line x1="52.0" y1="290.0" x2="386.0" y2="290.0" stroke="var(--mute)" stroke-dasharray="6 4"/><text x="48.0" y="294.0" text-anchor="end"><tspan data-key="C.z2">6,500</tspan></text><text x="70.0" y="69.0"><tspan data-key="C.many">20</tspan> H<tspan data-key="C.bar">25</tspan></text><text x="70.0" y="256.5"><tspan data-key="C.few">10</tspan> H<tspan data-key="C.bar">25</tspan></text><text x="70.0" y="384.0"><tspan data-key="C.many">20</tspan> H<tspan data-key="C.bar">25</tspan></text><line x1="160" y1="20.0" x2="160" y2="410.0" stroke="var(--mute)" stroke-width="5"/><line x1="225" y1="20.0" x2="225" y2="215.0" stroke="var(--steel)" stroke-width="5"/><line x1="233" y1="140.0" x2="233" y2="410.0" stroke="var(--steel)" stroke-width="5"/><path d="M256 140.0h12M256 215.0h12M262 140.0V215.0" fill="none" stroke="var(--measure)" stroke-width="1.5"/><text x="274" y="169.5" style="fill:var(--measure)">LAP <tspan data-key="C.overlap">500</tspan> mm</text></svg></figure><p class="outcome">الحديد يفضل زي النهارده: التداخل <span data-key="C.overlap">500</span> مم والوصلة المطلوبة <span data-key="C.full">1,000</span>. <span data-key="C.kg">1,483.5</span> كجم في <span data-key="C.count">50</span> قطعة. ويظهرلك تحذير، والتعديل عليك.</p></article></div>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>

@@ -108,6 +108,9 @@ namespace mbi.gallery
                 yield return NoSheet2(pack.Item1, theme);
                 yield return ListsTooLong(pack.Item1, theme);
             }
+            // Nothing found, with the status line's green sign in Mint's own green (#1683).
+            yield return NoIssues("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
+            yield return NoIssues("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             yield return NoSheet2("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
             yield return NoSheet2("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             yield return ListsTooLong("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
@@ -347,11 +350,10 @@ namespace mbi.gallery
         // checks' run it waits for has been shown: the list holds its rows, and the tab and the status line their counts.
         private static IEnumerable<Scenario> Issues(string pack, WindowTheme theme)
         {
-            ScenarioSize[] sizes = { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight) };
+            ScenarioSize[] sizes = IssueSizes;
             yield return new Scenario(Surface, pack + "-issues", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, OpenIssues);
-            yield return new Scenario(Surface, pack + "-issues-empty", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run), Checked, Markers, OpenIssues);
+            yield return NoIssues(pack, theme);
             yield return new Scenario(Surface, pack + "-issues-long", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-checking", sizes, ShowMode.Modeless,
@@ -359,6 +361,13 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, Markers, OpenIssues);
         }
+
+        private static ScenarioSize[] IssueSizes =>
+            new[] { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight) };
+
+        private static Scenario NoIssues(string pack, WindowTheme theme) =>
+            new Scenario(Surface, pack + "-issues-empty", IssueSizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run), Checked, Markers, OpenIssues);
 
         private static void OpenIssues(Form form)
         {

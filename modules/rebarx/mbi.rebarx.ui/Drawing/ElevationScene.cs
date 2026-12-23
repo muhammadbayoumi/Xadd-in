@@ -692,7 +692,7 @@ namespace mbi.rebarx.ui.drawing
         /// The cap's texts, written on it: CAP TOP and its level on the cap's left part, under its top; SOFFIT and its level on
         /// its right part, over its soffit, since the elevation writes the cut-off's level on the left and the soffit is only the
         /// embedment below it; each with a level mark, a triangle 7 of the page's pixels wide and 6 tall whose point is on the
-        /// line, 8 pixels in from the break. "SEE DETAIL 1" stands in the middle of the right part. Each level is written as
+        /// line, 8 pixels in from the break. Sheet 2 names the head's detail beside it (<see cref="HeadDetailScene"/>, #1359). Each level is written as
         /// <see cref="Level"/> writes it.
         /// </summary>
         /// <param name="pile">What each text stands for: the type.</param>
@@ -703,7 +703,7 @@ namespace mbi.rebarx.ui.drawing
         private static List<Primitive> CapTexts(EntityRef pile, PileTypeSchedule type, double half, double across, double tall)
         {
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
-            double down = Down(type, tall), face = type.Row.Diameter / 2;                               // mm
+            double down = Down(type, tall);                                                             // mm
             double left = -half + 8 * across, right = half - 8 * across;                                         // mm: the marks' points
             return new List<Primitive>
             {
@@ -711,7 +711,6 @@ namespace mbi.rebarx.ui.drawing
                 Text(pile, -half + 14 * across, top + 3 * down, "CAP TOP " + Level(type, top), LabelAlignment.TopLeft),
                 LevelMark(pile, right, soffit, -6 * down, across),
                 Text(pile, half - 14 * across, soffit - 3 * down, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight),
-                Text(pile, (face + half) / 2, (top + soffit) / 2, "SEE DETAIL 1", LabelAlignment.Centre),
             };
         }
 
@@ -723,7 +722,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="depth">The depth below the cut-off, mm.</param>
-        private static string Level(PileTypeSchedule type, double depth)
+        internal static string Level(PileTypeSchedule type, double depth)
         {
             return ThreeDecimals(type.CutOff.HasValue ? type.CutOff.Value - depth / 1000 : depth / 1000);
         }
