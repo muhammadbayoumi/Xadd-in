@@ -184,7 +184,7 @@ namespace RebarX.UI.Tests
                           + " or for fewer joints Maximum lifted cage length in Settings."), Says(Bundled(), PileRules.BundleLapsLevel));
             Assert.Equal(("P1's spiral changes size at 10,980 mm, and its lap there reaches past the joint of two cages at 11,000 mm.",
                           "It is cut with its whole lap, but each cage has its own spiral, so the lap belongs inside one cage. Move the change of size"
-                          + " away from the joint: correct From (mm) and To (mm) in Spiral zones."), Says(SpiralSizes(), PileRules.SpiralLapPastJoint));
+                          + " away from the joint: correct Length in Spiral zones."), Says(SpiralSizes(), PileRules.SpiralLapPastJoint));
         }
 
         /// <summary>

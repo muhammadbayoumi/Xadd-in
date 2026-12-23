@@ -1,7 +1,10 @@
 {
   "findings": [
     "K-06",
-    "K-06"
+    "K-06",
+    "K-11",
+    "K-13",
+    "S-01"
   ],
   "refused": [],
   "bbs": [
@@ -9,11 +12,11 @@
       "Bar mark": "TP1-01",
       "Type and size": "H32",
       "No. of members": 4,
-      "No. in each": 39,
-      "Total no.": 156,
+      "No. in each": 52,
+      "Total no.": 208,
       "Length": 12000,
       "Shape code": "00",
-      "Mass": 11818.6
+      "Mass": 15758.1
     },
     {
       "Bar mark": "TP1-02",
@@ -27,35 +30,39 @@
     },
     {
       "Bar mark": "TP1-03",
-      "Type and size": "H32",
+      "Type and size": "H16",
       "No. of members": 4,
-      "No. in each": 13,
-      "Total no.": 52,
-      "Length": 10175,
-      "Shape code": "00",
-      "Mass": 3340.4
+      "No. in each": 15,
+      "Total no.": 60,
+      "Length": 12000,
+      "Shape code": "77",
+      "A": 800,
+      "B": 150,
+      "Mass": 1136.4
     },
     {
       "Bar mark": "TP1-04",
-      "Type and size": "H32",
+      "Type and size": "H16",
       "No. of members": 4,
-      "No. in each": 13,
-      "Total no.": 52,
-      "Length": 3225,
-      "Shape code": "00",
-      "Mass": 1058.7
+      "No. in each": 1,
+      "Total no.": 4,
+      "Length": 4725,
+      "Shape code": "77",
+      "A": 800,
+      "B": 150,
+      "Mass": 29.8
     },
     {
       "Bar mark": "TP1-05",
       "Type and size": "H16",
       "No. of members": 4,
-      "No. in each": 30,
-      "Total no.": 120,
+      "No. in each": 15,
+      "Total no.": 60,
       "Length": 12000,
       "Shape code": "77",
       "A": 800,
       "B": 150,
-      "Mass": 2272.8
+      "Mass": 1136.4
     },
     {
       "Bar mark": "TP1-06",
@@ -63,11 +70,11 @@
       "No. of members": 4,
       "No. in each": 1,
       "Total no.": 4,
-      "Length": 11100,
+      "Length": 7200,
       "Shape code": "77",
       "A": 800,
       "B": 150,
-      "Mass": 70.1
+      "Mass": 45.5
     },
     {
       "Bar mark": "TP1-07",

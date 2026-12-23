@@ -148,7 +148,7 @@ namespace mbi.rebarx.ui.results
                     title = data.Text(CageKeys.Type) + "'s spiral changes size at " + data.Mm(CageKeys.At) + " mm, and its lap there reaches past the joint of two cages at "
                             + data.Mm(CageKeys.Joint) + " mm.";
                     detail = "It is cut with its whole lap, but each cage has its own spiral, so the lap belongs inside one cage. Move the change of size away from the joint: correct "
-                             + RebarXTables.HeaderOf(PileTables.Spiral, PileTables.From) + " and " + Cell(PileTables.Spiral, PileTables.To) + ".";
+                             + Cell(PileTables.Spiral, RebarXTables.Length) + ".";
                     return true;
                 case PileRules.RingLongerThanStock:
                     title = data.Text("type") + "'s ring is " + data.Mm("length") + " mm long, longer than the " + data.Mm("stock") + " mm stock bar.";

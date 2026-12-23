@@ -209,9 +209,6 @@ namespace mbi.rebarx.ui.results
                                           + " bars by " + data.Mm(CuttingKeys.Rise) + " mm, so that it runs from "
                                           + data.Mm(CuttingKeys.RaisedFrom) + " to " + data.Mm(CuttingKeys.RaisedTo) + " mm ("
                                           + data.Kg(CuttingKeys.Kg) + " kg a pile).");
-            if (data.Has(CuttingKeys.Cages))
-                words.Append(" The cages' joint moves with it: they are then "
-                             + And(Enumerable.Range(1, data.Count(CuttingKeys.Cages)).Select(j => data.Mm(CuttingKeys.Cage(j))).ToList()) + " mm long.");
             int longer = data.Count(CuttingKeys.Longer);
             for (int j = 1; j <= longer && !data.Failed; j++)
             {
@@ -244,6 +241,9 @@ namespace mbi.rebarx.ui.results
                              + (held == 1 ? "longer than one stock bar"
                                           : "cut from " + Spelled(cut) + " stock bars instead of " + Spelled(held)) + ".");
             }
+            if (data.Has(CuttingKeys.Cages))
+                words.Append(" The cages' joint moves with the lap: they are then "
+                             + And(Enumerable.Range(1, data.Count(CuttingKeys.Cages)).Select(j => data.Mm(CuttingKeys.Cage(j))).ToList()) + " mm long.");
             return words.ToString();
         }
 
