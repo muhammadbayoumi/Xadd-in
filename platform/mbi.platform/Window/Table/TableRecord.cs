@@ -227,6 +227,8 @@ namespace mbi.platform.window
                     part.Line.BackColor = theme.Background;
                 }
                 _colours.ApplyTo(part.Grid);
+                // One cell is selected at a time, and its ring shows it, as in the tables (#1887).
+                if (!_colours.IsContrast) part.Grid.DefaultCellStyle.SelectionBackColor = _colours.Background;
             }
             ColourProblems();
             AskForNativeParts();
@@ -588,7 +590,11 @@ namespace mbi.platform.window
                 if (e.Button == MouseButtons.Left && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)) EditBox(grid);
             };
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };
-            grid.CellPainting += (s, e) => PaintCell(grid, e);
+            grid.CellPainting += (s, e) =>
+            {
+                PaintCell(grid, e);
+                PaintRing(e);
+            };
             return grid;
         }
 
@@ -660,13 +666,80 @@ namespace mbi.platform.window
                 PasteReader reader;
                 if (!_pastes.TryGetValue(box, out reader))
                 {
-                    _pastes[box] = reader = new PasteReader(box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); });
+                    _pastes[box] = reader = new PasteReader(box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); },
+                                                                () => ShowCaret(box));
                     box.Disposed += (s, args) => _pastes.Remove(box);
+                    box.TextChanged += (s, args) =>
+                    {
+                        GrowTyped(box);
+                        ShowCaret(box);
+                    };
+                    // As it opens too, once it stands in its cell: the box is smaller than the cell, by the ring's room, so a
+                    // saved text can take a line more in it.
+                    box.GotFocus += (s, args) =>
+                    {
+                        GrowTyped(box);
+                        ShowCaret(box);
+                    };
                 }
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
                 reader.Lines = spec != null && spec.Lines;
             }
+        }
+
+        // The row grown for the text being typed, which a refit (the page's width changed) does not shrink; null when none is.
+        private DataGridViewRow _typedRow;
+
+        // The row grows as a wrapping text is typed (#1887), so that its lines show inside the ring, up to the page's height;
+        // EndTyping's FitColumns gives the row its own height again, Escape included.
+        private void GrowTyped(TextBox box)
+        {
+            var grid = (box as IDataGridViewEditingControl)?.EditingControlDataGridView;
+            if (!box.Multiline || !box.WordWrap || !box.Visible || grid?.CurrentRow == null || !grid.IsCurrentCellInEditMode) return;
+            // A line break at the end opens a line of its own, which a measure leaves out.
+            string text = box.Text.Length == 0 || box.Text.EndsWith("\n", StringComparison.Ordinal) ? box.Text + " " : box.Text;
+            int needed = TextRenderer.MeasureText(text, box.Font, new Size(Math.Max(1, box.ClientSize.Width), int.MaxValue),
+                                                  TextFormatFlags.TextBoxControl | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding
+                                                  | TextFormatFlags.NoPrefix).Height;
+            DataGridViewRow line = grid.CurrentRow;
+            int most = Math.Min(TableEditor.MostWidth, Math.Max(line.Height, ClientSize.Height));
+            int height = Math.Min(most, line.Height + needed - box.ClientSize.Height);
+            if (height <= line.Height) return;
+            _typedRow = line;
+            line.Height = height;
+            // Until it settles: Windows takes the page's new height for its scroll only at the layout after the one that sets
+            // it, and a scroll bar that comes in narrows the page. Four at most, so that it always ends.
+            Size before;
+            int tries = 0;
+            do
+            {
+                before = ClientSize;
+                PerformLayout();
+            }
+            while (++tries < 2 || (tries < 4 && before != ClientSize));
+            // The lines that had scrolled out of the smaller box come back, and the caret stays where it was.
+            int start = box.SelectionStart, length = box.SelectionLength;
+            box.Select(0, 0);
+            box.ScrollToCaret();
+            box.Select(start, length);
+            box.ScrollToCaret();
+            ShowCell(grid);
+        }
+
+        // The page follows the caret's line in a wrapping text, whether or not the row grew: lines pasted at once, an arrow key.
+        private void ShowCaret(TextBox box)
+        {
+            if (!box.Multiline || !box.Visible || !box.IsHandleCreated) return;
+            int line = box.GetLineFromCharIndex(box.SelectionStart + box.SelectionLength);
+            int first = box.GetFirstCharIndexFromLine(line);
+            int height = TextRenderer.MeasureText(" ", box.Font, Size.Empty, TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding).Height;
+            // Windows gives no place for a line that holds nothing yet, at the text's end: it is under the one before it.
+            int y = first < box.TextLength || line == 0 ? box.GetPositionFromCharIndex(Math.Max(0, first)).Y
+                                                         : box.GetPositionFromCharIndex(box.GetFirstCharIndexFromLine(line - 1)).Y + height;
+            int top = PointToClient(box.PointToScreen(new Point(0, y))).Y, bottom = top + height + TableEditorColours.RingWidth(_dpi) + 1;
+            if (top < 0) ScrollTo(Clamped(top - AutoScrollPosition.Y));
+            else if (bottom > ClientSize.Height) ScrollTo(Clamped(bottom - ClientSize.Height - AutoScrollPosition.Y));
         }
 
         // A value the platform's check refuses keeps the editor open, the row in the error's colour with the words on its
@@ -731,6 +804,7 @@ namespace mbi.platform.window
 
         private void EndTyping(DataGridView grid, int rowIndex)
         {
+            _typedRow = null;
             ClearPasteRefusal();
             ColumnSpec spec = TypedSpec(grid, rowIndex, grid.Columns[ValueName].Index);
             if (spec == null) return;
@@ -909,6 +983,16 @@ namespace mbi.platform.window
         /// </summary>
         private static object Ticked(CellValue shown) => shown.Kind == CellKind.Boolean ? (object)shown.Boolean : null;
 
+        // The selected cell's ring, over what the cell draws and as high as its row (#1887).
+        private void PaintRing(DataGridViewCellPaintingEventArgs e)
+        {
+            if (_colours.IsContrast || _loading || e.RowIndex < 0 || e.ColumnIndex < 0 || (e.State & DataGridViewElementStates.Selected) == 0) return;
+            if (!e.Handled) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            e.Handled = true;
+            _colours.DrawRing(e.Graphics, new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width, e.CellBounds.Height - 1), _dpi,
+                              AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom);
+        }
+
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)
         {
             if (e.RowIndex < 0)
@@ -1052,7 +1136,7 @@ namespace mbi.platform.window
                     int height = grown > one ? Math.Max(template, grown + Math.Max(0, template - one)) : template;
                     // Windows lets a row be no taller than a column is wide, and throws on a taller one (#1731).
                     height = Math.Min(TableEditor.MostWidth, height);
-                    if (line.Height == height) continue;
+                    if (line.Height == height || (line == _typedRow && height < line.Height)) continue;
                     line.Height = height;
                     resized = true;
                 }
@@ -1175,14 +1259,16 @@ namespace mbi.platform.window
             private readonly TextBox _box;
             private readonly Func<string> _clipboard;
             private readonly Action<bool> _read;
+            private readonly Action _pressed;
             internal bool Lines;
 
-            // read: told whether each read was refused (true) or worked (false).
-            internal PasteReader(TextBox box, Func<string> clipboard, Action<bool> read)
+            // read: told whether each read was refused (true) or worked (false). pressed: told of each key the box has taken.
+            internal PasteReader(TextBox box, Func<string> clipboard, Action<bool> read, Action pressed)
             {
                 _box = box;
                 _clipboard = clipboard;
                 _read = read;
+                _pressed = pressed;
                 box.HandleCreated += (s, e) => AssignHandle(box.Handle);
                 box.HandleDestroyed += (s, e) => ReleaseHandle();
                 if (box.IsHandleCreated) AssignHandle(box.Handle);
@@ -1213,6 +1299,7 @@ namespace mbi.platform.window
                     return;
                 }
                 base.WndProc(ref m);
+                if (m.Msg == WmKeyDown) _pressed();
             }
         }
 
@@ -1229,6 +1316,16 @@ namespace mbi.platform.window
         /// </summary>
         internal sealed class RecordValueCell : DataGridViewTextBoxCell
         {
+            /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+            public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                        DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                        bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+            {
+                window.RingRoom.Take((DataGridView as RecordGrid)?.RingRoom ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+                base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                            singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
+            }
+
             /// <inheritdoc />
             protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                         TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
@@ -1358,6 +1455,12 @@ namespace mbi.platform.window
             {
                 _record = record;
             }
+
+            /// <summary>The room the selected value's ring takes from its typing box; none in a contrast theme (#1887).</summary>
+            internal Padding RingRoom => _record._colours.IsContrast ? Padding.Empty : new Padding(TableEditorColours.RingWidth(_record._dpi));
+
+            /// <summary>In a pack the ring shows the current value, and Windows' dotted box would be a second frame (#1887).</summary>
+            protected override bool ShowFocusCues => _record._colours.IsContrast && base.ShowFocusCues;
 
             /// <summary>Turns the wheel over the grid, for tests: true when the grid left the turn to no one else.</summary>
             internal bool Turn(int delta)

@@ -24,9 +24,6 @@ namespace mbi.platform.window
         /// <summary>The leading edge of a row with a role, in logical pixels (grid.css@86c813ec:66-69, «a stronger left border»).</summary>
         private const int RowEdgeWidth = 2;
 
-        /// <summary>The width of the frame a selected waiting cell takes, in logical pixels (#147 N3).</summary>
-        private const int SelectionFrameWidth = 2;
-
         /// <summary>The width of the frame a waiting cell takes under a contrast theme, in logical pixels (#147 S4).</summary>
         private const int ContrastFrameWidth = 2;
 
@@ -883,6 +880,17 @@ namespace mbi.platform.window
             return words.Length == 0 ? rowWords : rowWords + "\n" + words;
         }
 
+        // The gravest of what GlyphOf's words say.
+        private Severity SeverityOf(DataGridViewCell cell)
+        {
+            if (cell == _refusal) return Severity.Error;
+            Severity own = MarkOf(cell)?.Severity ?? Severity.Warning;
+            var row = cell.OwningRow?.Tag as TableEditorRow;
+            bool first = Keyed && row != null && cell.OwningColumn == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            Mark whole = first ? RowMarkOf(row) : null;
+            return whole != null && whole.Severity > own ? whole.Severity : own;
+        }
+
         // Puts the row's own mark on its first cell. The column is laid out once, for the first glyph it gets: a read may mark
         // every row, and a column's room looks at all of them (#984's gate).
         private void ShowRowMark(DataGridViewRow gridRow)
@@ -990,21 +998,20 @@ namespace mbi.platform.window
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
             if (row == null) return false;
             // A selection the grid does not draw (record row 10) frames and edges the cell as an unselected one.
-            bool selected = (e.State & DataGridViewElementStates.Selected) != 0 && !SelectionHiddenAt(e.RowIndex, e.ColumnIndex);
+            bool selected = SelectionFillsAt(e.RowIndex, e.ColumnIndex);
             bool waiting = _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
             bool leading = Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
             // A contrast theme has no role colour: only an added row's edge, in WindowText (#147 N4).
             Color? edge = HighContrast ? (row.Pending == RowPending.Added ? SystemColors.WindowText : (Color?)null) : RoleOf(row);
-            bool framed = waiting && (HighContrast || selected);
+            bool framed = waiting && HighContrast;
             if (!(edge.HasValue && leading) && !framed) return false;
 
             if (paintCell) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
             var cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
             if (framed)
             {
-                Rectangle at = HighContrast ? Rectangle.Inflate(cell, -Scaled(ContrastFrameGap), -Scaled(ContrastFrameGap)) : cell;
-                Color frameColour = HighContrast ? (selected ? SystemColors.HighlightText : SystemColors.WindowText) : SelectionFrame();
-                using (var pen = new Pen(frameColour, Scaled(HighContrast ? ContrastFrameWidth : SelectionFrameWidth)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                Rectangle at = Rectangle.Inflate(cell, -Scaled(ContrastFrameGap), -Scaled(ContrastFrameGap));
+                using (var pen = new Pen(selected ? SystemColors.HighlightText : SystemColors.WindowText, Scaled(ContrastFrameWidth)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
                     e.Graphics.DrawRectangle(pen, at.X, at.Y, at.Width - 1, at.Height - 1);
             }
             if (edge.HasValue && leading)
@@ -1020,10 +1027,6 @@ namespace mbi.platform.window
             e.Handled = true;
             return true;
         }
-
-        /// <summary>A selected waiting cell's frame: Windows' highlight, or its text colour where the highlight is under 3:1 on the fill (#147 N3).</summary>
-        internal Color SelectionFrame() =>
-            PackColours.ContrastRatio(SystemColors.Highlight, _colours.WaitingBack) >= 3.0 ? SystemColors.Highlight : SystemColors.HighlightText;
 
         private Font Struck() => _struck ?? (_struck = new Font(Font, FontStyle.Strikeout));
 

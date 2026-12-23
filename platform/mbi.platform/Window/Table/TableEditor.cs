@@ -588,9 +588,10 @@ namespace mbi.platform.window
             FormatAnswers(e, row, look.Italic);
             // Record row 10 (#1377): the current cell's own selection is not drawn while the grid has neither the focus nor
             // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Any other selected cell, such
-            // as the rest of a Shift+arrow block, and a row selected whole keep Windows' highlight, as DataGridView draws them
-            // with or without the focus (stage 5's re-check, reviewer B; round 3).
-            if (SelectionHiddenAt(e.RowIndex, e.ColumnIndex))
+            // as the rest of a Shift+arrow block, and a row selected whole keep the selection's look, as DataGridView draws them
+            // with or without the focus (stage 5's re-check, reviewer B; round 3). In a pack the current cell takes no fill
+            // even then: its ring shows it (#1887).
+            if (SelectionUnfilledAt(e.RowIndex, e.ColumnIndex))
             {
                 e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
                 e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
@@ -731,7 +732,8 @@ namespace mbi.platform.window
         /// <summary>Draws the current row again, as its shade and its cell's selection show or go (record row 10, #1698).</summary>
         private void InvalidateCurrentRow()
         {
-            if (CurrentCell != null) InvalidateRow(CurrentCell.RowIndex);
+            if (_manySelected) Invalidate(); // the cells round the current one draw its side too
+            else if (CurrentCell != null) InvalidateRow(CurrentCell.RowIndex);
         }
 
         /// <inheritdoc />
@@ -817,11 +819,15 @@ namespace mbi.platform.window
             {
                 if (CurrentRowShownAt(e.RowIndex)) e.CellStyle.BackColor = _colours.CurrentRow.Value;
                 if (IsNewRowLineAt(e.RowIndex)) e.CellStyle.ForeColor = NewRowColour(e.RowIndex);
-                PaintCurrentBar(e);
+                // No arrow: the bar on the first cell is the current row's one mark (#1887). A contrast theme has no bar.
+                if (HighContrast) return;
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentBackground);
+                e.Handled = true;
                 return;
             }
             PaintCell(e);
-            if (!RowHeadersVisible && Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible)) PaintCurrentBar(e);
+            if (Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible)) PaintCurrentBar(e);
+            PaintSelectionRing(e);
         }
 
         /// <summary>
@@ -995,6 +1001,7 @@ namespace mbi.platform.window
                 if (IsHandleCreated) EndEditing();
                 _italic?.Dispose();
                 DisposeAnswerFonts();
+                DisposeSigns();
                 _text?.Dispose();
                 _headerText?.Dispose();
                 _menu.Dispose();
@@ -1144,13 +1151,13 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The × in its state, with the focus cue when it is the current cell (#147 item 19): a 26-px block, rounded-md, in
+        /// The × in its state; the selection's ring shows it is the current cell (#1887): a 26-px block, rounded-md, in
         /// the pack's colours under the pointer or pressed. Under a contrast theme, Windows' push button
         /// (<c>ButtonRenderer</c>), the cell less 1 px each side, so 29 × 25 at 100 % (#147 item 27).
         /// </summary>
         private void PaintDelete(DataGridViewCellPaintingEventArgs e)
         {
-            e.PaintBackground(e.ClipBounds, false);
+            e.PaintBackground(e.ClipBounds, !HighContrast && SelectionFillsAt(e.RowIndex, e.ColumnIndex));
             e.Handled = true;
             PushButtonState state = DeleteState(e.RowIndex);
             bool focused = ContainsFocus && CurrentCell != null && CurrentCell.RowIndex == e.RowIndex && CurrentCell.ColumnIndex == e.ColumnIndex;
@@ -1178,7 +1185,6 @@ namespace mbi.platform.window
             Color mark = state == PushButtonState.Disabled ? _colours.DeleteOff : _colours.DeleteFore;
             TextRenderer.DrawText(e.Graphics, DeleteText, Font, block, mark,
                                   TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            if (focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(block, -Scaled(2), -Scaled(2)), mark, e.CellStyle.BackColor);
         }
 
         /// <summary>
@@ -1232,8 +1238,7 @@ namespace mbi.platform.window
         private void OnChoiceEditorHandleCreated(object sender, EventArgs e) => AskForNativeField((ComboBox)sender);
 
         /// <summary>
-        /// The colours: the pack's, or, under a Windows contrast theme, Windows' own (#147 N4), with selection in Windows'
-        /// highlight in every theme (#147 N3), from the one helper the record uses too (<see cref="TableEditorColours.ApplyTo"/>,
+        /// The colours: the pack's, or, under a Windows contrast theme, Windows' own (#147 N4), from the one helper the record uses too (<see cref="TableEditorColours.ApplyTo"/>,
         /// #1074); then the row menu's.
         /// </summary>
         private void ApplyColours()
