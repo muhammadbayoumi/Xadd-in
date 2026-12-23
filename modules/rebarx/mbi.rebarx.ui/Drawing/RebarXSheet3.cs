@@ -163,7 +163,7 @@ namespace mbi.rebarx.ui.drawing
                 SectionsLayout sections = Place(type, cuts, details, ratio, out refusal);
                 if (refusal == null) return sections;
             }
-            throw new InvalidOperationException(refusal);
+            throw RebarXSheet2.NoFit(refusal);
         }
 
         // One step of the ladder (the page's PlaceSheet): the units down a column, 2 mm apart, a new column 6 mm to the right

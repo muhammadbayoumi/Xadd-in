@@ -66,6 +66,18 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void No_scene_describes_itself_in_the_words_the_module_gives()
+        {
+            using (var form = new Form())
+            using (TestCanvas canvas = InForm(form, null))
+            {
+                canvas.NoSceneText = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
+                Assert.Equal(canvas.NoSceneText, canvas.AccessibilityObject.Description);
+                Assert.Equal(0, canvas.AccessibilityObject.GetChildCount());
+            }
+        }
+
+        [Fact]
         public void An_empty_scene_says_its_message_and_has_no_children()
         {
             using (var form = new Form())

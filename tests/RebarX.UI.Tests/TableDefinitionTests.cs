@@ -85,6 +85,7 @@ namespace RebarX.UI.Tests
                     "Bottom cover | Number | optional | mm",
                     "Bars past zone change | Choice | optional |  | None; One lap; Typed length",
                     "Length past zone change | Number | optional | mm",
+                    "Stagger of the laps in a bundle | Choice | optional |  | 1.3 laps; One lap",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -98,7 +99,7 @@ namespace RebarX.UI.Tests
                 [PileTables.Longitudinal] = new[]
                 {
                     "Type | Text | required | ", "No. | Number | required | ", "Length | Number | required | mm",
-                    "Count | Number | required | ", "Bar | Number | required | mm",
+                    "Count | Number | required | ", "Bar | Number | required | mm", "Bars per bundle | Number | optional | ",
                 },
                 [PileTables.Spiral] = new[]
                 {
@@ -182,7 +183,8 @@ namespace RebarX.UI.Tests
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
                     + " or " + RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " takes the one in Settings; a blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)
                     + " is counted from Piles. Units: millimetres.",
-                Zones(PileTables.Longitudinal, "longitudinal bars"),
+                Zones(PileTables.Longitudinal, "longitudinal bars", " Its Count is every bar, bundled or not; Bars per bundle is 2 or 3 where they "
+                                                                   + "stand side by side in bundles, and blank for single bars."),
                 Zones(PileTables.Spiral, "spiral"),
                 Zones(PileTables.Rings, "rings"),
                 "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one "
@@ -198,10 +200,10 @@ namespace RebarX.UI.Tests
             // The three tables of the sheet's blocks (#1264) are pinned by SheetPartiesTests.Descriptions_NameEveryColumn.
             Assert.Equal(expected, RebarXTables.All.Take(7).Select(t => t.Layout.Description));
 
-            string Zones(string table, string bars)
+            string Zones(string table, string bars, string more = "")
                 => "Each zone of a type's " + bars + ", numbered from the top of the cage by its " + RebarXTables.HeaderOf(table, RebarXTables.Zone)
                    + ". It runs its " + RebarXTables.HeaderOf(table, RebarXTables.Length)
-                   + " down from where the zone above it ended, the first from the top. Units: millimetres.";
+                   + " down from where the zone above it ended, the first from the top." + more + " Units: millimetres.";
         }
 
         /// <summary>
@@ -241,14 +243,14 @@ namespace RebarX.UI.Tests
         }
 
         // #1132's inputs the core holds (#1488) before the workbook gives them: #1132's build plan step 3 adds their
-        // columns and takes this list away. #1501's bundles too: its second part adds their column and setting.
+        // columns and takes this list away.
         private static readonly string[] NotReadYet =
         {
             PileTables.CslTubeDiameter, PileTables.CslAboveCutOff, PileTables.SpacerFewest, PileTables.SpacerSpacing,
             PileTables.OverCasting, PileTables.PositionTolerance, PileTables.VerticalityTolerance, PileTables.ConcreteGrade,
             PileTables.Slump, PileTables.ConcreteMethod, PileTables.ConcreteTests, PileTables.SteelGrade,
             PileTables.TestPileTitle, PileTables.SettingOutPiles, PileTables.CoordinateGrid, PileTables.CslTubes,
-            PileTables.TestPile, PileTables.Platform, PileTables.BarsPerBundle, PileTables.BundleLapStagger,
+            PileTables.TestPile, PileTables.Platform,
         };
 
         [Fact]
@@ -307,6 +309,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromNumber(PilePreferences.DefaultBottomCover),    // 75 mm below the cage (#1304)
                 CellValue.FromText("None"),     // the bars that stop end at their zone (#1494, #1500)
                 CellValue.Empty,                // no length past it
+                CellValue.FromText("1.3 laps"), // a bundle's laps, EN 1992-1-1's (#1494 -7955087371, #1501)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

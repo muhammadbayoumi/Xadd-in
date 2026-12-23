@@ -59,10 +59,8 @@ namespace mbi.rebarx.ui.drawing
         // into a thin cap leave less under the frame (#1707's gate: H32 under a 1000 mm cap). It then stands under the lowest
         // piece, the title's foot 8.7 mm down and the note as far under it as above: 17.05 mm of the 20 that RebarXSheet2 leaves
         // between the cage's foot and the frame, at the level of the elevation's own name.
-        private const double HeadingRoomMm = 17.7, FootTitleMm = 8.7;
-
-        // How far a piece may lie outside its run and still be the run's.
-        private const double WithinMm = 1;
+        internal const double HeadingRoomMm = 17.7;
+        private const double FootTitleMm = 8.7;
 
         // The direction the words and a lap's length read in: from below, up the page.
         private const double Reading = Math.PI / 2;
@@ -84,7 +82,6 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentException">
         /// The exaggeration is not one a scene takes (<see cref="Scene.TakesExaggeration"/>), or the version is blank.
         /// </exception>
-        /// <exception cref="InvalidOperationException">A run of the schedule has no piece among the type's bar lines (<see cref="Pieces"/>).</exception>
         internal static Scene Draw(PileTypeSchedule type, string version, double exaggeration, bool heading = true)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -97,21 +94,18 @@ namespace mbi.rebarx.ui.drawing
             double foot = double.PositiveInfinity;         // the lowest piece's end
             IReadOnlyList<BarLap> laps = Laps(type);
             int i = 0;
-            foreach (IGrouping<(double From, double To, double Bar), ScheduleBar> run in Runs(type))
+            foreach (IReadOnlyList<CageBar> pieces in Runs(type))
             {
-                List<ScheduleBar> bars = run.ToList();
-                IReadOnlyList<CageBar> pieces = Pieces(bars, type.Lines);
                 double x = i * ColumnMm * across;          // the run's line (s2:661)
-                string role = PileRoles.Bar(type, run.Key.Bar);
+                string role = PileRoles.Bar(type, pieces[0].Bar);
                 linesRole = linesRole ?? role;
 
-                // A run's count is its bar lines, the lines that hold its last piece (Lines): a full stock bar's PerPile counts
-                // every full bar of its lines, and the page counts lines (s2:667).
-                int count = Lines(type.Lines, pieces[pieces.Count - 1].Mark);
+                // A run's count is its bar lines (s2:667): a full stock bar's PerPile counts every full bar of its lines.
+                int count = type.Lines.Count(line => line.Bars.Any(bar => bar.Run == pieces[0].Run));
                 for (int j = 0; j < pieces.Count; j++)
                 {
                     CageBar piece = pieces[j];
-                    ScheduleBar bar = Scheduled(bars, piece);
+                    ScheduleBar bar = type.Bars.First(b => b.Role == BarRole.Longitudinal && b.Mark == piece.Mark);
                     var entity = new EntityRef(PileEntities.Bar, piece.Mark);
                     // A lapped bar stands to the left of the bar it laps (s2:663).
                     double xx = x - (j % 2 == 1 ? BarGapMm * across : 0);
@@ -131,7 +125,7 @@ namespace mbi.rebarx.ui.drawing
 
                     // s2:672-678: the lap this bar starts with the run's bar above it (Laps), from this bar's top to that bar's
                     // end, drawn 1.5 to 2.5 mm right of the run's line, and its words along it.
-                    foreach (BarLap lap in laps.Where(started => Same(started.Below, piece) && pieces.Any(other => Same(other, started.Above))))
+                    foreach (BarLap lap in laps.Where(started => Same(started.Below, piece) && started.Above.Run == piece.Run))
                     {
                         double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, low = Metres(-lap.To);
                         texts.Add(new Polyline(pile, new[] { new Point2(x1, from), new Point2(x2, from), new Point2(x2, low), new Point2(x1, low) },
@@ -174,30 +168,18 @@ namespace mbi.rebarx.ui.drawing
         internal static double HeadingReachMm(int runs) => runs == 1 ? TitleWidthMm - OneRunTitleOffMm : 0;
 
         /// <summary>
-        /// A run's pieces: the stock bars (<see cref="CageBar"/>s) among <paramref name="lines"/> that are counted in the run's
-        /// own schedule bars (<paramref name="run"/>), each distinct one taken once, top first. The core cuts every bar line of
-        /// a run alike, so its lines repeat the same pieces. A bar of another run of the same size is not the run's, though it
-        /// may lie within the run's length: P1's 01 and 03 both run from the pile cap to 11 m, in two runs. A piece lies within
-        /// its run to within a millimetre.
+        /// The type's longitudinal runs in the core's order (<see cref="CageBar.Run"/>), each its distinct stock bars, top first:
+        /// a run's bar lines are cut alike, so they repeat its pieces. The bars of a bundle start, end and are sized together but
+        /// are cut apart, each a run and a column of its own (#1501). <see cref="RebarXSheet2"/> sizes the runs' place by these.
         /// </summary>
-        /// <param name="run">The run: the type's longitudinal bars of one start, end and size, in mark order.</param>
-        /// <param name="lines">The type's bar lines.</param>
-        /// <returns>The run's pieces, in order of where they start.</returns>
-        /// <exception cref="InvalidOperationException">No bar line holds a piece of the run: the message names the run's bars.</exception>
-        internal static IReadOnlyList<CageBar> Pieces(IReadOnlyList<ScheduleBar> run, IReadOnlyList<CageLine> lines)
+        /// <param name="type">The pile type's schedule.</param>
+        internal static IReadOnlyList<IReadOnlyList<CageBar>> Runs(PileTypeSchedule type)
         {
-            var marks = new HashSet<string>(run.Select(b => b.Mark), StringComparer.Ordinal);
-            double bar = run[0].Bar, from = run[0].From, to = run[0].To;
-            List<CageBar> pieces = lines.SelectMany(line => line.Bars)
-                                        .Where(piece => marks.Contains(piece.Mark) && piece.Bar == bar
-                                                        && piece.From >= from - WithinMm && piece.To <= to + WithinMm)
-                                        .GroupBy(piece => (piece.Mark, piece.From, piece.To)).Select(g => g.First())
-                                        .OrderBy(piece => piece.From).ThenBy(piece => piece.Mark, StringComparer.Ordinal).ToList();
-            if (pieces.Count == 0)
-                throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
-                    "The longitudinal run {0} ({1:g} mm bars, {2} to {3} mm) has no piece among the pile type's bar lines: its main bars are not drawn.",
-                    string.Join(", ", run.Select(b => b.Mark)), bar, from, to));
-            return pieces;
+            return type.Lines.SelectMany(line => line.Bars).GroupBy(piece => piece.Run).OrderBy(run => run.Key)
+                             .Select(run => (IReadOnlyList<CageBar>)run.GroupBy(piece => (piece.Mark, piece.From, piece.To)).Select(g => g.First())
+                                                                       .OrderBy(piece => piece.From)
+                                                                       .ThenBy(piece => piece.Mark, StringComparer.Ordinal).ToList())
+                             .ToList();
         }
 
         /// <summary>
@@ -233,23 +215,11 @@ namespace mbi.rebarx.ui.drawing
             return laps.OrderBy(lap => lap.From).ThenBy(lap => lap.Below.Mark, StringComparer.Ordinal).ToList();
         }
 
-        // Whether two stock bars are one piece: of one mark, from and to one place. The bar lines of a run repeat its pieces.
+        // Whether two stock bars are one piece: of one run and mark, from and to one place. The bar lines of a run repeat its pieces.
         private static bool Same(CageBar one, CageBar other)
         {
-            return string.Equals(one.Mark, other.Mark, StringComparison.Ordinal) && one.From == other.From && one.To == other.To;
-        }
-
-        // The type's longitudinal runs, each its bars of one start, end and size, in the schedule's order: as RebarXSheet2 sizes
-        // their place by them (s2:112-140, runs()).
-        private static IEnumerable<IGrouping<(double From, double To, double Bar), ScheduleBar>> Runs(PileTypeSchedule type)
-        {
-            return type.Bars.Where(b => b.Role == BarRole.Longitudinal).GroupBy(b => (b.From, b.To, b.Bar));
-        }
-
-        // A piece's schedule bar: the run's bar with its mark, which holds the bar's cut length.
-        private static ScheduleBar Scheduled(List<ScheduleBar> run, CageBar piece)
-        {
-            return run.First(b => b.Mark == piece.Mark);
+            return one.Run == other.Run && string.Equals(one.Mark, other.Mark, StringComparison.Ordinal)
+                   && one.From == other.From && one.To == other.To;
         }
 
         // A size or depth the core gives in mm, as the scene takes it: metres.

@@ -5,10 +5,12 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.cad;
+using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 using mbi.window.core;
@@ -44,6 +46,9 @@ namespace mbi.rebarx.ui
         private const int SectionHeightDip = 240;
         // The sheet's canvas: as high as the elevation's, so the A1 shows whole across the pane. The session's own value.
         private const int SheetHeightDip = 480;
+        // A sheet's canvas while it says why there is no sheet (#1748): room for the sentence on four lines, and short enough
+        // to be whole in the smallest window's pane. This session's own value, from the gallery's 600 x 400 picture.
+        internal const int NoSheetHeightDip = 120;
 
         /// <summary>The accessible name of the group of the tab's two views.</summary>
         internal const string ViewPickerName = "View";
@@ -83,13 +88,16 @@ namespace mbi.rebarx.ui
         private ComboBox _picker;
         private DrawingCanvas _elevation;
         private readonly List<DrawingCanvas> _sections = new List<DrawingCanvas>();
+        // The "Not drawn" lines, one for each type left out, in the body's order.
+        private readonly List<Label> _notDrawn = new List<Label>();
         private PileDrawings _drawings;
         // The mark of the type the canvases show.
         private string _shownMark;
         // The canvases whose paint failed (DrawingCanvas.DrawFailed), made again before they show another type.
         private readonly HashSet<DrawingCanvas> _failed = new HashSet<DrawingCanvas>();
-        // The view a press is on while the reads a model change brought inside it are held, and those reads (HoldForPress).
-        private RadioButton _pressedView;
+        // The view, the drawing or the link a press is on while the reads a model change brought inside it are held, and those
+        // reads (HoldForPress).
+        private Control _pressed;
         private IReadOnlyDictionary<TableSchema, ReadResult> _heldReads;
         // The tab's two views, a choice of two under the list of types (the session's own form: a ComboBox for two items
         // hides one of them), and the sheet's canvas, made the first time the sheet is shown.
@@ -109,9 +117,12 @@ namespace mbi.rebarx.ui
         private TabRead _read;
         private string _sheetMark;
         private Sheet _sheet;
+        // Why that mark has no sheet 2 (NoSheetText), or null where it has one.
+        private string _noSheet;
         // The sections sheet of the mark last asked of (#1521), kept as the sheet 2 is.
         private string _sectionsMark;
         private Sheet _sectionsSheet;
+        private string _noSectionsSheet;
         // The timer that takes "Saved …" from the status line again.
         private Timer _savedTimer;
 
@@ -132,9 +143,9 @@ namespace mbi.rebarx.ui
             _reads = reads;
             _statusChanged = statusChanged;
             // No confirm: the save dialog is the question. Each acts only while the chosen type has a sheet.
-            Export = new PageAction(ExportPdfAction, ExportPdfText, null, new ButtonAction(() => Run(false), HasSheet), new[]
+            Export = new PageAction(ExportPdfAction, ExportPdfText, null, new ButtonAction(() => Run(false), HasSheet, WhyNoExport), new[]
             {
-                new PageAction(ExportCadAction, ExportCadText, null, new ButtonAction(() => Run(true), HasSheet)),
+                new PageAction(ExportCadAction, ExportCadText, null, new ButtonAction(() => Run(true), HasSheet, WhyNoExport)),
             });
         }
 
@@ -143,6 +154,12 @@ namespace mbi.rebarx.ui
         /// their export (A2.3).
         /// </summary>
         internal PageAction Export { get; }
+
+        /// <summary>
+        /// Opens the issues that stop a pile type, by its mark (#1439): what a press on its "Not drawn" line does. Null, where
+        /// RebarX's tables are not checked, leaves the lines words alone. Set before the body is made.
+        /// </summary>
+        internal Action<string> ShowWhatStops { get; set; }
 
         /// <summary>The status line's item that says which file was saved last, for a few seconds after; null otherwise.</summary>
         internal StatusItem Saved { get; private set; }
@@ -168,9 +185,9 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// Forgets what the tab read, as the content calls it at each Recognize and at each change it follows, then fills the
         /// body again from <paramref name="reads"/>, if it was made and the window still holds it, keeping the chosen mark
-        /// when it is still drawn, and else the first. Reads that come inside a press on a view are held, and the refill is
+        /// when it is still drawn, and else the first. Reads that come inside a press on a view or a drawing are held, and the refill is
         /// done when the press is over; until then the tab answers from the reads its body shows (<see cref="HoldForPress"/>,
-        /// <see cref="ReadsShown"/>, #1574).
+        /// <see cref="ReadsShown"/>, #1574, #1603).
         /// </summary>
         internal void Refill(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
@@ -180,11 +197,11 @@ namespace mbi.rebarx.ui
         }
 
         // The refill itself, at once or when the press that held it is over: forget what the tab read, then fill the body again
-        // keeping the chosen mark, if the window still holds the body.
-        private void Redo(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        // keeping the chosen mark, if the window still holds the body. The drawing the press was on, if any, keeps its place.
+        private void Redo(IReadOnlyDictionary<TableSchema, ReadResult> reads, DrawingCanvas pressed = null)
         {
             _readOf = null;
-            if (_body != null && !_body.IsDisposed && !_body.Disposing) Fill(reads, _picker?.SelectedItem as string);
+            if (_body != null && !_body.IsDisposed && !_body.Disposing) Fill(reads, _picker?.SelectedItem as string, pressed);
         }
 
         // The reads the tab answers from: the content's; or while a press holds newer ones, those its body shows, so that the
@@ -218,8 +235,10 @@ namespace mbi.rebarx.ui
             _read = null;
             _sheetMark = null;
             _sheet = null;
+            _noSheet = null;
             _sectionsMark = null;
             _sectionsSheet = null;
+            _noSectionsSheet = null;
             try
             {
                 _read = ReadOf(reads);
@@ -234,11 +253,27 @@ namespace mbi.rebarx.ui
 
         // Replaces what the body holds with the drawings of the reads: the list, what is left out, and the chosen type's
         // canvases; or the label that says nothing can be drawn, under the types left out when there are any.
-        // Where types are drawn before and after, the list and the views stay the controls they were (#1574). A press on one
-        // of them first moves the focus, a value left open in a table is confirmed as the focus leaves it, and that model
-        // change refills the tab inside the press: a control made again in its place never saw the button go down, so the
-        // press was lost.
-        private void Fill(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark)
+        // A "Not drawn" line stays too while its type is left out, types drawn or not (#1439).
+        // Where types are drawn before and after, the list, the views and the canvases stay the controls they were (#1574,
+        // #1603). A press on one of them first moves the focus, a value left open in a table is confirmed as the focus leaves
+        // it, and that model change refills the tab inside the press: a control made again in its place never saw the button
+        // go down, so the press was lost.
+        // A kept canvas is fitted, with nothing selected, as a new one is; but the one a press was on keeps its place and what
+        // the press selected, while the type it shows stays.
+        private void Fill(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark, DrawingCanvas pressed = null)
+        {
+            _body.SuspendLayout();
+            try
+            {
+                Replace(reads, keepMark, pressed);
+            }
+            finally
+            {
+                _body.ResumeLayout();
+            }
+        }
+
+        private void Replace(IReadOnlyDictionary<TableSchema, ReadResult> reads, string keepMark, DrawingCanvas pressed)
         {
             PileDrawings drawings = Current(reads)?.Drawings;
             bool drawn = drawings != null && drawings.Types.Count > 0;
@@ -246,8 +281,12 @@ namespace mbi.rebarx.ui
             Control views = drawn && InBody(_sheetChoice?.Parent) ? _sheetChoice.Parent : null;
             bool keepSheet = _sheetChoice != null && _sheetChoice.Checked;
             bool keepSections = _sectionsChoice != null && _sectionsChoice.Checked;
+            DrawingCanvas[] canvases = drawn ? Canvases().ToArray() : new DrawingCanvas[0];
+            Label[] notDrawn = NotDrawnLines(drawings);
             foreach (Control old in _body.Controls.Cast<Control>().ToArray())
-                if (old != picker && old != views) old.Dispose();
+                if (old != picker && old != views && !canvases.Contains(old) && !notDrawn.Contains(old)) old.Dispose();
+            _notDrawn.Clear();
+            _notDrawn.AddRange(notDrawn);
             _picker = picker;
             if (views == null)
             {
@@ -256,17 +295,20 @@ namespace mbi.rebarx.ui
                 _sectionsChoice = null;
                 _views = null;
             }
-            _sheetCanvas = null;
-            _elevation = null;
-            _sections.Clear();
-            _failed.Clear();
+            if (canvases.Length == 0)
+            {
+                _sheetCanvas = null;
+                _elevation = null;
+                _sections.Clear();
+                _failed.Clear();
+            }
             _drawings = null;
 
             if (!drawn)
             {
                 // No type disappears without its reason (#310 -7736065657), drawn or not (#1357 fault a): the list stays above
                 // the empty state, which is in front so that it docks last and fills what the list leaves.
-                if (drawings != null && drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
+                foreach (Label line in notDrawn) Stack(line);
                 Stack(new Label { Text = DrawingCanvas.EmptyText, Dock = DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter });
                 return;
             }
@@ -283,13 +325,20 @@ namespace mbi.rebarx.ui
                 _picker.Items.AddRange(marks);
             }
             Stack(_picker);
-            if (drawings.LeftOut.Count > 0) Stack(LeftOutList(drawings));
+            foreach (Label line in notDrawn) Stack(line);
 
             Stack(views ?? Views(keepSheet || keepSections));
 
             int index = keepMark == null ? -1 : _picker.Items.IndexOf(keepMark);
             PileTypeDrawing chosen = drawings.Types[Math.Max(0, index)];
-            _elevation = Canvas(ElevationCaption(chosen.Mark), ElevationHeightDip);
+            foreach (DrawingCanvas canvas in canvases)
+            {
+                Stack(canvas);
+                if (canvas == pressed && chosen.Mark == _shownMark) continue;
+                canvas.Select(default(EntityRef));
+                canvas.FitToExtents();
+            }
+            if (_elevation == null) _elevation = Canvas(ElevationCaption(chosen.Mark), ElevationHeightDip);
             Show(chosen);
             // Views made again show the sections sheet again where the type kept has one, else its sheet 2. Views kept hold
             // what was checked, and SectionsView keeps or takes away their sections sheet's view (#1574).
@@ -301,57 +350,100 @@ namespace mbi.rebarx.ui
         // Whether the body the window holds now holds the control: one the window asked for again holds none of the last's.
         private bool InBody(Control control) => _body != null && control != null && !control.IsDisposed && control.Parent == _body;
 
+        // The canvases the body holds, from top to bottom: the elevation, the sections, and the sheet's once it was shown.
+        private IEnumerable<DrawingCanvas> Canvases() => new[] { _elevation }.Concat(_sections).Concat(new[] { _sheetCanvas }).Where(InBody);
+
         private void PickerChanged(object sender, EventArgs e) => Choose();
 
-        // A press on a view takes the focus as the button goes down, and a value left open in a table is confirmed as the focus
-        // leaves it: the model change comes inside the press. Its reads are held until the press is over, so the press ends on
-        // the view it began on, whatever the refill moves or makes again. A "Not drawn" line above the views comes or goes,
-        // and with nothing drawn the views go (#1574). True when the reads are held. A refill outside a press drops what was held.
+        // A press on a view, a drawing or a "Not drawn" link takes the focus as the button goes down, and a value left open in a
+        // table is confirmed as the focus leaves it: the model change comes inside the press. Its reads are held until the press is over, so the
+        // press ends on the control it began on, whatever the refill moves or makes again. A "Not drawn" line above the views
+        // comes or goes, and with nothing drawn the views go (#1574); a drawing fitted again would have another bar under the
+        // pointer (#1603). True when the reads are held. A refill outside a press drops what was held.
         private bool HoldForPress(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
-            RadioButton pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
-                : new[] { _drawingsChoice, _sheetChoice, _sectionsChoice }.FirstOrDefault(view => view != null && InBody(view.Parent) && view.Focused);
+            Control pressed = (Control.MouseButtons & MouseButtons.Left) == 0 ? null
+                : new Control[] { _drawingsChoice, _sheetChoice, _sectionsChoice }.Where(view => InBody(view?.Parent))
+                    .Concat(Canvases()).Concat(_notDrawn.Where(InBody))
+                    .FirstOrDefault(control => control.Focused);
             if (pressed == null)
             {
                 _heldReads = null;
                 return false;
             }
             _heldReads = reads;
-            if (_pressedView != pressed)
+            if (_pressed != pressed)
             {
-                // A view whose press never ended, its body let go, waits for nothing any more.
-                if (_pressedView != null) _pressedView.MouseCaptureChanged -= PressOver;
-                _pressedView = pressed;
+                // A control whose press never ended, its body let go, waits for nothing any more.
+                if (_pressed != null) _pressed.MouseCaptureChanged -= PressOver;
+                _pressed = pressed;
                 pressed.MouseCaptureChanged += PressOver;
-                // The view takes the capture once the focus has moved; a press that leaves it without one has nothing to wait for.
+                // The control takes the capture once the focus has moved; a press that leaves it without one has nothing to wait for.
                 pressed.BeginInvoke(new Action(() =>
                 {
-                    if (_pressedView == pressed && !pressed.Capture) PressOver(pressed, EventArgs.Empty);
+                    if (_pressed == pressed && !pressed.Capture) PressOver(pressed, EventArgs.Empty);
                 }));
             }
             return true;
         }
 
-        // The press on the view is over: the button came up and the view let the capture go, or the view never took it. The
-        // refill the press held is done, and the window redraws, as it does after the content's refill.
+        // The press is over: the button came up and the control let the capture go, or it never took it. The refill the press
+        // held is done, and the window redraws, as it does after the content's refill.
         private void PressOver(object sender, EventArgs e)
         {
-            if (sender != _pressedView) return;
-            _pressedView.MouseCaptureChanged -= PressOver;
-            _pressedView = null;
+            if (sender != _pressed) return;
+            Control pressed = _pressed;
+            pressed.MouseCaptureChanged -= PressOver;
+            // Windows' link lets the capture go before it is followed, and the refill may take its line away: it waits for that.
+            if (pressed is LinkLine)
+                pressed.BeginInvoke(new Action(() =>
+                {
+                    if (_pressed == pressed) EndPress();
+                }));
+            else EndPress();
+        }
+
+        private void EndPress()
+        {
+            var drawing = _pressed as DrawingCanvas;
+            _pressed = null;
             IReadOnlyDictionary<TableSchema, ReadResult> reads = _heldReads;
             _heldReads = null;
             if (reads == null) return;
-            Redo(reads);
+            Redo(reads, drawing);
             _context?.Redraw();
         }
 
-        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657).
-        private static Label LeftOutList(PileDrawings drawings) => new Label
+        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). An Error's line is a link to
+        // the issues that stop the type (#1439); a proportion's is words alone, as the drawings leave that type out by a rule of
+        // their own and no issue need say it. A type's line stays the control it was while its words do.
+        private Label[] NotDrawnLines(PileDrawings drawings)
         {
-            Text = string.Join(Environment.NewLine, drawings.LeftOut.Select(t => "Not drawn: " + t.Mark + " (" + t.Reason + ")")),
-            Dock = DockStyle.Top, AutoSize = true,
-        };
+            if (drawings == null) return new Label[0];
+            return drawings.LeftOut.Select(type =>
+            {
+                string words = "Not drawn: " + type.Mark + " (" + type.Reason + ")";
+                return _notDrawn.FirstOrDefault(line => InBody(line) && line.Text == words) ?? NotDrawnLine(type, words);
+            }).ToArray();
+        }
+
+        private Label NotDrawnLine(PileLeftOut type, string words)
+        {
+            Label line = null;
+            if (type.Reason == PileLeftOutReason.Error && ShowWhatStops != null)
+            {
+                LinkLine link = _context.CreateLink(words);
+                string mark = type.Mark;
+                if (link != null) link.LinkClicked += (sender, e) =>
+                {
+                    if (e.Button == MouseButtons.Left) ShowWhatStops(mark);
+                };
+                line = link;
+            }
+            if (line == null) line = new Label { Text = words, AutoSize = true, UseMnemonic = false };
+            line.Dock = DockStyle.Top;
+            return line;
+        }
 
         // The choice of the views, the sheet's chosen when it was before a Recognize. The sections sheet's view joins them for a
         // type that has one (SectionsView).
@@ -405,19 +497,20 @@ namespace mbi.rebarx.ui
             ShowView();
         }
 
-        // The type chosen in the list, drawn. When the export can act on one type and not on the other, the window redraws,
-        // so the split follows the type: it acts only on a type with a sheet.
+        // The type chosen in the list, drawn. When the export can act on one type and not on the other, or is off for another
+        // reason (#1748), the window redraws, so the split follows the type: it acts only on a type with a sheet.
         private void Choose()
         {
             if (_drawings == null || _picker == null || _picker.SelectedIndex < 0) return;
             bool hadSheet = Exportable(_shownMark);
+            string was = WhyNoExport(_shownMark);
             Show(_drawings.Types[_picker.SelectedIndex]);
-            if (HasSheet() != hadSheet) _context?.Redraw();
+            if (HasSheet() != hadSheet || WhyNoExport() != was) _context?.Redraw();
         }
 
         // The view chosen: the elevation and the sections, or in their place the chosen type's sheet 2, or its sections sheet,
         // on the sheet's canvas, capped for paper (a sheet's world unit is the millimetre, #1167 -7902199164; #1306 item 2). A
-        // type with no such sheet shows the canvas's empty words.
+        // type with no such sheet says so there, and why (NoSheetText, #1748).
         private void ShowView()
         {
             if (_sheetChoice == null || _elevation == null) return;
@@ -438,6 +531,7 @@ namespace mbi.rebarx.ui
             _sheetCanvas.Visible = true;
             Sheet shown = sections ? SectionsSheetOf(_shownMark) : SheetOf(_shownMark);
             Scene scene = null;
+            string none = shown != null ? null : sections ? _noSectionsSheet : _noSheet;
             try
             {
                 if (shown != null) scene = SheetScene.Of(shown);
@@ -446,8 +540,11 @@ namespace mbi.rebarx.ui
             {
                 _context?.Log?.Warning("RebarX could not show sheet " + (sections ? SectionsSheet : "2") + " of pile type " + _shownMark
                                        + " (" + ex.GetType().Name + ").");
+                none = DrawingCanvas.FailureText;
             }
+            _sheetCanvas.NoSceneText = none;
             _sheetCanvas.Scene = scene;
+            FitHeight(_sheetCanvas, SheetHeightDip);
         }
 
         // Sets the canvases' scenes and names to the type's, making the section canvases again when their count differs. A
@@ -505,7 +602,8 @@ namespace mbi.rebarx.ui
 
         private static void FitHeight(DrawingCanvas canvas, int heightDip)
         {
-            int height = DpiScale.ToPixels(heightDip, canvas.Dpi);
+            bool words = canvas.Scene == null && canvas.NoSceneText != null;
+            int height = DpiScale.ToPixels(words ? NoSheetHeightDip : heightDip, canvas.Dpi);
             if (canvas.Height != height) canvas.Height = height;
         }
 
@@ -535,6 +633,66 @@ namespace mbi.rebarx.ui
         internal static string SectionsSheetCaption(string mark) => SectionsSheetView + ", " + mark;
 
         // ---- Sheet 2 and its export (#1315) ----
+
+        /// <summary>
+        /// Why a type has no sheet, in words for the user (#1748; #296 may reword them): the view of the sheet says it in the
+        /// drawing's place, and the export gives it as the reason it is off. It names a cause only where the refusal is one of
+        /// that kind. The refusal's own message stays out: it names boxes of the sheet, and may hold a cell's text.
+        /// </summary>
+        /// <param name="mark">The type's mark.</param>
+        /// <param name="sheet">The sheet as its view names it: «Sheet 2».</param>
+        /// <param name="type">The type's schedule.</param>
+        /// <param name="refusal">What the sheet's making threw.</param>
+        internal static string NoSheetText(string mark, string sheet, PileTypeSchedule type, Exception refusal)
+        {
+            string why = RebarXSheet2.IsNoFit(refusal) ? "its drawings don't fit on the sheet"
+                : !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type)) ? "its Cage length is too long or too short to draw on the sheet"
+                : "RebarX couldn't draw it";
+            return mark + " has no " + sheet + ": " + why + ".";
+        }
+
+        /// <summary>
+        /// Why a type has no sheet where the lists beside the drawings overfill their column: it names the list whose
+        /// shortening is enough, either one where each is, or both where neither is (#1776 item 1).
+        /// </summary>
+        /// <param name="mark">The type's mark.</param>
+        /// <param name="sheet">The sheet as its view names it: «Sheet 2».</param>
+        /// <param name="over">How much more height the blocks need than their column has, in mm.</param>
+        /// <param name="references">How many references are typed.</param>
+        /// <param name="projectLines">How many lines of the notes block the project's notes take, their heading included.</param>
+        internal static string ListsTooLongText(string mark, string sheet, double over, int references, int projectLines)
+        {
+            bool byReferences = SheetBlockContent.ReferencesHeightMm(references) - SheetBlockContent.ReferencesHeightMm(0) >= over;
+            bool byNotes = SheetBlockContent.NotesHeightMm(projectLines) - SheetBlockContent.NotesHeightMm(0) >= over;
+            const string table = "the References table", notes = "Project notes in Settings";
+            string shorten = byReferences == byNotes ? table + (byReferences ? " or " : " and ") + notes : byReferences ? table : notes;
+            return mark + " has no " + sheet + ": the lists beside the drawings don't fit on it. Shorten " + shorten + ".";
+        }
+
+        // The words of a sheet's refusal: the lists' where they are too long, or else NoSheetText's.
+        private static string WhyNoSheet(string mark, string sheet, PileTypeSchedule type, TabRead project, Exception refusal)
+        {
+            double? over = RebarXSheet2.ListsOver(refusal);
+            if (over == null) return NoSheetText(mark, sheet, type, refusal);
+            int projectLines = SheetNotes.Lines(type, project.Preferences, project.Notes).Count
+                             - SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()).Count;
+            return ListsTooLongText(mark, sheet, over.Value, project.References.Count, projectLines);
+        }
+
+        /// <summary>Why the export is off where the tables are read and no pile type is drawn (#1615's last case; #296 may reword it).</summary>
+        internal const string NothingDrawnText = "No pile type is drawn, so there's no sheet to export.";
+
+        // Why the export is off for the chosen type: the reason of the first of its sheets that does not compose, as it writes
+        // them together or not at all. Null, the window's own words, where the reads are not usable.
+        private string WhyNoExport() => WhyNoExport(ChosenMark());
+
+        private string WhyNoExport(string mark)
+        {
+            if (Current(ReadsShown()) == null) return null;
+            if (mark == null) return NothingDrawnText;
+            if (SheetOf(mark) == null) return _noSheet;
+            return NeedsSectionsSheet(mark) && SectionsSheetOf(mark) == null ? _noSectionsSheet : null;
+        }
 
         // Whether the chosen type's sheets compose: the split's condition.
         private bool HasSheet() => Exportable(ChosenMark());
@@ -569,6 +727,7 @@ namespace mbi.rebarx.ui
             if (_sheetMark == mark) return _sheet;
             _sheetMark = mark;
             _sheet = null;
+            _noSheet = null;
             PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             if (type == null) return null;
             try
@@ -584,6 +743,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _context?.Log?.Warning("RebarX has no sheet 2 of pile type " + mark + " (" + ex.GetType().Name + ").");
+                _noSheet = WhyNoSheet(mark, SheetView, type, project, ex);
             }
             return _sheet;
         }
@@ -598,6 +758,7 @@ namespace mbi.rebarx.ui
             if (_sectionsMark == mark) return _sectionsSheet;
             _sectionsMark = mark;
             _sectionsSheet = null;
+            _noSectionsSheet = null;
             PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             if (type == null || !RebarXSheet3.Needed(type)) return null;
             try
@@ -610,6 +771,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _context?.Log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + mark + " (" + ex.GetType().Name + ").");
+                _noSectionsSheet = WhyNoSheet(mark, SectionsSheetView, type, project, ex);
             }
             return _sectionsSheet;
         }

@@ -442,6 +442,181 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Export_WhereNoTypeIsDrawn_SaysSo()
+        {
+            // No spiral zone (Z-02) leaves P1, the only type, out: the window's own «Not available yet» said nothing of it (#1439).
+            var reader = Reader.Example();
+            reader.Add(new[] { Sheet.Read(RebarXTables.SpiralZones) });
+            using (var content = Content(new Context(), reader))
+            using (content.CreateTabBody(RebarXDrawingTab.TabId))
+                Assert.Equal((ButtonState.Inactive, "No pile type is drawn, so there's no sheet to export."), (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
+        }
+
+        [Fact]
+        public void SheetView_OfATypeWithNoSheet2_SaysSoAndWhy_AndExportGivesTheReason()
+        {
+            // At 700 mm across the ring detail passes its box (#1608), so P1 has no sheet 2: the view was blank and the export
+            // off, with no word of either (#1748).
+            const string why = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
+            using (var content = Content(new Context(), NarrowP1()))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Choices(body)[1].Checked = true;
+                DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1");
+                Assert.Null(sheet.Scene);
+                Assert.Equal(why, sheet.NoSceneText);
+                // The words stand under the views, on screen in the smallest window: a sheet's height put them below its foot.
+                Assert.Equal(RebarXDrawingTab.NoSheetHeightDip * sheet.Dpi / 96, sheet.Height);
+                PageAction export = Export(content);
+                Assert.Equal((ButtonState.Inactive, why), (Slot(export).State, Slot(export).ReasonText));
+                Assert.Equal(why, Slot(export.Alternatives.Single()).ReasonText);
+            }
+        }
+
+        [Fact]
+        public void SheetView_OfATypeWhoseSectionsSheetIsRefused_SaysSo_AndTheWordsGoWithTheType()
+        {
+            // P5's sheet 2 composes at 2700 mm across and its sheet 3 does not. The export writes both or neither, so it gives
+            // sheet 3's reason on every view (#1748).
+            const string why = "P5 has no Sheet 3: its drawings don't fit on the sheet.";
+            using (var content = Content(new Context(), FourCuts(2700)))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                picker.SelectedItem = "P5";
+                Assert.Equal(why, Slot(Export(content)).ReasonText);
+                Choices(body)[1].Checked = true;
+                DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P5");
+                Assert.NotNull(sheet.Scene);
+                Assert.Null(sheet.NoSceneText);
+                Choices(body)[2].Checked = true;
+                Assert.Null(sheet.Scene);
+                Assert.Equal(why, sheet.NoSceneText);
+
+                Assert.Equal(RebarXDrawingTab.NoSheetHeightDip * sheet.Dpi / 96, sheet.Height);
+
+                picker.SelectedItem = "P1";
+                Assert.NotNull(sheet.Scene);
+                Assert.Null(sheet.NoSceneText);
+                Assert.Equal(480 * sheet.Dpi / 96, sheet.Height);
+                Assert.Null(Slot(Export(content)).ReasonText);
+            }
+        }
+
+        [Fact]
+        public void ChoosingAnotherTypeWithNoSheet_RedrawsTheWindow_SoTheExportsReasonNamesIt()
+        {
+            // The export stays off from P1 to P5, and its reason changes (#1748).
+            var context = new Context();
+            Reader reader = FourCuts(2700);
+            object[][] types = Example.Rows()[PileTables.Types];
+            types[0] = (object[])types[0].Clone();
+            types[0][1] = 700;
+            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, types.Concat(new[] { Sheet.Row("P5", 2700, 75, 18000, null) }).ToArray()) });
+            using (var content = Content(context, reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                ComboBox picker = body.Controls.OfType<ComboBox>().Single();
+                Assert.Equal("P1", picker.SelectedItem);
+                Assert.StartsWith("P1 has no Sheet 2", Slot(Export(content)).ReasonText);
+                int redraws = context.Redraws;
+                picker.SelectedItem = "P5";
+                Assert.StartsWith("P5 has no Sheet 3", Slot(Export(content)).ReasonText);
+                Assert.Equal(redraws + 1, context.Redraws);
+            }
+        }
+
+        [Theory]
+        [InlineData(200, 1, "the References table")]
+        [InlineData(1, 200, "Project notes in Settings")]
+        [InlineData(38, 1, "the References table")]     // fits, but would leave the key plan no room (#1786)
+        // 33 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
+        [InlineData(33, 37, "the References table or Project notes in Settings")]
+        [InlineData(100, 100, "the References table and Project notes in Settings")]
+        public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
+        {
+            // The lists beside the drawings overfill their column: the view and the export name the list whose shortening is
+            // enough, and the words go once it is shorter (#1776 item 1).
+            string why = "P1 has no Sheet 2: the lists beside the drawings don't fit on it. Shorten " + shorten + ".";
+            Reader reader = Lists(references, notes);
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Choices(body)[1].Checked = true;
+                Assert.Equal(why, SheetCanvas(body).NoSceneText);
+                Assert.Equal(why, Slot(Export(content)).ReasonText);
+
+                reader.Add(ListTables(1, 1));
+                PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
+                                              .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
+                Assert.True(Slot(recognize).Press());
+                Choices(body)[1].Checked = true;
+                Assert.NotNull(SheetCanvas(body).Scene);
+                Assert.Null(SheetCanvas(body).NoSceneText);
+                Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
+            }
+        }
+
+        [Fact]
+        public void SheetView_WhereTheListsAreTooLong_SaysSoOfSheet3Too()
+        {
+            Reader reader = FourCuts();
+            reader.Add(ListTables(200, 1));
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
+                Choices(body)[2].Checked = true;
+                Assert.Equal("P5 has no Sheet 3: the lists beside the drawings don't fit on it. Shorten the References table.",
+                             body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5").NoSceneText);
+            }
+        }
+
+        private static DrawingCanvas SheetCanvas(Panel body) =>
+            body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1");
+
+        // The example with that many references and lines of project notes.
+        private static Reader Lists(int references, int notes)
+        {
+            Reader reader = Reader.Example();
+            reader.Add(ListTables(references, notes));
+            return reader;
+        }
+
+        private static TableSnapshot[] ListTables(int references, int notes) => new[]
+        {
+            Sheet.Read(RebarXTables.References, Enumerable.Range(1, references).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray()),
+            Example.Settings(Example.SettingsRow().Concat(new object[]
+            {
+                Typed[0], Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),
+            }).ToArray()),
+        };
+
+        [Fact]
+        public void NoSheetWords_SayOnlyWhatIsKnown()
+        {
+            PileTypeSchedule type = PileSchedule.Build(PileInput.Read(Example.Workbook()).Project).Types.First();
+            InvalidOperationException fit = Assert.Throws<InvalidOperationException>(
+                () => RebarXSheet2.Check(new[] { ("a", Bounds.Of(new[] { new Point2(0, 0), new Point2(9999, 9999) })) }, Bounds.Of(new[] { new Point2(0, 0), new Point2(1, 1) })));
+            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXDrawingTab.NoSheetText("P1", "Sheet 2", type, fit));
+            // A bar missing from the schedule, or an arc over a full turn (#1456): no cause the user can be told.
+            Assert.Equal("P1 has no Sheet 2: RebarX couldn't draw it.",
+                         RebarXDrawingTab.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
+        }
+
+        // The example's tables with P1 made 700 mm across.
+        private static Reader NarrowP1()
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            Reader reader = Reader.Example();
+            object[] p1 = (object[])rows[PileTables.Types][0].Clone();
+            p1[1] = 700;
+            rows[PileTables.Types][0] = p1;
+            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types]) });
+            return reader;
+        }
+
+        [Fact]
         public void Export_AfterRecognize_WritesTheNewSectionsSheet()
         {
             // The sections sheet made of the tables read before is not kept past a Recognize, as sheet 2 is not

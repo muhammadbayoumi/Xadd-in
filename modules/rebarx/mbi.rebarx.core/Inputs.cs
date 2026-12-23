@@ -19,6 +19,15 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double MaxCageLength = 200000;
 
+        /// <summary>
+        /// The largest pile diameter the core accepts, mm: V-01's range, the core's own, to catch typing mistakes. The window
+        /// reads it too, so that it shows no CSL tube count for a diameter V-01 refuses (#1132).
+        /// </summary>
+        public const double MaxDiameter = 10000;
+
+        /// <summary>The most CSL tubes a type may be given: V-01's range, the core's own, to catch typing mistakes (#1132).</summary>
+        public const double MaxCslTubes = 16;
+
         /// <summary>The smallest bar size the core accepts, mm: V-01's range, the core's own.</summary>
         public const double MinBar = 4;
 
@@ -202,7 +211,7 @@ namespace mbi.rebarx.core
         /// <summary>Column: a pile type's CSL tube count, as typed, in the types table (#1132).</summary>
         public const string CslTubes = "CslTubes";
 
-        /// <summary>Column: whether a pile type is a test pile, in the types table (#1132).</summary>
+        /// <summary>Column: whether a pile type is a test pile (<see cref="mbi.rebarx.core.TestPile"/>), in the types table (#1132).</summary>
         public const string TestPile = "TestPile";
 
         /// <summary>Column: a pile's working platform level, m, in the piles table (#1132).</summary>
@@ -531,6 +540,16 @@ namespace mbi.rebarx.core
         Yes = 1,
     }
 
+    /// <summary>Whether a pile type is a test pile (#1132): a list, as <see cref="OnKeyPlan"/> is, so a mistyped one is refused.</summary>
+    public enum TestPile
+    {
+        /// <summary>Not a test pile: the default, which a blank cell takes.</summary>
+        No = 0,
+
+        /// <summary>A test pile.</summary>
+        Yes = 1,
+    }
+
     /// <summary>
     /// The standard every bar's shape code, its dimension letters, the steel's letter and the ring's length are read from
     /// (#669: a RebarX setting, BS 8666 its first value; #1555: both editions stay in the settings, the owner's answer
@@ -594,6 +613,13 @@ namespace mbi.rebarx.core
         /// refuses a shorter lap; the window's Settings shows it as a fixed row (#1022).
         /// </summary>
         public const double MinimumLap = 300;
+
+        /// <summary>
+        /// How far below the pile head the first ring and the first spiral turn sit, mm, a fixed rule and no setting (#1561,
+        /// the owner's answer issuecomment-7965409129): ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
+        /// 3 in. (75 mm) from the top. The zones stay typed from the head, and Z-01 checks them from there.
+        /// </summary>
+        public const double FirstTransverseBelowHead = 75;
 
         /// <summary>
         /// The longitudinal lap a blank cell takes for a bar under <see cref="LargeBarFrom"/>, in bar diameters (#1368, the
@@ -945,9 +971,8 @@ namespace mbi.rebarx.core
         public double BottomCover { get; }
 
         // #1132's inputs (#1488). Each number is held as given, NaN when blank; its ...OrDefault is the value as typed, or
-        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it:
-        // nothing reads them yet, and step 3 of #1132, which hands them to the calculators, keeps each check's result
-        // first, as the type's BottomCoverOk does.
+        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it: a
+        // calculator reads the schedule's CheckedInputs, which hold none for a refused one.
 
         /// <summary>The CSL tubes' outside diameter, mm, as given; NaN when blank.</summary>
         public double CslTubeDiameter { get; }
@@ -1053,9 +1078,9 @@ namespace mbi.rebarx.core
         /// <param name="cslTubes">
         /// The CSL tube count, a whole number, as typed; null when blank, so the type takes <see cref="mbi.rebarx.core.CslTubes.Count"/>'s rule (#1132).
         /// </param>
-        /// <param name="testPile">Whether the type is a test pile (#1132); false when blank.</param>
+        /// <param name="testPile">Whether the type is a test pile (#1132), No when blank; a value outside the enum is refused.</param>
         public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles,
-                           double? bottomCover = null, double? cslTubes = null, bool testPile = false)
+                           double? bottomCover = null, double? cslTubes = null, TestPile testPile = TestPile.No)
         {
             Row = row;
             Mark = mark;
@@ -1096,8 +1121,8 @@ namespace mbi.rebarx.core
         /// <summary>The CSL tube count, as typed; null when blank: the type takes the rule's count (#1132).</summary>
         public double? CslTubes { get; }
 
-        /// <summary>Whether the type is a test pile (#1132).</summary>
-        public bool TestPile { get; }
+        /// <summary>Whether the type is a test pile (#1132), No when blank; a value outside the enum is refused.</summary>
+        public TestPile TestPile { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>

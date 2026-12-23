@@ -29,7 +29,7 @@ namespace mbi.rebarx.ui.drawing
         /// filled area with an arc outline, in the elevation's concrete role and wash (the owner's choice A, #1258), the spiral and the ring as arcs a fixed width on screen (where two ring marks meet at the
         /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
         /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
-        /// overlaps a size-change lap: all are drawn, side by side and touching. Each layer takes a role
+        /// overlaps a size-change lap, and a bundle has two or three (#1501): all are drawn, side by side and touching. Each layer takes a role
         /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
         /// type.
         /// </summary>
@@ -61,7 +61,7 @@ namespace mbi.rebarx.ui.drawing
             };
 
             // The spiral and the ring at the cut: one circle each, about the pile's axis.
-            ScheduleBar spiral = Holding(type, BarRole.Spiral, cut);
+            ScheduleBar spiral = cut.Spiral == null ? null : PileSections.SpiralBars(type, cut.Spiral).FirstOrDefault();
             if (spiral != null)
                 layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(PileScenes.SpiralRadius(type, spiral)), SpiralStroke) }, 1));
 
@@ -77,8 +77,9 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
             var dots = roles.ToDictionary(role => role, role => new List<Primitive>());
             IReadOnlyDictionary<double, string> rolesBySize = PileRoles.BarRolesBySize(type);
-            List<List<CageBar>> held = type.Lines.Select(line => line.Bars.Where(bar => Holds(bar.From, bar.To, cut.At)).ToList())
-                                                 .Where(here => here.Count > 0).ToList();
+            // The bars of a bundle share one place (CageBar.Place, #1501), so a zone of 13×2 bars has 13 of them.
+            List<List<CageBar>> held = type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At))
+                                                 .GroupBy(bar => bar.Place).Select(here => here.ToList()).ToList();
             for (int k = 0; k < held.Count; k++)
                 AddBars(dots, type, rolesBySize, held[k], Math.PI / 2 - FullTurn * k / held.Count);
 
@@ -89,13 +90,16 @@ namespace mbi.rebarx.ui.drawing
                 number++;
             }
 
-            return new Scene(Axis, layers, 1, version);
-        }
+            // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
+            // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
+            if (type.LongitudinalZones.Any(zone => zone.BarsPerBundle > 1))
+                layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
+                {
+                    new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
+                              LabelAlignment.Centre, 0, PileRoles.Annotation),
+                }, 3));
 
-        /// <summary>The first of a role's bars, in mark order, that holds the cut; null where none does.</summary>
-        private static ScheduleBar Holding(PileTypeSchedule type, BarRole role, SectionCut cut)
-        {
-            return type.Bars.FirstOrDefault(bar => bar.Role == role && Holds(bar.From, bar.To, cut.At));
+            return new Scene(Axis, layers, 1, version);
         }
 
         /// <summary>
@@ -141,13 +145,27 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The dots of one bar line's bars that hold the cut, added to their roles' lists. Each lies on the circle of the
-        /// spiral's inside diameter less the largest of them. One lies at the line's place; where two or three lap there,
+        /// The dots of one place's bars that hold the cut, added to their roles' lists. Each lies on the circle of the
+        /// spiral's inside diameter less the largest of them. One lies at the place; where a bundle's stand or more lap there,
         /// they lie side by side, each touching the next and all centred on the place, the first top down counter-clockwise
         /// of the next.
         /// </summary>
         private static void AddBars(Dictionary<string, List<Primitive>> dots, PileTypeSchedule type, IReadOnlyDictionary<double, string> rolesBySize,
                                     List<CageBar> here, double place)
+        {
+            foreach ((CageBar bar, double radius, double angle) in Around(type, here, place))
+            {
+                string role = rolesBySize[bar.Bar];
+                var centre = new Point2(Metres(radius * Math.Cos(angle)), Metres(radius * Math.Sin(angle)));
+                dots[role].Add(new Marker(new EntityRef(PileEntities.Bar, bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
+            }
+        }
+
+        /// <summary>
+        /// Where the bars that share one place round the cage stand, as <see cref="AddBars"/> draws them: each one's distance
+        /// from the pile's axis, mm, and its angle. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
+        /// </summary>
+        internal static IEnumerable<(CageBar Bar, double Radius, double Angle)> Around(PileTypeSchedule type, List<CageBar> here, double place)
         {
             double radius = (type.SpiralInsideDiameter.Value - here.Max(bar => bar.Bar)) / 2.0;      // mm
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
@@ -158,10 +176,7 @@ namespace mbi.rebarx.ui.drawing
             double angle = place + turns.Sum() / 2.0;
             for (int i = 0; i < here.Count; i++)
             {
-                CageBar bar = here[i];
-                string role = rolesBySize[bar.Bar];
-                var centre = new Point2(Metres(radius * Math.Cos(angle)), Metres(radius * Math.Sin(angle)));
-                dots[role].Add(new Marker(new EntityRef(PileEntities.Bar, bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
+                yield return (here[i], radius, angle);
                 if (i < turns.Length) angle -= turns[i];
             }
         }

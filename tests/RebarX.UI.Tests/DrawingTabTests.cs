@@ -231,11 +231,11 @@ namespace RebarX.UI.Tests
             using (var content = Content(new Context(), Reader.Of(tables)))
             using (Panel body = Body(content))
             {
-                Label list = Assert.IsType<Label>(Shown(body)[0]);
-                Assert.Equal("Not drawn: P1 (Error)" + Environment.NewLine + "Not drawn: P2 (Error)", list.Text);
-                // Tall enough for both lines: none is cut off.
-                Assert.True(list.PreferredHeight >= 2 * list.Font.Height, "preferred " + list.PreferredHeight);
-                Assert.True(list.Height >= list.PreferredHeight, "height " + list.Height + " < preferred " + list.PreferredHeight);
+                // One line for each type (#1439), in the types' order, each tall enough for its words.
+                Label[] lines = Shown(body).Take(2).Cast<Label>().ToArray();
+                Assert.Equal(new[] { "Not drawn: P1 (Error)", "Not drawn: P2 (Error)" }, lines.Select(l => l.Text));
+                Assert.All(lines, line => Assert.True(line.Height >= line.PreferredHeight, "height " + line.Height + " < preferred " + line.PreferredHeight));
+                Assert.True(lines[1].Top >= lines[0].Bottom);
             }
         }
 
@@ -273,8 +273,8 @@ namespace RebarX.UI.Tests
                 PileDrawings expected = Expected(Sheet.Workbook(TwoTypes(p2CageLength: 10000).ToArray()));
                 Assert.Equal("P2", Picker(body).SelectedItem);
                 AssertDraws(expected.Types[1], Canvases(body));
-                Assert.All(before, c => Assert.True(c.IsDisposed));
-                // The list is the one the tab had (#1574); the canvases are made again.
+                // The list and the canvases are those the tab had (#1574, #1603).
+                Assert.Equal(before, Canvases(body));
                 Assert.Same(pickerBefore, Picker(body));
                 Assert.False(pickerBefore.IsDisposed);
                 Assert.Equal(1, context.Redraws);
@@ -300,11 +300,15 @@ namespace RebarX.UI.Tests
                 ComboBox picker = Picker(body);
                 RadioButton[] views = Views(body);
                 views[1].Checked = true;
+                DrawingCanvas[] canvases = body.Controls.OfType<DrawingCanvas>().ToArray();
 
                 // P2's cage is cut shorter; both types are drawn still.
                 reader.Add(TwoTypes(p2CageLength: 10000));
                 RecognizeAgain(content);
 
+                // The canvases too, in the same order, so a press on a drawing is not lost either (#1603).
+                Assert.Equal(canvases, body.Controls.OfType<DrawingCanvas>());
+                Assert.All(canvases, c => Assert.False(c.IsDisposed));
                 Assert.Same(picker, Picker(body));
                 Assert.Equal(views, Views(body));
                 Assert.All(views, v => Assert.False(v.IsDisposed));
@@ -556,6 +560,74 @@ namespace RebarX.UI.Tests
                 Assert.True(body.IsDisposed);
                 Assert.Equal(made, context.Captions.Count);
                 Assert.Empty(context.Warnings);
+            }
+        });
+
+        // A press on a section holds a change that takes the section away: its type has fewer sections, or nothing is drawn. The
+        // section goes as its own press ends, and nothing is thrown (#1603).
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_section_the_change_takes_away_goes_once_its_press_ends(bool nothingDrawn) => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes(twoSpirals: true));
+            var context = new Context();
+            using (var content = Content(context, reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                Picker(body).SelectedItem = "P2";
+                DrawingCanvas section = Canvases(body).Last();
+                int before = Canvases(body).Length;
+                try
+                {
+                    LeftButton(down: true);
+                    Assert.True(section.Focus());
+                    reader.Add(nothingDrawn ? new[] { Sheet.Read(RebarXTables.PileTypes) } : TwoTypes());
+                    RecognizeAgain(content);
+                    Assert.False(section.IsDisposed);
+                    Assert.Equal(before, Canvases(body).Length);
+                    section.Capture = true;
+                    section.Capture = false;
+                }
+                finally
+                {
+                    LeftButton(down: false);
+                }
+                Application.DoEvents();
+
+                Assert.True(section.IsDisposed);
+                if (nothingDrawn) AssertNothingDrawn(body);
+                else
+                {
+                    Assert.True(Canvases(body).Length < before);
+                    AssertDraws(Expected(Sheet.Workbook(TwoTypes().ToArray())).Types[1], Canvases(body));
+                }
+                Assert.Empty(context.Warnings);
+            }
+        });
+
+        // A pane scrolled down to a section stays there when a value changes, as its drawings stay (#1603).
+        [Fact]
+        public void A_refill_keeps_the_panes_place() => OnSta(() =>
+        {
+            var reader = Reader.Of(TwoTypes());
+            using (var content = Content(new Context(), reader))
+            using (var form = new Form { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-20000, -20000), ShowInTaskbar = false })
+            {
+                Panel body = Body(content);
+                form.Controls.Add(body);
+                form.Show();
+                body.AutoScrollPosition = new System.Drawing.Point(0, 200);
+                Assert.Equal(-200, body.AutoScrollPosition.Y);
+
+                reader.Add(TwoTypes(p2CageLength: 10000));
+                RecognizeAgain(content);
+                Application.DoEvents();
+
+                Assert.Equal(-200, body.AutoScrollPosition.Y);
             }
         });
 
@@ -859,7 +931,7 @@ namespace RebarX.UI.Tests
                                        Assert.Single(content.Content.Page(RebarXContent.PilesPage).OtherActions).Action).Press());
 
         // A test that focuses and captures runs on a thread of its own, single-threaded as a window's is; what it threw fails it.
-        private static void OnSta(Action body)
+        internal static void OnSta(Action body)
         {
             Exception failure = null;
             var thread = new System.Threading.Thread(() =>

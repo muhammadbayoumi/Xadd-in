@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui.drawing
+{
+    /// <summary>
+    /// DETAIL: PILE HEAD, at the top of sheet 2's middle column (#1359): the pile's head in its cap, true to scale. It is rev
+    /// 7's cap section (step 10's cap_detail(), docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:165-218, cited as
+    /// "s10", as docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, "s2", changes it): the cap between its break lines,
+    /// the main bars going up into it, the spiral as its true helix, the first ring, the cap's thickness and the bars'
+    /// projection dimensioned, and CAP TOP, CUT-OFF and SOFFIT in one column. Every size comes from the schedule. A type
+    /// without a cap is drawn the same, its bars standing free over the cut-off.
+    /// </summary>
+    internal static class HeadDetailScene
+    {
+        /// <summary>The detail's name, here and on the elevation (s2:224).</summary>
+        internal const string Name = "DETAIL: PILE HEAD";
+
+        // The scales, finest first: rev 7's 1:20, then ISO 5455's next for a pile or a cap the slot does not hold at it.
+        private static readonly double[] Ratios = { 20, 50, 100, 200 };
+
+        // Down the slot, mm: over the highest level, room for its text or the breaks; under the pile's break, the name.
+        private const double TopMm = 7, FootMm = 11;
+
+        // Across, mm: left of the break, the thickness's dimension 8 mm out (s10:201) and its text; the least of the cap
+        // drawn beside the pile, for the projection's dimension 10 mm out from the bars (s10:204).
+        private const double LeftMm = 14, ThicknessOutMm = 8, ProjectionOutMm = 10, BesideMm = 15;
+
+        // The least of the pile drawn under the cut-off, mm of the model: rev 7's 300 (CAP_BELOW). More is drawn where the
+        // slot has the room, until the callouts beside it end level with the pile's break.
+        private const double LeastBelow = 300;
+
+        // The callouts, mm: their texts right of the pile's face, the first this far under the soffit, clear of its hung text.
+        private const double CalloutOutMm = 7, CalloutDownMm = 7.5;
+
+        /// <summary>The scale and the extents the detail is drawn with in its slot.</summary>
+        internal sealed class Plan
+        {
+            /// <summary>The scale, as 1:this.</summary>
+            internal double Ratio;
+
+            /// <summary>Half the cap's drawn width, or the pile's where there is no cap, mm of paper.</summary>
+            internal double Half;
+
+            /// <summary>How much of the pile is drawn under the cut-off, mm of the model.</summary>
+            internal double Below;
+
+            /// <summary>How far the slot's foot stands under the cut-off, mm of paper.</summary>
+            internal double Foot;
+        }
+
+        /// <summary>
+        /// How the detail is drawn in a slot of the size given: at the finest scale whose cap, levels, dimensions and callouts the
+        /// slot holds. The cap is drawn one pile diameter each side of the axis (s2, s10.CAP_HALF = D), or as far as the slot goes.
+        /// </summary>
+        internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
+        {
+            double over = Math.Max(0, Math.Max(type.Cap == null ? 0 : type.Cap.Thickness - type.Cap.Embedment, Projection(type)));
+            // The bars drawn are the first zone's: the detail stops where it does.
+            double deepest = Math.Min(type.Row.CageLength, type.LongitudinalZones[0].To), least = Math.Min(LeastBelow, deepest);
+            double room = widthMm - LeftMm - DetailParts.LevelsWidth(Levels(type, 1));
+            foreach (double ratio in Ratios)
+            {
+                double pile = type.Row.Diameter / 2 / ratio, below = (heightMm - TopMm - FootMm) * ratio - over;
+                double half = type.Cap == null ? pile + BesideMm : Math.Min(type.Row.Diameter / ratio, room / 2);
+                half = Math.Max(half, pile + BesideMm);
+                bool last = ratio == Ratios[Ratios.Length - 1];
+                if ((below < least || 2 * half > room) && !last) continue;
+                // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
+                double embedded = (type.Cap?.Embedment ?? 0) / ratio, drawn = least, callouts;
+                for (int count = 0; ; )
+                {
+                    int now = CalloutCount(type, ratio, drawn);
+                    callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
+                    if (now == count) break;
+                    count = now;
+                    drawn = Math.Max(drawn, Math.Min(Math.Min(below, callouts * ratio), deepest));
+                }
+                double foot = Math.Max(drawn / ratio, callouts) + FootMm;
+                if (foot + over / ratio + TopMm > heightMm + 1e-6 && !last) continue;
+                return new Plan { Ratio = ratio, Half = half, Below = drawn, Foot = foot };
+            }
+            throw new InvalidOperationException("The last scale is always taken.");
+        }
+
+        // How many callouts the detail has with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
+        private static int CalloutCount(PileTypeSchedule type, double ratio, double below)
+        {
+            var paper = new DetailParts.Paper(ratio);
+            return DetailParts.Rings(type, paper, 0, below).Callouts.Count + DetailParts.Spiral(type, paper, 0, below).Callouts.Count
+                   + DetailParts.BarsAt(type, 0).Select(b => b.Bar.Bar).Distinct().Count();
+        }
+
+        /// <summary>Where the scene's origin, the pile's axis at the cut-off, stands in the slot: the detail at its left, its name on its foot.</summary>
+        internal static Point2 Origin(Bounds slot, Plan plan)
+            => new Point2(slot.MinX + LeftMm + plan.Half, slot.MinY + plan.Foot);
+
+        /// <summary>Draws the detail as <paramref name="plan"/> gives it.</summary>
+        /// <param name="type">The pile type's schedule, which no Error stopped.</param>
+        /// <param name="plan">The scale and the extents.</param>
+        /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
+        internal static Scene Draw(PileTypeSchedule type, Plan plan, string version)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            if (plan == null) throw new ArgumentNullException(nameof(plan));
+            var paper = new DetailParts.Paper(plan.Ratio);
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
+            double sc = plan.Ratio, face = type.Row.Diameter / 2 / sc, half = plan.Half, foot = -plan.Below / sc;      // mm of paper
+            double soffit = type.Cap == null ? 0 : -type.Cap.Embedment / sc, top = type.Cap == null ? 0 : CapTop(type) / sc;
+
+            // The concrete: the cap to its soffit and the pile under it, so the head inside the cap is not washed twice.
+            var concrete = new List<Primitive> { Fill(pile, paper, -face, face, foot, soffit) };
+            Polyline Edge(params (double X, double Y)[] at)
+                => new Polyline(pile, at.Select(p => paper.P(p.X, p.Y)).ToArray(), false, PileStrokes.Concrete);
+            concrete.Add(Edge((-face, foot), (-face, 0), (face, 0), (face, foot)));
+            concrete.Add(Edge((-face - 4, foot), (-2, foot), (0, foot + 3), (2, foot - 3), (4, foot), (face + 4, foot)));
+            if (type.Cap != null)
+            {
+                concrete.Add(Fill(pile, paper, -half, half, soffit, top));
+                concrete.Add(Edge((-half, top), (half, top)));
+                foreach (int side in new[] { -1, 1 })
+                {
+                    double x = side * half, middle = (top + soffit) / 2;
+                    concrete.Add(Edge((x, soffit), (side * face, soffit)));
+                    concrete.Add(Edge((x, top + 3), (x, middle + 3), (x - 2 * side, middle + 1), (x + 2 * side, middle - 1), (x, middle - 3), (x, soffit - 3)));
+                }
+            }
+
+            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below);
+            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, 0, plan.Below);
+            List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
+            var layers = new List<Layer> { new Layer("head.concrete", PileRoles.Concrete, concrete, 0) };
+            if (spiral.Count > 0) layers.Add(new Layer("head.spiral", PileRoles.Spiral, spiral, 1));
+            if (rings.Count > 0) layers.Add(new Layer("head.ring", PileRoles.Ring, rings, 1));
+            foreach (IGrouping<double, (CageBar Bar, double X)> size in bars.GroupBy(b => b.Bar.Bar))
+            {
+                string role = PileRoles.Bar(type, size.Key);
+                layers.Add(new Layer("head.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => Math.Round(b.X, 3)).Select(b => b.First()).Select(b =>
+                    (Primitive)new Polyline(new EntityRef(PileEntities.Bar, b.Bar.Mark),
+                                            new[] { paper.M(b.X, -b.Bar.From), paper.M(b.X, -Math.Min(b.Bar.To, plan.Below)) }, false,
+                                            new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
+            }
+
+            var notes = new List<Primitive>();
+            notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc)));
+            var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit));
+            notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
+
+            double projection = Projection(type);
+            if (type.Cap != null)
+            {
+                // A line drawn down has its left on +x, so an offset out to the left is negative.
+                notes.Add(Dim(pile, paper, -half, top, soffit, ThicknessOutMm, type.Cap.Thickness));
+                // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
+                double over = top - projection / sc;
+                bool thin = top - soffit < 10;
+                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, thin ? top + 3 : (top + soffit) / 2),
+                                    over >= 8 || thin ? "PILE CAP" : "PILE\nCAP",
+                                    RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation));
+            }
+            if (projection > 0)
+            {
+                (CageBar highest, double x) = bars.Where(b => -b.Bar.From >= projection - BarCutting.Tolerance).OrderBy(b => b.X).First();
+                notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, projection / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
+            }
+            notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.5), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
+                                SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+            layers.Add(new Layer("head.texts", PileRoles.Annotation, notes, 1));
+            return new Scene(new Point2(0, 0), layers, 1, version);
+        }
+
+        /// <summary>
+        /// On the elevation, a dashed box round what the detail draws and a leader from it to the detail's name over the cap
+        /// (rev 7, s2:196-212; the owner's notes 4 and 5).
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <param name="plan">The detail's plan, for how much of the pile it shows.</param>
+        /// <param name="elevation">The elevation, whose cap's texts the box stays clear of.</param>
+        /// <param name="ratio">The elevation's scale across, as 1:this.</param>
+        /// <param name="exaggeration">Its vertical exaggeration.</param>
+        /// <param name="reach">How far from the axis its box lets it draw, mm of the model.</param>
+        /// <param name="room">How far over the cut-off its box lets it draw, mm of paper.</param>
+        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, Scene elevation, double ratio, double exaggeration, double reach, double room)
+        {
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
+            double mm = ratio / 1000, up = mm / exaggeration;                                  // a mm of paper, in metres
+            Point2 P(double x, double y) => new Point2(x * mm, y * up);
+            double Y(double over) => over * exaggeration / ratio;                              // the model's mm over the cut-off, on paper
+            double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110;
+            double cap = type.Cap == null ? 0 : CapTop(type);
+            // Over the bars' tops, or just inside the cap's where they stop in it.
+            double top = Projection(type) > cap || type.Cap == null ? Y(Projection(type)) + 3 : Y(cap);
+            // 6 mm out, or on a narrow pile short of the cut-off's level text, which ends 17 of the elevation's pixels out, and
+            // of the CAP TOP and SOFFIT texts either side: no line passes over a text (#1230). Never nearer than 1 mm to the pile.
+            double texts = elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                .Where(l => l.Text.StartsWith("CAP TOP ", StringComparison.Ordinal) || l.Text.StartsWith("SOFFIT ", StringComparison.Ordinal))
+                .Select(l => Math.Abs(l.Anchor.X) / mm - 0.55 * l.Size * PaperTransform.MillimetresPerInch / 96 * l.Text.Length)
+                .DefaultIfEmpty(double.PositiveInfinity).Min();
+            double right = Math.Max(face + 1, Math.Min(face + Math.Min(6, 15 * pixel), texts - 1));
+            double high = Math.Min(top - 1.5, room - 0.5), low = Y(-plan.Below) - 1;
+            // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
+            double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);
+            return new Layer("detail-box.head", PileRoles.Annotation, new Primitive[]
+            {
+                new Polyline(pile, new[] { P(-right, high), P(right, high), P(right, low), P(-right, low) }, true, DetailParts.DetailBox),
+                new Polyline(pile, new[] { P(right, high), P(x1, y1), P(x1 + 1.5, y1) }, false, DetailParts.Leader),
+                new Label(pile, P(x1 + 2.5, y1), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
+            }, 1);
+        }
+
+        /// <summary>How far the bars at the cut-off stand up over it, mm: the furthest one's start, as the core cut it.</summary>
+        private static double Projection(PileTypeSchedule type) => Math.Max(0, -DetailParts.BarsAt(type, 0).Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
+
+        // The cap's top over the cut-off, mm.
+        private static double CapTop(PileTypeSchedule type) => type.Cap.Thickness - type.Cap.Embedment;
+
+        // The levels, written as the elevation writes them, at 1:ratio.
+        private static IReadOnlyList<LevelText> Levels(PileTypeSchedule type, double ratio)
+        {
+            LevelText At(string name, double over) => new LevelText(name + " " + ElevationScene.Level(type, -over), over / ratio);
+            return type.Cap == null ? new[] { At("CUT-OFF", 0) }
+                                    : new[] { At("CAP TOP", CapTop(type)), At("CUT-OFF", 0), At("SOFFIT", -type.Cap.Embedment) };
+        }
+
+        private static Primitive Fill(EntityRef pile, DetailParts.Paper paper, double left, double right, double low, double high)
+            => new Polygon(pile, new[] { paper.P(left, low), paper.P(right, low), paper.P(right, high), paper.P(left, high) }, null, PileRoles.Concrete, null);
+
+        private static Primitive Dim(EntityRef entity, DetailParts.Paper paper, double x, double from, double to, double outMm, double length)
+            => new Dimension(entity, paper.P(x, from), paper.P(x, to), -outMm * paper.Mm, DetailParts.Length(length), RebarXSheet2.TextMm, SizeUnit.Paper,
+                             null, PileRoles.Annotation, DimensionTextSide.Above);
+    }
+}

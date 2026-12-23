@@ -268,7 +268,8 @@ namespace mbi.rebarx.ui
                     _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
                                                ShellContextValidation.Debounce);
                 if (_validator != null)
-                    _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageShowsTypes, _edits);
+                    _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageShowsTypes, _edits, NotRead);
+                if (_issues != null) _drawing.ShowWhatStops = _issues.ShowWhatStops;
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
@@ -322,6 +323,14 @@ namespace mbi.rebarx.ui
             string mark = PileInput.MarkOf(type);
             if (mark.Length > 0 && CageTypes().Contains(mark, PileMarks.Comparer)) ChooseCageType(mark);
         }
+
+        // The tables the checks ran without (#1805): one of the piles' seven that the service holds no read of, and one of the
+        // sheet's blocks' three where Excel refused it. A workbook made before those three lacks them rightly.
+        private IReadOnlyList<string> NotRead() =>
+            RebarXTables.All.Where(schema => !_edits.Current.Tables.ContainsKey(schema.TableId)
+                                             && (RebarXTables.BbsTables.Contains(schema)
+                                                 || _kept.Last(schema.TableId) is ReadResult last && last.Outcome != WriteOutcome.Missing))
+                            .Select(schema => schema.TableId).ToList();
 
         // The section a table's findings count in: the page that shows it, as the window's sidebar counts a page (design-shell
         // 5.3). Null for a table no page shows.
