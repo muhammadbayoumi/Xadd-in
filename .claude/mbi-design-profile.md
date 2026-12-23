@@ -86,7 +86,9 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
     for now. Colour still comes from the packs' tokens: where a pack holds the role a colour
     of v26's plays (its grey note is the pack's muted), that role's token is used, not v26's
     hex. A tone no pack holds, such as v26's green, stays the owner's choice, shown side by
-    side, and gets an Oxygen gap row if he takes it. WCAG 2.2 AA is not set aside. The shell
+    side, and gets an Oxygen gap row if he takes it. The typeface is shell, Segoe UI, not
+    v26's (#1644 issuecomment-7982497083); its sizes, weights and hierarchy are floor
+    values. WCAG 2.2 AA is not set aside. The shell
     stays the exception above's; every other concept page, another module's content and the
     ribbon keep the bar.
     The owner's words: «يتراجع على concept اما زيه او افضل منه» (#1644 issuecomment-7968946962) and
