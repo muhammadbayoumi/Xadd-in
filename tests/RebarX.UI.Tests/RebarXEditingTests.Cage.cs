@@ -122,6 +122,113 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_ValueRefusedAsAnotherTypeIsPressed_KeepsItsMarkForTheTypesReturn_UntilItTakesAValidOne()
+        {
+            // «12O00», a letter O in it, typed in P1's first zone and left open, then a press on P2. The cell takes 10000 back
+            // and says why, as it does when a page is left; the mark was lost with P1's rows, so back on P1 nothing said that
+            // the new length never went in (#1299 stage 8, reviewer 1 and the UI lane).
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.CagePage)[0]);
+                rig.Form.Show();
+                LeaveOpen(rig, grid, 0, "12O00");
+                PressType(rig, "P2");
+                Assert.Equal(new[] { "", "" }, LengthMarks(grid));
+
+                PressType(rig, "P1");
+                Assert.Equal(CellValue.FromNumber(10000), grid.Rows[0].Cells[LengthHeader].Value);
+                Assert.Contains("'Length' needs a number, not the text '12O00'", LengthMarks(grid)[0]);
+                Assert.Equal("", LengthMarks(grid)[1]);
+
+                // A second one, on P2, while P1's stands: each type finds its own.
+                PressType(rig, "P2");
+                LeaveOpen(rig, grid, 1, "6x");
+                PressType(rig, "P1");
+                Assert.Contains("'12O00'", LengthMarks(grid)[0]);
+                PressType(rig, "P2");
+                Assert.Equal("", LengthMarks(grid)[0]);
+                Assert.Contains("'6x'", LengthMarks(grid)[1]);
+
+                // A valid value takes the mark away for good, entered by moving to another cell, as Enter does, or by a press on
+                // another type.
+                PressType(rig, "P1");
+                LeaveOpen(rig, grid, 0, "12000");
+                grid.CurrentCell = grid.Rows[1].Cells[LengthHeader];
+                rig.Context.RunPosted();
+                Assert.Equal(new[] { "", "" }, LengthMarks(grid));
+                PressType(rig, "P2");
+                Assert.Contains("'6x'", LengthMarks(grid)[1]);
+                LeaveOpen(rig, grid, 1, "5000");
+                PressType(rig, "P1");
+                Assert.Equal(new[] { "", "" }, LengthMarks(grid));
+                PressType(rig, "P2");
+                Assert.Equal(new[] { "", "" }, LengthMarks(grid));
+                Assert.Equal(new[] { "P1|1|12000", "P2|1|6000", "P1|2|8000", "P2|2|5000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Theory]
+        [InlineData("sorted", "P1|2")]
+        [InlineData("added", "P1|2")]
+        [InlineData("deleted above", "P1|2")]
+        [InlineData("deleted", null)]
+        public void Cage_ValueRefusedOnAHiddenRow_NeverMarksAnotherRow(string change, string marked)
+        {
+            // P1's second zone refused a value and P2 is shown; the sheet's rows then change under it.
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.CagePage)[0]);
+                rig.Form.Show();
+                LeaveOpen(rig, grid, 1, "8x");
+                PressType(rig, "P2");
+
+                List<object[]> rows = TwoTypesRows()[PileTables.Longitudinal].ToList();
+                int refused = rows.FindIndex(r => Equals(r[0], "P1") && Convert.ToInt32(r[1]) == 2);
+                int first = rows.FindIndex(r => Equals(r[0], "P1") && Convert.ToInt32(r[1]) == 1);
+                if (change == "sorted") rows.Reverse();
+                else if (change == "added") rows.Insert(0, new object[] { "P1", 3 }.Concat(rows[refused].Skip(2)).ToArray());
+                else rows.RemoveAt(change == "deleted" ? refused : first);
+                store.Tables.Remove(PileTables.Longitudinal);
+                store.Put(PileTables.Longitudinal, rows.ToArray());
+                store.Changed(PileTables.Longitudinal);
+                rig.Context.RunPosted();
+                Application.DoEvents();
+
+                PressType(rig, "P1");
+                string[] keys = Shown(Descendants(rig.Form).OfType<TableView>().First()), marks = LengthMarks(grid);
+                Assert.Equal(marked == null ? new string[0] : new[] { marked }, keys.Where((k, i) => marks[i].Length > 0));
+            });
+        }
+
+        // Text typed into a row's Length and left open, as before a press elsewhere.
+        private static void LeaveOpen(Rig rig, TableEditor grid, int row, string text)
+        {
+            Application.DoEvents();
+            grid.Focus();
+            grid.CurrentCell = grid.Rows[row].Cells[LengthHeader];
+            Assert.True(grid.BeginEdit(true));
+            grid.EditingControl.Text = text;
+            grid.NotifyCurrentCellDirty(true);
+        }
+
+        // A press on a type of the row: it takes the focus, which closes a cell left open, then the click.
+        private static void PressType(Rig rig, string type)
+        {
+            RadioButton choice = Descendants(rig.Content.TypeRow).OfType<RadioButton>().Single(b => b.Text == type);
+            choice.Focus();
+            choice.PerformClick();
+            rig.Context.RunPosted();
+            Application.DoEvents();
+            Assert.Equal(type, rig.Content.CageType);
+        }
+
+        // Each shown zone's words on its Length's error glyph, the «*» row left out.
+        private static string[] LengthMarks(TableEditor grid) =>
+            Enumerable.Range(0, grid.RowCount - 1).Select(i => grid.Rows[i].Cells[LengthHeader].ErrorText ?? string.Empty).ToArray();
+
+        [Fact]
         public void Cage_TypeChosen_IsChosenAgainAfterPileTypesIsRefusedAndReadAgain()
         {
             // Excel refuses a table while a cell in it is being edited, and gives it again a moment later. Cage came back on P1,
