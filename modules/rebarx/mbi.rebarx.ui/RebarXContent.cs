@@ -244,6 +244,7 @@ namespace mbi.rebarx.ui
                 BuildContent();
                 _context?.Redraw();
             });
+            _drawing.NameOfTable = id => string.Join(" · ", new[] { SectionOf(id) == null ? null : TitleOf(SectionOf(id)), CaptionOf(id) }.Where(n => n != null));
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },

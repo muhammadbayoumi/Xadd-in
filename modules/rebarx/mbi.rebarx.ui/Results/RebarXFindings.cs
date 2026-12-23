@@ -34,22 +34,27 @@ namespace mbi.rebarx.ui.results
             cancellation.ThrowIfCancellationRequested();
             IReadOnlyList<Issue> issues = PileSchedule.Build(input.Project).Issues;
             cancellation.ThrowIfCancellationRequested();
+            // The core counts no passed checks, and the validator puts the snapshot's fingerprint on the set it shows.
+            return new FindingSet(Of(input, issues).Select(f => f.Finding).ToList(), 0, "");
+        }
 
-            var findings = new List<Finding>();
+        /// <summary>The same findings from an input already read and its schedule's issues, each with the first issue it was made of.</summary>
+        internal static IReadOnlyList<(Finding Finding, Issue Issue)> Of(PileInput input, IReadOnlyList<Issue> issues)
+        {
+            var findings = new List<(Finding Finding, Issue Issue)>();
             var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (Issue issue in issues)
             {
                 Finding finding = Of(issue, input, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
-                    findings[at] = Merged(findings[at], finding, worded);
+                    findings[at] = (Merged(findings[at].Finding, finding, worded), findings[at].Issue);
                     continue;
                 }
                 byKey.Add(finding.Key, findings.Count);
-                findings.Add(finding);
+                findings.Add((finding, issue));
             }
-            // The core counts no passed checks, and the validator puts the snapshot's fingerprint on the set it shows.
-            return new FindingSet(findings, 0, "");
+            return findings;
         }
 
         // The issue as a finding; worded when IssueWords words its rule.
