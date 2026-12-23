@@ -1015,8 +1015,9 @@ namespace mbi.platform.window
             get => RowHeadersVisible;
             set
             {
-                if (RowHeadersVisible == (value && Keyed)) return;
-                RowHeadersVisible = value && Keyed;
+                bool shown = value && Keyed;
+                if (RowHeadersVisible == shown) return;
+                RowHeadersVisible = shown;
                 ApplySizes();
                 Invalidate();
             }

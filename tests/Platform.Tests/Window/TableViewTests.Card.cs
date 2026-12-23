@@ -401,6 +401,8 @@ namespace Platform.Tests.Window
                 table.NewRowText = "N";
                 int from = marks ? first + 6 : first + 18;
                 Assert.True(Words(from, first + 40));
+                // Beside the left column's star, the words have none of their own: the one letter ends where it would begin.
+                if (marks) Assert.False(Words(first + 24, first + 40));
                 Assert.True(DrawsTheRow(editor, () => editor.BeginEdit(false)));
                 Assert.True(editor.IsCurrentCellInEditMode);
                 Assert.False(Words(from, first + 40));
@@ -415,6 +417,46 @@ namespace Platform.Tests.Window
                 Assert.False(editor.SelectionShown);
                 Assert.True(Words(second + 2, second + 40));
             });
+        }
+
+        [Fact]
+        public void The_new_rows_words_are_the_inherited_grey_and_the_current_rows_own_on_the_current_row()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.NewRowText = "H";
+                table.ShowNewRowLine = true;
+                table.FindForm().Show();
+                Application.DoEvents();
+                TableEditor editor = table.Editor;
+                TableEditorColours colours = TableEditorColours.For(Light);
+                Color grey = colours.LookOf(ValueKind.Inherited).Text;
+                Assert.NotEqual(grey, colours.CurrentRowInherited);
+                Assert.NotEqual(colours.Foreground, colours.CurrentRowInherited);
+                int star = editor.RowCount - 1;
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.Equal(grey.ToArgb(), Darkest(table, star).ToArgb());
+                editor.CurrentCell = editor.Rows[star].Cells["Length"];
+                Assert.True(editor.CurrentRowShownAt(star));
+                Assert.Equal(colours.CurrentRowInherited.ToArgb(), Darkest(table, star).ToArgb());
+            });
+        }
+
+        // The darkest pixel of the words in a row's first cell, past the bar at its left: on a light ground, the words' own colour.
+        private static Color Darkest(TableView table, int row)
+        {
+            Rectangle at = table.Editor.GetRowDisplayRectangle(row, false);
+            int left = LeftOf(table, table.Editor.Columns["Pile"]) + 6;
+            Color darkest = Color.White;
+            using (Bitmap picture = Drawn(table))
+                for (int y = at.Top + 3; y < at.Bottom - 3; y++)
+                    for (int x = left; x < left + 40; x++)
+                    {
+                        Color c = picture.GetPixel(table.Editor.Left + x, table.Editor.Top + y);
+                        if (c.GetBrightness() < darkest.GetBrightness()) darkest = c;
+                    }
+            return darkest;
         }
 
         [Fact]

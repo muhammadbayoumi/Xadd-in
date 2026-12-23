@@ -501,14 +501,15 @@ namespace Platform.Tests.Hosting
         [Fact]
         public void A_read_only_grid_keeps_todays_Tab()
         {
-            // #1401's gate (requirements, SHOULD-2): with no cell that takes input, Windows' Tab moves as it did, onto the ×.
+            // #1401's gate (requirements, SHOULD-2): with no cell that takes input, Windows' Tab moves as it did, to the next
+            // cell on screen.
             WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
                 TableEditor grid = table.Editor;
                 grid.SetReadOnly("The workbook is read-only.");
                 ClickCell(grid, 0, "Pile");
                 Assert.Empty(Press(Keys.Tab));
-                Assert.Same(grid.DeleteColumn, grid.Columns[grid.CurrentCell.ColumnIndex]);
+                Assert.Equal(grid.Columns["Pile"].DisplayIndex + 1, grid.Columns[grid.CurrentCell.ColumnIndex].DisplayIndex);
             });
         }
 
