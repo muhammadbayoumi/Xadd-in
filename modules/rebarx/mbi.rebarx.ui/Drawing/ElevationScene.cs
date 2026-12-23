@@ -450,7 +450,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// On paper, the elevation's callouts, rev 7's (s2:564-621) in the one label form (decision 4; <see cref="BarLabels"/>):
         /// each longitudinal mark's «01 · 10 H25», each spiral stretch's «05, 06 · H12 @100», each ring zone's
-        /// «09 · 10 H20 @2000», and each lap's «LAP 1500 mm (60Ø)» over «TOP −12.000». Each has a dot on what it names and a
+        /// «09 · 10 H20 @2000», and each lap's «LAP 1500 mm (60d)» over «TOP −12.000». Each has a dot on what it names and a
         /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it:
         /// <list type="bullet">
         /// <item>a longitudinal mark's dot is on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
