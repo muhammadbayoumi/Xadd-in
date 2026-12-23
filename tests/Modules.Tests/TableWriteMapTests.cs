@@ -125,7 +125,7 @@ namespace Modules.Tests
             Assert.True(plan.Inserts[1].AtEnd);
             // Only the columns given are written, so a calculated column keeps its formula; a header the table lacks is dropped.
             Assert.Equal(new[] { 2, 3 }, first.Cells.Select(c => c.Column).OrderBy(c => c).ToArray());
-            Assert.Equal("C9", first.Cells.Single(c => c.Column == 3).Value2);
+            Assert.Equal("'C9", first.Cells.Single(c => c.Column == 3).Value2);
             Assert.Equal(new[] { 5, 6 }, plan.Inserted.Select(r => r.SheetRow).ToArray());
             Assert.Equal("C9", plan.Inserted[0].Key);
         }
@@ -192,7 +192,7 @@ namespace Modules.Tests
             Assert.Equal(2, Assert.Single(padded.Cells).Column);
             Assert.Null(first.Refusal);
             Assert.Equal(2, Assert.Single(first.Cells).Column);
-            Assert.Equal("C2", Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+            Assert.Equal("'C2", Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
             Assert.Equal("C2", Assert.Single(inserted.Inserted).Key);
         }
 
@@ -242,6 +242,7 @@ namespace Modules.Tests
         [InlineData("=C1+1", "'=C1+1")]
         [InlineData("+x", "'+x")]
         [InlineData("-abc", "'-abc")]
+        [InlineData("1-01", "1-01")]
         [InlineData("@Cap", "'@Cap")]
         [InlineData("'quoted", "''quoted")]
         [InlineData("-Infinity", "'-Infinity")]
@@ -255,14 +256,60 @@ namespace Modules.Tests
         [InlineData("a=b", "a=b")]
         public void Text_Excel_would_read_as_a_formula_is_written_as_text(string text, string expected)
         {
-            var write = new CellWrite(new RowRef("C1", 5), Cap, CellValue.FromText("C1"), CellValue.FromText(text));
-            var row = new Dictionary<string, CellValue> { [Cap] = CellValue.FromText(text) };
+            var write = new CellWrite(new RowRef("C1", 5), Thickness, CellValue.FromNumber(1200.0), CellValue.FromText(text));
+            var row = new Dictionary<string, CellValue> { [Thickness] = CellValue.FromText(text) };
 
             TableWritePlan written = TableWriteMap.Write(TwoCaps(), Caps, new[] { write });
             TableWritePlan inserted = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
 
             Assert.Equal(expected, Assert.Single(written.Cells).Value2);
             Assert.Equal(expected, Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+        }
+
+        // #1768: Excel's General reads the first ones as a date, 7, TRUE, 100000 and an error.
+        [Theory]
+        [InlineData("1-01")]
+        [InlineData("1/2")]
+        [InlineData("007")]
+        [InlineData("TRUE")]
+        [InlineData("1E5")]
+        [InlineData("#N/A")]
+        [InlineData("A1-01")]
+        [InlineData("-5")]
+        [InlineData("=1+")]
+        [InlineData("'quoted")]
+        [InlineData("C1")]
+        public void Text_in_a_text_column_is_written_as_text(string text)
+        {
+            var write = new CellWrite(new RowRef("C1", 5), Cap, CellValue.FromText("C1"), CellValue.FromText(text));
+            var row = new Dictionary<string, CellValue> { [" " + Cap.ToUpperInvariant()] = CellValue.FromText(text) };
+
+            TableWritePlan written = TableWriteMap.Write(TwoCaps(), Caps, new[] { write });
+            TableWritePlan inserted = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
+
+            Assert.Equal("'" + text, Assert.Single(written.Cells).Value2);
+            Assert.Equal("'" + text, Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+        }
+
+        // Every text column, not only those whose sheet keeps what is typed (ColumnSpec.KeepsTyped).
+        [Fact]
+        public void Text_in_a_text_column_that_holds_no_name_is_written_as_text_too()
+        {
+            ColumnSpec drawnBy = RebarXTables.Settings.FindColumn("Drawn by");
+
+            Assert.False(drawnBy.KeepsTyped);
+            Assert.Equal("'007", TableWriteMap.ToValue2(CellValue.FromText("007"), drawnBy));
+        }
+
+        [Fact]
+        public void A_number_and_a_blank_in_a_text_column_are_written_as_they_are()
+        {
+            var number = new CellWrite(new RowRef("C1", 5), Cap, CellValue.FromText("C1"), CellValue.FromNumber(7));
+            var blank = new CellWrite(new RowRef("C2", 6), Cap, CellValue.FromText("C2"), CellValue.Empty);
+
+            TableWritePlan plan = TableWriteMap.Write(TwoCaps(), Caps, new[] { number, blank });
+
+            Assert.Equal(new object[] { 7.0, null }, plan.Cells.Select(c => c.Value2));
         }
 
         [Fact]

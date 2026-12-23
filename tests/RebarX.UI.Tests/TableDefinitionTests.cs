@@ -144,7 +144,8 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// The number formats creation sets, as the input tables' page draws them (<c>shown</c> in its template.html): a
-        /// pile's coordinates to three decimals of a metre, its levels to two, every other column General. The design sets
+        /// pile's coordinates to three decimals of a metre, its levels to two, and no other column's. The names' Text is
+        /// <see cref="The_columns_that_hold_a_name_keep_what_is_typed"/>. The design sets
         /// formats once, at creation (4.2.3), so a table created without them would keep none (#335's gate, S3).
         /// </summary>
         [Fact]
@@ -153,6 +154,22 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "Piles Easting 0.000", "Piles Northing 0.000", "Piles Cut-off 0.00", "Piles Toe 0.00" },
                          RebarXTables.All.SelectMany(t => t.Columns.Where(c => c.NumberFormat != null)
                                                                    .Select(c => t.TableId + " " + c.Header + " " + c.NumberFormat)));
+        }
+
+        /// <summary>
+        /// The columns that hold a name are Excel's Text, so 1-01, 007 and A1-01 stay as typed in the sheet (#1768). A
+        /// revision's Date is not one: it takes an Excel date.
+        /// </summary>
+        [Fact]
+        public void The_columns_that_hold_a_name_keep_what_is_typed()
+        {
+            Assert.Equal(new[]
+                         {
+                             "PileTypes Type", "LongitudinalZones Type", "SpiralZones Type", "RingZones Type", "Piles Pile", "Piles Type",
+                             "Piles Cap", "PileCaps Cap", "Parties Name", "Revisions Rev", "Revisions Description", "References Type",
+                             "References Document no.",
+                         },
+                         RebarXTables.All.SelectMany(t => t.Columns.Where(c => c.KeepsTyped).Select(c => t.TableId + " " + c.Header)));
         }
 
         /// <summary>
