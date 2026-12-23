@@ -1,0 +1,39 @@
+# RebarX cases
+
+One folder for each situation RebarX handles, or still gets wrong. Each holds a real workbook, what the sheet must say, and the print. A problem is printed before its fix and again after it, and the two are set side by side.
+
+| Case | What it shows | State |
+|---|---|---|
+| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; the sheet has open problems (#1707, #1412, #1359, #1411, #1561) |
+
+## What a case holds
+
+| Path | What it is |
+|---|---|
+| `NN-words.xlsx` | The case: RebarX's ten input tables, as Choose element › Pile makes them. Open it in Excel and press Calculate, or print it with `run.py`. |
+| `expected.json` | What RebarX must give, worked out by hand and not copied from RebarX: the findings, the sheets it refuses, and the bar schedule. |
+| `before/` | The print while the problem is open. It is never written again. |
+| `now/` | The latest print: each sheet as PDF and PNG, and `result.md` with the findings, the schedule against `expected.json`, and the clauses of [the case studies' review](../pages/2026-12-22-pile-case-studies/README.md). |
+| `README.md` | What to look at, and the issue of each open problem. |
+
+## Print the cases
+
+It needs the .NET SDK, and Python with openpyxl and PyMuPDF.
+
+```
+python -X utf8 docs/rebarx/cases/run.py
+```
+
+This prints every case with the RebarX in this checkout, into `now/`. Name a case to print it alone. It ends with an error when a case differs from its `expected.json`. That check covers the numbers only, so a drawing is still judged by eye.
+
+`run.py` reads the workbook and takes it through RebarX's own reading, calculation and export. It does not go through Excel or the window.
+
+## Add a case
+
+1. Copy the nearest case's folder, give it the next number, and change its workbook in Excel.
+2. Work out `expected.json` by hand. For a wrong number, write the right one, so the case fails until the fix.
+3. Run `run.py NN-words --freeze`. It prints the case and keeps the print as `before/`.
+4. File the problem, and name its issue in the case's README and in the table above.
+5. When the fix is merged, run `run.py NN-words`, compare `now/` with `before/`, and update the state.
+
+`make.py` writes a workbook from nothing, for when RebarX's tables change.

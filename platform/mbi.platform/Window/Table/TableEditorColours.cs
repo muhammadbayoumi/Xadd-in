@@ -37,7 +37,7 @@ namespace mbi.platform.window
             Name = name;
             Dark = dark;
             IsContrast = contrast;
-            Background = background;
+            Background = Page = background;
             Foreground = foreground;
             GridLine = gridLine;
             HeaderBack = headerBack;
@@ -53,9 +53,11 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Makes the editor's colours from one of Oxygen's packs. A light pack leaves the headers to Windows (D16); Windows'
-        /// themed headers are light only, so a dark pack draws them in <c>secondary</c>, with an edge in <c>input</c> under
-        /// them, the role of a control's border, so they part from the rows (#147 item 29).
+        /// Makes the editor's colours from one of Oxygen's packs. The headers are a shaded band in quieter words, as concept
+        /// v26 draws them (#1698 -7980782972): <c>muted</c> over the rows' ground in a light pack, and the page's
+        /// <c>background</c> in a dark one, where muted would be lighter than the rows; the words in
+        /// <c>muted-foreground</c>, and the edge under them in <c>border</c>. The rows stand on <c>card</c>, and every
+        /// translucent role is laid over what is under it.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="pack"/> is null.</exception>
         public static TableEditorColours From(Pack pack)
@@ -63,33 +65,34 @@ namespace mbi.platform.window
             if (pack == null) throw new ArgumentNullException(nameof(pack));
             var t = new WinFormsColors(pack.Colors);
             bool dark = PackColours.IsDark(pack);
-            Color bg = t.Background;
-            Color secondary = Over(bg, t.Secondary);
-            Color popover = Over(bg, t.Popover);
+            Color page = t.Background;
+            Color card = Over(page, t.Card);
+            Color band = dark ? page : Over(card, t.Muted);
+            Color popover = Over(page, t.Popover);
             return new TableEditorColours(
                 pack.Id,
                 dark,
                 false,
-                bg,
-                Over(bg, t.Foreground),
-                Over(bg, t.Border),
-                dark ? secondary : (Color?)null,
-                dark ? Over(secondary, t.Foreground) : (Color?)null,
-                dark ? Over(secondary, t.Input) : (Color?)null,
+                card,
+                Over(card, t.Foreground),
+                Over(card, t.Border),
+                band,
+                Over(band, t.MutedForeground),
+                Over(band, t.Border),
                 // The flat × (Oxygen rule app-window-table-delete-flat, decision 0036; the owner's «(b) Flat, in Clay
                 // colours», #147 -7768873517): foreground-muted at rest, accent under the pointer («a hovered row»,
                 // Oxygen's contract/roles.json), tertiary pressed, tertiary-foreground when a rule turns it off.
-                Over(bg, t.MutedForeground),
-                Over(bg, t.Accent),
-                Over(bg, t.Tertiary),
-                Over(bg, t.TertiaryForeground),
+                Over(card, t.MutedForeground),
+                Over(card, t.Accent),
+                Over(card, t.Tertiary),
+                Over(card, t.TertiaryForeground),
                 // The skeleton is bg-muted (skeleton.tsx@86c813ec:4; W-S5, #181).
-                Over(bg, t.Muted),
+                Over(card, t.Muted),
                 // A value the table does not hold (#1377 Q1 A, -7954919905): a derived or page-filled one in
                 // muted-foreground, an inherited one in tertiary-foreground (text-foreground-muted and
                 // text-foreground-lighter, both above 4.5:1 on the background in every pack, as the tests check).
-                Over(bg, t.MutedForeground),
-                Over(bg, t.TertiaryForeground),
+                Over(card, t.MutedForeground),
+                Over(card, t.TertiaryForeground),
                 // The row menu is Windows' menu in the pack's popover colours (SHEET.md, "Row menu", class T): popover, its
                 // text foreground (Oxygen has no popover-foreground), accent on the item under the pointer or the keyboard,
                 // border for its edge, tertiary-foreground for an item a rule turns off.
@@ -100,14 +103,14 @@ namespace mbi.platform.window
                 Over(popover, t.TertiaryForeground),
                 // A cell waiting for Excel: Supabase's grid marks it warning-300 at 0.75 with warning-600 text
                 // (grid.css@86c813ec:47-51), the owner's fill on #147.
-                Over(bg, Color.FromArgb((int)Math.Round(t.Warning300.A * 0.75), t.Warning300)),
-                Over(bg, t.Warning600),
+                Over(card, Color.FromArgb((int)Math.Round(t.Warning300.A * 0.75), t.Warning300)),
+                Over(card, t.Warning600),
                 // Row roles, the owner's «(B)» (#147 -7768873517): the row's text, and its leading edge, in the role's
                 // darkest token; no tint. Clay has no success role and no info-600, so an added row takes info.
-                Over(bg, t.Info),
-                Over(bg, t.Destructive600),
-                Over(bg, t.Destructive600),
-                Over(bg, t.Warning600));
+                Over(card, t.Info),
+                Over(card, t.Destructive600),
+                Over(card, t.Destructive600),
+                Over(card, t.Warning600)) { Page = page };
         }
 
         /// <summary>
@@ -153,8 +156,11 @@ namespace mbi.platform.window
         /// <summary>Whether these are Windows' own colours, for a contrast theme (<see cref="Contrast"/>).</summary>
         public bool IsContrast { get; }
 
-        /// <summary><c>background</c>: the cells' and the empty area's fill.</summary>
+        /// <summary><c>card</c>: the ground the rows and their cells stand on (#1698).</summary>
         public Color Background { get; }
+
+        /// <summary><c>background</c>: the page's ground, which the grid shows where it has no rows; a contrast theme's window colour.</summary>
+        public Color Page { get; private set; }
 
         /// <summary><c>foreground</c>: the cells' text.</summary>
         public Color Foreground { get; }
@@ -241,15 +247,16 @@ namespace mbi.platform.window
         /// <summary>
         /// Colours a grid as the table's grid is coloured (#1022's review, S7: one helper, no copy): the cells in the pack's
         /// colours; selection in Windows' highlight in every theme, as Clay defines no role for it and D16 keeps selection
-        /// and focus native (class T, #147 N3); the column and row headers left to Windows in a light pack, drawn flat in
-        /// the pack's colours where it colours them, and flat in Windows' own under a contrast theme (#147 N4). The header
-        /// edge is drawn by <see cref="PaintHeaderEdge"/>.
+        /// and focus native (class T, #147 N3); the column headers a flat band in the pack's colours, and the row headers in
+        /// the rows' own; one line between rows and none beside a cell, as concept v26 draws them (#1698). Under a contrast
+        /// theme, Windows' own colours (#147 N4) and a line on every side. The header edge is drawn by
+        /// <see cref="PaintHeaderEdge"/>.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="grid"/> is null.</exception>
         public void ApplyTo(DataGridView grid)
         {
             if (grid == null) throw new ArgumentNullException(nameof(grid));
-            grid.BackgroundColor = Background;
+            grid.BackgroundColor = Page;
             grid.GridColor = GridLine;
             grid.DefaultCellStyle.BackColor = Background;
             grid.DefaultCellStyle.ForeColor = Foreground;
@@ -259,21 +266,33 @@ namespace mbi.platform.window
             grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
             grid.RowsDefaultCellStyle.BackColor = Background;
             grid.EnableHeadersVisualStyles = !HeaderBack.HasValue;
-            foreach (DataGridViewCellStyle style in new[] { grid.ColumnHeadersDefaultCellStyle, grid.RowHeadersDefaultCellStyle })
+            Flat(grid.ColumnHeadersDefaultCellStyle, HeaderBack ?? SystemColors.Control, HeaderFore ?? SystemColors.WindowText);
+            if (IsContrast)
             {
-                style.BackColor = HeaderBack ?? SystemColors.Control;
-                style.ForeColor = HeaderFore ?? SystemColors.WindowText;
-                style.SelectionBackColor = HeaderBack ?? SystemColors.Control;
-                style.SelectionForeColor = HeaderFore ?? SystemColors.WindowText;
+                Flat(grid.RowHeadersDefaultCellStyle, HeaderBack ?? SystemColors.Control, HeaderFore ?? SystemColors.WindowText);
+                grid.CellBorderStyle = DataGridViewCellBorderStyle.Single;
+                grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+                grid.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+                return;
             }
-            DataGridViewHeaderBorderStyle border = HeaderBack.HasValue ? DataGridViewHeaderBorderStyle.Single : DataGridViewHeaderBorderStyle.Raised;
-            grid.ColumnHeadersBorderStyle = border;
-            grid.RowHeadersBorderStyle = border;
+            Flat(grid.RowHeadersDefaultCellStyle, Background, Foreground);
+            grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            // The rows' line runs under their headers too. Windows takes a side alone only through the advanced style.
+            grid.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            grid.AdvancedRowHeadersBorderStyle.Bottom = DataGridViewAdvancedCellBorderStyle.Single;
+        }
+
+        // A header's colours, the same when it is selected (#147 N3).
+        private static void Flat(DataGridViewCellStyle style, Color back, Color fore)
+        {
+            style.BackColor = style.SelectionBackColor = back;
+            style.ForeColor = style.SelectionForeColor = fore;
         }
 
         /// <summary>
-        /// Draws a column header with the edge under it where the pack draws the headers itself, parting them from the rows
-        /// (#147 item 29); never under a contrast theme. Call it from the grid's CellPainting; true when it drew the cell.
+        /// Draws a column header with the edge under it, parting it from the rows (#147 item 29); never under a contrast
+        /// theme, where Windows draws a line on every side. Call it from the grid's CellPainting; true when it drew the cell.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="e"/> is null.</exception>
         public bool PaintHeaderEdge(DataGridViewCellPaintingEventArgs e)

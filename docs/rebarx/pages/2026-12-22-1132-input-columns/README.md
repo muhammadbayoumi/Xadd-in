@@ -33,6 +33,8 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 
 **Artifact:** https://claude.ai/artifact/57CQ57T3WH2b68mxZxdTR3, private to the owner's account, made on 2026-12-23 from round 15's page.
 
+**The owner's answers, 2026-12-23:** `record/owner-answers.md`, which is #1132 -7983077358. The recommended choice each time: the titles' words, Developer build first, as drawn, and refuse the paste as today.
+
 **Record:** #1132. The page quotes these comments word for word. Each one is copied into `record/`:
 - `stage123.md` is -7955014568: stages 1 to 3, which are the intake, the reference map and the gaps.
 - `stage4.md` is -7956352109: stage 4, the first drawing.
