@@ -52,8 +52,12 @@ namespace mbi.rebarx.ui.drawing
             {
                 string head = type.Mark == null ? "Project" : "Pile type " + OneLine(type.Mark);
                 Finding first = type.Findings.FirstOrDefault();
-                pages.Need(HeadHeight + (first == null ? 0 : pages.HeightOf(Lines(pages, first, placeOf))));
+                // Why a type has no sheet stands under its head, before its findings.
+                List<Line> why = Worded(pages, type.NoSheet);
+                pages.Need(HeadHeight + pages.HeightOf(why) + (first == null ? 0 : pages.HeightOf(Lines(pages, first, placeOf))));
                 Head(pages, head, type.State);
+                foreach (Line line in why) pages.Put(Margin + 2, line.Size, line.Gray, line.Text);
+                if (why.Count > 0) pages.Divide();
                 foreach (Finding finding in type.Findings)
                 {
                     List<Line> lines = Lines(pages, finding, placeOf);
@@ -100,6 +104,9 @@ namespace mbi.rebarx.ui.drawing
             pages.Put(Margin + 2, HeadSize, Black, pages.Cut(head, HeadSize, Right - Margin - 8 - stateWidth));
             pages.Space(3);
         }
+
+        private static List<Line> Worded(Pages pages, string text) =>
+            text == null ? new List<Line>() : pages.Wrap(text, TextSize, Right - Margin - 2).Select(l => new Line(l, TextSize, Black)).ToList();
 
         // A finding's words as the Issues tab gives them: its title, its detail, then where it is.
         private static List<Line> Lines(Pages pages, Finding finding, Func<Finding, string> placeOf)

@@ -140,14 +140,14 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_the_sheet_leaves_out_shows_the_dash_in_its_masses()
         {
-            TableSnapshot spiral = Sheet.Read(RebarXTables.Find(PileTables.Spiral), Sheet.Row("P1", 1, 3000, 12, 0), Sheet.Row("P1", 2, 15000, 12, 150));
-            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(spiral);
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 0, 75, 18000, 24));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(types);
             Assert.Equal("P1", Assert.Single(BbsSchedule.Of(Schedule(reads)).LeftOut).Mark);
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { Dash }, Values(results, PileTables.Types, RebarXResults.MassPerPile, reads));
             Assert.Equal(new[] { Dash }, Values(results, PileTables.Types, RebarXResults.Mass, reads));
-            Assert.Equal(new[] { CellValue.FromText("1 error") }, Values(results, PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal(new[] { CellValue.FromText("1 warning") }, Values(results, PileTables.Types, RebarXResults.Checks, reads));
         }
 
         [Theory]
@@ -164,9 +164,10 @@ namespace RebarX.UI.Tests
         }
 
         // P1 is typed 23 piles where Piles has 24 rows (P-06, a Warning naming P1). P2 has the same zones and no piles, an
-        // Info (P-03) that is not counted. With Settings' Stock length 0, one Error (V-01) stops every type's bars.
+        // Info (P-03) that is not counted. With P2's diameter 0, a Warning (V-01) leaves out P2's
+        // bars and is counted on P2 alone.
         [Fact]
-        public void A_types_Checks_are_the_issues_that_name_it_or_stop_it()
+        public void A_types_Checks_are_the_issues_that_name_it_or_leave_its_bars_out()
         {
             TableSnapshot[] p2 = WithP2(23, 0);
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(p2);
@@ -175,11 +176,10 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.Empty },
                          Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
 
-            object[] noStock = Example.SettingsRow();
-            noStock[0] = 0;
-            IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2.Concat(new[] { Example.Settings(noStock) }).ToArray());
-            Assert.Single(Schedule(stopped).Issues, i => i.Severity == IssueSeverity.Error);
-            Assert.Equal(new[] { CellValue.FromText("1 error · 1 warning"), CellValue.FromText("1 error") },
+            p2[p2.Length - 1] = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23), Sheet.Row("P2", 0, 75, 18000, 0));
+            IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2);
+            Assert.Single(Schedule(stopped).Issues, i => i.RuleId == PileRules.ValueImpossible && i.Severity == IssueSeverity.Warning);
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("1 warning") },
                          Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
         }
 

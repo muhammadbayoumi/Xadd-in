@@ -17,6 +17,15 @@ namespace mbi.platform.window
         /// <summary>A refusal starts with this, on the cell's glyph (#147 item 4).</summary>
         public string ErrorPrefix { get; set; } = "Error:";
 
+        /// <summary>
+        /// An error of the row as a whole starts with this, and a warning with <see cref="RowWarningPrefix"/>: it shows on the
+        /// row's first cell, and is not about that cell's value (#1698).
+        /// </summary>
+        public string RowErrorPrefix { get; set; } = "Row error:";
+
+        /// <summary>A warning of the row as a whole starts with this (<see cref="RowErrorPrefix"/>).</summary>
+        public string RowWarningPrefix { get; set; } = "Row warning:";
+
         /// <summary>The delete button's name, before the row's key, and the row menu's item (Supabase's «Delete row»).</summary>
         public string DeleteRow { get; set; } = "Delete row";
 

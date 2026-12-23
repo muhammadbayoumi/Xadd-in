@@ -213,11 +213,11 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
                 // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
                 // values are #1106's (its blocks, -7891703007).
-                Text(ProjectName),
+                Text(ProjectName, longText: true),
                 Text(DrawnBy),
                 Text(CheckedBy),
                 Text(ApprovedBy),
-                Text(Notes),
+                Text(Notes, longText: true, lines: true),
                 // The project's bar sizes (#1301, part a): a list separated by commas, which starts with BS 4449's preferred
                 // sizes, each entry checked by V-01 (CheckBarSizes). Appended last, so every column before it keeps its place.
                 Text(BarSizes, CellValue.FromText(DefaultBarSizes), CheckBarSizes),
@@ -415,6 +415,24 @@ namespace mbi.rebarx.ui
             return choice == null ? (int?)null : option.Choices[choice];
         }
 
+        /// <summary>
+        /// The words of an option's choice by the core's number of it, the other way round from <see cref="ChoiceNumber"/>: TRUE
+        /// or FALSE for a TRUE or FALSE column. Null for a number that is no choice, and for a column that is no option.
+        /// </summary>
+        internal static string ChoiceText(string table, string column, double number)
+        {
+            Column option = Get(table).Find(column);
+            if (option.Spec.Type == ColumnType.Boolean) return number == 1 ? "TRUE" : number == 0 ? "FALSE" : null;
+            return option.Choices?.Where(c => c.Value == number).Select(c => c.Key).FirstOrDefault();
+        }
+
+        /// <summary>Whether a column of a table is an option, a TRUE or FALSE column included.</summary>
+        internal static bool IsOption(string table, string column)
+        {
+            Column found = Get(table).Find(column);
+            return found.Choices != null || found.Spec.Type == ColumnType.Boolean;
+        }
+
         /// <summary>The legal owner's column (<see cref="LegalOwner"/>), which no table holds yet.</summary>
         internal static ColumnSpec LegalOwnerSpec => LegalOwnerColumn.Spec;
 
@@ -494,8 +512,9 @@ namespace mbi.rebarx.ui
         /// An optional text column, which creation writes <paramref name="start"/> in (blank by default), with its unit, and the
         /// module's own check (<paramref name="check"/>) when it has one.
         /// </summary>
-        private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null)
-            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check), start);
+        private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null,
+                                   bool longText = false, bool lines = false)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check, longText: longText, lines: lines), start);
 
         /// <summary>
         /// V-01 on a Bar sizes cell (<see cref="BarSizes"/>), the column's own check, which the platform runs on a cell that

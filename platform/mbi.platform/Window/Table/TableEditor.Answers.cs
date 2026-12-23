@@ -274,8 +274,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Shows a finding on a cell, or on its row when <paramref name="header"/> is <c>null</c>, on Windows' error glyph,
-        /// "Error:" or "Warning:" first. A cell or a row keeps its first finding; a row's header shows its own, else its first
-        /// cell's (#147 item 11). The row's text takes its gravest finding's colour. A list column's off-list warning gives way
+        /// "Error:" or "Warning:" first. A cell or a row keeps its first finding; a row's own shows on its first cell, before
+        /// that cell's (#1698). The row's text takes its gravest finding's colour. A list column's off-list warning gives way
         /// to a finding set on its cell (<see cref="SetList"/>).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
@@ -529,7 +529,7 @@ namespace mbi.platform.window
         /// A delete Excel refused: the row no longer waits, and carries the message as an error until the user next changes
         /// the row or asks to delete it again (#147 S5). On a row the window's filter keeps off the grid
         /// (<see cref="RowFilter"/>), the refusal is listed (<see cref="TableProblems"/>) until the filter shows the row, and
-        /// is on its row header then. False when the editor no longer holds the row. The message is said once (#147 item 4).
+        /// is on its first cell then. False when the editor no longer holds the row. The message is said once (#147 item 4).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank.</exception>
@@ -541,7 +541,7 @@ namespace mbi.platform.window
             row.Pending = RowPending.None;
             SetAnswer(row, RowAnswer, new Mark(Severity.Error, Prefixed(Severity.Error, message), message));
             if (gridRow != null) RowChanged(gridRow);
-            Announce(Prefixed(Severity.Error, message));
+            Announce(_words.RowPrefixed(Severity.Error, message));
             return true;
         }
 
@@ -838,26 +838,23 @@ namespace mbi.platform.window
         private void RefreshCells(IReadOnlyCollection<DataGridViewCell> cells)
         {
             List<DataGridViewCell> own = cells.Where(c => c.DataGridView == this).ToList();
-            foreach (DataGridViewCell cell in own) cell.ErrorText = cell == _refusal ? _refusalText : MarkOf(cell)?.Text ?? string.Empty;
+            foreach (DataGridViewCell cell in own) cell.ErrorText = GlyphOf(cell);
             foreach (DataGridViewColumn column in own.Select(c => c.OwningColumn).Distinct()) RoomForColumn(column, takeBack: false);
             foreach (DataGridViewCell cell in own) PadCell(cell);
         }
 
         /// <summary>
-        /// After a row's state changed: its header's glyph, the row's own refusal or finding, else its first cell's in the
-        /// order on screen (#147 item 11); the row's gravest finding, for its colour; the lock of a row waiting to be deleted;
-        /// its tooltips; and the row drawn again.
+        /// After a row's state changed: the row's own refusal or finding, on its first cell (<see cref="GlyphOf"/>); the row's
+        /// gravest finding, for its colour; the lock of a row waiting to be deleted; its tooltips; and the row drawn again.
         /// </summary>
         private void RowChanged(DataGridViewRow gridRow)
         {
             var row = gridRow?.Tag as TableEditorRow;
             if (row == null || gridRow.DataGridView != this) return;
-            Mark own = AnswerOf(row, RowAnswer);
-            if (own == null) own = Joined(Get(_rowFindings, row), Get(_moduleRows, row));
+            Mark own = RowMarkOf(row);
             List<Mark> cells = gridRow.Cells.Cast<DataGridViewCell>().OrderBy(c => Columns[c.ColumnIndex].DisplayIndex)
                                       .Select(MarkOf).Where(m => m != null).ToList();
-            bool refused = _refusal != null && _refusal.OwningRow == gridRow;
-            if (RowHeadersVisible) gridRow.ErrorText = refused ? _refusalText : own?.Text ?? cells.FirstOrDefault()?.Text ?? string.Empty;
+            ShowRowMark(gridRow);
 
             List<Mark> all = own == null ? cells : cells.Concat(new[] { own }).ToList();
             if (all.Count == 0) _rowKind.Remove(row);
@@ -865,6 +862,39 @@ namespace mbi.platform.window
             LockIfDeleting(gridRow);
             foreach (DataGridViewCell cell in gridRow.Cells) cell.ToolTipText = ToolTipOf(cell.ColumnIndex, gridRow.Index) ?? string.Empty;
             InvalidateRow(gridRow.Index);
+        }
+
+        // What stands on the row as a whole: Excel's refusal of it, else the read's finding and the module's.
+        private Mark RowMarkOf(TableEditorRow row) => AnswerOf(row, RowAnswer) ?? Joined(Get(_rowFindings, row), Get(_moduleRows, row));
+
+        /// <summary>
+        /// The words of a cell's glyph: the stage-1 refusal, else what stands on the row as a whole, on the row's first cell, as
+        /// the row has no header to show it (#1698), and then the cell's own. "Row error:" tells the two apart.
+        /// </summary>
+        private string GlyphOf(DataGridViewCell cell)
+        {
+            if (cell == _refusal) return _refusalText;
+            var row = cell.OwningRow?.Tag as TableEditorRow;
+            bool first = Keyed && row != null && cell.OwningColumn == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            string words = MarkOf(cell)?.Text ?? string.Empty;
+            Mark whole = first ? RowMarkOf(row) : null;
+            if (whole == null) return words;
+            string rowWords = _words.RowPrefixed(whole.Severity, whole.Message);
+            return words.Length == 0 ? rowWords : rowWords + "\n" + words;
+        }
+
+        // Puts the row's own mark on its first cell. The column is laid out once, for the first glyph it gets: a read may mark
+        // every row, and a column's room looks at all of them (#984's gate).
+        private void ShowRowMark(DataGridViewRow gridRow)
+        {
+            DataGridViewColumn first = Keyed ? Columns.GetFirstColumn(DataGridViewElementStates.Visible) : null;
+            if (first == null) return;
+            DataGridViewCell cell = gridRow.Cells[first.Index];
+            string words = GlyphOf(cell);
+            if (cell.ErrorText == words) return;
+            cell.ErrorText = words;
+            if (words.Length > 0 && ColumnRoom(first) == 0) RoomForColumn(first, takeBack: false);
+            PadCell(cell);
         }
 
         /// <summary>

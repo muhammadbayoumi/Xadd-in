@@ -30,22 +30,22 @@ namespace mbi.rebarx.ui.drawing
         /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
         /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
         /// overlaps a size-change lap, and a bundle has two or three (#1501): all are drawn, side by side and touching. Each layer takes a role
-        /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
-        /// type.
+        /// (<see cref="PileRoles"/>). A bar type left out is not drawn (#1839). A type whose drawing stops
+        /// (<see cref="PileTypeSchedule.DrawingStops"/>) is not drawn at all: its caller skips it.
         /// </summary>
         /// <param name="type">The pile type's bars, as the core computed them.</param>
         /// <param name="cut">The cut, from <see cref="PileSections.Cuts"/>.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="cut"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped one of the type's bar types, or the spiral's inside diameter is unknown.
+        /// The type's drawing stops (<see cref="PileTypeSchedule.DrawingStops"/>).
         /// </exception>
         public static Scene Draw(PileTypeSchedule type, SectionCut cut, string version)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (cut == null) throw new ArgumentNullException(nameof(cut));
             if (!PileScenes.Drawable(type))
-                throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
+                throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
 
             // The pile: a filled disc the full size of its diameter, as the elevation fills its concrete (#1258, choice A), so
             // the two share one role and one wash on screen and on paper; and its outline.
@@ -92,7 +92,7 @@ namespace mbi.rebarx.ui.drawing
 
             // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
             // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
-            if (type.LongitudinalZones.Any(zone => zone.BarsPerBundle > 1))
+            if (PileScenes.LongitudinalZones(type).Any(zone => zone.BarsPerBundle > 1))
                 layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
                 {
                     new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
@@ -100,6 +100,53 @@ namespace mbi.rebarx.ui.drawing
                 }, 3));
 
             return new Scene(Axis, layers, 1, version);
+        }
+
+        /// <summary>
+        /// The section as the sheets print it, at 1:<paramref name="ratio"/>: <see cref="Draw"/>'s, with its dimensions
+        /// (<see cref="Dimensions"/>) and its title under it (#1412),
+        /// «SECTION A–A» and its scale, as rev 7 writes them (s3:179-180, <see cref="SectionUnits"/>). The window's canvas has its
+        /// own caption, and no scale on paper.
+        /// </summary>
+        internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version)
+        {
+            Scene drawn = Draw(type, cut, version);
+            var paper = new DetailParts.Paper(ratio);
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
+            string name = "SECTION " + cut.Letter + "–" + cut.Letter;
+            (double x, double line, double scaleLine) = SectionUnits.TitlePlace(type, ratio, name);
+            Label Line(string text, double y, double size) => new Label(pile, paper.P(x, y - Label.DescentPerEm * size / Label.CapHeightPerEm), text, size,
+                                                                        SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
+            var title = new Layer("title", PileRoles.Annotation, new Primitive[]
+            {
+                Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
+            }, 3);
+            var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
+            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { dimensions, title }).ToList(), 1, version);
+        }
+
+        /// <summary>
+        /// A section's dimensions at 1:<paramref name="ratio"/> (#1412), as rev 7 draws them (s3:145-155): the pile's diameter,
+        /// mm, on a line over the circle, with the sign Ø that rev 7 leaves out (the coordinator, on #1877), and the cover to the
+        /// spiral, mm, in from the circle's left at its middle, the figure outside the circle. No cover's where the schedule has none.
+        /// </summary>
+        internal static IReadOnlyList<Dimension> Dimensions(string mark, double diameter, double cover, double ratio)
+        {
+            var paper = new DetailParts.Paper(ratio);
+            var pile = new EntityRef(PileEntities.Type, mark);
+            double r = diameter / 2;
+            var dimensions = new List<Dimension>
+            {
+                new Dimension(pile, paper.M(-r, 0), paper.M(r, 0), r / 1000 + SectionUnits.DiameterOver * paper.Mm, "Ø" + DetailParts.Length(diameter),
+                              RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above),
+            };
+            if (cover > 0)
+            {
+                string words = DetailParts.Length(cover);
+                dimensions.Add(new Dimension(pile, paper.M(-r, 0), paper.M(-r + cover, 0), 0, words, RebarXSheet2.TextMm, SizeUnit.Paper,
+                                             paper.P(-r / ratio - SectionUnits.CoverOut - DetailParts.Width(words) / 2, 0), PileRoles.Annotation));
+            }
+            return dimensions;
         }
 
         /// <summary>

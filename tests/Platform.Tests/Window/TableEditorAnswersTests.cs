@@ -79,26 +79,30 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_row_with_an_error_shows_Windows_glyph_in_its_header()
+        public void A_row_with_an_error_shows_Windows_glyph_in_its_first_cell()
         {
-            // The owner's mark for an error or a warning is Windows' glyph in the row header (#147 -7748702806); at 32 px
-            // Windows had no room for it beside the current-row strip and drew nothing (#984's pictures).
+            // The owner's mark for an error or a warning is Windows' glyph (#147 -7748702806). A row has no header to show its own
+            // in (#1698), so its first cell does.
             With(editor =>
             {
                 IntPtr own = editor.Handle;
-                // A form never shown lays out no displayed rows, so the header of row 2 is found from the sizes.
+                // A form never shown lays out no displayed rows, so the first cell of row 2 is found from the sizes.
                 int top = editor.ColumnHeadersHeight + editor.Rows[0].Height + editor.Rows[1].Height;
-                var header = new Rectangle(0, top, editor.RowHeadersWidth, editor.Rows[2].Height);
+                Assert.True(editor.SetFinding(editor.EditorRows[2], null, Severity.Error, "Refused."));
+                // The glyph stands in the room at the cell's right, past the value; the room stays as the glyph goes.
+                int room = editor.Columns["Pile"].DefaultCellStyle.Padding.Right;
+                var first = new Rectangle(editor.Columns["Pile"].Width - room, top, room, editor.Rows[2].Height);
                 using (Bitmap before = Drawn(editor))
                 {
-                    editor.Rows[2].ErrorText = "Error: refused.";
+                    editor.ClearFindings();
+                    Assert.Equal(first.Right, editor.Columns["Pile"].Width);
                     using (Bitmap after = Drawn(editor))
                     {
                         int changed = 0;
-                        for (int y = header.Top; y < header.Bottom; y++)
-                            for (int x = header.Left; x < header.Right; x++)
+                        for (int y = first.Top; y < first.Bottom; y++)
+                            for (int x = first.Left; x < first.Right; x++)
                                 if (before.GetPixel(x, y) != after.GetPixel(x, y)) changed++;
-                        Assert.True(changed >= 40, $"The row header drew no glyph: {changed} pixel(s) changed.");
+                        Assert.True(changed >= 40, $"The row drew no glyph: {changed} pixel(s) changed.");
                     }
                 }
             });
@@ -348,7 +352,7 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_finding_shows_on_the_cell_and_the_row_header_and_colours_the_row()
+        public void A_finding_shows_on_its_cell_and_a_row_s_own_on_its_first_and_colours_the_row()
         {
             With(editor =>
             {
@@ -358,12 +362,16 @@ namespace Platform.Tests.Window
                 Assert.True(editor.SetFinding(b01, "Length", Severity.Error, "Not kept: a cell keeps its first."));
                 DataGridViewCell length = editor.Cell("B-01", "Length");
                 Assert.Equal("Warning: Long.", length.ErrorText);
-                Assert.Equal("Warning: Long.", length.OwningRow.ErrorText);
+                Assert.Equal(string.Empty, length.OwningRow.Cells[0].ErrorText);
                 Assert.Equal(editor.Colours.Warning, editor.Format(editor.Cell("B-01", "Pile")).ForeColor);
 
                 Assert.True(editor.SetFinding(b01, "Easting", Severity.Error, "Off the grid."));
                 Assert.Equal(editor.Colours.Error, editor.Format(editor.Cell("B-01", "Pile")).ForeColor);
-                Assert.Equal("Error: Off the grid.", length.OwningRow.ErrorText);
+                Assert.Equal(string.Empty, length.OwningRow.Cells[0].ErrorText);
+                Assert.True(editor.SetFinding(b01, null, Severity.Warning, "Check this pile."));
+                Assert.Equal("Row warning: Check this pile.", length.OwningRow.Cells[0].ErrorText);
+                Assert.Equal("Warning: Long.", length.ErrorText);
+                Assert.True(editor.Columns["Pile"].DefaultCellStyle.Padding.Right > 0);
                 Assert.True(editor.Columns["Easting"].DefaultCellStyle.Padding.Right > 0);
 
                 // The row takes its gravest finding's colour, not its first on screen's.
@@ -374,7 +382,7 @@ namespace Platform.Tests.Window
 
                 editor.ClearFindings();
                 Assert.Equal(string.Empty, length.ErrorText);
-                Assert.Equal(string.Empty, length.OwningRow.ErrorText);
+                Assert.Equal(string.Empty, length.OwningRow.Cells[0].ErrorText);
                 Assert.Equal(editor.Colours.Foreground, editor.Format(editor.Cell("B-01", "Pile")).ForeColor);
             });
         }
@@ -494,15 +502,15 @@ namespace Platform.Tests.Window
                 DataGridViewRow gridRow = editor.Cell("A-02", "Pile").OwningRow;
                 Assert.Equal(RowPending.None, a02.Pending);
                 Assert.False(gridRow.ReadOnly);
-                Assert.Equal("Error: The row is locked.", gridRow.ErrorText);
+                Assert.Equal("Row error: The row is locked.", gridRow.Cells[0].ErrorText);
 
                 editor.Bind(PilesRead());
                 gridRow = editor.Cell("A-02", "Pile").OwningRow;
-                Assert.Equal("Error: The row is locked.", gridRow.ErrorText);
+                Assert.Equal("Row error: The row is locked.", gridRow.Cells[0].ErrorText);
 
                 editor.ClickCell(editor.Cell("A-02", editor.DeleteColumn.Name));
                 Assert.Single(editor.Deletes);
-                Assert.Equal(string.Empty, gridRow.ErrorText);
+                Assert.Equal(string.Empty, gridRow.Cells[0].ErrorText);
             });
         }
 
@@ -530,7 +538,7 @@ namespace Platform.Tests.Window
                 Assert.True(editor.IsCurrentCellInEditMode);
                 Assert.Equal("east", editor.EditingControl.Text);
                 Assert.StartsWith("Error: ", easting.ErrorText);
-                Assert.Equal(easting.ErrorText, easting.OwningRow.ErrorText);
+                Assert.Equal(string.Empty, easting.OwningRow.Cells[0].ErrorText);
             });
         }
 

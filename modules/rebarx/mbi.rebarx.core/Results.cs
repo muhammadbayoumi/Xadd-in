@@ -605,9 +605,11 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut)
         {
             Row = row;
+            BarsCollide = barsCollide;
+            DrawingStops = barsCollide || leftOut || !spiralInsideDiameter.HasValue;
             Cap = cap;
             CutOff = cutOff;
             Mark = mark;
@@ -674,7 +676,21 @@ namespace mbi.rebarx.core
         /// </summary>
         public IReadOnlyList<ScheduleBar> Bars { get; }
 
-        /// <summary>The bar types an Error stopped; their bars are not in <see cref="Bars"/>.</summary>
+        /// <summary>
+        /// The bars run into each other: the main bars have no clear spacing between them somewhere, laps included (S-01), or the
+        /// cage has no room in the pile (F-01). It is the one thing that stops the type's drawings; its bars stay in
+        /// <see cref="Bars"/> where they could be worked out (the owner's rule, #1839).
+        /// </summary>
+        public bool BarsCollide { get; }
+
+        /// <summary>
+        /// Whether the type has no drawings: its bars run into each other (<see cref="BarsCollide"/>), an Error left a bar type
+        /// out, or its cage's length or its section is not known. A bar type a Warning left out stops nothing: the drawings show the bars there are
+        /// (#1839).
+        /// </summary>
+        public bool DrawingStops { get; }
+
+        /// <summary>The bar types left out; their bars are not in <see cref="Bars"/>.</summary>
         public IReadOnlyList<BarRole> Blocked { get; }
 
         /// <summary>
@@ -768,7 +784,7 @@ namespace mbi.rebarx.core
         /// <summary>The steel in every pile of the type, kg, from the bars computed.</summary>
         public double KgTotal { get; }
 
-        /// <summary>True when the Errors left this bar type's bars uncomputed.</summary>
+        /// <summary>True when this bar type's bars were left out, by an Error or a Warning (#1839).</summary>
         /// <param name="role">The bar type.</param>
         public bool IsBlocked(BarRole role)
         {

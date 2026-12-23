@@ -171,12 +171,12 @@ namespace Platform.Tests.Window
                 Assert.True(editor.IsCurrentCellInEditMode);
                 string refusal = editor.Rows[1].Cells["Easting"].ErrorText;
                 Assert.Equal("Error: 'Easting' needs a number, not the text '512 343,80'.", refusal);
-                Assert.Equal(refusal, editor.Rows[1].ErrorText);
+                Assert.Equal(string.Empty, editor.Rows[1].Cells["Pile"].ErrorText);
 
                 Assert.True(editor.Press(Keys.Escape));
                 Assert.False(editor.IsCurrentCellInEditMode);
                 Assert.Equal(string.Empty, editor.Rows[1].Cells["Easting"].ErrorText);
-                Assert.Equal(string.Empty, editor.Rows[1].ErrorText);
+                Assert.Equal(string.Empty, editor.Rows[1].Cells["Pile"].ErrorText);
                 Assert.Equal(N(1234.5), editor.FindRow("A-02")["Easting"]);
                 Assert.Empty(editor.Edited);
             });

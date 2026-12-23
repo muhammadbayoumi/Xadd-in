@@ -82,15 +82,13 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out()
         {
-            // P2's spiral has no size: a V-01 stops its spiral, so the sheet leaves P2 out and prints no mass for it, though the
-            // core holds a part of one (#310 -7651189388 answer 1; the study's row 15). The line shows the dash, as P2's row in
+            // P2 has no Diameter: a V-01 leaves out all its bars, so the sheet leaves P2 out and prints no mass for it (#310
+            // -7651189388 answer 1; the study's row 15). The line shows the dash, as P2's row in
             // Pile types does, and P1's stays its own.
             Dictionary<string, object[][]> rows = TwoTypesRows();
-            rows[PileTables.Spiral] = new[] { rows[PileTables.Spiral][0], Sheet.Row("P2", 1, 12000, 0, 150) };
+            rows[PileTables.Types] = new[] { rows[PileTables.Types][0], Sheet.Row("P2", 0, 75, 12000, 4) };
             var store = new Store(rows);
-            PileTypeSchedule p2 = ScheduleOf(store).Types.Single(t => t.Mark == "P2");
-            Assert.NotEmpty(p2.Blocked);
-            Assert.NotNull(BbsMasses.KgPerPile(p2));
+            Assert.Empty(ScheduleOf(store).Types.Single(t => t.Mark == "P2").Bars);
             Assert.Equal(CellValue.Empty, SheetMassPerPile(store, "P2"));
             With(store, rig =>
             {
@@ -107,14 +105,14 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of()
+        public void Cage_line_shows_the_mass_of_the_first_row_of_a_type_typed_twice()
         {
-            // P2 typed twice: the core builds no type under the mark (V-03), and the sheet leaves it out. The row shows P2 once,
-            // as the table first spells it, and its line the dash.
+            // P2 typed twice: its first row is used (V-03, #1839). The row shows P2 once, as the table first spells it, and its line
+            // that row's mass.
             Dictionary<string, object[][]> rows = TwoTypesRows();
             rows[PileTables.Types] = new[] { rows[PileTables.Types][0], rows[PileTables.Types][1], Sheet.Row("P2", 900, 75, 12000, 4) };
             var store = new Store(rows);
-            Assert.DoesNotContain(ScheduleOf(store).Types, t => t.Mark == "P2");
+            Assert.Single(ScheduleOf(store).Types, t => t.Mark == "P2");
             With(store, rig =>
             {
                 rig.Open(RebarXContent.CagePage);
@@ -122,7 +120,8 @@ namespace RebarX.UI.Tests
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
 
                 Assert.Equal(new[] { "P1", "P2" }, row.Items.Select(i => i.Text));
-                ShowsTheDash(MassPart(row));
+                Assert.Equal(SheetMassPerPile(store, "P2").Number.ToString(MassPerPileFormat(), CultureInfo.CurrentCulture) + " kg",
+                             MassPart(row).Value);
             });
         }
 
@@ -175,26 +174,26 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn()
         {
-            // P2's spiral has no size: a V-01 stops its spiral, so the Drawing tab leaves P2 out, with an Error, and draws P1
+            // P2's spiral pitch is its bar's size: its turns run into each other (V-01), so the Drawing tab leaves P2 out and draws P1
             // (PileDrawings.Draw, #310 -7736065657). The row marks P2 with the tab's reason and P1 with none, and P2's line ends
             // with it (#1299 part c, reference map row 18; stage 5, no silent failure). The row works it out from the content's
-            // one read of the tables, the one the tab draws from (RebarXResults.ReadOf, #1654): a size typed into P2's spiral,
+            // one read of the tables, the one the tab draws from (RebarXResults.ReadOf, #1654): a pitch typed into P2's spiral,
             // the page left open, takes the mark off, as the tab then draws P2.
             Dictionary<string, object[][]> rows = TwoTypesRows();
-            rows[PileTables.Spiral] = new[] { rows[PileTables.Spiral][0], Sheet.Row("P2", 1, 12000, 0, 150) };
+            rows[PileTables.Spiral] = new[] { rows[PileTables.Spiral][0], Sheet.Row("P2", 1, 12000, 10, 10) };
             var store = new Store(rows);
             PileLeftOut left = Assert.Single(DrawingsOf(store).LeftOut);
-            Assert.Equal(("P2", PileLeftOutReason.Error), (left.Mark, left.Reason));
+            Assert.Equal(("P2", PileLeftOutReason.BarsCollide), (left.Mark, left.Reason));
             With(store, rig =>
             {
                 rig.Open(RebarXContent.CagePage);
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
-                Assert.Equal(new[] { ("P1", (string)null), ("P2", "Not drawn (Error)") }, row.Items.Select(i => (i.Text, i.Error)));
+                Assert.Equal(new[] { ("P1", (string)null), ("P2", "Not drawn (bars run into each other)") }, row.Items.Select(i => (i.Text, i.Error)));
                 rig.Content.ChooseCageType("P2");
-                Assert.Equal("Not drawn (Error)", row.Line.Last().Words);
+                Assert.Equal("Not drawn (bars run into each other)", row.Line.Last().Words);
 
-                store.Tables.SetCell(PileTables.Spiral, Sheet.HeaderRow + 2, RebarXTables.HeaderOf(PileTables.Spiral, PileTables.Bar),
-                                     CellValue.FromNumber(10));
+                store.Tables.SetCell(PileTables.Spiral, Sheet.HeaderRow + 2, RebarXTables.HeaderOf(PileTables.Spiral, PileTables.Pitch),
+                                     CellValue.FromNumber(150));
                 store.Changed(PileTables.Spiral);
                 rig.Context.RunPosted();
                 Application.DoEvents();

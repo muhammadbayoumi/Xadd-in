@@ -49,7 +49,7 @@ namespace mbi.rebarx.core
         public string Column { get; }
     }
 
-    /// <summary>An output an Error can block.</summary>
+    /// <summary>An output an issue can leave out.</summary>
     public enum OutputKind
     {
         /// <summary>A pile type's longitudinal bars (subject: the type's mark, or null for every type).</summary>
@@ -65,7 +65,7 @@ namespace mbi.rebarx.core
         KeyPlan = 3,
     }
 
-    /// <summary>One output an Error blocks.</summary>
+    /// <summary>One output an issue leaves out.</summary>
     public readonly struct OutputKey
     {
         /// <summary>Creates the key of one output.</summary>
@@ -99,8 +99,9 @@ namespace mbi.rebarx.core
             Severity = severity;
             Cells = new ReadOnlyCollection<SourceRef>((cells ?? Enumerable.Empty<SourceRef>()).ToList());
             Blocks = new ReadOnlyCollection<OutputKey>((blocks ?? Enumerable.Empty<OutputKey>()).ToList());
-            if (severity != IssueSeverity.Error && Blocks.Count > 0)
-                throw new ArgumentException("Only an Error blocks an output.", nameof(blocks));
+            // Save Z-02's: a type with no zones yet is not wrong, and has no bars (#1886).
+            if (severity == IssueSeverity.Info && Blocks.Count > 0 && ruleId != PileRules.NoZones)
+                throw new ArgumentException("An Info leaves no output out.", nameof(blocks));
             var copy = new Dictionary<string, string>(StringComparer.Ordinal);
             if (data != null)
             {
@@ -120,8 +121,8 @@ namespace mbi.rebarx.core
         public IReadOnlyList<SourceRef> Cells { get; }
 
         /// <summary>
-        /// For an Error, the outputs it stops, those that need them included; empty otherwise. An Error whose value
-        /// feeds only a check (the minimum clear spacing) blocks nothing, and the check is not made.
+        /// The outputs left out because of it, those that need them included (#1839); empty where nothing is left out, as where
+        /// a value was replaced, and for every Info.
         /// </summary>
         public IReadOnlyList<OutputKey> Blocks { get; }
 
@@ -137,40 +138,51 @@ namespace mbi.rebarx.core
     public static class PileRules
     {
         /// <summary>
-        /// V-01, Error: a number is missing, not finite, or outside its range (data: field, value, min, max, and above or whole
-        /// where they apply); or the stock length is not a whole number of the cut-length rounding's step (data: field, value,
+        /// V-01, Warning, an Info for a Pile count left blank on a type with no zones yet (#1886): a number is missing, not finite, or outside its range (data: field, value, min, max, above or whole
+        /// where they apply, and used, what was taken in its place, or "blank"; without used, what needs it is left out,
+        /// #1839). An Error only for a spiral pitch or ring spacing no more than its bar, whose turns would run into each
+        /// other. Also; or the stock length is not a whole number of the cut-length rounding's step (data: field, value,
         /// step; #697); or a longitudinal zone's count is not a whole number of its bars per bundle (data: field = Count,
         /// value, bundle; #1501).
         /// </summary>
         public const string ValueImpossible = "V-01";
 
-        /// <summary>V-02, Error: a pile type has no mark; the row is left out.</summary>
+        /// <summary>V-02, Warning: a pile type has no mark; the row is left out.</summary>
         public const string TypeWithoutMark = "V-02";
 
-        /// <summary>V-03, Error: two or more pile types share a mark; that mark is not scheduled.</summary>
+        /// <summary>V-03, Warning: two or more pile types share a mark; the first row is scheduled (#1839).</summary>
         public const string TypeMarkRepeated = "V-03";
 
         /// <summary>
-        /// V-04, Error: a zone or a pile names a pile type that does not exist; the zone is left out, and the pile belongs
+        /// V-04, Warning: a zone or a pile names a pile type that does not exist; the zone is left out, and the pile belongs
         /// to no type.
         /// </summary>
         public const string UnknownType = "V-04";
 
         /// <summary>
-        /// V-05, Error: a pile type's mark is longer than <see cref="PileMarks.MaxLength"/>, so its bar marks would not fit
-        /// in a cell; the row is left out, and a zone or pile naming it raises no V-04 (data: length, max). The owner's
+        /// V-05, Warning: a pile type's mark is longer than <see cref="PileMarks.MaxLength"/>, so its bar marks are cut short to
+        /// fit in a cell (data: length, max; #1839). The owner's
         /// answer, 2026-12-16 (#562).
         /// </summary>
         public const string TypeMarkTooLong = "V-05";
 
         /// <summary>
-        /// Z-01, Error: a bar type's zones leave part of the cage uncovered, overlap, or run past the cage bottom (data:
+        /// V-06, Warning: a pile type's cage is shorter than the pile is wide, so its length was likely typed in metres (data:
+        /// cage, diameter). It leaves nothing out. The limit is the session's own: no code gives one (#1839, the coordinator's
+        /// ruling on case 13).
+        /// </summary>
+        public const string CageShorterThanDiameter = "V-06";
+
+        /// <summary>
+        /// Z-01, Error: a bar type's zones leave part of the cage uncovered or overlap, until the owner answers (#1839);
+        /// a Warning where they run past the cage bottom, and are cut there (data:
         /// problem = uncovered, overlap or beyond; from; to). One of the two checks the v0.1 draft lists (#231,
         /// issuecomment-7507302329).
         /// </summary>
         public const string ZonesDoNotCover = "Z-01";
 
-        /// <summary>Z-02, Error: a pile type has no longitudinal or no spiral zones.</summary>
+        /// <summary>Z-02, Warning: a pile type has no longitudinal or no spiral zones, an Info while it has no zones of any kind (#1886); or all its spiral or ring zones end above the level
+        /// the first one may stand at, so none is made (data: cage, its length; first, that level). The other bars are made (#1839).</summary>
         public const string NoZones = "Z-02";
 
         /// <summary>
@@ -185,24 +197,25 @@ namespace mbi.rebarx.core
         public const string BundleChange = "Z-03";
 
         /// <summary>
-        /// F-01, Error: the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
+        /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
         /// </summary>
         public const string NoRoom = "F-01";
 
         /// <summary>
-        /// K-01, Error: a lap takes half a stock bar or more, so the run cannot be cut (data: type, role, lap, stock); or, in
+        /// K-01, Warning: a lap takes half a stock bar or more; it is used as typed, or, where it is as long as the stock bar, a
+        /// blank's is (data: type, role, lap, stock, used; #1839). The bars are left out only where that cannot be cut. Or, in
         /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to keep each of its
         /// next laps a stagger or more below the lap of the bundle's first bar above it (data: bundle; stagger, the laps'
-        /// stagger, mm; #1501).
+        /// stagger, mm; #1501), so the bundle laps at one level.
         /// </summary>
         public const string LapTooLong = "K-01";
 
-        /// <summary>K-02, Error: a ring is longer than a stock bar (data: length, of the zone's longest ring; stock).</summary>
+        /// <summary>K-02, Warning: a ring is longer than a stock bar (data: length, of the zone's longest ring; stock).</summary>
         public const string RingLongerThanStock = "K-02";
 
         /// <summary>
-        /// K-03, Error: the lap of the longitudinal bars or of the spiral is shorter than 300 mm with one of a type's bars
+        /// K-03, Warning: the lap of the longitudinal bars or of the spiral is shorter than 300 mm with one of a type's bars
         /// (data: type, role, lap, the shortest; minimum). The minimum the owner chose (#231 issuecomment-7550283817): ACI
         /// 318-19's least lap splice (Table 25.5.2.1) and least spiral lap (§25.7.3.6), both from secondary sources. The lap
         /// that closes a ring has none: a welded ring takes its weld length.

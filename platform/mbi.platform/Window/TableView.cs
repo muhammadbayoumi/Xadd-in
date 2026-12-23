@@ -104,6 +104,14 @@ namespace mbi.platform.window
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
+            _editor.CurrentCellChanged += (s, e) => CursorMoved?.Invoke(this, EventArgs.Empty);
+            // The view's own, not the grid's: the keys on the table's Add button are still in the table.
+            Enter += (s, e) => _cursorLeft = false;
+            Leave += (s, e) =>
+            {
+                _cursorLeft = true;
+                CursorMoved?.Invoke(this, EventArgs.Empty);
+            };
             ApplyDpi(dpi);
         }
 
@@ -321,7 +329,29 @@ namespace mbi.platform.window
         public bool ShowsEmpty => _emptyShown;
 
         /// <summary>
-        /// Whether the table always ends in one blank row of the window's, whose row header shows «*» (#1285 rule 6): typing
+        /// Whether the table has a column at its left, with the current row's arrow and the new row's star; a click there selects
+        /// the whole row. Concept v26 has one on Piles alone (the owner's answer 1 on #1698). False by default, and in a table
+        /// without keys.
+        /// </summary>
+        public bool ShowRowMarks
+        {
+            get => _editor.ShowsRowMarks;
+            set
+            {
+                _editor.ShowsRowMarks = value;
+                Parent?.PerformLayout();
+            }
+        }
+
+        /// <summary>The words after the star on the new-row line (<see cref="ShowNewRowLine"/>), such as "New pile"; null for the star alone.</summary>
+        public string NewRowText
+        {
+            get => _editor.NewRowText;
+            set => _editor.NewRowText = value;
+        }
+
+        /// <summary>
+        /// Whether the table always ends in one blank row of the window's, which begins with a star (#1285 rule 6): typing
         /// in it adds a row (<see cref="TableEdits"/> sends nothing until it has a value, then <c>InsertRow</c>), and a fresh
         /// blank «*» row follows it. A read keeps exactly one at the end; a table being read, or one that cannot be changed,
         /// has none. It is Windows' new-row line in look only: the grid's own stays off (#147 item 9). The empty state shows
@@ -651,6 +681,46 @@ namespace mbi.platform.window
             ShowEmpty();
             Parent?.PerformLayout();
             ScrollPageTo(_editor);
+        }
+
+        // The cursor went from the table to another control of the window.
+        private bool _cursorLeft;
+
+        /// <summary>
+        /// The cursor went to another cell, or from the table to another control of the window (#1722). A read bound again raises
+        /// it too, and it comes inside the grid's own move, so a page acts on it from the next turn of the message loop.
+        /// </summary>
+        public event EventHandler CursorMoved;
+
+        /// <summary>
+        /// Whether the table keeps the window's cursor: it has not gone to another control of the window. The window losing the
+        /// keys, such as to Excel, leaves the cursor where it is.
+        /// </summary>
+        public bool HasCursor => !_cursorLeft;
+
+        /// <summary>Whether the cursor is on the «*» row, with nothing typed there so far (<see cref="ShowNewRowLine"/>).</summary>
+        public bool CursorOnNewRowLine =>
+            _editor.CurrentCell != null && !_editor.IsCurrentCellInEditMode && _editor.NewRowLine != null && ReferenceEquals(_editor.CurrentCell.OwningRow.Tag, _editor.NewRowLine);
+
+        /// <summary>
+        /// Puts the cursor in the «*» row's first cell that takes input, and makes the grid the control the keys go to, so what is
+        /// typed next adds a row (#1722). A table with no other row covers that one with its empty state, so there a row is added
+        /// as its Add button adds one, for the cursor to be seen. It takes no focus from Excel, as <see cref="AddRow"/> takes
+        /// none. Nothing where the table shows no «*» row.
+        /// </summary>
+        public void GoToNewRowLine()
+        {
+            TableEditorRow star = _editor.NewRowLine;
+            DataGridViewRow row = star == null ? null : _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ReferenceEquals(r.Tag, star));
+            DataGridViewCell cell = row?.Cells.Cast<DataGridViewCell>().Where(c => c.Visible && !c.ReadOnly).OrderBy(c => c.OwningColumn.DisplayIndex).FirstOrDefault();
+            if (cell == null) return;
+            if (ShowsEmpty)
+            {
+                AddRow();
+                return;
+            }
+            _editor.CurrentCell = cell;
+            _editor.Select();
         }
 
         /// <summary>

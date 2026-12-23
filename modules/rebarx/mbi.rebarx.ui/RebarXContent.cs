@@ -298,6 +298,7 @@ namespace mbi.rebarx.ui
             string page = SectionOf(tableId);
             if (page == null) return TableGoTo.NotThisTable;
             TableSchema zones = PageTables[CagePage].Select(t => t.Schema).FirstOrDefault(z => z.TableId == tableId);
+            if (zones != null && _firstType != null) Refill(CagePage);
             if (zones != null && key != null) ShowTypeOf(zones, key, header);
             _context.ShowPage(page);
             TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
@@ -420,6 +421,8 @@ namespace mbi.rebarx.ui
             container.ParentChanged += (s, e) =>
             {
                 if (container.Parent != null) RecomputeWaiting(container);
+                // Cage left with its first type unfinished: it shows the type's zones when it comes back.
+                else if (pageId == CagePage && _firstType != null) RefillCageSoon();
             };
             _bodies[pageId] = container;
             return container;
@@ -584,6 +587,7 @@ namespace mbi.rebarx.ui
                 return;
             }
             if (Content.Page(pageId) == null) return;
+            if (pageId == CagePage) _firstType = null;
             foreach (Control old in container.Controls.Cast<Control>().ToArray()) old.Dispose();
             container.Controls.AddRange(MakeBody(pageId));
         }
@@ -805,6 +809,8 @@ namespace mbi.rebarx.ui
             if (words != null)
             {
                 view.SetAdd(words.Add);
+                view.ShowRowMarks = schema.TableId == PileTables.Piles;
+                view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema));
@@ -858,7 +864,15 @@ namespace mbi.rebarx.ui
             if (typesChanged)
             {
                 if (KeepCageType()) ShowChosenType();
-                if (CageShowsTypes() != showedTypes || (_cageType == null) != choseNone) RefillCageSoon();
+                if (CageShowsTypes() != showedTypes || (_cageType == null) != choseNone)
+                {
+                    // The first type is typed in Cage's own body: the body stays until it is finished (#1722), and where its name
+                    // is taken out again, the body is the right one already.
+                    if (_firstType != null && CageShowsTypes()) _firstType = null;
+                    else if (showedTypes && change.Origin == ChangeOrigin.Window && CageTypes().Count == 1) KeepFirstType();
+                    if (_firstType == null ? !CageShowsTypes() || !BodyShowsTypes() : !ReadOf(RebarXTables.PileTypes).Found) RefillCageSoon();
+                }
+                FinishFirstTypeSoon();
                 WarnOfTypes();
             }
             // Pile types' italic Cover and Pile count come from Settings and Piles: set again when either changed.
@@ -1249,6 +1263,53 @@ namespace mbi.rebarx.ui
         // dispatcher there is nothing to post to: a Recognize makes the body again.
         private void RefillCageSoon() => _context?.Dispatcher?.Post(() => { if (!_disposed) Refill(CagePage); });
 
+        // Cage's own Pile types table while the user types the project's first type in it (#1722); null at any other time.
+        private TableView _firstType;
+
+        // The Pile types table Cage's body shows, where the window shows that body; null where it shows none.
+        private TableView CageTypesView()
+        {
+            Panel body;
+            if (!_bodies.TryGetValue(CagePage, out body) || body.IsDisposed || body.Parent == null) return null;
+            return _typeViews.FirstOrDefault(view => body.Contains(view));
+        }
+
+        private bool BodyShowsTypes() => CageTypesView() != null;
+
+        // The first type has its name, written by the window: Cage keeps its Pile types table, so the row's other values go where
+        // the user types them. Made again at the first value, the body took the cursor and the next value with it (#1722).
+        private void KeepFirstType()
+        {
+            _firstType = CageTypesView();
+            if (_firstType != null) _firstType.CursorMoved += (s, e) => FinishFirstTypeSoon();
+        }
+
+        // Cage shows the first type's zones once the type has every value it needs and the cursor has left its row, for the «*» row
+        // or for another control. A cursor still in the table goes on to the first zone table, where the next value belongs. From
+        // the next turn of the message loop, as the cursor moves inside the grid's own gesture.
+        private void FinishFirstTypeSoon()
+        {
+            if (_firstType == null) return;
+            _context?.Dispatcher?.Post(() =>
+            {
+                TableView types = _firstType;
+                if (_disposed || types == null || types.IsDisposed || !FirstTypeIsWhole()) return;
+                bool cursor = types.HasCursor;
+                if (cursor && !types.CursorOnNewRowLine) return;
+                Refill(CagePage);
+                if (cursor) _zoneViews.FirstOrDefault(v => v.Zones == PageTables[CagePage][0].Schema).View?.GoToNewRowLine();
+            });
+        }
+
+        // Whether the chosen type's row holds every value Pile types requires.
+        private bool FirstTypeIsWhole()
+        {
+            ReadResult read = ReadOf(RebarXTables.PileTypes);
+            string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            RowSnapshot row = read.Found ? read.Snapshot.Rows.FirstOrDefault(r => IsChosenType(r[type])) : null;
+            return row != null && RebarXTables.PileTypes.Columns.Where(c => c.Required).All(c => !row[c.Header].IsBlank);
+        }
+
         // The tables that went from the workbook, or are there again (#1831), each made again on its page as at the open: one that
         // went takes its rows with it and says so under its headers (Unread), one that is back shows its rows and takes data.
         // From the next turn of the message loop, as RefillCageSoon; Cage where its body is, or was, the Pile types table is
@@ -1381,7 +1442,7 @@ namespace mbi.rebarx.ui
             return _leftOut;
         }
 
-        // What the row says of a type the drawings leave out. The reason after it is the enum's name for now (#1464).
+        // What the row says of a type the drawings leave out. The reason after it is PileLeftOut.Why's (#1464).
         private const string NotDrawnWords = "Not drawn";
 
         // Why the drawings leave a type out, as the Drawing tab says it without the mark («Not drawn (Error)»); null where they
@@ -1390,7 +1451,7 @@ namespace mbi.rebarx.ui
         {
             if (type == null) return null;
             PileLeftOut left = leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
-            return left == null ? null : NotDrawnWords + " (" + left.Reason + ")";
+            return left == null ? null : NotDrawnWords + " (" + left.Why + ")";
         }
 
         // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words

@@ -564,7 +564,7 @@ namespace RebarX.UI.Tests
                              Stored(store, PileTables.Longitudinal));
                 // A Length alone leaves Count and Bar blank, which the read reports on the two new rows: those are the only
                 // marks, so nothing of the paste, of its keys or of Excel's answer was refused.
-                Assert.Equal(new[] { "row 2", "row 2 Count", "row 2 Bar", "row 3", "row 3 Count", "row 3 Bar" }, Marked(longitudinal));
+                Assert.Equal(new[] { "row 2 Count", "row 2 Bar", "row 3 Count", "row 3 Bar" }, Marked(longitudinal));
                 Assert.Empty(longitudinal.TableProblems);
             });
         }
@@ -706,19 +706,26 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Cage_TypeAddedThere_CageShowsTheZoneTablesAgain()
         {
-            // A type typed into the Pile types table Cage shows: the window's own write makes Cage's body again, from the next turn
-            // of the message loop, once the gesture is done.
+            // A type typed into the Pile types table Cage shows: the table stays while the type is typed (#1722), and Cage's body is
+            // made again once the type has what it needs and the cursor goes on to the «*» row, from the next turn of the message loop.
             var store = new Store(PileTables.Types);
             With(store, rig =>
             {
                 TableView types = Assert.Single(rig.Open(RebarXContent.CagePage));
                 Panel body = rig.Form.Controls.OfType<Panel>().Single();
-                Type(Grid(types), Grid(types).RowCount - 1, TypeHeader, "P1");
+                TableEditor grid = Grid(types);
+                Type(grid, grid.RowCount - 1, TypeHeader, "P1");
+                rig.Context.RunPosted();
+                Application.DoEvents();
+                Assert.Equal("P1", rig.Content.CageType);
+                Assert.False(types.IsDisposed);
 
+                foreach ((string core, string value) in new[] { (PileTables.Diameter, "1200"), (PileTables.CageLength, "12000") })
+                    Type(grid, 0, RebarXTables.HeaderOf(PileTables.Types, core), value);
+                types.GoToNewRowLine();
                 rig.Context.RunPosted();
                 Application.DoEvents();
 
-                Assert.Equal("P1", rig.Content.CageType);
                 Assert.True(types.IsDisposed);
                 TableView[] views = Descendants(body).OfType<TableView>().Where(v => !v.IsDisposed).ToArray();
                 Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
@@ -970,13 +977,32 @@ namespace RebarX.UI.Tests
 
         private static string Text(params CellValue[] cells) => string.Join("|", cells.Select(cell => cell.ToString()));
 
-        // Where a table shows an error mark: on a row's header ("row 2"), on one of its cells ("row 2 Count"), or on a column's
+        [Theory]
+        [InlineData(RebarXContent.PilesPage, true, "New pile")]
+        [InlineData(RebarXContent.PileTypesPage, false, "New pile type")]
+        [InlineData(RebarXContent.PileCapsPage, false, "New pile cap")]
+        [InlineData(RebarXContent.CagePage, false, "New zone")]
+        public void Piles_alone_has_a_column_at_its_left_and_each_new_row_says_what_it_adds(string page, bool left, string words)
+        {
+            // The owner's answers 1 to 3 on #1698 (-7980693728), as concept v26.
+            With(TwoTypes(), rig =>
+            {
+                foreach (TableView view in rig.Open(page))
+                {
+                    Assert.Equal(left, view.ShowRowMarks);
+                    Assert.Equal(words, view.NewRowText);
+                    TableEditor grid = Grid(view);
+                    Assert.Equal(grid.Columns.Count - 1, grid.DeleteColumn.DisplayIndex);
+                }
+            });
+        }
+
+        // Where a table shows an error mark: on a cell ("row 2 Count"), where a row's own stands on its first, or on a column's
         // header ("header Length").
         private static IEnumerable<string> Marked(TableEditor grid)
         {
             foreach (DataGridViewRow row in grid.Rows)
             {
-                if (!string.IsNullOrEmpty(row.ErrorText)) yield return "row " + row.Index;
                 foreach (DataGridViewCell cell in row.Cells)
                 {
                     if (!string.IsNullOrEmpty(cell.ErrorText)) yield return "row " + row.Index + " " + grid.Columns[cell.ColumnIndex].Name;

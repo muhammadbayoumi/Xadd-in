@@ -91,7 +91,7 @@ namespace RebarX.Core.Tests
             // #1523 added the toes, the shaft below the cage and the bottom cover: five comparisons more for each type.
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                { "workbook-spiral", 67 },
+                { "workbook-spiral", 68 },
                 { "example-p1", 148 },
                 { "example-p1-one-lap", 148 },     // #1500: the study example as before #1494, #670's case
                 { "example-p1-whole-mm", 148 },
@@ -99,22 +99,22 @@ namespace RebarX.Core.Tests
                 { "projection-reaches-the-cut-off", 375 },
                 { "caps-example-p1", 149 },      // #788: the pile caps
                 { "caps-new-project-embedment", 149 },     // #1635: caps-example-p1 at a new project's 100 mm
-                { "caps-embedment-refused", 68 },
+                { "caps-embedment-refused", 69 },
                 { "caps-checks", 203 },
                 { "caps-cut-offs", 199 },
-                { "stock-off-the-step", 20 },
-                { "stock-off-the-step-size-change", 21 },
+                { "stock-off-the-step", 149 },
+                { "stock-off-the-step-size-change", 85 },
                 { "stock-off-the-25-step-at-1-mm", 148 },
                 { "spiral-sizes-and-ring-zones", 277 },
                 { "curtailment-at-the-bottom", 99 },
                 { "long-cage", 100 },
-                { "zones-that-do-not-cover", 89 },
+                { "zones-that-do-not-cover", 121 },
                 { "clear-spacing", 84 },
                 { "count-drop-length-not-read", 153 },     // #1500: the length typed but not read, refused, stops nothing
                 { "count-drop-one-lap", 152 },
                 { "count-drop-typed-length", 152 },
-                { "count-drop-typed-length-blank", 166 },     // #1500: V-01 stops D1000's longitudinal bars, E1000 goes on
-                { "count-drop-typed-length-refused", 166 },
+                { "count-drop-typed-length-blank", 234 },     // #1500, #1839: the run read as none, with a Warning
+                { "count-drop-typed-length-refused", 234 },
                 { "count-drop-zone-end", 152 },     // #1494: the bars that stop end at their zone
                 { "bundle-count-drop", 169 },     // #1501: #1494's pile, 13 pairs of T32 to 20,900, laps staggered 1.3 laps
                 { "bundle-count-drop-one-lap", 167 },     // #1501: staggered one lap, K-04 on the 2,800 bar
@@ -199,6 +199,28 @@ namespace RebarX.Core.Tests
                 { "bundle-lap-typed", 218 },
                 { "bundle-lap-typed-enough", 217 },
                 { "spiral-laps-both-ways", 163 },     // #1214: the size changes both ways, then the pitch alone
+                { "warned-bundle", 84 },     // #1839: a finding warns, the bars are made
+                { "warned-bundle-uneven", 84 },
+                { "warned-close", 68 },
+                { "warned-collide", 86 },
+                { "warned-count", 84 },
+                { "warned-cover-negative", 84 },
+                { "warned-cover-over", 85 },
+                { "warned-lap-half", 102 },
+                { "warned-lap-short", 84 },
+                { "warned-lap-stock", 102 },
+                { "warned-no-zones", 21 },     // #1886: an Info
+                { "warned-one-level", 101 },
+                { "warned-past-the-end", 84 },
+                { "warned-pile", 83 },
+                { "warned-cage-in-metres", 38 },
+                { "warned-cage-75", 53 },
+                { "warned-lap-three", 184 },
+                { "warned-lap-none-cuts", 52 },
+                { "warned-lap-rise", 200 },
+                { "warned-stock-0", 101 },
+                { "warned-stock-off-step", 101 },
+                { "warned-thin-spiral", 85 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -419,6 +441,7 @@ namespace RebarX.Core.Tests
                 }
                 left.Remove(match);
             }
+            check.Failures.AddRange(left.Select(i => "issues: more than the model's, " + Describe(i)));
         }
 
         private static bool SameData(Issue issue, JObject data)
