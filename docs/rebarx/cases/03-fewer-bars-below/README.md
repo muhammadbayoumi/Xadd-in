@@ -10,19 +10,19 @@
 
 - **Main bars:** six run the whole cage, 9,000 + 1,000 = **10,000**. Six stop at the zone's end, 5,000 + 1,000 = **6,000**. No lap.
 - **Spiral and rings:** case 01's.
-- **Mass:** 2,437.7 kg for the four piles.
+- **Mass:** 2,430.1 kg for the four piles.
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
 ## What the print shows
 
-[now/](now/) was printed on 2026-12-23 with the product code of main `57431699`.
+[now/](now/) was printed on 2026-12-23, after #1561's first piece.
 
 RebarX gives this schedule exactly, with no finding. The sheet agrees with it: section A has 12 bars and section B has 6, which are every second bar of A, and bar 02 ends at 5.00.
 
 No new problem.
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1561 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 
 ## Clauses that fail
 

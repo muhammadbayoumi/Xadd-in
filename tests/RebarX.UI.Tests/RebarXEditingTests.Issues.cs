@@ -105,6 +105,29 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // A good sign beside a table nothing checked would mislead (#1805): one of the piles' seven that is missing or refused is
+        // named, and one of the sheet's blocks' three only where Excel refused it, as an older workbook lacks those rightly.
+        [Theory]
+        [InlineData(PileTables.Rings, false, "Rings not checked")]
+        [InlineData(PileTables.Rings, true, "Rings not checked")]
+        [InlineData("RebarX_Parties", true, "Parties not checked")]
+        [InlineData("RebarX_Parties", false, RebarXIssuesTab.NoErrorsText)]
+        [InlineData("RebarX_Revisions", false, RebarXIssuesTab.NoErrorsText)]
+        [InlineData("RebarX_References", false, RebarXIssuesTab.NoErrorsText)]
+        public void Issues_WithNothingFound_TheStatusItemNamesATableTheChecksRanWithout(string table, bool refused, string words)
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            TableSchema schema = RebarXTables.All.Single(s => s.TableId == table || s.DefaultName == table);
+            if (refused) store.Counted.Refused.Add(schema.TableId); else store.Tables.Remove(schema.TableId);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                StatusItem item = rig.Content.Content.StatusItems.Single(i => i.Id == RebarXIssuesTab.TabId);
+                Assert.Equal((words, words == RebarXIssuesTab.NoErrorsText ? StatusTone.Success : StatusTone.Neutral), (item.Text, item.Tone));
+            }, make: WithScheduler(store, clock));
+        }
+
         [Fact]
         public void Issues_ACountThatChanges_DrawsTheWindowAgain_AndTheStatusItemOpensTheTab()
         {

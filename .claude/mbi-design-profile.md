@@ -14,9 +14,9 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
   with Supabase's values. Xadd-in holds no pin of its own: every product shares every
   value, with no difference between them (Oxygen `decisions/0009`). The basis moves only
   when the owner re-pins it in Oxygen.
-- **Which Oxygen.** Xadd-in does not pin an Oxygen release yet; v0.1.0, whose C# output it
-  will consume, is not out. Until it pins one, the pin is read from Oxygen's `main`; from
-  then on, from the release Xadd-in pins.
+- **Which Oxygen.** The release `oxygen.json` pins, by tag and commit. Its colours reach the
+  window through the files that pin writes (`tools/oxygen/oxygen_pin.py sync`), never by
+  hand, and Supabase's pin is read from that release, not from Oxygen's `main`.
 - **Checking it out for searching:** in an Oxygen clone,
   `python -I tools/oxygen.py upstream-checkout supabase` checks Supabase out at the pin,
   with the paths a design study searches, into the user's cache. Oxygen's

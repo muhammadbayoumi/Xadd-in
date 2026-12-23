@@ -615,6 +615,13 @@ namespace mbi.rebarx.core
         public const double MinimumLap = 300;
 
         /// <summary>
+        /// How far below the pile head the first ring and the first spiral turn sit, mm, a fixed rule and no setting (#1561,
+        /// the owner's answer issuecomment-7965409129): ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
+        /// 3 in. (75 mm) from the top. The zones stay typed from the head, and Z-01 checks them from there.
+        /// </summary>
+        public const double FirstTransverseBelowHead = 75;
+
+        /// <summary>
         /// The longitudinal lap a blank cell takes for a bar under <see cref="LargeBarFrom"/>, in bar diameters (#1368, the
         /// owner's ruling of 2026-12-21): ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where
         /// ℓd = fy / (2.1 √f'c) = 36.5Ø for f'c 30 MPa and fy 420 MPa, uncoated deformed bars in normal-weight concrete.

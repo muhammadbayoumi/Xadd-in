@@ -4,7 +4,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 
 | Case | What it shows | State |
 |---|---|---|
-| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707 and #1734 are fixed; the sheet has open problems (#1412, #1359, #1411, #1561) |
+| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707, #1734 and the first ring and turn at the head (#1561) are fixed; the sheet has open problems (#1412, #1359, #1411) |
 | [02-lapped-bars](02-lapped-bars/README.md) | A cage of 18 m: a lap in the main bars | Schedule and sheet right; case 01's open problems only |
 | [03-fewer-bars-below](03-fewer-bars-below/README.md) | Two longitudinal zones, fewer bars below | Schedule and sheet right; case 01's open problems only |
 | [04-smaller-bars-below](04-smaller-bars-below/README.md) | Two longitudinal zones, smaller bars below | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
@@ -14,11 +14,12 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; no real level on the sheet (#1412) |
 | [09-diameter-700](09-diameter-700/README.md) | A Ø700 pile | **Fails:** the schedule is right, but there is no sheet 2 (#1608), and the window does not say why (#1748) |
 | [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right; case 01's open problems only |
-| [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right; sheet 3's sections have no titles (#1412); the same spiral has two pairs of marks (#1459) |
+| [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right; sheet 3's sections have no titles (#1412); the same spiral bars have two marks (#1459) |
 | [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule right; on Ø900 the ring's lap dimension crosses its texts (#1745) |
 | [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Refused, as it must be; the reason is not in clear words (#296) |
 | [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right; the bars come out of the cap with no finding (#1747) |
-| [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,800 apart and labelled @2000 (#1746) |
+| [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,785 apart and labelled @2000 (#1746) |
+| [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, the laps in a pair staggered | **Fails:** one bar has two marks (#1459). The rest of the schedule is right; the elevation does not show the pairs (#1808), and no note gives the stagger (#1809) |
 
 ## What a case holds
 

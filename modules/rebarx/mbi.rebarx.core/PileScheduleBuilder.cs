@@ -1359,6 +1359,7 @@ namespace mbi.rebarx.core
                             EndRun(ended, line, upperRunDown ? end + lap - rise : end, cage, zones, above, RunEnd.SizeChange, stockOk);
                             line.Start = upperRunDown ? start - rise : Math.Max(0, start - lap);
                             line.Bar = zone.Bar;
+                            line.LapBar = SizeChangeLapSize(above.Bar, zone.Bar);
                         }
                         foreach (Line line in lines)
                             StartRun(line, lines, places);
@@ -1372,6 +1373,7 @@ namespace mbi.rebarx.core
                         stopped.Remove(lines.Count);    // the bar added stands where one stopped, beside it where they overlap
                         again.Start = start;
                         again.Bar = zone.Bar;
+                        again.LapBar = double.NaN;      // no lap rule joins it to the bar that stopped (#1583)
                         lines.Add(again);
                     }
                     else
@@ -1395,8 +1397,14 @@ namespace mbi.rebarx.core
         /// </summary>
         private double SizeChangeLap(double above, double below)
         {
+            return LapLength(BarRole.Longitudinal, SizeChangeLapSize(above, below));
+        }
+
+        /// <summary>The bar diameter <see cref="SizeChangeLap"/> sizes its lap by.</summary>
+        private double SizeChangeLapSize(double above, double below)
+        {
             bool larger = _preferences.SizeChangeLapBar == SizeChangeLapBar.Larger;
-            return LapLength(BarRole.Longitudinal, larger ? Math.Max(above, below) : Math.Min(above, below));
+            return larger ? Math.Max(above, below) : Math.Min(above, below);
         }
 
         /// <summary>
@@ -1441,6 +1449,7 @@ namespace mbi.rebarx.core
             ended.Add(new PlacedRun(line, line.Runs.Count));
             line.Runs.Add(new Piece(start, end, line.Bar));
             line.Places.Add(line.Place);
+            line.LapBars.Add(line.LapBar);
             line.Ends.Add(how);
             line.Zones.Add(zone);
         }
@@ -1630,16 +1639,42 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
         /// <see cref="ScheduleBar"/> each is counted in, and numbered with the run it is cut for (<see cref="CageBar.Run"/>)
-        /// and that run's place (<see cref="CageBar.Place"/>).
+        /// and that run's place (<see cref="CageBar.Place"/>). Each line has its laps too (<see cref="LineLaps"/>).
         /// </summary>
         private List<CageLine> CageLines(Arrangement arrangement, Dictionary<Group, List<ScheduleBar>> barsOf,
                                          Dictionary<Group, int> runs)
         {
             var lines = new List<CageLine>(arrangement.Lines.Count);
             foreach (Line line in arrangement.Lines)
-                lines.Add(new CageLine(StockBars(line, barsOf).Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar,
-                                                                                      runs[b.Group], line.Places[b.Run]))));
+            {
+                List<StockBar> cut = StockBars(line, barsOf).ToList();
+                List<CageBar> bars = cut.Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar, runs[b.Group],
+                                                                 line.Places[b.Run])).ToList();
+                lines.Add(new CageLine(bars, LineLaps(line, cut, bars)));
+            }
             return lines;
+        }
+
+        /// <summary>
+        /// A bar line's laps, in its bars' order (#1583), from the stock bars <paramref name="cut"/> and the cage's
+        /// <paramref name="bars"/> made of them: inside a run, where two of its bars overlap, sized by the run's bar; between two
+        /// runs, where the runs overlap, though a run's last bar can start inside that lap, sized by
+        /// <see cref="SizeChangeLapSize"/> where the bar size changes. An overlap that is not as long as that bar's lap, or
+        /// that no lap rule made, is sized by none (NaN).
+        /// </summary>
+        private IEnumerable<CageLineLap> LineLaps(Line line, List<StockBar> cut, List<CageBar> bars)
+        {
+            for (int k = 1; k < bars.Count; k++)
+            {
+                int run = cut[k].Run;
+                bool starts = run != cut[k - 1].Run;        // the first bar of the line's next run
+                Piece above = starts ? line.Runs[run - 1] : cut[k - 1].Piece, below = starts ? line.Runs[run] : cut[k].Piece;
+                double from = Math.Max(above.From, below.From), to = Math.Min(above.To, below.To);
+                if (to - from <= Tol) continue;
+                double bar = starts ? line.LapBars[run] : bars[k].Bar;
+                if (!double.IsNaN(bar) && Math.Abs(to - from - LapLength(BarRole.Longitudinal, bar)) > Tol) bar = double.NaN;
+                yield return new CageLineLap(bars[k - 1], bars[k], from, to, bar);
+            }
         }
 
         /// <summary>
@@ -1910,7 +1945,9 @@ namespace mbi.rebarx.core
         /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>). Each zone's turns and spiral length go into <paramref name="results"/>
         /// (#1422). Where the schedule rounds as the code says, the helix is the one its dimensions give (#1556): A, the outside
         /// diameter, up to the dimension step, so the spiral still goes round the longitudinal bars; B, the pitch, down to it, so
-        /// the turns are never further apart than the zone says; and the turns and lengths from those two.
+        /// the turns are never further apart than the zone says; and the turns and lengths from those two. The first turn starts
+        /// <see cref="PilePreferences.FirstTransverseBelowHead"/> below the pile head (#1561): a zone that ends at that level or
+        /// above it makes no turn, and the spiral's top end is then the next zone's.
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
                                                 Dictionary<PileZoneRow, (double Turns, double Length)> results)
@@ -1918,9 +1955,12 @@ namespace mbi.rebarx.core
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
-            for (int i = 0; i < zones.Count; i++)
+            foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = (0, 0);
+            List<PileZoneRow> wound = zones.Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
+            for (int i = 0; i < wound.Count; i++)
             {
-                PileZoneRow zone = zones[i];
+                PileZoneRow zone = wound[i];
+                double from = FirstTransverse(zone);
                 double ds = zone.Bar;
                 // The pitch is checked only to be more than the bar, so one within a step of it would round down onto the bar,
                 // or to nothing: it stays as given there.
@@ -1929,7 +1969,7 @@ namespace mbi.rebarx.core
                 if (pitch <= ds) pitch = given;
                 double outside = DimensionUp(inner + 2 * ds);
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
-                double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
+                double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
                 results[zone] = (turns, total);
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
@@ -1937,17 +1977,27 @@ namespace mbi.rebarx.core
                 {
                     int full = BarCutting.RoundUp(stock, _step);
                     bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
-                                         outside, pitch, full / perTurn, zone.From, zone.To) { Zone = zone });
+                                         outside, pitch, full / perTurn, from, zone.To) { Zone = zone });
                 }
                 bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1,
-                                     outside, pitch, cut.LastLength / perTurn, zone.From, zone.To) { Zone = zone });
+                                     outside, pitch, cut.LastLength / perTurn, from, zone.To) { Zone = zone });
             }
             return bars;
         }
 
         /// <summary>
+        /// Where a spiral or ring zone's first bar sits, mm down from the pile head: the zone's start, and no less than
+        /// <see cref="PilePreferences.FirstTransverseBelowHead"/> (#1561, issuecomment-7965409129).
+        /// </summary>
+        private static double FirstTransverse(PileZoneRow zone)
+        {
+            return Math.Max(zone.From, PilePreferences.FirstTransverseBelowHead);
+        }
+
+        /// <summary>
         /// Each ring zone whose values are valid, with its rings, spread as <see cref="mbi.rebarx.core.RingDistribution"/>
-        /// says; a ring on a zone boundary belongs to the zone above. With that option refused, no ring has a place.
+        /// says; a ring on a zone boundary belongs to the zone above. The first ring is <see cref="FirstTransverse"/>'s, so a
+        /// zone that ends above that level has none (#1561). With that option refused, no ring has a place.
         /// </summary>
         private Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type)
         {
@@ -1962,8 +2012,13 @@ namespace mbi.rebarx.core
                     continue;
                 }
                 List<double> at = Spread(zone);
+                if (at.Count == 0)
+                {
+                    positions[zone] = at;
+                    continue;
+                }
                 double bottom = at[at.Count - 1];
-                if (last.HasValue && Math.Abs(zone.From - last.Value) < Tol) at.RemoveAt(0);
+                if (last.HasValue && Math.Abs(at[0] - last.Value) < Tol) at.RemoveAt(0);
                 last = bottom;
                 positions[zone] = at;
             }
@@ -1977,24 +2032,26 @@ namespace mbi.rebarx.core
         /// </summary>
         private List<double> Spread(PileZoneRow zone)
         {
-            double length = zone.To - zone.From;
+            double from = FirstTransverse(zone);
+            double length = zone.To - from;
             double spacing = ((RingZoneRow)zone).Spacing;
             var at = new List<double>();
+            if (length < -Tol) return at;       // the zone ends above the first ring's level
             if (_preferences.RingDistribution == RingDistribution.EvenWithBothEnds)
             {
                 int intervals = (int)Math.Ceiling((length - Tol) / spacing);
                 if (intervals < 1)
                 {
-                    at.Add(zone.From);
+                    at.Add(from);
                     return at;
                 }
                 for (int i = 0; i <= intervals; i++)
-                    at.Add(zone.From + length * i / intervals);
+                    at.Add(from + length * i / intervals);
                 return at;
             }
             int count = (int)Math.Floor((length + Tol) / spacing) + 1;
             for (int i = 0; i < count; i++)
-                at.Add(zone.From + i * spacing);
+                at.Add(from + i * spacing);
             if (_preferences.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < zone.To - Tol)
                 at.Add(zone.To);
             return at;
@@ -2619,6 +2676,12 @@ namespace mbi.rebarx.core
             /// <summary>Where the run of its bundle's first bar starts, for a bar of rank 1 or more; NaN otherwise (#1501).</summary>
             internal double Anchor { get; set; }
 
+            /// <summary>
+            /// The bar diameter that sizes the lap of its run with the line's run above: set where the bar size changes, NaN for
+            /// a line's first run and for a line added again where it stopped (#1583).
+            /// </summary>
+            internal double LapBar { get; set; } = double.NaN;
+
             /// <summary>The runs the line has ended, top down.</summary>
             internal List<Piece> Runs { get; } = new List<Piece>();
 
@@ -2636,6 +2699,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The place each of <see cref="Runs"/> stood at, beside it (#1501).</summary>
             internal List<int> Places { get; } = new List<int>();
+
+            /// <summary>The <see cref="LapBar"/> each of <see cref="Runs"/> started with, beside it (#1583).</summary>
+            internal List<double> LapBars { get; } = new List<double>();
 
             /// <summary>The zone each of <see cref="Runs"/> ended in, beside it, whose To gives its end (#1595's review).</summary>
             internal List<PileZoneRow> Zones { get; } = new List<PileZoneRow>();
