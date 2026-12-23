@@ -188,7 +188,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Empty(Named(sheet, "section-"));
             Assert.Empty(Named(sheet, "details-"));
             Assert.Null(RebarXSheet2.DetailsLeftOut(type));
-            Assert.Equal(new[] { RebarXSheet2.ToeDetailSlot }, RebarXSheet2.Slots(type).Select(s => s.Id));
+            Assert.Empty(RebarXSheet2.Slots(type));
 
             // Under the row, 2 mm down, the line that sends the reader there, at the views' title size: the row and the line,
             // 114.25 + 2 + 5 mm, centred in the frame's height (the coordinator's ruling on #1521's Q3, in #788's form).

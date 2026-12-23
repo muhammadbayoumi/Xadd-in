@@ -16,7 +16,8 @@ namespace mbi.rebarx.ui.drawing
     /// slot. Beside each section that shows a spiral zone first or takes a ring zone (<see cref="Assign"/>), its spiral and
     /// ring details are a viewport too, at the section's scale (<see cref="DetailsScene"/>, #1373, #1521); a section's unit
     /// grows to hold them. The places that are still open are reserved (<see cref="Slots"/>): the details slot of a section
-    /// with no detail, and the pile toe's detail in the top row, beside the pile head's (<see cref="HeadDetailScene"/>, #1359). Nothing is drawn in them.
+    /// with no detail. Nothing is drawn in them. The top row holds the details of the pile's head and toe (<see cref="HeadDetailScene"/>, #1359;
+    /// <see cref="ToeDetailScene"/>, #1411).
     /// <para>
     /// The sections' scale is the largest that fits the middle column (#1521, the owner's choice A): 1:10 with their
     /// details; 1:10 without them, as #1406 keeps a sheet that printed; then 1:20 with the details at 1:20; then 1:20 without
@@ -51,7 +52,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>DETAIL: PILE HEAD's viewport's id, at the top of the middle column (#1230 -7904392836, note 5), drawn by <see cref="HeadDetailScene"/> (#1359).</summary>
         public const string HeadDetailSlot = "detail-pile-head";
 
-        /// <summary>DETAIL: PILE TOE's slot, beside the head's (#1230 -7904580659).</summary>
+        /// <summary>DETAIL: PILE TOE's viewport's id, beside the head's (#1230 -7904580659), drawn by <see cref="ToeDetailScene"/> (#1411).</summary>
         public const string ToeDetailSlot = "detail-pile-toe";
 
         /// <summary>
@@ -449,7 +450,7 @@ namespace mbi.rebarx.ui.drawing
             ToeDetailScene.Plan toe = ToeDetailScene.PlanOf(type, layout.ToeDetail.Width, layout.ToeDetail.Height);
             HeadDetailScene.Plan head = HeadDetailScene.PlanOf(type, HeadWidth, HeadHeight);
             elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y),
-                                                                                              ToeDetailScene.OnElevation(type, toe, ratio, exaggeration, reach) }).ToList(),
+                                                                                              ToeDetailScene.OnElevation(type, toe, elevation, ratio, exaggeration, reach) }).ToList(),
                                   elevation.VerticalExaggeration, elevation.Version);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
@@ -571,8 +572,9 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The reserved slots of a pile type's sheet 2, none printed: DETAIL: PILE TOE, then, in the cuts'
-        /// order, the details slot of each section that holds no detail. The main bars (<see cref="MainBarsSlot"/>), the pile head's detail (<see cref="HeadDetailSlot"/>) and the
+        /// The reserved slots of a pile type's sheet 2, none printed: in the cuts'
+        /// order, the details slot of each section that holds no detail. The main bars (<see cref="MainBarsSlot"/>), the details of the pile's head and toe
+        /// (<see cref="HeadDetailSlot"/>, <see cref="ToeDetailSlot"/>, #1411) and the
         /// details beside a section (<see cref="DetailsSlotId"/>, #1373) are no longer among them: they are drawn, each in the
         /// viewport of that id, whose box the layout keeps apart from the slots.
         /// </summary>

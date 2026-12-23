@@ -17,12 +17,13 @@ namespace RebarX.UI.Tests.Drawing
         private const double CutOff = -2.0;
 
         // One type of a 1,200 mm pile and a 9 m cage, or the size given, its bottom cover 100 mm; each pile's shaft below the cage, mm.
-        private static PileTypeSchedule Type(double?[] below, double diameter = 1200, double cage = 9000, double? cap = null, double[] cutOffs = null, double bottomCover = 100)
+        internal static PileTypeSchedule Type(double?[] below, double diameter = 1200, double cage = 9000, double? cap = null, double[] cutOffs = null, double bottomCover = 100,
+                                              LongitudinalZoneRow[] runs = null)
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: bottomCover),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, below.Length) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
+                runs ?? new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 below.Select((b, i) =>
                 {
@@ -33,9 +34,11 @@ namespace RebarX.UI.Tests.Drawing
             return PileSchedule.Build(project).Types.Single();
         }
 
-        private static Viewport Elevation(PileTypeSchedule type)
+        private static Viewport Elevation(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.ElevationId);
+
+        internal static PlatformSheet Sheet(PileTypeSchedule type)
             => RebarXSheet2.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
-                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1").Find(RebarXSheet2.ElevationId);
+                               new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1");
 
         private static IEnumerable<Primitive> All(Viewport view) => view.Scene.Layers.SelectMany(l => l.Primitives);
 
@@ -104,7 +107,7 @@ namespace RebarX.UI.Tests.Drawing
             // No room for a range beside the pile, so each takes two lines; the top one says what it is.
             Assert.Equal(new[] { "100 TO 4000", "CAGE BOTTOM", "TO \u221215.000", "TOE \u221211.100", "UNREINFORCED" },
                          All(Elevation(Type(new double?[] { 100, 4000 }, 1800))).Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
-                             .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
+                             .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal) && !t.StartsWith("DETAIL", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
             Viewport words = Elevation(Type(new double?[] { 100, 499 }));
             Assert.Single(Concrete(words));
             Assert.Contains("UNREINFORCED 100 TO 499", Words(words));

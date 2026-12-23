@@ -307,14 +307,14 @@ namespace RebarX.UI.Tests.Drawing
                 Near(292.68 + 72, axis.X);
                 Near(A1Height - tops[i] - 73, axis.Y);
             }
-            // The paper, the elevation, the main bars after it (#1314 part a), the pile head's detail (#1359) and the three sections, each with its details
+            // The paper, the elevation, the main bars after it (#1314 part a), the details of the pile's head and toe (#1359, #1411) and the three sections, each with its details
             // after it (#1373): nothing else is printed.
-            Assert.Equal(new[] { "paper", "elevation", "main-bars", "detail-pile-head", "section-A", "details-A", "section-B", "details-B", "section-C", "details-C" },
+            Assert.Equal(new[] { "paper", "elevation", "main-bars", "detail-pile-head", "detail-pile-toe", "section-A", "details-A", "section-B", "details-B", "section-C", "details-C" },
                          sheet.Viewports.Select(v => v.Id));
         }
 
         [Fact]
-        public void Sheet2_Slots_AreReserved_AndEmpty()
+        public void Sheet2_KeepsNoSlotForWhatItDraws()
         {
             PileTypeSchedule type = P1();
             IReadOnlyList<SheetSlot> slots = RebarXSheet2.Slots(type);
@@ -322,12 +322,11 @@ namespace RebarX.UI.Tests.Drawing
             // The main bars are no longer a slot (#1314 part a): they are drawn, in the viewport of the same id, whose box
             // Sheet2_MainBars_RunZeroStandsAt26mm checks. Nor are P1's three details slots (#1373): each holds a detail, drawn
             // in the viewport of its id, whose box Sheet2_Details_StandInTheirSlots_At1To10 checks.
-            Assert.Equal(new[] { "detail-pile-toe" }, slots.Select(s => s.Id));
-            Dictionary<string, Bounds> at = slots.ToDictionary(s => s.Id, s => s.Paper);
+            Assert.Empty(slots);
             // Nor is the pile head's detail (#1359): its viewport stands where s2:585 nests the cap section, 177.88 by 114.25 (its viewBox) at (292.68, 11.5) down.
             Box(292.68, A1Height - 11.5 - 114.25, 292.68 + 177.88, A1Height - 11.5, RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find("detail-pile-head").Paper);
-            // The toe's detail beside it, 6 mm on (s2:588), 170.12 by 91 at (476.56, 34.75) down (s2:589).
-            Box(476.56, A1Height - 34.75 - 91, 476.56 + 170.12, A1Height - 34.75, at["detail-pile-toe"]);
+            // Nor the toe's beside it (#1411), 6 mm on (s2:588), 170.12 by 91 at (476.56, 34.75) down (s2:589).
+            Box(476.56, A1Height - 34.75 - 91, 476.56 + 170.12, A1Height - 34.75, RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find("detail-pile-toe").Paper);
 
             // None is printed: no viewport takes a slot's id or box.
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
@@ -447,7 +446,7 @@ namespace RebarX.UI.Tests.Drawing
             // A cut with no detail keeps its reserved slot, and nothing is drawn in it.
             PileTypeSchedule three = ThreeRuns();
             PlatformSheet threeSheet = RebarXSheet2.Of(three, Title, Notes, 3, "v1");
-            Assert.Equal(new[] { "detail-pile-toe", "details-C" }, RebarXSheet2.Slots(three).Select(s => s.Id));
+            Assert.Equal(new[] { "details-C" }, RebarXSheet2.Slots(three).Select(s => s.Id));
             Assert.Null(threeSheet.Find("details-C"));
             Assert.NotNull(threeSheet.Find("details-A"));
             Assert.NotNull(threeSheet.Find("details-B"));
