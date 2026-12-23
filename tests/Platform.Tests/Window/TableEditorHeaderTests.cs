@@ -299,6 +299,44 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void An_open_editor_moves_with_its_cell_when_a_grid_first_laid_out_narrow_is_widened()
+        {
+            // #1665's gate (the tests' re-review, SHOULD-2): a weight's layout leaves an open editor where it was. A window opened
+            // small and then sized while a cell was typed in moved the cell by its weight, and left the editor where Windows' own
+            // share had put it.
+            With((form, editor) =>
+            {
+                Assert.True(Taken(editor) > editor.ClientSize.Width, "The first layout fits the columns, so nothing is tested.");
+                DataGridViewColumn bar = editor.Columns["Bar"];
+                editor.CurrentCell = editor.Cell("A-01", "Bar");
+                Assert.True(editor.BeginEdit(true));
+                // A grid that is never shown marks no cell as displayed, and its cell rectangles are empty. So Bar's place is read from
+                // the widths of the columns before it, and the editor's from its panel.
+                int LeftOfBar() => editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && c.DisplayIndex < bar.DisplayIndex).Sum(c => c.Width);
+                // The grid raises Resize once its own layout has placed the editor over Bar's cell, and before it shares the width by
+                // weight.
+                Rectangle windows = Rectangle.Empty;
+                int windowsLeft = 0, windowsWidth = 0;
+                editor.Resize += (s, e) =>
+                {
+                    windows = editor.EditingPanel.Bounds;
+                    windowsLeft = LeftOfBar();
+                    windowsWidth = bar.Width;
+                };
+                form.Width = 1100;
+                Shares(editor);
+                Assert.False(windows.IsEmpty, "The grid raised no Resize, so Windows' own share is not read.");
+                Assert.True(LeftOfBar() != windowsLeft || bar.Width != windowsWidth,
+                            $"Bar stood {windowsLeft} px in and {windowsWidth} px wide after Windows' own share and after the weights', so nothing is tested.");
+                // The editor moves and widens by as much as its cell did.
+                Assert.Equal(new Rectangle(windows.X + LeftOfBar() - windowsLeft, windows.Y, windows.Width + bar.Width - windowsWidth, windows.Height),
+                             editor.EditingPanel.Bounds);
+                editor.CancelEdit();
+                editor.EndEdit();
+            }, width: 300);
+        }
+
+        [Fact]
         public void A_wider_grid_widens_only_the_scrolled_columns_and_a_narrower_one_keeps_each_whole()
         {
             With((form, editor) =>
@@ -371,6 +409,24 @@ namespace Platform.Tests.Window
                 foreach (string name in Scrolled)
                     Assert.True(weights[name] == editor.Columns[name].FillWeight,
                                 $"{name} weighs {editor.Columns[name].FillWeight} after Type's glyph; it weighed {weights[name]}.");
+            }, read: WideTypeRead());
+        }
+
+        [Fact]
+        public void A_column_a_glyph_widened_still_fills_a_wider_grid()
+        {
+            // #1665's gate (the tests' re-review, SHOULD-1): Widen takes a filling column out of the fill while it raises the column's
+            // least width, then puts it back. Left out of the fill, the column kept its width while the grid widened, until the next Bind.
+            With((form, editor) =>
+            {
+                DataGridViewColumn type = editor.Columns["Type"];
+                int least = type.MinimumWidth;
+                Assert.True(editor.SetFinding(editor.FindRow("A-01"), "Type", Severity.Error, "Unknown type."));
+                Assert.True(type.MinimumWidth > least, "The glyph fits Type's least width, so Type never left the fill and nothing is tested.");
+                int before = type.Width;
+                form.Width += 300;
+                Fills(editor);
+                Assert.True(type.Width > before, $"Type stayed {before} px in a grid 300 px wider.");
             }, read: WideTypeRead());
         }
 
