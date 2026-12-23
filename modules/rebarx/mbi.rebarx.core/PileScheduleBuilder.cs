@@ -1613,7 +1613,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
-        /// <see cref="ScheduleBar"/> each is counted in, and numbered with the run it is cut for (<see cref="CageBar.Run"/>).
+        /// <see cref="ScheduleBar"/> each is counted in, and numbered with the run it is cut for (<see cref="CageBar.Run"/>)
+        /// and that run's place (<see cref="CageBar.Place"/>).
         /// </summary>
         private List<CageLine> CageLines(Arrangement arrangement, Dictionary<Group, List<ScheduleBar>> barsOf,
                                          Dictionary<Group, int> runs)
@@ -1621,7 +1622,7 @@ namespace mbi.rebarx.core
             var lines = new List<CageLine>(arrangement.Lines.Count);
             foreach (Line line in arrangement.Lines)
                 lines.Add(new CageLine(StockBars(line, barsOf).Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar,
-                                                                                      runs[b.Group]))));
+                                                                                      runs[b.Group], line.Places[b.Run]))));
             return lines;
         }
 
@@ -1668,7 +1669,7 @@ namespace mbi.rebarx.core
                 {
                     bool last = i == pieces.Count - 1;
                     ScheduleBar mark = last ? marks[marks.Count - 1] : i > 0 && marks.Count == 3 ? marks[1] : marks[0];
-                    yield return new StockBar(pieces[i], mark.Mark, group, i, last);
+                    yield return new StockBar(pieces[i], mark.Mark, group, i, last, r);
                 }
             }
         }
@@ -2714,13 +2715,14 @@ namespace mbi.rebarx.core
         /// </summary>
         private readonly struct StockBar
         {
-            internal StockBar(Piece piece, string mark, Group group, int place, bool last)
+            internal StockBar(Piece piece, string mark, Group group, int place, bool last, int run)
             {
                 Piece = piece;
                 Mark = mark;
                 Group = group;
                 Place = place;
                 Last = last;
+                Run = run;
             }
 
             internal Piece Piece { get; }
@@ -2732,6 +2734,9 @@ namespace mbi.rebarx.core
             internal int Place { get; }
 
             internal bool Last { get; }
+
+            /// <summary>Which of its bar line's runs it is cut for.</summary>
+            internal int Run { get; }
         }
 
         /// <summary>A lap with a third bar beside it, for K-05: the bar lapped, the third bar and its place in mark order, and where.</summary>
