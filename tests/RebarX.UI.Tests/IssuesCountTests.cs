@@ -65,9 +65,9 @@ namespace RebarX.UI.Tests
             public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _tables.DeleteRows(schema, rows);
         }
 
-        private static RebarXIssuesTab Tab(IFindingsView findings, EditService edits = null) =>
+        private static RebarXIssuesTab Tab(IFindingsView findings, EditService edits = null, params TableSchema[] notRead) =>
             new RebarXIssuesTab(new Context(), findings, RebarXContent.SectionOf, page => page, tableId => null,
-                                entity => TableGoTo.Shown, null, null, edits);
+                                entity => TableGoTo.Shown, null, null, edits, () => notRead.Select(s => s.TableId).ToList());
 
         private static Finding Found(Severity severity, string key) =>
             new Finding("P-05", severity, "P-05 " + severity, null, RebarXContent.PilesPage,
@@ -94,6 +94,27 @@ namespace RebarX.UI.Tests
                 Assert.Equal(StatusTone.Success, tab.Item.Tone);
                 findings.Raise(Set(false));
                 Assert.Equal((RebarXIssuesTab.NoErrorsText, StatusTone.Success), (tab.Item.Text, tab.Item.Tone));
+            }
+        }
+
+        [Fact]
+        public void With_nothing_found_the_item_names_the_tables_the_checks_did_not_read_and_gives_no_good_sign()
+        {
+            var findings = new Findings();
+            using (RebarXIssuesTab tab = Tab(findings, null, RebarXTables.PileCaps))
+            {
+                findings.Raise(Set(false));
+                Assert.Equal((RebarXContent.PileCapsPage + " not checked", StatusTone.Neutral), (tab.Item.Text, tab.Item.Tone));
+                // What was found still counts, and a failed run still says so.
+                findings.Raise(Set(false, Found(Severity.Error, "A-01")));
+                Assert.Equal(("1 error", StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
+                findings.Raise(Set(true));
+                Assert.Equal((RebarXIssuesTab.ChecksFailedText, StatusTone.Error), (tab.Item.Text, tab.Item.Tone));
+            }
+            using (RebarXIssuesTab tab = Tab(findings, null, RebarXTables.PileCaps, RebarXTables.RingZones))
+            {
+                findings.Raise(Set(false));
+                Assert.Equal(("2 tables not checked", StatusTone.Neutral), (tab.Item.Text, tab.Item.Tone));
             }
         }
 
