@@ -68,7 +68,25 @@ namespace mbi.rebarx.core
         /// </summary>
         public bool IsComplete
         {
-            get { return Issues.All(i => i.Severity != IssueSeverity.Error && i.Blocks.Count == 0 && i.RuleId != PileRules.NoRoom); }
+            get { return !Issues.Any(LeavesOut); }
+        }
+
+        /// <summary>
+        /// Whether something typed is not in the schedule for this issue (#1839): an Error; bars or a drawing left out; a row
+        /// left out, or a ring with no room; or a value with nothing used in its place.
+        /// </summary>
+        private static bool LeavesOut(Issue issue)
+        {
+            if (issue.Severity == IssueSeverity.Error || issue.Blocks.Count > 0) return true;
+            switch (issue.RuleId)
+            {
+                case PileRules.TypeWithoutMark:
+                case PileRules.TypeMarkRepeated:
+                case PileRules.UnknownType:
+                case PileRules.NoRoom: return true;
+                case PileRules.ValueImpossible: return !issue.Data.ContainsKey(UsablePreferences.UsedKey);
+                default: return false;
+            }
         }
 
         /// <summary>Builds the schedule. Data problems come back as <see cref="Issues"/>, never as exceptions.</summary>

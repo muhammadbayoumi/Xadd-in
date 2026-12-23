@@ -220,7 +220,8 @@ namespace mbi.rebarx.core
                 {
                     type.CoverCell = Cell(PileTables.Types, row.Row, PileTables.Cover);
                     if (!CoverRange.Contains(row.Cover.Value))
-                        Refuse(type.CoverCell, mark, row.Cover.Value, CoverRange, null, negative ? _preferences.Cover : row.Cover.Value);
+                        Refuse(type.CoverCell, mark, row.Cover.Value, CoverRange, null,
+                               !negative ? row.Cover.Value : _preferences.Cover >= 0 ? _preferences.Cover : (double?)null);
                 }
                 if (row.Cover.HasValue && !negative)
                 {
@@ -880,6 +881,7 @@ namespace mbi.rebarx.core
             // not S-01 runs: S-01 checks these values, and the schedule gives them (#1422).
             Dictionary<PileZoneRow, double> clear = cageFits ? ClearSpacings(type, longZones, inner) : new Dictionary<PileZoneRow, double>();
             bool collide = clear.Values.Any(c => c <= Tol) || cageFits && lapStretches != null && lapStretches.Any(l => l.Real <= Tol);
+            type.BarsCollide = collide;
 
             // The spacing of the longitudinal bars: in each zone whose values are valid, and, where the arrangement is known,
             // at each lap, with every bar there.
@@ -2056,6 +2058,9 @@ namespace mbi.rebarx.core
             if (priced.Types.Count != 1 || now == null || now.Lines.Count != arrangement.Lines.Count) return none;
             PileTypeSchedule after = priced.Types[0];
             if (!new HashSet<BarRole>(after.Blocked).SetEquals(type.Blocked)) return none;
+            // Nor where the raised lap leaves a ring no room, or runs bars into each other, that the schedule does not.
+            Func<IEnumerable<Issue>, int> noRoom = found => found.Count(i => i.RuleId == PileRules.NoRoom && i.Data["type"] == type.Mark);
+            if (noRoom(priced.Issues) > noRoom(_issues) || after.BarsCollide && !type.BarsCollide) return none;
 
             // The rise moves one lap alone, so each bar line keeps its runs, in the same order: the run's own lines must now
             // take one stock bar fewer; no other run that ends at the raised lap may lose a whole stock bar, cut short (the
@@ -2584,6 +2589,9 @@ namespace mbi.rebarx.core
             internal int Coordinates { get; set; }
 
             internal HashSet<BarRole> Blocked { get; } = new HashSet<BarRole>();
+
+            /// <summary>The main bars run into each other somewhere, laps included (S-01 at 0 or less).</summary>
+            internal bool BarsCollide { get; set; }
 
             /// <summary>The zones with a value V-01 refused.</summary>
             internal HashSet<PileZoneRow> InvalidZones { get; } = new HashSet<PileZoneRow>();
