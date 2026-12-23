@@ -109,6 +109,17 @@ namespace mbi.rebarx.ui.drawing
             return Words(top, toe);
         }
 
+        /// <summary>
+        /// The words of a detail that shows the stretch between two depths, mm, and one of its ends with extra turns: «+1.5 TURNS»,
+        /// under the spiral's callout, as rev 7's toe has them (s2:454); the detail itself says which end. Null where it shows none.
+        /// </summary>
+        internal static string Within(PileTypeSchedule type, ScheduleBar bar, double from, double to)
+        {
+            (SpiralExtraTurns top, SpiralExtraTurns toe) = Ends(type, bar);
+            string words = Words(top != null && top.From >= from - BarCutting.Tolerance ? top : null, toe != null && toe.To <= to + BarCutting.Tolerance ? toe : null);
+            return words == null ? null : Lines(words, 0)[0];
+        }
+
         /// <summary>The words on one line, or on two where a line has less room, mm of paper: «+1.5 TURNS» over «AT TOP AND TOE».</summary>
         internal static string[] Lines(string words, double room)
         {

@@ -174,6 +174,24 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(whole > 0 && split > 0, $"{whole} whole, {split} split");
         }
 
+        // A fixer looks at the details: the head's and the toe's spiral callouts name the extra turns they draw, where there is room.
+        [Theory]
+        [InlineData(9000, SpiralEndTurns.OneAndAHalf, true)]
+        [InlineData(18000, SpiralEndTurns.OneAndAHalf, true)]
+        [InlineData(9000, SpiralEndTurns.None, false)]
+        public void TheHeadAndToeDetails_NameTheTurnsTheyDraw(double cage, SpiralEndTurns ends, bool named)
+        {
+            var sheet = PileBottomTests.Sheet(Type(cage, ends, (0, cage, 12, 150)));
+            foreach (string id in new[] { "head", "toe" })
+            {
+                Label[] texts = sheet.Viewports.SelectMany(v => v.Scene.Layers).Single(l => l.Id == id + ".texts").Primitives.OfType<Label>().ToArray();
+                Label words = texts.SingleOrDefault(l => l.Text == "+1.5 TURNS"), spiral = texts.Single(l => l.Text.Contains("H12 @150"));
+                Assert.Equal(named, words != null);
+                if (named) Assert.Equal((spiral.Anchor.X, spiral.Entity), (words.Anchor.X, words.Entity));
+                if (named) Assert.True(words.Anchor.Y < spiral.Anchor.Y);
+            }
+        }
+
         [Fact]
         public void ALapAtItsLeast_GoesWithoutDiameters_AndAZoneOfOnePieceHasNoSplice()
         {

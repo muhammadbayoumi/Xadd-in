@@ -126,7 +126,7 @@ namespace mbi.rebarx.ui.drawing
         /// (<see cref="Helix"/>): each half turn that ends inside, its front at the bar's width at the scale and its back
         /// dashed; and each stretch's callout, its dots where a front half ends.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to, bool turns = false)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
@@ -144,7 +144,11 @@ namespace mbi.rebarx.ui.drawing
                     if (half.Front) places.Add((-half.To / paper.Ratio, -half.To / paper.Ratio));
                 }
                 if (places.Count > 0)
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null), radius / paper.Ratio, places));
+                {
+                    string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
+                                                   radius / paper.Ratio, places));
+                }
             }
             return (lines, callouts);
         }
