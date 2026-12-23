@@ -374,8 +374,19 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "H12 454.7 3637.5", "H20 108.5 868.1", "H25 1375.6 11005.2", "Total 1938.8 15510.8" }, Summary(type));
         }
 
-        /// <summary>#1513's case CS-09, its type C alone, 8 piles under BS 8666:2020.</summary>
-        private static PileTypeSchedule Cs09C(BarsPastZoneChange past)
+        [Fact]
+        public void A_mark_s_mass_per_pile_is_rounded_once_from_its_unrounded_mass()
+        {
+            // CS-09's type C on 2 piles: C-03 is 554.884 kg in both and C-08 is 18.467 kg, 277.442 and 9.233 kg a pile. Their printed
+            // masses, 554.9 and 18.5, over 2 would print 277.5 and 9.3.
+            Dictionary<string, ScheduleBar> bars = Cs09C(BarsPastZoneChange.None, 2).Bars.ToDictionary(b => b.Mark);
+
+            Assert.Equal(new[] { 554.9, 18.5 }, new[] { BbsSchedule.Kg(bars["C-03"].KgTotal), BbsSchedule.Kg(bars["C-08"].KgTotal) });
+            Assert.Equal(new double?[] { 277.4, 9.2 }, new[] { BbsMasses.BarsKgPerPile(bars["C-03"]), BbsMasses.BarsKgPerPile(bars["C-08"]) });
+        }
+
+        /// <summary>#1513's case CS-09, its type C alone, under BS 8666:2020; 8 piles, as the case has, unless given.</summary>
+        private static PileTypeSchedule Cs09C(BarsPastZoneChange past, int piles = 8)
         {
             return PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, cover: 75, projection: 40, embedment: 75, bottomCover: double.NaN,
@@ -385,7 +396,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "C", 0, 12000, 18, 25), new LongitudinalZoneRow(1, "C", 12000, 20000, 12, 25) },
                 new[] { new SpiralZoneRow(0, "C", 0, 4000, 12, 100), new SpiralZoneRow(1, "C", 4000, 20000, 12, 150) },
                 new[] { new RingZoneRow(0, "C", 0, 20000, 20, 2000) },
-                Enumerable.Range(0, 8).Select(i => new PileRow(i, "C-" + (i + 1), "C", 40 + 3.6 * (i % 4), 3.6 * (i / 4), -2.0, -22.075, cap: "PC-C")),
+                Enumerable.Range(0, piles).Select(i => new PileRow(i, "C-" + (i + 1), "C", 40 + 3.6 * (i % 4), 3.6 * (i / 4), -2.0, -22.075, cap: "PC-C")),
                 new[] { new PileCapRow(0, "PC-C", 1500) })).Types.Single();
         }
 
