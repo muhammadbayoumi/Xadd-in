@@ -14,10 +14,11 @@ namespace mbi.rebarx.ui
         /// <summary>A keyed table's words: what its empty state says, and its Add button.</summary>
         internal sealed class TableWords
         {
-            internal TableWords(string empty, string add)
+            internal TableWords(string empty, string add, string newRow)
             {
                 Empty = empty;
                 Add = add;
+                NewRow = newRow;
             }
 
             /// <summary>What the table says while it holds no row.</summary>
@@ -25,17 +26,20 @@ namespace mbi.rebarx.ui
 
             /// <summary>The Add button above the table, and the empty state's action.</summary>
             internal string Add { get; }
+
+            /// <summary>The grey words on the row a new one is typed in, as concept v26's "New pile" (#1698 -7980693728).</summary>
+            internal string NewRow { get; }
         }
 
         // By table id. Settings, one row shown as its record, has no Add (#1285 rule 8).
         private static readonly Dictionary<string, TableWords> Tables = new Dictionary<string, TableWords>(StringComparer.Ordinal)
         {
-            [PileTables.Types] = new TableWords("No pile types yet.", "Add pile type"),
-            [PileTables.Longitudinal] = new TableWords("No longitudinal zones yet.", "Add zone"),
-            [PileTables.Spiral] = new TableWords("No spiral zones yet.", "Add zone"),
-            [PileTables.Rings] = new TableWords("No ring zones yet.", "Add zone"),
-            [PileTables.Piles] = new TableWords("No piles yet.", "Add pile"),
-            [PileTables.Caps] = new TableWords("No pile caps yet.", "Add pile cap"),
+            [PileTables.Types] = new TableWords("No pile types yet.", "Add pile type", "New pile type"),
+            [PileTables.Longitudinal] = new TableWords("No longitudinal zones yet.", "Add zone", "New zone"),
+            [PileTables.Spiral] = new TableWords("No spiral zones yet.", "Add zone", "New zone"),
+            [PileTables.Rings] = new TableWords("No ring zones yet.", "Add zone", "New zone"),
+            [PileTables.Piles] = new TableWords("No piles yet.", "Add pile", "New pile"),
+            [PileTables.Caps] = new TableWords("No pile caps yet.", "Add pile cap", "New pile cap"),
         };
 
         // What each zone table holds, for its words while Cage shows one pile type's zones.

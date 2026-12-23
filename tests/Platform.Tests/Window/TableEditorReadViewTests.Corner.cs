@@ -74,7 +74,11 @@ namespace Platform.Tests.Window
             {
                 IntPtr own = editor.Handle;
                 editor.Bind(read);
-                editor.Columns["Length"].MinimumWidth = WideColumn;
+                // As the editor widens a column: out of the fill, so Windows takes no other column's room for it.
+                DataGridViewColumn wide = editor.Columns["Length"];
+                wide.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                wide.MinimumWidth = WideColumn;
+                wide.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
                 act(editor);
                 Assert.Empty(editor.DataErrors);
             }
