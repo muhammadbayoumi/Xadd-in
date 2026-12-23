@@ -1,4 +1,4 @@
-"""#1438's owner page (mbi-design stage 6): RebarX's Issues tab, six questions, concept v26's four differences the
+"""#1438's owner page (mbi-design stage 6): RebarX's Issues tab, six questions, concept v26's five differences the
 owner judges (#1644), and the rows to review.
 
     python -I build.py --shots shots --record record --extra extra --mock "mock/1438-issues at <sha>" --out index.html
@@ -15,7 +15,7 @@ It writes no page while a check fails:
     sizes, all captured at one scale;
   - every quoted passage stands word for word in the record file it names;
   - every number in the page's own words is tied to a value the builder read (data-v) and shows that value;
-  - there are six questions and the four differences D3, D8, D9 and D10, each with the recommended option first and
+  - there are six questions and the five differences D3, D8, D9, D10 and D11, each with the recommended option first and
     only one recommended;
   - every close-up and concept picture is on the page, once;
   - every row the page shows for review exists in the reference sheet.
@@ -38,7 +38,7 @@ LAYOUT_CHECK = HERE / "overlap.js"
 RECORD = {
     "stage12": "stages 1 and 2, the intake and the reference map, -7954925170",
     "stage4": "stage 4, the mock-up and the reference sheet, -7957193458",
-    "stage5": "stage 5, the review and the questions, STAGE5_ID",
+    "stage5": "stage 5, the review and the questions, -7981731815",
 }
 # The reference sheet's rows as they stand after round 7 (full_sheet.py): round 3 added 4a to 4c, round 4 split 5, 19
 # and 20, round 6 added 31, and round 7 added 6a and folded row 7 into row 2.
@@ -85,6 +85,19 @@ STATES = {
     "marked": "the list, marked", "empty-marked": "no issues, marked", "checking-marked": "while the checks run, marked",
     "failed-marked": "the checks failed, marked",
 }
+PLAIN = {
+    "q1": ("How each issue is shown in the list.", "Every issue in full, wrapped over several lines. Fewer fit on the screen, and nothing is cut or hidden."),
+    "q2": ("Whether the Issues tab shows a number.", "No number on the tab. The status line at the bottom always says how many there are."),
+    "q3": ("What the number counts.", "Errors and Warnings. Notes marked Info are listed and not counted. The Checks column on Pile types follows the same answer."),
+    "q4": ("Whose words the issues use.", "The checks' own words for now, code names included, until the paused wording plan resumes."),
+    "q5": ("Whether we draw the rows or Windows does.", "We draw them, so they match the rest of the window and long lists open without a freeze."),
+    "q6": ("What shows while the checks run.", "The same grey bars the pages show while they load."),
+    "d3": ("How the status line counts.", "Errors and Warnings, each named, with a sign for the worse of the two."),
+    "d11": ("Whether \"no errors\" gets a green mark.", "Yes, a green check sign, in Windows' own green."),
+    "d8": ("Whether each issue says what happens if you leave it.", "Yes, one line on each, such as \"Stops the outputs it feeds\"."),
+    "d9": ("Whether each issue names its rule's source.", "Yes, one more line on each. The sources are still to be written."),
+    "d10": ("How you go from an issue to its cell.", "Click anywhere on the issue. The concept has a button at the end of each row."),
+}
 TITLES = {"1": "The rows", "2": "The tab's count", "3": "What the counts count", "4": "The titles' words",
           "5": "How the rows are drawn", "6": "While the checks run"}
 HEADERS = {"1": "Q1 Rows", "2": "Q2 Count", "3": "Q3 Counts", "4": "Q4 Words", "5": "Q5 Drawing", "6": "Q6 Loading"}  # the question tool's chips, 12 at most
@@ -112,7 +125,8 @@ CLOSE_UPS = {
 # The concept check's pictures (#1644): v26 on the left, #1599 on the right, at the same size and scale.
 CONCEPT = [("concept-issues-light-1100x640.webp", "Clay light", "big"),
            ("concept-issues-light-600x400.webp", "Clay light", "small"),
-           ("concept-issues-dark-1100x640.webp", "Clay dark", "big")]
+           ("concept-issues-dark-1100x640.webp", "Clay dark", "big"),
+           ("concept-empty-light-1100x640.webp", "Clay light, no issues", "big")]
 CONCEPT_HEADING = "## Concept v26's differences"
 DIFFS = ["3", "11", "8", "9", "10"]
 DIFF_TITLES = {"3": "The status line's count", "11": "v26's green", "8": "If it stands", "9": "Source", "10": "The row's action"}
@@ -430,10 +444,18 @@ def build(args) -> str:
                 named = re.match(r"([QD])(\d+) ([A-D])\b", STATES[state])
                 if named and named.groups() != (kind, n, key):
                     raise SystemExit("%s%s %s shows %s, whose caption names %s" % (kind, n, key, state, " ".join(named.groups())))
-    nav = [("q%s" % q["n"], "Q%s · %s" % (q["n"], TITLES[q["n"]])) for q in qs]
+    nav = [("short", "In short")] + [("q%s" % q["n"], "Q%s · %s" % (q["n"], TITLES[q["n"]])) for q in qs]
     nav += [("concept", "Concept v26"), ("review", "For review"), ("sheet", "The reference sheet"), ("contrast", "Contrast"), ("cost", "The cost"),
             ("findings", "The review"), ("every", "Every picture")]
-    body = []
+    # The choices in plain words, each with what the recommended option gives (no digits: they stand in the sections).
+    ids = {("q%s" % q["n"]) for q in qs} | {("d%s" % d["n"]) for d in ds}
+    if ids != set(PLAIN):
+        raise SystemExit("the short version misses a choice: %r" % sorted(ids ^ set(PLAIN)))
+    body = ['<section id="short"><h2>In short</h2><p>Each line is one choice, and what you get if you take the recommended '
+            'option. Follow a link for the pictures and the other options.</p><div class="scroll"><table><thead><tr><th>Choice</th>'
+            '<th>What it decides</th><th>What the recommended option gives</th></tr></thead><tbody>%s</tbody></table></div></section>'
+            % "".join('<tr><td><a href="#%s">%s</a></td><td>%s</td><td>%s</td></tr>' % (k, k.upper(), html.escape(x), html.escape(y))
+                      for k, (x, y) in PLAIN.items())]
     for q in qs:
         part = ['<section id="q%s"><h2>Q%s · %s</h2>' % (q["n"], q["n"], TITLES[q["n"]]), "<p>%s</p>" % ask(q)]
         part += [extra.figure(name, words, html.escape(words)) for name, words in CLOSE_UPS.get(q["n"], [])]
@@ -499,11 +521,12 @@ def build(args) -> str:
                 "%s images, %s pictures.</p>%s</section>" % (v.show("images"), v.show("pictures"), "".join(every)))
     lead = ('<p class="lead">#1438 adds an Issues tab to RebarX\'s window: the side pane lists what the checks found, '
             "the tab and the status line count it, and choosing an issue goes to its cell. Six questions are yours, each "
-            "with the recommended option first and its source. Four of concept v26's differences follow, for you to "
+            "with the recommended option first and its source. Five of concept v26's differences follow, for you to "
             "judge the same way, and then the points the sources settle, for review.</p>"
             '<p class="lead">Every picture is the real window, drawn by the add-in\'s own code on a mock-up branch that '
-            "never merges, at %s and at the minimum %s, at %s %%. Click a picture to see it at full size. Nothing is "
-            "built before your answers.</p>" % (v.show("big"), v.show("small"), v.show("scale")))
+            "never merges, at %s and at the minimum %s, at %s %%. Click a picture to see it at full size. "
+            "The pink dashed frames and round marks are the capture tool's, not the window's. The first version is built, "
+            "and nothing merges before your answers.</p>" % (v.show("big"), v.show("small"), v.show("scale")))
     footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
               "<code>%s</code>. The close-ups are cut from the same captures at their own pixels, and the concept pairs put "
               "concept v26's render beside them; "
@@ -512,9 +535,9 @@ def build(args) -> str:
               "fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so the page follows the skill's own defaults.</p>"
               % (args.mock, "; ".join("<cite>%s: %s</cite>" % (k, RECORD[k]) for k in record)))
     page = TEMPLATE.read_text(encoding="utf-8")
-    title = "RebarX's Issues tab: six questions and four concept differences"
+    title = "RebarX's Issues tab: six questions and five concept differences"
     search = ("A decision page for the RebarX window's Issues tab: six design questions with the recommended option "
-              "first, each drawn as screenshots of the real window at two sizes, then four differences from concept v26 "
+              "first, each drawn as screenshots of the real window at two sizes, then five differences from concept v26 "
               "to judge. It also shows the points settled by "
               "the design system for review, the reference sheet, contrast, the review's result and every picture in "
               "every theme.")

@@ -28,19 +28,19 @@ SIZES = ("1100x640", "600x400")
 
 # The states are the gallery's "-issues" scenarios (tools/gallery/RebarXScenarios.cs, Issues): "list" is the bare
 # "-issues" state, every other one is "-issues-<state>". The q states and the marked ones are the mock-up's only.
-LOOKS = ["list", "empty", "long", "checking", "failed", "failed-none", "press", "press-expanded", "gone", "many", "counts",
-         "today-failed", "failed-values", "q1b", "q1b-detail", "q1c", "q1c-wide", "q2b", "q2c", "q2d", "q3b", "q3b-counts", "q3c", "q3c-stock",
-         "q4b", "native", "native-focused", "hover", "q6b"]
+LOOKS = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "press", "press-expanded", "gone", "many", "counts",
+         "today-failed", "q1b", "q1b-detail", "q1c", "q1c-wide", "q2a", "q2c", "q2d", "q3b", "q3b-counts", "q3c", "q3c-stock",
+         "q4b", "native", "native-focused", "hover", "q6b", "q6c", "warnings", "d8-tip", "d8-line", "d8-none", "d9-source",
+         "d11a", "d11b", "d11c"]
 # Round 2's behaviour states, drawn in Clay light only: what they show does not change with the look.
 BEHAVIOUR = ["note-edit", "note-hidden", "press-keyless", "no-answer", "thousand", "tick", "tick-fixed", "tick-none", "saved",
              "keys", "keys-shift-tab", "keys-enter", "keys-space", "keys-check-again", "many-edit",
              # Round 4's asks (round 5): the note's x from the keys, tables never read, the two notes from real edits.
-             "keys-no-answer-x", "never-read", "note-hidden-real", "cage-note",
-             # Round 8: concept v26's difference 8, its two options (the UI lane's read, #1599 -7975100398).
-             "d8a", "d8b"]
+             "keys-no-answer-x", "never-read", "note-hidden-real", "cage-note"]
 MARKED = ["marked", "empty-marked", "checking-marked", "failed-marked"]
 # The tab's own states in the other themes the window draws, to be checked.
-OWN = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "native", "native-focused", "today-failed", "q2c", "q2d", "hover", "q6b"]
+OWN = ["list", "empty", "long", "checking", "failed", "failed-none", "failed-values", "native", "native-focused", "today-failed",
+       "q2c", "q2d", "hover", "q6b", "d11a", "d11b", "d11c"]
 # The focused row's ring in the contrast theme (round 3, A M2).
 CONTRAST_ONLY = ["tick", "tick-fixed"]
 OTHERS = ["mint-light", "mint-dark", "contrast"]
