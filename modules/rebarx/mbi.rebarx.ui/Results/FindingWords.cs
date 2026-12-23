@@ -273,6 +273,13 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             string range = Range(data, unit);
+            if (field == PileTables.PileCount && double.IsNaN(value))
+            {
+                // Left blank, as most are: a type is counted from its rows in Piles (#1915).
+                title = data.Text("type") + "'s number of piles isn't known, so it has no totals.";
+                detail = "Add its piles in Piles, or type its " + header + " in " + RebarXTables.Words(table) + ".";
+                return;
+            }
             if (!data.Has(Used))
             {
                 title = header + typed + "; it must be " + range + ".";
@@ -329,7 +336,7 @@ namespace mbi.rebarx.ui.results
             }
             else
             {
-                title = cause + ".";
+                title = cause + (field == PileTables.PileCount ? ", so " + data.Text("type") + " has no totals." : ".");
                 if (!blank && line != null) detail = line;
             }
             return !data.Failed;

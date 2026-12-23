@@ -48,7 +48,10 @@ namespace mbi.rebarx.ui.results
         {
             TableSnapshot table;
             if (typed == null || !snapshot.Tables.TryGetValue(typed.TableId, out table)) return findings;
-            if (!table.Problems.Any(p => p.SheetRow == typed.SheetRow && IsBlank(p))) return findings;
+            if (!table.Problems.Any(p => p.SheetRow == typed.SheetRow && IsBlank(p)) && !(typed.TableId == PileTables.Piles && table.Rows.Count == 1)) return findings;
+
+            // The first pile being typed is not a list of piles yet, so a type it does not name is not missed yet (#1915).
+            bool firstPile = typed.TableId == PileTables.Piles && table.Rows.Count == 1 && table.Rows[0].SheetRow == typed.SheetRow;
 
             // The table's problems of other rows, on the same place, keep a finding as it is.
             var others = new HashSet<(string, string, string)>(table.Problems.Where(p => p.SheetRow != typed.SheetRow && IsBlank(p)).Select(PlaceOf));
@@ -60,10 +63,15 @@ namespace mbi.rebarx.ui.results
 
             var quiet = new List<(Finding, IReadOnlyList<Issue>)>(findings.Count + blanks.Count);
             foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in findings)
-                quiet.Add(blanks.Remove(one.Finding.Key) ? (AsInfo(one.Finding), one.Issues) : one);
+                quiet.Add(blanks.Remove(one.Finding.Key) || firstPile && IsNoCount(one) ? (AsInfo(one.Finding), one.Issues) : one);
             quiet.AddRange(blanks.Values.Select(finding => (AsInfo(finding), NoIssues)));
             return quiet;
         }
+
+        private static bool IsNoCount((Finding Finding, IReadOnlyList<Issue> Issues) one) =>
+            one.Finding.RuleId == PileRules.ValueImpossible && one.Issues.Count > 0
+            && one.Issues.All(i => i.Cells.Any(c => c.Table == PileTables.Types && c.Column == PileTables.PileCount)
+                                   && i.Data.TryGetValue("value", out string value) && value == "NaN");
 
         private static bool IsBlank(TableProblem problem) => problem.Kind == TableProblemKind.MissingValue || problem.Kind == TableProblemKind.MissingKey;
 

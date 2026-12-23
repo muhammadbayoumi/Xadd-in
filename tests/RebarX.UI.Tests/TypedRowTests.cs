@@ -86,6 +86,21 @@ namespace RebarX.UI.Tests
             Assert.Equal(all, Shown(workbook, new TypedRow(zones, Example.Table(zones).Rows[0].SheetRow)).Where(f => f.Severity != Severity.Info).Select(f => f.Title));
         }
 
+        // #1915: the first pile, half typed, does not make the types it leaves out missed; once it is left, they are.
+        [Fact]
+        public void The_first_pile_being_typed_does_not_warn_of_a_type_with_no_piles()
+        {
+            var type = new KeyValuePair<string, object[][]>(PileTables.Types, new[] { Sheet.Row("P1", 1200, 75, 18000) });
+            WorkbookSnapshot With(params object[][] piles) => FindingWordsTests.Workbook(type, new KeyValuePair<string, object[][]>(PileTables.Piles, piles));
+            int Missed(WorkbookSnapshot workbook, int row) => Shown(workbook, row == 0 ? null : new TypedRow(PileTables.Piles, row))
+                .Count(f => f.Severity == Severity.Warning && f.Title == "P1's number of piles isn't known, so it has no totals.");
+
+            Assert.Equal(0, Missed(With(Sheet.Row("A1")), 5));
+            Assert.Equal(0, Missed(With(Sheet.Row("A1", "P9")), 5));
+            Assert.Equal(1, Missed(With(Sheet.Row("A1")), 0));
+            Assert.Equal(1, Missed(With(Sheet.Row("A1", "P9"), Sheet.Row("A2")), 6));
+        }
+
         private static TypedRow Typed(int row) => new TypedRow(PileTables.Types, row);
 
         private static WorkbookSnapshot Types(params object[][] added)
