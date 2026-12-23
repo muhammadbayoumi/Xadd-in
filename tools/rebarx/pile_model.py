@@ -44,6 +44,10 @@ The rules of v0.1, as this model and the core both apply them:
   every lap, where a bar line's pieces overlap (a stock-length lap, or the lap where the bar size changes), with
   every bar there: each place's bars as one bar as wide as they are together, or each bar alone (the LapClearSpacing
   option);
+- the first ring and the first spiral turn sit 75 mm below the pile head (#1561, the owner's answer
+  issuecomment-7965409129; ACI MNL-66(20), FND-150 item 9), a fixed rule: the zones stay typed from 0, where Z-01 checks
+  them, and are read from 75 down for their rings and turns; a zone that ends there or above makes no turn, and one that
+  ends above it no ring, the spiral's top end then being the next zone's; even rings are spread from 75;
 - rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap, dl being the
   largest bar present where the ring sits (where two sizes lap, the larger); a ring zone's rings run from its top at
   its spacing with a ring at its bottom where the spacing leaves none, or evenly with a ring at each end, or from its
@@ -745,11 +749,15 @@ def stretches(groups):
     return out
 
 
+FIRST_TRANSVERSE = 75.0      # mm below the pile head: the first ring and the first spiral turn (#1561)
+
+
 def spiral_bars(zones, Di, stock, lap_phi, end_turns, step, dim):
     """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends. With a
     dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556)."""
     extra = 1.5 if end_turns == "OneAndAHalf" else 0.0
     bars = []
+    zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones if z["to"] > FIRST_TRANSVERSE + TOL]
     for i, z in enumerate(zones):
         ds, pitch = z["bar"], z["pitch"]
         A = Di + 2 * ds
@@ -776,11 +784,14 @@ def ring_positions(z, mode):
     """A ring zone's rings: from its top at its spacing, with a ring at its bottom where the spacing leaves none
     (FromTopWithBottomRing); evenly, as few as keep the spacing at most its own, with a ring at each end (EvenWithBothEnds); or
     from its top at its spacing alone (FromTop)."""
-    length, spacing = z["to"] - z["from"], z["spacing"]
+    start, spacing = max(z["from"], FIRST_TRANSVERSE), z["spacing"]
+    length = z["to"] - start
+    if length < -TOL:
+        return []                                       # the zone ends above the first ring's level
     if mode == "EvenWithBothEnds":
         n = int(math.ceil((length - TOL) / spacing))
-        return [z["from"]] if n < 1 else [z["from"] + length * i / n for i in range(n + 1)]
-    at = [z["from"] + i * spacing for i in range(int(math.floor((length + TOL) / spacing)) + 1)]
+        return [start] if n < 1 else [start + length * i / n for i in range(n + 1)]
+    at = [start + i * spacing for i in range(int(math.floor((length + TOL) / spacing)) + 1)]
     if mode == "FromTopWithBottomRing" and at[-1] < z["to"] - TOL:
         at.append(z["to"])
     return at
@@ -794,8 +805,10 @@ def ring_bars(zones, Di, sizes, lap_phi, mode, step, dim, extra):
     for z in zones:
         dr = z["bar"]
         at = ring_positions(z, mode)
+        if not at:
+            continue
         last = at[-1]
-        if last_position is not None and abs(z["from"] - last_position) < TOL:
+        if last_position is not None and abs(at[0] - last_position) < TOL:
             at = at[1:]
         last_position = last
         marks = []                                  # [stretch, rings]
