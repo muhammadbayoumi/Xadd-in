@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace mbi.rebarx.core
+{
+    /// <summary>How RebarX read the project's Concrete grade for the blank laps (#1800).</summary>
+    public enum ConcreteReading
+    {
+        /// <summary>No grade: the laps are those of <see cref="LapGrades.DefaultConcrete"/>.</summary>
+        Blank = 0,
+
+        /// <summary>A pair, such as C25/30: its first number, the cylinder's strength.</summary>
+        Cylinder = 1,
+
+        /// <summary>One number, such as C40, read as a cube's strength: the lower reading.</summary>
+        Cube = 2,
+
+        /// <summary>No strength, or one over 100 MPa: the laps are those of <see cref="LapGrades.DefaultConcrete"/>.</summary>
+        Unread = 3,
+    }
+
+    /// <summary>
+    /// The project's steel and concrete as its blank laps read them (#1527 and #1800, the owner's answers of 2026-12-23), and
+    /// the tension lap ACI 318-25 gives for them: a Class B splice, 1.3 times the development length (Table 25.5.2.1), of an
+    /// uncoated deformed vertical bar in normal-weight concrete. A typed lap reads none of this.
+    /// </summary>
+    public sealed class LapGrades
+    {
+        /// <summary>The steel's yield strength, MPa, where the grade is blank or not known.</summary>
+        public const double DefaultSteel = 420;
+
+        /// <summary>The concrete's cylinder strength f'c, MPa, where the grade is blank or cannot be read.</summary>
+        public const double DefaultConcrete = 30;
+
+        /// <summary>The least f'c ACI 318-25 allows, MPa (Table 19.2.1.1): a lower one is used as read, with a warning.</summary>
+        public const double LeastConcrete = 17;
+
+        /// <summary>The highest strength read, MPa, RebarX's own check on typing: a C250 is in kg/cm², not in MPa.</summary>
+        public const double MostConcrete = 100;
+
+        /// <summary>
+        /// A cube's strength times this is taken as the cylinder's: at or under each class of EN 206, Table 12, but C35/45,
+        /// whose cube of 45 is read as 35 (<see cref="Concrete"/>). ACI gives no cube factor.
+        /// </summary>
+        public const double CylinderOfCube = 0.8;
+
+        // √f'c is not taken over 8.3 MPa in a development or splice length: ACI 318-25 §25.4.1.4.
+        private const double MostRoot = 8.3;
+
+        // The splice's 1.3, and the development length's 2.1 under 20 mm and 1.7 from 20 mm: Tables 25.5.2.1 and 25.4.2.3.
+        private const double ClassB = 1.3;
+        private const double SmallBar = 2.1;
+        private const double LargeBar = 1.7;
+
+        // The steel grades RebarX knows, each with its yield strength. Table 25.4.2.5's grade factor is 1.0 up to 420, and
+        // 1.15 for the next it names, 550. It names no 500, so 500 takes 550's (the coordinator's ruling, #1527 -7987823010).
+        private static readonly Dictionary<string, double> Steels = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "420", 420 }, { "Grade 420", 420 },
+            { "B500A", 500 }, { "B500B", 500 }, { "B500C", 500 }, { "B500", 500 }, { "500", 500 }, { "Grade 500", 500 },
+        };
+
+        private static double GradeFactor(double steel) => steel > 420 ? 1.15 : 1.0;
+
+        // C25/30, 25/30, C40 or 40, with or without its unit.
+        private static readonly Regex Grade = new Regex(
+            @"^C?\s*(?<first>[0-9]+(\.[0-9]+)?)\s*(/\s*(?<second>[0-9]+(\.[0-9]+)?))?\s*(MPa|N/mm2|N/mm²)?$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>Reads the project's two grades.</summary>
+        /// <param name="steelGrade">The steel grade, as typed; null or blank when not given.</param>
+        /// <param name="concreteGrade">The concrete's grade, as typed; null or blank when not given.</param>
+        public LapGrades(string steelGrade, string concreteGrade)
+        {
+            string name = (steelGrade ?? string.Empty).Trim();
+            double steel;
+            SteelKnown = name.Length == 0 || Steels.ContainsKey(name);
+            Steel = Steels.TryGetValue(name, out steel) ? steel : DefaultSteel;
+
+            double concrete;
+            ConcreteReading = Read((concreteGrade ?? string.Empty).Trim(), out concrete);
+            Concrete = concrete;
+        }
+
+        /// <summary>The steel's yield strength the blank laps are worked out for, MPa.</summary>
+        public double Steel { get; }
+
+        /// <summary>False where a steel grade is given and RebarX has no laps for it.</summary>
+        public bool SteelKnown { get; }
+
+        /// <summary>The concrete's cylinder strength the blank laps are worked out for, MPa.</summary>
+        public double Concrete { get; }
+
+        /// <summary>How the Concrete grade was read.</summary>
+        public ConcreteReading ConcreteReading { get; }
+
+        /// <summary>
+        /// A blank lap in bar diameters: ACI 318-25's Class B splice for the two grades, rounded up to a whole diameter, with
+        /// √f'c no more than 8.3 MPa (§25.4.1.4).
+        /// <list type="bullet">
+        /// <item><description>A longitudinal bar takes it. With 420 steel and f'c 30 a bar from 20 mm keeps the owner's own
+        /// 60, where the rule gives 58.6 (#1368).</description></item>
+        /// <item><description>A spiral takes the longitudinal bars' or 48, whichever is longer: a wound bar is a tie, spliced
+        /// as Class B (§13.4.4.1.1(e)), and 48 is a spiral's least (§25.7.3.6; the coordinator's ruling on #1800).</description></item>
+        /// <item><description>A ring takes the spiral's of a bar under 20 mm at every size, not from the code (#1368).</description></item>
+        /// </list>
+        /// </summary>
+        /// <param name="role">The bar type.</param>
+        /// <param name="bar">The bar diameter, mm; not read for a ring.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> is not one of the enum's values.</exception>
+        public double LapInBars(BarRole role, double bar)
+        {
+            switch (role)
+            {
+                case BarRole.Longitudinal:
+                    return ClassBLap(!(bar < PilePreferences.LargeBarFrom));
+                case BarRole.Spiral:
+                    return Math.Max(PilePreferences.LeastLapSpiral, ClassBLap(!(bar < PilePreferences.LargeBarFrom)));
+                case BarRole.Ring:
+                    return Math.Max(PilePreferences.LeastLapSpiral, ClassBLap(false));
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(role), role, "RebarX has no such bar type.");
+            }
+        }
+
+        private double ClassBLap(bool large)
+        {
+            if (large && Steel == DefaultSteel && Concrete == DefaultConcrete) return PilePreferences.DefaultLapLongitudinalLarge;
+            double inBars = ClassB * Steel * GradeFactor(Steel) / ((large ? LargeBar : SmallBar) * Math.Min(Math.Sqrt(Concrete), MostRoot));
+            return Math.Ceiling(inBars - 1e-9);     // a whole number stays itself: 420 at f'c 25 is 52
+        }
+
+        private static ConcreteReading Read(string grade, out double cylinder)
+        {
+            cylinder = DefaultConcrete;
+            if (grade.Length == 0) return ConcreteReading.Blank;
+            Match match = Grade.Match(grade);
+            if (!match.Success) return ConcreteReading.Unread;
+            double first = Number(match.Groups["first"].Value), strength = first;
+            bool pair = match.Groups["second"].Success;
+            if (pair)
+            {
+                if (first >= Number(match.Groups["second"].Value)) return ConcreteReading.Unread;      // 30/25: the wrong way round
+            }
+            else strength = first == 45 ? 35 : first * CylinderOfCube;
+            if (!(strength > 0) || strength > MostConcrete) return ConcreteReading.Unread;
+            cylinder = strength;
+            return pair ? ConcreteReading.Cylinder : ConcreteReading.Cube;
+        }
+
+        private static double Number(string text) => double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+}

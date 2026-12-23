@@ -147,6 +147,7 @@ namespace mbi.rebarx.core
                 foreach (TypeState type in types)
                     type.Blocked.Add(role);
             }
+            CheckGrades();
             CheckProjection(types);
             bool minimumOk = CheckPreference(PileTables.MinClearSpacing, _preferences.MinClearSpacing, 0, MaxMinSpacing,
                                           Enumerable.Empty<OutputKey>());
@@ -174,6 +175,33 @@ namespace mbi.rebarx.core
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type, stockOk, minimumOk));
             return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null);
+        }
+
+        /// <summary>
+        /// K-07 to K-09: what the blank laps made of the project's steel and concrete (#1527, #1800). With every lap typed the
+        /// grades size no bar, so nothing is said. None of the three stops a bar.
+        /// </summary>
+        private void CheckGrades()
+        {
+            if (_laps.Values.All(lap => lap.Typed)) return;
+            LapGrades grades = _preferences.LapGrades;
+            if (!grades.SteelKnown)
+                Add(PileRules.SteelGradeUnknown, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.SteelGrade)), null,
+                    new[] { IssueText.Pair(GradeKeys.Grade, _preferences.SteelGrade), IssueText.Pair(GradeKeys.Steel, grades.Steel) });
+
+            SourceRef[] concrete = { Cell(PileTables.Settings, 0, PileTables.ConcreteGrade) };
+            KeyValuePair<string, string> grade = IssueText.Pair(GradeKeys.Grade, _preferences.ConcreteGrade);
+            KeyValuePair<string, string> strength = IssueText.Pair(GradeKeys.Concrete, grades.Concrete);
+            bool cube = grades.ConcreteReading == ConcreteReading.Cube;
+            if (grades.ConcreteReading == ConcreteReading.Unread)
+                Add(PileRules.ConcreteGradeUnusable, IssueSeverity.Warning, concrete, null,
+                    new[] { grade, IssueText.Pair(GradeKeys.Problem, GradeKeys.Unread), strength });
+            else if (grades.Concrete < LapGrades.LeastConcrete)
+                Add(PileRules.ConcreteGradeUnusable, IssueSeverity.Warning, concrete, null,
+                    new[] { grade, IssueText.Pair(GradeKeys.Problem, GradeKeys.Low), strength,
+                            IssueText.Pair(GradeKeys.Least, LapGrades.LeastConcrete), IssueText.Pair(GradeKeys.Cube, cube ? "true" : "false") });
+            else if (cube)
+                Add(PileRules.ConcreteGradeAsCube, IssueSeverity.Info, concrete, null, new[] { grade, strength });
         }
 
         // ---- Reading -------------------------------------------------------------------------------------------
