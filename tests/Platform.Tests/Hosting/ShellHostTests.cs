@@ -308,6 +308,7 @@ namespace Platform.Tests.Hosting
             public Action DuringShow;
             public readonly List<TableSchema> TablesAsked = new List<TableSchema>();
             public readonly List<string> CanvasesAsked = new List<string>();
+            public readonly List<string> ChoiceRowsAsked = new List<string>();
             public readonly List<mbi.platform.drawing.DrawingCanvas> CanvasesMade = new List<mbi.platform.drawing.DrawingCanvas>();
             public bool DisposeThrows;
             public int Disposed;
@@ -316,6 +317,8 @@ namespace Platform.Tests.Hosting
             public ShellViewInfo ShownInfo;
             public readonly List<ShellViewInfo> Redraws = new List<ShellViewInfo>();
             public readonly List<string> TabsOpened = new List<string>();
+            public readonly List<string> PagesOpened = new List<string>();
+            public readonly List<IFindingsView> ListsAsked = new List<IFindingsView>();
 
             public Control Root => RootControl;
 
@@ -323,6 +326,19 @@ namespace Platform.Tests.Hosting
             {
                 _trail.Add("view-tab");
                 TabsOpened.Add(tabId);
+            }
+
+            public void ShowPage(string pageId)
+            {
+                _trail.Add("view-page");
+                PagesOpened.Add(pageId);
+            }
+
+            public mbi.platform.window.FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place,
+                                                                    mbi.platform.window.FindingsListOptions options)
+            {
+                ListsAsked.Add(findings);
+                return null;
             }
 
             public IWindowFrame Frame => FrameHook;
@@ -359,6 +375,15 @@ namespace Platform.Tests.Hosting
                 var canvas = new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
                 CanvasesMade.Add(canvas);
                 return canvas;
+            }
+
+            // The fake records the ask, as for a canvas, and makes a row of its own: the window's row itself is WindowView's
+            // (ChoiceRowTests).
+            public mbi.platform.window.ChoiceRow CreateChoiceRow(string label)
+            {
+                _trail.Add("view-choice-row");
+                ChoiceRowsAsked.Add(label);
+                return new mbi.platform.window.ChoiceRow(label);
             }
 
             public void Redraw(ShellViewInfo info)
@@ -1072,6 +1097,29 @@ namespace Platform.Tests.Hosting
             Assert.Single(_views[0].TabsOpened);
             b.Context.ShowTab("drawing");
             Assert.Equal(new[] { "drawing" }, _views[1].TabsOpened);
+        }
+
+        [Fact]
+        public void A_page_asked_for_opens_only_on_its_own_held_view_inside_the_dpi_block()
+        {
+            // As a tab: an Issues row's press opens its finding's page through its own window (#1438).
+            var host = HostWithViews();
+            var a = OpenOn(host, "stationx");
+            var b = OpenOn(host, "rebarx");
+
+            IShellPages pages = Assert.IsAssignableFrom<IShellPages>(a.Context);
+            a.Context.ShowPage("piles");
+            Assert.Equal(new[] { "enter", "view-page", "leave" }, _trail.Skip(_trail.Count - 3));
+            Assert.Equal(new[] { "piles" }, _views[0].PagesOpened);
+            Assert.Empty(_views[1].PagesOpened);
+
+            // No page named opens nothing, nor does a window no longer held; the other still opens its own.
+            pages.ShowPage(null);
+            _f.Made[0].Kill();
+            pages.ShowPage("piles");
+            Assert.Single(_views[0].PagesOpened);
+            b.Context.ShowPage("cage");
+            Assert.Equal(new[] { "cage" }, _views[1].PagesOpened);
         }
 
         [Fact]

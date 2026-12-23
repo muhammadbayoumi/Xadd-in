@@ -39,11 +39,12 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
   `upstream-checkout`, not mbi-lab's tool; and no Supabase value that fails WCAG ships,
   where the draft lists such values as shipping (`decisions/0008`).
 - **The record of departures is Oxygen's, not Xadd-in's**, because a departure holds for
-  every product.
+  every product. A rule row scoped to one module's content (section 2's concept-page
+  exception, below) is kept there too, so a study cites every rule row the same way.
   - **Mandate rows** go to Oxygen's mandates file, `sources/mandates.json` (v0.1, step 3).
     A row under `mandates` changes one of the system's values; a row under `rules` sets
-    aside one of its rules for the pattern its `scope` names. Each cites its `decisions/`
-    file.
+    aside one of its rules for the pattern, or the module's content, its `scope` names.
+    Each cites its `decisions/` file.
   - **Gap rows** go to Oxygen's gap register, `sources/gaps.json` (v0.1, step 3). The
     source a gap borrows from also gets its row in `sources/register.json`, which records
     every outside source and its licence. Gaps studied before Oxygen existed are listed in
@@ -58,7 +59,8 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
   - Every pack meets WCAG 2.2 AA with no departure from it; a value that fails is replaced
     only by a mandate the owner picks from pictures (Oxygen `decisions/0008`).
 - **Barred:** the interface of any other product, with one exception. The concept pages
-  drawn in HTML are approximations and govern nothing either.
+  drawn in HTML are approximations and govern nothing either, with one exception: RebarX's
+  concept v26, for RebarX's content.
   - **The exception: the mbi.platform window follows Claude's desktop window.** Oxygen's
     rule row `app-window-follows-claude` (scope `app-window`, decision 0029, Oxygen
     15f501f) sets the bar aside for the window: it takes its structure and behaviour from
@@ -68,6 +70,30 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
     «انا ببنى window مشابها تماما ل claude window لذلك افضل ref يكون شبه claude»
     (oxygen#5 issuecomment-7483463136, 2026-12-07; #234). Its colours still come from
     Oxygen's packs: Clay's from the sources decision 0025 names, Mint's from Supabase.
+  - **The concept-page exception: RebarX's content in the window takes concept v26 as its
+    floor.** Oxygen's rule row `rebarx-content-follows-concept-v26` (scope `rebarx-content`,
+    decision 0037, Oxygen e7b66338) sets the bar aside for one page,
+    `docs/rebarx/pages/2026-12-16-piles-module-concept-v26/v26.html` at `565a9aff`, and for
+    RebarX's content alone: the module's tables, data entry, drawings and results, and its
+    words. Each piece is like v26 or better, and the owner judges "better", side by side. A
+    value v26 draws there is not a departure from the base; the checklist on #1644
+    (issuecomment-7973478070) is the measure, and the coordinator's rulings it names divide
+    a part that is both shell and content, or a state v26 does not draw (no v26 floor,
+    ruling 6). For that content the row holds over `app-window-follows-claude` and
+    `app-window-source-per-pack`, except for colour, which still follows the packs. A value
+    the owner named before this rule for a part holds over v26 where the two differ: Cage's
+    data entry (mock A, #1291 Q1 A, issuecomment-7904100550) and #1626's check box, approved
+    for now. Colour still comes from the packs' tokens: where a pack holds the role a colour
+    of v26's plays (its grey note is the pack's muted), that role's token is used, not v26's
+    hex. v26's green is the role `success` (Oxygen decision 0038, from v0.1.4): Claude's in
+    Clay, Supabase's in Mint. A tone no pack holds stays the owner's choice, shown side by
+    side, and gets an Oxygen gap row if he takes it. The typeface is shell, Segoe UI, not
+    v26's (#1644 issuecomment-7982497083); its sizes, weights and hierarchy are floor
+    values. WCAG 2.2 AA is not set aside. The shell stays the exception above's; every other
+    concept page, another module's content and the ribbon keep the bar.
+    The owner's words: «يتراجع على concept اما زيه او افضل منه» (#1644 issuecomment-7968946962) and
+    «الى عاوزه من كلود شكل وتقسيمة window والازرار الرئيسية وطريقة التعامل اما محتو النوافذ فهو مختلف ويحتاج للابداع»
+    (#1644 issuecomment-7970010243), both 2026-12-23; #1689.
 - **The rules documents an R row cites** are the two the review profile names:
   `mbiXaddin/GUIDE/mbiXaddin — Conventions & Coding Rules.md` for the numbered rules, and
   `mbiXaddin/GUIDE/[Guide] Claude.md` for the owner's standing preferences.
@@ -185,7 +211,15 @@ short:
   - **the loading skeleton** in a page (C), in place of a progress bar: «هيكل رمادي
     (Supabase)», because it is Supabase's base (`ds/components/skeleton.mdx@86c813ec:3`). The
     same skeleton covers the editable grid (W-S7) while its table is read from Excel, with the
-    column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806);
+    column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806). A list in
+    the side pane (D), such as Issues, waits under it too (#1438's Q6 A, issuecomment-7981943020,
+    the coordinator's ruling);
+  - **the Issues tab's rows** (`FindingsList`, #1438, 2026-12-23): each issue in full, its words
+    wrapped, over its place and, where known, what happens if it stands, with its sign at the start and a
+    chevron at the end. The whole row is the press. No native list wraps rows of different
+    heights beside a sign. A `DataGridView` keeps the selection, scrolling, keyboard and UI
+    Automation; only the drawing is the window's. «موافق على الأربعة» (Q1 with Q5 A and D10 A,
+    issuecomment-7982205608). The tab itself shows its name alone, with no count (Q2 A);
   - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
     (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
     Toggle pattern. In Mint it is Supabase's brand600 #097C4F when on, in both modes, since
@@ -203,6 +237,12 @@ short:
     because the owner found Windows' highlight on a selected row «سى جدا» and the tree
     unlike the places above it. Selection, focus, folding, the keyboard and UI Automation
     stay the native tree's; only the drawing is the window's.
+  - **the grid's surface** (#1698, 2026-12-23): a `DataGridView` still draws it, through its own
+    styles and borders. It takes concept v26's look, which the owner asked for («شكل جداول الادخال فى
+    اللوحة سئ جدا اريد تقديمه كاولوية»): Segoe UI 13 px, rows of 34 px, lines between rows only, and a
+    flat header band in 12 px Semibold. The colours are the pack's Oxygen roles, never v26's hex
+    («اللالوان حسب mint ام clay ويتاخدوا من oxygen», #1698 issuecomment-7980693728; the roles are in
+    issuecomment-7980782972). A contrast theme keeps Windows' own colours and lines.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.

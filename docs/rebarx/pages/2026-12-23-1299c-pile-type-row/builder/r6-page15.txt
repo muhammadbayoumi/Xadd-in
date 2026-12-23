@@ -1,0 +1,98 @@
+@@@ EDIT the open PRs, measured after #1605 merged
+@@@ OLD
+# The open PRs that change a file this branch changes, and where each meets its lines, as measured (1299c-open-prs-r7.txt).
+@@@ NEW
+# The open PRs that change a file this branch changes, and where each meets its lines, as measured (1299c-open-prs-r8.txt).
+@@@ END
+@@@ EDIT #1605 is no longer open: it merged
+@@@ OLD
+if sorted(OPEN) != [1597, 1599, 1605, 1607, 1626]:
+    fail("the open PRs on this branch's files are not those the text names: %s" % sorted(OPEN))
+for pr, draft in ((1597, False), (1599, True), (1605, True), (1607, False), (1626, True)):
+@@@ NEW
+if sorted(OPEN) != [1597, 1599, 1607, 1626]:
+    fail("the open PRs on this branch's files are not those the text names: %s" % sorted(OPEN))
+for pr, draft in ((1597, False), (1599, True), (1607, False), (1626, True)):
+@@@ END
+@@@ EDIT what main gained after the main this branch holds, and where merging it conflicts
+@@@ OLD
+if 1605 in OPEN and {f: n for f, n in OPEN[1605][1].items() if n} != {"RebarXDrawingTab.cs": 1}:
+    fail("#1605 meets this branch elsewhere than the text says: %s" % OPEN[1605][1])
+@@@ NEW
+# Main as GitHub had it at the measure, and what it gained after the main this branch holds: the text names its merges,
+# says none of them changes the platform, Cage's content or the core, and names the one place where this branch's head
+# and that main conflict when merged (git merge-tree): inside the tab's refill, where this study's own read is forgotten.
+gh_main = re.search(r"merge-base with main ([0-9a-f]{8})", open_text[0]) if open_text else None
+held_main = re.search(r"replayed onto ([0-9a-f]{8})", open_text[0]) if open_text else None
+DRAWING_TAB = "modules/rebarx/mbi.rebarx.ui/RebarXDrawingTab.cs"
+if not gh_main or not held_main or held_main.group(1) != "0e05b212":
+    fail("the open PRs' file does not name main as GitHub had it, or this branch's main is not 0e05b212")
+else:
+    span = "%s..%s" % (held_main.group(1), gh_main.group(1))
+    gained = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--format=%s", span), re.M)
+    if gained != ["1605", "1620", "1606"]:
+        fail("main gained other merges than the text names after 0e05b212: %s" % gained)
+    gained_files = git("diff", "--name-only", held_main.group(1), gh_main.group(1)).split()
+    if any(f.startswith(("platform/", "modules/rebarx/mbi.rebarx.core/")) or f.endswith(("RebarXContent.cs", "ChoiceRow.cs"))
+           for f in gained_files):
+        fail("main's later merges change the platform, Cage's content or the core: %s" % gained_files)
+    shared = sorted(set(gained_files) & set(git("diff", "--name-only", held_main.group(1), a.sha).split()))
+    if shared != [DRAWING_TAB, "tests/RebarX.UI.Tests/DrawingTabTests.cs"]:
+        fail("main's later merges change other files of this branch than the text names: %s" % shared)
+    tried = subprocess.run(["git", "-C", str(root), "merge-tree", "--write-tree", "--name-only", a.sha, gh_main.group(1)],
+                           capture_output=True, text=True, encoding="utf-8")
+    out_lines = tried.stdout.splitlines()
+    conflicted = out_lines[1:out_lines.index("")] if "" in out_lines else out_lines[1:]
+    if tried.returncode != 1 or conflicted != [DRAWING_TAB]:
+        fail("merging main %s into %s does not conflict in the tab's file alone: exit %d, %s" % (
+            gh_main.group(1), a.sha, tried.returncode, conflicted))
+    else:
+        merged = git("show", "%s:%s" % (out_lines[0], DRAWING_TAB)).splitlines()
+        starts = [i for i, l in enumerate(merged) if l.startswith("<<<<<<< ")]
+        middle = [i for i, l in enumerate(merged) if l.startswith("=======")]
+        if len(starts) != 1 or len(middle) != 1 or \
+                not any("internal void Refill(" in l for l in merged[max(0, starts[0] - 3):starts[0]]) or \
+                not all(any(field in l for l in merged[starts[0]:middle[0]]) for field in ("_leftOutOf = null;", "_schedule = null;")):
+            fail("the conflict with main is not one place, in the tab's refill, where this study's own read is forgotten")
+@@@ END
+@@@ EDIT where the open PRs meet this branch, after #1605 merged
+@@@ FROM
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>0e05b212</code>. "
+@@@ THROUGH
+        places(1626, "RebarXScenarios.cs")))
+@@@ NEW
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>0e05b212</code>. "
+    "Since round 5 that brought #1519 (the tables' value looks, <code>258718ad</code>) and #1562 (the legend line, "
+    "Cage's one From–to column, and Pile count derived, <code>33c58b82</code>), after #1545, #1535, #1534, #1515 "
+    "(<code>09ad5958</code>), #1448, #1475 and #1484; then #1630 (the legend line also names the kinds a page's other "
+    "parts show, <code>919c1127</code>), with #1602, #1601, #1546, #1585, #1588 and #1582 (<code>0e05b212</code>). "
+    "After <code>0e05b212</code>, #1606 (#788's schedule pages), #1620 (the sections sheet's builder, not wired in) and "
+    "#1605 (one press on the Drawing pane's lists after an open edit, #1574) merged, main <code>%s</code>; this branch "
+    "does not hold them. "
+    "None of them changes the platform, Cage's content or the core. Of this branch's files they change "
+    "<code>RebarXDrawingTab.cs</code> and <code>DrawingTabTests.cs</code>: merged in, the tests' file merges as it is, "
+    "and the tab's file conflicts at one place, the tab's refill, which #1605 splits in two where this study's own read "
+    "is forgotten. That read goes at the build, so the build merges main and keeps main's refill. Four open PRs change "
+    "a file this branch changes, measured with <code>gh</code> and <code>git</code> at %s: each PR's own change is laid "
+    "on the main this branch holds, and it meets this branch where one of its changes, with its three lines of context, "
+    "reaches a line this branch changes. #1607 (#1378's part 2) gives the tables and the Drawing tab one shared read of "
+    "the core's results, with #1598's fix, so a block table the reading refuses no longer counts as read; the build "
+    "takes that read for the line's mass and the drawings' left-out list, and this study's own read goes, with the %s "
+    "where #1607 meets it in <code>RebarXDrawingTab.cs</code>. In <code>RebarXContent.cs</code> they meet at %s: among "
+    "the fields, where #1607 adds one beside the zone views' field, which this branch changes, and the row's, which it "
+    "adds; and after the Drawing tab's refill on every change, where each adds a call (#1607 its results, this branch "
+    "its row). #1597 (the sections sheet) meets this branch at %s in <code>RebarXDrawingTab.cs</code>, the fields of "
+    "this study's own read, which go with it. #1599 (the Issues tab, a draft) adds its list of findings to the window "
+    "as this branch adds its rows: in <code>WindowView.cs</code> they meet at the same %s (the list, the method that "
+    "makes one, and the theme, DPI and <code>Dispose</code> passes); it also meets this branch at %s in "
+    "<code>ShellHost.cs</code>, %s in <code>RebarXContent.cs</code> and %s in the gallery's "
+    "<code>RebarXScenarios.cs</code>. #1626 (a draft) meets it at %s in the gallery's file. The rest of these PRs' "
+    "changes to this branch's files are in other lines. Whichever merges second merges main in and settles where they "
+    "meet. No open PR touches <code>ChoiceRow.cs</code> or its tests. The line's «cover» is the Cover column, as its "
+    "header says; Bottom cover, which #1475 added, is not on the line, as the task's line has none.</li></ul></section>" % (
+        gh_main.group(1) if gh_main else "?", open_when.group(1) if open_when else "?",
+        places(1607, "RebarXDrawingTab.cs", 1), places(1607, "RebarXContent.cs", 2),
+        places(1597, "RebarXDrawingTab.cs", 1), places(1599, "WindowView.cs", 5),
+        places(1599, "ShellHost.cs"), places(1599, "RebarXContent.cs"), places(1599, "RebarXScenarios.cs"),
+        places(1626, "RebarXScenarios.cs")))
+@@@ END

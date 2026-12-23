@@ -15,6 +15,7 @@ namespace Gallery.Tests
         [InlineData("SysShadow", false)]                  // a menu's shadow, drawn solid black (#918)
         [InlineData("#32770", true)]                        // a native dialog: the confirmation's fallbacks (SX-367)
         [InlineData("ComboLBox", true)]                     // a combo box's open list: the TableEditor's choice list (#932)
+        [InlineData("tooltips_class32", true)]              // a tooltip: a cut mark's whole words on Cage's row (#1299)
         [InlineData("UAC_InputIndicatorOverlayWnd", false)] // drawn as a black square (round 2, should 9)
         [InlineData("IME", false)]
         [InlineData("", false)]

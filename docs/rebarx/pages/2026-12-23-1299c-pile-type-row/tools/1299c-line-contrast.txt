@@ -1,0 +1,17 @@
+# Cage's type line on its ground, per pack, from the pack tokens (mbi.platform/DesignSystem/Generated/OxygenTokens.g.cs); WCAG 2.2 ratios, 4.5:1 needed for text
+clay.dark: typed value (foreground) #FAF9F5 on #262624 = 14.39:1
+clay.dark: words, separators, dash (muted-foreground) #C2C0B6 on #262624 = 8.31:1
+clay.dark: derived value (muted-foreground) #C2C0B6 on #262624 = 8.31:1
+clay.dark: inherited value and mark (tertiary-foreground) #9C9A92 on #262624 = 5.38:1
+clay.light: typed value (foreground) #141413 on #FAF9F5 = 17.50:1
+clay.light: words, separators, dash (muted-foreground) #3D3D3A on #FAF9F5 = 10.34:1
+clay.light: derived value (muted-foreground) #3D3D3A on #FAF9F5 = 10.34:1
+clay.light: inherited value and mark (tertiary-foreground) #73726C on #FAF9F5 = 4.58:1
+supabase.dark: typed value (foreground) #EDEFEE on #131413 = 15.99:1
+supabase.dark: words, separators, dash (muted-foreground) #BCBDBC on #131413 = 9.80:1
+supabase.dark: derived value (muted-foreground) #BCBDBC on #131413 = 9.80:1
+supabase.dark: inherited value and mark (tertiary-foreground) #989A99 on #131413 = 6.52:1
+supabase.light: typed value (foreground) #030303 on #FDFDFD = 20.28:1
+supabase.light: words, separators, dash (muted-foreground) #464646 on #FDFDFD = 9.28:1
+supabase.light: derived value (muted-foreground) #464646 on #FDFDFD = 9.28:1
+supabase.light: inherited value and mark (tertiary-foreground) #696969 on #FDFDFD = 5.40:1

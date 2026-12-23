@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.window;
@@ -559,6 +560,24 @@ namespace Platform.Tests.Window
             }
         });
 
+        // This thread's open card. The other test classes run beside this one and share the list of open forms: a search during
+        // which one of them opens or closes a window throws, and is made again. A search that threw here left the card open,
+        // and the test waiting on it, until Sta's bound (#1634).
+        private static AlertCard OwnCard()
+        {
+            while (true)
+            {
+                try
+                {
+                    return Application.OpenForms.OfType<AlertCard>().SingleOrDefault(c => !c.InvokeRequired);
+                }
+                catch (InvalidOperationException)
+                {
+                    Thread.Sleep(1);
+                }
+            }
+        }
+
         [Fact]
         public void The_window_view_asks_on_its_card_and_rethemes_the_open_card() => Sta.Run(() =>
         {
@@ -573,10 +592,10 @@ namespace Platform.Tests.Window
                 Exception error = null;
                 window.BeginInvoke((Action)(() =>
                 {
-                    // Only this thread's card: the other test classes run beside this one.
-                    AlertCard card = Application.OpenForms.OfType<AlertCard>().SingleOrDefault(c => !c.InvokeRequired);
+                    AlertCard card = null;
                     try
                     {
+                        card = OwnCard();
                         title = card.Text;
                         view.ApplyTheme(WindowTheme.From(PackRegistry.ClayDark));
                         fill = card.Fill.ToArgb();

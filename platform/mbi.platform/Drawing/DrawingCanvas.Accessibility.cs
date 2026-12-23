@@ -76,6 +76,7 @@ namespace mbi.platform.drawing
                 {
                     switch (canvas.What())
                     {
+                        case Shown.Nothing: return canvas.noSceneText ?? base.Description;
                         case Shown.Empty: return EmptyText;
                         case Shown.Failed: return FailureText;
                         default: return base.Description;

@@ -127,7 +127,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/16"
+SCHEMA = "rebarx-pile-vectors/17"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -201,6 +201,45 @@ def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
     end = anchor + firsts[rank]
     n = math.floor((a + lap - end + TOL) / p) + 1
     return end + n * p - a
+
+
+def bundle_firsts(bars, stock, k, stagger, step):
+    """The first stock bar of each run at one place, as first_piece gives it, or None where the run is cut plainly, a
+    whole stock bar first (#1624, the owner's «A · نقطّعه عادي (موصى به)» and «A · نقصّر أول قطعة في التالت (موصى به)»).
+    `bars` are the place's runs as (line, a, b, bar, grid), the bundle's first bar first, `grid` their first_piece. Each
+    is cut in turn so that its laps start a stagger or more from every lap of the bars before it in the bundle, as they
+    are cut, and from every lap between two runs of another of its bars, where that bar changes size or comes back, which
+    no cut moves (#1709's review): plainly, else on its rank's grid, else with the longest first bar, on the step, that keeps the stagger. The
+    grid can fail only beside a bar cut plainly or a lap between runs; where no first bar clears either, the whole place is cut on the grid,
+    whose ranks K-01 keeps a stagger apart."""
+    firsts = []
+    laid = [(line, [a]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
+            if line == before and a + TOL < end]    # (line, the tops of its laps)
+
+    def tops(a, b, lap, first):
+        return [top for top, _ in stock_pieces(a, b, stock, lap, first)[1:]]
+
+    for line, a, b, d, grid in bars:
+        lap, first = k * d, grid
+        if grid is not None:
+            others = [y for other, ys in laid if other != line for y in ys]
+
+            def clears(length):
+                return all(abs(x - y) >= stagger * lap - TOL for x in tops(a, b, lap, length) for y in others)
+
+            if clears(None):
+                first = None
+            elif not clears(grid):
+                # The longest that clears has a lap just a stagger above one of theirs.
+                p = stock - lap
+                near = {float(floor_mm(y - stagger * lap + lap - a - n * p, step))
+                        for y in others for n in range(math.ceil((b - a) / p) + 1)}
+                first = next((x for x in sorted(near, reverse=True) if lap + TOL < x < stock and clears(x)), None)
+                if first is None:
+                    return [bar[4] for bar in bars]
+        firsts.append(first)
+        laid.append((line, [] if not lap < stock / 2 else tops(a, b, lap, first)))
+    return firsts
 
 
 def own_first(first, full, stock, step):
@@ -361,7 +400,7 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None):
     stagger = BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
     counts = [int(z["count"]) for z in zones]
     places = [counts[j] // bundle_of(zones[j]) for j in range(len(zones))]
-    found, chains, spans, ends = [], [], [], []     # spans[i]: line i's runs as (start, its first zone, its last)
+    chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
 
     def ending(reach, zone, how):
         return (len(zones) - 1, "bottom") if reach >= cage - TOL else (zone, how)
@@ -417,12 +456,17 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None):
                 span.append((a, z0, z1))
             line_ends += chain_ends
             j = m
-        found += line
         chains.append(line)
         spans.append(span)
         ends.append(line_ends)
+    if stock is not None:
+        for place in range(max(places)):
+            at = [(i, j) for i, line in enumerate(chains) for j, run in enumerate(line) if run[3] == place]
+            cut = bundle_firsts([(i, *chains[i][j][:3], chains[i][j][4]) for i, j in at], stock, k, stagger, step)
+            for (i, j), first in zip(at, cut):
+                chains[i][j] = (*chains[i][j][:4], first)
     groups = []
-    for a, b, d, _, first in found:
+    for a, b, d, _, first in (run for line in chains for run in line):
         for g in groups:
             if abs(g[0] - a) < TOL and abs(g[1] - b) < TOL and g[2] == d and same_first(g[4], first):
                 g[3] += 1
@@ -865,7 +909,7 @@ def schedule(case, suggest=True, rise=None):
         type_mark = t["mark"].strip() if t else p["type"].strip()
         cut_off, toe = p.get("cutOff"), p.get("toe")
         refuse(issues, p.get("platform"), -1000.0, 10000.0, False, type=p["type"].strip(), field="Platform")
-        if t:                                           # the cap's levels: the cut-off all the type's piles share
+        if t:                                           # the type's levels: the cut-off all its piles share
             ok = cut_off is not None and -1000 <= cut_off <= 10000          # m: V-01's range of a level
             cut_offs.setdefault(key(p["type"]), []).append(cut_off if ok else None)
         if cut_off is None or toe is None:
@@ -906,8 +950,7 @@ def schedule(case, suggest=True, rise=None):
         drawn = min(caps_found, key=lambda k: (-k[1], k[2])) if caps_found else None
         shared = cut_offs.get(key(mark), [])           # the owner's «Real levels» (#788 issuecomment-7864135860)
         shared = shared[0] if shared and None not in shared and len(set(shared)) == 1 else None
-        cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment,
-                                                                        cutOff=shared)
+        cap_out = None if drawn is None or embedment is None else dict(thickness=drawn[0], embedment=embedment)
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
@@ -986,7 +1029,7 @@ def schedule(case, suggest=True, rise=None):
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
-                              spiralInsideDiameter=Di, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
+                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 
 
@@ -1130,6 +1173,20 @@ def cases():
                    piles=[dict(p, cap="PC%d" % (i // 6 + 1)) for i, p in enumerate(grid("P", "P1", 24))],
                    caps=[dict(cap="PC%d" % n, thickness=1500.0) for n in range(1, 5)]))
     yield dict(
+        id="caps-new-project-embedment",
+        note="caps-example-p1 at the embedment a new project starts with, 100 mm (#1635, the owner's answer, "
+             "issuecomment-7967481323, after the CRSI Design Guide for Pile Caps (2015), 4 in. for concrete piles; IBC 2018 "
+             "1810.3.11's minimum is 75 mm): the soffit is 100 below the cut-off, and the bars are example-p1's.",
+        input=dict(preferences=preferences(embedment=100.0),
+                   types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
+                   longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
+                                 {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
+                   spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
+                           {"type": "P1", "from": 3000.0, "to": 18000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "P1", "from": 0.0, "to": 18000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=[dict(p, cap="PC%d" % (i // 6 + 1)) for i, p in enumerate(grid("P", "P1", 24))],
+                   caps=[dict(cap="PC%d" % n, thickness=1500.0) for n in range(1, 5)]))
+    yield dict(
         id="caps-checks",
         note="The pile caps' checks (#788), the embedment blank, so none. The table: PC1 1500, a row with no name and an "
              "impossible thickness, -1, left out unchecked (C-01, no V-01), PC2 1800, ' pc1' again at 2000 and 'PC1 ' a third "
@@ -1164,9 +1221,9 @@ def cases():
                    caps=[dict(cap="PC1", thickness=1500.0)]))
     yield dict(
         id="caps-cut-offs",
-        note="The cap's cut-off level (#788 3b2, the owner's «Real levels», issuecomment-7864135860), embedment 75, every "
-             "pile under PC1, 1500: K1's two piles share -1.5, so its cap knows it; K2's differ, -2.5 and -3.0; one of K3's "
-             "is blank, and that pile's levels go unchecked: neither K2 nor K3 knows its cut-off. K2's piles are 11.5 "
+        note="The type's cut-off level (#788 3b2, the owner's «Real levels», issuecomment-7864135860), embedment 75, every "
+             "pile under PC1, 1500: K1's two piles share -1.5, so K1 has it; K2's differ, -2.5 and -3.0; one of K3's "
+             "is blank, and that pile's levels go unchecked: neither K2 nor K3 has one. K2's piles are 11.5 "
              "and 11.0 m long (P-07).",
         input=dict(preferences=preferences(embedment=75.0),
                    types=[dict(mark=k, diameter=900.0, cover=75.0, cageLength=10000.0, piles=None) for k in ("K1", "K2", "K3")],
@@ -1641,16 +1698,16 @@ def stopping_cases():
              "suggests nothing.",
         input=dict(cut_off, preferences=dict(cut_off["preferences"], projection=100.0)))
 
-    stagger = pile_1447(zones=((0.0, 10000.0, 10, 25.0), (10000.0, 16000.0, 10, 20.0), (16000.0, 31000.0, 20, 20.0)),
+    stagger = pile_1447(zones=((0.0, 10000.0, 10, 25.0), (10000.0, 12000.0, 10, 20.0), (12000.0, 31000.0, 20, 20.0)),
                         cage=31000.0)
     yield dict(
         id="lap-rise-bundle-stagger",
-        note="#1595 after #1582: 10 T25 to 10,000 mm, 10 T20 to 16,000 mm, then 10 bundles of two T20 to the cage bottom "
+        note="#1595 after #1582: 10 T25 to 10,000 mm, 10 T20 to 12,000 mm, then 10 bundles of two T20 to the cage bottom "
              "at 31,000 mm. K-04 suggests raising the T25 bars' lap with the T20 by 500 mm; the T20 bars that go on then "
              "start 500 mm higher and their laps rise with them, so each bundle's second bar, its laps staggered from "
-             "theirs, is cut from three stock bars where two held it: K-04 names that run, 16,200 mm, its pieces counted "
+             "theirs, is cut from three stock bars where two held it: K-04 names that run, 20,200 mm, its pieces counted "
              "as they are cut, its first bar staggered (#1501).",
-        input=dict(stagger, longitudinal=[dict(z, bundle=2) if z["from"] == 16000.0 else z
+        input=dict(stagger, longitudinal=[dict(z, bundle=2) if z["from"] == 12000.0 else z
                                           for z in stagger["longitudinal"]]))
     yield dict(
         id="lap-rise-other-run-whole",
@@ -1661,28 +1718,38 @@ def stopping_cases():
              "run. Raising the lap by 500 mm instead cuts the added lines from one whole stock bar, and K-04 suggests it "
              "for their run.",
         input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 20, 25.0), (21200.0, 30000.0, 20, 20.0))))
-    apart = pile_1447(zones=((0.0, 11000.0, 10, 25.0), (11000.0, 14000.0, 10, 20.0), (14000.0, 32325.0, 20, 20.0)),
-                      cage=32325.0, stagger="OneLap")
+    apart = pile_1447(zones=((0.0, 10250.0, 10, 25.0), (10250.0, 12000.0, 10, 20.0), (12000.0, 30750.0, 20, 20.0),
+                             (30750.0, 43750.0, 10, 20.0)), cage=43750.0)
     yield dict(
         id="lap-rise-runs-apart",
-        note="#1595's tests review: 10 T25 to 11,000 mm, 10 T20 to 14,000, then 10 bundles of two T20 to the cage "
-             "bottom at 32,325, their laps staggered one lap. Raising the T25 bars' lap with the T20 by 1,500 mm, to run "
-             "from 9,500 to 11,000, cuts two T20 runs from three stock bars where two held them, both to the bottom, "
-             "named in mark order though they start apart: the bars that go on, 22,825 mm from the raised lap, then the "
-             "bundles' second bars, added one lap above zone 3, 19,525 mm from 12,800, which take a stock bar more "
-             "because the rise moves their staggered first bar (#1501).",
-        input=dict(apart, longitudinal=[dict(z, bundle=2) if z["from"] == 14000.0 else z
+        note="#1595's tests review, its zones moved for #1624: 10 T25 to 10,250 mm, 10 T20 to 12,000, 10 bundles of two "
+             "T20 to 30,750, then 10 T20 to the cage bottom at 43,750. Raising the T25 bars' lap with the T20 by 750 mm "
+             "gives two T20 runs a stock bar more, named in mark order though they start and end apart: the bars that go "
+             "on, 34,250 mm from the raised lap to the bottom, then the bundles' second bars, added one lap above zone 3 "
+             "and stopping at its end, 19,950 mm, because the rise moves their staggered first bar (#1501).",
+        input=dict(apart, longitudinal=[dict(z, bundle=2) if z["from"] == 12000.0 else z
                                         for z in apart["longitudinal"]]))
-    evens = pile_1447(zones=((0.0, 10250.0, 8, 32.0), (10250.0, 20250.0, 8, 20.0), (20250.0, 39500.0, 16, 20.0)),
+    evens = pile_1447(zones=((0.0, 10500.0, 8, 32.0), (10500.0, 19250.0, 8, 20.0), (19250.0, 39500.0, 16, 20.0)),
                       cage=39500.0)
     yield dict(
         id="lap-rise-bundle-evens-out",
-        note="#1595's review: 8 T32 to 10,250 mm, 8 T20 to 20,250, then 8 bundles of two T20 to the cage bottom at 39,500. "
-             "Raising the T32 bars' lap with the T20 by 1,450 mm moves the bundles' staggered first bars (#1501), so "
-             "their second bars, 20,450 mm before and after, are cut from two stock bars, neither whole, where three "
-             "held them, one whole. They do not end at the raised lap and nothing is wasted, so K-04 suggests the rise.",
-        input=dict(evens, longitudinal=[dict(z, bundle=2) if z["from"] == 20250.0 else z
+        note="#1595's review, its zones moved for #1624: 8 T32 to 10,500 mm, 8 T20 to 19,250, then 8 bundles of two T20 to "
+             "the cage bottom at 39,500. Raising the T32 bars' lap with the T20 by 1,700 mm brings the first bars' laps "
+             "within a stagger of the second bars', which were cut plainly, 12,000 + 10,650, and are then staggered, "
+             "11,975 + 10,675: still two stock bars, but none whole. They do not end at the raised lap and nothing is "
+             "wasted, so K-04 suggests the rise.",
+        input=dict(evens, longitudinal=[dict(z, bundle=2) if z["from"] == 19250.0 else z
                                         for z in evens["longitudinal"]]))
+    fewer = pile_1447(zones=((0.0, 9750.0, 8, 32.0), (9750.0, 11750.0, 8, 20.0), (11750.0, 31000.0, 16, 20.0)),
+                      cage=31000.0)
+    yield dict(
+        id="lap-rise-bundle-fewer-bars",
+        note="#1709's tests review: 8 T32 to 9,750 mm, 8 T20 to 11,750, then 8 bundles of two T20 to the cage bottom at "
+             "31,000. Raising the T32 bars' lap with the T20 by 950 mm moves the first bars' laps, so the bundles' second "
+             "bars, 20,450 mm, three stock bars before it, 9,625 first, are cut from two. A run cut from fewer bars does "
+             "not stand in the way of the rise.",
+        input=dict(fewer, longitudinal=[dict(z, bundle=2) if z["from"] == 11750.0 else z
+                                        for z in fewer["longitudinal"]]))
 
 
 def rounding_input(round_as_code):
@@ -1759,24 +1826,119 @@ def bundle_cases():
     yield dict(
         id="bundle-added-below-the-top",
         note="#1494's pile with 13T32 to 6,000, 13x2T32 to 20,900, then 13T32: the second bars are added one lap above "
-             "6,000, at 4,600, and their first bar ends at 8,480, where the second bars from the top would end theirs, "
-             "so their laps sit as bundle-count-drop's: 3,880 + 12,000 + 3,220.",
+             "6,000, at 4,600, and cut plainly, 12,000 + 5,700: their lap, at 15,200, is 4,300 from the first bars' "
+             "nearest, more than the 1,820 stagger (#1624).",
         input=bundled(d1000_count_drop(), [(0.0, 6000.0, 13, 32.0, 1), (6000.0, 20900.0, 26, 32.0, 2),
                                            (20900.0, 24900.0, 13, 32.0, 1)]))
     yield dict(
         id="bundle-first-bar-whole",
         note="#1494's pile cut from 6,000 stock bars, with 13T32 to 7,080, 13x2T32 to 20,900, then 13T32: the second "
-             "bars, added one lap above 7,080, at 5,680, start with a staggered first bar a whole 6,000 long, so it is "
-             "one of the run's whole stock bars, under their mark: 3 x 6,000 + 1,420 (#1582's review).",
+             "bars, added one lap above 7,080, at 5,680, are cut plainly, their laps just a stagger, 1,820, above the "
+             "first bars': 3 x 6,000 + 1,420, all under the whole stock bars' mark (#1582's review, #1624).",
         input=bundled(d1000_count_drop(stock=6000.0), [(0.0, 7080.0, 13, 32.0, 1), (7080.0, 20900.0, 26, 32.0, 2),
                                                        (20900.0, 24900.0, 13, 32.0, 1)]))
     yield dict(
         id="bundle-first-bar-whole-then-last",
-        note="#1494's pile with 13T32 to 8,480, 13x2T32 to 20,900, then 13T32: the second bars start at 7,080 with a "
-             "whole 12,000 first bar, and then only their last bar, 3,220: with no whole stock bar after it, the first "
-             "bar keeps a mark of its own (#1582's review).",
-        input=bundled(d1000_count_drop(), [(0.0, 8480.0, 13, 32.0, 1), (8480.0, 20900.0, 26, 32.0, 2),
+        note="#1494's pile cut to 25 mm, with 13T32 to 8,485, 13x2T32 to 20,900, then 13T32: the second bars start at "
+             "7,085 with an 11,990 staggered first bar, cut to 12,000, and then only their last bar, 3,225: with no "
+             "whole stock bar after it, the first bar keeps a mark of its own (#1582's review).",
+        input=bundled(dict(d1000_count_drop(), preferences=dict(d1000_count_drop()["preferences"],
+                                                                 roundAsCode=True)),
+                      [(0.0, 8485.0, 13, 32.0, 1), (8485.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-added-too-near",
+        note="#1624: the bundles from 9,000. The second bars start at 7,600, and cut plainly would lap at 18,200, 1,300 "
+             "above the first bars' lap at 19,500, so they are staggered as from the top: 11,480 + 3,220.",
+        input=bundled(d1000_count_drop(), [(0.0, 9000.0, 13, 32.0, 1), (9000.0, 20900.0, 26, 32.0, 2),
                                            (20900.0, 24900.0, 13, 32.0, 1)]))
+    three = [(0.0, 6700.0, 13, 32.0, 1), (6700.0, 20900.0, 39, 32.0, 3), (20900.0, 24900.0, 13, 32.0, 1)]
+    yield dict(
+        id="bundle-of-three-added",
+        note="#1624: 13x3T32 from 6,700. The second bars, from 5,300, are cut plainly, 12,000 + 5,000, and lap at 15,900. "
+             "The third's grid would lap at 15,860, 40 from them, so its first bar is the longest that keeps the "
+             "stagger from both, 10,180, lapping at 14,080, then 6,820.",
+        input=bundled(d1000_count_drop(), three))
+    yield dict(
+        id="bundle-of-three-added-25-mm",
+        note="bundle-of-three-added cut to 25 mm: the third bars' first bar is rounded down, to 10,175, so their lap is "
+             "1,825 above the second bars'.",
+        input=bundled(dict(d1000_count_drop(), preferences=dict(d1000_count_drop()["preferences"],
+                                                                 roundAsCode=True)), three))
+    yield dict(
+        id="bundle-of-three-longest-first",
+        note="bundle-of-three-added from 4,900: the third bars, from 3,500, would keep the stagger with a first bar of "
+             "4,980 too, but the longest that does is 10,180, so they are 10,180 + 8,620, with one lap and not two.",
+        input=bundled(d1000_count_drop(), [(0.0, 4900.0, 13, 32.0, 1), (4900.0, 20900.0, 39, 32.0, 3),
+                                           (20900.0, 24900.0, 13, 32.0, 1)]))
+    long_laps = d1000_count_drop()
+    own_laps, all_lap, one_lap = (
+        dict(d1000_count_drop(), preferences=dict(d1000_count_drop()["preferences"], roundAsCode=True, **changed))
+        for changed in (dict(lapLongitudinal=45.0, stockLength=9000.0, bundleLapStagger="OneLap", sizeChangeLapBar="Smaller",
+                         sizeChangeLapPosition="LowerBarsRunUp", barsPastZoneChange="TypedLength",
+                         barsPastZoneChangeLength=1400.0),
+                    dict(lapLongitudinal=41.7, stockLength=6000.0, bundleLapStagger="OneLap", projection=40.0,
+                         sizeChangeLapPosition="LowerBarsRunUp", addedBarsStart="AtZoneTop"),
+                    dict(lapLongitudinal=48.0, stockLength=9000.0, projection=0.0)))
+    yield dict(
+        id="bundle-of-three-nothing-clears",
+        note="#1624: laps of 70 bar diameters, 2,240, the stagger 2,912, and 13x3T32 from 5,000. Beside second bars cut "
+             "plainly, no first bar keeps the third bars' laps a stagger from both, so the second bars go back on the "
+             "grid with them, as they are from the top.",
+        input=bundled(dict(long_laps, preferences=dict(long_laps["preferences"], lapLongitudinal=70.0)),
+                      [(0.0, 5000.0, 13, 32.0, 1), (5000.0, 20900.0, 39, 32.0, 3), (20900.0, 24900.0, 13, 32.0, 1)]))
+    yield dict(
+        id="bundle-beside-a-size-lap",
+        note="#1709's review: 13T32 to 6,000, 13x2T32 to 17,000, 13T32 to 17,300, then 13T25, the lower bars running up. "
+             "The first bars' lap where they change size starts at 15,900, and no cut moves it. Cut plainly, the second "
+             "bars, from 4,600, would lap at 15,200, 700 from it, so they stay on their grid: 3,880 + 9,920.",
+        input=bundled(d1000_count_drop(lap_position="LowerBarsRunUp"),
+                      [(0.0, 6000.0, 13, 32.0, 1), (6000.0, 17000.0, 26, 32.0, 2), (17000.0, 17300.0, 13, 32.0, 1),
+                       (17300.0, 24900.0, 13, 25.0, 1)]))
+    yield dict(
+        id="bundle-from-the-top-beside-a-size-lap",
+        note="#1709's review: 13x2T32 to 9,500, 13T32 to 10,000, then 13T25, the lower bars running up and the bars that "
+             "stop running one lap on. The first bars have no lap but the one where they change size, from 8,600. The "
+             "second bars' grid would lap at 7,080, 1,520 from it, so their first bar is the longest that keeps 1,820: "
+             "9,880, its lap at 6,780.",
+        input=bundled(d1000_count_drop(lap_position="LowerBarsRunUp", stopping="OneLap"),
+                      [(0.0, 9500.0, 26, 32.0, 2), (9500.0, 10000.0, 13, 32.0, 1), (10000.0, 24900.0, 13, 25.0, 1)]))
+    yield dict(
+        id="bundle-beside-a-bar-that-comes-back",
+        note="#1709's review: 8x3T32 from 6,100, two to a bundle from 16,500 to 17,200, then three again to 20,900. The "
+             "third bars stop at 16,500 and come back from 15,800, a lap no cut moves. Cut plainly, the second bars would "
+             "lap at 15,300, 500 from it, so they stay on their grid: 3,780 first, lapping at 7,080 and 17,680.",
+        input=bundled(d1000_count_drop(), [(0.0, 6100.0, 8, 32.0, 1), (6100.0, 16500.0, 24, 32.0, 3),
+                                           (16500.0, 17200.0, 16, 32.0, 2), (17200.0, 20900.0, 24, 32.0, 3),
+                                           (20900.0, 24900.0, 8, 32.0, 1)]))
+    yield dict(
+        id="bundle-beside-a-bar-back-after-a-gap",
+        note="bundle-beside-a-bar-that-comes-back with two to a bundle from 13,500 to 17,300: the third bars stop at 13,500 "
+             "and come back from 15,900, clear of themselves, so there is no lap there, and the second bars are cut "
+             "plainly, 12,000 first, lapping at 15,300.",
+        input=bundled(d1000_count_drop(), [(0.0, 6100.0, 8, 32.0, 1), (6100.0, 13500.0, 24, 32.0, 3),
+                                           (13500.0, 17300.0, 16, 32.0, 2), (17300.0, 20900.0, 24, 32.0, 3),
+                                           (20900.0, 24900.0, 8, 32.0, 1)]))
+    yield dict(
+        id="bundle-comes-back-beside-itself",
+        note="#1709's tests review: 13x3T20 to 13,100, 13T20 to 13,300, then 13x3T20, laps of 45 diameters staggered one "
+             "lap, 9 m stock, the bars that stop running 1,400 on. The third bars come back beside their own stopped "
+             "bars, whose laps do not count against them: they keep their grid's 1,850 first bar.",
+        input=bundled(own_laps, [(0.0, 13100.0, 39, 20.0, 3), (13100.0, 13300.0, 13, 20.0, 1),
+                                 (13300.0, 24900.0, 39, 20.0, 3)]))
+    yield dict(
+        id="bundle-first-bar-all-lap",
+        note="#1709's tests review: 13T32 to 14,700, 13x2T32 to 16,900, then 13x3T32, laps of 41.7 diameters staggered one "
+             "lap, 6 m stock. The only first bar that keeps the third bars' laps clear beside plainly cut second bars is "
+             "475 long, shorter than its own lap, so none clears and the bundles go back on the grid.",
+        input=bundled(all_lap, [(0.0, 14700.0, 13, 32.0, 1), (14700.0, 16900.0, 26, 32.0, 2),
+                                (16900.0, 24900.0, 39, 32.0, 3)]))
+    yield dict(
+        id="bundle-grid-first-bar-one-lap-long",
+        note="#1709's tests review: 13T32 to 5,000, 13x3T32 to 20,900, then 13T32, laps of 48 diameters, 1,536, 9 m stock. "
+             "Nothing clears for the third bars, and their grid's first lap would end where a first bar is just one lap "
+             "long: they start with a whole 9,000 bar instead of a 1,536 one.",
+        input=bundled(one_lap, [(0.0, 5000.0, 13, 32.0, 1), (5000.0, 20900.0, 39, 32.0, 3),
+                                (20900.0, 24900.0, 13, 32.0, 1)]))
     whole_25 = d1000_count_drop(stock=6000.0)
     yield dict(
         id="bundle-first-bar-whole-25-mm",
@@ -1788,16 +1950,16 @@ def bundle_cases():
                       [(0.0, 7085.0, 13, 32.0, 1), (7085.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]))
     yield dict(
         id="bundle-first-bar-whole-run-over-stock",
-        note="bundle-first-bar-whole with its bundles to 23,000: the second bars' run, 5,680 to 23,000, is 3 x 6,000 + "
-             "3,520, so less than half of its last bar is lap, and its K-06 reads as any run's: first, the mark of its "
+        note="bundle-first-bar-whole-25-mm with its bundles to 23,000: the second bars' run, 5,685 to 23,000, is 3 x 6,000 + "
+             "3,525, so less than half of its last bar is lap, and its K-06 reads as any run's: first, the mark of its "
              "first bar and its whole stock bars, and no full (#1582's review).",
-        input=bundled(d1000_count_drop(stock=6000.0), [(0.0, 7080.0, 13, 32.0, 1), (7080.0, 23000.0, 26, 32.0, 2),
-                                                       (23000.0, 24900.0, 13, 32.0, 1)]))
+        input=bundled(dict(whole_25, preferences=dict(whole_25["preferences"], roundAsCode=True)),
+                      [(0.0, 7085.0, 13, 32.0, 1), (7085.0, 23000.0, 26, 32.0, 2), (23000.0, 24900.0, 13, 32.0, 1)]))
     yield dict(
         id="bundle-comes-back-lower",
         note="#1494's pile with 13x2T32 to 8,000, 13T32 to 14,000, then 13x2T32 again: the second bars stop at 8,000 "
-             "with a 9,700 bar, and come back one lap above 14,000, at 12,600, with a 6,480 bar that ends at 19,080, "
-             "where the second bars from the top would end theirs, then a 7,220 bar (#1582's review).",
+             "with a 9,700 bar, and come back one lap above 14,000, at 12,600, cut plainly, 12,000 + 1,700: their lap, "
+             "at 23,200, is 3,700 below the first bars' last (#1582's review, #1624).",
         input=bundled(d1000_count_drop(), [(0.0, 8000.0, 26, 32.0, 2), (8000.0, 14000.0, 13, 32.0, 1),
                                            (14000.0, 24900.0, 26, 32.0, 2)]))
     yield dict(
@@ -1838,7 +2000,7 @@ if __name__ == "__main__":
         r = schedule(case["input"])
         print("==", case["id"])
         for t in r["types"]:
-            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "inside", t["spiralInsideDiameter"], "cap", t["cap"],
+            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "inside", t["spiralInsideDiameter"], "cut-off", t["cutOff"], "cap", t["cap"],
                   "kg/pile %.1f kg %.1f" % (t["kgPerPile"], t["kgTotal"]))
             for b in t["bars"]:
                 print("  %-6s %-12s %-4s T%-4g L=%-6d x%-4d tot %-5d C=%s" % (

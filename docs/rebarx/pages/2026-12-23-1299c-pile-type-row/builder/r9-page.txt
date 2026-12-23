@@ -1,0 +1,1330 @@
+@@@ EDIT round 9, docstring: the inputs measured at the merge
+@@@ OLD
+  --c         1299c-c-contrast-cap21.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges21.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost13.txt: a choice, its three tables and its line each alone, and the line again with the legend
+              unhooked; on a change, the content's one read, the row's left-out list, every drawing and the line's mass
+              each alone, then the row's share and its own share; timed in a Release build
+@@@ NEW
+  --c         1299c-c-contrast-cap27.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges27.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost14.txt: a choice, its three tables and its line each alone, the line again with the legend
+              unhooked, and the line at the least page with a refused table's reason; on a change, the content's one
+              read, the row's left-out list, every drawing and the line's mass each alone, then the row's share and its
+              own share; timed in a Release build
+@@@ END
+@@@ EDIT round 9, docstring: round 9's runs
+@@@ OLD
+  --broken11  1299c-break11.txt: round 8's change broken nine ways, seven in the row and two in Cage's line, each run
+              against the tests that should catch it, as reported
+@@@ NEW
+  --broken11  1299c-break11.txt: round 8's change broken nine ways, seven in the row and two in Cage's line, each run
+              against the tests that should catch it, as reported
+  --red12     1299c-red12.txt: round 9's tests (Cage with no type to choose and its Warning, and the legend test that
+              Cage draws no row where Pile types was not read) run first, on the code before round 9's change, as reported
+  --green12   1299c-green12.txt: the same tests at the pictures' commit, as reported
+  --broken12  1299c-break12.txt: round 9's change broken ten ways in Cage's content, each run against Cage's tests, as
+              reported
+@@@ END
+@@@ EDIT round 9, docstring: the Warning's tests and the RebarX run
+@@@ OLD
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line, legend and row-mark tests, which the page names
+  --rebarx-run  1299c-rebarx-r12.txt: every RebarX window test, Cage's line, legend and row-mark tests among them, at the
+                pictures' commit, as reported
+@@@ NEW
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line, legend and row-mark tests, which the page names
+  --warning-tests  RebarXEditingTests.CageWarning.cs: Cage with no type to choose and its Warning, which the page names
+  --rebarx-run  1299c-rebarx-r13.txt: every RebarX window test, Cage's line, legend, row-mark and Warning tests among
+                them, at the pictures' commit, as reported
+@@@ END
+@@@ EDIT round 9, docstring: the open PRs
+@@@ OLD
+  --open-prs  1299c-open-prs-r12.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ NEW
+  --open-prs  1299c-open-prs-r13.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ END
+@@@ EDIT round 9, docstring: the review and the tests' commit
+@@@ OLD
+  --review    review.md (optional): stage 5's eighth round, as written; rounds 6 and 7 are in ROUND6 and ROUND7 below
+  --sha       the commit the pictures were taken from, where every RebarX window test and the row's own tests ran again
+  --tests-sha the commit the row's tests, breaks, twins and runs ran at: since round 8 the pictures' commit (the
+              default); each merge of main into the branch changes none of this branch's files in the platform or
+              RebarX's module, none of the row's tests and none of the files the page reads, as the page checks
+@@@ NEW
+  --review    review.md (optional): stage 5's ninth round, as written; rounds 6 to 8 are in ROUND6, ROUND7 and ROUND8
+              below
+  --sha       the commit the pictures were taken from, where every RebarX window test and the row's own tests ran again:
+              since round 9 the merge of main 88b5c4cb (#1665), which the page checks is git's own merge
+  --tests-sha the commit the row's tests, breaks, twins and runs ran at: since round 8 the pictures' commit (the
+              default)
+@@@ END
+@@@ EDIT round 9, arguments
+@@@ OLD
+             "broken7", "broken8", "broken9", "broken10", "broken11", "red9", "green9", "red10", "green10", "red11",
+             "green11", "v26", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+ap.add_argument("--cage-tests", required=True)
+@@@ NEW
+             "broken7", "broken8", "broken9", "broken10", "broken11", "broken12", "red9", "green9", "red10", "green10",
+             "red11", "green11", "red12", "green12", "v26", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+ap.add_argument("--cage-tests", required=True)
+ap.add_argument("--warning-tests", required=True)
+@@@ END
+@@@ EDIT round 9, the cost line: the line at the least page
+@@@ OLD
+                  r"its line without the legend \(SetLine, the legend unhooked\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, the content's one read \(RebarXRead\.Of\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+@@@ NEW
+                  r"its line without the legend \(SetLine, the legend unhooked\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its line at the least page, a refused table's reason wrapped \(SetLine at (\d+) px\) median ([\d.]+) ms, "
+                  r"min ([\d.]+), max ([\d.]+), the row (\d+) px high at (\d+) px wide, (\d+) px high at the rig's (\d+) px; "
+                  r"change, the content's one read \(RebarXRead\.Of\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+@@@ END
+@@@ EDIT round 9, the cost line's fields
+@@@ OLD
+# A cost line's fields from the 17th on, each a median and then its fastest and slowest, but kg and body: 0 to 15 are the
+# sizes, then a choice, its three tables, its line and the line with the legend unhooked.
+READ, LEFT_OUT, DRAW, MASS, KG, BODY, SHARE, OWN = 16, 19, 22, 25, 28, 29, 30, 33
+if COST.groups != 36:
+    fail("cost: the probe's line has %d fields, 36 expected" % COST.groups)
+@@@ NEW
+# A cost line's fields: 0 to 15 are the sizes, then a choice, its three tables, its line and the line with the legend
+# unhooked, each a median and then its fastest and slowest. From round 9, 16 to 23: the least page's width, the line
+# timed there, the row's height there, the width again, and the row's height at the rig's width with that width. Then
+# the change's parts, each a median and its fastest and slowest, but kg and body.
+LEAST_W, LEAST, LEAST_H, LEAST_AT, WIDE_H, RIG_W = 16, 17, 20, 21, 22, 23
+READ, LEFT_OUT, DRAW, MASS, KG, BODY, SHARE, OWN = 24, 27, 30, 33, 36, 37, 38, 41
+if COST.groups != 44:
+    fail("cost: the probe's line has %d fields, 44 expected" % COST.groups)
+@@@ END
+@@@ EDIT round 9, the cost line's least page checked
+@@@ OLD
+if any(c[BODY] != "not made" for c in cost):
+    fail("cost: the row's share ran with the Drawing tab's body made, and the page says it was not")
+@@@ NEW
+if any(c[BODY] != "not made" for c in cost):
+    fail("cost: the row's share ran with the Drawing tab's body made, and the page says it was not")
+# The line at the least page: timed at WindowSizes.PageFloor at 100 %, the row's heights written down at that width and
+# at the rig's own, one rig for every size.
+if any(c[LEAST_W] != c[LEAST_AT] or int(c[LEAST_W]) != SIZES.get("PageFloor") for c in cost) or \
+        len({c[RIG_W] for c in cost}) != 1:
+    fail("cost: the least page's line was not timed at WindowSizes.PageFloor at 100 %, or at one rig's width")
+# The header names the main the timed commit holds (round 8's review, reviewer 2's O2: it named an older one).
+cost_main = re.search(r"\(main ([0-9a-f]{8}) merged in\)", cost_text)
+if not cost_main or cost_main.group(1) != "88b5c4cb":
+    fail("cost: the header does not name main 88b5c4cb, which its commit holds")
+@@@ END
+@@@ EDIT round 9, the Warning's tests read from their source
+@@@ OLD
+cage_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (Cage_(?:line|legend|row)_\w+)\(",
+                        cage_src)
+@@@ NEW
+cage_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (Cage_(?:line|legend|row)_\w+)\(",
+                        cage_src)
+# Cage with no type to choose and its Warning (round 9): every test of the file, by name.
+warning_src = pathlib.Path(a.warning_tests).read_text(encoding="utf-8")
+warning_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (\w+)\(", warning_src)
+@@@ END
+@@@ EDIT round 9, the files the page reads
+@@@ OLD
+ROW_READS = ("platform/mbi.platform/Drawing/DrawingCanvas.cs", "platform/mbi.window.core/WindowSizes.cs",
+             "tests/RebarX.UI.Tests/RebarXEditingTests.Cage.cs", "tests/RebarX.UI.Tests/RebarXEditingTests.CageLine.cs")
+@@@ NEW
+ROW_READS = ("platform/mbi.platform/Drawing/DrawingCanvas.cs", "platform/mbi.window.core/WindowSizes.cs",
+             "tests/RebarX.UI.Tests/RebarXEditingTests.Cage.cs", "tests/RebarX.UI.Tests/RebarXEditingTests.CageLine.cs",
+             "tests/RebarX.UI.Tests/RebarXEditingTests.CageWarning.cs")
+@@@ END
+@@@ EDIT round 9, the mains merged in
+@@@ OLD
+SECOND_MAIN, THIRD_MAIN, FOURTH_MAIN = "699381c1", "2cbdb4b7", "1d965897"
+R7_TESTS, R7_PICTURES = "e0dae5d1", "647069a1"
+@@@ NEW
+SECOND_MAIN, THIRD_MAIN, FOURTH_MAIN, FIFTH_MAIN = "699381c1", "2cbdb4b7", "1d965897", "88b5c4cb"
+R7_TESTS, R7_PICTURES, R8_MERGE = "e0dae5d1", "647069a1", "0980c1f6"
+@@@ END
+@@@ EDIT round 9, a merge's own files a later main shares
+@@@ OLD
+def merge_of(merge, into, main):
+@@@ NEW
+def merge_of(merge, into, main, allowed=()):
+@@@ END
+@@@ EDIT round 9, a merge's touched files, but those allowed
+@@@ OLD
+    touched = [f for f in between if f in ROW_READS or (f.startswith(("platform/", "modules/")) and f in own)
+               or re.match(r"tests/Platform\.Tests/Window/ChoiceRow\w*Tests\.cs$", f)]
+@@@ NEW
+    touched = [f for f in between if f not in allowed and (
+               f in ROW_READS or (f.startswith(("platform/", "modules/")) and f in own)
+               or re.match(r"tests/Platform\.Tests/Window/ChoiceRow\w*Tests\.cs$", f))]
+@@@ END
+@@@ EDIT round 9, round 8's merge and round 9's
+@@@ OLD
+HEAD_PARENT = git("rev-parse", a.sha + "^1").strip()[:8]
+HEAD_BRINGS, HEAD_SHARED = merge_of(a.sha, HEAD_PARENT, FOURTH_MAIN)
+HEAD_FILES = git("diff", "--name-only", HEAD_PARENT, a.sha).split()
+if HEAD_BRINGS != ["1673", "1674"] or HEAD_SHARED:
+    fail("main %s brings other merges than #1673 and #1674, or changes a file of this branch's: %s, %s" % (
+        FOURTH_MAIN, HEAD_BRINGS, HEAD_SHARED))
+if any(f.startswith(("platform/", "modules/", "tools/")) for f in HEAD_FILES) or not all(
+        f.startswith(("docs/", "tests/RebarX.Core.Tests/")) for f in HEAD_FILES):
+    fail("main %s changes more than pages and the core's tests: %s" % (FOURTH_MAIN, HEAD_FILES))
+@@@ NEW
+# Round 8's merge of main 1d965897, at which round 8's runs ran: #1673 and #1674, pages and the core's tests alone.
+R8_PARENT = git("rev-parse", R8_MERGE + "^1").strip()[:8]
+R8_BRINGS, R8_SHARED = merge_of(R8_MERGE, R8_PARENT, FOURTH_MAIN)
+R8_FILES = git("diff", "--name-only", R8_PARENT, R8_MERGE).split()
+if R8_BRINGS != ["1673", "1674"] or R8_SHARED:
+    fail("main %s brings other merges than #1673 and #1674, or changes a file of this branch's: %s, %s" % (
+        FOURTH_MAIN, R8_BRINGS, R8_SHARED))
+if any(f.startswith(("platform/", "modules/", "tools/")) for f in R8_FILES) or not all(
+        f.startswith(("docs/", "tests/RebarX.Core.Tests/")) for f in R8_FILES):
+    fail("main %s changes more than pages and the core's tests: %s" % (FOURTH_MAIN, R8_FILES))
+# Round 9's merge of main 88b5c4cb, #1665 (#1377's task 3), which reached its gate first and merged first: the pictures'
+# commit, at which every run of this round ran. It brings main's files since round 8's main alone. Two of them this
+# branch changes too: RebarXDerived.cs, where #1665 gives a zone's derived length its Length's unit, and
+# PageBodyTests.cs, where it adds its test of the headers; git merged both, and the merge is git's own, no line of it
+# written by hand: its tree is the one git's merge-tree writes from its two parents. None is the row's, a file this page
+# reads, Cage's content or its words.
+SHARED_1665 = ["modules/rebarx/mbi.rebarx.ui/RebarXDerived.cs", "tests/RebarX.UI.Tests/PageBodyTests.cs"]
+HEAD_PARENT = git("rev-parse", a.sha + "^1").strip()[:8]
+HEAD_BRINGS, HEAD_SHARED = merge_of(a.sha, HEAD_PARENT, FIFTH_MAIN, allowed=SHARED_1665[:1])
+HEAD_FILES = git("diff", "--name-only", HEAD_PARENT, a.sha).split()
+if HEAD_BRINGS != ["1665"] or HEAD_SHARED != SHARED_1665:
+    fail("main %s brings other merges than #1665, or shares other files with this branch: %s, %s" % (
+        FIFTH_MAIN, HEAD_BRINGS, HEAD_SHARED))
+if sorted(HEAD_FILES) != sorted(git("diff", "--name-only", FOURTH_MAIN, FIFTH_MAIN).split()):
+    fail("the merge of main %s brings other files than main changed since %s" % (FIFTH_MAIN, FOURTH_MAIN))
+if any(f.endswith(("/RebarXContent.cs", "/RebarXWords.cs", "/ChoiceRow.cs")) for f in HEAD_FILES):
+    fail("the merge of main %s changes Cage's content, its words or the row" % FIFTH_MAIN)
+try:
+    OWN_TREE = git("merge-tree", "--write-tree", HEAD_PARENT, FIFTH_MAIN).split()[0]
+except subprocess.CalledProcessError:
+    OWN_TREE = None
+if OWN_TREE != git("rev-parse", a.sha + "^{tree}").strip():
+    fail("the merge %s is not git's own merge of %s and main %s" % (a.sha, HEAD_PARENT, FIFTH_MAIN))
+HEAD_CODE = sorted(f for f in HEAD_FILES if not f.startswith("docs/"))
+
+
+def line_of(path, needle):
+    """The line of needle in path at the pictures' commit, which must hold it once; 0 if not."""
+    lines = git("show", "%s:%s" % (a.sha, path)).splitlines()
+    at = [i + 1 for i, l in enumerate(lines) if needle in l]
+    if len(at) != 1:
+        fail("%s holds %r %d times at %s, once expected" % (path, needle, len(at), a.sha))
+        return 0
+    return at[0]
+
+
+CONTENT_PATH = "modules/rebarx/mbi.rebarx.ui/RebarXContent.cs"
+UNREAD_AT = line_of(CONTENT_PATH, "internal static string Unread(TableSchema schema, ReadResult read) =>")
+WARNING_AT = line_of(CONTENT_PATH, "private PageBanner TypesWarning() =>")
+ORDER_AT = line_of(CONTENT_PATH, "foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);")
+HIDDEN_AT = line_of(CONTENT_PATH, "_typeRow.Visible = false;")
+SHOW_AT = line_of("platform/mbi.window.core/WindowPage.cs", "public void Show(PageBanner banner)")
+EMPTY_AT = line_of("modules/rebarx/mbi.rebarx.ui/RebarXWords.cs",
+                   '[PileTables.Types] = new TableWords("No pile types yet.", "Add pile type"),')
+SHARE_AT = line_of("platform/mbi.platform/Window/PageArea.cs", "private const int MostShare = 50;")
+@@@ END
+@@@ EDIT round 9, the mains' comment
+@@@ OLD
+# Main as round 7's tests' commit merged it in, as round 7's pictures' commit did, and as this round's commit does, at
+# which every run of this round ran and every picture was taken.
+@@@ NEW
+# Main as round 7's tests' commit merged it in, as round 7's pictures' commit did, as round 8's merge did, and as this
+# round's commit does, at which every run of this round ran and every picture was taken.
+@@@ END
+@@@ EDIT round 9, section 2: the line's look
+@@@ OLD
+         "%s; each value in its kind's look (#1377 Q1 A, the owner's)" % dip("WordsText"), "Matched"),
+@@@ NEW
+         "%s; each value in its kind's look (#1377 Q1 A, the owner's)" % dip("WordsText"),
+         "Matched in size. The colour is G1, held with Q12 (CG-C9, CG-T30)"),
+@@@ END
+@@@ EDIT round 9, the banners each picture's markers name
+@@@ OLD
+# ---- the page -----------------------------------------------------------------------------------------------------
+@@@ NEW
+# Round 9's states, read from the markers each picture was taken with: where Cage draws no row, the banners its page
+# shows, top to bottom, in the words a screen reader reads (the gallery's RowMarkers names each by its AccessibleName).
+MARKS_MD = (pathlib.Path(a.cap) / "markers.md").read_text(encoding="utf-8")
+ROW_MARK = "ChoiceRow «Pile type»: its label, its choices and the chosen type's line"
+
+
+def marked(theme, state, size=None):
+    """A picture's part of markers.md: what each of its markers names."""
+    head = "## RebarX / %s-row-a-%s%s (" % (theme, state, ", " + size if size else "")
+    at = MARKS_MD.find(head)
+    if at < 0:
+        fail("markers.md has no part for %s-row-a-%s %s" % (theme, state, size or ""))
+        return ""
+    end = MARKS_MD.find("\n## ", at + 1)
+    return MARKS_MD[at:end if end >= 0 else len(MARKS_MD)]
+
+
+def banners_of(theme, state, size=None):
+    return re.findall(r"\| PageBanner «([^»]+)» \| BannerBar \|", marked(theme, state, size))
+
+
+NOT_IN = "The table RebarX_PileTypes is not in this workbook."
+REFUSED = "The table RebarX_PileTypes could not be read (Busy)."
+UNDO = "Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared."
+NO_TYPES = ("No pile types yet.", "Add pile type")
+BANNER_STATES = [("types-not-read", ("1100x640", "600x400"), [NOT_IN]),
+                 ("types-refused", ("1100x640", "600x400"), [REFUSED]),
+                 ("types-not-read-and-undo-notice", ("1100x640", "600x400"), [NOT_IN, UNDO]),
+                 ("types-not-read-and-undo-notice-scrolled", (None,), [NOT_IN, UNDO]),
+                 ("no-types", ("1100x640", "600x400"), []),
+                 ("drawing-open", (None,), []), ("drawing-open-nothing-drawn", (None,), [])]
+for state, sizes, said in BANNER_STATES:
+    for theme in ("clay-light", "clay-dark"):
+        for size in sizes:
+            drawn = ROW_MARK in marked(theme, state, size)
+            if banners_of(theme, state, size) != said or drawn != state.startswith("drawing-open"):
+                fail("%s-row-a-%s %s: its banners are %s and its row is %sdrawn, which the page does not say" % (
+                    theme, state, size or "", banners_of(theme, state, size), "" if drawn else "not "))
+            if size is None and shots.get("RebarX-%s-row-a-%s.png" % (theme, state), {}).get("size") != "600x400":
+                fail("%s-row-a-%s is not taken at the window's least size, as the page says" % (theme, state))
+    if state == "no-types" and "| EmptyState under the headers | EmptyState |" not in marked("clay-light", state, "1100x640"):
+        fail("no-types: its markers name no empty state under Pile types' headers")
+WORDS_SRC = git("show", "%s:modules/rebarx/mbi.rebarx.ui/RebarXWords.cs" % a.sha)
+if 'UndoNoticeText = "%s";' % UNDO not in WORDS_SRC or 'new TableWords("%s", "%s")' % NO_TYPES not in WORDS_SRC:
+    fail("the undo notice's words or Pile types' empty words are not RebarXWords' at the pictures' commit")
+# The page at its least: the window at its least with the side pane open leaves the page its floor (WidthShare).
+FLOOR = "%d DIP" % SIZES.get("PageFloor", -1)
+shown.add(FLOOR)
+CANVAS_EMPTY_AT = line_of("platform/mbi.platform/Drawing/DrawingCanvas.cs",
+                          'public const string EmptyText = "Nothing to draw yet.";')
+PANE_AT = line_of("platform/mbi.window.core/WidthShare.cs",
+                  "Math.Min(_sidePaneWidth, _width - SidebarBeside() - WindowSizes.PageFloor));")
+if SIZES.get("MinimumWidth", 0) - SIZES.get("PageFloor", 0) != SIZES.get("SidePaneNarrowest") or \
+        "%dx%d" % (SIZES.get("MinimumWidth", 0), SIZES.get("MinimumHeight", 0)) != "600x400":
+    fail("the window's least size, 600x400, does not leave the page its floor beside the side pane's narrowest")
+
+# ---- the page -----------------------------------------------------------------------------------------------------
+@@@ END
+@@@ EDIT round 9, section 3: nothing drawn cites #1591
+@@@ OLD
+     "a refused read does not. Round 1 marked every type here; round 2 found that wrong (section 9).", TALL_BAND),
+@@@ NEW
+     "a refused read does not. Round 1 marked every type here; round 2 found that wrong (section 9). These are the "
+     "module's words today (<code>RebarXContent.Unread</code>), and #1591 (open) finds fault with them: they show the "
+     "Excel table's name and the enum's «(Busy)», and give no next step, though Recognize again exists. The line takes "
+     "#1591's words when it lands, and so does the page's Warning (below); they are not changed here, as they are the "
+     "owner's to confirm. With the Drawing pane open the line wraps at the least page "
+     '(<a href="#drawing-open">below</a>).', TALL_BAND),
+@@@ END
+@@@ EDIT round 9, section 3: the intro holds with no pane open
+@@@ OLD
+    "and %s as drawn, unless its heading says otherwise. The three types of section 2 are the first state. In the "
+    "narrowest window nothing is cut, and the row is as tall as in the wide one: read from A's pictures in Clay light, "
+    "%s with three types, whose line keeps one line from the label's left, and %s with forty, whose choices fill the "
+    "row's two lines at both sizes. A line too long for one line wraps at the label's left (section 5's tests).</p>" % (
+        DRAWN.get("1100x640", "?"), DRAWN.get("600x400", "?"), px_dip(WRAP[("three-types", "1100x640")]),
+        px_only(WRAP[("forty-types", "1100x640")])))
+@@@ NEW
+    "and %s as drawn, unless its heading says otherwise. The three types of section 2 are the first state. In the "
+    "narrowest window, with no pane open beside the page, nothing is cut, and the row is as tall as in the wide one: "
+    "read from A's pictures in Clay light, "
+    "%s with three types, whose line keeps one line from the label's left, and %s with forty, whose choices fill the "
+    "row's two lines at both sizes. A line too long for one line wraps at the label's left (section 5's tests). With "
+    "the Drawing pane open there, the page is at its least, %s wide, and the line takes more lines "
+    '(<a href="#drawing-open">The page at its least</a>, below).</p>' % (
+        DRAWN.get("1100x640", "?"), DRAWN.get("600x400", "?"), px_dip(WRAP[("three-types", "1100x640")]),
+        px_only(WRAP[("forty-types", "1100x640")]), FLOOR))
+@@@ END
+@@@ EDIT round 9, section 3: Pile types not read, refused, with the undo notice, and none yet
+@@@ OLD
+add('<h3 id="types-not-read">Pile types not read (in A: with no choices, no look changes it)</h3><p>Pile types is not '
+    "in the workbook: the row shows no choices, and says why in the page's own words; the tables show every type.</p>")
+add(rows("types-not-read", "a", ["clay-light", "clay-dark"], TALL_BAND))
+add(windows("types-not-read", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("types-not-read", "a", ["clay-light", "clay-dark"], "600x400"))
+@@@ NEW
+add('<h3 id="types-not-read">Pile types not read (in A: Cage draws no row, so no look changes it)</h3><p>Pile types is '
+    "not in the workbook. Since round 9 Cage draws no row of pile types where it has no type to choose, and its page "
+    "says why in a Warning, the shell's shared banner (<code>PageBanner</code>, section 4), in the words the page gives "
+    "under a table it could not read (<code>RebarXContent.Unread</code>, <code>RebarXContent.cs:%d</code>): «%s». The "
+    "Warning has no action of its own: Recognize again, in the page's ⋯ More, reads again (#992). Its × closes it, "
+    "and it stays closed until Pile types is read again; if the table then goes again, the Warning comes back. With "
+    "no type chosen, the three tables show every type's zones (#1376). Rounds 1 to 8 drew the row here, with a note in "
+    "place of its choices; ruling 6 gives a table never read to the shell's shared parts, and the coordinator ruled it "
+    "so for this row (section 4). The Warning keeps the module's words today, which #1591 faults, and takes #1591's "
+    "when they land (<a href=\"#nothing-drawn\">Nothing can be drawn</a>).</p>" % (UNREAD_AT, html.escape(NOT_IN)))
+add(windows("types-not-read", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("types-not-read", "a", ["clay-light", "clay-dark"], "600x400"))
+add('<h3 id="types-refused">Pile types refused (in A)</h3><p>Pile types holds three types, but Excel refuses it, as it '
+    "refuses a table while a cell in it is being edited (Busy). The Warning says so, in Unread's words for a refused "
+    "read: «%s». Once the table reads, Recognize again takes the Warning away and draws the row with its types, the "
+    "first chosen; where Pile types comes back by itself, as when its sheet is added again, the Warning goes and the "
+    "row comes with no Recognize (section 5's tests).</p>" % html.escape(REFUSED))
+add(windows("types-refused", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("types-refused", "a", ["clay-light", "clay-dark"], "600x400"))
+add('<h3 id="types-not-read-and-undo-notice">Pile types not read, with the undo notice (in A)</h3><p>Pile types is not '
+    "in the workbook, and a length was typed into Longitudinal's first row: the window's first write in this workbook "
+    "in this Excel session, which brings the undo notice, «%s», with its «Got it». The gallery then shows another page "
+    "and Cage again, which draws the banners Cage's page holds. Two banners keep PageBanner's own rule, the order they "
+    "were first shown in (<code>WindowPage.Show</code>, <code>WindowPage.cs:%d</code>): the Warning is shown as Cage's "
+    "page is made, so it comes first, and the notice under it. Recognize again makes the page again, and the two keep "
+    "their order either way round (<code>RebarXContent.cs:%d</code>, section 5's tests). In the narrowest window the "
+    "banners take at most half the page and scroll (<code>PageArea.cs:%d</code>): the third picture has them scrolled "
+    "to their end, «Got it» in view, which is under the fold until then.</p>" % (
+        html.escape(UNDO), SHOW_AT, ORDER_AT, SHARE_AT))
+add(windows("types-not-read-and-undo-notice", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("types-not-read-and-undo-notice", "a", ["clay-light", "clay-dark"], "600x400"))
+add(windows("types-not-read-and-undo-notice-scrolled", "a", ["clay-light", "clay-dark"], None))
+add('<h3 id="no-types">No pile types yet (in A)</h3><p>Pile types is read and holds no type. Cage draws no row and '
+    "no banner: its body is Pile types' own table, whose empty state says so and adds the first, «%s» with «%s» "
+    "(#1299 part b, <code>RebarXWords.cs:%d</code>); a banner would say it twice on one page. Where the last type goes "
+    "while Cage is open, the row hides at once, never drawn empty, until Cage shows Pile types (<code>RebarXContent.cs:"
+    "%d</code>). The coordinator's first ruling gave this state an Info banner in these words; on this round's "
+    "correction, that it would repeat the empty state's words on the same page, the coordinator agreed: no banner "
+    "(section 4).</p>" % (NO_TYPES[0], NO_TYPES[1], EMPTY_AT, HIDDEN_AT))
+add(windows("no-types", "a", ["clay-light", "clay-dark"], "1100x640"))
+add(windows("no-types", "a", ["clay-light", "clay-dark"], "600x400"))
+add('<h3 id="drawing-open">The page at its least: the Drawing pane open (in A)</h3><p>The window at its least, %s, with '
+    "the Drawing pane open, as Calculate opens it: the sidebar hides and the pane takes what the page's floor leaves "
+    "(<code>WidthShare.cs:%d</code>), so the page is at its least, %s wide (<code>WindowSizes.PageFloor</code>, WCAG "
+    "2.2's reflow width). P1 chosen: the line takes more lines, each from the label's left, and nothing is cut. In the "
+    "second, Pile caps is refused, as in <a href=\"#nothing-drawn\">Nothing can be drawn</a>: the table's reason wraps "
+    "by its words, and the Drawing pane says «Nothing to draw yet.», its own words (<code>DrawingCanvas.cs:%d</code>), "
+    "which #1379's build changes for these cases (#1591). Section 7 times the line at this width.</p>" % (
+        DRAWN.get("600x400", "?"), PANE_AT, FLOOR, CANVAS_EMPTY_AT))
+add(windows("drawing-open", "a", ["clay-light", "clay-dark"], None))
+add(windows("drawing-open-nothing-drawn", "a", ["clay-light", "clay-dark"], None))
+@@@ END
+@@@ EDIT round 9, section 4: the banner states' marker, and the rule the departures rest on
+@@@ OLD
+           ("·", "A long mark (the long-mark state)", [13]), ("·", "The error mark (the error states)", [18])]
+@@@ NEW
+           ("·", "A long mark (the long-mark state)", [13]), ("·", "The error mark (the error states)", [18]),
+           ("·", "No type to choose, or Pile types not read (the banner states)", [19, 20])]
+# Round 8's review (should fix 4): five values rest on the owner's rule, and no row in Oxygen's record of departures says
+# so yet, so they are departures, not M. The coordinator routed the row (#1689) to the UI lane; this build does not wait
+# for it, and cites it if it lands first, else the owner's answer to this page.
+V26_RULE = ("a departure on the owner's rule that RebarX's content is like concept v26 or better (#1644 -7968946962), "
+            "drawn beside v26 in section 2; its row in Oxygen's record is the UI lane's to draft (#1689), and the build "
+            "cites that row if it lands first, else the owner's answer to this page")
+V26_SAME = "a departure on the same rule (#1644 -7968946962; its row in Oxygen's record, #1689)"
+@@@ END
+@@@ EDIT round 9, section 4: row 5, the label's text
+@@@ OLD
+    5: "Round 1: re-cited; sentence case is <code>copywriting.mdx@86c813ec:229-232</code>. Round 8: its text is %s, "
+       "concept v26's label: M by the owner's rule that RebarX's content is like v26 or better (#1644 -7968946962)." % (
+           dip("WordsText")),
+@@@ NEW
+    5: "Round 1: re-cited; sentence case is <code>copywriting.mdx@86c813ec:229-232</code>. Round 8: its text is %s, "
+       "concept v26's label. Round 9: not M, as round 8 had it, as no row in the record says so yet: %s." % (
+           dip("WordsText"), V26_RULE),
+@@@ END
+@@@ EDIT round 9, section 4: row 6, A's padding
+@@@ OLD
+    6: "Round 8: A's choices take %s of room on each side of their words, concept v26's: M (#1644 -7968946962); B's "
+       "and C's keep %s. The words stay %s: v26's are %s, and at %s v26's P1 has a cap %s high and A's %s, within "
+       "the checklist's %s (section 2, against concept v26)." % (
+           dip("GroupPadding"), dip("ChoicePadding"), dip("ChoiceText"), css_px(V26["buttons"][0]["font-size"]), scale,
+@@@ NEW
+    6: "Round 8: A's choices take %s of room on each side of their words, concept v26's; round 9: %s. B's and C's keep "
+       "%s. The words stay %s: v26's are %s, and at %s v26's P1 has a cap %s high and A's %s, within the checklist's %s "
+       "(section 2, against concept v26)." % (
+           dip("GroupPadding"), V26_SAME, dip("ChoicePadding"), dip("ChoiceText"),
+           css_px(V26["buttons"][0]["font-size"]), scale,
+@@@ END
+@@@ EDIT round 9, section 4: row 12, v26's wrap
+@@@ OLD
+        "bound. Round 8: «governs nothing» no longer holds: since the owner's rule (#1644 -7968946962) concept v26 is "
+        "the floor of RebarX's content, so v26's wrap is M." % const.get("MaxLines", -1),
+@@@ NEW
+        "bound. Round 8: «governs nothing» no longer holds: since the owner's rule (#1644 -7968946962) concept v26 is "
+        "the floor of RebarX's content. Round 9: so v26's wrap is %s." % (const.get("MaxLines", -1), V26_SAME),
+@@@ END
+@@@ EDIT round 9, section 4: row 15, the line's text
+@@@ OLD
+        "review). Its text is %s, v26's sub line: M (#1644 -7968946962)." % dip("WordsText"),
+@@@ NEW
+        "review). Its text is %s, v26's sub line: %s." % (dip("WordsText"), V26_SAME),
+@@@ END
+@@@ EDIT round 9, section 4: rows 19 and 20, no type to choose
+@@@ OLD
+        "gap row lands in Oxygen with the build. Where nothing can be drawn no type is marked (section 3). The words "
+        "«Not drawn (Error)»: #1464.",
+}
+@@@ NEW
+        "gap row lands in Oxygen with the build. Where nothing can be drawn no type is marked (section 3). The words "
+        "«Not drawn (Error)»: #1464.",
+    19: "Round 9: as the map says, no row, and no banner either: Cage's body is then Pile types' own table, whose empty "
+        "state says it and adds the first (#1364 rule 5; #1299 part b). The coordinator first ruled an Info banner here, "
+        "and on this round's correction agreed to none (below).",
+    20: "Round 9: Cage draws no row here either, and its page says why in a Warning, the shell design's banner "
+        "(<code>PageBanner</code>, docs/stationx/design-shell.md 5.4, #306 part 6c2; drawn by <code>BannerBar</code> "
+        "after Fluent's InfoBar, C1, #181 -7741051762), in <code>Unread</code>'s words, now "
+        "<code>RebarXContent.cs:%d</code>: ruling 6 (#1644 -7973764542) and the coordinator's answer (below). Clay "
+        "holds a Warning of its own, so it needs no gap row. Still R: one feature, one place, the module's words where "
+        "the shell says a page's notices." % UNREAD_AT,
+}
+@@@ END
+@@@ EDIT round 9, section 4: ruling 6 decided
+@@@ OLD
+add("<h3>Decided or corrected since stage 3</h3><ul>")
+@@@ NEW
+add("<h3>Decided or corrected since stage 3</h3><ul>")
+add("<li><strong>No row where there is no type to choose</strong> (rows 19 and 20; round 9; ruling 6, #1644 "
+    "-7973764542). The coordinator ruled at 03:04Z, «build A, as you recommend»: where Pile types was never read, or "
+    "holds no type, the row is not drawn, and the page's shared banner says why in the module's existing words: "
+    "«not read: Warning, with Unread's words», «no types: Info, with Pile types' own empty words»; the tables keep "
+    "their own empty states. The reason given: ruling 6 gives a table never read, and an empty list, to the shell's "
+    "shared parts, while a note in the label's look would be a new design and one more page for the owner; and Clay "
+    "holds both a Warning and an Info, so neither needs a gap row. This round's correction went back at 03:25Z: with "
+    "no type, Cage's body is already Pile types' own table (#1364 rule 5), whose empty state says «%s» and adds the "
+    "first, so a banner would repeat it on the same page. The coordinator agreed: no banner there. So where Pile types "
+    "was not read, a Warning in <code>Unread</code>'s words is shown as Cage's page is made, before the undo notice, "
+    "and the two keep PageBanner's own order, first shown, first drawn; it goes once Pile types reads, by Recognize "
+    "again or when the table comes back, and the user's × keeps it closed until Pile types is read again. Where it "
+    "holds no type, there is no banner; when its last type goes while Cage is open, the row hides at once, never drawn "
+    "empty, until Cage shows that table. The Warning keeps the module's words today, which #1591 faults, and takes "
+    "#1591's when they land. Tests and pictures cover each state, the switch back, the Warning with the undo notice "
+    "either way round, and the user's × (sections 3 and 5).</li>" % NO_TYPES[0])
+@@@ END
+@@@ EDIT round 9, section 4: the line's words
+@@@ OLD
+    "<code>text-sm</code>): class M by the owner's rule that RebarX's content is like concept v26 or better (#1644 "
+    "-7968946962). The label «Pile type» takes the same text, as v26's label does (%s).</li>" % (
+        html.escape(LINE[0] if LINE else "?", quote=False), dip("WordsText"), css_px(V26["cardSubs"][0]["font-size"]),
+        dip_before("WordsText"), css_px(V26["label"]["font-size"])))
+@@@ NEW
+    "<code>text-sm</code>): %s. The label «Pile type» takes the same text, as v26's label does (%s).</li>" % (
+        html.escape(LINE[0] if LINE else "?", quote=False), dip("WordsText"), css_px(V26["cardSubs"][0]["font-size"]),
+        dip_before("WordsText"), V26_SAME, css_px(V26["label"]["font-size"])))
+@@@ END
+@@@ EDIT round 9, section 4: the sizes
+@@@ OLD
+    "of their words, concept v26's (its buttons' padding, %s), class M by the owner's rule that RebarX's content is like "
+    "v26 or better (#1644 -7968946962), where rounds 1 to 7 gave every look %s; B's and C's keep %s, "
+@@@ NEW
+    "of their words, concept v26's (its buttons' padding, %s), %s, where rounds 1 to 7 gave every look %s; B's and C's "
+    "keep %s, "
+@@@ END
+@@@ EDIT round 9, section 4: the label's gap
+@@@ OLD
+    "label and the choices, %s: v26's own gap (%s), class M by the same rule, where rounds 1 to 7 called it this "
+    "study's own value. A and B are one group, with no space between choices; C's buttons are %s apart "
+@@@ NEW
+    "label and the choices, %s: v26's own gap (%s), %s, where rounds 1 to 7 called it this study's own value. A and B "
+    "are one group, with no space between choices; C's buttons are %s apart "
+@@@ END
+@@@ EDIT round 9, section 4: the sizes' values
+@@@ OLD
+        dip("ChoiceHeight"), dip("ChoiceText"), dip("Radius"), dip("GroupPadding"), css_px(V26_P1["padding-left"]),
+        dip_before("ChoicePadding"), dip("ChoicePadding"), dip("MinWidth"), dip("LabelGap"), css_px(V26["row"]["gap"]),
+        dip("Gap"), dip("Inset"), dip("GlyphGap"), dip("LineGap")))
+@@@ NEW
+        dip("ChoiceHeight"), dip("ChoiceText"), dip("Radius"), dip("GroupPadding"), css_px(V26_P1["padding-left"]),
+        V26_SAME, dip_before("ChoicePadding"), dip("ChoicePadding"), dip("MinWidth"), dip("LabelGap"),
+        css_px(V26["row"]["gap"]), V26_SAME, dip("Gap"), dip("Inset"), dip("GlyphGap"), dip("LineGap")))
+@@@ END
+@@@ EDIT round 9, section 4: the grid's alignment after #1665
+@@@ OLD
+APPLIED_AT = [i + 1 for i, l in enumerate(GRID) if "e.CellStyle.Alignment = AlignmentOf(value.Kind);" in l]
+if len(ALIGN_AT) != 1 or len(APPLIED_AT) != 1 or "MiddleRight" not in GRID[ALIGN_AT[0]]:
+    fail("the grid's alignment is not one AlignmentOf, numbers on the right, applied once to every cell")
+@@@ NEW
+APPLIED_AT = [i + 1 for i, l in enumerate(GRID) if "e.CellStyle.Alignment = AlignmentOf(value.Kind);" in l]
+HEADER_AT = [i + 1 for i, l in enumerate(GRID)
+             if "column.HeaderCell.Style.Alignment = number ? DataGridViewContentAlignment.MiddleRight" in l]
+if len(ALIGN_AT) != 1 or len(APPLIED_AT) != 1 or len(HEADER_AT) != 1 or "MiddleRight" not in GRID[ALIGN_AT[0]]:
+    fail("the grid's alignment is not one AlignmentOf, numbers on the right, applied once to every cell, and one for a "
+         "number column's header")
+@@@ END
+@@@ EDIT round 9, section 4: the No. column
+@@@ FROM
+add("<li><strong>Cage's No. column goes on the left, as v26 and mock A draw it</strong>, and this study builds it with "
+@@@ THROUGH
+        ALIGN_AT[0] if ALIGN_AT else 0, (ALIGN_AT[0] + 3) if ALIGN_AT else 0, APPLIED_AT[0] if APPLIED_AT else 0))
+@@@ NEW
+add("<li><strong>Cage's No. column goes on the left, as v26 and mock A draw it</strong>, and this study builds it with "
+    "Cage (the coordinator's ruling, #1289 -7974188884): the owner chose mock A, and the right alignment the window "
+    "has today is a difference from both drawings that nothing shows is better. The alignment is not Cage's to set: "
+    "the shared grid puts every number on the right (<code>TableEditor.AlignmentOf</code>, "
+    "<code>TableEditor.cs:%d-%d</code>, applied to every cell at <code>:%d</code>) and, since #1665, a number "
+    "column's header on the right over its values (<code>:%d</code>), and a table has no way to set a column's own. The "
+    "coordinator answered round 7's record at 01:34Z (#1289 -7975105301): #1377's session adds a per-column alignment "
+    "option to the grid in a small PR of its own after #1665, with tests, today's rule staying the default; this "
+    "study's build then sets Cage's No. column to start through it, and adds the option itself only if that session "
+    "cannot. If the build reaches that step before the option merges, the coordinator is told, and nothing is built "
+    "around it. #1677 (open) puts to the owner whether a column's side is set per column, as Supabase and v26 set it, "
+    "or per value, as Excel does. The pictures show the column as the grid draws it today, its header and its numbers "
+    "on the right; the build draws both on the left.</li>" % (
+        ALIGN_AT[0] if ALIGN_AT else 0, (ALIGN_AT[0] + 3) if ALIGN_AT else 0, APPLIED_AT[0] if APPLIED_AT else 0,
+        HEADER_AT[0] if HEADER_AT else 0))
+@@@ END
+@@@ EDIT round 9, section 4: when the mass is the dash
+@@@ OLD
+    "the core builds none of, its mark typed twice (the error states); and where no schedule can be read (the "
+    "nothing-drawn state). #1378's row 15 puts the reason in Pile types' Checks, which #1378's part 2 added (#1654) "
+@@@ NEW
+    "the core builds none of, its mark typed twice (the error states); and where there is no schedule to read: a pile "
+    "table refused (the nothing-drawn state), the core failing on the tables, which <code>RebarXResults.ReadOf</code> "
+    "logs, or a host that gives no hasher, where Calculate cannot run either (a test, section 5). #1378's row 15 puts "
+    "the reason in Pile types' Checks, which #1378's part 2 added (#1654) "
+@@@ END
+@@@ EDIT round 9, section 4: the words where there is no read
+@@@ OLD
+    "drawings ask, with no scene drawn (<code>PileDrawings.LeftOutOf</code>), so a drawing that throws, a fault in "
+    "the code, is said where it fails: the Drawing tab says nothing can be drawn, and the log names it.</li>")
+@@@ NEW
+    "drawings ask, with no scene drawn (<code>PileDrawings.LeftOutOf</code>), so a drawing that throws, a fault in "
+    "the code, is said where it fails: the Drawing tab says nothing can be drawn, and the log names it. Where the core "
+    "fails on the tables, or the host gives no hasher, there is no read, so the line's end says «Not drawn: RebarX "
+    "could not read which pile types it draws», words #1591 also faults, and its mass is the dash.</li>")
+@@@ END
+@@@ EDIT round 9, section 4: the open PRs named
+@@@ OLD
+if sorted(OPEN) != [1599, 1665]:
+    fail("the open PRs on this branch's files are not those the text names: %s" % sorted(OPEN))
+for pr in (1599, 1665):
+    if pr in OPEN and not OPEN[pr][0]:
+        fail("#%d is no longer a draft, as the text says it is" % pr)
+if 1665 in OPEN and (sorted(OPEN[1665][1]) != ["PageBodyTests.cs", "RebarXDerived.cs"] or any(OPEN[1665][1].values())):
+    fail("#1665 changes other files of this branch, or meets its lines, not as the text says: %s" % OPEN[1665][1])
+@@@ NEW
+if sorted(OPEN) != [1599]:
+    fail("the open PRs on this branch's files are not those the text names: %s" % sorted(OPEN))
+if 1599 in OPEN and not OPEN[1599][0]:
+    fail("#1599 is no longer a draft, as the text says it is")
+@@@ END
+@@@ EDIT round 9, section 4: main's merges since round 6
+@@@ OLD
+SINCE_ROUND6 = ["1606", "1620", "1605", "1607", "1653", "1654", "1662", "1597", "1668", "1671", "1626",
+                "1674", "1673"]
+REACHES = {"1607": ["Cage's content", "the platform"], "1654": ["Cage's content", "the platform"],
+           "1626": ["the core", "the platform"]}
+@@@ NEW
+SINCE_ROUND6 = ["1606", "1620", "1605", "1607", "1653", "1654", "1662", "1597", "1668", "1671", "1626",
+                "1674", "1673", "1665"]
+REACHES = {"1607": ["Cage's content", "the platform"], "1654": ["Cage's content", "the platform"],
+           "1626": ["the core", "the platform"], "1665": ["the platform"]}
+@@@ END
+@@@ EDIT round 9, section 4: the main this branch holds
+@@@ OLD
+if not gh_main or not held_main or held_main.group(1) != FOURTH_MAIN:
+    fail("the open PRs' file does not name main as GitHub had it, or this branch's main is not %s" % FOURTH_MAIN)
+else:
+    if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", FOURTH_MAIN, a.sha]).returncode != 0:
+        fail("the pictures' commit does not hold main %s" % FOURTH_MAIN)
+@@@ NEW
+if not gh_main or not held_main or held_main.group(1) != FIFTH_MAIN:
+    fail("the open PRs' file does not name main as GitHub had it, or this branch's main is not %s" % FIFTH_MAIN)
+else:
+    if subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", FIFTH_MAIN, a.sha]).returncode != 0:
+        fail("the pictures' commit does not hold main %s" % FIFTH_MAIN)
+@@@ END
+@@@ EDIT round 9, section 4: main's merges up to the main held
+@@@ OLD
+    for s in git("log", "--first-parent", "--reverse", "--format=%h %s", "%s..%s" % (ROUND6_MAIN, FOURTH_MAIN)).splitlines():
+@@@ NEW
+    for s in git("log", "--first-parent", "--reverse", "--format=%h %s", "%s..%s" % (ROUND6_MAIN, FIFTH_MAIN)).splitlines():
+@@@ END
+@@@ EDIT round 9, section 4: what GitHub's main gained since
+@@@ OLD
+    if gh_main.group(1) != FOURTH_MAIN:
+        later = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--reverse", "--format=%s",
+                                                                 "%s..%s" % (FOURTH_MAIN, gh_main.group(1))), re.M)
+@@@ NEW
+    if gh_main.group(1) != FIFTH_MAIN:
+        later = re.findall(r"^Merge pull request #(\d+) ", git("log", "--first-parent", "--reverse", "--format=%s",
+                                                                 "%s..%s" % (FIFTH_MAIN, gh_main.group(1))), re.M)
+@@@ END
+@@@ EDIT round 9, section 4: the files GitHub's main gained since
+@@@ OLD
+        later_files = git("diff", "--name-only", FOURTH_MAIN, gh_main.group(1)).split()
+@@@ NEW
+        later_files = git("diff", "--name-only", FIFTH_MAIN, gh_main.group(1)).split()
+@@@ END
+@@@ EDIT round 9, section 4: #1599 laid on the main held
+@@@ OLD
+                            "--merge-base=" + base_1599, FOURTH_MAIN, head_1599], capture_output=True, text=True,
+@@@ NEW
+                            "--merge-base=" + base_1599, FIFTH_MAIN, head_1599], capture_output=True, text=True,
+@@@ END
+@@@ EDIT round 9, section 4: other work on the same files
+@@@ FROM
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>%s</code>%s.%s "
+@@@ THROUGH
+        places(1599, "RebarXScenarios.cs"), conflict_words))
+@@@ NEW
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>%s</code>%s.%s "
+    "From round 6's main, <code>%s</code>, to <code>%s</code>, main merged #1606 (#788's schedule "
+    "pages), #1620 (the sections sheet's builder, not wired in), #1605 (one press on the Drawing pane's lists after an "
+    "open edit, #1574), #1653 and #1662 (pages), #1654 (#1378's part 2: the result columns beside each zone table, and "
+    "one read of the tables, which they and the Drawing tab share, and here Cage's row too; #1607 had merged it "
+    "first, and main took it back), #1668 (the sections sheet wired in: #1597 again, which main had taken back), "
+    "#1671 (a page), #1626 "
+    "(BS 8666's rounding, with its box in Settings), #1674 (a page), #1673 (a test of the core's) and #1665 (#1377's "
+    "task 3: the grid's headers with their units, number headers on the right over their values, and columns that fill "
+    "the width). Of them, #1654 changes the platform's grid and Cage's content, #1626 the core's rounding and the "
+    "platform's record, which draws a TRUE or FALSE column as Windows' check box, and #1665 the platform's grid; none "
+    "changes the row. #1665 changes two of this branch's files, <code>RebarXDerived.cs</code> and "
+    "<code>PageBodyTests.cs</code>, in other lines than this branch's, and the grid Cage's zone tables are drawn with, "
+    "so this round took Cage's pictures again. It reached its gate first (its reviews, #1665 -7975005165 at 01:30Z and "
+    "-7975505681 at 01:50Z), while this study's stage 6 had no answer, so it merged first, at 03:58Z, and this branch "
+    "merged main in after it, as the coordinator ruled: «If it is at its gate, it merges first and you merge main in» "
+    "(quoted in round 8's record, #1299 -7977903085). Section 5 says how each merge was tested. One open PR changes a "
+    "file this branch changes, "
+    "measured with <code>gh</code> and <code>git</code> at %s: its own change is laid on the main this branch "
+    "holds, and it meets this branch where one of its changes, with its three lines of context, reaches a line this "
+    "branch changes. #1599 (the Issues tab, a draft) adds its list of findings to the window as this branch adds its "
+    "rows: in <code>WindowView.cs</code> they meet at the same %s (the list, the method that makes one, and the theme, "
+    "DPI and <code>Dispose</code> passes); it also meets this branch at %s in <code>ShellHost.cs</code>, %s in "
+    "<code>RebarXContent.cs</code> and %s in the gallery's <code>RebarXScenarios.cs</code>%s. Whichever of the two "
+    "merges second merges main in and settles where they meet. No open PR touches <code>ChoiceRow.cs</code> or its "
+    "tests. The line's «cover» is the Cover column, "
+    "as its header says; Bottom cover, which #1475 added, is not on the line, as the task's line has none.</li></ul>"
+    "</section>" % (
+        FIFTH_MAIN, ", as GitHub had it at the measure below" if not later else "", later_words, ROUND6_MAIN,
+        FIFTH_MAIN, open_when.group(1) if open_when else "?",
+        places(1599, "WindowView.cs", 5), places(1599, "ShellHost.cs"), places(1599, "RebarXContent.cs"),
+        places(1599, "RebarXScenarios.cs"), conflict_words))
+@@@ END
+@@@ EDIT round 9, docstring: round 8's green run
+@@@ OLD
+  --green11   1299c-green11.txt: the same tests at the pictures' commit, as reported
+@@@ NEW
+  --green11   1299c-green11.txt: the same tests at round 8's commit, as reported
+@@@ END
+@@@ EDIT round 9, section 5: the no-hasher line
+@@@ OLD
+     "line's end says once that nothing is drawn and why (#1598)."),
+    ("Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn",
+@@@ NEW
+     "line's end says once that nothing is drawn and why (#1598)."),
+    ("Cage_line_says_RebarX_could_not_read_which_types_it_draws_where_the_host_gives_no_hasher",
+     "RebarX given no hasher, so the core gives no read and Calculate cannot run: P1's line ends «mass per pile – · Not "
+     "drawn: RebarX could not read which pile types it draws», and the row marks no type (round 8's review)."),
+    ("Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn",
+@@@ END
+@@@ EDIT round 9, section 5: the Warning's tests
+@@@ OLD
+     "follows the choice."),
+]
+concept_src = (tests_dir / "ChoiceRowConceptTests.cs").read_text(encoding="utf-8")
+@@@ NEW
+     "follows the choice."),
+]
+# Cage where there is no type to choose, tested through the page as the window makes it (RebarX's window tests, round 9).
+WARNING_TESTS = [
+    ("Cage_PileTypesNotInTheWorkbook_DrawsNoRow_AndItsPageSaysWhyInAWarning",
+     "Pile types not in the workbook: Cage draws no row, its body is its three zone tables, and its page shows one "
+     "Warning, «The table RebarX_PileTypes is not in this workbook.», with no action. Pile types' own page says it under "
+     "its headers, and Pile types, Piles, Pile caps, Schedule and Settings show no banner."),
+    ("Cage_PileTypesRefused_SaysSoInTheWarning_AndRecognizeAgainBringsTheRowBack",
+     "Pile types refused, as Excel refuses a table while a cell in it is being edited: no row, and the Warning says «The "
+     "table RebarX_PileTypes could not be read (Busy).». Once Excel gives it, Recognize again takes the Warning away and "
+     "draws the row, P1 and P2, P1 chosen."),
+    ("Cage_PileTypesComesBack_TheWarningGoes_AndTheRowShowsItsTypes",
+     "Pile types added again while Cage is open: with no Recognize, the Warning goes, Cage's body is made again, and the "
+     "row shows P1 and P2, P1 chosen, its line P1's and Longitudinal P1's zones."),
+    ("Cage_PileTypesGoes_TheRowIsHiddenUntilCageIsMadeAgain_AndTheWarningSaysWhy",
+     "Pile types taken out of the workbook while Cage shows P1's zones: as the change is read, the row is hidden, never "
+     "drawn empty, and the Warning says why; then Cage is made again with no row, the Warning kept."),
+    ("Cage_LastTypeGoes_TheRowIsHiddenUntilCageShowsPileTypes_AndNoBannerRepeatsItsEmptyState",
+     "Both types deleted while Cage is open: the row is hidden at once, with no banner; then Cage's body is Pile types' own "
+     "table, whose empty state says «No pile types yet.», and no banner repeats it."),
+    ("Cage_WarningThenTheUndoNotice_KeepTheirOrder_AcrossRecognizeAgain",
+     "Pile types not in the workbook as Cage opens, then a length typed on Cage, the window's first write: the Warning, "
+     "then the undo notice, an Info. Recognize again keeps that order."),
+    ("Cage_UndoNoticeThenTheWarning_KeepTheirOrder_AcrossRecognizeAgain",
+     "The other way round: the undo notice first, then Pile types gone and the Warning under it. Recognize again keeps "
+     "that order, and Got it closes the notice alone."),
+    ("Cage_WarningClosedByItsX_StaysClosedUntilPileTypesIsReadAgain",
+     "The user's × on the Warning: it stays closed across Recognize again and a change while Pile types is not read. "
+     "Once it is read the row is back, and when the table goes again the Warning is said again."),
+]
+concept_src = (tests_dir / "ChoiceRowConceptTests.cs").read_text(encoding="utf-8")
+@@@ END
+@@@ EDIT round 9, section 5: the Warning's tests checked against their file
+@@@ OLD
+if sorted(cage_tests) != sorted(n for n, _ in CAGE_TESTS):
+    fail("Cage's line tests and the page's list differ: %s" % sorted(set(cage_tests) ^ {n for n, _ in CAGE_TESTS}))
+@@@ NEW
+if sorted(cage_tests) != sorted(n for n, _ in CAGE_TESTS):
+    fail("Cage's line tests and the page's list differ: %s" % sorted(set(cage_tests) ^ {n for n, _ in CAGE_TESTS}))
+if sorted(warning_tests) != sorted(n for n, _ in WARNING_TESTS):
+    fail("Cage's Warning tests and the page's list differ: %s" % sorted(set(warning_tests) ^ {n for n, _ in WARNING_TESTS}))
+@@@ END
+@@@ EDIT round 9, section 5: the Warning's tests, shown
+@@@ OLD
+for name, what in CAGE_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+@@@ NEW
+for name, what in CAGE_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+add("<p><strong>Cage where there is no type to choose</strong>, and its Warning where Pile types was not read, are "
+    "tested through the page too (<code>RebarXEditingTests.CageWarning.cs</code>), in the same run:</p>")
+add('<div class="wide"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody>')
+for name, what in WARNING_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+@@@ END
+@@@ EDIT round 9, section 5: main merged in four more times
+@@@ FROM
+add("<p><strong>Main merged in three more times.</strong> With main <code>%s</code>, merged in as <code>%s</code>, at "
+@@@ THROUGH
+        rm.group(4) if rm else "?"))
+@@@ NEW
+CODE_1665 = [f for f in HEAD_CODE if f.startswith(("platform/", "modules/"))]
+if any(not re.match(r"(?:platform/mbi\.platform/Window/(?:Table/TableEditor(?:\.Input|Parts)?|TableView)"
+                    r"|modules/rebarx/mbi\.rebarx\.ui/RebarX(?:Derived|Results|Tables))\.cs$", f) for f in CODE_1665) or \
+        [f for f in HEAD_CODE if not f.startswith(("platform/", "modules/", "tests/")) and f != "RELEASE_NOTES.md"]:
+    fail("#1665 changes other code than the grid, RebarX's tables and results, which the text names: %s" % HEAD_CODE)
+add("<p><strong>Main merged in four more times.</strong> With main <code>%s</code>, merged in as <code>%s</code>, at "
+    "which round 7's runs ran, came #1597, the sections sheet wired into the Drawing tab, which main took back and "
+    "merged again as #1668, and two pages, #1662 and #1671, with no conflict: none of them changes the platform, "
+    "Cage's content or the core. With main <code>%s</code>, "
+    "merged in as <code>%s</code>, round 7's pictures' commit, came #1626, BS 8666's rounding: while Settings' new box, "
+    "«%s», is ticked, as a new project and a blank cell have it, cut lengths go up to 25 mm and dimensions to 5 mm. "
+    "Cage's pictures did not change with it: those taken at <code>%s</code>, before the merge, and those round 7's page "
+    "showed are the same, all %s of them, pixel for pixel (<code>cap_compare.py</code>). It changes none of the row's "
+    "files; of this branch's, it changes %s, which merged as they are, and the gallery's <code>RebarXScenarios.cs</code>, "
+    "where both change the helper that opens RebarX on its tables: main to give Settings' box a value, this branch to "
+    "refuse a table, for the state where nothing is drawn. The merge keeps both. With main <code>%s</code>, merged in as "
+    "<code>%s</code>, round 8's commit, came #1673, a core test that a "
+    "ring longer than its stock bar is still found at the whole mm when Settings' rounding box is neither ticked nor "
+    "cleared, and #1674, RebarX's progress page. Of the files, %s, none is this branch's, the platform's, Cage's "
+    "content or the core's code. With main <code>%s</code>, merged in as <code>%s</code>, at which this round's runs ran "
+    "and its pictures were taken, came #1665, #1377's task 3, which reached its gate first (section 4): the grid's "
+    "headers with their units, number headers on the right over their values, and columns that fill the width. Its code "
+    "is the platform's grid and RebarX's tables and results, %s. This branch changes two of its files too, %s, in other "
+    "lines: git merged both with no conflict, and the merge is git's own, its tree the one <code>git merge-tree</code> "
+    "writes from its two parents, so no line of it was written by hand. It changes none of the row's files, Cage's "
+    "content or its words. The tables under the row are drawn anew with it, so every picture on this page was taken "
+    "again. At <code>%s</code> every RebarX window test ran again, Cage's line, legend, row-mark and Warning tests among "
+    "them, and the row's own tests: %s of %s, and %s of %s, passed.</p>" % (
+        SECOND_MAIN, R7_TESTS, THIRD_MAIN, R7_PICTURES, BOX_HEADER, R7_TESTS,
+        cmp_same.group(1) if cmp_same else "?",
+        ", ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in MERGE_SHARED if f.startswith("tests/")) or "?",
+        FOURTH_MAIN, R8_MERGE, ", ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in R8_FILES),
+        FIFTH_MAIN, html.escape(a.sha), ", ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in CODE_1665),
+        " and ".join("<code>%s</code>" % f.rsplit("/", 1)[-1] for f in HEAD_SHARED),
+        html.escape(a.sha), rx.group(2) if rx else "?", rx.group(4) if rx else "?", rm.group(2) if rm else "?",
+        rm.group(4) if rm else "?"))
+@@@ END
+@@@ EDIT round 9, section 5: the banner, to a screen reader
+@@@ OLD
+SPOKEN = named("A_screen_reader_reads_the_names_and_hears_a_new_line_while_on_a_choice")
+@@@ NEW
+ROLE_AT = line_of("platform/mbi.platform/Window/PageArea.cs", "AccessibleRole = AccessibleRole.Alert;")
+SPOKEN = named("A_screen_reader_reads_the_names_and_hears_a_new_line_while_on_a_choice")
+@@@ END
+@@@ EDIT round 9, section 5: where there is no row to read
+@@@ OLD
+    "(<code>PageArea.cs:712</code>); when Pile types is not read, the group's description is the note instead of a "
+    "line, which the code does and no test checks. The description, and the announcement with it, gives each value "
+@@@ NEW
+    "(<code>PageArea.cs:712</code>). Where there is no type to choose there is no row to read: where Pile types was not "
+    "read, the Warning is the page's banner, which Windows hands a screen reader as an alert with its words for a name "
+    "(<code>BannerBar</code>, <code>PageArea.cs:" + str(ROLE_AT) + "</code>), and with no type yet Pile types' own table "
+    "says so. The description, and the announcement with it, gives each value "
+@@@ END
+@@@ EDIT round 9, section 5: round 8's runs at round 8's commit
+@@@ OLD
+if not red11_at or not red11_at.group(2).startswith(R7_PAGE) or not green11_at or not green11_at.group(1).startswith(a.sha[:8]):
+    fail("round 8's red run is not round 8's tests on round 7's code, or its green run not at the pictures' commit")
+else:
+    r8_tests = red11_at.group(1)
+    if git("diff", "--name-only", r8_tests, a.sha, "--", "tests/Platform.Tests", "tests/RebarX.UI.Tests").split():
+@@@ NEW
+if not red11_at or not red11_at.group(2).startswith(R7_PAGE) or not green11_at or not green11_at.group(1).startswith(R8_MERGE):
+    fail("round 8's red run is not round 8's tests on round 7's code, or its green run not at round 8's commit")
+else:
+    r8_tests = red11_at.group(1)
+    if git("diff", "--name-only", r8_tests, R8_MERGE, "--", "tests/Platform.Tests", "tests/RebarX.UI.Tests").split():
+@@@ END
+@@@ EDIT round 9, section 5: round 9's tests first, then its change broken
+@@@ OLD
+SET_ASIDE = ("ChoiceRowLookTests.cs and ChoiceRowConceptTests.cs set aside for the run, as they test the line's looks and "
+@@@ NEW
+# Round 9: Cage where there is no type to choose. Its tests, written first (R9_TESTS), run on round 8's code (red) and at
+# the pictures' commit (green); then its change (R9_FIX), broken ten ways. The red run took the tests at the pictures'
+# commit, where round 9's change altered only a comment of the row's.
+R8_PAGE, R9_TESTS, R9_FIX = "b37ac19e", "60a78557", "a35309a7"
+WORDS_PATH = "modules/rebarx/mbi.rebarx.ui/RebarXWords.cs"
+CAGE_SPEC = "tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage"
+LEGEND_TEST = "A_pages_legend_counts_every_table_on_the_page_not_only_the_first"
+LEGEND_SPEC = "tests/RebarX.UI.Tests::FullyQualifiedName~PageBodyTests." + LEGEND_TEST
+NO_HASHER = "Cage_line_says_RebarX_could_not_read_which_types_it_draws_where_the_host_gives_no_hasher"
+NO_TYPES_TEST = "Cage_NoTypes_ShowsPileTypesEmpty"
+warned = sorted(n for n, _ in WARNING_TESTS)
+red12_run = pathlib.Path(a.red12).read_text(encoding="utf-8-sig")
+green12_run = pathlib.Path(a.green12).read_text(encoding="utf-8-sig")
+red12, green12 = spec_runs(red12_run), spec_runs(green12_run)
+red12_at = re.match(r"# round 9's tests before its change: the tests at ([0-9a-f]{8}), ChoiceRow\.cs, RebarXContent\.cs and "
+                    r"RebarXWords\.cs as at ([0-9a-f]{8}), ", red12_run)
+green12_at = re.match(r"# round 9's tests after its change, at ([0-9a-f]{8}), ", green12_run)
+if sorted(red12) != sorted([CAGE_SPEC, LEGEND_SPEC]) or sorted(green12) != sorted([CAGE_SPEC, LEGEND_SPEC]) or \
+        None in red12.values() or None in green12.values():
+    fail("round 9's red and green runs: %s and %s, Cage's tests and the legend's each expected" % (
+        sorted(red12), sorted(green12)))
+else:
+    if red12[CAGE_SPEC][0] != "Failed" or sorted(n for n, _ in red12[CAGE_SPEC][3]) != warned:
+        fail("Cage's tests did not fail on round 8's code in its Warning tests alone: %s" % (red12[CAGE_SPEC][3],))
+    if red12[LEGEND_SPEC][:3] != ("Failed", 1, 1) or [n for n, _ in red12[LEGEND_SPEC][3]] != [LEGEND_TEST]:
+        fail("the legend's test did not fail on round 8's code: %s" % (red12[LEGEND_SPEC],))
+    for spec in (CAGE_SPEC, LEGEND_SPEC):
+        if green12[spec][:2] != ("Passed", 0) or green12[spec][2] != red12[spec][2]:
+            fail("round 9's %s did not pass whole after its change, the same tests: %s" % (spec, green12[spec][:3]))
+if not red12_at or not a.sha.startswith(red12_at.group(1)) or not red12_at.group(2).startswith(R8_PAGE) or \
+        not green12_at or not a.sha.startswith(green12_at.group(1)):
+    fail("round 9's red run is not the tests at the pictures' commit on round 8's code, or its green run not there")
+if git("rev-parse", R9_FIX + "^").strip()[:8] != R9_TESTS or any(
+        not f.startswith("tests/RebarX.UI.Tests/") for f in git("show", "--format=", "--name-only", R9_TESTS).split()):
+    fail("round 9's tests did not come first, in %s alone" % R9_TESTS)
+r9_code = [f for f in git("diff", "--name-only", R8_PAGE, HEAD_PARENT).split() if not f.startswith(("tests/", "docs/", "tools/"))]
+if sorted(r9_code) != sorted([ROW_PATH, CONTENT_PATH, WORDS_PATH]):
+    fail("round 9 changed other code than the row, Cage's content and its words: %s" % r9_code)
+CAGE_SRC = git("show", "%s:tests/RebarX.UI.Tests/RebarXEditingTests.Cage.cs" % a.sha)
+if "public void %s(" % NO_TYPES_TEST not in CAGE_SRC or "Assert.Empty(rig.Content.Content.Page(RebarXContent.CagePage).Banners);" not in CAGE_SRC:
+    fail("Cage's test with no type, that no banner repeats the empty state, is not as the text says")
+broken12_run = pathlib.Path(a.broken12).read_text(encoding="utf-8-sig")
+brk12_sha = re.search(r"^# round 9's change broken ten ways at ([0-9a-f]{7,}),", broken12_run)
+if not brk12_sha or not a.sha.startswith(brk12_sha.group(1)):
+    fail("round 9's break run is not at the pictures' commit (%s)" % a.sha)
+BREAKS12 = []
+for part in re.split(r"^=== ", broken12_run, flags=re.M)[1:]:
+    head = re.match(r"(W\d+) made: (.+?)\s+\[(tests/[^\]]+)\]", part)
+    landed = re.search(r"^diff: (\d+)\t(\d+)\t(\S+)$", part, re.M)
+    res = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", part)
+    caught = re.findall(r"^\s+Failed [\w.]+\.(\w+Tests)\.(\w+)(?:\([^)]*\))? \[", part, re.M)
+    if not head or not landed or not res:
+        fail("round 9's break run: a part without its break, its diff or a failed run: %r" % part[:60])
+        continue
+    if head.group(3) != CAGE_SPEC or landed.group(3) != CONTENT_PATH:
+        fail("round 9's break %s was made in %s and run against %s, which the page does not say" % (
+            head.group(1), landed.group(3), head.group(3)))
+    if (landed.group(1), landed.group(2)) != (("0", "1") if head.group(1) in ("W2", "W5") else ("1", "1")):
+        fail("round 9's break %s changed %s lines for %s, one line expected, or one taken out" % (
+            head.group(1), landed.group(2), landed.group(1)))
+    if res.group(1) == "0" or not caught:
+        fail("round 9's break %s turned no test red" % head.group(1))
+    turned = []
+    for _, name in caught:
+        if name not in turned:
+            turned.append(name)
+    BREAKS12.append((head.group(1), head.group(2), res.group(1), res.group(4), turned))
+if [b[0] for b in BREAKS12] != ["W%d" % n for n in range(1, 11)]:
+    fail("round 9's break run: %s, W1 to W10 expected" % [b[0] for b in BREAKS12])
+if not re.search(r"^status after: $", broken12_run, re.M):
+    fail("round 9's break run did not leave the file as it was")
+if not all(any(n in b[4] for b in BREAKS12) for n in warned):
+    fail("a Warning test no break turned red: %s" % [n for n in warned if not any(n in b[4] for b in BREAKS12)])
+if not BREAKS12 or NO_HASHER not in BREAKS12[-1][4]:
+    fail("the no-hasher test is not red under the last break")
+if red12_at and green12_at and None not in red12.values() and None not in green12.values():
+    add("<p><strong>Round 9: no row where there is no type to choose, tested first and broken on purpose.</strong> Its "
+        "tests came first, in <code>%s</code>: the eight of <code>RebarXEditingTests.CageWarning.cs</code> above; "
+        "<code>%s</code>, which now finds no row on Cage where Pile types was not read; and two that pin what round 8 "
+        "already had, so they pass on its code: the no-hasher line above, and <code>%s</code>, that with no type Cage "
+        "shows Pile types' table and its empty state, with no row and no banner. Run on the code as round 8 left it, "
+        "<code>ChoiceRow.cs</code>, <code>RebarXContent.cs</code> and <code>RebarXWords.cs</code> as at "
+        "<code>%s</code>, the eight failed, %s of Cage's %s tests, and the legend's one. At <code>%s</code> they all "
+        "passed, %s of %s and %s of %s. Then the change was broken ten ways, each in one line of Cage's content or with "
+        "one line taken out, Cage's tests run on a hidden desktop and the file put back. Each break turned tests red; "
+        "each of the eight is red under one break at least, and the no-hasher line under the last.</p>" % (
+            R9_TESTS, LEGEND_TEST, NO_TYPES_TEST, R8_PAGE, red12[CAGE_SPEC][1], red12[CAGE_SPEC][2],
+            green12_at.group(1), green12[CAGE_SPEC][2], green12[CAGE_SPEC][2], green12[LEGEND_SPEC][2],
+            green12[LEGEND_SPEC][2]))
+    add('<div class="wide"><table><thead><tr><th>Way</th><th>What was made</th><th>Tests failed</th>'
+        "<th>Which</th></tr></thead><tbody>")
+    for way, made, failed, total, turned in BREAKS12:
+        add("<tr><td>%s</td><td>%s</td><td>%s of %s</td><td>%s</td></tr>" % (
+            way, html.escape(made), failed, total, ", ".join("<code>%s</code>" % n for n in turned)))
+    add("</tbody></table></div>")
+SET_ASIDE = ("ChoiceRowLookTests.cs and ChoiceRowConceptTests.cs set aside for the run, as they test the line's looks and "
+@@@ END
+@@@ EDIT round 9, section 5: the runs on older commits
+@@@ OLD
+add("<p>Three of these runs put <code>ChoiceRow.cs</code> back as it was at an older commit: the edges' corners "
+    "(<code>%s</code>), the glyph (<code>%s</code>) and the ring's first twin run (<code>%s</code>). For those three "
+@@@ NEW
+add("<p>Besides rounds 8's and 9's red runs, three of these runs put <code>ChoiceRow.cs</code> back as it was at an "
+    "older commit: the edges' corners "
+    "(<code>%s</code>), the glyph (<code>%s</code>) and the ring's first twin run (<code>%s</code>). For those three "
+@@@ END
+@@@ EDIT round 9, section 6: the line's pair, with no note
+@@@ OLD
+    table("Look %s, from the packs' colours" % look,
+          [(p, [cell(tok(pid, look, p)) for pid, _, _ in CL], tok(CL[0][0], look, p)["needs"]) for p in pairs], PACK_NAMES)
+@@@ NEW
+    # The pair's key in the measured file names the note the row drew until round 9; the row draws none now.
+    table("Look %s, from the packs' colours" % look,
+          [("label and line (muted-foreground) on the ground" if p == LINE else p,
+            [cell(tok(pid, look, p)) for pid, _, _ in CL], tok(CL[0][0], look, p)["needs"]) for p in pairs], PACK_NAMES)
+@@@ END
+@@@ EDIT round 9, section 7: the line where it wraps
+@@@ OLD
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        c[0], "{:,}".format(int(c[1])), times(c, 4), times(c, 7), times(c, 10), times(c, 13)))
+add("</tbody></table></div>")
+add("<p>When the tables change, Cage updates the row as its change handler does, after the change's one read of the "
+@@@ NEW
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        c[0], "{:,}".format(int(c[1])), times(c, 4), times(c, 7), times(c, 10), times(c, 13)))
+add("</tbody></table></div>")
+for c in cost:
+    shown.update([c[LEAST_H] + " px", c[WIDE_H] + " px"])
+shown.add(cost[0][RIG_W] + " px" if cost else "?")
+add("<p>The line is also timed where it wraps, at the page's least, %s: the row set that wide, as the page is with the "
+    "Drawing pane open in the least window (section 3), and the line above with a refused table's reason after it, «Not "
+    "drawn: the table RebarX_PileCaps could not be read (Busy)», which wraps there by its words (round 8's review, "
+    "section 9). The row's height is read there and at the width the other times were taken at, %s, at 100 %%.</p>"
+    '<div class="wide"><table><thead><tr><th>Types</th><th>Its line at the least page</th><th>The row\'s height there</th>'
+    "<th>Its height at %s</th></tr></thead><tbody>" % (
+        FLOOR, (cost[0][RIG_W] if cost else "?") + " px", (cost[0][RIG_W] if cost else "?") + " px"))
+for c in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s px</td><td>%s px</td></tr>" % (c[0], times(c, LEAST), c[LEAST_H], c[WIDE_H]))
+add("</tbody></table></div>")
+add("<p>When the tables change, Cage updates the row as its change handler does, after the change's one read of the "
+@@@ END
+@@@ EDIT round 9, section 8: the states drawn by no picture
+@@@ FROM
+    "<li>Seven states drawn by no picture: the screen's scale changed while the window is open; Pile types itself refused "
+@@@ THROUGH
+    "checks yet (section 9, round 7).</li>"
+@@@ NEW
+    "<li>Six states drawn by no picture: the screen's scale changed while the window is open; the chosen type deleted from "
+    "Pile types, so the first type is chosen (map row 21); the keyboard's focus kept on the chosen choice through a "
+    "re-read (row 21); a block table refused, RebarX_Parties say, where the line shows the mass Calculate prints, no "
+    "type is marked, and the line ends «Not drawn: the table RebarX_Parties could not be read (Busy)», which a test "
+    "checks (section 5); the Drawing tab's drawing throwing, where its body says nothing can be drawn and logs «RebarX "
+    "could not draw the pile types (…)» (<code>RebarXDrawingTab.cs:227-231</code>) while the row still marks the types "
+    "the drawings leave out, as <code>PileDrawings.LeftOutOf</code> gives them without drawing; and nothing drawn with "
+    "no table refused, where the line ends «Not drawn: RebarX could not read which pile types it draws». Of its three "
+    "causes, the core failing on the tables and a host with no hasher leave no read, so the mass is the dash; a test "
+    "checks the second (section 5). Where only working out the types the drawings leave out fails, the read stands and "
+    "the mass with it.</li>"
+@@@ END
+@@@ EDIT round 9, section 9: round 7's nothing-drawn point
+@@@ OLD
+     "The comment says which case logs what. Its test waits for the build: the rig can make neither the core's read "
+     "fail nor <code>LeftOutOf</code> throw, and reaches the same words only through a host that gives no hasher, which "
+     "Excel always gives. That test comes with the build (stage 7).", "8"),
+@@@ NEW
+     "The comment says which case logs what. Round 8's review found that the rig reaches the same words through a host "
+     "that gives no hasher, and round 9 tests them there.", "5, 8"),
+@@@ END
+@@@ EDIT round 9, section 9: round 8, and round 9
+@@@ OLD
+review = pathlib.Path(a.review).read_text(encoding="utf-8").strip() if a.review else None
+add("<p><strong>Round 8:</strong></p>%s</section>" % (
+@@@ NEW
+ROUND8 = [
+    ("Should fix", "Section 4 stated a merge order whose condition had failed: this branch first, though #1665 had "
+     "reached its gate while stage 6 had no answer.", "#1665 merged first, and this branch merged main in after it, the "
+     "other half of the same rule. Section 4 says so with the gate's times, and this round's runs and pictures are at "
+     "that merge.", "4, 5"),
+    ("Should fix", "Section 4 said the coordinator was offered two ways for the No. column, and left out the answer "
+     "(#1289 -7975105301) and #1677.", "Section 4 gives the answer, the option #1377's session adds to the grid, and "
+     "#1677.", "4"),
+    ("Should fix", "The words for a refused table have a recorded fault, #1591, that the page did not show.", "The page "
+     "cites #1591 where it shows them, on the nothing-drawn line and in the Warning, as the module's words today; "
+     "#1591's words, the owner's to confirm, replace them when they land.", "3, 4"),
+    ("Should fix", "Five values were classed M with no row on the record that says so.", "They are departures on the "
+     "owner's rule (#1644 -7968946962), drawn beside v26 in section 2. The rule's row is #1689, which the coordinator "
+     "routed to the UI lane; the build cites it if it lands first, else the owner's answer to this page.", "2, 4"),
+    ("Optional", "The line's look was marked matched against v26, though its colour is not v26's.", "The row says the "
+     "colour is G1, held with Q12, and cites CG-C9 and CG-T30.", "2"),
+    ("Optional", "Following the README alone, the rebuild stopped at the concept pictures.", "The README gives "
+     "<code>compose_v26.py</code>'s four arguments, the window's caption among them, and what "
+     "<code>capture_v26_cage.py</code> drives, Edge through Python's Playwright.", "the folder's README"),
+    ("Optional", "The test of the nothing-drawn words with no table refused was put off for a reason the rig does not "
+     "bear out: a content with no hasher reaches them.", "Round 9 tests them there, and section 8 says when the mass is "
+     "the dash.", "5, 8"),
+    ("Optional", "Section 7 gave no time for the line where it wraps, and did not say so; the cost file named an older "
+     "main than the one it ran with.", "The line is timed at the least page with a refused table's reason, and the cost "
+     "file names the main its commit holds.", "7"),
+    ("Optional", "Round 8's word wrap was in no picture.", "Two pictures have the Drawing pane open, the page at its "
+     "least, the second with a refused table's reason; section 3's sentence names the width it holds for.", "3"),
+]
+add("<p><strong>Round 8</strong> (#1299 -7977903085): two reviewers found 0 must-fix, 4 should-fix and 5 optional points. "
+    "Round 9 also takes in ruling 6, that Cage draws no row where there is no type to choose (sections 3 and 4), and "
+    "#1665's grid, which merged first (sections 4 and 5). Each point, and where this page answers it:</p>")
+add('<div class="wide"><table><thead><tr><th>Kind</th><th>Finding</th><th>What changed</th><th>Section</th></tr></thead><tbody>')
+for kind, finding, change, where in ROUND8:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (kind, finding, change, where))
+add("</tbody></table></div>")
+counts8 = tuple(sum(1 for k, _, _, _ in ROUND8 if k == kind) for kind in ("Must fix", "Should fix", "Optional"))
+if counts8 != (0, 4, 5):
+    fail("round 8: %d must, %d should and %d optional listed; 0, 4 and 5 found" % counts8)
+review = pathlib.Path(a.review).read_text(encoding="utf-8").strip() if a.review else None
+add("<p><strong>Round 9:</strong></p>%s</section>" % (
+@@@ END
+@@@ EDIT round 9, section 5: round 7's pictures compared, not this round's
+@@@ OLD
+# What #1626 changes in the pictures: the capture taken at the row's tests' commit, before the merge, against the one the
+# page shows, picture by picture (cap_compare.py). The text says they are the same, so every picture must be.
+@@@ NEW
+# What #1626 changed in the pictures: the capture taken at round 7's tests' commit, before the merge, against the one
+# round 7's page showed, picture by picture (cap_compare.py). The text says they are the same, so every picture must be.
+@@@ END
+@@@ EDIT round 9, section 5: round 7's pictures counted among themselves
+@@@ OLD
+if (not cmp_count or not cmp_same or not cmp_markers or cmp_count.group(1) != cmp_count.group(2)
+        or int(cmp_count.group(1)) != len(shots) or cmp_same.group(1) != cmp_count.group(1)
+@@@ NEW
+if (not cmp_count or not cmp_same or not cmp_markers or cmp_count.group(1) != cmp_count.group(2)
+        or cmp_same.group(1) != cmp_count.group(1)
+@@@ END
+@@@ EDIT round 9, section 9: round 1's note is gone
+@@@ OLD
+    ("Should fix", "Screen readers.", "The note is the group's description; a choice says the new line.", "5"),
+@@@ NEW
+    ("Should fix", "Screen readers.", "The note was the group's description; a choice says the new line. Round 9 draws no "
+     "note: where Pile types was not read, the page's Warning is an alert.", "5"),
+@@@ END
+@@@ EDIT round 9, docstring: the row measured again
+@@@ OLD
+              measured-row-r8.json (measure_row.py: concept v26's row and look A's, both at 150 %), and the
+@@@ NEW
+              measured-row-r9.json (measure_row.py: concept v26's row and look A's, both at 150 %), and the
+@@@ END
+@@@ EDIT round 9, section 2: the row measured again
+@@@ OLD
+MEAS = json.loads((pathlib.Path(a.v26) / "measured-row-r8.json").read_text(encoding="utf-8"))
+@@@ NEW
+MEAS = json.loads((pathlib.Path(a.v26) / "measured-row-r9.json").read_text(encoding="utf-8"))
+@@@ END
+@@@ EDIT round 9, section 5: the test with no type under its break
+@@@ OLD
+        "one line taken out, Cage's tests run on a hidden desktop and the file put back. Each break turned tests red; "
+        "each of the eight is red under one break at least, and the no-hasher line under the last.</p>" % (
+@@@ NEW
+        "one line taken out, Cage's tests run on a hidden desktop and the file put back. Each break turned tests red; "
+        "each of the eight is red under one break at least, the test with no type under the eighth and the no-hasher "
+        "line under the last.</p>" % (
+@@@ END
+@@@ EDIT round 9, section 5: the test with no type under its break, checked
+@@@ OLD
+if not BREAKS12 or NO_HASHER not in BREAKS12[-1][4]:
+    fail("the no-hasher test is not red under the last break")
+@@@ NEW
+if len(BREAKS12) != 10 or NO_HASHER not in BREAKS12[-1][4] or NO_TYPES_TEST not in BREAKS12[7][4]:
+    fail("the no-hasher test is not red under the last break, or the test with no type under the eighth")
+@@@ END
+@@@ EDIT round 9, section 1: what the question leaves out
+@@@ OLD
+add('<section id="side"><h2>2 · Side by side</h2>')
+@@@ NEW
+# The owner's words on the input tables, 2026-12-23 (#1698), which these pictures show as they are today.
+INPUT_TABLES = "شكل جداول الادخال فى اللوحة سئ جدا اريد تقديمه كاولوية"
+add('<section id="side"><h2>2 · Side by side</h2>')
+add('<p>This question is about the row alone. The tables under it are drawn as the window draws them today; the look '
+    'you asked for first, «<span lang="ar" dir="rtl">%s</span>», is built in its own PRs (#1698), and Cage takes it with '
+    "every other input table.</p>" % INPUT_TABLES)
+@@@ END
+@@@ EDIT round 9, section 2: the page's own inset
+@@@ OLD
+        ("CG-01, CG-02: the title", "v26 «%s»; mock A gives no type" % html.escape(V26["title"]), "«Cage»",
+         "As mock A. The title row is the shell's (ruling 4, #1289 -7970104138)"),
+    ]
+@@@ NEW
+        ("CG-01, CG-02: the title", "v26 «%s»; mock A gives no type" % html.escape(V26["title"]), "«Cage»",
+         "As mock A. The title row is the shell's (ruling 4, #1289 -7970104138)"),
+        ("CG-S1: the page's own inset", "%s on every side: the row, the line and the tables start there" % css_px(
+            V26["mainStyle"]["padding-left"]),
+         "none: the row, the line and the tables' captions start together, at Windows' own text margin from the page's edge",
+         "Not the row's. The shell's (CG-S1 goes to the window lane, #306), and #1698 insets the tables; the row and its "
+         "line move in with them"),
+    ]
+    if V26["mainStyle"]["padding-left"] != V26["mainStyle"]["padding-top"] or abs(
+            V26["row"]["x"] - V26["main"]["x"] - float(V26["mainStyle"]["padding-left"][:-2])) > 0.5:
+        fail("concept v26's page is not inset alike at its left and its top, or its row does not start there")
+@@@ END
+@@@ EDIT round 9, section 3: the Drawing pane's dark words are #1503
+@@@ OLD
+    "which #1379's build changes for these cases (#1591). Section 7 times the line at this width.</p>" % (
+        DRAWN.get("600x400", "?"), PANE_AT, FLOOR, CANVAS_EMPTY_AT))
+@@@ NEW
+    "which #1379's build changes for these cases (#1591). In the dark window the pane's own words are black on it, which "
+    "is #1503, not this row's. Section 7 times the line at this width.</p>" % (
+        DRAWN.get("600x400", "?"), PANE_AT, FLOOR, CANVAS_EMPTY_AT))
+@@@ END
+@@@ EDIT round 9, section 4: the column's side is on main
+@@@ OLD
+    "coordinator answered round 7's record at 01:34Z (#1289 -7975105301): #1377's session adds a per-column alignment "
+    "option to the grid in a small PR of its own after #1665, with tests, today's rule staying the default; this "
+    "study's build then sets Cage's No. column to start through it, and adds the option itself only if that session "
+    "cannot. If the build reaches that step before the option merges, the coordinator is told, and nothing is built "
+    "around it. #1677 (open) puts to the owner whether a column's side is set per column, as Supabase and v26 set it, "
+    "or per value, as Excel does. The pictures show the column as the grid draws it today, its header and its numbers "
+    "on the right; the build draws both on the left.</li>" % (
+        ALIGN_AT[0] if ALIGN_AT else 0, (ALIGN_AT[0] + 3) if ALIGN_AT else 0, APPLIED_AT[0] if APPLIED_AT else 0,
+        HEADER_AT[0] if HEADER_AT else 0))
+@@@ NEW
+    "coordinator answered round 7's record at 01:34Z (#1289 -7975105301): #1377's session adds a per-column alignment "
+    "option to the grid in a small PR of its own after #1665, today's rule staying the default, and this study's build "
+    "sets Cage's No. column to start through it. That option is on main since #1694 (<code>ColumnSpec</code>'s "
+    "<code>side</code>, 05:14Z), after the pictures' commit, and no table sets it yet. #1677 (open) asks the owner "
+    "whether other columns take one side too, as Supabase and v26 set it, or keep each value's, as Excel does. The "
+    "pictures show the column as the grid draws it today, its header and its numbers on the right; the build draws both "
+    "on the left.</li>" % (
+        ALIGN_AT[0] if ALIGN_AT else 0, (ALIGN_AT[0] + 3) if ALIGN_AT else 0, APPLIED_AT[0] if APPLIED_AT else 0,
+        HEADER_AT[0] if HEADER_AT else 0))
+@@@ END
+@@@ EDIT round 9, section 4: what main gained since, named
+@@@ FROM
+        # What GitHub's main gained after the main this branch holds: the text says it is pages and tests alone, so the
+@@@ THROUGH
+                           "them" if len(later) > 1 else "it"))
+@@@ NEW
+        # What GitHub's main gained after the main this branch holds: the text names the ones that change code and says the
+        # rest are pages. The builder checks that split, that none changes the row, what its tests read or Cage's own
+        # files, that the one file both sides change is PageBodyTests.cs, and that no table sets a column's side yet.
+        later_all = git("log", "--first-parent", "--reverse", "--format=%h %s",
+                        "%s..%s" % (FIFTH_MAIN, gh_main.group(1))).splitlines()
+        code_prs = []
+        for s in later_all:
+            pm = re.match(r"([0-9a-f]+) Merge pull request #(\d+) ", s)
+            if not pm:
+                fail("GitHub's later main has a commit that is no merge: %s" % s)
+                continue
+            changed = git("diff", "--name-only", pm.group(1) + "^1", pm.group(1)).split()
+            if any(not f.startswith("docs/") for f in changed):
+                code_prs.append(pm.group(2))
+            own = [f for f in changed if f in ROW_READS or f.endswith(("ChoiceRow.cs", "RebarXContent.cs", "RebarXDerived.cs",
+                                                                       "RebarXWords.cs"))
+                   or re.match(r"tests/Platform\.Tests/Window/ChoiceRow", f)]
+            if own:
+                fail("GitHub's later main #%s changes the row, its tests' reads or Cage's own files: %s" % (pm.group(2), own))
+        both = sorted(set(git("diff", "--name-only", FIFTH_MAIN, gh_main.group(1)).split())
+                      & set(git("diff", "--name-only", FIFTH_MAIN, a.sha).split()))
+        if code_prs != ["1694", "1697", "1595"] or both != ["tests/RebarX.UI.Tests/PageBodyTests.cs"]:
+            fail("GitHub's later main changes code in %s and shares %s with this branch; the text names #1694, #1697, #1595 "
+                 "and PageBodyTests.cs" % (code_prs, both))
+        if subprocess.run(["git", "-C", str(root), "grep", "-q", "ColumnSide", gh_main.group(1), "--", "modules"]
+                          ).returncode != 1:
+            fail("a module's table sets a column's side on GitHub's main already; the text says none does")
+        pages = [n for n in later if n not in code_prs]
+        later_words = (" GitHub's main has since gained %d PRs (main <code>%s</code>): #1694, the grid's option for a "
+                       "column's side (above); #1697, which writes a lap's multiple with d in the drawings and Settings; "
+                       "#1595, a suggestion in one of the core's notices (K-04); and pages (%s). None changes this row or "
+                       "Cage's own files, and they merge into this branch with no conflict. The build merges them, and "
+                       "takes Cage's pictures again." % (
+                           len(later), gh_main.group(1), ", ".join("#" + n for n in pages)))
+@@@ END
+@@@ EDIT round 9, section 4: the tables' look, asked for first
+@@@ OLD
+    "merges second merges main in and settles where they meet. No open PR touches <code>ChoiceRow.cs</code> or its "
+    "tests. The line's «cover» is the Cover column, "
+@@@ NEW
+    "merges second merges main in and settles where they meet. No open PR touches <code>ChoiceRow.cs</code> or its "
+    "tests. #1698, the input tables in v26's look, is the owner's priority and #1377's session's: its card round each "
+    "table and its boxes round Cage's typed cells reach Cage's page, and are agreed with this study before they are "
+    "built. The line's «cover» is the Cover column, "
+@@@ END
+@@@ EDIT round 9, the owner's opening, in Arabic
+@@@ OLD
+add("<header><h1>RebarX: how Cage's pile-type row shows the chosen type</h1>")
+@@@ NEW
+# The owner's opening, in Arabic, as he writes to us: the question, each look close up in light and dark, and what each
+# choice means with the numbers that decide it. The study under it is the evidence, in English.
+ASK_BAND = (537, 119, 830, 166)  # in a 1100x640 picture: the label and the choices, from the label's first ink, beside the
+ASK_CIRCLE = 122  # marker's circle, whose white rim ends left of the label and above this y
+ASK_MARGIN = 16  # px of the page's own colour added on each side
+
+
+def close_up(theme, look):
+    """The label and its choices at the picture's own pixels, cut inside the gallery's marker and set on the page's own
+    colour: no marker pixel in it, and plain page just outside it on each side, so nothing of them is cut. The chosen
+    type's line, under them, is the same in every look."""
+    f = shot(theme, look, "three-types", "1100x640")
+    with Image.open(cap / f) as im:
+        whole = im.convert("RGB")
+        part = whole.crop(ASK_BAND)
+        left = np.asarray(whole.crop((ASK_BAND[0] - 1, ASK_CIRCLE, ASK_BAND[0], ASK_BAND[3]))).astype(int)[:, 0]
+    seen = np.asarray(part).astype(int)
+    page_colour = seen[0, -1]
+    if (np.abs(seen - np.array(MARKER)) <= 40).all(axis=2).any():
+        fail("the close-up of %s holds a marker's pixels" % f)
+    if any((np.abs(line - page_colour) > 3).any() for line in (seen[0, 1:], seen[-1], left, seen[:, -1])):
+        fail("the close-up of %s cuts something of the row" % f)
+    # In dark, the crop's corner pixel is the last of the marker circle's white rim, far above the label: page colour.
+    part.putpixel((0, 0), tuple(int(c) for c in page_colour))
+    framed = Image.new("RGB", (part.width + 2 * ASK_MARGIN, part.height + 2 * ASK_MARGIN), tuple(int(c) for c in page_colour))
+    framed.paste(part, (ASK_MARGIN, ASK_MARGIN))
+    name = "ask-%s-%s.png" % (theme, look)
+    framed.save(img / name, optimize=True)
+    return name
+
+
+def ltr(text):
+    return '<bdi dir="ltr">%s</bdi>' % text
+
+
+ASK_FILL = ratio(min(tok(p, "A", "the chosen state: its fill against the ground")["ratio"] for p, _, _ in CL))
+ASK_EDGE = ratio(min(tok(p, "A", "the group's edge (input) against the ground")["ratio"] for p, _, _ in CL))
+ASK_RAISE = ratio(max(tok(p, "B", "the chosen state: the raised choice (card) against the track")["ratio"] for p, _, _ in CL))
+ASK_B_EDGE_AT = [tok(p, "B", "the chosen state: its edge (border-control-hover) against the track") for p, _, _ in CL]
+ASK_B_EDGE = ratio(min(r["ratio"] for r in ASK_B_EDGE_AT))
+if not all(r["passes"] for r in ASK_B_EDGE_AT):
+    fail("the opening says look B's edge is clear enough, and in one pack it is under what it needs")
+if C_face["clay-dark"] != C_face["mint-dark"]:
+    fail("the opening gives look C one ratio in dark, and Clay's and Mint's differ: %s, %s" % (
+        C_face["clay-dark"], C_face["mint-dark"]))
+ASK = [
+    ("a", "A · زي v26: المختار ملوّن بالكامل", "A. زي v26",
+     ["أوضح واحد: تباين المختار مع الصفحة %s أو أكتر في كل الألوان، والمطلوب %s." % (ltr(ASK_FILL), ltr(need(3))),
+      "بمقاسات v26. إطاره أوضح (%s أو أكتر)، وده مقترح إنه أحسن من v26. وركنه أصغر شوية، ومقاس الركن ليه سؤال لوحده." % ltr(ASK_EDGE),
+      "بنرسمه إحنا فوق أزرار ويندوز: الكيبورد زي ما هو، بس محتاج موافقتك لأنه مش شكل ويندوز."]),
+    ("b", "B · زي أزرار Claude: المختار مرفوع على شريط", "B. زي أزرار Claude",
+     ["الإطار لوحده اللي بيفرّق المختار، وهو واضح كفاية: %s أو أكتر مع الشريط. أما لونه فقريب جدًا من الشريط: %s بالكتير." % (
+         ltr(ASK_B_EDGE), ltr(ASK_RAISE)),
+      "بنرسمه إحنا برضه، ومحتاج نفس الموافقة."]),
+    ("c", "C · أزرار ويندوز زي ما هي", "C. أزرار ويندوز",
+     ["من غير أي استثناء.",
+      "في الألوان الغامقة المختار ضعيف: %s مع الزرار اللي مش مختار، أقل من %s." % (ltr(C_face["clay-dark"]), ltr(need(3))),
+      "لو نوع مش هيترسم، مفيش علامة على الزرار نفسه: السطر والتلميح بس بيقولوا."]),
+]
+ASK_RECOMMENDED = "موصى به"
+# What the eye sees comes first in the question; the numbers follow.
+ASK_SEEN = {"a": "المختار ملوّن بالكامل: أسود في الفاتح، وأبيض في الغامق.",
+            "b": "المختار حواليه إطار، ومرفوع على شريط رمادي.",
+            "c": "تلات أزرار منفصلة: المختار أزرق فاتح في الفاتح، ورمادي في الغامق."}
+add('<header class="ask" lang="ar" dir="rtl"><h1>صفحة Cage: نوع الخازوق المختار يبان إزاي؟</h1>')
+add('<p class="lead">فوق الجداول التلاتة صف فيه أنواع الخوازيق. تختار نوع، فالجداول تعرض مناطقه هو بس، وتحت الصف سطر '
+    "ببياناته. فاضل رأيك في نقطة واحدة: شكل الاختيار.</p>")
+add('<div class="options">')
+for look, title, _, points in ASK:
+    add('<div class="option%s">%s<h2>%s</h2>%s<ul>%s</ul></div>' % (
+        " recommended" if look == "a" else "", '<p class="badge">%s</p>' % ASK_RECOMMENDED if look == "a" else "", title,
+        "".join(figure(close_up(theme, look), caption) for theme, caption in (
+            ("clay-light", "Clay، الوضع الفاتح"), ("clay-dark", "Clay، الوضع الغامق"))),
+        "".join("<li>%s</li>" % point for point in points)))
+add("</div>")
+add('<p>مش في السؤال: شكل الجداول اللي تحت الصف. صور النافذة الكاملة لسه بالشكل القديم، والشكل اللي اخترته بيتعمل لوحده (%s).</p>' % ltr("#1698"))
+add('<p class="meta">الصور من النافذة نفسها. <a href="#side">النافذة كاملة بكل اختيار</a>، و<a href="#concept">جنب '
+    'v26</a>، و<a href="#states">كل الحالات</a>. كل اللي تحت بالإنجليزي، للمراجعة والسجل.</p></header><main>')
+add("<section id=\"study\"><h2>The study: how Cage's pile-type row shows the chosen type</h2>")
+@@@ END
+@@@ EDIT round 9, the study's own heading closes as a section
+@@@ OLD
+    "size when pressed.</p></header><main>" % (scale, html.escape(a.sha), (
+@@@ NEW
+    "size when pressed.</p></section>" % (scale, html.escape(a.sha), (
+@@@ END
+@@@ EDIT round 9, the question in Arabic, from the opening's own words
+@@@ FROM
+question = [{"question": QUESTION, "header": "Type row",
+@@@ THROUGH
+                         for label, rec, text, why in OPTIONS]}]
+@@@ NEW
+question = [{"question": "نوع الخازوق المختار في صف أنواع الخوازيق (صفحة Cage) يبان إزاي؟", "header": "نوع الخازوق",
+             "options": [{"label": label + (" (%s)" % ASK_RECOMMENDED if look == "a" else ""),
+                          "description": " ".join([ASK_SEEN[look]] + [plain(point) for point in points])} for look, _, label, points in ASK]}]
+@@@ END
+@@@ EDIT round 9, the edge's word: in dark it is lighter than v26's, not darker
+@@@ OLD
+     "darker than v26's, at 3:1 where v26's is under it, which this page puts to you as better: choosing A keeps it "
+@@@ NEW
+     "clearer than v26's, at 3:1 where v26's is under it, which this page puts to you as better: choosing A keeps it "
+@@@ END

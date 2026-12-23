@@ -26,9 +26,9 @@ namespace RebarX.UI.Tests.Drawing
         // A millimetre of paper, in metres at the elevation's 1:20 across: the scale of a type without a cap.
         private const double Across = RebarXSheet2.ElevationRatio / 1000;
 
-        // s2:644, COL_W = 38; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:670, its ring 2.6 mm left
-        // of it; s2:674, a lap's bracket 1.5 to 2.5 mm right of the run's line; s2:678, its length 6.2 mm right of it.
-        private const double Column = 38 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across, RingOff = 2.6 * Across;
+        // s2:644, COL_W = 38; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:674, a lap's bracket 1.5
+        // to 2.5 mm right of the run's line; s2:678, its length 6.2 mm right of it.
+        private const double Column = 38 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across;
         private const double BracketFrom = 1.5 * Across, BracketTo = 2.5 * Across, LapTextOff = 6.2 * Across;
 
         // s2:657-658: the title 6 mm left of the first run's line, 11 mm over the highest piece, and its note 6 mm over it.
@@ -39,14 +39,14 @@ namespace RebarX.UI.Tests.Drawing
         {
             // Round 2, note 4 (#1230 -7905884133), s2:384-387: the mark's number, then its count and bar, then its length, a
             // comma for its thousands.
-            Assert.Equal("04 \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of("P1-04", "10 H25", 12000));
-            Assert.Equal("09 \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
+            Assert.Equal("(04) \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of("P1-04", "10 H25", 12000));
+            Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
 
             // A callout may leave an end off, never change the order: a part left out is skipped, the others keep their places.
-            Assert.Equal("04 \u00B7 L = 12,000", BarLabels.Of("P1-04", null, 12000));
-            Assert.Equal("04 \u00B7 L = 12,000", BarLabels.Of("P1-04", "", 12000));
-            Assert.Equal("04 \u00B7 10 H25", BarLabels.Of("P1-04", "10 H25", null));
-            Assert.Equal("04", BarLabels.Of("P1-04", null, null));
+            Assert.Equal("(04) \u00B7 L = 12,000", BarLabels.Of("P1-04", null, 12000));
+            Assert.Equal("(04) \u00B7 L = 12,000", BarLabels.Of("P1-04", "", 12000));
+            Assert.Equal("(04) \u00B7 10 H25", BarLabels.Of("P1-04", "10 H25", null));
+            Assert.Equal("(04)", BarLabels.Of("P1-04", null, null));
 
             // A mark's number is the part after its last dash (s2:271, num()); a mark with no dash is returned whole.
             Assert.Equal("04", BarLabels.Number("P1-04"));
@@ -61,7 +61,7 @@ namespace RebarX.UI.Tests.Drawing
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal("09 \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
+                Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
                 Assert.Equal("H16.5", BarLabels.Bar(16.5, BarShapeReference.Bs8666Of2005));
             }
             finally
@@ -83,7 +83,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new Point2(0, 0), scene.LocalOrigin);
             Near(RebarXSheet2.ElevationExaggeration(type), scene.VerticalExaggeration);
             Assert.Equal("v1", scene.Version);
-            Assert.Equal(new[] { "main-bars", "main-bars.marks", "main-bars.texts" }, scene.Layers.Select(l => l.Id));
+            // No circled mark, and no layer for one: the words give the mark (the owner on case 01's print, #1734).
+            Assert.Equal(new[] { "main-bars", "main-bars.texts" }, scene.Layers.Select(l => l.Id));
+            Assert.Empty(scene.Layers.SelectMany(l => l.Primitives).OfType<Marker>());
             Assert.Equal(PileRoles.Bar(type, 25), scene.Layers.Single(l => l.Id == "main-bars").Role);
 
             // Four pieces, one line each: the stock bars the core cut, whole.
@@ -136,7 +138,6 @@ namespace RebarX.UI.Tests.Drawing
             double exaggeration = RebarXSheet2.ElevationExaggeration(type);
             Scene scene = Draw(type);
             List<Label> texts = scene.Layers.Single(l => l.Id == "main-bars.texts").Primitives.OfType<Label>().ToList();
-            List<Primitive> marks = scene.Layers.Single(l => l.Id == "main-bars.marks").Primitives.ToList();
 
             foreach (Polyline piece in Pieces(scene))
             {
@@ -145,8 +146,9 @@ namespace RebarX.UI.Tests.Drawing
                 int count = type.Bars.Last(b => b.Role == BarRole.Longitudinal && b.From == bar.From && b.To == bar.To).PerPile;
                 string words = BarLabels.Of(bar.Mark, count + " " + BarLabels.Bar(bar.Bar, BarShapeReference.Bs8666Of2005), bar.Length);
 
-                // Exactly one label of 3.5 mm stands for the piece, and it says its words.
-                Label label = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Size == 3.5 && l.Entity == piece.Entity);
+                // Exactly one label stands for the piece, and it says its words: its mark is not written a second time (#1734).
+                Label label = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Entity == piece.Entity);
+                Assert.Equal(3.5, label.Size);
                 Assert.Equal(words, label.Text);
                 // s2:669: reading from below, its bottom 1.2 mm left of the bar's line, at the piece's middle depth.
                 Assert.Equal(SizeUnit.Paper, label.Unit);
@@ -156,28 +158,11 @@ namespace RebarX.UI.Tests.Drawing
                 double middle = (piece.Points[0].Y + piece.Points[1].Y) / 2;
                 Near(piece.Points[0].X - WordsOff, label.Anchor.X);
                 Near(middle, label.Anchor.Y);
-
-                // s2:668, :670-671: its mark in a ring 7.2 mm across, 2.6 mm left of the line, 5.5 mm over its words' top end, which
-                // stands half the words' length over their middle: 0.6 em a character at 3.5 mm.
-                Marker ring = Assert.Single(marks.OfType<Marker>(), m => m.Entity == piece.Entity);
-                Assert.Equal(MarkerKind.Ring, ring.Kind);
-                Assert.Equal(7.2, ring.Size);
-                Assert.Equal(SizeUnit.Paper, ring.Unit);
-                Assert.Equal(PileRoles.Annotation, ring.Role);
-                Near(piece.Points[0].X - RingOff, ring.Point.X);
-                Near(middle + (label.Text.Length * 0.6 * 3.5 / 2 + 5.5) * Across / exaggeration, ring.Point.Y);
-                Assert.True(ring.Point.Y > label.Anchor.Y, "the ring stands over the words, up the page");
-                Label number = Assert.Single(marks.OfType<Label>(), l => l.Entity == piece.Entity);
-                Assert.Equal(BarLabels.Number(bar.Mark), number.Text);
-                Assert.Equal(2.5, number.Size);
-                Assert.Equal(LabelAlignment.Centre, number.Alignment);
-                Assert.Equal(0, number.Angle);
-                Assert.Equal(ring.Point, number.Anchor);
             }
 
             // s2:667's words for P1: the mark's number, the run's lines and bar, and the stock bar's length.
             Assert.Equal(
-                new[] { "01 \u00B7 10 H25 \u00B7 L = 12,000", "02 \u00B7 10 H25 \u00B7 L = 8,500", "03 \u00B7 10 H25 \u00B7 L = 12,000", "04 \u00B7 10 H25 \u00B7 L = 2,000" },
+                new[] { "(01) \u00B7 10 H25 \u00B7 L = 12,000", "(02) \u00B7 10 H25 \u00B7 L = 8,500", "(03) \u00B7 10 H25 \u00B7 L = 12,000", "(04) \u00B7 10 H25 \u00B7 L = 2,000" },
                 texts.Where(l => l.Alignment == LabelAlignment.BottomCentre).Select(l => l.Text));
 
             // s2:657-658: the title and its note over the highest piece, which starts 1,000 mm above the cut-off, 6 mm left of the
@@ -196,12 +181,11 @@ namespace RebarX.UI.Tests.Drawing
             Near(1.0 + NoteAbove * Across / exaggeration, note.Anchor.Y);
         }
 
-        // Past 1:20, each ring keeps its 5.5 mm of paper over its words' top end, and the title and its note keep their 11 and
-        // 6 mm over the highest piece, at the type's own scale across (#1329). D1500 on an 18 m cage under a 1500 cap is drawn at
-        // 1:37.07. A gap left at 1:20 would print 20/37.07 as tall: 5.9 mm for the title, and a ring 8.6 mm inside its own words
-        // (#1462's tests review, MUST-1 and its second round).
+        // Past 1:20, the title and its note keep their 11 and 6 mm over the highest piece, at the type's own scale across (#1329).
+        // D1500 on an 18 m cage under a 1500 cap is drawn at 1:37.07. A gap left at 1:20 would print 20/37.07 as tall: 5.9 mm for
+        // the title (#1462's tests review, MUST-1 and its second round).
         [Fact]
-        public void Past_1_to_20_the_rings_the_title_and_its_note_keep_their_paper_gaps_at_the_types_scale()
+        public void Past_1_to_20_the_title_and_its_note_keep_their_paper_gaps_at_the_types_scale()
         {
             PileTypeSchedule type = RebarXSheet2Tests.Type(1500, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
@@ -212,19 +196,15 @@ namespace RebarX.UI.Tests.Drawing
 
             Scene scene = Draw(type);
             List<Label> texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
-            List<Marker> rings = scene.Layers.SelectMany(l => l.Primitives).OfType<Marker>().ToList();
             List<Polyline> pieces = Pieces(scene);
             Assert.NotEmpty(pieces);
-            foreach (Polyline piece in pieces)
-            {
-                Label words = Assert.Single(texts, l => l.Entity == piece.Entity && l.Alignment == LabelAlignment.BottomCentre);
-                Marker ring = Assert.Single(rings, m => m.Entity == piece.Entity);
-                double middle = (piece.Points[0].Y + piece.Points[1].Y) / 2;
-                Near(middle + (words.Text.Length * 0.6 * 3.5 / 2 + 5.5) * up, ring.Point.Y);
-            }
             double top = pieces.SelectMany(p => p.Points).Max(p => p.Y);
-            Near(top + TitleAbove * up, Assert.Single(texts, l => l.Text == "MAIN BARS").Anchor.Y);
-            Near(top + NoteAbove * up, Assert.Single(texts, l => l.Text == "LENGTHS TO THE ELEVATION'S SCALE").Anchor.Y);
+            // One run's heading (#1707): 14 mm left of its line, its note on two lines, the second one line, 3.35 mm, lower.
+            Label title = Assert.Single(texts, l => l.Text == "MAIN BARS"), note = Assert.Single(texts, l => l.Text == "LENGTHS TO THE\nELEVATION'S SCALE");
+            Near(top + TitleAbove * up, title.Anchor.Y);
+            Near(top + (NoteAbove - 3.35) * up, note.Anchor.Y);
+            Near(-14 * ratio / 1000, title.Anchor.X);
+            Near(-14 * ratio / 1000, note.Anchor.X);
         }
 
         [Fact]

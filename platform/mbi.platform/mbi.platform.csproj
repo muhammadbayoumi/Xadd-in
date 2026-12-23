@@ -42,6 +42,8 @@
     <InternalsVisibleTo Include="Platform.Tests" />
     <!-- The CAD writer reads the drawing core's own sizes and rules (DimensionLayout), never a copy (#1200, #1106 -7886163835). -->
     <InternalsVisibleTo Include="mbi.cad" />
+    <!-- The gallery marks a choice row's drawn parts and opens a choice's tooltip for its pictures (#1299 part c). -->
+    <InternalsVisibleTo Include="mbi.gallery" />
   </ItemGroup>
 
 </Project>

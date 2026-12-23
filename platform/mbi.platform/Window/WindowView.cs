@@ -6,6 +6,7 @@ using System.Windows.Forms;
 using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.validation;
 using mbi.window.core;
 
 namespace mbi.platform.window
@@ -56,6 +57,10 @@ namespace mbi.platform.window
         private readonly List<TableView> _tables = new List<TableView>();
         // The modules' drawing canvases it made (CreateCanvas; T6a, #1167), redrawn the same way.
         private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
+        // The modules' lists of findings it made (CreateFindingsList, #1438), redrawn the same way.
+        private readonly List<FindingsList> _lists = new List<FindingsList>();
+        // The modules' choice rows it made (CreateChoiceRow; #1299 part c), redrawn the same way.
+        private readonly List<ChoiceRow> _choiceRows = new List<ChoiceRow>();
         private readonly IControlThemeApi _controlTheme;
         private WindowTheme _theme;
         // The confirm card open over the window, if any: an Office theme change rethemes it at once (#994).
@@ -299,6 +304,53 @@ namespace mbi.platform.window
             return canvas;
         }
 
+        /// <inheritdoc/>
+        public FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options)
+        {
+            if (findings == null) throw new ArgumentNullException(nameof(findings));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            // The window's question, not its answer: the list asks it each time it makes its bars, as a page asks for its
+            // skeleton, so a change of Windows' «Animation effects» holds from the next bars (#1438 round 6, review A should 1).
+            var list = new FindingsList(findings, place, options, _theme, _dpi, _controlTheme, () => _api?.AnimatesClientArea() ?? false);
+            _lists.Add(list);
+            list.Disposed += OnListDisposed;
+            list.FocusLeft += (sender, e) => FocusOpenTab();
+            return list;
+        }
+
+        // A list whose last row went from under the focus gives it to its tab's button in D1, which names where the focus was,
+        // whatever the order Tab takes through the pane (#1438 round 3). A strip takes the focus on an item, as F6 gives it.
+        private void FocusOpenTab()
+        {
+            ToolStrip strip = _pane.Tabs;
+            ToolStripItem button = strip.Items.Cast<ToolStripItem>()
+                .FirstOrDefault(i => i.Visible && string.Equals(i.Name, _openTab, StringComparison.Ordinal));
+            if (button == null || !strip.Focus()) return;
+            button.Select();
+        }
+
+        /// <summary>The lists of findings the view draws again at each theme and DPI: those it made and not disposed.</summary>
+        internal IReadOnlyList<FindingsList> FindingsLists => _lists.AsReadOnly();
+
+        private void OnListDisposed(object sender, EventArgs e) => _lists.Remove((FindingsList)sender);
+
+        /// <inheritdoc/>
+        public ChoiceRow CreateChoiceRow(string label)
+        {
+            if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("A choice row has a label.", nameof(label));
+            if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
+            // The row takes the tables' seam, so that Windows draws its own parts in the pack's theme (#1299 stage 5, must fix 1).
+            var row = new ChoiceRow(label, _theme, _dpi) { ThemeApi = _controlTheme };
+            _choiceRows.Add(row);
+            row.Disposed += OnChoiceRowDisposed;
+            return row;
+        }
+
+        /// <summary>The choice rows the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
+        internal IReadOnlyList<ChoiceRow> ChoiceRows => _choiceRows.AsReadOnly();
+
+        private void OnChoiceRowDisposed(object sender, EventArgs e) => _choiceRows.Remove((ChoiceRow)sender);
+
         /// <summary>The tables the view draws again at each theme and DPI: those it made and that are not disposed.</summary>
         internal IReadOnlyList<TableView> Tables => _tables.AsReadOnly();
 
@@ -331,6 +383,9 @@ namespace mbi.platform.window
             foreach (TableView table in _tables.ToList()) table.ApplyTheme(theme);
             // And the modules' drawing canvases, wherever they wait (T6a, #1167).
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Palette = theme.Drawing;
+            foreach (FindingsList list in _lists.ToList()) list.ApplyTheme(theme);
+            // And the modules' choice rows (#1299 part c).
+            foreach (ChoiceRow row in _choiceRows.ToList()) row.ApplyTheme(theme);
             if (_window.IsHandleCreated) _api.SetEdgeColour(_window.Handle, theme.Edge);
         }
 
@@ -355,6 +410,10 @@ namespace mbi.platform.window
             _tables.Clear();
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.Dispose();
             _canvases.Clear();
+            foreach (FindingsList list in _lists.ToList()) list.Dispose();
+            _lists.Clear();
+            foreach (ChoiceRow row in _choiceRows.ToList()) row.Dispose();
+            _choiceRows.Clear();
             _root.Dispose();
         }
 
@@ -531,6 +590,22 @@ namespace mbi.platform.window
             if (_width.SidebarOverPage) ToggleSidebar();
         }
 
+        /// <summary>
+        /// Opens a page of the content in C as the content asks (<see cref="IShellPages.ShowPage"/>, #1438), as a press of its row
+        /// in B1b does, and shows it: an expanded side pane, which hides the page (G6.2, WidthRoot), gives it its place back
+        /// first, so a press in the pane that opens a page, such as an Issues row, never goes where nothing shows. B1b's own
+        /// presses leave the pane as it is. The sidebar over the page closes, as it closes when a page is picked in it
+        /// (<see cref="OnPageChosen"/>), so the cell the press goes to is never under it (WCAG 2.4.11; #1599's shell read,
+        /// -7976526504, part 4). A page the content does not hold opens nothing.
+        /// </summary>
+        public void ShowPage(string pageId)
+        {
+            if (pageId == null || _content == null || _shown?.Page(pageId) == null) return;
+            if (_width.Expanded) _width.Change(s => s.ToggleExpand());
+            OpenPage(pageId);
+            CloseSidebarOverPage();
+        }
+
         // Opens a page in C: its body, made the first time, and its row marked in B1b.
         private void OpenPage(string pageId)
         {
@@ -674,6 +749,8 @@ namespace mbi.platform.window
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             foreach (TableView table in _tables.ToList()) table.ApplyDpi(_dpi);
             foreach (DrawingCanvas canvas in _canvases.ToList()) canvas.ApplyDpi(_dpi);
+            foreach (FindingsList list in _lists.ToList()) list.ApplyDpi(_dpi);
+            foreach (ChoiceRow row in _choiceRows.ToList()) row.ApplyDpi(_dpi);
             _top.ApplyDpi(dpi);
             _sidebar.ApplyDpi(dpi);
             _status.ApplyDpi(dpi);
