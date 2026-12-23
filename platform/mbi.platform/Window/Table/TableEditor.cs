@@ -855,6 +855,26 @@ namespace mbi.platform.window
             if (IsHandleCreated) FitColumns();
         }
 
+        /// <summary>
+        /// Shares the grid's new width among its filling columns by their weights, as <see cref="FitColumn"/> sets them.
+        /// Windows shares a change of width by the shares it used last. After a layout too narrow for the columns, which leaves
+        /// each at its least width, it gives every column the same pixels of the wider grid that follows: its fill divides the
+        /// gain by each column's weight over the weight it used last, and that is 1 for every column here. A weight set anew
+        /// makes it share the whole width by weight again (DataGridView.AdjustFillingColumns; #1665's gate, the UI lane's read).
+        /// </summary>
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            DataGridViewColumn filling = Columns.Cast<DataGridViewColumn>()
+                                                .FirstOrDefault(c => c.Visible && c.InheritedAutoSizeMode == DataGridViewAutoSizeColumnMode.Fill);
+            if (filling == null) return;
+            float weight = filling.FillWeight;
+            filling.FillWeight = weight / 2;
+            filling.FillWeight = weight;
+            // A weight's layout leaves an open editor where it was; the grid's own layout moves it with its cell.
+            if (EditingControl != null) PerformLayout();
+        }
+
         /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
@@ -1113,8 +1133,13 @@ namespace mbi.platform.window
         /// A table column's header (<see cref="ShowHeader(DataGridViewColumn, string, bool)"/>): a number column's, and a whole
         /// number column's, on the right.
         /// </summary>
-        private static void ShowHeader(DataGridViewColumn column, ColumnSpec spec) =>
-            ShowHeader(column, spec.Unit, spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer);
+        private static void ShowHeader(DataGridViewColumn column, ColumnSpec spec) => ShowHeader(column, spec.Unit, HoldsNumbers(spec));
+
+        /// <summary>
+        /// Whether a column holds numbers, whole or not: its header stands on the right (record row 9), and its blank cell's
+        /// editor lines its text up there (#147 O3).
+        /// </summary>
+        private static bool HoldsNumbers(ColumnSpec spec) => spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer;
 
         /// <summary>
         /// A column's header (#1377 task 3; record rows 8 and 9): its words, then its unit in brackets, "Length (mm)", and a
@@ -1293,9 +1318,9 @@ namespace mbi.platform.window
             Recompute();
             if (!IsHandleCreated) return;
             // Only the derived columns took new values, so only they are fitted again: one fitted to narrower values would cut
-            // the new ones, such as «1 error · 1 warning» where the cell was empty. Every other column keeps its share of the
-            // grid's width, one the user gave it included, and a large table is not measured whole at each change (#1607's
-            // gate).
+            // the new ones, such as «1 error · 1 warning» where the cell was empty. Every other column keeps its weight, one a
+            // drag gave it included, as FitColumn leaves the fill while a column widens; and a large table is not measured
+            // whole at each change (#1607's gate).
             List<DataGridViewColumn> derived = _derived.Values.Select(d => Columns[d.Header]).ToList();
             foreach (DataGridViewColumn column in derived) FitColumn(column);
             foreach (DataGridViewCell cell in GlyphCells().Where(c => derived.Contains(c.OwningColumn))) RefreshCell(cell);
@@ -1317,18 +1342,20 @@ namespace mbi.platform.window
         /// grid's width with the others, as Supabase's table does (`w-full`, packages/ui/src/components/shadcn/ui/table.tsx@86c813ec:18):
         /// each takes a share of the room in proportion to its least width, as the approved mock does (#1377 stage 4, round 2),
         /// and never less than that width; the grid scrolls instead. A frozen column, a key's, keeps its least width, and the ×
-        /// its own.
+        /// its own. The column leaves the fill while it is laid out: a filling column given a least width wider than it is
+        /// takes the room from the filling columns after it, as a drag does, and Windows lowers their weights for good, so a
+        /// recompute that fits the derived columns alone would leave the others narrower each time (#1665's gate).
         /// </summary>
         private void FitColumn(DataGridViewColumn column)
         {
             if (column.Name == DeleteColumnName) return;
+            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
             RoomForColumn(column, takeBack: true);
             DataGridViewAutoSizeColumnMode measured = _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells;
             int least = Math.Max(LeastWidth, column.GetPreferredWidth(measured, true));
             if (column.Frozen)
             {
                 // Windows fills no frozen column.
-                column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
                 column.MinimumWidth = LeastWidth;
                 column.Width = least;
                 return;
