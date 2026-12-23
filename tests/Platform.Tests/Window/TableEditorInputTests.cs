@@ -203,13 +203,21 @@ namespace Platform.Tests.Window
             {
                 editor.Type(0, "Easting", "abc");
                 editor.FocusLeaves();
-                Assert.Equal(20, editor.Room("Easting"));
+                Assert.Equal(25, editor.Room("Easting"));
+                // The glyph stands off the cell's edge as the values do: 5 px beside the 4 Windows leaves by it (#1698).
+                DataGridViewCell refused = editor.Rows[0].Cells["Easting"];
+                int width = editor.Columns["Easting"].Width;
+                Assert.InRange(refused.ErrorIconBounds.Right, 1, width - 9);
+                // It stands in the room, clear of the number, and the column's values keep their left side too.
+                Assert.InRange(refused.ErrorIconBounds.Left, width - 25, width);
+                Assert.Equal(new Padding(5, 0, 25, 0), refused.InheritedStyle.Padding);
+                Assert.Equal(new Padding(5, 0, 5, 0), editor.GlyphStyle(refused.InheritedStyle).Padding);
 
                 // The glyph goes with the user's next good value; the room stays, so no value of the column moves.
                 editor.Type(0, "Easting", "1");
                 Assert.True(editor.MoveTo(0, "Length"));
                 Assert.Equal(string.Empty, editor.Rows[0].Cells["Easting"].ErrorText);
-                Assert.Equal(20, editor.Room("Easting"));
+                Assert.Equal(25, editor.Room("Easting"));
                 editor.Bind(PilesRead());
                 Assert.Equal(0, editor.Room("Easting"));
 
@@ -218,7 +226,7 @@ namespace Platform.Tests.Window
                 DataGridViewCell type = editor.Rows[0].Cells["Type"];
                 Assert.NotEqual(string.Empty, type.ErrorText);
                 Assert.Equal(0, editor.Room("Type"));
-                Assert.Equal(20, type.Style.Padding.Right);
+                Assert.Equal(new Padding(5, 0, 25, 0), type.Style.Padding); // the sides' 5, and the glyph's 20 (#1698)
             });
         }
 

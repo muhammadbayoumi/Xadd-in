@@ -571,8 +571,8 @@ namespace Platform.Tests.Window
                 IntPtr own = editor.Handle; // showing the form makes it; the header takes its height then
                 Assert.Equal(editor.RowTemplate.Height, editor.ColumnHeadersHeight);
                 editor.ApplyDpi(144);
-                Assert.Equal(42, editor.ColumnHeadersHeight);
-                Assert.Equal(42, editor.RowTemplate.Height);
+                Assert.Equal(51, editor.ColumnHeadersHeight);
+                Assert.Equal(51, editor.RowTemplate.Height);
             });
         }
 
