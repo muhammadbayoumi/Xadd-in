@@ -19,7 +19,7 @@ session's own. The core already gives the gap (`PileLevels.GapBelowCage`); nothi
 
 ## For the build
 
-- Only a cage with more than its bottom cover below it is drawn so; a full-length cage keeps today's drawing.
+- Only a cage with 500 mm or more below it is drawn so (the spec's rule 1); a full-length cage keeps today's drawing.
 - The drawings here pass the toes in by hand (`RXTOES` in render.sh). The build needs each type's toes in its schedule.
 - The toe's detail is #1411, and the levels in general #1412.
 
@@ -36,8 +36,17 @@ python -X utf8 -P assemble.py               # build.py, from #1560's page builde
 python -X utf8 -P build.py --model model.json --work . --out index.html > question.json
 ```
 
-Waits on muhammadbayoumi/Xadd-in#1523: the owner's two answers, asked by the coordinator (#328).
+## The owner's answers: #1523 is settled
 
-## Not done yet
+2026-12-23, word for word:
 
-- The owner's answers, recorded on #1523, and the build's spec.
+> «A خط كسر» (#1523 -7984120847)
+
+> «D المدى» (#1523 -7984287074)
+
+The shaft below the cage is drawn shortened by a break line, with CAGE BOTTOM, TOE and the unreinforced length. Where piles of
+one type have different toes, one line gives the range, from the highest to the deepest.
+
+**The build's spec** is on #1523, comment -7984394201, in two parts: the core's toes, then sheet 2. It adds one number that was not on the
+page: the shaft is drawn where 500 mm or more is left below the cage, the session's own. An ordinary cage also stops 75 to
+100 mm above its toe.
