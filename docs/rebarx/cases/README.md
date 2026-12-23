@@ -4,7 +4,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 
 | Case | What it shows | State |
 |---|---|---|
-| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707 is fixed; the sheet has open problems (#1412, #1359, #1411, #1561) |
+| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707 and #1734 are fixed; the sheet has open problems (#1412, #1359, #1411, #1561) |
 
 ## What a case holds
 
