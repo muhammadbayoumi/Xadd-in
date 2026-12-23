@@ -1039,7 +1039,8 @@ namespace mbi.rebarx.core
         private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             Lap lap = _laps[role];
-            Func<PileZoneRow, double> typed = z => Math.Max(_preferences.LapLength(role, z.Bar), ZoneLap(role, z));
+            Func<PileZoneRow, double> typed = z => _preferences.LapLength(role, z.Bar)
+                * (role == BarRole.Longitudinal ? _preferences.BundleLapFactor(((LongitudinalZoneRow)z).BarsPerBundle) : 1);
             List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && !(typed(z) < _preferences.StockLength / 2)).ToList();
             if (over.Count == 0)
             {
@@ -1106,8 +1107,7 @@ namespace mbi.rebarx.core
         private bool StaggerCuts(double bundle, double bar)
         {
             if (!BundleRange.Contains(bundle) || bundle < 2) return true;
-            return StaggerFits((int)bundle, LapLength(BarRole.Longitudinal, bar) * _preferences.BundleLapFactor(bundle));
-
+            return StaggerFits((int)bundle, LapLength(BarRole.Longitudinal, bar) * BundleFactor(bundle, bar));
         }
 
         /// <summary>Whether a bundle's laps of <paramref name="lap"/> mm fit a stock bar, staggered (<see cref="StaggerCuts"/>).</summary>
@@ -1168,7 +1168,7 @@ namespace mbi.rebarx.core
             for (int j = 0; j < zones.Count; j++)
             {
                 var zone = (LongitudinalZoneRow)zones[j];
-                if (_preferences.BundleLapFactor(zone.BarsPerBundle) == 1) continue;
+                if (BundleFactor(zone.BarsPerBundle, zone.Bar) == 1) continue;
                 double top = zone.From, bottom = zone.To;
                 if (j > 0 && ((LongitudinalZoneRow)zones[j - 1]).Count < zone.Count && _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove)
                     top -= ZoneLap(BarRole.Longitudinal, zone);
@@ -1182,7 +1182,16 @@ namespace mbi.rebarx.core
         private double ZoneLap(BarRole role, PileZoneRow zone)
         {
             double lap = LapLength(role, zone.Bar);
-            return role == BarRole.Longitudinal ? lap * _preferences.BundleLapFactor(((LongitudinalZoneRow)zone).BarsPerBundle) : lap;
+            return role == BarRole.Longitudinal ? lap * BundleFactor(((LongitudinalZoneRow)zone).BarsPerBundle, zone.Bar) : lap;
+        }
+
+        /// <summary>
+        /// How much longer a bundle's lap is than a single bar's (<see cref="PilePreferences.BundleLapFactor"/>): a typed lap that
+        /// cannot be cut takes a blank's place whole, so a bundle of three's is longer too (#1839).
+        /// </summary>
+        private double BundleFactor(double bundle, double bar)
+        {
+            return (Cuts(_preferences.LapLength(BarRole.Longitudinal, bar)) ? _preferences : _coded).BundleLapFactor(bundle);
         }
 
         /// <summary>Whether three bars stand together anywhere between two levels, where the blank lap is longer (#1580).</summary>
@@ -1225,7 +1234,7 @@ namespace mbi.rebarx.core
             Func<double, double> asked = bar => PilePreferences.BundleOfThreeLap
                 * Math.Max(PilePreferences.MinimumLap, _preferences.LapGrades.LapInBars(BarRole.Longitudinal, bar) * bar);
             List<PileZoneRow> tight = zones.Where(z => ((LongitudinalZoneRow)z).BarsPerBundle == 3 && IsValidBar(z.Bar)
-                                                       && LapLength(BarRole.Longitudinal, z.Bar) < asked(z.Bar) - Tol).ToList();
+                                                       && ZoneLap(BarRole.Longitudinal, z) < asked(z.Bar) - Tol).ToList();
             if (tight.Count == 0) return;
             double worst = tight.Select(z => z.Bar).OrderByDescending(bar => asked(bar) / bar).ThenByDescending(bar => bar).First();
             var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.BundleLapStagger) };
@@ -2092,7 +2101,7 @@ namespace mbi.rebarx.core
             // In mark order, as LongitudinalBars orders the runs; one run's lines by how, then where they end, then by the
             // stock bars that held them and then do.
             longer = longer.OrderBy(l => Math.Max(0, l.Run.From)).ThenByDescending(l => l.Run.To).ThenByDescending(l => l.Run.Bar)
-                           .ThenBy(l => l.End).ThenBy(l => zones.IndexOf(l.Zone)).ThenBy(l => l.Held).ThenBy(l => l.Bars)
+                           .ThenBy(l => l.End).ThenBy(l => zones.FindIndex(z => z.Row == l.Zone.Row)).ThenBy(l => l.Held).ThenBy(l => l.Bars)
                            .ToList();
 
             // The lap ran from zone k's To down one lap; it rises, the zones as they are.
@@ -2106,11 +2115,12 @@ namespace mbi.rebarx.core
             for (int j = 1; j <= longer.Count; j++)
             {
                 Longer l = longer[j - 1];
-                // The priced build reads the same zone rows, so each run's zone has its place among them.
+                // The priced build reads the same rows, so each run's zone has its place among them, though a value V-01 or Z-01
+                // replaced made a copy of the zone (#1839).
                 data.Add(IssueText.Pair(CuttingKeys.LongerBar(j), l.Run.Bar));
                 data.Add(IssueText.Pair(CuttingKeys.LongerLines(j), (long)l.Lines));
                 data.Add(IssueText.Pair(CuttingKeys.LongerRun(j), l.Run.To - l.Run.From));
-                data.Add(IssueText.Pair(CuttingKeys.LongerZone(j), (long)(zones.IndexOf(l.Zone) + 1)));
+                data.Add(IssueText.Pair(CuttingKeys.LongerZone(j), (long)(zones.FindIndex(z => z.Row == l.Zone.Row) + 1)));
                 data.Add(IssueText.Pair(CuttingKeys.LongerEnd(j),
                     l.End == RunEnd.Stop ? CuttingKeys.Stops : l.End == RunEnd.SizeChange ? CuttingKeys.ChangesSize : CuttingKeys.ReachesBottom));
                 data.Add(IssueText.Pair(CuttingKeys.LongerHeld(j), (long)l.Held));

@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/22): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/23): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/22";
+        private const string Schema = "rebarx-pile-vectors/23";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -98,22 +98,22 @@ namespace RebarX.Core.Tests
                 { "projection-reaches-the-cut-off", 355 },
                 { "caps-example-p1", 144 },      // #788: the pile caps
                 { "caps-new-project-embedment", 144 },     // #1635: caps-example-p1 at a new project's 100 mm
-                { "caps-embedment-refused", 63 },
+                { "caps-embedment-refused", 64 },
                 { "caps-checks", 188 },
                 { "caps-cut-offs", 184 },
-                { "stock-off-the-step", 15 },
-                { "stock-off-the-step-size-change", 16 },
+                { "stock-off-the-step", 144 },
+                { "stock-off-the-step-size-change", 80 },
                 { "stock-off-the-25-step-at-1-mm", 143 },
                 { "spiral-sizes-and-ring-zones", 267 },
                 { "curtailment-at-the-bottom", 94 },
                 { "long-cage", 95 },
-                { "zones-that-do-not-cover", 74 },
+                { "zones-that-do-not-cover", 106 },
                 { "clear-spacing", 79 },
                 { "count-drop-length-not-read", 148 },     // #1500: the length typed but not read, refused, stops nothing
                 { "count-drop-one-lap", 147 },
                 { "count-drop-typed-length", 147 },
-                { "count-drop-typed-length-blank", 156 },     // #1500: V-01 stops D1000's longitudinal bars, E1000 goes on
-                { "count-drop-typed-length-refused", 156 },
+                { "count-drop-typed-length-blank", 224 },     // #1500, #1839: the run read as none, with a Warning
+                { "count-drop-typed-length-refused", 224 },
                 { "count-drop-zone-end", 147 },     // #1494: the bars that stop end at their zone
                 { "bundle-count-drop", 164 },     // #1501: #1494's pile, 13 pairs of T32 to 20,900, laps staggered 1.3 laps
                 { "bundle-count-drop-one-lap", 162 },     // #1501: staggered one lap, K-04 on the 2,800 bar
@@ -198,6 +198,25 @@ namespace RebarX.Core.Tests
                 { "bundle-lap-typed", 213 },
                 { "bundle-lap-typed-enough", 212 },
                 { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
+                { "warned-bundle", 79 },     // #1839: a finding warns, the bars are made
+                { "warned-bundle-uneven", 79 },
+                { "warned-close", 63 },
+                { "warned-collide", 81 },
+                { "warned-count", 79 },
+                { "warned-cover-negative", 79 },
+                { "warned-cover-over", 80 },
+                { "warned-lap-half", 97 },
+                { "warned-lap-short", 79 },
+                { "warned-lap-stock", 97 },
+                { "warned-one-level", 96 },
+                { "warned-past-the-end", 79 },
+                { "warned-pile", 78 },
+                { "warned-lap-three", 179 },
+                { "warned-lap-none-cuts", 47 },
+                { "warned-lap-rise", 195 },
+                { "warned-stock-0", 96 },
+                { "warned-stock-off-step", 96 },
+                { "warned-thin-spiral", 80 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -413,6 +432,7 @@ namespace RebarX.Core.Tests
                 }
                 left.Remove(match);
             }
+            check.Failures.AddRange(left.Select(i => "issues: more than the model's, " + Describe(i)));
         }
 
         private static bool SameData(Issue issue, JObject data)
