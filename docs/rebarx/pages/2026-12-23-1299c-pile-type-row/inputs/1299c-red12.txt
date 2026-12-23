@@ -1,0 +1,18 @@
+# round 9's tests before its change: the tests at 256a3729, ChoiceRow.cs, RebarXContent.cs and RebarXWords.cs as at b37ac19e, 2026-12-23T04:09Z
+diff: 13	79	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs | 0	6	modules/rebarx/mbi.rebarx.ui/RebarXWords.cs | 61	11	platform/mbi.platform/Window/ChoiceRow.cs
+=== tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesComesBack_TheWarningGoes_AndTheRowShowsItsTypes [118 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesRefused_SaysSoInTheWarning_AndRecognizeAgainBringsTheRowBack [109 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningClosedByItsX_StaysClosedUntilPileTypesIsReadAgain [120 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_LastTypeGoes_TheRowIsHiddenUntilCageShowsPileTypes_AndNoBannerRepeatsItsEmptyState [469 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesGoes_TheRowIsHiddenUntilCageIsMadeAgain_AndTheWarningSaysWhy [323 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_WarningThenTheUndoNotice_KeepTheirOrder_AcrossRecognizeAgain [269 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_UndoNoticeThenTheWarning_KeepTheirOrder_AcrossRecognizeAgain [499 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_PileTypesNotInTheWorkbook_DrawsNoRow_AndItsPageSaysWhyInAWarning [206 ms]
+Failed!  - Failed:     8, Passed:    33, Skipped:     0, Total:    41, Duration: 16 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-af763d32
+=== tests/RebarX.UI.Tests::FullyQualifiedName~PageBodyTests.A_pages_legend_counts_every_table_on_the_page_not_only_the_first
+  Failed RebarX.UI.Tests.PageBodyTests.A_pages_legend_counts_every_table_on_the_page_not_only_the_first [3 s]
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 3 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-218b0267
+status after: 

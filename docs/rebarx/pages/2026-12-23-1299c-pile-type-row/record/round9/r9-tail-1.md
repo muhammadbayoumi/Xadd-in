@@ -1,0 +1,7 @@
+
+**Your side: what the user meets.** Look at the window as the engineer who will use it, and at the page as the owner who must choose from it.
+1. **The look against v26.** Open the concept-*.png pictures and the row crops. Is look A like concept v26 or better, in light and dark, at 1100 × 640 and 600 × 400? The tables under the row are not in question.
+2. **The new states.** Open the pictures of types-not-read, types-refused, types-not-read-and-undo-notice (and -scrolled), no-types, drawing-open and drawing-open-nothing-drawn, light and dark. Does each tell the user what is wrong and what to do? Is anything cut, overlapping, unreadable or misplaced?
+3. **The steps.** Choosing a type, adding the first type, reading again after a refused table, closing the Warning: does each take the steps a user would expect? Check in RebarXContent.cs where a picture cannot say.
+4. **The words.** Every string the row, its line, the Warning and the empty state show, at 0, 1 and many types.
+5. **The page.** First the Arabic opening, which is what the owner reads and answers from: is it plain, is every sentence and number in it true to the study and the pictures under it, and does it leave out anything that would change the choice? Then read sections 1 to 4 and 8. Is the question clear, and is each option's description true to its pictures and numbers? Spot-check five numbers against the pictures or the measured files. Does any sentence contradict what the pictures show?

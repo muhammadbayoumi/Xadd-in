@@ -1,0 +1,82 @@
+{
+ "clay-light": {
+  "a": {
+   "token": "#8C8B89",
+   "edge widths (px)": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  "b": {
+   "token": "#73726C",
+   "edge widths (px)": [
+    2,
+    2,
+    2
+   ]
+  }
+ },
+ "clay-dark": {
+  "a": {
+   "token": "#706F69",
+   "edge widths (px)": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  "b": {
+   "token": "#9C9A92",
+   "edge widths (px)": [
+    2,
+    2,
+    2
+   ]
+  }
+ },
+ "mint-light": {
+  "a": {
+   "token": "#808080",
+   "edge widths (px)": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  "b": {
+   "token": "#696969",
+   "edge widths (px)": [
+    2,
+    2,
+    2
+   ]
+  }
+ },
+ "mint-dark": {
+  "a": {
+   "token": "#6B6C6B",
+   "edge widths (px)": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  "b": {
+   "token": "#989A99",
+   "edge widths (px)": [
+    2,
+    2,
+    2
+   ]
+  }
+ }
+}

@@ -1,0 +1,54 @@
+# #1299c round 6's stage 4: the new tests before the change, the change's API added and nothing using it, on hidden desktops (r9-red.ps1); the head was 53106b05, whose code is b8ca0f4c's
+=== tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [85 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [126 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [86 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [92 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [87 ms]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_screen_reader_hears_each_value_without_its_mark_then_what_its_cell_says_of_it [116 ms]
+Failed!  - Failed:     6, Passed:     4, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-94baeeb0
+=== tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_line
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out [3 s]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [88 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of [99 ms]
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile [72 ms]
+Failed!  - Failed:     4, Passed:     4, Skipped:     0, Total:     8, Duration: 4 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-5d1bac0b
+
+# each failure's message
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.dark") [85 ms]
+   '900 mm' is drawn in Color [A=255, R=188, G=189, B=188], not Color [A=255, R=237, G=239, B=238]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.dark") [126 ms]
+   '900 mm' is drawn in Color [A=255, R=194, G=192, B=182], not Color [A=255, R=250, G=249, B=245]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "supabase.light") [86 ms]
+   '900 mm' is drawn in Color [A=255, R=70, G=70, B=70], not Color [A=255, R=3, G=3, B=3]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place(theme: "clay.light") [92 ms]
+   '900 mm' is drawn in Color [A=255, R=61, G=61, B=58], not Color [A=255, R=20, G=20, B=19]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_new_theme_draws_each_kind_in_the_new_theme_s_colours [87 ms]
+   '900 mm' is drawn in Color [A=255, R=194, G=192, B=182], not Color [A=255, R=250, G=249, B=245]
+  Failed Platform.Tests.Window.ChoiceRowLookTests.A_screen_reader_hears_each_value_without_its_mark_then_what_its_cell_says_of_it [116 ms]
+   Assert.Equal() Failure: Strings differ
+                                  ↓ (pos 26)
+Expected: ···"900 mm · cover 75 mm, (the cover's words)"···
+Actual:   ···"900 mm · cover 75 mm · cage length 14000 "···
+                                  ↑ (pos 26)
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out [3 s]
+   Assert.Equal() Failure: Strings differ
+                         ↓ (pos 14)
+Expected: "mass per pile –"
+Actual:   "mass per pile "
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_says_of_each_value_nobody_typed_what_its_cell_says_of_it [88 ms]
+   Assert.Equal() Failure: Strings differ
+Expected: "[words pending #296]"
+Actual:   null
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of [99 ms]
+   Assert.Equal() Failure: Strings differ
+                         ↓ (pos 14)
+Expected: "mass per pile –"
+Actual:   "mass per pile "
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile [72 ms]
+   Assert.Equal() Failure: Strings differ
+                         ↓ (pos 14)
+Expected: "mass per pile –"
+Actual:   "mass per pile "

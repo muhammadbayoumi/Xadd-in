@@ -100,6 +100,235 @@ namespace mbi.gallery
                 yield return new Scenario(Surface, pack.Item1 + "-rebarx-row-focused", Sizes, ShowMode.Modeless,
                     () => Open(theme, Samples(all: false, none: true)), form => form.Visible, Markers, form => FocusRow(form, RebarXContent.GroupId));
             }
+            foreach (Scenario scenario in TypeRowStates()) yield return scenario;
+        }
+
+        // ---- Cage's row of pile types (#1299 part c, stage 4) ----
+
+        // The window's usual size and its smallest (WindowSizes), where the row has the least room.
+        private static readonly ScenarioSize[] RowSizes =
+        {
+            ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight),
+        };
+
+        /// <summary>A pile type's mark longer than a choice's cap, made for this state.</summary>
+        private const string LongMark = "P4-NORTH-ABUTMENT-TEMPORARY";
+
+        /// <summary>
+        /// Cage's row in each state, in Clay light and dark: three types; twelve; forty, which pass
+        /// the row's two lines and scroll, with the first chosen as the open chooses it, and with the last chosen and kept in
+        /// view after Recognize again; a type the drawings leave out for an error (P3 typed twice), chosen and not chosen;
+        /// nothing drawn at all, as Pile caps could not be read; the chosen choice focused; a mark cut at the cap with its
+        /// tooltip open; one type; P2 still chosen after Recognize again; Pile types not in the workbook,
+        /// and refused, where Cage draws no row and its page's Warning says why (ruling 6); Pile types not in the workbook with
+        /// the undo notice beside the Warning, after the window's first write; Pile types holding no type, where Cage's body is
+        /// the table itself; a chosen type with no zones, whose tables name it; a chosen type of no pile, its count typed 0,
+        /// whose mass per pile the line shows as the dash (#1378 study row 4); and the window at its smallest with the Drawing
+        /// pane open, the page at its least, the line as it is and with Pile caps refused; and, at the usual size, a choice under the pointer and
+        /// pressed. Three types in Mint light and dark, and in a contrast theme (simulated, as TableEditorScenarios does: this
+        /// machine's SystemColors), where the choices are one group with one edge.
+        /// </summary>
+        private static IEnumerable<Scenario> TypeRowStates()
+        {
+            IReadOnlyList<CellValue[]> three = TableEditorSamples.PileTypesRows();
+            IReadOnlyList<CellValue[]> repeated = three.Concat(new[] { three[2] }).ToList();
+            foreach (var pack in new[] { ("clay-light", WindowTheme.From(PackRegistry.ClayLight)), ("clay-dark", WindowTheme.From(PackRegistry.ClayDark)) })
+            {
+                string name = pack.Item1 + "-row";
+                yield return RowState(name + "-three-types", pack.Item2, three, null);
+                if (pack.Item1 == "clay-light")
+                    yield return RowState(name + "-parts", pack.Item2, three, null, PartMarkers, new[] { RowSizes[0] });
+                yield return RowState(name + "-twelve-types", pack.Item2, ManyTypes(12), null);
+                yield return RowState(name + "-forty-types", pack.Item2, ManyTypes(40), null);
+                yield return RowState(name + "-forty-types-last-chosen", pack.Item2, ManyTypes(40), form =>
+                {
+                    Choose(form, "P40");
+                    RecognizeAgain(form);
+                });
+                yield return RowState(name + "-error", pack.Item2, repeated, form => Choose(form, "P3"));
+                yield return RowState(name + "-error-not-chosen", pack.Item2, repeated, null);
+                yield return RowState(name + "-nothing-drawn", pack.Item2, three, null, refused: RebarXTables.PileCaps);
+                yield return RowState(name + "-focused", pack.Item2, three, FocusChosen);
+                yield return RowState(name + "-long-mark", pack.Item2, three.Concat(new[] { Marked(three[0], LongMark) }).ToList(), form => ShowTip(form, LongMark));
+                yield return RowState(name + "-one-type", pack.Item2, three.Take(1).ToList(), null);
+                yield return RowState(name + "-kept-after-recognize-again", pack.Item2, three, form =>
+                {
+                    Choose(form, "P2");
+                    RecognizeAgain(form);
+                });
+                yield return RowState(name + "-hover", pack.Item2, three, form => ShowHot(form, "P2", false), sizes: new[] { RowSizes[0] });
+                yield return RowState(name + "-pressed", pack.Item2, three, form => ShowHot(form, "P2", true), sizes: new[] { RowSizes[0] });
+                yield return RowState(name + "-types-not-read", pack.Item2, null, null);
+                // Refused, as Excel refuses a table while a cell in it is being edited: the Warning says so, and Recognize again
+                // reads it again (#992).
+                yield return RowState(name + "-types-refused", pack.Item2, three, null, refused: RebarXTables.PileTypes);
+                yield return RowState(name + "-types-not-read-and-undo-notice", pack.Item2, null, TypeLength, undoNotice: true);
+                yield return RowState(name + "-types-not-read-and-undo-notice-scrolled", pack.Item2, null,
+                                      form => { TypeLength(form); ScrollBannersToEnd(form); }, sizes: new[] { RowSizes[1] }, undoNotice: true);
+                // No type: the table's own empty state says so and adds the first (#1299 part b); no banner repeats it. The
+                // table's caption, blank where its page names it, is not marked.
+                yield return RowState(name + "-no-types", pack.Item2, new CellValue[0][], null,
+                                      form => RowMarkers(form).Concat(Markers(form).Skip(1).Where(m => m.Element.Trim() != "Caption")));
+                // The page at its least, 320 DIP (WindowSizes.PageFloor): the window at its smallest with the Drawing pane open,
+                // as Calculate opens it, where the line takes more lines and a refused table's reason wraps by its words (#1299
+                // stage 5 round 8, reviewer 2's O3).
+                yield return RowState(name + "-drawing-open", pack.Item2, three, OpenDrawing, sizes: new[] { RowSizes[1] });
+                yield return RowState(name + "-drawing-open-nothing-drawn", pack.Item2, three, OpenDrawing, sizes: new[] { RowSizes[1] },
+                                      refused: RebarXTables.PileCaps);
+                yield return RowState(name + "-filtered-to-nothing", pack.Item2, three.Concat(new[] { Marked(three[0], "P4") }).ToList(),
+                                      form => Choose(form, "P4"), noZones: new[] { "P4" });
+                yield return RowState(name + "-no-piles", pack.Item2, new[] { three[0], Counted(three[1], 0), three[2] },
+                                      form => Choose(form, "P2"), noPiles: new[] { "P2" });
+                // P2 types 4 piles while Piles names it twice, so P-06 warns on its count. The line keeps the typed 4, upright,
+                // and its mass per pile is what Calculate prints for the 2 counted (#1377 Q1 A, -7954919905; #1299 stage 5
+                // round 5, reviewer 2's should fix 1).
+                yield return RowState(name + "-typed-count-differs", pack.Item2, new[] { three[0], Counted(three[1], 4), three[2] },
+                                      form => Choose(form, "P2"));
+            }
+            foreach (var pack in new[] { ("mint-light", WindowTheme.From(PackRegistry.SupabaseLight)), ("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark)) })
+                yield return RowState(pack.Item1 + "-row-three-types", pack.Item2, three, null);
+            yield return RowState("contrast-row-three-types", WindowTheme.Contrast(), three, null);
+        }
+
+        // A state of the row: RebarX as the host makes it, with Pile types holding typeRows (null: not in the workbook), the
+        // types in noZones with no zones, those in noPiles with no pile, and the table refused not read, on Cage,
+        // then the step. With undoNotice, the window's first write in the workbook shows the undo notice.
+        private static Scenario RowState(string state, WindowTheme theme, IReadOnlyList<CellValue[]> typeRows, Action<Form> step,
+                                         Func<Form, IEnumerable<Marker>> markers = null, ScenarioSize[] sizes = null,
+                                         IReadOnlyCollection<string> noZones = null, TableSchema refused = null,
+                                         IReadOnlyCollection<string> noPiles = null, bool undoNotice = false) =>
+            new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows, noZones, noPiles), refused, undoNotice), form => form.Visible, markers ?? RowMarkers, form =>
+            {
+                Pick(form, RebarXContent.CagePage);
+                step?.Invoke(form);
+            });
+
+        // The choices of Cage's row, in the row's order.
+        private static IReadOnlyList<RadioButton> Choices(Form form) => TypeRowOf(form).Buttons;
+
+        private static ChoiceRow TypeRowOf(Form form) =>
+            Descendants(form).OfType<ChoiceRow>().SingleOrDefault() ?? throw new InvalidOperationException("Cage shows no row of pile types.");
+
+        // Chooses a type as a press on its choice does: the choice checks itself, and the row tells Cage.
+        private static void Choose(Form form, string mark)
+        {
+            ChoiceRow row = TypeRowOf(form);
+            int index = row.Items.Select(i => i.Text).ToList().IndexOf(mark);
+            if (index < 0) throw new InvalidOperationException("Cage's row has no choice '" + mark + "'.");
+            Choices(form)[index].Checked = true;
+        }
+
+        // The window's first write, as the tests type one (RebarXEditingTests.Type): a length typed into Cage's Longitudinal
+        // zones, first row, and committed as Enter commits it. The gallery's context draws nothing again by itself
+        // (Context.Redraw), so the window shows another page and then Cage again, which draws the banners Cage's page holds.
+        private static void TypeLength(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().Single(g => g.Schema.TableId == PileTables.Longitudinal);
+            IntPtr made = grid.Handle;
+            grid.CurrentCell = grid.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Longitudinal, RebarXTables.Length)];
+            if (!grid.BeginEdit(true)) throw new InvalidOperationException("Cage's Longitudinal zones would not open the editor.");
+            grid.EditingControl.Text = "11000";
+            grid.NotifyCurrentCellDirty(true);
+            if (!grid.EndEdit()) throw new InvalidOperationException("Cage's Longitudinal zones would not take the length.");
+            Pick(form, RebarXContent.PileTypesPage);
+            Pick(form, RebarXContent.CagePage);
+        }
+
+        // The banner area scrolled to its end, as the mouse wheel scrolls it, once the window is shown: a panel in a window not
+        // yet shown has no scroll range. The area takes at most half of the page and scrolls past it (PageArea's BannerStack,
+        // round 2's R2-M1), so at the window's smallest the undo notice's Got it is under its fold until then.
+        private static void ScrollBannersToEnd(Form form) => form.Shown += (sender, e) =>
+        {
+            Control last = Descendants(form).Last(c => c.GetType().Name == "BannerBar");
+            if (!(last.Parent is ScrollableControl area) || !area.AutoScroll)
+                throw new InvalidOperationException("Cage's banners do not scroll at this size.");
+            area.AutoScrollPosition = new System.Drawing.Point(0, area.DisplayRectangle.Height);
+            if (area.AutoScrollPosition.Y >= 0) throw new InvalidOperationException("Cage's banners did not scroll.");
+        };
+
+        // Cage's page's Recognize again, pressed as the window presses a page's action.
+        private static void RecognizeAgain(Form form)
+        {
+            RebarXContent content;
+            if (!Contents.TryGetValue(form, out content)) throw new InvalidOperationException("The window holds no RebarX content.");
+            PageAction action = content.Content.Page(RebarXContent.CagePage).OtherActions.Single(a => a.Id == RebarXContent.RecognizeAgainAction);
+            if (!new ButtonSlot(ButtonScope.Fixed, action.Id, null, action.Action).Press())
+                throw new InvalidOperationException("Recognize again did not run.");
+        }
+
+        // The chosen choice focused with its cues shown, as Tab leaves it (WM_UPDATEUISTATE, as FocusRow), once the window is
+        // shown: a control in a window not yet shown takes no focus.
+        private static void FocusChosen(Form form) => form.Shown += (sender, e) =>
+        {
+            RadioButton chosen = Choices(form).Single(c => c.Checked);
+            chosen.Focus();
+            SendMessage(chosen.Handle, 0x0128, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+            chosen.Invalidate();
+        };
+
+        // The mark's choice drawn as under the pointer, or pressed, once the window is shown: the hidden desktop has no pointer
+        // to rest there (ChoiceRow.ShowHot).
+        private static void ShowHot(Form form, string mark, bool pressed) => form.Shown += (sender, e) =>
+        {
+            ChoiceRow row = TypeRowOf(form);
+            row.ShowHot(row.Items.Select(i => i.Text).ToList().IndexOf(mark), pressed);
+        };
+
+        // The row's own tooltip on the mark's choice, as a pointer resting there opens it, under the choice, once the window
+        // is shown.
+        private static void ShowTip(Form form, string mark) => form.Shown += (sender, e) =>
+        {
+            ChoiceRow row = TypeRowOf(form);
+            row.ShowTip(row.Items.Select(i => i.Text).ToList().IndexOf(mark));
+        };
+
+        // Pile types' rows for P1 to Pn, each sized as P1's, P2's and P3's samples in turn.
+        private static IReadOnlyList<CellValue[]> ManyTypes(int count)
+        {
+            IReadOnlyList<CellValue[]> samples = TableEditorSamples.PileTypesRows();
+            return Enumerable.Range(1, count).Select(i => Marked(samples[(i - 1) % samples.Count], "P" + i)).ToList();
+        }
+
+        // A Pile types row with another mark in Type.
+        private static CellValue[] Marked(CellValue[] row, string mark)
+        {
+            CellValue[] copy = row.ToArray();
+            copy[0] = CellValue.FromText(mark);
+            return copy;
+        }
+
+        // A Pile types row with its Pile count typed, the fifth column (RebarXTables.PileTypes).
+        private static CellValue[] Counted(CellValue[] row, int count)
+        {
+            CellValue[] copy = row.ToArray();
+            copy[4] = CellValue.FromNumber(count);
+            return copy;
+        }
+
+        // The window and the row as a whole: an outline round each choice would hide the row's own edges. The parts states mark each part instead (PartMarkers). Each banner on the page, by its words, as
+        // PageArea names its bar.
+        private static IEnumerable<Marker> RowMarkers(Form form)
+        {
+            yield return new Marker("The window", form);
+            ChoiceRow row = Descendants(form).OfType<ChoiceRow>().SingleOrDefault();
+            if (row != null)
+                yield return new Marker("ChoiceRow «" + row.Label + "»: its label, its choices and the chosen type's line", row);
+            foreach (Control bar in Descendants(form).Where(c => c.GetType().Name == "BannerBar"))
+                yield return new Marker("PageBanner «" + bar.AccessibleName + "»", bar);
+        }
+
+        // Each part of the row, for the marker sheet: the label, each choice, and the line.
+        private static IEnumerable<Marker> PartMarkers(Form form)
+        {
+            ChoiceRow row = TypeRowOf(form);
+            yield return new Marker("The label «" + row.Label + "»", row, () => row.LabelBounds);
+            IReadOnlyList<RadioButton> choices = Choices(form);
+            for (int i = 0; i < choices.Count; i++)
+            {
+                ChoiceRowItem item = row.Items[i];
+                yield return new Marker("Choice " + item.Text + (choices[i].Checked ? ", chosen" : "") + (item.Error != null ? ", with the error glyph: " + item.Error : ""), choices[i]);
+            }
+            yield return new Marker("The chosen type's line «" + string.Concat(row.Line.Select((r, i) => (i == 0 ? "" : " \u00b7 ") + r)) + "»", row, () => row.LineBounds);
         }
 
         private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>
@@ -300,18 +529,99 @@ namespace mbi.gallery
             return tables;
         }
 
+        /// <summary>
+        /// Every one of RebarX's tables with the samples' rows, Pile types holding <paramref name="typeRows"/>, or missing from
+        /// the workbook where that is null. Each type in it has zones: the first type the samples' P1's, the second P2's, the
+        /// third P3's, the fourth P1's again, and so on; and piles the same way, as the samples type no Pile count: a type with
+        /// no pile and no count typed has no count, an Error (V-01) that stops every bar of it. A type the samples hold keeps
+        /// their piles; any other takes copies of its sample's piles, marked with its own mark first, and set 10 m further
+        /// east for each type before it, so that no two piles stand in one place. A type in <paramref name="noZones"/> has
+        /// piles and no zones, as one just added; a type in <paramref name="noPiles"/> has no pile, and its row types its
+        /// count (Counted): a count of 0 is an Info alone (P-03).
+        /// </summary>
+        private static InMemoryTableStore Tables(IReadOnlyList<CellValue[]> typeRows, IReadOnlyCollection<string> noZones = null,
+                                                 IReadOnlyCollection<string> noPiles = null)
+        {
+            var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
+            List<string> marks = typeRows?.Select(r => r[0].Text).Distinct().ToList();
+            foreach (TableSchema schema in RebarXTables.All)
+            {
+                IReadOnlyList<CellValue[]> rows = SampleRows(schema);
+                if (schema == RebarXTables.PileTypes)
+                {
+                    if (typeRows == null) continue;
+                    rows = typeRows;
+                }
+                else if (marks != null && (schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones))
+                    rows = marks.SelectMany((mark, k) => noZones != null && noZones.Contains(mark) ? Enumerable.Empty<CellValue[]>()
+                                                         : SampleRows(schema).Where(r => r[0].Text == "P" + (k % 3 + 1)).Select(r => Marked(r, mark))).ToList();
+                else if (marks != null && schema == RebarXTables.Piles)
+                    rows = marks.SelectMany((mark, k) => noPiles != null && noPiles.Contains(mark) ? Enumerable.Empty<CellValue[]>()
+                                                         : SampleRows(schema).Where(r => r[1].Text == "P" + (k % 3 + 1)).Select(r => PileOf(r, mark, k))).ToList();
+                tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
+            }
+            return tables;
+        }
+
+        // A sample pile for the type at index k: the sample itself where the type is the sample's own, else a copy with the
+        // type's mark before its pile mark, the type in Type, and the easting 10 m further east for each type before it.
+        private static CellValue[] PileOf(CellValue[] sample, string mark, int k)
+        {
+            if (sample[1].Text == mark) return sample;
+            CellValue[] copy = sample.ToArray();
+            copy[0] = CellValue.FromText(mark + "-" + sample[0].Text);
+            copy[1] = CellValue.FromText(mark);
+            copy[2] = CellValue.FromNumber(sample[2].Number + 10.0 * k);
+            return copy;
+        }
+
         private static CellValue[] Row(params object[] cells) =>
             cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();
 
         private static Form Open(WindowTheme theme, Reader reader) => Open(theme, view => new RebarXContent(new Context(view), reader));
 
         // RebarX as the host makes it in Excel: reading and writing the tables in memory, and drawing what it reads.
-        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook, CellValue? box = null)
+        private static Form OpenTakingData(WindowTheme theme, bool newWorkbook, CellValue? box = null) =>
+            OpenTakingData(theme, Tables(newWorkbook, box));
+
+        // With undoNotice, the module says this workbook has had no undo notice yet in this Excel session (#1285 rule 9).
+        private static Form OpenTakingData(WindowTheme theme, InMemoryTableStore tables, TableSchema refused = null, bool undoNotice = false)
         {
-            InMemoryTableStore tables = Tables(newWorkbook, box);
-            return Open(theme, view => new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
-                                                         workbook: Workbook, store: new Store(tables)));
+            ITableStore store = refused == null ? (ITableStore)tables : new Refusing(tables, refused);
+            return Open(theme, view => new RebarXContent(new Context(view), store, new Sheets(), TableEditorSamples.Hasher.Instance,
+                                                         workbook: Workbook, store: new Store(store),
+                                                         claimUndoNotice: undoNotice ? () => true : (Func<bool>)null));
         }
+
+        /// <summary>
+        /// The tables, with one of them refused to every read as Excel refuses it while a cell is being edited (Busy): RebarX
+        /// then draws nothing, as Calculate does not run (RebarXCalculate.Usable). Writes go to the tables as they are.
+        /// </summary>
+        private sealed class Refusing : ITableStore
+        {
+            private readonly ITableStore _tables;
+            private readonly TableSchema _refused;
+
+            public Refusing(ITableStore tables, TableSchema refused)
+            {
+                _tables = tables;
+                _refused = refused;
+            }
+
+            public ReadResult Read(TableSchema schema) =>
+                schema.TableId == _refused.TableId ? ReadResult.Fail(WriteOutcome.Busy, null) : _tables.Read(schema);
+
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _tables.Write(schema, writes);
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
+                _tables.InsertRows(schema, position, rows);
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _tables.DeleteRows(schema, rows);
+        }
+
+        // Each window's content, for a state's step that presses one of its pages' actions.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Form, RebarXContent> Contents =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Form, RebarXContent>();
 
         private static Form Open(WindowTheme theme, Func<WindowView, RebarXContent> make)
         {
@@ -329,6 +639,7 @@ namespace mbi.gallery
                     content = make(view);
                     ShellViews.Mount(window, view, content.Content, content, new ShellViewInfo("RebarX", null, "Piles.xlsx", WindowScenarios.FixtureAccount));
                     window.Tag = view;
+                    Contents.Add(window, content);
                 }
                 WindowView shown = view;
                 RebarXContent held = content;
@@ -404,6 +715,7 @@ namespace mbi.gallery
             // changes of either (#1375's gate: a bare canvas drew Clay dark on Clay light's paper, at 96 DPI). Named in
             // full: a using of mbi.platform.drawing would make the file's Label (the control's) ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => _view.CreateCanvas(caption);
+            public ChoiceRow CreateChoiceRow(string label) => _view.CreateChoiceRow(label);
         }
 
         /// <summary>
