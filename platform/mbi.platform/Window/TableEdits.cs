@@ -554,6 +554,20 @@ namespace mbi.platform.window
 
         private void Rebind()
         {
+            // MOCK ONLY: a rebind is timed, as the long call queued on a TableView may be it (#1438 round 6, review B optional 2).
+            var mockClock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                RebindCore();
+            }
+            finally
+            {
+                MockLook.Log("TableEdits.Rebind took " + mockClock.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms");
+            }
+        }
+
+        private void RebindCore()
+        {
             _rebindPosted = false;
             if (_detached || _view.IsDisposed) return;
             FollowReadOnly();

@@ -211,7 +211,7 @@ namespace mbi.gallery
                     () => OpenChecked(theme, IssueTables(), Checks.Run),
                     Walk(form => FocusIssue(form, "P-05"), Key("Down", Keys.Down), Key("Up", Keys.Up), Key("End", Keys.End), Key("Home", Keys.Home),
                          Key("a letter", Keys.P), Key("Tab", Keys.Tab), Key("Shift+Tab", Keys.Tab, shift: true)),
-                    Markers, OpenIssues);
+                    WindowMarker, OpenIssues);
                 yield return new Scenario(Surface, pack + "-issues-keys-shift-tab", sizes, ShowMode.Modeless,
                     () => OpenChecked(theme, IssueTables(), Checks.Run), Walk(form => FocusIssue(form, "P-05"), Key("Shift+Tab", Keys.Tab, shift: true)),
                     Markers, OpenIssues);
@@ -263,7 +263,7 @@ namespace mbi.gallery
             // shown, as a key press shows them: the grid's own focus rectangle (round 4, A S1).
             yield return new Scenario(Surface, pack + "-issues-native-focused", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Native = true),
-                AfterChecked(form => { FocusIssue(form, "P-05"); ShowCues(form); }), Markers, OpenIssues);
+                AfterChecked(form => { FocusIssue(form, "Z-02"); ShowCues(form); }), WindowMarker, OpenIssues);
             // Q6 B: Windows' progress bar while the checks run (round 4, A M2).
             yield return new Scenario(Surface, pack + "-issues-q6b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Never, () => MockLook.Marquee = true), form => form.Visible, Markers, OpenIssues);
@@ -348,7 +348,12 @@ namespace mbi.gallery
             FindingsList list = Descendants(form).OfType<FindingsList>().FirstOrDefault();
             Finding first = list?.Shown.FirstOrDefault(f => list.GoesTo(f.Key) && match(f));
             if (first == null) throw new InvalidOperationException("The list has no such row that goes to a cell.");
+            // MOCK ONLY: the press is timed in all, its page's opening and the cell's selection included (round 6, review B
+            // should 1); RebarXContent.GoTo logs its parts.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             list.Choose(first.Key);
+            MockLook.Log("the press on " + first.RuleId + " took " + clock.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                         + " ms in all");
         }
 
         private static bool OnCage(Finding finding)
@@ -697,6 +702,9 @@ namespace mbi.gallery
         {
             Pick(form, RebarXContent.PileTypesPage);
             ((WindowView)form.Tag).OpenTab(RebarXIssuesTab.TabId);
+            // MOCK ONLY: the bars hold still at full colour in every picture, as the window's gallery holds the page's
+            // skeleton (WindowScenarios), so no picture catches a frame of the pulse (round 6, review A optional 3).
+            foreach (FindingsList list in Descendants(form).OfType<FindingsList>()) list.MockHoldPulse();
         }
 
         // Settled once the checks have published a run, which the tab and the status line then show (the content redraws).
@@ -1050,6 +1058,13 @@ namespace mbi.gallery
                 owner.Dispose();
                 throw;
             }
+        }
+
+        // Q5's two states: the window's marker alone, so none lies on the pane's edge, where the focus marks are measured
+        // (round 6, review A optional 1).
+        private static IEnumerable<Marker> WindowMarker(Form form)
+        {
+            yield return new Marker("The window", form);
         }
 
         private static IEnumerable<Marker> Markers(Form form)

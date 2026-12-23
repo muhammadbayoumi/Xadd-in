@@ -279,11 +279,20 @@ namespace mbi.rebarx.ui
             if (_context == null || !TableEntities.TryRead(entity, out tableId, out key, out header)) return TableGoTo.NotThisTable;
             string page = SectionOf(tableId);
             if (page == null) return TableGoTo.NotThisTable;
+            // MOCK ONLY: the press's parts timed apart (#1438 round 6, review B should 1).
+            var mockClock = System.Diagnostics.Stopwatch.StartNew();
             TableSchema zones = PageTables[CagePage].Select(t => t.Schema).FirstOrDefault(z => z.TableId == tableId);
             if (zones != null && !string.IsNullOrEmpty(key)) ShowTypeOf(zones, key);
+            double mockType = mockClock.Elapsed.TotalMilliseconds;
             _context.ShowPage(page);
+            double mockPage = mockClock.Elapsed.TotalMilliseconds;
             TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
-            return view == null ? TableGoTo.NotThisTable : view.GoTo(entity);
+            TableGoTo mockResult = view == null ? TableGoTo.NotThisTable : view.GoTo(entity);
+            double mockEnd = mockClock.Elapsed.TotalMilliseconds;
+            mbi.platform.window.MockLook.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "the press's parts: the type's switch {0:0.0} ms, the page {1} opened in {2:0.0} ms, the cell selected in {3:0.0} ms",
+                mockType, page, mockPage - mockType, mockEnd - mockPage));
+            return mockResult;
         }
 
         /// <summary>Whether an Issues row can go to an entity: it names a table a page shows (<see cref="GoTo"/>).</summary>

@@ -12,6 +12,9 @@ namespace mbi.platform.window
     // MOCK ONLY (#1438 stage 4, never merges): the options' looks the owner compares, and the parts the markers point at.
     public sealed partial class FindingsList
     {
+        /// <summary>MOCK ONLY: holds the bars at full colour for a picture (#1438 round 6, review A optional 3).</summary>
+        public void MockHoldPulse() => PulseClock = () => 0;
+
         private const TextFormatFlags Cut = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
                                             | TextFormatFlags.Left | TextFormatFlags.Top;
 
