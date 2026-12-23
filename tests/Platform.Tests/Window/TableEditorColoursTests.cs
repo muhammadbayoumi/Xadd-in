@@ -171,7 +171,7 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void ApplyTo_colours_a_grid_in_each_theme_and_leaves_selection_to_Windows()
+        public void ApplyTo_colours_a_grid_in_each_theme_selection_included()
         {
             // #1022's review, S7: the shared helper the record uses (#1054's gate, tests SHOULD-5).
             TableEditorColours light = TableEditorColours.From(PackRegistry.ClayLight);
@@ -187,8 +187,8 @@ namespace Platform.Tests.Window
                 Assert.Equal(light.Background, grid.DefaultCellStyle.BackColor);
                 Assert.Equal(light.HeaderBack.Value, grid.ColumnHeadersDefaultCellStyle.BackColor);
                 RowLinesOnly(grid, light);
-                Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
-                Assert.Equal(SystemColors.HighlightText, grid.DefaultCellStyle.SelectionForeColor);
+                Assert.Equal(light.SelectionFill.Value, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.Equal(light.Foreground, grid.DefaultCellStyle.SelectionForeColor);
 
                 // A dark pack, the same way.
                 dark.ApplyTo(grid);
@@ -196,8 +196,8 @@ namespace Platform.Tests.Window
                 RowLinesOnly(grid, dark);
                 Assert.Equal(dark.HeaderBack.Value, grid.ColumnHeadersDefaultCellStyle.BackColor);
                 Assert.Equal(dark.HeaderFore.Value, grid.ColumnHeadersDefaultCellStyle.ForeColor);
-                Assert.Equal(SystemColors.Highlight, grid.DefaultCellStyle.SelectionBackColor);
-                Assert.Equal(SystemColors.HighlightText, grid.DefaultCellStyle.SelectionForeColor);
+                Assert.Equal(dark.SelectionFill.Value, grid.DefaultCellStyle.SelectionBackColor);
+                Assert.Equal(dark.Foreground, grid.DefaultCellStyle.SelectionForeColor);
 
                 // A contrast theme: Windows' colours everywhere, selection included, and a line on every side.
                 contrast.ApplyTo(grid);

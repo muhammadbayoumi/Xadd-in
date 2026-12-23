@@ -245,6 +245,10 @@ short:
     issuecomment-7980782972). Each table stands in a card our code draws round the grid: a 1 px edge, corners
     of 12, ending at its last row, 14 px in from the page's sides (v26.html:53; #1644 -7968946962). A
     contrast theme keeps Windows' own colours and lines, and draws no card.
+  - **the grid's selection** (#1887, 2026-12-23), which ends D16's Windows highlight in every theme but a
+    contrast one: «الالوان، الازرار لا تتبع theme». The current cell takes a 2 px ring in Oxygen's `ring` and no fill, as
+    Supabase rings its grid's cell (`grid.css@86c813ec:42-45`); a range takes one ring round it and a soft fill, as Excel
+    draws one. A finding takes its kind's own sign. The current row's one mark is the bar at its first cell.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
   Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
   what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.
