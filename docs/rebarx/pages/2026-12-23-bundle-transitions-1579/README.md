@@ -25,3 +25,5 @@ python -I -X utf8 build.py --model <checkout>/tools/rebarx/pile_model.py --out i
 - **The model.** The page was built from `tools/rebarx/pile_model.py` at ee298ae9. It also rebuilds byte for byte on main at e0f7a3d4, after #1556 renamed the model's rounding preference: the builder's `cut_step` reads either name.
 - **Option B** is the model patched in memory by the builder. The model's file does not change.
 - **The machinery** is the `mbi-ask` builder. Every number on the page is checked against the value the model returned, and `overlap.js` runs the layout check when the page loads. `page.html` is the page's template.
+
+The page patches the model in memory, so take the model from main at e0f7a3d4: #1624's build changed how it cuts a bundle.

@@ -317,15 +317,15 @@ namespace RebarX.UI.Tests
         public void A_bundles_second_bars_cut_from_a_stock_bar_more_are_not_said_to_be_longer_than_two_stock_bars()
         {
             // #1595's code-quality review: lap-rise-bundle-stagger's K-04 (vectors/pile_schedule.json), one run named, the
-            // bundles' second H20 bars, 16,200 mm before the rise and after it. Their staggered first bar goes from 5,625 to
-            // 5,125 mm, so they take three stock bars where two held them, though two lapped 12,000 mm H20 bars hold 22,800 mm.
-            string detail = Detail(HalfLap(CuttingKeys.Kg, "-35.046306827739954", CuttingKeys.Longer, "1",
+            // bundles' second H20 bars, 20,200 mm before the rise and after it. Their staggered first bar goes from 9,625 to
+            // 9,125 mm, so they take three stock bars where two held them, though two lapped 12,000 mm H20 bars hold 22,800 mm.
+            string detail = Detail(HalfLap(CuttingKeys.Kg, "-35.0463068277395", CuttingKeys.Longer, "1",
                                            CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
-                                           CuttingKeys.LongerRun(1), "16200", CuttingKeys.LongerZone(1), "3",
+                                           CuttingKeys.LongerRun(1), "20200", CuttingKeys.LongerZone(1), "3",
                                            CuttingKeys.LongerEnd(1), "bottom", CuttingKeys.LongerHeld(1), "2",
                                            CuttingKeys.LongerBars(1), "3"));
             Assert.DoesNotContain("longer than two lapped stock bars", detail);
-            Assert.EndsWith("(−35.0 kg a pile). Then the H20 bars on the 10 lines that reach the bottom of the cage run 16,200 mm,"
+            Assert.EndsWith("(−35.0 kg a pile). Then the H20 bars on the 10 lines that reach the bottom of the cage run 20,200 mm,"
                             + " cut from three stock bars instead of two.", detail);
         }
 
