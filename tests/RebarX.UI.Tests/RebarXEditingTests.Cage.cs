@@ -204,6 +204,9 @@ namespace RebarX.UI.Tests
                 Assert.True(view.ShowsEmpty);
                 Assert.Equal("Add pile type", Descendants(view).OfType<Button>().Single(b => b.Name == "table.add").Text);
                 Assert.Null(rig.Content.CageType);
+                // No row of pile types, and no banner repeats the table's empty state (#1299 part c, ruling 6).
+                Assert.Empty(Descendants(rig.Form).OfType<ChoiceRow>());
+                Assert.Empty(rig.Content.Content.Page(RebarXContent.CagePage).Banners);
 
                 // Pile types' own page says the same, as it did before #1299.
                 TableView page = Assert.Single(rig.Open(RebarXContent.PileTypesPage));

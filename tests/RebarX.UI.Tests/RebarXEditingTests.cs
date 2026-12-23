@@ -675,6 +675,15 @@ namespace RebarX.UI.Tests
                 return new Watch(this, changed);
             }
 
+            /// <summary>Puts a table back in, holding these rows as typed into the sheet, as the user adds its sheet again.</summary>
+            public void Put(string tableId, object[][] rows)
+            {
+                TableSchema schema = RebarXTables.All.Single(s => s.TableId == tableId);
+                Tables.Add(schema.TableId, schema.DefaultName, Sheet.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
+                           rows.Select(r => (IReadOnlyList<CellValue>)Enumerable.Range(0, schema.Columns.Count)
+                                                                                .Select(i => Cell(i < r.Length ? r[i] : null)).ToArray()));
+            }
+
             /// <summary>The host's signal after a burst of changes, as Excel's thread gives it.</summary>
             public void Changed(string tableId)
             {
@@ -829,6 +838,14 @@ namespace RebarX.UI.Tests
 
         public bool IsUiThread => true;
         public void Post(Action action) => _posted.Add(action);
+
+        /// <summary>Runs the first action posted, as one turn of the window's message loop does.</summary>
+        public void RunOnePosted()
+        {
+            Action next = _posted[0];
+            _posted.RemoveAt(0);
+            next();
+        }
 
         /// <summary>Runs what was posted, as the window's message loop does, until nothing is left.</summary>
         public void RunPosted()

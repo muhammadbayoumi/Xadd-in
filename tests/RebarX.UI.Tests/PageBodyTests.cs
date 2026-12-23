@@ -257,8 +257,8 @@ namespace RebarX.UI.Tests
         public void A_pages_legend_counts_every_table_on_the_page_not_only_the_first()
         {
             // Cage with no longitudinal zone: its first table works nothing out, while Spiral's and Rings' From–to are. With no
-            // Pile types read, the row of pile types says why in place of its choices and shows no line, so only the tables
-            // can name a kind (the line names its own too, #1596: its mass per pile is derived).
+            // Pile types read, Cage draws no row of pile types (ruling 6, #1299 part c), so only the tables can name a kind (a
+            // row's line names its own too, #1596: its mass per pile is derived).
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones);
             WithWindow(Reader.Of(RebarXTables.All.Where(t => t != RebarXTables.PileTypes)
                                                  .Select(t => t == RebarXTables.LongitudinalZones ? longitudinal : Example.Table(t.TableId))),
@@ -268,7 +268,7 @@ namespace RebarX.UI.Tests
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 body.PerformLayout();
-                Assert.Empty(Assert.Single(body.Controls.OfType<ChoiceRow>()).Line);
+                Assert.Empty(body.Controls.OfType<ChoiceRow>());
                 Assert.True(Grid(CageTables(body)[0]).Rows.Cast<DataGridViewRow>().All(r => r.IsNewRow));
                 FlowLayoutPanel legend = Legend(body);
                 Assert.True(VisibleSet(legend));

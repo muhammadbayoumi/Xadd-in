@@ -153,6 +153,26 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_line_says_RebarX_could_not_read_which_types_it_draws_where_the_host_gives_no_hasher()
+        {
+            // With no hasher the core gives no read (RebarXRead.Of), so the Drawing tab draws nothing, and Calculate cannot run
+            // either (RebarXModule). No table was refused: the line's end says why nothing is drawn in the words LeftOut logs
+            // where working out the types fails, and its mass per pile is the dash, as Calculate prints none (#1299 stage 5
+            // round 8, reviewer 2's O1).
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P1");
+                ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
+
+                ShowsTheDash(MassPart(row));
+                Assert.Equal("Not drawn: RebarX could not read which pile types it draws", row.Line.Last().Words);
+                Assert.All(row.Items, item => Assert.Null(item.Error));
+            }, make: context => new RebarXContent(context, store.Counted, hasher: null, workbook: Workbook, store: store));
+        }
+
+        [Fact]
         public void Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn()
         {
             // P2's spiral has no size: a V-01 stops its spiral, so the Drawing tab leaves P2 out, with an Error, and draws P1
