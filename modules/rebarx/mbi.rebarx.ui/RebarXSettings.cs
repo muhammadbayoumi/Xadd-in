@@ -78,7 +78,7 @@ namespace mbi.rebarx.ui
             + " mm: CRSI pile caps guide, 4 in. for concrete piles";
 
         // The bundle stagger's Source (#1501): each choice's clause, the default first.
-        internal const string BundleLapStaggerSource = "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap";
+        internal const string BundleLapStaggerSource = "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-25 §25.6.1.7: one lap. A blank lap is 20 % longer for 3 bars, §25.6.1.5";
 
         // Which bar runs on past a size change (#1558): the lap's clause, and whose decision the other choice is (#1559).
         internal const string BarPastSizeChangeSource =

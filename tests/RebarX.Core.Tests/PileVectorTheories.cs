@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/21): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/22): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/21";
+        private const string Schema = "rebarx-pile-vectors/22";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -135,8 +135,8 @@ namespace RebarX.Core.Tests
                 { "bundle-from-the-top-beside-a-size-lap", 162 },
                 { "bundle-beside-a-bar-that-comes-back", 192 },     // and the third bars' lap where they come back
                 { "bundle-beside-a-bar-back-after-a-gap", 176 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 282 },     // a bar's own laps do not count against it
-                { "bundle-first-bar-all-lap", 199 },     // no first bar shorter than its lap
+                { "bundle-comes-back-beside-itself", 283 },     // a bar's own laps do not count against it
+                { "bundle-first-bar-all-lap", 200 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 200 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 162 },
                 { "bundle-of-three-to-two", 181 },
@@ -187,6 +187,16 @@ namespace RebarX.Core.Tests
                 { "blank-laps-unknown", 180 },
                 { "blank-laps-low", 179 },
                 { "blank-laps-strong", 178 },
+                { "bundle-lap-blank", 216 },     // #1580: a blank lap in a bundle of three
+                { "bundle-lap-blank-one-lap", 212 },
+                { "bundle-lap-blank-to-pairs", 183 },
+                { "bundle-lap-blank-added", 199 },
+                { "bundle-lap-blank-one-two-three", 177 },
+                { "bundle-lap-blank-second-pass", 177 },
+                { "bundle-lap-blank-three-two-three", 192 },
+                { "bundle-lap-blank-upper-shorter", 144 },
+                { "bundle-lap-typed", 213 },
+                { "bundle-lap-typed-enough", 212 },
                 { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
             };
 

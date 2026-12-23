@@ -498,6 +498,23 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
+        [InlineData(null, "H32 laps 1,280 mm; ACI asks for 2,304 mm. Type 72 bar diameters as the Longitudinal lap, or leave it blank.")]
+        [InlineData("B500B", "H32 laps 1,280 mm; ACI asks for 3,110.4 mm, too long to stagger in 12,000 mm stock bars. "
+                             + "Use longer stock, smaller bars or pairs.")]
+        public void A_bundle_of_three_s_short_lap_has_words_with_what_to_do(string steel, string expected)
+        {
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel),
+                                          new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
+                                          new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.BundleLapShort);
+
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string said, out string under));
+            Assert.Equal("The lap in P1's bundles of three is shorter than ACI 318-25 asks.", said);
+            Assert.Equal(expected, under);
+        }
+
+        [Theory]
         [InlineData(BarRole.Longitudinal, "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 25, fy 500): blank = 72d to 19 mm, 88d from 20 mm")]
         [InlineData(BarRole.Spiral, "ACI 318-25 §13.4.4.1.1(e) Class B, min. 48d §25.7.3.6 (f'c 25, fy 500): blank = 72d to 19 mm, 88d from 20 mm")]
         [InlineData(BarRole.Ring, "Not from the code: blank = 72d, as a spiral under 20 mm; a welded ring takes its weld")]

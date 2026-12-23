@@ -128,6 +128,7 @@ namespace RebarX.Core.Tests
                 { "SteelGradeUnknown", "K-07" },
                 { "ConcreteGradeUnusable", "K-08" },
                 { "ConcreteGradeAsCube", "K-09" },
+                { "BundleLapShort", "K-10" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },
                 { "PileWithoutMark", "P-02" },
