@@ -1,6 +1,6 @@
 # #1438's owner page, work in progress (mock branch only, never merges)
 
-Saved here so nothing waits unsaved (owner, 2026-12-22, #328 -7965361801). The page is not built yet.
+Saved here so nothing waits unsaved (owner, 2026-12-22, #328 -7965361801). The page is built and waits for the owner: https://claude.ai/artifact/TybCerddEmjxGSKny6nvfe (rev 1, 2026-12-23).
 
 - `compose.py` composes the gallery's captures of this branch (`mbi.gallery.exe --capture <folder>`, run on a hidden desktop) into one image per state, both sizes side by side.
 - `build.py` builds the page from those images and the study's record on #1438 (copied word for word into `record/`); `page.html`, `head.part`, `helpers.part` and `overlap.js` are its template and checks.
@@ -18,6 +18,11 @@ Saved here so nothing waits unsaved (owner, 2026-12-22, #328 -7965361801). The p
 - `hc-contrast.py` measures Windows' four contrast themes from their `.theme` files; round 5 adds Q5 B's focus fill.
 - `full_sheet.py` merges the rounds' sheets (`record/stage4.md`, `sheet-r2.md` to `sheet-r6.md`) into the reference sheet as it stands, for the page and the stage 5 record. `build.py` is ready for six questions and round 5's states; it waits for the stage 5 record, and takes round 6's changes then.
 
-**Waits on muhammadbayoumi/Xadd-in#1438:** stage 5's review rounds until one is clean (round 7 on sheet-r7.md), then the page goes to the owner.
+- `record5.py` writes the stage 5 record (`record/stage5.md`, posted as #1438 -7981731815) and `record/sheet-as-it-stands.md`; `rows-r9.md` holds round 9's changed rows.
+- `pack.py` makes the published form from `build.py`'s: `pub/`, one page and one file of pictures a theme. `out/` and `pub/` are ignored here; the artifact holds them.
 
-**Not done yet:** round 7's review and any further rounds; Q6 on the page; the page's STAGE5_ID, REVIEW and RECORD; publishing it; its final copy goes under `docs/rebarx/pages/` through the build's PR.
+**To publish again:** `compose.py`, `concept-v26/compose.py`, `q6_supabase.py`, `crop_q5.py`, then `build.py` into `out/` and `pack.py out pub`. An older version stays in the artifact as `rev-N.html`.
+
+**Waits on muhammadbayoumi/Xadd-in#1438:** the owner's answers.
+
+**Not done yet:** the answers' build; the page's final copy goes under `docs/rebarx/pages/` through the build's PR.
