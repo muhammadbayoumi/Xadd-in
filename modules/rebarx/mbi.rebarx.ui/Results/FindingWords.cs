@@ -104,6 +104,13 @@ namespace mbi.rebarx.ui.results
                                                                             : Correct(PileTables.Types, PileTables.CageLength)).TrimStart();
                         return true;
                     }
+                    // A type with no zones in any table is not finished (#1886): each kind it lacks says the same, so it is told once.
+                    if (issue.Severity == IssueSeverity.Info)
+                    {
+                        title = data.Text("type") + "'s cage isn't entered yet, so it has no bars and no sheet.";
+                        detail = "Type its zones in Cage.";
+                        return true;
+                    }
                     title = data.Text("type") + " has no " + Zones(data.Text("role")) + ".";
                     detail = Sentences(LeftOut(issue), "No row says which bars to use. Add a row for " + data.Text("type") + " to "
                                                        + RebarXTables.Words(ZonesOf(data.Text("role"))) + ".");

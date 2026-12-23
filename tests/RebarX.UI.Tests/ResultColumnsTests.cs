@@ -194,7 +194,11 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("Cage not entered yet") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             Assert.Equal((0, 0), Counted(reads));
             // The warnings page still says why the type has no bars.
-            Assert.Equal("P1 has no main bar zones.", Assert.Single(Assert.Single(Warnings(reads).Types).Findings).Title);
+            Finding why = Assert.Single(Assert.Single(Warnings(reads).Types).Findings);
+            Assert.Equal(("P1's cage isn't entered yet, so it has no bars and no sheet.", "Type its zones in Cage."), (why.Title, why.Detail));
+            // The BBS sheet says it once too, though the core tells it for the main bars and for the spiral.
+            string line = Assert.Single(BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Book(reads)))), l => l.Contains("cage isn't entered yet"));
+            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(line, "entered yet").Count);
         }
 
         [Fact]

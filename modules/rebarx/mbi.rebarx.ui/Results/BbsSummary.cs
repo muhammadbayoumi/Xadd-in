@@ -56,7 +56,7 @@ namespace mbi.rebarx.ui.results
             foreach (CellFindings group in BbsFindings.Group(input, issues))
             {
                 List<string> said = group.Problems.Where(p => !told.Contains(p)).Select(p => p.Message.TrimEnd('.'))
-                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells)))).ToList();
+                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells)))).Distinct().ToList();
                 if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
             }
             return lines.AsReadOnly();

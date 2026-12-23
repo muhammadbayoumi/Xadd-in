@@ -715,7 +715,7 @@ namespace RebarX.UI.Tests
             TypeWarnings p2 = Assert.Single(page.Types);
             Assert.Equal("P2", p2.Mark);
             Finding why = Assert.Single(p2.Findings);
-            Assert.Equal((Severity.Info, "P2 has no main bar zones."), (why.Severity, why.Title));
+            Assert.Equal((Severity.Info, "P2's cage isn't entered yet, so it has no bars and no sheet."), (why.Severity, why.Title));
             Assert.Contains("P2 has no spiral zones.", why.Detail);
 
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
@@ -1029,7 +1029,7 @@ namespace RebarX.UI.Tests
                 // Where it is, and an Info left to the Issues tab, save that P4 has no zones yet (#1886).
                 Assert.Contains(Squeezed("Piles · Q1"), text);
                 Assert.DoesNotContain("Info", text.Substring(p3));
-                Assert.Contains(Squeezed("Info P4 has no main bar zones."), text.Substring(p4, p3 - p4));
+                Assert.Contains(Squeezed("Info P4's cage isn't entered yet, so it has no bars and no sheet."), text.Substring(p4, p3 - p4));
 
                 // The message counts what the page numbers, and names the page.
                 StatusItem saved = Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
