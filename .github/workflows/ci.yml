@@ -14,15 +14,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Four cases, nothing beside them
+      - name: Each case by itself
         shell: pwsh
         run: |
-          dotnet test tests/Platform.Tests/Platform.Tests.csproj -c Release --filter "FullyQualifiedName~ZzFocus" | Select-Object -Last 15
+          dotnet build tests/Platform.Tests/Platform.Tests.csproj -c Release | Select-Object -Last 5
+          foreach ($pack in 'contrast','supabase') { foreach ($o in 'False','True') { foreach ($u in 'True','False') {
+            dotnet test tests/Platform.Tests/Platform.Tests.csproj -c Release --no-build --filter "DisplayName~Zz&DisplayName~$pack&DisplayName~other: $o&DisplayName~pump: $u" | Select-String 'FAIL|Passed!|Failed!'
+          } } }
           Get-Content "$env:TEMP/zz1804.txt"
-      - name: The class as it is, beside the cards
-        shell: pwsh
-        run: |
-          foreach ($i in 1..15) {
-            dotnet test tests/Platform.Tests/Platform.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~ChoiceRowEdgeTests|FullyQualifiedName~CardAloneTests" | Select-String '\[FAIL\]|px in from|square corner|Passed!|Failed!' | ForEach-Object { "$i $($_.Line.Trim())" }
-          }
-          exit 0

@@ -25,9 +25,13 @@ namespace Platform.Tests.Window
 
         [Theory]
         [InlineData("contrast", false, true)]
-        [InlineData("contrast", true, true)]
         [InlineData("contrast", false, false)]
+        [InlineData("contrast", true, true)]
         [InlineData("contrast", true, false)]
+        [InlineData("supabase", false, true)]
+        [InlineData("supabase", false, false)]
+        [InlineData("supabase", true, true)]
+        [InlineData("supabase", true, false)]
         public void Zz(string pack, bool other, bool pump)
         {
             string line = pack + (other ? ", another thread's window shown" : ", alone") + (pump ? ", messages pumped" : ", not pumped") + ": ";
@@ -38,13 +42,13 @@ namespace Platform.Tests.Window
                 WindowTheme theme = pack == "contrast" ? WindowTheme.Contrast() : WindowTheme.From(PackRegistry.SupabaseDark);
                 for (int n = 0; n < Times; n++)
                 using (var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 640, 240) })
-                using (var row = new ChoiceRow("Pile type", theme, 144) { Dock = DockStyle.Fill })
+                using (var row = new ChoiceRow("Pile type", theme, pack == "contrast" ? 96 : 144) { Dock = DockStyle.Fill })
                 {
-                    row.SetChoices(new[] { "P1", "P2", "P3" }.Select(m => new ChoiceRowItem(m)).ToList(), "P2");
+                    row.SetChoices(new[] { "P1", "P2", "P3" }.Select(m => new ChoiceRowItem(m)).ToList(), pack == "contrast" ? "P1" : "P2");
                     form.Controls.Add(row);
                     form.Show();
                     Application.DoEvents();
-                    RadioButton choice = row.Buttons.Single(b => b.Text == "P2");
+                    RadioButton choice = row.Buttons.Single(b => b.Text == (pack == "contrast" ? "P1" : "P2"));
                     Assert.True(choice.Focus());
                     SendMessage(choice.Handle, 0x0128, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
                     bool went = false;
@@ -76,7 +80,7 @@ namespace Platform.Tests.Window
                     using (var p = new Bitmap(choice.Width, choice.Height))
                     {
                         choice.DrawToBitmap(p, new Rectangle(Point.Empty, choice.Size));
-                        Color at = p.GetPixel(p.Width / 2, 0);
+                        Color at = p.GetPixel(pack == "contrast" ? p.Width - 1 : p.Width / 2, 0);
                         if (at.ToArgb() == theme.Choice.Focus.ToArgb()) rings++; else seen = at;
                         if (went) lost++;
                         if (shown) shownBefore++;
@@ -88,7 +92,8 @@ namespace Platform.Tests.Window
                 }
             });
             lock (Gate) File.AppendAllText(Path.Combine(Path.GetTempPath(), "zz1804.txt"),
-                line + rings + " of " + Times + " drew the ring, focus lost " + lost + ", else #" + (seen.ToArgb() & 0xFFFFFF).ToString("X6") + "\r\n");
+                line + "ring " + rings + " of " + Times + "; focus lost before the print " + lost + ", by the end " + after
+                + "; other window up at the print " + shownBefore + "; no ring's pixel #" + (seen.ToArgb() & 0xFFFFFF).ToString("X6") + "\r\n");
         }
     }
 }
