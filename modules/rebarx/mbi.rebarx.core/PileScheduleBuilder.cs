@@ -31,7 +31,7 @@ namespace mbi.rebarx.core
 
         // The pile caps' ranges, mm, the session's own (#788): an embedment up to 1 m, and a cap up to 10 m thick, catch
         // typing mistakes, as the other ranges do.
-        internal const double MaxEmbedment = 1000, MaxThickness = 10000;
+        internal const double MaxEmbedment = 1000;
 
         // #1132's inputs (#1488): the session's own ranges, each holding the owner's value (#1132 -7888654155) and catching
         // typing mistakes; the spacers' level spacing has a floor, under which levels crowd the cage.
@@ -615,7 +615,7 @@ namespace mbi.rebarx.core
                     continue;
                 }
                 bool thicknessOk = Check(Cell(PileTables.Caps, row.Row, PileTables.Thickness), null, row.Thickness,
-                                         0, true, MaxThickness, false, new OutputKey[0]);
+                                         0, true, PileTables.MaxCapThickness, false, new OutputKey[0]);
                 List<PileCapRow> group;
                 if (!groups.TryGetValue(name, out group))
                 {

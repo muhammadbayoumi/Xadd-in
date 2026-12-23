@@ -115,10 +115,10 @@ namespace RebarX.UI.Tests
             object[] row = Example.Rows()[PileTables.Types][0];
             object[] blank = (object[])row.Clone();
             blank[0] = null;
-            Assert.Equal(new[] { Warning("A row of Pile types has no Type.", "A row with no Type is left out, as no zone can name it. Type its mark: Type in Pile types.") },
-                         Of(PileRules.TypeWithoutMark, new KeyValuePair<string, object[][]>(PileTables.Types, new[] { row, blank })));
-            Assert.Equal(new[] { Warning("Type P1 is on 2 rows of Pile types.", "Its first row is used and the others are left out, as a mark names one type. Change the mark on the other rows.") },
-                         Of(PileRules.TypeMarkRepeated, new KeyValuePair<string, object[][]>(PileTables.Types, new[] { row, row })));
+            Assert.Equal(new[] { Error("Row 6 of Pile types has no Type.", "A row with no Type is left out, as no zone can name it. Type its mark: Type in Pile types.") },
+                         Of(TableRuleIds.MissingKey, new KeyValuePair<string, object[][]>(PileTables.Types, new[] { row, blank })));
+            Assert.Equal(new[] { Error("Type P1 is on rows 5, 6 of Pile types.", "Its first row is used and the others are left out, as a mark names one type. Change the mark on the other rows.") },
+                         Of(TableRuleIds.DuplicateKey, new KeyValuePair<string, object[][]>(PileTables.Types, new[] { row, row })));
         }
 
         [Fact]
@@ -169,6 +169,8 @@ namespace RebarX.UI.Tests
                     Assert.DoesNotContain("RebarX_", words);
             }
         }
+
+        private static string Error(string title, string detail) => "Error: " + title + " | " + detail;
 
         private static string Warning(string title, string detail) => "Warning: " + title + " | " + detail;
 

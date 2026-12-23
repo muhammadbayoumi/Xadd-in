@@ -45,7 +45,7 @@ namespace RebarX.UI.Tests
             Assert.Null(Of(Example.Workbook(Example.Settings(Sheet.Row(0, 60, 60, 60, 25))), PileRules.ValueImpossible));
             Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones)), PileRules.NoZones));
             Assert.Equal("Reported; the outputs are still made", Of(Example.Workbook(Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"))), PileRules.PileWithoutMark));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1"))), PileRules.TypedCountDiffers));
             Assert.Equal("For information", Of(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
                                                                 Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
         }
@@ -56,9 +56,9 @@ namespace RebarX.UI.Tests
             // A type with no mark is left out of the schedule, and a zone of a type that does not exist too, though neither names
             // an output; the tables' own checks never name one.
             WorkbookSnapshot noMark = Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row(null, 1200, 75, 18000, 0)));
-            Finding left = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.TypeWithoutMark);
+            Finding left = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == TableRuleIds.MissingKey);
             Assert.Empty(left.Blocks);
-            Assert.Equal(Severity.Warning, left.Severity);
+            Assert.Equal(Severity.Error, left.Severity);
             Assert.Null(RebarXIssuesTab.IfItStands(left));
             Finding unknown = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.UnknownType);
             Assert.Empty(unknown.Blocks);
