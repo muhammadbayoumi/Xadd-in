@@ -104,7 +104,11 @@ namespace RebarX.UI.Tests.Drawing
             Near(40 * bar / 1000, top);
             Assert.True(RebarXSheet2.CageHeight(type) * 40 * bar / cage <= RebarXSheet2.AboveCutOffMm(type) - 8 + 1e-6, "8 mm over the bars");
             AssertNamedInside(elevation);
-            AssertStandsInside(sheet.Find(RebarXSheet2.HeadDetailSlot));
+            Viewport detail = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            AssertStandsInside(detail);
+            // At 1:50 a 300 mm cap is 6 mm tall, too thin for its two words one under the other: they stand over it.
+            if (cap.HasValue && detail.Transform.Ratio > 20)
+                Assert.True(Assert.Single(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP").Anchor.Y * 1000 > cap - embedment);
         }
 
         [Fact]
