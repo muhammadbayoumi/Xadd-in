@@ -407,7 +407,7 @@ namespace mbi.gallery
 
         // The checks have run on what was typed: they found the blank cell, as an error or as information.
         private static bool Found(Form form, Severity severity) =>
-            Checked(form) && Contents[form].Findings.Current.Findings.Any(f => f.RuleId == TableRuleIds.MissingValue && f.Severity == severity);
+            Checked(form) && Contents.TryGetValue(form, out RebarXContent content) && content.Findings.Current.Findings.Any(f => f.RuleId == TableRuleIds.MissingValue && f.Severity == severity);
 
         private static void TypeFirstType(Form form, bool goOn, bool whole = true, bool stay = false)
         {
