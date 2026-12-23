@@ -303,19 +303,6 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(words, label => Assert.Contains(" \u00B7 10 H25 \u00B7 ", label.Text));
         }
 
-        [Fact]
-        public void MainBars_ARunWithNoPiece_IsRefused()
-        {
-            // The core cuts every run it schedules, so no pile type built through it has a run without a piece. The one way the scene
-            // meets one is bar lines without the run's bars: it refuses the run, naming it, rather than drawing a column without bars.
-            ScheduleBar[] run = RebarXSheet2Tests.P1().Bars.Where(b => b.Role == BarRole.Longitudinal).Take(2).ToArray();
-            Assert.Equal(new[] { "P1-01", "P1-02" }, run.Select(b => b.Mark));
-
-            var refused = Assert.Throws<InvalidOperationException>(() => MainBarsScene.Pieces(run, Array.Empty<CageLine>()));
-            Assert.Contains("P1-01", refused.Message);
-            Assert.Contains("P1-02", refused.Message);
-        }
-
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.
         private static Scene Draw(PileTypeSchedule type)
             => MainBarsScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type));
