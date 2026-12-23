@@ -232,6 +232,7 @@ namespace mbi.platform.window
             }
             ColourProblems();
             AskForNativeParts();
+            ColourChoices();
         }
 
         /// <inheritdoc />
@@ -287,6 +288,7 @@ namespace mbi.platform.window
                     // A fallback's value moves to the new italic before the old one is disposed.
                     DataGridViewCell value = row.Cells[ValueName];
                     if (oldItalic != null && oldItalic != _italic && value.HasStyle && ReferenceEquals(value.Style.Font, oldItalic)) value.Style.Font = _italic;
+                    KeepArrowRoom(value);
                 }
                 if (part.Grid.IsHandleCreated) part.Grid.ColumnHeadersHeight = rowHeight;
             }
@@ -906,12 +908,7 @@ namespace mbi.platform.window
             value.Style = new DataGridViewCellStyle();
             // A text value wraps (FitColumns sizes its row).
             if (spec.Type == ColumnType.Text) value.Style.WrapMode = DataGridViewTriState.True;
-            // A choice keeps its arrow's room selected or not, so selecting it moves no word.
-            if (value is RecordChoiceCell)
-            {
-                Padding padding = value.InheritedStyle.Padding;
-                value.Style.Padding = new Padding(padding.Left, padding.Top, Math.Max(padding.Right, Scaled(ArrowRoom)), padding.Bottom);
-            }
+            KeepArrowRoom(value);
             FollowTyping(line, spec);
             if (row < 0)
             {

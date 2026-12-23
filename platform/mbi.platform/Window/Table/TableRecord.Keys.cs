@@ -2,7 +2,6 @@ using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
-using System.Windows.Forms.VisualStyles;
 using mbi.platform.editing;
 
 namespace mbi.platform.window
@@ -37,7 +36,9 @@ namespace mbi.platform.window
 
             int step = back ? -1 : 1;
             int part = _parts.FindIndex(p => p.Grid == grid);
-            int row = from.RowIndex + step;
+            // From a label its own value is the next one; from a unit or a source, the one before.
+            int value = grid.Columns[ValueName].Index;
+            int row = (back ? from.ColumnIndex > value : from.ColumnIndex < value) ? from.RowIndex : from.RowIndex + step;
             while (part >= 0 && part < _parts.Count)
             {
                 DataGridView at = _parts[part].Grid;
@@ -88,17 +89,47 @@ namespace mbi.platform.window
             box.Text = _editBlank ? string.Empty : _editShown;
             if (box != _choiceBox)
             {
-                if (_choiceBox != null) _choiceBox.HandleCreated -= AskForNativeField;
+                if (_choiceBox != null)
+                {
+                    _choiceBox.HandleCreated -= AskForNativeField;
+                    _choiceBox.MouseWheel -= WheelOverChoice;
+                }
                 _choiceBox = box;
                 box.HandleCreated += AskForNativeField;
+                box.MouseWheel += WheelOverChoice;
             }
-            AskForNativeField(box, EventArgs.Empty);
+            ColourChoices();
+        }
+
+        // The box in the theme's colours, as it opens and as the theme changes.
+        private void ColourChoices()
+        {
+            if (_choiceBox == null || _choiceBox.IsDisposed) return;
+            ChoiceBoxColours.Apply(_choiceBox, _colours, _dpi);
+            AskForNativeField(_choiceBox, EventArgs.Empty);
+        }
+
+        // The wheel over a closed box scrolls the page, as over any other value: Windows would turn it to the next choice.
+        private void WheelOverChoice(object sender, MouseEventArgs e)
+        {
+            if (((ComboBox)sender).DroppedDown) return;
+            Wheel(e.Delta);
+            if (e is HandledMouseEventArgs handled) handled.Handled = true;
         }
 
         private void AskForNativeField(object sender, EventArgs e)
         {
             var box = (Control)sender;
             if (_themeApi != null && box.IsHandleCreated) _themeApi.SetDarkField(box.Handle, _editor.DarkNativeLook);
+        }
+
+        // A choice keeps its arrow's room selected or not, so selecting it moves no word.
+        private void KeepArrowRoom(DataGridViewCell value)
+        {
+            if (!(value is RecordChoiceCell)) return;
+            value.Style.Padding = Padding.Empty;
+            Padding padding = value.InheritedStyle.Padding;
+            value.Style.Padding = new Padding(padding.Left, padding.Top, Math.Max(padding.Right, Scaled(ArrowRoom)), padding.Bottom);
         }
 
         // Where the selected choice draws its arrow, in the cell's own coordinates.
@@ -124,7 +155,7 @@ namespace mbi.platform.window
             if ((grid.IsCurrentCellInEditMode || grid.BeginEdit(true)) && grid.EditingControl is TableChoiceBox box) box.DroppedDown = true;
         }
 
-        // Windows' arrow on the selected choice alone, as the tables show it, so the others read as text.
+        // The arrow on the selected choice alone, as the tables show it, so the others read as text.
         private void PaintArrow(DataGridView grid, DataGridViewCellPaintingEventArgs e)
         {
             if (_loading || !ShowsArrow(grid, e.RowIndex, e.ColumnIndex)) return;
@@ -133,14 +164,9 @@ namespace mbi.platform.window
             Rectangle arrow = ArrowOf(e.CellBounds.Size);
             arrow.Offset(e.CellBounds.Location);
             if (arrow.Width == 0 || arrow.Height == 0) return;
-            VisualStyleElement face = !VisualStyleRenderer.IsSupported ? null
-                : VisualStyleElement.CreateElement(_editor.DarkNativeLook ? "DarkMode_CFD::Combobox" : "Combobox", DropDownButtonRight, 1);
-            if (face != null && VisualStyleRenderer.IsElementDefined(face)) new VisualStyleRenderer(face).DrawBackground(e.Graphics, arrow);
-            else ControlPaint.DrawComboButton(e.Graphics, arrow, ButtonState.Flat);
+            if (_colours.IsContrast) ControlPaint.DrawComboButton(e.Graphics, arrow, ButtonState.Flat);
+            else ChoiceBoxColours.DrawArrow(e.Graphics, arrow, _colours.Foreground, _dpi);
         }
-
-        // vsstyle.h: CP_DROPDOWNBUTTONRIGHT.
-        private const int DropDownButtonRight = 6;
 
         /// <summary>
         /// A choice (#1721): drawn as the record's other values, wrapped where it is long, and typed in the tables' own list box

@@ -173,6 +173,90 @@ namespace Platform.Tests.Window
                 }, show: true);
             }
 
+            [Theory]
+            [InlineData(TableRecord.ColumnName, false, Stock)]
+            [InlineData(TableRecord.SourceName, false, Cover)]
+            [InlineData(TableRecord.SourceName, true, Stock)]
+            public void Tab_from_a_label_or_a_source_does_not_pass_over_the_rows_own_value(string from, bool back, int to)
+            {
+                With((store, edits, view) =>
+                {
+                    DataGridView bars = view.Record.Grids[Bars];
+                    bars.Focus();
+                    bars.CurrentCell = bars.Rows[Stock].Cells[from];
+                    Assert.True(Dialog(bars, back ? Keys.Shift | Keys.Tab : Keys.Tab));
+                    Assert.Equal(new Point(1, to), bars.CurrentCellAddress);
+                }, show: true);
+            }
+
+            // Windows turns a closed list box to its next choice, and leaving the cell would store it.
+            [Fact]
+            public void The_wheel_over_an_open_choice_scrolls_the_page_and_changes_no_value()
+            {
+                With((store, edits, view) =>
+                {
+                    DataGridView code = view.Record.Grids[Code];
+                    code.Focus();
+                    code.CurrentCell = code.Rows[Ring].Cells[TableRecord.ValueName];
+                    Assert.True(code.BeginEdit(true));
+                    var box = Assert.IsType<TableChoiceBox>(code.EditingControl);
+                    SendMouse(box.Handle, 0x020A, new IntPtr(-120 << 16), IntPtr.Zero);
+                    Application.DoEvents();
+                    Assert.Equal("Even", box.Text);
+                    Press(Keys.Tab);
+                    Assert.Equal(0, store.Calls);
+                }, show: true);
+            }
+
+            // The owner's «الازرار لا تتبع theme» (#1887): the list's current row and the arrow's button in the pack's colours.
+            [Fact]
+            public void The_list_and_its_arrow_s_button_take_the_pack_s_colours()
+            {
+                With((store, edits, view) =>
+                {
+                    DataGridView code = view.Record.Grids[Code];
+                    code.Focus();
+                    code.CurrentCell = code.Rows[Ring].Cells[TableRecord.ValueName];
+                    Assert.True(code.BeginEdit(true));
+                    var box = Assert.IsType<TableChoiceBox>(code.EditingControl);
+                    TableEditorColours pack = TableEditorColours.For(Light);
+
+                    var row = new Rectangle(0, 0, 120, 20);
+                    foreach (bool current in new[] { true, false })
+                        using (var bitmap = new Bitmap(row.Width, row.Height))
+                        {
+                            using (Graphics g = Graphics.FromImage(bitmap))
+                                typeof(ComboBox).GetMethod("OnDrawItem", BindingFlags.Instance | BindingFlags.NonPublic)
+                                    .Invoke(box, new object[] { new DrawItemEventArgs(g, box.Font, row, 1, current ? DrawItemState.Selected : DrawItemState.None) });
+                            Color expected = current ? pack.SelectionFill.Value : pack.Background;
+                            Assert.Equal(expected.ToArgb(), bitmap.GetPixel(row.Right - 2, 2).ToArgb());
+                        }
+
+                    Application.DoEvents();
+                    var info = new ListInfo { Size = Marshal.SizeOf(typeof(ListInfo)) };
+                    Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                    box.Refresh();
+                    IntPtr dc = GetDC(box.Handle);
+                    try
+                    {
+                        Assert.Equal(ColorTranslator.ToWin32(pack.SelectionFill.Value), GetPixel(dc, info.Button.Left + 2, info.Button.Top + 2));
+                    }
+                    finally
+                    {
+                        ReleaseDC(box.Handle, dc);
+                    }
+                }, show: true);
+            }
+
+            [DllImport("user32.dll")]
+            private static extern IntPtr GetDC(IntPtr hwnd);
+
+            [DllImport("user32.dll")]
+            private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+
+            [DllImport("gdi32.dll")]
+            private static extern int GetPixel(IntPtr dc, int x, int y);
+
             [StructLayout(LayoutKind.Sequential)]
             private struct Edges
             {
