@@ -138,10 +138,10 @@ namespace RebarX.UI.Tests
 
                 DataGridView longitudinal = Grid(views[0]), spiral = Grid(views[1]), rings = Grid(views[2]);
                 Assert.Equal(new[] { "132", "284" }, longitudinal.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.ClearSpacing].FormattedValue));
-                Assert.Equal(new[] { CellValue.FromNumber(31.5), CellValue.FromNumber(101.5) },
+                Assert.Equal(new[] { CellValue.FromNumber(30.75), CellValue.FromNumber(101.5) },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => (CellValue)r.Cells[RebarXResults.Turns].Value));
-                Assert.Equal(new[] { "102769", "331339" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
-                Assert.Equal(new[] { "10 (last 1250)", "30 (last 4225)" },
+                Assert.Equal(new[] { "100322", "331339" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
+                Assert.Equal(new[] { "9 (last 10100)", "30 (last 4225)" },
                              spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.Bars].FormattedValue));
                 Assert.Equal("10", rings.Rows[0].Cells[RebarXResults.Rings].FormattedValue);
                 Assert.Equal("4225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);

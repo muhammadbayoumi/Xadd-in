@@ -1456,17 +1456,33 @@ def cases():
 
     yield dict(
         id="rings-even",
-        note="Rings spread evenly with a ring at each end (RingDistribution EvenWithBothEnds). G1: T16 at 2.6 m over "
-             "12 m become 6 at 2.4 m; the T25 bars end at 7.3 m, so 4 rings sit inside them and 2 inside the T20. G2: "
-             "4 T16 over 0 to 5 m at 1.67 m, then 3 T12 to 12 m at 2.33 m, the ring at 5 m counted once, with the zone "
+        note="Rings spread evenly with a ring at each end (RingDistribution EvenWithBothEnds). G1: T16 at 2.6 m from "
+             "75 mm (#1561) to 12 m become 6 at 2.385 m; the T25 bars end at 7.3 m, so 4 rings sit inside them and 2 inside the T20. G2: "
+             "4 T16 over 75 mm to 5 m at 1.64 m, then 3 T12 to 12 m at 2.33 m, the ring at 5 m counted once, with the zone "
              "above.",
         input=rings("EvenWithBothEnds"))
     yield dict(
         id="rings-from-top",
         note="Rings from each zone's top at its spacing alone (RingDistribution FromTop), v0.1's first reading. G1: 5 "
-             "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then "
+             "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 75, 2,075 and 4,075 mm, then "
              "3 T12 from 5 m.",
         input=rings("FromTop"))
+    yield dict(
+        id="head-zones-in-the-top-75",
+        note="The first ring and turn sit 75 mm below the head (#1561), whatever the first zone. H1's first spiral and ring "
+             "zones end at 40: they make nothing, and the next zones start at 75, the spiral with its top end's turns. H2's "
+             "end at 75: no turn, and one ring at 75, which the next ring zone does not count again. H3's end at 80: a turn "
+             "of 5 mm and the end's, and one ring at 75 and one at 80, its bottom, which the next zone does not count again.",
+        input=dict(preferences=preferences(40.0, 60.0, 40.0),
+                   types=[dict(mark=m, diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2) for m in ("H1", "H2", "H3")],
+                   longitudinal=[{"type": m, "from": 0.0, "to": 12000.0, "count": 16, "bar": 20.0} for m in ("H1", "H2", "H3")],
+                   spiral=[z for m, end in (("H1", 40.0), ("H2", 75.0), ("H3", 80.0)) for z in
+                           ({"type": m, "from": 0.0, "to": end, "bar": 10.0, "pitch": 100.0},
+                            {"type": m, "from": end, "to": 12000.0, "bar": 10.0, "pitch": 150.0})],
+                   ring=[z for m, end in (("H1", 40.0), ("H2", 75.0), ("H3", 80.0)) for z in
+                         ({"type": m, "from": 0.0, "to": end, "bar": 16.0, "spacing": 1000.0},
+                          {"type": m, "from": end, "to": 12000.0, "bar": 16.0, "spacing": 2500.0})],
+                   piles=grid("A", "H1", 2) + grid("B", "H2", 2) + grid("C", "H3", 2)))
     yield dict(
         id="rings-bs8666-2020",
         note="rings-from-top under BS 8666:2020 (BarShapeReference Bs8666Of2020, #1555), whose shape 75 adds 25 mm to "
