@@ -82,9 +82,10 @@ namespace mbi.rebarx.ui.results
         /// K-04's suggestion, where the core gives one (#1447): how far to raise the run's lap with the bars below the size
         /// change, and where it then runs, the zones' Lengths left as typed (the owner, -7965792946, as a suggestion,
         /// -7965930660), with the change in the type's kg a pile, and each run the rise cuts from more stock bars (question 3,
-        /// -7958877657). The owner confirmed the words for #1447's two runs (-7965998991); the words for one line, for lines
-        /// that change size or reach the bottom, for a run then cut as more than one bar, and for a run more than one stock
-        /// bar held (#1595's review), are the session's own. None without the core's.
+        /// -7958877657). The owner confirmed the words for #1447's two runs (-7965998991), then those for a run cut as more
+        /// than one bar, "To cut them as two bars", and for a run two stock bars or more held, "cut from three stock bars
+        /// instead of two" (#1595's review, -7979059092); the words for one line, and for lines that change size or reach the
+        /// bottom, are the session's own. None without the core's.
         /// </summary>
         private static string Suggestion(Reader data, BarShapeReference reference)
         {
@@ -112,16 +113,21 @@ namespace mbi.rebarx.ui.results
                     data.Fail();
                     break;
                 }
-                if (held < 1)
+                int cut = data.Count(CuttingKeys.LongerBars(j));
+                if (held < 1 || cut <= held)
                 {
                     data.Fail();
                     break;
                 }
+                // A run one stock bar held is now longer than one. A run that more held can need one more without being longer
+                // than they cover, where the rise moves a bundle's staggered first bar, so it is told by the stock bars it
+                // takes (#1595's review; the owner's words, -7979059092).
                 words.Append(" Then the " + data.Bar(CuttingKeys.LongerBar(j), reference)
                              + (one ? " bar on the one line that " + how + " runs "
                                     : " bars on the " + Whole(lines) + " lines that " + how + " run ")
-                             + data.Mm(CuttingKeys.LongerRun(j)) + " mm, longer than "
-                             + (held == 1 ? "one stock bar" : Spelled(held) + " lapped stock bars") + ".");
+                             + data.Mm(CuttingKeys.LongerRun(j)) + " mm, "
+                             + (held == 1 ? "longer than one stock bar"
+                                          : "cut from " + Spelled(cut) + " stock bars instead of " + Spelled(held)) + ".");
             }
             return words.ToString();
         }

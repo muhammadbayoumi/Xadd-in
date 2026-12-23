@@ -91,22 +91,22 @@ namespace RebarX.Core.Tests
         /// <summary>
         /// K-04's suggestion, after its eight pairs: the bar below the size change, how far the lap with it rises, where the
         /// lap then runs and the stock bars the run is then cut from, the kg a pile within the tenth the words give, then each
-        /// run it cuts from more stock bars, as six values: its bar, its lines, its run, its zone, how its lines end and the
-        /// stock bars that held them.
+        /// run it cuts from more stock bars, as seven values: its bar, its lines, its run, its zone, how its lines end, the
+        /// stock bars that held them and those that then do.
         /// </summary>
         private static void Suggests(Issue issue, int nextBar, int rise, int from, int to, int bars, double kg,
                                      params string[] longer)
         {
-            Assert.Equal(0, longer.Length % 6);
+            Assert.Equal(0, longer.Length % 7);
             List<KeyValuePair<string, string>> data = issue.Data.ToList();
             Assert.Equal(new[] { "nextBar=" + nextBar, "rise=" + rise, "raisedFrom=" + from, "raisedTo=" + to, "raisedBars=" + bars },
                          data.Skip(8).Take(5).Select(d => d.Key + "=" + d.Value));
             Assert.Equal(CuttingKeys.Kg, data[13].Key);
             Assert.InRange(double.Parse(data[13].Value, CultureInfo.InvariantCulture), kg - 0.05, kg + 0.05);
-            var expected = new List<string> { "longer=" + longer.Length / 6 };
-            string[] keys = { "longerBar", "longerLines", "longerRun", "longerZone", "longerEnd", "longerHeld" };
+            var expected = new List<string> { "longer=" + longer.Length / 7 };
+            string[] keys = { "longerBar", "longerLines", "longerRun", "longerZone", "longerEnd", "longerHeld", "longerBars" };
             for (int i = 0; i < longer.Length; i++)
-                expected.Add(keys[i % 6] + (i / 6 + 1) + "=" + longer[i]);
+                expected.Add(keys[i % 7] + (i / 7 + 1) + "=" + longer[i]);
             Assert.Equal(expected, data.Skip(14).Select(d => d.Key + "=" + d.Value));
         }
 
@@ -148,7 +148,7 @@ namespace RebarX.Core.Tests
             IsNotice(half[0], 0);
             Starts(half[0], "type", "p", "mark", "p-02", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
                    "run", "12500", "stock", "12000");
-            Suggests(half[0], 20, 500, 9500, 11000, 1, -99.8, "20", "10", "12500", "2", CuttingKeys.Stops, "1");
+            Suggests(half[0], 20, 500, 9500, 11000, 1, -99.8, "20", "10", "12500", "2", CuttingKeys.Stops, "1", "2");
             IsNotice(half[1], 1);
             Starts(half[1], "type", "p", "mark", "p-04", "length", "2400", "lap", "1200", "excess", "1200", "bar", "20",
                    "run", "13200", "stock", "12000");
@@ -188,7 +188,7 @@ namespace RebarX.Core.Tests
             IsNotice(half, 0);
             Starts(half, "type", "p", "mark", "p-02", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
                    "run", "12500", "stock", "12000");
-            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "20", "12500", "2", CuttingKeys.ChangesSize, "1");
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "20", "12500", "2", CuttingKeys.ChangesSize, "1", "2");
         }
 
         [Fact]
@@ -200,7 +200,7 @@ namespace RebarX.Core.Tests
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
-            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "20", "12500", "2", CuttingKeys.ReachesBottom, "1");
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "20", "12500", "2", CuttingKeys.ReachesBottom, "1", "2");
         }
 
         [Theory]
@@ -279,7 +279,8 @@ namespace RebarX.Core.Tests
         {
             // #1595's review: zone 2 to 31,400 in a 36,000 cage, the bars that stop ending at their zone. The 10 T20 lines that
             // change size at 31,400 run 22,600 mm, two stock bars; the T25 lap rising 500 mm makes them 23,100, three, which
-            // the suggestion names with the two that held them (the model's case lap-rise-two-to-three).
+            // the suggestion names with the two that held them and the three that then do (the model's case
+            // lap-rise-two-to-three).
             PileSchedule schedule = Example(zones: new double[] { 0, 10000, 20, 25, 10000, 31400, 20, 20, 31400, 36000, 10, 18 },
                                             cage: 36000, past: BarsPastZoneChange.None);
 
@@ -287,7 +288,30 @@ namespace RebarX.Core.Tests
             IsNotice(half, 0);
             Starts(half, "type", "p", "mark", "p-02", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
                    "run", "12500", "stock", "12000");
-            Suggests(half, 20, 500, 9500, 11000, 1, -99.8, "20", "10", "23100", "2", CuttingKeys.ChangesSize, "2");
+            Suggests(half, 20, 500, 9500, 11000, 1, -99.8, "20", "10", "23100", "2", CuttingKeys.ChangesSize, "2", "3");
+        }
+
+        [Fact]
+        public void A_lap_rise_that_cuts_another_runs_whole_stock_bar_short_is_not_suggested()
+        {
+            // #1595's review and the owner's answer (#1447 -7979059092, «ميقترحش الرفع ده»): 10 T25 to 11,700, 10 more from
+            // there to 21,200, then 20 T20. Raising the lap at 21,200 by 1,200 mm would cut p-02's run, 23,700 mm, as two bars,
+            // but the 10 lines added at 11,700, 12,500 mm, a whole stock bar and 2,000 mm, would then be one bar of 11,300: a
+            // stock bar cut short, so p-02 gets no suggestion. Their own rise, 500 mm, cuts them from one whole stock bar, and
+            // p-04 still suggests it (the model's case lap-rise-other-run-whole).
+            PileSchedule schedule = Example(zones: new double[] { 0, 11700, 10, 25, 11700, 21200, 20, 25, 21200, 30000, 20, 20 },
+                                            past: BarsPastZoneChange.None);
+
+            List<Issue> half = Notices(schedule, HalfLap);
+            Assert.True(half.Count == 2, Expect.Describe(schedule));
+            IsNotice(half[0], 1);
+            Starts(half[0], "type", "p", "mark", "p-02", "length", "2700", "lap", "1500", "excess", "1200", "bar", "25",
+                   "run", "23700", "stock", "12000");
+            Assert.Equal(8, half[0].Data.Count);
+            IsNotice(half[1], 1);
+            Starts(half[1], "type", "p", "mark", "p-04", "length", "2000", "lap", "1500", "excess", "500", "bar", "25",
+                   "run", "12500", "stock", "12000");
+            Suggests(half[1], 20, 500, 20700, 22200, 1, -71.6);
         }
 
         [Fact]
@@ -300,8 +324,8 @@ namespace RebarX.Core.Tests
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
-            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "10", "12500", "2", CuttingKeys.Stops, "1",
-                     "20", "10", "12500", "2", CuttingKeys.ChangesSize, "1");
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "10", "12500", "2", CuttingKeys.Stops, "1", "2",
+                     "20", "10", "12500", "2", CuttingKeys.ChangesSize, "1", "2");
         }
 
         [Fact]
@@ -317,8 +341,8 @@ namespace RebarX.Core.Tests
             IsNotice(half, 0);
             Starts(half, "type", "p", "mark", "p-02", "length", "2725", "lap", "1500", "excess", "1225", "bar", "25",
                    "run", "13225", "stock", "12000");
-            Suggests(half, 20, 1225, 9500, 11000, 1, -90.3, "20", "10", "13225", "2", CuttingKeys.ChangesSize, "1",
-                     "20", "10", "12025", "2", CuttingKeys.Stops, "1");
+            Suggests(half, 20, 1225, 9500, 11000, 1, -90.3, "20", "10", "13225", "2", CuttingKeys.ChangesSize, "1", "2",
+                     "20", "10", "12025", "2", CuttingKeys.Stops, "1", "2");
         }
 
         [Fact]
@@ -334,8 +358,8 @@ namespace RebarX.Core.Tests
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
-            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "10", "12400", "2", CuttingKeys.Stops, "1",
-                     "20", "10", "12400", "3", CuttingKeys.ChangesSize, "1");
+            Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "10", "12400", "2", CuttingKeys.Stops, "1", "2",
+                     "20", "10", "12400", "3", CuttingKeys.ChangesSize, "1", "2");
         }
 
         [Fact]

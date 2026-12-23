@@ -418,9 +418,9 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// K-04's suggestion: how many runs, other than its own, it cuts from more stock bars, counted by their bar lines that
-        /// end alike, in one zone, from as many stock bars. Each is numbered from 1, in mark order: <see cref="LongerBar"/>,
-        /// <see cref="LongerLines"/>, <see cref="LongerRun"/>, <see cref="LongerZone"/>, <see cref="LongerEnd"/> and
-        /// <see cref="LongerHeld"/>.
+        /// end alike, in one zone, from as many stock bars before and after. Each is numbered from 1, in mark order:
+        /// <see cref="LongerBar"/>, <see cref="LongerLines"/>, <see cref="LongerRun"/>, <see cref="LongerZone"/>,
+        /// <see cref="LongerEnd"/>, <see cref="LongerHeld"/> and <see cref="LongerBars"/>.
         /// </summary>
         public const string Longer = "longer";
 
@@ -433,7 +433,7 @@ namespace mbi.rebarx.core
         /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: they reach the cage bottom.</summary>
         public const string ReachesBottom = "bottom";
 
-        /// <summary>The bar of the run <paramref name="j"/> that K-04's suggestion makes longer: longerBar1 and on.</summary>
+        /// <summary>The bar of the run <paramref name="j"/> that K-04's suggestion cuts from more stock bars: longerBar1 and on.</summary>
         public static string LongerBar(int j)
         {
             return Numbered("longerBar", j);
@@ -475,6 +475,15 @@ namespace mbi.rebarx.core
         public static string LongerHeld(int j)
         {
             return Numbered("longerHeld", j);
+        }
+
+        /// <summary>
+        /// How many stock bars that run is cut from once the lap rises, more than <see cref="LongerHeld"/>: longerBars1 and on
+        /// (#1595's review; the owner's words, "cut from three stock bars instead of two", #1447 -7979059092).
+        /// </summary>
+        public static string LongerBars(int j)
+        {
+            return Numbered("longerBars", j);
         }
 
         private static string Numbered(string key, int j)

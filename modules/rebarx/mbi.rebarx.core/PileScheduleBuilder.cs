@@ -1690,9 +1690,11 @@ namespace mbi.rebarx.core
         /// then lies in the upper zone, nor so far that the lap starts at the cut-off or above it, in the pile cap. The
         /// settings still place the lap: the message suggests the rise (-7965930660). The core builds the type again with
         /// that lap raised: the change in its kg a pile is the suggestion's, and every other run the rise cuts from more stock
-        /// bars is named, by its bar lines, how and where they end and the stock bars that held them (question 3,
-        /// -7958877657; #1595's review). There is none where that build stops a bar type the schedule does not, or cuts a
-        /// line of the run from other than one stock bar fewer.
+        /// bars is named, by its bar lines, how and where they end, the stock bars that held them and those that then do
+        /// (question 3, -7958877657; #1595's review). There is none where that build stops a bar type the schedule does not,
+        /// cuts a line of the run from other than one stock bar fewer, or cuts another run from fewer whole stock bars: the
+        /// owner wastes no upper bar («مش عاوز اقلل من السيخ العلوى علشان مهدرش حديد», -7965792946; their answer,
+        /// -7979059092).
         /// </summary>
         private List<KeyValuePair<string, string>> LapRise(TypeState type, Arrangement arrangement, Group group,
                                                            List<PileZoneRow> zones, double kgPerPile)
@@ -1726,8 +1728,10 @@ namespace mbi.rebarx.core
             if (!new HashSet<BarRole>(after.Blocked).SetEquals(type.Blocked)) return none;
 
             // The rise moves one lap alone, so each bar line keeps its runs, in the same order: the run's own lines must now
-            // take one stock bar fewer, and each other run that now takes more is named, its lines by how and where they end
-            // and how many held them: the lines of one run can end in different zones (#1595's review).
+            // take one stock bar fewer; no other run may lose a whole stock bar, as one that ends at the raised lap would
+            // where the rise cuts its whole bar short (the owner's answer, -7979059092); and each other run that now takes
+            // more is named, its lines by how and where they end and how many stock bars held them and then do: the lines of
+            // one run can end in different zones (#1595's review).
             var longer = new List<Longer>();
             for (int i = 0; i < arrangement.Lines.Count; i++)
             {
@@ -1735,22 +1739,25 @@ namespace mbi.rebarx.core
                 if (line.Runs.Count != was.Runs.Count) return none;
                 for (int r = 0; r < was.Runs.Count; r++)
                 {
-                    int held = BarsOf(was, r), bars = BarsOf(line, r);
+                    List<Piece> wasCut = PiecesOf(was, r), nowCut = PiecesOf(line, r);
+                    int held = wasCut.Count, bars = nowCut.Count;
                     if (was.Groups[r] == group)
                     {
                         if (bars != held - 1) return none;
                         continue;
                     }
+                    if (Whole(nowCut) < Whole(wasCut)) return none;
                     if (bars <= held) continue;
-                    Longer same = longer.FirstOrDefault(l => l.Alike(line.Runs[r], line.Ends[r], line.Zones[r], held));
-                    if (same == null) longer.Add(same = new Longer(line.Runs[r], line.Ends[r], line.Zones[r], held));
+                    Longer same = longer.FirstOrDefault(l => l.Alike(line.Runs[r], line.Ends[r], line.Zones[r], held, bars));
+                    if (same == null) longer.Add(same = new Longer(line.Runs[r], line.Ends[r], line.Zones[r], held, bars));
                     same.Lines++;
                 }
             }
             // In mark order, as LongitudinalBars orders the runs; one run's lines by how, then where they end, then by the
-            // stock bars that held them.
+            // stock bars that held them and then do.
             longer = longer.OrderBy(l => Math.Max(0, l.Run.From)).ThenByDescending(l => l.Run.To).ThenByDescending(l => l.Run.Bar)
-                           .ThenBy(l => l.End).ThenBy(l => zones.IndexOf(l.Zone)).ThenBy(l => l.Held).ToList();
+                           .ThenBy(l => l.End).ThenBy(l => zones.IndexOf(l.Zone)).ThenBy(l => l.Held).ThenBy(l => l.Bars)
+                           .ToList();
 
             // The lap ran from zone k's To down one lap; it rises, the zones as they are.
             var data = new List<KeyValuePair<string, string>>
@@ -1771,14 +1778,25 @@ namespace mbi.rebarx.core
                 data.Add(IssueText.Pair(CuttingKeys.LongerEnd(j),
                     l.End == RunEnd.Stop ? CuttingKeys.Stops : l.End == RunEnd.SizeChange ? CuttingKeys.ChangesSize : CuttingKeys.ReachesBottom));
                 data.Add(IssueText.Pair(CuttingKeys.LongerHeld(j), (long)l.Held));
+                data.Add(IssueText.Pair(CuttingKeys.LongerBars(j), (long)l.Bars));
             }
             return data;
         }
 
         /// <summary>The stock bars a bar line's run <paramref name="r"/> is cut from, a staggered first bar as cut (#1501).</summary>
-        private int BarsOf(Line line, int r)
+        private List<Piece> PiecesOf(Line line, int r)
         {
-            return StockPieces(line.Runs[r], line.Groups[r].First).Count();
+            return StockPieces(line.Runs[r], line.Groups[r].First).ToList();
+        }
+
+        /// <summary>
+        /// How many of <paramref name="pieces"/> are whole stock bars: each cut, at the step, to a stock bar's length
+        /// (#1595's review).
+        /// </summary>
+        private int Whole(List<Piece> pieces)
+        {
+            int full = BarCutting.RoundUp(_preferences.StockLength, _step);
+            return pieces.Count(p => BarCutting.RoundUp(p.To - p.From, _step) >= full);
         }
 
         /// <summary>
@@ -2499,17 +2517,18 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The bar lines of one run that end alike, in one zone, which K-04's suggestion cuts from more stock bars than
-        /// <see cref="Held"/> held them (#1595's review).
+        /// The bar lines of one run that end alike, in one zone, which K-04's suggestion cuts from <see cref="Bars"/> stock
+        /// bars where <see cref="Held"/> held them (#1595's review).
         /// </summary>
         private sealed class Longer
         {
-            internal Longer(Piece run, RunEnd end, PileZoneRow zone, int held)
+            internal Longer(Piece run, RunEnd end, PileZoneRow zone, int held, int bars)
             {
                 Run = run;
                 End = end;
                 Zone = zone;
                 Held = held;
+                Bars = bars;
             }
 
             internal Piece Run { get; }
@@ -2520,12 +2539,14 @@ namespace mbi.rebarx.core
 
             internal int Held { get; }
 
+            internal int Bars { get; }
+
             internal int Lines { get; set; }
 
-            internal bool Alike(Piece run, RunEnd end, PileZoneRow zone, int held)
+            internal bool Alike(Piece run, RunEnd end, PileZoneRow zone, int held, int bars)
             {
                 return Math.Abs(Run.From - run.From) < Tol && Math.Abs(Run.To - run.To) < Tol && Run.Bar == run.Bar && End == end
-                       && Zone == zone && Held == held;
+                       && Zone == zone && Held == held && Bars == bars;
             }
         }
 

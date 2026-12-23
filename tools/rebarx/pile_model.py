@@ -63,8 +63,9 @@ The rules of v0.1, as this model and the core both apply them:
   suggestion, -7965930660): by the run's length past where its last bar but one ends, a stock bar for a run of two,
   rounded up to the step, at most the whole lap, and not so far that the lap starts at the cut-off or above it
   (lap_rise). The type built again so gives the change in its kg a pile, and each other run the rise cuts from more
-  stock bars is named (question 3, -7958877657; #1595's review). A run whose lines stop or reach the cage bottom, past
-  its zone end too (#1547), gets none;
+  stock bars is named (question 3, -7958877657; #1595's review), with the stock bars it then takes; there is none where
+  the rise would cut another run from fewer whole stock bars (the owner's answer, #1447 -7979059092). A run whose lines
+  stop or reach the cage bottom, past its zone end too (#1547), gets none;
 - the schedule rounds as its bar-shapes reference says, or not (the RoundAsCode box, ticked in a new project; #1556,
   the owner's answers issuecomment-7964274316 and -7964322326, in the place of #670's 25 or 1 mm). Ticked, cut lengths
   are rounded up to a multiple of 25 mm (BS 8666:2005 7.1) and the bending dimensions to 5 mm (its Figure 1): a ring's
@@ -594,8 +595,10 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
     one. Never by more than the whole lap, nor so far that the lap starts at the cut-off or above it. The settings still
     place the lap: the message suggests the rise (-7965930660). The type alone, built again so with that lap raised and
     no suggestion, gives the change in its kg a pile; each other run the rise cuts from more stock bars is named, by its
-    bar lines, how and where they end and the stock bars that held them (question 3, -7958877657; #1595's review). None
-    where that build stops a bar type this one does not, or cuts a line of the run from other than one stock bar fewer."""
+    bar lines, how and where they end, the stock bars that held them and those that then do (question 3, -7958877657;
+    #1595's review). None where that build stops a bar type this one does not, cuts a line of the run from other than one
+    stock bar fewer, or cuts another run from fewer whole stock bars: the owner wastes no upper bar (-7965792946; their
+    answer, -7979059092)."""
     s = case["preferences"]
     stock, lap_phi = s["stockLength"], s["lapLongitudinal"]
     step = steps(s)[0]
@@ -607,8 +610,11 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
     def own(one):       # a bar line of the run itself, the core's group: its staggered first bar too (#1501)
         return same(one, run) and same_first(one[4], first)
 
-    def bars_of(one):   # the stock bars a bar line's run is cut from, a staggered first bar as cut (#1501)
-        return len(stock_pieces(one[0], one[1], stock, lap_phi * one[2], one[4]))
+    def pieces_of(one):     # the stock bars a bar line's run is cut from, a staggered first bar as cut (#1501)
+        return stock_pieces(one[0], one[1], stock, lap_phi * one[2], one[4])
+
+    def whole(bars):        # how many are whole stock bars: each cut, at the step, to a stock bar's length
+        return sum(1 for a, b in bars if ceil_mm(b - a, step) >= ceil_mm(stock, step))
 
     # How each bar line of the run ends; the zone its first line ends by, as the core keeps the first line's (AddRun).
     found = [e for chain, line_ends in zip(chains, ends) for r, e in zip(chain, line_ends) if own(r)]
@@ -640,32 +646,36 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
     _, now, now_ends = runs(zones, t["cageLength"], s, stock, step, with_ends=True, rise=(k, rise))
     if len(now) != len(chains):
         return {}
-    longer = []         # [start, end, bar, how, zone, held, lines]: each line's own zone, as the core's Line.Zones
+    longer = []         # [start, end, bar, how, zone, held, bars, lines]: each line's own zone, as the core's Line.Zones
     for was, line, line_ends in zip(chains, now, now_ends):
         if len(line) != len(was):
             return {}
         for before, after, (zone, how) in zip(was, line, line_ends):
-            held, bars = bars_of(before), bars_of(after)
+            cut_before, cut_after = pieces_of(before), pieces_of(after)
+            held, bars = len(cut_before), len(cut_after)
             if own(before):
                 if bars != held - 1:
                     return {}
                 continue
+            if whole(cut_after) < whole(cut_before):
+                return {}       # the rise would cut another run's whole stock bar short (the owner's answer, -7979059092)
             if bars <= held:
                 continue
             for g in longer:
-                if same(g, after) and g[3:6] == [how, zone, held]:
-                    g[6] += 1
+                if same(g, after) and g[3:7] == [how, zone, held, bars]:
+                    g[7] += 1
                     break
             else:
-                longer.append([after[0], after[1], after[2], how, zone, held, 1])
+                longer.append([after[0], after[1], after[2], how, zone, held, bars, 1])
     # In mark order, as longitudinal_bars orders the runs; one run's lines by how, then where they end, then by the stock
-    # bars that held them.
-    longer.sort(key=lambda g: (max(0.0, g[0]), -g[1], -g[2], ("stop", "size", "bottom").index(g[3]), g[4], g[5]))
+    # bars that held them and then do.
+    longer.sort(key=lambda g: (max(0.0, g[0]), -g[1], -g[2], ("stop", "size", "bottom").index(g[3]), g[4], g[5], g[6]))
     data = dict(nextBar=zones[k + 1]["bar"], rise=rise, raisedFrom=to - rise, raisedTo=to + lap - rise,
                 raisedBars=len(cut) - 1, kg=priced["kgPerPile"] - kg_pile, longer=len(longer))
-    for j, (a, b, bar, how, zone, held, lines) in enumerate(longer, 1):
+    for j, (a, b, bar, how, zone, held, bars, lines) in enumerate(longer, 1):
         data.update({"longerBar%d" % j: bar, "longerLines%d" % j: lines, "longerRun%d" % j: b - a,
-                     "longerZone%d" % j: zone + 1, "longerEnd%d" % j: how, "longerHeld%d" % j: held})
+                     "longerZone%d" % j: zone + 1, "longerEnd%d" % j: how, "longerHeld%d" % j: held,
+                     "longerBars%d" % j: bars})
     return data
 
 
@@ -1595,7 +1605,7 @@ def stopping_cases():
         id="lap-rise-two-to-three",
         note="#1595's review: #1447's pile with zone 2 to 31,400 and a 36,000 cage: the 10 T20 lines that change size "
              "at 31,400 run 22,600 mm, two stock bars. Raising the T25 bars' lap by 500 mm makes them 23,100, three, so "
-             "K-04 names them as longer than the two lapped stock bars that held them.",
+             "K-04 names them as cut from three stock bars instead of the two that held them.",
         input=pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 31400.0, 20, 20.0), (31400.0, 36000.0, 10, 18.0)),
                         cage=36000.0))
     yield dict(
@@ -1640,6 +1650,27 @@ def stopping_cases():
              "as they are cut, its first bar staggered (#1501).",
         input=dict(stagger, longitudinal=[dict(z, bundle=2) if z["from"] == 16000.0 else z
                                           for z in stagger["longitudinal"]]))
+    yield dict(
+        id="lap-rise-other-run-whole",
+        note="#1595's review and the owner's answer (#1447 -7979059092): 10 T25 to 11,700 mm, 10 more T25 from there to "
+             "21,200, then 20 T20. The 10 lines from the top run 23,700 mm, cut as three bars; raising their lap with "
+             "the T20 by 1,200 mm would cut them as two, but the 10 lines added at 11,700, 12,500 mm, a whole stock bar "
+             "and 2,000 mm, would then be one bar of 11,300 mm: a stock bar cut short, so K-04 suggests nothing for that "
+             "run. Raising the lap by 500 mm instead cuts the added lines from one whole stock bar, and K-04 suggests it "
+             "for their run.",
+        input=pile_1447(zones=((0.0, 11700.0, 10, 25.0), (11700.0, 21200.0, 20, 25.0), (21200.0, 30000.0, 20, 20.0))))
+    apart = pile_1447(zones=((0.0, 11000.0, 10, 25.0), (11000.0, 14000.0, 10, 20.0), (14000.0, 32325.0, 20, 20.0)),
+                      cage=32325.0, stagger="OneLap")
+    yield dict(
+        id="lap-rise-runs-apart",
+        note="#1595's tests review: 10 T25 to 11,000 mm, 10 T20 to 14,000, then 10 bundles of two T20 to the cage "
+             "bottom at 32,325, their laps staggered one lap. Raising the T25 bars' lap with the T20 by 1,500 mm, to run "
+             "from 9,500 to 11,000, cuts two T20 runs from three stock bars where two held them, both to the bottom, "
+             "named in mark order though they start apart: the bars that go on, 22,825 mm from the raised lap, then the "
+             "bundles' second bars, added one lap above zone 3, 19,525 mm from 12,800, which take a stock bar more "
+             "because the rise moves their staggered first bar (#1501).",
+        input=dict(apart, longitudinal=[dict(z, bundle=2) if z["from"] == 14000.0 else z
+                                        for z in apart["longitudinal"]]))
 
 
 def rounding_input(round_as_code):

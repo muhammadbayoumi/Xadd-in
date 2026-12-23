@@ -246,7 +246,7 @@ namespace RebarX.UI.Tests
             Assert.EndsWith("(−99.8 kg a pile). " + words,
                             Detail(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), lines,
                                            CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), end,
-                                           CuttingKeys.LongerHeld(1), "1")));
+                                           CuttingKeys.LongerHeld(1), "1", CuttingKeys.LongerBars(1), "2")));
         }
 
         [Fact]
@@ -255,8 +255,10 @@ namespace RebarX.UI.Tests
             string detail = Detail(HalfLap(CuttingKeys.Longer, "2",
                                            CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10", CuttingKeys.LongerRun(1), "12500",
                                            CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "stop", CuttingKeys.LongerHeld(1), "1",
+                                           CuttingKeys.LongerBars(1), "2",
                                            CuttingKeys.LongerBar(2), "18", CuttingKeys.LongerLines(2), "1", CuttingKeys.LongerRun(2), "12600",
-                                           CuttingKeys.LongerZone(2), "3", CuttingKeys.LongerEnd(2), "size", CuttingKeys.LongerHeld(2), "1"));
+                                           CuttingKeys.LongerZone(2), "3", CuttingKeys.LongerEnd(2), "size", CuttingKeys.LongerHeld(2), "1",
+                                           CuttingKeys.LongerBars(2), "2"));
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
                          + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
@@ -271,23 +273,60 @@ namespace RebarX.UI.Tests
         [InlineData("10", "10 bars")]
         public void A_suggestion_says_how_many_bars_the_raised_run_is_cut_from(string bars, string words)
         {
-            // #1595's review: a run of three stock bars or more rises to one bar fewer. The words for one bar are the ones the
-            // owner confirmed (#1447 -7965998991); the rest are the session's own.
+            // #1595's review: a run of three stock bars or more rises to one bar fewer. The owner confirmed the words for one
+            // bar (#1447 -7965998991), then those for two, "To cut them as two bars" (-7979059092).
             Assert.StartsWith("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as " + words + ", raise their lap",
                               Detail(HalfLap(CuttingKeys.RaisedBars, bars)));
         }
 
         [Theory]
-        [InlineData("1", "one stock bar")]
-        [InlineData("2", "two lapped stock bars")]
-        [InlineData("3", "three lapped stock bars")]
-        [InlineData("12", "12 lapped stock bars")]
-        public void Each_run_the_suggestion_makes_longer_says_how_many_stock_bars_held_it(string held, string words)
+        [InlineData("1", "2", "12500", "12,500 mm, longer than one stock bar")]
+        [InlineData("1", "3", "12500", "12,500 mm, longer than one stock bar")]
+        [InlineData("2", "3", "23100", "23,100 mm, cut from three stock bars instead of two")]
+        [InlineData("3", "4", "34000", "34,000 mm, cut from four stock bars instead of three")]
+        [InlineData("9", "10", "99000", "99,000 mm, cut from 10 stock bars instead of nine")]
+        public void Each_run_the_suggestion_names_says_how_many_stock_bars_held_it_and_then_do(string held, string bars, string run,
+                                                                                              string words)
         {
-            Assert.EndsWith(" on the 10 lines that change size at zone 2's end run 23,100 mm, longer than " + words + ".",
+            // A run one stock bar held is longer than one now. One that more held is told by the stock bars it takes, H20 cut
+            // from 12,000 mm bars lapped 1,200: a bundle's staggered bar can take one more and be no longer (#1595's review;
+            // the owner's words, #1447 -7979059092).
+            Assert.EndsWith(" on the 10 lines that change size at zone 2's end run " + words + ".",
                             Detail(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
-                                           CuttingKeys.LongerRun(1), "23100", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "size",
-                                           CuttingKeys.LongerHeld(1), held)));
+                                           CuttingKeys.LongerRun(1), run, CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "size",
+                                           CuttingKeys.LongerHeld(1), held, CuttingKeys.LongerBars(1), bars)));
+        }
+
+        [Fact]
+        public void A_run_two_stock_bars_held_that_the_suggestion_cuts_from_three_says_so()
+        {
+            // #1447's pile with zone 2 to 31,400 in a 36,000 cage: the H20 lines that change size there run 22,600 mm, two
+            // stock bars, and 23,100, three, once the H25 lap rises 500 mm (the model's case lap-rise-two-to-three; the
+            // owner's words, #1447 -7979059092).
+            Finding finding = Single(Pile1447(36000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 21400, 20, 20),
+                                              Sheet.Row(3, 4600, 10, 18)),
+                                     PileRules.LastBarHalfLap, "Bar P1-02 ");
+
+            Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
+                         + " 10 lines that change size at zone 2's end run 23,100 mm, cut from three stock bars instead of two.",
+                         finding.Detail);
+        }
+
+        [Fact]
+        public void A_bundles_second_bars_cut_from_a_stock_bar_more_are_not_said_to_be_longer_than_two_stock_bars()
+        {
+            // #1595's code-quality review: lap-rise-bundle-stagger's K-04 (vectors/pile_schedule.json), one run named, the
+            // bundles' second H20 bars, 16,200 mm before the rise and after it. Their staggered first bar goes from 5,625 to
+            // 5,125 mm, so they take three stock bars where two held them, though two lapped 12,000 mm H20 bars hold 22,800 mm.
+            string detail = Detail(HalfLap(CuttingKeys.Kg, "-35.046306827739954", CuttingKeys.Longer, "1",
+                                           CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
+                                           CuttingKeys.LongerRun(1), "16200", CuttingKeys.LongerZone(1), "3",
+                                           CuttingKeys.LongerEnd(1), "bottom", CuttingKeys.LongerHeld(1), "2",
+                                           CuttingKeys.LongerBars(1), "3"));
+            Assert.DoesNotContain("longer than two lapped stock bars", detail);
+            Assert.EndsWith("(−35.0 kg a pile). Then the H20 bars on the 10 lines that reach the bottom of the cage run 16,200 mm,"
+                            + " cut from three stock bars instead of two.", detail);
         }
 
         [Theory]
@@ -312,8 +351,26 @@ namespace RebarX.UI.Tests
         public void A_run_made_longer_without_the_stock_bars_that_held_it_leaves_K04_its_rule_id_and_data(string held)
         {
             var pairs = new List<string> { CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
-                                           CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "stop" };
+                                           CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "stop",
+                                           CuttingKeys.LongerBars(1), "2" };
             if (held != null) pairs.AddRange(new[] { CuttingKeys.LongerHeld(1), held });
+            Assert.False(IssueWords.TryWord(HalfLap(pairs.ToArray()), BarShapeReference.Bs8666Of2005, out string title, out string detail));
+            Assert.Null(title);
+            Assert.Null(detail);
+        }
+
+        [Theory]
+        [InlineData("2", null)]         // no longerBars1
+        [InlineData("2", "2")]          // the core names a run only where it takes more than held it
+        [InlineData("2", "1")]
+        [InlineData("1", "1")]
+        [InlineData("2", "2.5")]
+        public void A_run_made_longer_without_more_stock_bars_than_held_it_leaves_K04_its_rule_id_and_data(string held, string bars)
+        {
+            var pairs = new List<string> { CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
+                                           CuttingKeys.LongerRun(1), "23100", CuttingKeys.LongerZone(1), "2", CuttingKeys.LongerEnd(1), "size",
+                                           CuttingKeys.LongerHeld(1), held };
+            if (bars != null) pairs.AddRange(new[] { CuttingKeys.LongerBars(1), bars });
             Assert.False(IssueWords.TryWord(HalfLap(pairs.ToArray()), BarShapeReference.Bs8666Of2005, out string title, out string detail));
             Assert.Null(title);
             Assert.Null(detail);
@@ -324,7 +381,8 @@ namespace RebarX.UI.Tests
         {
             Assert.False(IssueWords.TryWord(HalfLap(CuttingKeys.Longer, "1", CuttingKeys.LongerBar(1), "20", CuttingKeys.LongerLines(1), "10",
                                                     CuttingKeys.LongerRun(1), "12500", CuttingKeys.LongerZone(1), "2",
-                                                    CuttingKeys.LongerEnd(1), "sideways", CuttingKeys.LongerHeld(1), "1"),
+                                                    CuttingKeys.LongerEnd(1), "sideways", CuttingKeys.LongerHeld(1), "1",
+                                                    CuttingKeys.LongerBars(1), "2"),
                                             BarShapeReference.Bs8666Of2005, out string title, out string detail));
             Assert.Null(title);
             Assert.Null(detail);
