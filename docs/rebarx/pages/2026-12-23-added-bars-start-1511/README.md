@@ -12,12 +12,20 @@ Where a zone has more main bars than the zone above, do the added bars start at 
 In a second example, 20,000 long with the change at 6,000, the bars and marks are the same in both, and A saves 57.8 kg.
 
 - **The artifact:** https://claude.ai/artifact/TMQR9yKYHTRsFXr8z4keKj
-- **The record:** #1511. The owner has not answered yet.
-- **`index.html`** is the page, and `question.json` the question's words.
+- **The record:** #1511.
+- **`index.html`** is the page as the owner saw it, and `question.json` the question's words.
 
-## The recommendation
+## The owner's answer
 
-A. It is the owner's own reasoning on #1494 (-7954944071) for bars that stop: the zone comes from the design drawing, which already allows for the anchorage. It is the session's own; no code clause was found that settles a shop drawing's zone level. The page says when B is right: where the drawing gives the level at which the steel is first needed, with no anchorage. Both choices stay in Settings.
+2026-12-23, word for word:
+
+> «A من أول الجزء»
+
+A: the added bars start at their zone's top, in a new project and where the cell is blank. «One lap above» stays in Settings.
+
+## Why A was recommended
+
+It is the owner's own reasoning on #1494 (-7954944071) for bars that stop: the zone comes from the design drawing, which already allows for the anchorage. It is the session's own; no code clause was found that settles a shop drawing's zone level. The page says when B is right: where the drawing gives the level at which the steel is first needed, with no anchorage. Both choices stay in Settings.
 
 ## Rebuild
 
