@@ -82,7 +82,7 @@ namespace mbi.rebarx.ui
         internal const string NoAnswerText = "The checks are taking longer than 10 seconds. The list fills when they finish.";
 
         /// <summary>
-        /// The note while RebarX's tables were never read, so no check has started: at the open Excel refused every read, busy
+        /// The list's words while RebarX's tables were never read, so no check has started: at the open Excel refused every read, busy
         /// or with a cell being edited, and RebarX reads them at the next change Excel reports (#1438 round 4). It says what reads
         /// them again, as the writing guide's error words do (copywriting.mdx@86c813ec:64-73; round 5, review B optional 4). A
         /// table that couldn't be read says so under its headers on its page (RebarXContent.Unread).
@@ -303,9 +303,9 @@ namespace mbi.rebarx.ui
                 {
                     string words = Words(errors, warnings);
                     text = words.Length > 0 ? words : NoErrorsText;
-                    // Nothing found is good news, as concept v26's status dot says in its good colour (v26.html:362; IS-27). The
-                    // window draws Success as it draws Neutral, words alone (StatusLine.KindOf), so the tone carries the meaning
-                    // for a look that may give it a sign (#1438 round 6, the concept check).
+                    // Nothing found is good news, as concept v26's status dot says in its good colour (v26.html:362; IS-35, FR-X20).
+                    // Whether a mark is drawn for it is the owner's one question on v26's green (#1644 -7977237095; D11 on #1438);
+                    // until then the window draws Success as it draws Neutral, words alone (StatusLine.KindOf).
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
                 }
             }
