@@ -977,13 +977,15 @@ namespace RebarX.UI.Tests
         [InlineData(RebarXContent.CagePage, false, "New zone")]
         public void Piles_alone_has_a_column_at_its_left_and_each_new_row_says_what_it_adds(string page, bool left, string words)
         {
-            // The owner's answers 1 and 2 on #1698 (-7980693728), as concept v26.
+            // The owner's answers 1 to 3 on #1698 (-7980693728), as concept v26.
             With(TwoTypes(), rig =>
             {
                 foreach (TableView view in rig.Open(page))
                 {
                     Assert.Equal(left, view.ShowRowMarks);
                     Assert.Equal(words, view.NewRowText);
+                    TableEditor grid = Grid(view);
+                    Assert.Equal(grid.Columns.Count - 1, grid.DeleteColumn.DisplayIndex);
                 }
             });
         }

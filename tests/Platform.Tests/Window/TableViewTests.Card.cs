@@ -317,7 +317,7 @@ namespace Platform.Tests.Window
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void The_new_row_says_its_grey_words_and_shows_no_delete(bool marks)
+        public void The_new_row_says_its_grey_words_over_its_blank_cells_and_shows_no_delete(bool marks)
         {
             With(Light, (window, view, table) =>
             {
@@ -335,8 +335,8 @@ namespace Platform.Tests.Window
                 int delete = LeftOf(table, editor.DeleteColumn);
                 using (Bitmap picture = Drawn(table))
                 {
-                    int first = LeftOf(table, editor.Columns["Pile"]);
-                    Assert.True(Inked(picture, table, star, first + 2, first + editor.Columns["Pile"].Width - 2) > 0);
+                    Assert.True(Inked(picture, table, star, second - 20, second) > 0);
+                    Assert.True(Inked(picture, table, star, second + 2, second + 40) > 0);
                     Assert.Equal(0, Inked(picture, table, star, delete + 2, delete + editor.DeleteColumn.Width - 2));
                     Assert.True(Inked(picture, table, 0, delete + 2, delete + editor.DeleteColumn.Width - 2) > 0);
                 }

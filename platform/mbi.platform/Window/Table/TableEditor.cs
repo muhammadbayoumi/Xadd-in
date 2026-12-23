@@ -1382,9 +1382,9 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Lays the columns out on screen in the collection's order, a derived column right after the column it follows,
-        /// and the × frozen right after the key columns, so it stays in view at every width (the owner's «(a) After the
-        /// key, fixed», #147 -7768873517); a table without keys keeps it last. The whole order is set each time: a column
-        /// inserted after the × was moved puts its index and its place on screen apart (#147 third review).
+        /// and the × last, at the row's end as in concept v26 (the owner's answer 3 on #1698, -7980693728, in place of #147
+        /// -7768873517's «(a) After the key, fixed»). The key columns stay in view at every width. The whole order is set each
+        /// time: a column inserted after the × was moved puts its index and its place on screen apart (#147 third review).
         /// </summary>
         private void PlaceDelete()
         {
@@ -1392,11 +1392,11 @@ namespace mbi.platform.window
             List<DataGridViewColumn> order = Columns.Cast<DataGridViewColumn>().Where(c => c != delete).OrderBy(c => c.Index).ToList();
             DataGridViewColumn lastKey = _schema.KeyHeaders.Select(h => Columns[_schema.FindColumn(h).Header])
                                                 .OrderBy(c => order.IndexOf(c)).LastOrDefault();
-            order.Insert(lastKey != null ? order.IndexOf(lastKey) + 1 : order.Count, delete);
+            order.Add(delete);
             foreach (DataGridViewColumn column in order) column.Frozen = false;
             for (int i = 0; i < order.Count; i++) order[i].DisplayIndex = i;
             // Freezing a column freezes every column before it on screen.
-            if (lastKey != null) delete.Frozen = true;
+            if (lastKey != null) lastKey.Frozen = true;
         }
 
         /// <summary>

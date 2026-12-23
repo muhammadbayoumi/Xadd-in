@@ -104,12 +104,12 @@ namespace Platform.Tests.Window
             editor.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList();
 
         [Fact]
-        public void The_delete_column_stands_frozen_right_after_the_key()
+        public void The_delete_column_stands_at_the_row_s_end_and_the_key_stays_in_view()
         {
             With(Piles, editor =>
             {
-                Assert.Equal(new[] { "Pile", "mbi.delete", "Type", "Easting", "Length" }, OnScreen(editor));
-                Assert.True(editor.Columns["mbi.delete"].Frozen);
+                Assert.Equal(new[] { "Pile", "Type", "Easting", "Length", "mbi.delete" }, OnScreen(editor));
+                Assert.False(editor.Columns["mbi.delete"].Frozen);
                 Assert.True(editor.Columns["Pile"].Frozen);
                 Assert.False(editor.Columns["Type"].Frozen);
             });
@@ -149,13 +149,13 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_derived_column_comes_right_after_its_column_and_the_delete_stays_after_the_key()
+        public void A_derived_column_comes_right_after_its_column_and_the_delete_stays_last()
         {
             With(Piles, editor =>
             {
                 editor.AddDerived(new DerivedColumn("From", "Easting", rows => rows.Select(r => N(1)).ToList()));
                 editor.AddDerived(new DerivedColumn("To", "Easting", rows => rows.Select(r => N(2)).ToList()));
-                Assert.Equal(new[] { "Pile", "mbi.delete", "Type", "Easting", "From", "To", "Length" }, OnScreen(editor));
+                Assert.Equal(new[] { "Pile", "Type", "Easting", "From", "To", "Length", "mbi.delete" }, OnScreen(editor));
                 Assert.True(editor.Columns["From"].ReadOnly);
                 Assert.Throws<ArgumentException>(() => editor.AddDerived(new DerivedColumn("Easting", "Pile", rows => new CellValue[rows.Count])));
                 Assert.Throws<ArgumentException>(() => editor.AddDerived(new DerivedColumn("Toe", "Nothing", rows => new CellValue[rows.Count])));

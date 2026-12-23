@@ -98,8 +98,9 @@ namespace Gallery.Tests
             {
                 Assert.Equal(new[] { "A-01", "A-02", "A-03", "B-01", "B-02" }, editor.EditorRows.Select(r => r.Key));
                 DataGridViewColumn delete = editor.DeleteColumn;
-                Assert.True(delete.Frozen);
-                Assert.Equal(editor.Columns["Pile"].DisplayIndex + 1, delete.DisplayIndex);
+                Assert.False(delete.Frozen);
+                Assert.True(editor.Columns["Pile"].Frozen);
+                Assert.Equal(editor.Columns.Count - 1, delete.DisplayIndex);
             });
         }
 
