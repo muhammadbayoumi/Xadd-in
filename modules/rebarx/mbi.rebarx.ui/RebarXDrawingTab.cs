@@ -815,6 +815,9 @@ namespace mbi.rebarx.ui
         {
             string project = ProjectName();
             string name = FileName((project == null ? "" : project + " - ") + WarningsPdf.Title), folder = Path.GetDirectoryName(path) ?? "";
+            // The user cannot shorten this name in the dialog, so a path near Windows' limit (MAX_PATH, 260) goes without the
+            // project's; 20 are left for the temporary name's ending (Beside).
+            if (folder.Length + 1 + name.Length + ".pdf".Length > 260 - 20) name = WarningsPdf.Title;
             string file = Path.Combine(folder, name + ".pdf");
             return taken.Contains(file, StringComparer.OrdinalIgnoreCase) ? Path.Combine(folder, name + " (2).pdf") : file;
         }
@@ -833,6 +836,10 @@ namespace mbi.rebarx.ui
             bool needs = NeedsSectionsSheet(mark);
             Sheet sections = needs ? SectionsSheetOf(mark) : null;
             if (needs && sections == null) return;
+            // Of the read the sheets were made of, so before the dialog.
+            TabRead project = Current(ReadsShown());
+            if (project == null) return;
+            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;
@@ -842,8 +849,6 @@ namespace mbi.rebarx.ui
             var sheets = new List<KeyValuePair<string, Sheet>> { new KeyValuePair<string, Sheet>(path, sheet) };
             if (sections != null) sheets.Add(new KeyValuePair<string, Sheet>(SectionsSheetPath(path), sections));
             var targets = new List<KeyValuePair<string, Action<Stream>>>();
-            TabRead project = Current(ReadsShown());
-            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut);
             TrueTypeFont font = null;
             if (!cad || !warnings.IsEmpty)
             {

@@ -149,7 +149,7 @@ namespace mbi.rebarx.ui.results
                 if (!TableEntities.TryRead(subject, out tableId, out key, out header) || key == null || !TypedTables.Contains(tableId)
                     || !read.Snapshot.Tables.TryGetValue(tableId, out table)) continue;
                 string typeHeader = RebarXTables.HeaderOf(tableId, PileTables.Type);
-                foreach (RowSnapshot row in table.Rows.Where(r => string.Equals(r.Key, key, StringComparison.Ordinal)))
+                foreach (RowSnapshot row in table.Rows.Where(r => TableReading.KeyComparer.Equals(r.Key, key)))
                     marks.Add(PileInput.MarkOf(row[typeHeader]));
             }
             return marks.Count == 1 ? marks.Single() : null;

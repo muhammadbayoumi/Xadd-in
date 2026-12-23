@@ -50,7 +50,7 @@ namespace mbi.rebarx.ui.drawing
             int number = 0;
             foreach (TypeWarnings type in warnings.Types)
             {
-                string head = type.Mark == null ? "Project" : "Pile type " + type.Mark;
+                string head = type.Mark == null ? "Project" : "Pile type " + OneLine(type.Mark);
                 Finding first = type.Findings.FirstOrDefault();
                 pages.Need(HeadHeight + (first == null ? 0 : pages.HeightOf(Lines(pages, first, placeOf))));
                 Head(pages, head, type.State);
@@ -75,6 +75,21 @@ namespace mbi.rebarx.ui.drawing
         }
 
         private const double HeadHeight = 15;
+
+        // A cell's text on one line: a mark may hold a line feed, which the PDF's text refuses.
+        private static string OneLine(string text) => string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+
+        // Half of a surrogate pair, as LEFT can leave in a cell, as the replacement character: the font's subset refuses it.
+        private static string Whole(string text)
+        {
+            var whole = new StringBuilder(text);
+            for (int i = 0; i < whole.Length; i++)
+            {
+                if (char.IsHighSurrogate(whole[i]) && i + 1 < whole.Length && char.IsLowSurrogate(whole[i + 1])) i++;
+                else if (char.IsSurrogate(whole[i])) whole[i] = (char)0xFFFD;
+            }
+            return whole.ToString();
+        }
 
         private static void Head(Pages pages, string head, string state)
         {
@@ -178,7 +193,7 @@ namespace mbi.rebarx.ui.drawing
 
             private void Show(List<Action<PdfContent>> page, double x, double y, double size, double gray, string text)
             {
-                string shown = VisualText.Of(text);
+                string shown = VisualText.Of(Whole(text));
                 _text.Append(shown);
                 page.Add(c => c.FillGray(gray).ShowText(x, y, size, 0, shown));
             }
@@ -241,7 +256,7 @@ namespace mbi.rebarx.ui.drawing
                     string of = string.Format(CultureInfo.InvariantCulture, "Page {0} of {1}", i + 1, _pages.Count);
                     double width = WidthOf(of, SmallSize);
                     Show(_pages[i], Right - width, Margin, SmallSize, Gray, of);
-                    string name = string.IsNullOrWhiteSpace(project) ? Title : Title + " · " + string.Join(" ", project.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+                    string name = string.IsNullOrWhiteSpace(project) ? Title : Title + " · " + OneLine(project);
                     Show(_pages[i], Margin, Margin, SmallSize, Gray, Cut(name, SmallSize, Right - Margin - width - 6));
                 }
                 FontSubset subset = FontSubset.Of(_font, _text.ToString());

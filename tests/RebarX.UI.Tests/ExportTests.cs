@@ -875,6 +875,47 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Export_OfTypesWhoseMarksHoldALineFeedOrHalfACharacter_StillSavesTheWarningsPage()
+        {
+            // Alt+Enter in a mark's cell, and half of an emoji, as LEFT gives; neither type has a cage length, so each is on the page.
+            Reader reader = Reader.Example();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Example.Rows()[PileTables.Types].Concat(new[]
+                {
+                    Sheet.Row("P4\nA", 1000, 75, null, null), Sheet.Row("P5" + (char)0xD83D, 1000, 75, null, null),
+                }).ToArray()),
+            });
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, reader))
+            {
+                Slot(Export(content)).Press();
+
+                Assert.Empty(context.Errors);
+                string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+                Assert.Contains(Squeezed("Pile type P4 A"), text);
+                Assert.Contains(Squeezed("Pile type P5"), text);
+            }
+        }
+
+        [Fact]
+        public void Export_IntoAFolderWithALongPath_SavesTheWarningsPageUnderItsShortName()
+        {
+            // The sheet's own name was shortened in the dialog; the page's, with the project's name, would pass Windows' limit.
+            string deep = _folder;
+            while (deep.Length < 215) deep = Path.Combine(deep, new string('d', Math.Min(40, 224 - deep.Length)));
+            Directory.CreateDirectory(deep);
+            var context = new Context { Answer = name => Path.Combine(deep, "s.pdf") };
+            using (RebarXContent content = Content(context, Warned()))
+            {
+                Slot(Export(content)).Press();
+
+                Assert.Empty(context.Errors);
+                Assert.Equal(new[] { "s.pdf", "Warnings.pdf" }, Directory.GetFiles(deep).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+            }
+        }
+
+        [Fact]
         public void Export_WithNoWarning_SavesNoPage_AndSaysAnEarlierOneIsOld()
         {
             string page = Path.Combine(_folder, "Bridge - Warnings.pdf");
