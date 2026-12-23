@@ -106,9 +106,12 @@ namespace mbi.gallery
                 // run; and when they fail, so only the tables' own findings are shown.
                 foreach (Scenario issues in Issues(pack.Item1, theme)) yield return issues;
                 yield return NoSheet2(pack.Item1, theme);
+                yield return ListsTooLong(pack.Item1, theme);
             }
             yield return NoSheet2("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
             yield return NoSheet2("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
+            yield return ListsTooLong("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
+            yield return ListsTooLong("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             foreach (Scenario scenario in TypeRowStates()) yield return scenario;
         }
 
@@ -394,6 +397,20 @@ namespace mbi.gallery
                 return OpenTakingData(theme, Tables(types));
             }, RebarXContent.PileTypesPage, BoxSizes, after: ShowSheet);
 
+        // Sheet 2 stopped by 100 references and 100 lines of project notes (#1776 item 1): its longest sentence, which names both.
+        private static Scenario ListsTooLong(string pack, WindowTheme theme) =>
+            Make(pack + "-lists-too-long", () =>
+            {
+                InMemoryTableStore tables = Tables(newWorkbook: false);
+                TableSchema references = RebarXTables.References;
+                tables.Remove(references.TableId);
+                tables.Add(references.TableId, references.DefaultName, TableSheetLayout.HeaderRow, references.Columns.Select(c => c.Header).ToArray(),
+                           Enumerable.Range(1, 100).Select(i => Row("GENERAL ARRANGEMENT", "GA-" + i)).ToList());
+                tables.SetCell(RebarXTables.Settings.TableId, TableSheetLayout.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes),
+                               CellValue.FromText(string.Join("\n", Enumerable.Range(1, 100).Select(i => "Note " + i))));
+                return OpenTakingData(theme, tables);
+            }, RebarXContent.PileTypesPage, BoxSizes, after: ShowSheet);
+
         // The Drawing tab on Sheet 2 (#1315), as a click on its view picker chooses it (#1357 fault e: the sheet opened
         // zoomed in on its top-left in Excel).
         private static void ShowSheet(Form form)
@@ -624,6 +641,10 @@ namespace mbi.gallery
             return copy;
         }
 
+        // A row typed short, blank to its table's last column, so a column appended to the table leaves the row whole (#1501).
+        private static CellValue[] Full(CellValue[] row, TableSchema schema) =>
+            row.Concat(Enumerable.Repeat(CellValue.Empty, schema.Columns.Count - row.Length)).ToArray();
+
         private static CellValue[] Row(params object[] cells) =>
             cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();
 
@@ -680,7 +701,7 @@ namespace mbi.gallery
             if (runsEndInOneZone)
             {
                 zones = new[] { Row("P1", 1, 3000, 20, 25), Row("P1", 2, 12500, 20, 20), Row("P1", 3, 2500, 10, 16) }
-                    .Concat(zones.Where(z => z[0].Text != "P1")).ToList();
+                    .Select(z => Full(z, RebarXTables.LongitudinalZones)).Concat(zones.Where(z => z[0].Text != "P1")).ToList();
                 settings[SettingsColumn(RebarXTables.Words(PileTables.SizeChangeLapPosition))] = CellValue.FromText(RebarXTables.Words(nameof(SizeChangeLapPosition.LowerBarsRunUp)));
             }
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);

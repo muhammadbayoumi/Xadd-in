@@ -642,6 +642,8 @@ namespace mbi.rebarx.ui.drawing
                 Labels.TryGetValue(id, out string label);
                 blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes.Count, revisions, references)));
             }
+            double over = blocks.Sum(b => b.Fills ? SheetBlocks.LabelBandMm : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
+            if (over > 1e-9) throw ListsTooLong(over);     // the hair's tolerance SheetBlocks.Stack allows
             IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn, blocks, SheetBlocks.GapMm);
 
             var layers = new List<Layer>
@@ -657,6 +659,21 @@ namespace mbi.rebarx.ui.drawing
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
         }
+
+        // The refusal of blocks that need more height than their column has, marked with how much more, in mm, so the window
+        // can name the list to shorten (#1776 item 1). The references and the notes are the only blocks that grow without end.
+        private static ArgumentException ListsTooLong(double over)
+        {
+            var refusal = new ArgumentException(string.Format(CultureInfo.InvariantCulture,
+                "The blocks need {0:0.##} mm more than their column has: the references and the notes are too long.", over));
+            refusal.Data[ListsOverKey] = over;
+            return refusal;
+        }
+
+        /// <summary>How much more height the blocks need than their column has, in mm, or null for any other refusal.</summary>
+        internal static double? ListsOver(Exception refusal) => refusal?.Data[ListsOverKey] as double?;
+
+        private const string ListsOverKey = "rebarx.lists-over";
 
         // Each block's height from its content (SheetBlockContent's heights, the example's).
         private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references)

@@ -515,6 +515,70 @@ namespace RebarX.UI.Tests
             }
         }
 
+        [Theory]
+        [InlineData(200, 1, "the References table")]
+        [InlineData(1, 200, "Project notes in Settings")]
+        [InlineData(35, 35, "the References table or Project notes in Settings")]
+        [InlineData(100, 100, "the References table and Project notes in Settings")]
+        public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
+        {
+            // The lists beside the drawings overfill their column: the view and the export name the list whose shortening is
+            // enough, and the words go once it is shorter (#1776 item 1).
+            string why = "P1 has no Sheet 2: the lists beside the drawings don't fit on it. Shorten " + shorten + ".";
+            Reader reader = Lists(references, notes);
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Choices(body)[1].Checked = true;
+                Assert.Equal(why, SheetCanvas(body).NoSceneText);
+                Assert.Equal(why, Slot(Export(content)).ReasonText);
+
+                reader.Add(ListTables(1, 1));
+                PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
+                                              .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
+                Assert.True(Slot(recognize).Press());
+                Choices(body)[1].Checked = true;
+                Assert.NotNull(SheetCanvas(body).Scene);
+                Assert.Null(SheetCanvas(body).NoSceneText);
+                Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
+            }
+        }
+
+        [Fact]
+        public void SheetView_WhereTheListsAreTooLong_SaysSoOfSheet3Too()
+        {
+            Reader reader = FourCuts();
+            reader.Add(ListTables(200, 1));
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
+                Choices(body)[2].Checked = true;
+                Assert.Equal("P5 has no Sheet 3: the lists beside the drawings don't fit on it. Shorten the References table.",
+                             body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5").NoSceneText);
+            }
+        }
+
+        private static DrawingCanvas SheetCanvas(Panel body) =>
+            body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1");
+
+        // The example with that many references and lines of project notes.
+        private static Reader Lists(int references, int notes)
+        {
+            Reader reader = Reader.Example();
+            reader.Add(ListTables(references, notes));
+            return reader;
+        }
+
+        private static TableSnapshot[] ListTables(int references, int notes) => new[]
+        {
+            Sheet.Read(RebarXTables.References, Enumerable.Range(1, references).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray()),
+            Example.Settings(Example.SettingsRow().Concat(new object[]
+            {
+                Typed[0], Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),
+            }).ToArray()),
+        };
+
         [Fact]
         public void NoSheetWords_SayOnlyWhatIsKnown()
         {
