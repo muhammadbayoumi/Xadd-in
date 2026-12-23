@@ -347,6 +347,25 @@ namespace RebarX.Core.Tests
             Assert.Empty(Expect.Type(schedule, "P1").Bars);
         }
 
+        /// <summary>The coordinator on #1886: a type with no zones yet has no count to miss either; a count typed wrong still warns.</summary>
+        [Theory]
+        [InlineData(false, null, IssueSeverity.Info)]
+        [InlineData(true, null, IssueSeverity.Warning)]
+        [InlineData(false, 2.5, IssueSeverity.Warning)]
+        public void A_blank_pile_count_is_information_until_the_type_has_a_zone(bool ring, double? count, IssueSeverity severity)
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, count);
+            input.Piles.Clear();
+            input.Longitudinal.Clear();
+            input.Spiral.Clear();
+            if (!ring) input.Rings.Clear();
+
+            Issue issue = Expect.Single(input.Build(), PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
+            Assert.Equal(severity, issue.Severity);
+        }
+
         /// <summary>A pitch or a ring spacing no more than its bar: the turns run into each other. The drawing stops; the bars stay listed.</summary>
         [Theory]
         [InlineData(10, 2000, PileTables.Pitch)]
