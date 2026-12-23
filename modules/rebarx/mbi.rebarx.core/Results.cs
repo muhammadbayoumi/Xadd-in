@@ -810,6 +810,26 @@ namespace mbi.rebarx.core
         /// </summary>
         public double? CutOff { get; }
 
+        /// <summary>
+        /// The toes of the type's piles, m: the deepest, <see cref="PileRange.Least"/>, and the highest, <see cref="PileRange.Most"/>
+        /// (#1523, the owner's «D المدى»). Null unless every pile of the type has a cut-off and a toe V-01 accepts, the toe not
+        /// above the cut-off, or when the piles table has no row of the type. The piles need not share one cut-off.
+        /// </summary>
+        public PileRange Toe { get; internal set; }
+
+        /// <summary>
+        /// The shaft below the cage, mm, the least and the most of the type's piles: each pile's cut-off less its toe, less the
+        /// cage's length; 0 where the cage runs past the toe, which P-05 reports. Null where <see cref="Toe"/> is, and when V-01
+        /// refused the cage's length.
+        /// </summary>
+        public PileRange BelowCage { get; internal set; }
+
+        /// <summary>
+        /// The bottom cover the type takes, mm: its own, or Settings', which a blank makes
+        /// <see cref="PilePreferences.DefaultBottomCover"/>. Null when V-01 refused it.
+        /// </summary>
+        public double? BottomCover { get; internal set; }
+
         /// <summary>The steel in one pile, kg, from the bars computed.</summary>
         public double KgPerPile { get; }
 
@@ -822,6 +842,22 @@ namespace mbi.rebarx.core
         {
             return Blocked.Contains(role);
         }
+    }
+
+    /// <summary>The least and the most of a value over a type's piles, alike where they all have one (#1523).</summary>
+    public sealed class PileRange
+    {
+        internal PileRange(double least, double most)
+        {
+            Least = least;
+            Most = most;
+        }
+
+        /// <summary>The least value; for a level, the deepest.</summary>
+        public double Least { get; }
+
+        /// <summary>The most; for a level, the highest.</summary>
+        public double Most { get; }
     }
 
     /// <summary>
