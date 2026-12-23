@@ -14,7 +14,8 @@ namespace mbi.platform.editing
         /// <param name="firstColumn">Its first column, counted from 1.</param>
         /// <param name="headers">Its header row's texts, as Excel shows them, from its first column on.</param>
         /// <param name="lastRow">Its last row, the total row included.</param>
-        public ExistingTable(string name, int headerRow, int firstColumn, IReadOnlyList<string> headers, int lastRow)
+        /// <param name="showsTotalRow">Whether its last row is a total row.</param>
+        public ExistingTable(string name, int headerRow, int firstColumn, IReadOnlyList<string> headers, int lastRow, bool showsTotalRow = false)
         {
             if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A table name is required.", nameof(name));
             if (headers == null || headers.Count == 0 || headers.Any(h => h == null))
@@ -30,6 +31,7 @@ namespace mbi.platform.editing
             FirstColumn = firstColumn;
             Headers = Array.AsReadOnly(headerCopy);
             LastRow = lastRow;
+            ShowsTotalRow = showsTotalRow;
         }
 
         /// <summary>The Excel table's name.</summary>
@@ -49,13 +51,16 @@ namespace mbi.platform.editing
 
         /// <summary>Its last row, the total row included.</summary>
         public int LastRow { get; }
+
+        /// <summary>Whether its last row is a total row.</summary>
+        public bool ShowsTotalRow { get; }
     }
 
     /// <summary>A table of the module's that a rewrite in place keeps (design 4.6 rule 3).</summary>
     public sealed class KeptTable
     {
         internal KeptTable(string name, string foundName, int oldHeaderRow, int oldLastRow,
-                           int newHeaderRow, int newLastRow, bool resizeBeforeRowChanges)
+                           int newHeaderRow, int newLastRow, bool keepsTotalRow)
         {
             Name = name;
             FoundName = foundName;
@@ -63,7 +68,8 @@ namespace mbi.platform.editing
             OldLastRow = oldLastRow;
             NewHeaderRow = newHeaderRow;
             NewLastRow = newLastRow;
-            ResizeBeforeRowChanges = resizeBeforeRowChanges;
+            KeepsTotalRow = keepsTotalRow;
+            ResizeBeforeRowChanges = !keepsTotalRow && newLastRow - newHeaderRow < oldLastRow - oldHeaderRow;
         }
 
         /// <summary>The module's name for it.</summary>
@@ -88,8 +94,15 @@ namespace mbi.platform.editing
         public int NewLastRow { get; }
 
         /// <summary>
+        /// Whether it shows a total row and the module's table has one. Its total row then stays on, and the row changes
+        /// inside it, right above the total row, give it its new height: it is never resized. Excel leaves on, with no error,
+        /// a total row that a formula elsewhere refers to, and turning one off moves the cells under it (#1767).
+        /// </summary>
+        public bool KeepsTotalRow { get; }
+
+        /// <summary>
         /// Whether it shrinks, and so is resized to its new height at its old header row before the row changes. One
-        /// that grows or keeps its height is resized after them, at its new place.
+        /// that grows or keeps its height is resized after them, at its new place. Never true with <see cref="KeepsTotalRow"/>.
         /// </summary>
         public bool ResizeBeforeRowChanges { get; }
     }
@@ -496,15 +509,17 @@ namespace mbi.platform.editing
     /// a rewrite in place, the module's tables deleted first, the whole rows then inserted or deleted, and the tables
     /// kept and resized. After the row changes every kept table's header sits on its row in <see cref="Layout"/>, and
     /// whatever lies under the old results lies under the new ones. The rows change in the gaps between the tables,
-    /// never through one (rule 3), as long as the host carries a rewrite in place out in this order:
+    /// never through one (rule 3), except right above the total row of a table that keeps it
+    /// (<see cref="KeptTable.KeepsTotalRow"/>), as long as the host carries a rewrite in place out in this order:
     /// <list type="number">
     /// <item><description>rename the kept tables found under another name (<see cref="KeptTable.FoundName"/>);</description></item>
     /// <item><description>delete <see cref="TablesToDelete"/>;</description></item>
+    /// <item><description>turn off the total row of every kept table without <see cref="KeptTable.KeepsTotalRow"/>;</description></item>
     /// <item><description>resize the kept tables that shrink (<see cref="KeptTable.ResizeBeforeRowChanges"/>);</description></item>
     /// <item><description>make <see cref="RowChanges"/>, in order;</description></item>
-    /// <item><description>resize the kept tables that grow;</description></item>
+    /// <item><description>resize the other kept tables without <see cref="KeptTable.KeepsTotalRow"/>;</description></item>
     /// <item><description>clear <see cref="ClearRanges"/>;</description></item>
-    /// <item><description>write the stamp, with <see cref="Layout"/>'s <see cref="ResultSheetLayout.LastRow"/> as its results row, the titles and lines, and each kept table's headers, number formats, body and total row, and create every other table.</description></item>
+    /// <item><description>write the stamp, with <see cref="Layout"/>'s <see cref="ResultSheetLayout.LastRow"/> as its results row, the titles and lines, each kept table's headers, number formats and body, create every other table, and only then show and write the total rows (#1765).</description></item>
     /// </list>
     /// </summary>
     public sealed class ResultSheetPlan
@@ -857,7 +872,7 @@ namespace mbi.platform.editing
                 anchors.Add(new KeyValuePair<ExistingTable, ResultBlockLayout>(old, place));
                 widths.Add(table.Columns.Count);
                 kept.Add(new KeptTable(table.Name, old.Name, old.HeaderRow, old.LastRow, place.HeaderRow, place.LastRow,
-                                       place.LastRow - place.HeaderRow < old.LastRow - old.HeaderRow));
+                                       old.ShowsTotalRow && place.TotalRow != 0));
             }
 
             // Deleted, each under its name on the sheet: the blocks' tables not kept, in the blocks' order; then every
@@ -912,8 +927,16 @@ namespace mbi.platform.editing
                 ExistingTable old = anchors[k].Key;
                 ResultBlockLayout place = anchors[k].Value;
                 int delta = (lowerNew - place.HeaderRow) - (lowerOld - old.HeaderRow);
+                // A table that keeps its total row takes its own rows inside it, right above that row, and only the rest in the
+                // gap under it.
+                bool keepsTotalRow = kept[k].KeepsTotalRow;
+                int inside = keepsTotalRow ? (place.LastRow - place.HeaderRow) - (old.LastRow - old.HeaderRow) : 0;
+                delta -= inside;
                 if (delta > 0 && !(k == anchors.Count - 1 && nothingBelow)) changes.Add(RowChange.Insert(old.LastRow + 1, delta));
-                else if (delta < 0) changes.Add(RowChange.Delete(old.HeaderRow + place.LastRow - place.HeaderRow + 1, -delta));
+                else if (delta < 0)
+                    changes.Add(RowChange.Delete(keepsTotalRow ? old.LastRow + 1 : old.HeaderRow + place.LastRow - place.HeaderRow + 1, -delta));
+                if (inside > 0) changes.Add(RowChange.Insert(old.LastRow, inside));
+                else if (inside < 0) changes.Add(RowChange.Delete(old.LastRow + inside, -inside));
                 lowerOld = old.HeaderRow;
                 lowerNew = place.HeaderRow;
             }

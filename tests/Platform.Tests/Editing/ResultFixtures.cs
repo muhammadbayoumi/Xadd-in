@@ -86,7 +86,7 @@ namespace Platform.Tests.Editing
             List<ExistingTable> tables = sheet.Blocks
                 .Select((block, i) => (block.Table, Place: layout.Blocks[i]))
                 .Where(x => x.Table != null)
-                .Select(x => new ExistingTable(x.Table.Name, x.Place.HeaderRow, 1, x.Table.Columns.Select(c => c.Header).ToList(), x.Place.LastRow))
+                .Select(x => new ExistingTable(x.Table.Name, x.Place.HeaderRow, 1, x.Table.Columns.Select(c => c.Header).ToList(), x.Place.LastRow, x.Place.TotalRow != 0))
                 .Concat(userTables)
                 .ToList();
             return new ExistingSheet(name ?? sheet.Name, StampValue2(stamp, resultsLastRow: layout.LastRow), tables, layout.LastRow + below);
@@ -117,14 +117,14 @@ namespace Platform.Tests.Editing
         public static ExistingSheet Renamed(ExistingSheet sheet, string from, string to) =>
             new ExistingSheet(sheet.Name, sheet.StampValue2,
                               sheet.Tables.Select(t => t.Name != from ? t
-                                  : new ExistingTable(to, t.HeaderRow, t.FirstColumn, t.Headers, t.LastRow)).ToList(),
+                                  : new ExistingTable(to, t.HeaderRow, t.FirstColumn, t.Headers, t.LastRow, t.ShowsTotalRow)).ToList(),
                               sheet.LastUsedRow);
 
         /// <summary>The same sheet with one of its tables' headers replaced, as the module finds a sheet an older version wrote.</summary>
         public static ExistingSheet WithHeaders(ExistingSheet sheet, string table, params string[] headers) =>
             new ExistingSheet(sheet.Name, sheet.StampValue2,
                               sheet.Tables.Select(t => t.Name != table ? t
-                                  : new ExistingTable(t.Name, t.HeaderRow, t.FirstColumn, headers, t.LastRow)).ToList(),
+                                  : new ExistingTable(t.Name, t.HeaderRow, t.FirstColumn, headers, t.LastRow, t.ShowsTotalRow)).ToList(),
                               sheet.LastUsedRow);
 
         /// <summary>A sheet that is not the module's: something else in A1.</summary>

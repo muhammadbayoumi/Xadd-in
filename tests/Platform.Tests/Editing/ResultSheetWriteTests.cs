@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using Xunit;
@@ -117,6 +118,26 @@ namespace Platform.Tests.Editing
             Assert.Equal("General", ResultSheetWrite.GeneralFormat);
         }
 
+        // Excel keeps a number written into a table's total row as text, so a SUM over it is 0; a formula stays a number (#1767).
+        [Theory]
+        [InlineData(5207.8, "=5207.8")]
+        [InlineData(0, "=0")]
+        [InlineData(-0.1, "=-0.1")]
+        public void A_total_is_written_as_a_formula_in_any_culture(double total, string written)
+        {
+            var columns = new[] { new ResultColumn("Size", ResultColumnKind.Text), new ResultColumn("Mass", ResultColumnKind.Number), new ResultColumn("Note", ResultColumnKind.Number) };
+            var table = new ResultTable("RebarX_MassBySize", columns, new[] { Row(T("H12"), N(1), CellValue.Empty) }, Row(T("Total"), N(total), CellValue.Empty));
+            var sheet = new ResultSheet("RebarX BBS", new[] { new ResultBlock("Mass", null, table) });
+            CultureInfo before = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                object[,] values = AddedWrite(sheet).Tables.Single().TotalValues;
+                Assert.Equal(new object[] { "Total", written, null }, new[] { values[0, 0], values[0, 1], values[0, 2] });
+            }
+            finally { CultureInfo.CurrentCulture = before; }
+        }
+
         [Fact]
         public void A_total_row_is_written_apart_from_the_values()
         {
@@ -126,7 +147,7 @@ namespace Platform.Tests.Editing
             Assert.Equal(32, bySize.TotalRow);
             Assert.Equal(new SheetRange(29, 31, 1, 2), bySize.Range);
             Assert.Equal("Total", bySize.TotalValues[0, 0]);
-            Assert.Equal(21.0, bySize.TotalValues[0, 1]);
+            Assert.Equal("=21", bySize.TotalValues[0, 1]);
             Assert.Equal(1, bySize.TotalValues.GetLength(0));
             Assert.DoesNotContain(write.Values, v => v.Range.FirstRow <= 32 && v.Range.LastRow >= 32);
 
