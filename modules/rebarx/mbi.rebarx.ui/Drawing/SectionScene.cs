@@ -30,22 +30,22 @@ namespace mbi.rebarx.ui.drawing
         /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
         /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
         /// overlaps a size-change lap, and a bundle has two or three (#1501): all are drawn, side by side and touching. Each layer takes a role
-        /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
-        /// type.
+        /// (<see cref="PileRoles"/>). A bar type left out is not drawn (#1839). A type whose drawing stops
+        /// (<see cref="PileTypeSchedule.DrawingStops"/>) is not drawn at all: its caller skips it.
         /// </summary>
         /// <param name="type">The pile type's bars, as the core computed them.</param>
         /// <param name="cut">The cut, from <see cref="PileSections.Cuts"/>.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="cut"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped one of the type's bar types, or the spiral's inside diameter is unknown.
+        /// The type's drawing stops (<see cref="PileTypeSchedule.DrawingStops"/>).
         /// </exception>
         public static Scene Draw(PileTypeSchedule type, SectionCut cut, string version)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (cut == null) throw new ArgumentNullException(nameof(cut));
             if (!PileScenes.Drawable(type))
-                throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
+                throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
 
             // The pile: a filled disc the full size of its diameter, as the elevation fills its concrete (#1258, choice A), so
             // the two share one role and one wash on screen and on paper; and its outline.
@@ -92,7 +92,7 @@ namespace mbi.rebarx.ui.drawing
 
             // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
             // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
-            if (type.LongitudinalZones.Any(zone => zone.BarsPerBundle > 1))
+            if (PileScenes.LongitudinalZones(type).Any(zone => zone.BarsPerBundle > 1))
                 layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
                 {
                     new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,

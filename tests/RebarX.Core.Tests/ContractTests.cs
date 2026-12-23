@@ -129,6 +129,7 @@ namespace RebarX.Core.Tests
                 { "ConcreteGradeUnusable", "K-08" },
                 { "ConcreteGradeAsCube", "K-09" },
                 { "BundleLapShort", "K-10" },
+                { "CageShorterThanDiameter", "V-06" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },
                 { "PileWithoutMark", "P-02" },

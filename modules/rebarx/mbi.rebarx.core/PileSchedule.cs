@@ -8,9 +8,10 @@ namespace mbi.rebarx.core
     /// <summary>The bar schedule of every pile type, and the issues found on the way.</summary>
     public sealed class PileSchedule
     {
-        internal PileSchedule(IEnumerable<PileTypeSchedule> types, IEnumerable<SchedulePile> piles, IEnumerable<Issue> issues,
+        internal PileSchedule(PilePreferences preferences, IEnumerable<PileTypeSchedule> types, IEnumerable<SchedulePile> piles, IEnumerable<Issue> issues,
                               KeyPlanPiles? keyPlanPiles, CheckedInputs inputs)
         {
+            Preferences = preferences;
             Inputs = inputs;
             KeyPlanPiles = keyPlanPiles;
             Types = new ReadOnlyCollection<PileTypeSchedule>(types.ToList());
@@ -21,6 +22,12 @@ namespace mbi.rebarx.core
                 total += type.KgTotal;
             KgTotal = total;
         }
+
+        /// <summary>
+        /// The settings the schedule was made with: as typed, but for a value that could not be used, which is the one V-01 says
+        /// was taken in its place (#1839). What prints a setting beside the bars reads it here (<see cref="SheetNotes"/>).
+        /// </summary>
+        public PilePreferences Preferences { get; }
 
         /// <summary>The pile types that could be scheduled, in table order, with their bars.</summary>
         public IReadOnlyList<PileTypeSchedule> Types { get; }
@@ -64,12 +71,29 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// True when no Error was found: every row was read, every check was made, and every bar of every pile type is
-        /// in the schedule.
+        /// True when no Error was found and nothing was left out: every bar of every pile type is in the schedule.
         /// </summary>
         public bool IsComplete
         {
-            get { return Issues.All(i => i.Severity != IssueSeverity.Error); }
+            get { return !Issues.Any(LeavesOut); }
+        }
+
+        /// <summary>
+        /// Whether something typed is not in the schedule for this issue (#1839): an Error; bars or a drawing left out; a row
+        /// left out, or a ring with no room; or a value with nothing used in its place.
+        /// </summary>
+        private static bool LeavesOut(Issue issue)
+        {
+            if (issue.Severity == IssueSeverity.Error || issue.Blocks.Count > 0) return true;
+            switch (issue.RuleId)
+            {
+                case PileRules.TypeWithoutMark:
+                case PileRules.TypeMarkRepeated:
+                case PileRules.UnknownType:
+                case PileRules.NoRoom: return true;
+                case PileRules.ValueImpossible: return !issue.Data.ContainsKey(UsablePreferences.UsedKey);
+                default: return false;
+            }
         }
 
         /// <summary>Builds the schedule. Data problems come back as <see cref="Issues"/>, never as exceptions.</summary>

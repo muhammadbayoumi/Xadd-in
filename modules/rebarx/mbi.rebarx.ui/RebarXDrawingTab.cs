@@ -416,15 +416,16 @@ namespace mbi.rebarx.ui
             _context?.Redraw();
         }
 
-        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). An Error's line is a link to
-        // the issues that stop the type (#1439); a proportion's is words alone, as the drawings leave that type out by a rule of
-        // their own and no issue need say it. A type's line stays the control it was while its words do.
+        // Each type left out, with its reason, one to a line (the owner's answer, #310 -7736065657). Its line is a link to
+        // the issues that stop the type (#1439), as where its bars run into each other (#1839); a proportion's is words alone, as
+        // the drawings leave that type out by a rule of their own and no issue need say it. A type's line stays the control it
+        // was while its words do.
         private Label[] NotDrawnLines(PileDrawings drawings)
         {
             if (drawings == null) return new Label[0];
             return drawings.LeftOut.Select(type =>
             {
-                string words = "Not drawn: " + type.Mark + " (" + type.Reason + ")";
+                string words = "Not drawn: " + type.Mark + " (" + type.Why + ")";
                 return _notDrawn.FirstOrDefault(line => InBody(line) && line.Text == words) ?? NotDrawnLine(type, words);
             }).ToArray();
         }
@@ -432,7 +433,7 @@ namespace mbi.rebarx.ui
         private Label NotDrawnLine(PileLeftOut type, string words)
         {
             Label line = null;
-            if (type.Reason == PileLeftOutReason.Error && ShowWhatStops != null)
+            if (type.Reason != PileLeftOutReason.Proportion && ShowWhatStops != null)
             {
                 LinkLine link = _context.CreateLink(words);
                 string mark = type.Mark;
@@ -647,8 +648,12 @@ namespace mbi.rebarx.ui
         /// <param name="refusal">What the sheet's making threw.</param>
         internal static string NoSheetText(string mark, string sheet, PileTypeSchedule type, Exception refusal)
         {
-            string why = RebarXSheet2.IsNoFit(refusal) ? "its drawings don't fit on the sheet"
-                : !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type)) ? "its Cage length is too long or too short to draw on the sheet"
+            bool noFit = RebarXSheet2.IsNoFit(refusal), proportion = !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type));
+            // A cage shorter than the pile is wide is named, with the unit it was likely typed without (#1839).
+            string why = (noFit || proportion) && PileScenes.ShortCage(type) != null ? PileScenes.ShortCage(type)
+                : RebarXSheet2.IsDetailsTooWide(refusal) ? "the ring and spiral details of a " + type.Row.Diameter.ToString("#,0.###", CultureInfo.InvariantCulture) + " mm pile don't fit on the sheet"
+                : noFit ? "its drawings don't fit on the sheet"
+                : proportion ? "its Cage length is too long or too short to draw on the sheet"
                 : "RebarX couldn't draw it";
             return mark + " has no " + sheet + ": " + why + ".";
         }
@@ -676,8 +681,8 @@ namespace mbi.rebarx.ui
         {
             double? over = RebarXSheet2.ListsOver(refusal);
             if (over == null) return NoSheetText(mark, sheet, type, refusal);
-            int projectLines = SheetNotes.Lines(type, project.Preferences, project.Notes).Count
-                             - SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()).Count;
+            int projectLines = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes).Count
+                             - SheetNotes.Lines(type, project.Schedule.Preferences, Array.Empty<string>()).Count;
             return ListsTooLongText(mark, sheet, over.Value, project.References.Count, projectLines);
         }
 
@@ -732,22 +737,48 @@ namespace mbi.rebarx.ui
             _noSheet = null;
             PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             if (type == null) return null;
+            _sheet = Compose(type, project, out _noSheet);
+            return _sheet;
+        }
+
+        // A type's sheet 2, or null with the reason where it does not compose.
+        private Sheet Compose(PileTypeSchedule type, TabRead project, out string noSheet)
+        {
+            noSheet = null;
             try
             {
                 // The notes block: the model's notes for the type, then the project's (#1450).
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Preferences, project.Notes);
-                _sheet = RebarXSheet2.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
-                                         project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
+                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes);
+                Sheet sheet = RebarXSheet2.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
+                                              project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
-                if (leftOut != null) _context?.Log?.Warning("RebarX drew sheet 2 of pile type " + mark + " without its spiral and ring details. " + leftOut);
+                if (leftOut != null) _context?.Log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
+                return sheet;
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The type alone: a message may hold a cell's text.
-                _context?.Log?.Warning("RebarX has no sheet 2 of pile type " + mark + " (" + ex.GetType().Name + ").");
-                _noSheet = WhyNoSheet(mark, SheetView, type, project, ex);
+                _context?.Log?.Warning("RebarX has no sheet 2 of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
+                noSheet = WhyNoSheet(type.Mark, SheetView, type, project, ex);
+                return null;
             }
-            return _sheet;
+        }
+
+        // Why each type that is drawn has no sheet, by its mark, for the warnings page (#1858; the coordinator's ruling on
+        // case 13, #1839). Every type's sheets are composed to know it, once for a read of the tables.
+        private IReadOnlyDictionary<string, string> NoSheets(TabRead project)
+        {
+            if (project.NoSheets != null) return project.NoSheets;
+            var none = new Dictionary<string, string>(PileMarks.Comparer);
+            foreach (PileTypeSchedule type in project.Schedule.Types)
+            {
+                if (none.ContainsKey(type.Mark) || project.Drawings.LeftOut.Any(l => PileMarks.Comparer.Equals(l.Mark, type.Mark))) continue;
+                string why;
+                Compose(type, project, out why);
+                if (why == null && RebarXSheet3.Needed(type)) ComposeSections(type, project, out why);
+                if (why != null) none.Add(type.Mark, why);
+            }
+            return project.NoSheets = none;
         }
 
         // The chosen type's sections sheet (#1521), or null where it has none, the reads are not usable, or the sheet does not
@@ -763,19 +794,27 @@ namespace mbi.rebarx.ui
             _noSectionsSheet = null;
             PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             if (type == null || !RebarXSheet3.Needed(type)) return null;
+            _sectionsSheet = ComposeSections(type, project, out _noSectionsSheet);
+            return _sectionsSheet;
+        }
+
+        // A type's sections sheet, or null with the reason where it does not compose.
+        private Sheet ComposeSections(PileTypeSchedule type, TabRead project, out string noSheet)
+        {
+            noSheet = null;
             try
             {
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Preferences, project.Notes);
-                _sectionsSheet = RebarXSheet3.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
-                                                 project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
+                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes);
+                return RebarXSheet3.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
+                                       project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The type alone: a message may hold a cell's text.
-                _context?.Log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + mark + " (" + ex.GetType().Name + ").");
-                _noSectionsSheet = WhyNoSheet(mark, SectionsSheetView, type, project, ex);
+                _context?.Log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
+                noSheet = WhyNoSheet(type.Mark, SectionsSheetView, type, project, ex);
+                return null;
             }
-            return _sectionsSheet;
         }
 
         // The sections sheet's file beside the chosen one: its name with the " - Sheet 2" FileBaseName ends it with made
@@ -839,7 +878,7 @@ namespace mbi.rebarx.ui
             // Of the read the sheets were made of, so before the dialog.
             TabRead project = Current(ReadsShown());
             if (project == null) return;
-            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut);
+            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, NoSheets(project));
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;
@@ -1075,8 +1114,8 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// What one read of the tables gives the tab: the drawings the body shows, and what every sheet 2 of the read is made
-        /// of, the schedule, the Settings it was built with, the title block, the notes, the parties, the revisions, the
-        /// references and the version.
+        /// of, the schedule and the Settings it was built with (PileSchedule.Preferences, #1839), the title block, the notes, the
+        /// parties, the revisions, the references and the version.
         /// </summary>
         private sealed class TabRead
         {
@@ -1085,7 +1124,6 @@ namespace mbi.rebarx.ui
                 PileInput input = read.Input;
                 Read = read;
                 Schedule = read.Schedule;
-                Preferences = input.Project.Preferences;
                 Drawings = drawings;
                 Notes = input.ProjectNotes;
                 Parties = input.Parties;
@@ -1102,7 +1140,6 @@ namespace mbi.rebarx.ui
             // What the core made of the tables, which the warnings page is made of (#1839).
             internal RebarXRead Read { get; }
             internal PileSchedule Schedule { get; }
-            internal PilePreferences Preferences { get; }
             internal PileDrawings Drawings { get; }
             internal IReadOnlyList<string> Notes { get; }
             internal IReadOnlyList<Party> Parties { get; }
@@ -1111,6 +1148,9 @@ namespace mbi.rebarx.ui
             internal string Version { get; }
             internal string Name { get; }
             internal TitleBlock Title { get; }
+
+            // Why each drawn type with no sheet has none, once an export asked (RebarXDrawingTab.NoSheets).
+            internal IReadOnlyDictionary<string, string> NoSheets { get; set; }
 
             // The type the tab shows first: the first PileDrawings.Draw draws, by its own rule.
             internal string FirstDrawn => Drawings.Types.Count == 0 ? null : Drawings.Types[0].Mark;
