@@ -209,6 +209,8 @@ namespace mbi.platform.window
                     part.Line.BackColor = theme.Background;
                 }
                 _colours.ApplyTo(part.Grid);
+                // One cell is selected at a time, and its ring shows it, as in the tables (#1887).
+                if (!_colours.IsContrast) part.Grid.DefaultCellStyle.SelectionBackColor = _colours.Background;
             }
             ColourProblems();
             AskForNativeParts();
@@ -567,7 +569,11 @@ namespace mbi.platform.window
                 if (e.Button == MouseButtons.Left && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)) EditBox(grid);
             };
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };
-            grid.CellPainting += (s, e) => PaintCell(grid, e);
+            grid.CellPainting += (s, e) =>
+            {
+                PaintCell(grid, e);
+                PaintRing(e);
+            };
             return grid;
         }
 
@@ -794,6 +800,16 @@ namespace mbi.platform.window
         /// blank with no fallback or any other value, a text "FALSE" too, which the read names as wrong.
         /// </summary>
         private static object Ticked(CellValue shown) => shown.Kind == CellKind.Boolean ? (object)shown.Boolean : null;
+
+        // The selected cell's ring, over what the cell draws and as high as its row (#1887).
+        private void PaintRing(DataGridViewCellPaintingEventArgs e)
+        {
+            if (_colours.IsContrast || _loading || e.RowIndex < 0 || e.ColumnIndex < 0 || (e.State & DataGridViewElementStates.Selected) == 0) return;
+            if (!e.Handled) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            e.Handled = true;
+            _colours.DrawRing(e.Graphics, new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width, e.CellBounds.Height - 1), _dpi,
+                              AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom);
+        }
 
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)
         {

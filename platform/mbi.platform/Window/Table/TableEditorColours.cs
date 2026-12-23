@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
+using mbi.platform.hosting;
 using Oxygen.Tokens;
 
 namespace mbi.platform.window
@@ -331,6 +332,22 @@ namespace mbi.platform.window
                 e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
             e.Handled = true;
             return true;
+        }
+
+        /// <summary>
+        /// Draws the selection's ring on the sides of <paramref name="cell"/> that ask for it, inside its bounds: 2 DIP wide,
+        /// as the window's keyboard focus ring (WindowRenderer.DrawFocus). The tables and the record call it (#1887).
+        /// </summary>
+        internal void DrawRing(Graphics g, Rectangle cell, int dpi, AnchorStyles sides)
+        {
+            int w = Math.Max(1, DpiScale.ToPixels(2, dpi));
+            using (var ring = new SolidBrush(SelectionRing))
+            {
+                if ((sides & AnchorStyles.Left) != 0) g.FillRectangle(ring, cell.X, cell.Y, w, cell.Height);
+                if ((sides & AnchorStyles.Right) != 0) g.FillRectangle(ring, cell.Right - w, cell.Y, w, cell.Height);
+                if ((sides & AnchorStyles.Top) != 0) g.FillRectangle(ring, cell.X, cell.Y, cell.Width, w);
+                if ((sides & AnchorStyles.Bottom) != 0) g.FillRectangle(ring, cell.X, cell.Bottom - w, cell.Width, w);
+            }
         }
 
         private static Color Over(Color under, Color over) => PackColours.Over(under, over);

@@ -13,9 +13,6 @@ namespace mbi.platform.window
     // keeps Windows' highlight and its error icon.
     public partial class TableEditor
     {
-        // The window's keyboard focus ring (WindowRenderer.DrawFocus), at 96 DPI.
-        private const int RingWidth = 2;
-
         private readonly Dictionary<string, Bitmap> _signs = new Dictionary<string, Bitmap>(StringComparer.Ordinal);
         private bool _manySelected;
 
@@ -51,16 +48,12 @@ namespace mbi.platform.window
             DataGridViewColumn after = Columns.GetNextColumn(column, DataGridViewElementStates.Visible, DataGridViewElementStates.None);
             int mark = before == null ? RowMarkWidth(e.RowIndex) : 0;
             var at = new Rectangle(e.CellBounds.X + mark, e.CellBounds.Y, e.CellBounds.Width - mark, e.CellBounds.Height - 1);
-            int w = Scaled(RingWidth);
-            using (var ring = new SolidBrush(_colours.SelectionRing))
-            {
-                if (before == null || !SelectionDrawnAt(e.RowIndex, before.Index)) e.Graphics.FillRectangle(ring, at.X, at.Y, w, at.Height);
-                if (after == null || !SelectionDrawnAt(e.RowIndex, after.Index)) e.Graphics.FillRectangle(ring, at.Right - w, at.Y, w, at.Height);
-                if (!SelectionDrawnAt(Rows.GetPreviousRow(e.RowIndex, DataGridViewElementStates.Visible), e.ColumnIndex))
-                    e.Graphics.FillRectangle(ring, at.X, at.Y, at.Width, w);
-                if (!SelectionDrawnAt(Rows.GetNextRow(e.RowIndex, DataGridViewElementStates.Visible), e.ColumnIndex))
-                    e.Graphics.FillRectangle(ring, at.X, at.Bottom - w, at.Width, w);
-            }
+            AnchorStyles sides = AnchorStyles.None;
+            if (before == null || !SelectionDrawnAt(e.RowIndex, before.Index)) sides |= AnchorStyles.Left;
+            if (after == null || !SelectionDrawnAt(e.RowIndex, after.Index)) sides |= AnchorStyles.Right;
+            if (!SelectionDrawnAt(Rows.GetPreviousRow(e.RowIndex, DataGridViewElementStates.Visible), e.ColumnIndex)) sides |= AnchorStyles.Top;
+            if (!SelectionDrawnAt(Rows.GetNextRow(e.RowIndex, DataGridViewElementStates.Visible), e.ColumnIndex)) sides |= AnchorStyles.Bottom;
+            _colours.DrawRing(e.Graphics, at, _dpi, sides);
         }
 
         // The width the bar or the role's edge takes at the start of the row's first cell.
