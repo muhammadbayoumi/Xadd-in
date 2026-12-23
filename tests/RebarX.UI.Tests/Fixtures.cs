@@ -93,7 +93,7 @@ namespace RebarX.UI.Tests
         /// </summary>
         public const double ModelKgTotal = 39563.68861483795;
 
-        public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+        public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
                                                           true, "BS 8666:2005", "Type", null, null);
 
@@ -178,8 +178,7 @@ namespace RebarX.UI.Tests
     {
         public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
         {
-            [PileTables.SizeChangeLapBar] = typeof(SizeChangeLapBar),
-            [PileTables.SizeChangeLapPosition] = typeof(SizeChangeLapPosition),
+            [PileTables.BarPastSizeChange] = typeof(BarPastSizeChange),
             [PileTables.AddedBarsStart] = typeof(AddedBarsStart),
             [PileTables.LapClearSpacing] = typeof(LapClearSpacing),
             [PileTables.RingDistribution] = typeof(RingDistribution),

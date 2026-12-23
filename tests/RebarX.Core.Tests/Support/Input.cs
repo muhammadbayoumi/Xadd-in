@@ -48,8 +48,7 @@ namespace RebarX.Core.Tests.Support
 
         public static PilePreferences With(double stock = 12000, double lapLong = 40, double lapSpiral = 60,
                                         double lapRing = 40, double minimum = 100,
-                                        SizeChangeLapBar lapBar = SizeChangeLapBar.Larger,
-                                        SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+                                        BarPastSizeChange pastSize = BarPastSizeChange.Larger,
                                         AddedBarsStart addedStart = AddedBarsStart.OneLapAbove,
                                         LapClearSpacing lapSpacing = LapClearSpacing.PairAsOneBar,
                                         RingDistribution rings = RingDistribution.FromTopWithBottomRing,
@@ -62,7 +61,7 @@ namespace RebarX.Core.Tests.Support
                                         double pastChangeLength = double.NaN,
                                         BundleLapStagger stagger = BundleLapStagger.OnePointThreeLaps)
         {
-            return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
+            return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, pastSize, addedStart, lapSpacing,
                                     rings, endTurns, roundAsCode, shapes, keyPlan, projection: projection, embedment: embedment,
                                     barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
                                     bundleLapStagger: stagger);
