@@ -44,6 +44,9 @@ namespace mbi.rebarx.ui
         private const int SectionHeightDip = 240;
         // The sheet's canvas: as high as the elevation's, so the A1 shows whole across the pane. The session's own value.
         private const int SheetHeightDip = 480;
+        // A sheet's canvas while it says why there is no sheet (#1748): room for the sentence on four lines, and short enough
+        // to be whole in the smallest window's pane. This session's own value, from the gallery's 600 x 400 picture.
+        internal const int NoSheetHeightDip = 120;
 
         /// <summary>The accessible name of the group of the tab's two views.</summary>
         internal const string ViewPickerName = "View";
@@ -457,6 +460,7 @@ namespace mbi.rebarx.ui
             }
             _sheetCanvas.NoSceneText = none;
             _sheetCanvas.Scene = scene;
+            FitHeight(_sheetCanvas, SheetHeightDip);
         }
 
         // Sets the canvases' scenes and names to the type's, making the section canvases again when their count differs. A
@@ -514,7 +518,8 @@ namespace mbi.rebarx.ui
 
         private static void FitHeight(DrawingCanvas canvas, int heightDip)
         {
-            int height = DpiScale.ToPixels(heightDip, canvas.Dpi);
+            bool words = canvas.Scene == null && canvas.NoSceneText != null;
+            int height = DpiScale.ToPixels(words ? NoSheetHeightDip : heightDip, canvas.Dpi);
             if (canvas.Height != height) canvas.Height = height;
         }
 

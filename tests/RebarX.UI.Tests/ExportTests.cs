@@ -454,6 +454,8 @@ namespace RebarX.UI.Tests
                 DrawingCanvas sheet = body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 2, P1");
                 Assert.Null(sheet.Scene);
                 Assert.Equal(why, sheet.NoSceneText);
+                // The words stand under the views, on screen in the smallest window: a sheet's height put them below its foot.
+                Assert.Equal(RebarXDrawingTab.NoSheetHeightDip * sheet.Dpi / 96, sheet.Height);
                 PageAction export = Export(content);
                 Assert.Equal((ButtonState.Inactive, why), (Slot(export).State, Slot(export).ReasonText));
                 Assert.Equal(why, Slot(export.Alternatives.Single()).ReasonText);
@@ -480,9 +482,12 @@ namespace RebarX.UI.Tests
                 Assert.Null(sheet.Scene);
                 Assert.Equal(why, sheet.NoSceneText);
 
+                Assert.Equal(RebarXDrawingTab.NoSheetHeightDip * sheet.Dpi / 96, sheet.Height);
+
                 picker.SelectedItem = "P1";
                 Assert.NotNull(sheet.Scene);
                 Assert.Null(sheet.NoSceneText);
+                Assert.Equal(480 * sheet.Dpi / 96, sheet.Height);
                 Assert.Null(Slot(Export(content)).ReasonText);
             }
         }
