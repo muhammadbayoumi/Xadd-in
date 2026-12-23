@@ -232,6 +232,17 @@ namespace RebarX.UI.Tests
             Assert.Equal(CellValue.FromText("1 error"), Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads)[0]);
         }
 
+        // Text in Cover is an Error of the table's own, which the module's findings do not hold.
+        [Fact]
+        public void A_cell_only_the_table_calls_an_error_is_counted_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(OneType(Sheet.Row("P1", 1200, "abc", 18000, 24), longitudinal: true));
+
+            Assert.Equal((1, 2), Counted(reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error · 2 warnings") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((1, 2), (Warnings(reads).Errors, Warnings(reads).Warnings));
+        }
+
         // Two piles with no name, one of each type, are one finding, and each type has it.
         [Fact]
         public void A_finding_on_piles_of_two_types_counts_on_both()
