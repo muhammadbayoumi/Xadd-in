@@ -58,6 +58,7 @@ namespace RebarX.Core.Tests
             Assert.Single(issue.Cells);
             Expect.Cell(issue.Cells[0], table, row, column);
             Assert.Equal(column, issue.Data["field"]);
+            Assert.Equal(table != PileTables.Settings, issue.Data.Any(d => d.Key == "type"));     // a Settings value is no type's
             Assert.Equal(min, double.Parse(issue.Data["min"], CultureInfo.InvariantCulture));
             Assert.Equal(max, double.Parse(issue.Data["max"], CultureInfo.InvariantCulture));
             Assert.Empty(issue.Blocks);
@@ -210,8 +211,8 @@ namespace RebarX.Core.Tests
             foreach (TestPile refused in new[] { (TestPile)2, (TestPile)(-1) })
             {
                 var input = new Input();
-                input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 2, testPile: refused);
-                Issue issue = RefusedAlone(input.Build(), PileTables.Types, 0, PileTables.TestPile, 0, 1);
+                input.Types[0] = new PileTypeRow(1, "P1", 1000, 75, 12000, 2, testPile: refused);     // the table's second row
+                Issue issue = RefusedAlone(input.Build(), PileTables.Types, 1, PileTables.TestPile, 0, 1);
                 Assert.Equal("P1", issue.Data["type"]);
             }
         }
