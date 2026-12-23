@@ -268,7 +268,7 @@ namespace mbi.rebarx.ui.results
             {
                 title = header + typed + "; it must be " + range + ".";
                 detail = (issue.Blocks.Count > 0 ? LeftOut(issue)
-                       : field == PileTables.PileCount ? data.Text("type") + " takes its number of piles from Piles; if no pile names it, it is listed for one pile, with no totals."
+                       : field == PileTables.PileCount ? data.Text("type") + " takes its number of piles from Piles; if no pile names it, it has no totals."
                        : "The value is not used.") + correct;
                 return;
             }

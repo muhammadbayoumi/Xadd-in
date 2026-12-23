@@ -135,7 +135,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/24"
+SCHEMA = "rebarx-pile-vectors/25"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -1227,18 +1227,29 @@ def spiral_laps(zones, s):
     return on
 
 
-def spiral_bars(zones, Di, stock, s, step, dim, joints=()):
+def spiral_ends(zone, bar, top, toe, lap):
+    """A spiral zone's extra turns, [turns, from, to] or None, and the lap its pieces take, mm or None (#1841). The extra turns
+    touch each other, so they stand their number times the bar deep, from the spiral's end inward; no deeper than the zone."""
+    a, b = zone["from"], zone["to"]
+    deep = lambda turns: min(turns * bar, b - a)                                                    # noqa: E731
+    return {"from": a, "to": b, "top": [top, a, a + deep(top)] if top else None,
+            "toe": [toe, b - deep(toe), b] if toe else None, "lap": lap}
+
+
+def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None):
     """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends. With a
     dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556). Where two
     zones meet, one runs on by the lap between them (spiral_laps, #1214). Each cage has its own spiral (#1222): a zone is cut at
     the foot of the upper cage, `joints`, whose spiral runs on past it by one lap, by the larger bar, and covers the main bars'
-    lap; the lower cage's starts there. There are no closing turns at a joint («تداخل 60Ø فقط»)."""
+    lap; the lower cage's starts there. There are no closing turns at a joint («تداخل 60Ø فقط»).
+    `out` takes each zone's spiral_ends (#1841), one for its parts in every cage."""
     lap_of = lap_for(s, "spiral")
     extra = 1.5 if s["spiralEndTurns"] == "OneAndAHalf" else 0.0
     bars = []
     zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones if z["to"] > FIRST_TRANSVERSE + TOL]
     whole, zones = zones, []
-    for z in whole:
+    for row, z in enumerate(whole):
+        z = dict(z, row=row)
         for at in joints:
             if z["from"] + TOL < at < z["to"] - TOL:
                 zones.append(dict(z, to=at))
@@ -1265,6 +1276,12 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=()):
             + on[i] / per_turn
         total = turns * per_turn
         n, full, last = pieces(total, stock, lap_of(ds), step)
+        if out is not None:
+            part = spiral_ends(z, ds, extra if i == 0 else 0.0, extra if i == len(zones) - 1 else 0.0, lap_of(ds) if full else None)
+            if i and zones[i - 1]["row"] == z["row"]:
+                part = dict(out.pop(), to=part["to"], toe=part["toe"], lap=part["lap"] or out_lap)
+            out_lap = part["lap"]
+            out.append(part)
         if full:
             L = ceil_mm(stock, step)
             bars.append(dict(role="spiral", shape="helix", bar=ds, length=L, perPile=full,
@@ -1504,8 +1521,9 @@ def schedule(case, suggest=True, rise=None):
         if groups is not None:
             bars += longitudinal_bars(groups, stock, main, step)
         n_long = len(bars)
+        spiral_out = []
         if "spiral" not in blocked:
-            bars += spiral_bars(zones["spiral"], Di, stock, s, step, dim, [to for _, to in cages[:-1]])
+            bars += spiral_bars(zones["spiral"], Di, stock, s, step, dim, [to for _, to in cages[:-1]], spiral_out)
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
             bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
@@ -1531,7 +1549,7 @@ def schedule(case, suggest=True, rise=None):
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
-                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars,
+                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, spirals=spiral_out,
                               laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends)))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 

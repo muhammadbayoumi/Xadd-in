@@ -173,6 +173,18 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// The values that are sentences or lines: Settings wraps them, and typing one moves no column (#1504). Only the notes
+        /// hold one item to a line, so only they keep a paste's line breaks.
+        /// </summary>
+        [Fact]
+        public void The_project_and_its_notes_are_long_texts_and_only_the_notes_hold_lines()
+        {
+            IEnumerable<ColumnSpec> columns = RebarXTables.All.SelectMany(t => t.Columns);
+            Assert.Equal(new[] { "Project", "Project notes" }, columns.Where(c => c.LongText).Select(c => c.Header));
+            Assert.Equal(new[] { "Project notes" }, columns.Where(c => c.Lines).Select(c => c.Header));
+        }
+
+        /// <summary>
         /// Each description line: the page's lead, then its table's units. A lead names a column by the header the table
         /// gives it, so a header the design study renames cannot leave its old words in a line (#335's gate, S6); the
         /// words themselves are pinned by <see cref="Each_column_has_the_owners_header_kind_unit_and_choices"/>.

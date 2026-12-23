@@ -83,9 +83,12 @@ namespace mbi.platform.editing
         /// <param name="width">The column's width when its table is created, in Excel's column-width units (characters of the workbook's standard font), from 1 to 255; <c>null</c> lets the host fit the column to its header.</param>
         /// <param name="side">Where the window sets the column's header, its values and its editor; <see cref="ColumnSide.ByKind"/> by their kind.</param>
         /// <param name="keepsTyped">Whether the sheet keeps what is typed in the column as typed (<see cref="KeepsTyped"/>); only a text column with no number format may.</param>
+        /// <param name="longText">Whether the values are sentences or lines (<see cref="LongText"/>); only a text column's may be.</param>
+        /// <param name="lines">Whether a value holds one item to a line (<see cref="Lines"/>); only a long text may.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
                           string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
-                          ColumnSide side = ColumnSide.ByKind, bool keepsTyped = false)
+                          ColumnSide side = ColumnSide.ByKind, bool keepsTyped = false,
+                          bool longText = false, bool lines = false)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
@@ -97,6 +100,11 @@ namespace mbi.platform.editing
 
             if (keepsTyped && (type != ColumnType.Text || numberFormat != null))
                 throw new ArgumentException("Only a text column with no number format keeps what is typed.", nameof(keepsTyped));
+
+            if (longText && type != ColumnType.Text)
+                throw new ArgumentException("Only a text column holds long texts.", nameof(longText));
+            if (lines && !longText)
+                throw new ArgumentException("Only a long text holds lines.", nameof(lines));
 
             string[] list = (choices ?? Array.Empty<string>()).Select(c => c?.Trim()).ToArray();
             double?[] numbers = list.Select(ParseChoiceNumber).ToArray();
@@ -122,6 +130,8 @@ namespace mbi.platform.editing
             NumberFormat = numberFormat;
             Width = width;
             KeepsTyped = keepsTyped;
+            LongText = longText;
+            Lines = lines;
             Check = check;
         }
 
@@ -157,6 +167,18 @@ namespace mbi.platform.editing
         public double? Width { get; }
 
         /// <summary>
+        /// Whether the values are sentences or lines, such as notes. A record wraps them and leaves them out of the width of
+        /// its values, so typing one moves no column (#1504).
+        /// </summary>
+        public bool LongText { get; }
+
+        /// <summary>
+        /// Whether a value holds one item to a line, such as notes: a paste into a record's editor keeps its line breaks. Any
+        /// other text stops at the first, as a one-line box does.
+        /// </summary>
+        public bool Lines { get; }
+
+        /// <summary>
         /// The module's own rule, run only on a value that is not blank and passed the type check; <c>null</c> when the
         /// module has none. An exception it throws reaches the code that asked for the read.
         /// </summary>
@@ -181,7 +203,8 @@ namespace mbi.platform.editing
             }
 
             if (value.Kind != CellKind.Text && value.Kind != CellKind.Boolean) return null;
-            string text = value.ToString().Trim();
+            // A no-break space reads as a space: a choice copied from a record's Unit, or from a web page, brings one.
+            string text = value.ToString().Replace((char)0xA0, ' ').Trim();
             foreach (string choice in Choices)
             {
                 if (string.Equals(choice, text, StringComparison.OrdinalIgnoreCase)) return choice;

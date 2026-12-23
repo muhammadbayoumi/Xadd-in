@@ -382,6 +382,29 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, schedule.Types[0].Bars.Select(b => b.Role).Distinct());
         }
 
+        /// <summary>
+        /// Main bars that run into each other stop the drawing where they have no lap too: 36 H32 inside 376 mm, in a cage
+        /// shorter than its stock bar.
+        /// </summary>
+        [Fact]
+        public void Main_bars_that_run_into_each_other_away_from_a_lap_stop_the_drawing()
+        {
+            var input = new Input();
+            input.Types.Clear();
+            input.Types.Add(new PileTypeRow(0, "P1", 600, 100, 9000, 1));
+            input.WithLongitudinal(0, 9000, 36, 32);
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 9000, 12, 150));
+            input.Rings.Clear();
+            input.Rings.Add(new RingZoneRow(0, "P1", 0, 9000, 16, 3000));
+
+            PileTypeSchedule type = input.Build().Types[0];
+
+            Assert.Empty(type.Laps);
+            Assert.True(type.BarsCollide);
+            Assert.True(type.DrawingStops);
+        }
+
         /// <summary>A spacing under 1 mm would lay rings without end: no rings, and the rest is made.</summary>
         [Fact]
         public void A_spacing_under_1_mm_leaves_out_the_rings()
@@ -488,6 +511,16 @@ namespace RebarX.Core.Tests
             Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.TypeWithoutMark).Severity);
             Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.UnknownType).Severity);
             Assert.Equal(new Input().Build().Types[0].Bars.Count, schedule.Types[0].Bars.Count);
+        }
+
+        [Fact]
+        public void A_type_row_without_a_mark_leaves_the_schedule_incomplete()
+        {
+            var input = new Input();
+            input.Types.Add(new PileTypeRow(1, " ", 1500, 75, 12000, 1));
+            PileSchedule schedule = input.Build();
+            Assert.Equal(PileRules.TypeWithoutMark, Assert.Single(schedule.Issues).RuleId);
+            Assert.False(schedule.IsComplete);
         }
 
         [Fact]
