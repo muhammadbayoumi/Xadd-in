@@ -47,40 +47,17 @@ namespace mbi.platform.window
         internal const int LineGap = 2;
         internal const int TextSize = 12;
 
-        // The empty state's words keep the size they had in the window's empty states (EmptyState), text-sm.
+        // The empty state's words keep the size they had in the window's empty states (EmptyState), text-sm; the banners take
+        // it too, as C's do (PageArea.NewFont; #1599's shell read, -7976526504, part 2e).
         internal const int HeadingSize = 14;
 
-        /// <summary>
-        /// The empty state's words: concept v26's (v26.html:698), as the content follows v26 (#1289 -7970104138), in the
-        /// window's shared empty state (the coordinator's ruling 6, #1644 -7973764542). They take the place of Supabase's
-        /// heading, "No issues detected" (EmptyAdvisor.tsx@86c813ec:24), and keep their full stop, as the window's other empty
-        /// words do (DrawingCanvas.EmptyText).
-        /// </summary>
-        public const string EmptyText = "No issues.";
+        // C's banners stand 8 apart (BannerStack, C1.4).
+        internal const int BannerGap = 8;
 
-        /// <summary>The failed banner's action, which runs the module's checks again.</summary>
-        public const string CheckAgainText = "Check again";
+        // The words of the list's states are the module's (FindingsListOptions.Words): content, as the coordinator's ruling 6
+        // makes them (#1644 -7973764542; #1599's shell read, -7976526504, part 5). The list's own failures keep the list's
+        // words (NotUpdatedText and those beside it).
 
-        /// <summary>Why Check again is not pressable: the checks it started have not answered yet.</summary>
-        public const string CheckingAgainText = "The checks are running again.";
-
-        /// <summary>
-        /// The note when the checks have not answered within <see cref="AnswerWaitMs"/> of the list's first showing with the
-        /// tables read: what is happening, then what comes next. It names no failure and offers nothing to run again: the run
-        /// goes on, and a press would only start it again from nothing (#1438 round 3). Its × closes it; the skeleton stays
-        /// under it, as the list still waits (round 4).
-        /// </summary>
-        public const string NoAnswerText = "The checks are taking longer than 10 seconds. The list fills when they finish.";
-
-        /// <summary>
-        /// The note while the module's tables were never read, so no check has started: at the open Excel refused every read,
-        /// busy or with a cell being edited, and the module reads them at the next change Excel reports. Said at once, in place
-        /// of <see cref="NoAnswerText"/>, which only a run that started may say (#1438 round 4). A table that couldn't be read
-        /// says so under its headers on its page (RebarXContent.Unread).
-        /// </summary>
-        /// It says what reads them again, as the writing guide's error words do: what went wrong, then what comes next
-        /// (copywriting.mdx@86c813ec:64-73; #1438 round 5, review B optional 4).
-        public const string UnreadText = "The checks start once the tables are read. They're read again at your next change, and a table that couldn't be read says so on its page.";
 
         /// <summary>
         /// How long the list waits for the checks' first answer before it says they are taking long: the session's own value,
@@ -103,19 +80,16 @@ namespace mbi.platform.window
         private readonly FindingsListOptions _options;
         private readonly IControlThemeApi _themeApi;
 
-        // Asks whether Windows animates inside windows (IWindowFrameApi.AnimatesClientArea): the bars ask it each time they
-        // are made, as a page asks for its skeleton (PageArea.Show), so they pulse where the page's do (#1438 round 5, review
-        // A should 1; round 6, review A should 1).
+        // Asks whether Windows animates inside windows (IWindowFrameApi.AnimatesClientArea): the skeleton asks it each time it
+        // is made, as a page asks for its own (PageArea.Show), so it pulses where the page's does (#1438 round 5, review A
+        // should 1; round 6, review A should 1).
         private readonly Func<bool> _animates;
 
-        /// <summary>The pulse's time into its round, in ms, in place of the bars' own clock, for a test.</summary>
-        internal Func<long> PulseClock;
-
         /// <summary>The name of the skeleton shown, for a test.</summary>
-        internal string SkeletonName => (_state as SkeletonRows)?.AccessibleName;
+        internal string SkeletonName => (_state as Skeleton)?.Title;
 
         /// <summary>Whether the skeleton shown pulses, for a test.</summary>
-        internal bool SkeletonPulses => (_state as SkeletonRows)?.Pulses == true;
+        internal bool SkeletonPulses => (_state as Skeleton)?.Pulses == true;
         private readonly FindingsGrid _grid;
         private readonly Dictionary<string, Bitmap> _icons = new Dictionary<string, Bitmap>(StringComparer.Ordinal);
         private readonly List<Font> _fonts = new List<Font>();
@@ -170,10 +144,10 @@ namespace mbi.platform.window
         /// </summary>
         internal event EventHandler FocusLeft;
 
-        /// <summary>Whether the note says the checks are taking long (<see cref="NoAnswerText"/>).</summary>
+        /// <summary>Whether the note says the checks are taking long (<see cref="FindingsListWords.NoAnswer"/>).</summary>
         public bool ShowsNoAnswer => _noAnswer && _failed != null;
 
-        /// <summary>Whether the list waits for the module's tables to be read (<see cref="UnreadText"/>), its note shown or closed.</summary>
+        /// <summary>Whether the list waits for the module's tables to be read (<see cref="FindingsListWords.Unread"/>), its note shown or closed.</summary>
         public bool WaitsForTables => _unread;
 
         /// <summary>
@@ -222,8 +196,8 @@ namespace mbi.platform.window
         /// <summary>The failed banner's words, or null while it is not shown.</summary>
         public string ChecksFailedWords => _failed == null ? null : _failedText;
 
-        /// <summary>Whether the list shows its skeleton, before the first run.</summary>
-        public bool ShowsSkeleton => _state is SkeletonRows;
+        /// <summary>Whether the list shows its skeleton, while the first run is under way.</summary>
+        public bool ShowsSkeleton => _state is Skeleton;
 
         /// <summary>Whether the list shows its empty state.</summary>
         public bool ShowsEmpty => _state is EmptyState;
@@ -372,14 +346,11 @@ namespace mbi.platform.window
         internal const string NotSizedOneText = "The row couldn't be sized, so its words may be cut. It's sized again after your next change to the tables.";
 
         /// <summary>
-        /// The skeleton's name while a check runs, and while the tables were never read: the status item's words without their
-        /// dots (RebarXIssuesTab's CheckingText and WaitingText), so the bars never say a check runs where none does (#1438
-        /// round 6, review A should 2).
+        /// The skeleton's name while a check runs: the status item's words without their dots (RebarXIssuesTab's CheckingText).
+        /// While the tables were never read no check runs and nothing loads, so the list shows no skeleton at all, only its
+        /// note (#1438 round 6, review A should 2; #1599's shell read, -7976526504, part 2c).
         /// </summary>
         internal const string CheckingName = "Checking for issues";
-
-        /// <inheritdoc cref="CheckingName"/>
-        internal const string WaitingName = "Waiting to read the tables";
 
         // A tick of the rows' measuring threw: logged and said, never lost, as a fill's throw is; the next set fills again
         // (round 4). The rows were updated before it, so it says only their heights (round 5, review B optional 4).
@@ -407,8 +378,8 @@ namespace mbi.platform.window
             // The note that the checks are taking long stays through a remake while they still have not answered (round 3).
             bool slow = _noAnswer && !checkedOnce && !unread;
             if (checkedOnce || unread != _unread) _waitNoteClosed = false;
-            // The bars are made again when the tables are read at last: the still bars that waited give way to bars that say a
-            // check runs, and pulse where Windows animates (#1438 round 6, review A should 2).
+            // The skeleton comes when the tables are read at last: the note that waited had none under it, as nothing loaded
+            // (#1438 round 6, review A should 2; #1599's shell read, part 2c).
             bool barsChange = unread != _unread;
             _unread = unread;
             _stale = false;
@@ -430,13 +401,13 @@ namespace mbi.platform.window
                 string failedText = !failed ? null : items.Count > 0 ? _options.ChecksFailedText : _options.ChecksFailedNoneText;
                 // While the list waits: the note that the tables are not read, or that the checks are taking long, unless its ×
                 // closed it (round 4).
-                string waiting = _waitNoteClosed ? null : unread ? UnreadText : slow ? NoAnswerText : null;
+                string waiting = _waitNoteClosed ? null : unread ? _options.Words.Unread : slow ? _options.Words.NoAnswer : null;
                 if (waiting != null) PutFailed(waiting, remake, BannerKind.Info);
                 else PutFailed(failedText, remake || answered);
                 // A note is about the set its press was made on.
                 Note = null;
                 PutNote();
-                Control state = !checkedOnce ? new SkeletonRows(this, unread)
+                Control state = !checkedOnce ? (unread ? null : (Control)NewSkeleton())
                     : items.Count == 0 && !failed ? (Control)Empty()
                     : null;
                 Replace(ref _state, state, remake || barsChange);
@@ -453,7 +424,7 @@ namespace mbi.platform.window
             bool lost = hadFocus && (!ContainsFocus || (!_grid.Visible && _grid.ContainsFocus));
             if (lost && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false))) HandTheFocusOn();
             // The last row went: the empty state is said, as a banner is (round 3).
-            if (hadRows && items.Count == 0 && _state is EmptyState && Visible) Announce(EmptyText);
+            if (hadRows && items.Count == 0 && _state is EmptyState && Visible) Announce(_options.Words.Empty);
             // Before the first set the list waits for the checks' answer, once, from when the tables are read; a set ends the
             // wait (round 4). Check again starts none: its button waits, unpressable, for the set that answers it (round 3).
             if (!checkedOnce && !unread && !slow && !_wait.Enabled) _wait.Start();
@@ -483,7 +454,7 @@ namespace mbi.platform.window
                 SuspendLayout();
                 try
                 {
-                    if (!_waitNoteClosed) PutFailed(NoAnswerText, true, BannerKind.Info);
+                    if (!_waitNoteClosed) PutFailed(_options.Words.NoAnswer, true, BannerKind.Info);
                 }
                 finally
                 {
@@ -516,13 +487,14 @@ namespace mbi.platform.window
             BannerOffersCheckAgain = _options.CheckAgain != null && kind == BannerKind.StopsWork;
             var actions = !BannerOffersCheckAgain ? null : new[]
             {
-                new PageAction(CheckAgainId, CheckAgainText, null,
-                               new ButtonAction(CheckAgain, () => !_checkingAgain, () => CheckingAgainText)),
+                new PageAction(CheckAgainId, _options.Words.CheckAgain, null,
+                               new ButtonAction(CheckAgain, () => !_checkingAgain, () => _options.Words.CheckingAgain)),
             };
             _failed = new BannerBar(_theme, _theme.Page, new PageBanner(FailedId, text, kind, actions), (id, focused) => CloseWaitNote(focused), _dpi)
             {
                 Name = FailedId,
                 TabIndex = 0,
+                Font = _heading,
             };
             Controls.Add(_failed);
             if (Visible) _failed.Announce();
@@ -539,7 +511,7 @@ namespace mbi.platform.window
             if (_failed != null && _failed.ContainsFocus) HandTheFocusOn();
             _checkingAgain = true;
             _options.CheckAgain?.Invoke();
-            if (Visible) Announce(CheckingAgainText);
+            if (Visible) Announce(_options.Words.CheckingAgain);
         }
 
         // The × of the note that the list waits for the tables or the checks: the note goes, and stays gone until the list's
@@ -588,6 +560,7 @@ namespace mbi.platform.window
             {
                 Name = NoteId,
                 TabIndex = 1,
+                Font = _heading,
             };
             Controls.Add(_note);
             _note.Announce();
@@ -610,7 +583,12 @@ namespace mbi.platform.window
             if (next != null) Controls.Add(next);
         }
 
-        private EmptyState Empty() => new EmptyState(_theme, _theme.Page, EmptyText, null, null, null, _heading, _dpi) { Name = "Issues.empty", TabIndex = 3 };
+        // The window's skeleton, as a page shows while it reads its data (PageArea's Skeleton: six bars, the coordinator's
+        // ruling 6, #1644 -7973764542), named for the run under way; it pulses where Windows animates inside windows.
+        private Skeleton NewSkeleton() =>
+            new Skeleton(_theme.Page, _dpi, CheckingName, _animates != null && _animates()) { Name = "Issues.skeleton" };
+
+        private EmptyState Empty() => new EmptyState(_theme, _theme.Page, _options.Words.Empty, null, null, null, _heading, _dpi) { Name = "Issues.empty", TabIndex = 3 };
 
         private string PlaceOf(Finding finding)
         {
@@ -627,8 +605,9 @@ namespace mbi.platform.window
         private static int Rank(Severity severity) =>
             severity == Severity.Error ? 0 : severity == Severity.Warning ? 1 : severity == Severity.Info ? 2 : 3;
 
-        // The banners one under another at the list's width, then the grid, or the empty state or the skeleton, in what is
-        // left.
+        // The banners one under another at the list's width, 8 apart as C's are (BannerStack), then the grid, or the empty
+        // state or the skeleton, in what is left; the skeleton starts 16 under a banner, as a page's does (PageArea.Show;
+        // #1599's shell read, -7976526504, parts 2a and 2e).
         private void Arrange()
         {
             if (_arranging || IsDisposed) return;
@@ -636,13 +615,17 @@ namespace mbi.platform.window
             try
             {
                 int width = ClientSize.Width, y = 0;
+                bool banners = false;
                 foreach (BannerBar banner in new[] { _failed, _note })
                 {
                     if (banner == null) continue;
+                    if (banners) y += Px(BannerGap);
                     int h = banner.HeightFor(width);
                     banner.SetBounds(0, y, width, h);
                     y += h;
+                    banners = true;
                 }
+                (_state as Skeleton)?.SetTop(banners);
                 int rest = Math.Max(0, ClientSize.Height - y);
                 _grid.SetBounds(0, y, width, rest);
                 // 48: the session's own least height, so the empty state keeps its words at the shortest pane.
@@ -743,13 +726,29 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The colour of a row's lines under its title, the Detail and the place: concept v26's --fg3 (.ct small,
-        /// v26.html:141), which is the window's InactiveForeground, as the content takes v26 for its floor (#1438 round 8, from
-        /// the UI lane's read: FR-C21, #1599 -7975100398). On a hovered row the Ink rule keeps 4.5:1: in Clay light it measures
-        /// 4.16:1 on the hover fill, so a hovered row's lines take the hover foreground. In a contrast theme the lines keep
-        /// WindowText: Windows keeps GrayText for disabled text.
+        /// The colour of a row's lines under its title, the Detail and the place: concept v26's --fg3 role (.ct small,
+        /// v26.html:141), drawn in the window's InactiveForeground, as the content takes v26 for its floor (#1438 round 8, from
+        /// the UI lane's read: FR-C21, #1599 -7975100398). That is the pack's tertiary: exact in Clay dark and in Mint, and in
+        /// Clay light #73726c where v26 has #6b6a64 (#1644's gap G2). On a hovered row the lines keep 4.5:1 and a second level
+        /// under the title, as v26's keep theirs (4.67:1): in Clay light the tertiary measures 4.16:1 on the hover fill, so they
+        /// take the muted colour, 9.39:1, and the title's colour only where that falls short too (round 8, review A should 2).
+        /// In a contrast theme the lines keep WindowText: Windows keeps GrayText for disabled text.
         /// </summary>
-        internal Color LinesInk(bool hot) => Ink(_theme.IsContrast ? _theme.Foreground : _theme.InactiveForeground, hot, 4.5);
+        internal Color LinesInk(bool hot)
+        {
+            if (_theme.IsContrast) return Ink(_theme.Foreground, hot, 4.5);
+            if (hot && PackColours.ContrastRatio(_theme.InactiveForeground, _theme.Hover) < 4.5
+                && PackColours.ContrastRatio(_theme.MutedForeground, _theme.Hover) >= 4.5)
+                return _theme.MutedForeground;
+            return Ink(_theme.InactiveForeground, hot, 4.5);
+        }
+
+        /// <summary>
+        /// The chevron's colour: the lines' tertiary, Supabase's text-foreground-lighter (AdvisorPanelBody.tsx@86c813ec:152),
+        /// on a hovered row where it keeps 3:1 (the Ink rule). In a contrast theme it takes WindowText, as the lines do: GrayText
+        /// is Windows' colour for disabled text, and the chevron says the row goes somewhere (round 8, review A optional 3).
+        /// </summary>
+        internal Color ChevronInk(bool hot) => Ink(_theme.IsContrast ? _theme.Foreground : _theme.InactiveForeground, hot, 3.0);
 
         private void PaintRow(Graphics g, Rectangle bounds, FindingItem item, bool hot, bool focused, bool last)
         {
@@ -778,7 +777,7 @@ namespace mbi.platform.window
                 y += h;
             }
             if (item.CanGoTo)
-                g.DrawImage(Icon("chevron-right", Ink(theme.InactiveForeground, hot, 3.0)), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
+                g.DrawImage(Icon("chevron-right", ChevronInk(hot)), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
             // A line under each row but the last, as concept v26's table draws them (.ct td, v26.html:140; FR-B19).
             if (!last)
                 using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, bounds.Left, bounds.Bottom - 1, bounds.Width, 1);
@@ -876,8 +875,9 @@ namespace mbi.platform.window
             /// <summary>The rows the last set painted again because it changed which row is last, for a test.</summary>
             internal int[] LastRepainted { get; private set; } = new int[0];
 
-            // The row that was last and the row that is last now paint again, so the one gains its line and the other loses it:
-            // Update paints only the rows whose findings changed.
+            // The row that was last and the row that is last now paint again, so the one gains its line and the other loses it.
+            // A second ask: a set that adds or takes away rows has the grid paint its whole area again, at the list's foot too
+            // (measured, #1438 round 9, review A optional 1), so this keeps the line with the last row whatever the grid paints.
             private void RepaintLast(int was, int now)
             {
                 LastRepainted = was == now ? new int[0] : new[] { was, now }.Where(r => r >= 0 && r < Rows.Count).ToArray();
@@ -930,7 +930,7 @@ namespace mbi.platform.window
                 // between them (round 5, the freeze rule; PostStep). The fill's own task stays the rows on screen and a count
                 // of rows (#1438 round 5, review B should 2).
                 int width = RowsWidth();
-                bool known = MeasureSlice(after, width, FewRows, TopAfter(after));
+                bool known = MeasureSlice(after, width, FewRows, MeasureFrom(TopAfter(after), after.Count));
                 KeepPlace(() =>
                 {
                     if (!Update(before, after, width)) Remake(after, width);
@@ -1002,35 +1002,53 @@ namespace mbi.platform.window
             /// <summary>How many first slices the grid's windows posted, for a test.</summary>
             internal int FirstSlicesPosted { get; private set; }
 
-            // The row the grid shows first once a set's rows are in: KeepPlace keeps the first row shown on its finding while the
-            // finding stays, else at its index (round 6, review B optional 4; round 7, review B optional 3).
-            private int TopAfter(IReadOnlyList<FindingItem> after)
+            // The row the grid shows first once a set's rows are in, as KeepPlace puts it (PlaceAfter): the set's own task measures
+            // the rows from there (round 6, review B optional 4; round 7, review B optional 3; round 8, review B should 1).
+            private int TopAfter(IReadOnlyList<FindingItem> after) =>
+                Math.Max(0, PlaceAfter(_items, KeysOf(after), after.Count, FirstDisplayedScrollingRowIndex));
+
+            // Where the set's measuring starts: at the first row shown, or, where fewer than FewRows rows follow it, FewRows rows
+            // from the end, as the grid then shows its last rows above it: the rows on screen are measured first, and none past
+            // the end wraps to the list's start (round 8, review B optional 1).
+            internal static int MeasureFrom(int top, int count) => Math.Max(0, Math.Min(top, count - FewRows));
+
+            // Where row index of before stands once after is in: on its finding while the finding stays; else just after the last
+            // finding above it that stays, in before's order, so the rows the reader had passed stay above it and the rest below;
+            // else the first row. Its index is kept only while the rows above it keep their count, so it marks no place (round 8,
+            // review B should 1).
+            internal static int PlaceAfter(IReadOnlyList<FindingItem> before, IReadOnlyDictionary<string, int> afterAt, int count, int index)
             {
-                string topKey = ItemAt(FirstDisplayedScrollingRowIndex)?.Finding.Key;
-                if (topKey != null)
-                    for (int i = 0; i < after.Count; i++)
-                        if (string.Equals(after[i].Finding.Key, topKey, StringComparison.Ordinal)) return i;
-                return Math.Min(Math.Max(0, FirstDisplayedScrollingRowIndex), Math.Max(0, after.Count - 1));
+                if (index < 0 || count == 0) return -1;
+                for (int i = Math.Min(index, before.Count - 1); i >= 0; i--)
+                {
+                    int at;
+                    if (afterAt.TryGetValue(before[i].Finding.Key, out at)) return Math.Min(i == index ? at : at + 1, count - 1);
+                }
+                return 0;
             }
 
-            // Runs a change of the rows, then puts the focused row back on its finding while the finding stays, else on the row
-            // in its place, and the first row shown the same way, as TopAfter measured it: a grid whose rows are made again shows
-            // from its first row (round 7, review B optional 3).
+            // Each finding's row, by its key.
+            private static Dictionary<string, int> KeysOf(IReadOnlyList<FindingItem> items)
+            {
+                var at = new Dictionary<string, int>(items.Count, StringComparer.Ordinal);
+                for (int i = 0; i < items.Count; i++) at[items[i].Finding.Key] = i;
+                return at;
+            }
+
+            // Runs a change of the rows, then puts the focused row and the first row shown where PlaceAfter puts them, the first
+            // row shown as TopAfter measured it: a grid whose rows are made again shows from its first row (round 7, review B
+            // optional 3; round 8, review B should 1).
             private void KeepPlace(Action change)
             {
-                string currentKey = ItemAt(CurrentCellAddress.Y)?.Finding.Key;
+                IReadOnlyList<FindingItem> before = _items;
                 int currentAt = CurrentCellAddress.Y;
-                string topKey = ItemAt(FirstDisplayedScrollingRowIndex)?.Finding.Key;
                 int topAt = FirstDisplayedScrollingRowIndex;
                 change();
                 if (_items.Count == 0) return;
-                var at = new Dictionary<string, int>(_items.Count, StringComparer.Ordinal);
-                for (int i = 0; i < _items.Count; i++) at[_items[i].Finding.Key] = i;
-                int current;
-                if (currentKey == null || !at.TryGetValue(currentKey, out current)) current = currentAt < 0 ? -1 : Math.Min(currentAt, _items.Count - 1);
+                Dictionary<string, int> at = KeysOf(_items);
+                int current = PlaceAfter(before, at, _items.Count, currentAt);
                 if (current >= 0 && current != CurrentCellAddress.Y) CurrentCell = Rows[current].Cells[0];
-                int top;
-                if (topKey == null || !at.TryGetValue(topKey, out top)) top = topAt < 0 ? -1 : Math.Min(topAt, _items.Count - 1);
+                int top = PlaceAfter(before, at, _items.Count, topAt);
                 if (top >= 0 && top < Rows.Count && top != FirstDisplayedScrollingRowIndex) FirstDisplayedScrollingRowIndex = top;
             }
 
@@ -1535,85 +1553,11 @@ namespace mbi.platform.window
                 }
             }
         }
-
-
-        /// <summary>
-        /// The list before the first run: Supabase's GenericSkeletonLoader, three bars of the window's skeleton. They pulse
-        /// as the page's skeleton does, by its own curve and frame (PageArea.Skeleton: Supabase's animate-pulse, opacity 1,
-        /// 0.5 at the half, then 1, over 2 seconds), and stand still while Windows' «Animation effects» is off: the
-        /// pages' loading look, in the Advisor panel's three bars where a page shows six (#1438 round 5, review A should 1;
-        /// round 7, review A optional 2).
-        /// </summary>
-        private sealed class SkeletonRows : Control
-        {
-            // GenericSkeletonLoader (packages/ui-patterns/src/ShimmeringLoader/index.tsx@86c813ec:32-38): space-y-2 and three
-            // ShimmeringLoader bars of py-3, the second w-3/4 and the third w-1/2, in the Advisor panel's p-4
-            // (AdvisorPanelBody.tsx@86c813ec:68).
-            private const int Pad = 16;
-            private const int Bar = 24;
-            private const int Space = 8;
-            private readonly FindingsList _list;
-            private readonly Timer _timer;
-            private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
-
-            internal SkeletonRows(FindingsList list, bool unread)
-            {
-                _list = list;
-                // Windows' «Animation effects» is asked as the bars are made, as a page asks for its skeleton, and the bars pulse
-                // by the page skeleton's frame and shade (Skeleton.FrameMs, Skeleton.Shade). While the tables were never read no
-                // check runs, so the bars stand still: a pulse means a check is under way, the session's own choice (#1438 round
-                // 6, review A should 1 and should 2). WCAG 2.2.2's pause, stop or hide is met by another tab or the pane closed,
-                // and by Windows' setting, asked each time the bars are made (round 7, review A optional 1).
-                if (!unread && list._animates != null && list._animates())
-                {
-                    _timer = new Timer { Interval = Skeleton.FrameMs };
-                    _timer.Tick += (s, e) => Invalidate();
-                    _clock.Start();
-                    _timer.Start();
-                }
-                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
-                         | ControlStyles.ResizeRedraw, true);
-                Name = "Issues.skeleton";
-                // Nothing in it takes the focus: Tab and F6 pass it, as the page's skeleton does (PageArea's Skeleton; #1438
-                // round 3).
-                TabStop = false;
-                SetStyle(ControlStyles.Selectable, false);
-                AccessibleRole = AccessibleRole.ProgressBar;
-                AccessibleName = unread ? WaitingName : CheckingName;
-            }
-
-            /// <summary>Whether the bars pulse: the tables were read, and Windows' «Animation effects» was on as they were made.</summary>
-            internal bool Pulses => _timer != null;
-
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                WindowTheme theme = _list._theme;
-                int dpi = _list._dpi;
-                e.Graphics.Clear(theme.Background);
-                int pad = _list.Px(Pad), bar = _list.Px(Bar), space = _list.Px(Space);
-                int full = Math.Max(0, Width - 2 * pad);
-                int[] widths = { full, full * 3 / 4, full / 2 };
-                Color fill = theme.Page.Skeleton;
-                if (Pulses) fill = Skeleton.Shade(fill, theme.Background, _list.PulseClock?.Invoke() ?? _clock.ElapsedMilliseconds);
-                for (int i = 0; i < widths.Length; i++)
-                    SkeletonBlock.Fill(e.Graphics, fill, new Rectangle(pad, pad + i * (bar + space), widths[i], bar), dpi);
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                if (disposing && _timer != null)
-                {
-                    _timer.Stop();
-                    _timer.Dispose();
-                }
-                base.Dispose(disposing);
-            }
-        }
     }
 
     /// <summary>
     /// What a module gives its list of findings beyond the findings themselves: which rows go somewhere, the failed banner's
-    /// words, and how its checks run again.
+    /// words and those of the list's other states, and how its checks run again.
     /// </summary>
     public sealed class FindingsListOptions
     {
@@ -1630,8 +1574,9 @@ namespace mbi.platform.window
         /// <param name="checkAgain">Runs the module's checks again, the banner's Check again; null: the banner has no button.</param>
         /// <param name="log">Where a list that cannot show a set logs why; null: nowhere, though the list still says so.</param>
         /// <param name="tablesRead">Whether the module's tables were read, so its checks can run; null: they always are.</param>
+        /// <param name="words">The words of the list's other states; null: words that name no module.</param>
         public FindingsListOptions(Func<Finding, bool> canGoTo, string checksFailedText, string checksFailedNoneText, Action checkAgain,
-                                   IModuleLog log = null, Func<bool> tablesRead = null)
+                                   IModuleLog log = null, Func<bool> tablesRead = null, FindingsListWords words = null)
         {
             if (string.IsNullOrWhiteSpace(checksFailedText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedText));
             if (string.IsNullOrWhiteSpace(checksFailedNoneText)) throw new ArgumentException("The failed banner needs its words.", nameof(checksFailedNoneText));
@@ -1641,7 +1586,11 @@ namespace mbi.platform.window
             CheckAgain = checkAgain;
             Log = log;
             TablesRead = tablesRead;
+            Words = words ?? FindingsListWords.Default;
         }
+
+        /// <summary>The words of the list's other states: its empty state, its notes while it waits, and Check again.</summary>
+        public FindingsListWords Words { get; }
 
         /// <summary>
         /// Whether the module's tables were read, so its checks can run; null: they always are. While it says they were not, the
@@ -1663,6 +1612,65 @@ namespace mbi.platform.window
 
         /// <summary>Runs the module's checks again; null: the banner has no button.</summary>
         public Action CheckAgain { get; }
+    }
+
+    /// <summary>
+    /// The words a module's list says in its states. They are content (the coordinator's ruling 6, #1644 -7973764542), so the
+    /// module gives them, and the window draws them in its shared parts: the empty state, the note while the list waits, and
+    /// the failed banner's button (#1599's shell read, -7976526504, part 5). A note says what is happening, then what comes
+    /// next, as the writing guide's words do (copywriting.mdx@86c813ec:64-73).
+    /// </summary>
+    public sealed class FindingsListWords
+    {
+        /// <summary>The words that name no module, for a list made without its module's.</summary>
+        internal static readonly FindingsListWords Default = new FindingsListWords(
+            "No issues.",
+            "Check again",
+            "The checks are running again.",
+            "The checks are taking longer than 10 seconds. The list fills when they finish.",
+            "The checks start once the tables are read. They're read again at your next change.");
+
+        /// <param name="empty">The empty state's words, while the checks found nothing.</param>
+        /// <param name="checkAgain">The failed banner's button, which runs the checks again.</param>
+        /// <param name="checkingAgain">Why that button can't be pressed: the checks it started have not answered yet.</param>
+        /// <param name="noAnswer">
+        /// The note when the checks have not answered within ten seconds of the list's first showing with the tables read
+        /// (<see cref="FindingsList"/>'s wait, #1438 round 3). It names no failure and offers nothing to run again: the run goes
+        /// on. Its × closes it, and the skeleton stays under it, as the list still waits (round 4).
+        /// </param>
+        /// <param name="unread">
+        /// The note while the module's tables were never read, so no check has started: said at once, in place of
+        /// <paramref name="noAnswer"/>, which only a run that started may say (round 4). Nothing loads under it.
+        /// </param>
+        public FindingsListWords(string empty, string checkAgain, string checkingAgain, string noAnswer, string unread)
+        {
+            Empty = Need(empty, nameof(empty));
+            CheckAgain = Need(checkAgain, nameof(checkAgain));
+            CheckingAgain = Need(checkingAgain, nameof(checkingAgain));
+            NoAnswer = Need(noAnswer, nameof(noAnswer));
+            Unread = Need(unread, nameof(unread));
+        }
+
+        /// <summary>The empty state's words, while the checks found nothing.</summary>
+        public string Empty { get; }
+
+        /// <summary>The failed banner's button, which runs the checks again.</summary>
+        public string CheckAgain { get; }
+
+        /// <summary>Why Check again can't be pressed: the checks it started have not answered yet.</summary>
+        public string CheckingAgain { get; }
+
+        /// <summary>The note when the checks have not answered within the list's wait.</summary>
+        public string NoAnswer { get; }
+
+        /// <summary>The note while the module's tables were never read.</summary>
+        public string Unread { get; }
+
+        private static string Need(string words, string name)
+        {
+            if (string.IsNullOrWhiteSpace(words)) throw new ArgumentException("The list's state needs its words.", name);
+            return words;
+        }
     }
 
     /// <summary>The finding a list's row was chosen for (<see cref="FindingsList.Chosen"/>).</summary>

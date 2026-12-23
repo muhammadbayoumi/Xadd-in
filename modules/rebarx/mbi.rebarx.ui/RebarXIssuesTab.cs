@@ -38,8 +38,7 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// The status item's words while the tables were never read, so no check has started: at the open Excel refused every
         /// read. What is happening, in the writing guide's form for a wait (copywriting.mdx@86c813ec:174-184); the list says why
-        /// (<see cref="FindingsList.UnreadText"/>), and the item says <see cref="CheckingText"/> once the tables are read
-        /// (#1438 round 4).
+        /// (<see cref="UnreadText"/>), and the item says <see cref="CheckingText"/> once the tables are read (#1438 round 4).
         /// </summary>
         internal const string WaitingText = "Waiting to read the tables…";
 
@@ -62,6 +61,37 @@ namespace mbi.rebarx.ui
 
         /// <summary>The list's banner while RebarX's checks gave nothing and reading the tables found nothing.</summary>
         internal const string ListFailedNoneText = "RebarX's checks failed. Reading the tables found nothing wrong.";
+
+        /// <summary>
+        /// The list's empty state: concept v26's words (v26.html:698), its grey note (`.note`, :81), which the window's shared
+        /// empty state draws muted (ruling 6 as corrected, #1644 -7977237095). They take the place of Supabase's heading, "No
+        /// issues detected" (EmptyAdvisor.tsx@86c813ec:24), and keep their full stop, as the window's other empty words do.
+        /// </summary>
+        internal const string EmptyText = "No issues.";
+
+        /// <summary>The failed banner's button, which runs RebarX's checks again.</summary>
+        internal const string CheckAgainText = "Check again";
+
+        /// <summary>Why Check again can't be pressed: the checks it started have not answered yet.</summary>
+        internal const string CheckingAgainText = "The checks are running again.";
+
+        /// <summary>
+        /// The note when the checks have not answered within the list's wait, ten seconds of its first showing with the tables
+        /// read: what is happening, then what comes next. It names no failure and offers nothing to run again (#1438 round 3).
+        /// </summary>
+        internal const string NoAnswerText = "The checks are taking longer than 10 seconds. The list fills when they finish.";
+
+        /// <summary>
+        /// The note while RebarX's tables were never read, so no check has started: at the open Excel refused every read, busy
+        /// or with a cell being edited, and RebarX reads them at the next change Excel reports (#1438 round 4). It says what reads
+        /// them again, as the writing guide's error words do (copywriting.mdx@86c813ec:64-73; round 5, review B optional 4). A
+        /// table that couldn't be read says so under its headers on its page (RebarXContent.Unread).
+        /// </summary>
+        internal const string UnreadText = "The checks start once the tables are read. They're read again at your next change, and a table that couldn't be read says so on its page.";
+
+        /// <summary>The list's words in its states, which are RebarX's content (ruling 6; #1599's shell read, -7976526504, part 5).</summary>
+        internal static readonly FindingsListWords ListWords =
+            new FindingsListWords(EmptyText, CheckAgainText, CheckingAgainText, NoAnswerText, UnreadText);
 
         private readonly IShellContext _context;
         private readonly IFindingsView _findings;
@@ -114,7 +144,7 @@ namespace mbi.rebarx.ui
         internal Control CreateBody()
         {
             var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log,
-                                                  _edits == null ? (Func<bool>)null : () => !Unread);
+                                                  _edits == null ? (Func<bool>)null : () => !Unread, ListWords);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null)
             {
