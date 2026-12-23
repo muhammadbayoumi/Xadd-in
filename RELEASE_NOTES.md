@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- **RebarX, sheet 2:** the sheet now draws DETAIL: PILE HEAD to scale: the bars going up into the pile cap with their projection, the cap's thickness, the spiral and first ring, and the CAP TOP, CUT-OFF and SOFFIT levels. A dashed box on the elevation shows where it is.
 - In RebarX's window, when a pile type has no Sheet 2 or Sheet 3, the Drawing pane now says so and why, such as P1 has no Sheet 2: its drawings don't fit on the sheet. Before, the sheet's view was blank. Export PDF, which is then off, gives the same reason. When the lists beside the drawings are too long for the sheet, it names the one to shorten: the References table, or Project notes in Settings.
 - In RebarX's window, the side pane now has an Issues tab beside Drawing. It lists every problem RebarX finds in your tables, errors first, each with where it is. Where RebarX knows what happens if you leave it, the issue says so, such as Stops the outputs it feeds. Click an issue, or press Enter on it, to go to its cell. The line at the window's foot counts the errors and warnings, and opens the tab.
 - In RebarX, sheet 2's main bars no longer have a circled bar mark beside them: the words along each bar already give it. Every bar's words now write the mark in brackets, for example (01) · 12 H25 · L = 10,000, beside the main bars, in the elevation and under the spiral and ring details. The PDF, the DWG and the DXF show the same.
