@@ -35,7 +35,12 @@ namespace mbi.rebarx.ui
     /// </summary>
     public static class RebarXTables
     {
-        private const string Millimetres = "mm";
+        /// <summary>
+        /// The unit of the tables' lengths and dimensions, and of the core's: the window shows it after a header's words, and a
+        /// zone's results take it for their lengths (#1377 task 3).
+        /// </summary>
+        internal const string Millimetres = "mm";
+
         private const string BarDiameters = "Ø";
         private const string Metres = "m";
 

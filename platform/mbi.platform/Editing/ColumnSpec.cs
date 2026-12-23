@@ -24,6 +24,26 @@ namespace mbi.platform.editing
         Choice,
     }
 
+    /// <summary>
+    /// Where the window sets a column: its header, every one of its cells and its editor (#1377). A column's table definition
+    /// sets it, as Supabase's table sets a column's side on its header and on each of its cells
+    /// (apps/design-system/registry/default/example/table-demo.tsx@86c813ec:76, 88). Never stored in the sheet.
+    /// </summary>
+    public enum ColumnSide
+    {
+        /// <summary>
+        /// The default, by kind: a number column's header on the right (#1377 record row 9), and each value where its kind
+        /// puts it, a number on the right, TRUE, FALSE and an error in the middle, and the rest on the left.
+        /// </summary>
+        ByKind,
+
+        /// <summary>The header, every value and the editor on the left.</summary>
+        Left,
+
+        /// <summary>The header, every value and the editor on the right.</summary>
+        Right,
+    }
+
     /// <summary>What a module's own check found wrong with a value (design 3.6.1, SR-d).</summary>
     public sealed class ValueProblem
     {
@@ -61,14 +81,17 @@ namespace mbi.platform.editing
         /// <param name="numberFormat">The number format the column gets when its table is created (SR-b).</param>
         /// <param name="check">The module's own rule: a problem, or <c>null</c> when the value is fine.</param>
         /// <param name="width">The column's width when its table is created, in Excel's column-width units (characters of the workbook's standard font), from 1 to 255; <c>null</c> lets the host fit the column to its header.</param>
+        /// <param name="side">Where the window sets the column's header, its values and its editor; <see cref="ColumnSide.ByKind"/> by their kind.</param>
         /// <param name="longText">MOCK (#1132, N2): whether the values are sentences or lines, which a record wraps and does not count toward its widths.</param>
         /// <param name="lines">MOCK (#1132 stage 5 round 3, F2a): whether a value holds one item to a line, so a paste keeps its line breaks.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
                           string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
+                          ColumnSide side = ColumnSide.ByKind,
                           bool longText = false, bool lines = false)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
+            if (!Enum.IsDefined(typeof(ColumnSide), side)) throw new ArgumentOutOfRangeException(nameof(side));
 
             // Spelled as what is accepted: a NaN fails both comparisons, so "below 1 or above 255" would let it through.
             if (width.HasValue && !(width.Value >= 1 && width.Value <= 255))
@@ -92,6 +115,7 @@ namespace mbi.platform.editing
             Type = type;
             Required = required;
             Unit = unit;
+            Side = side;
             Choices = Array.AsReadOnly(list);
             _choiceNumbers = numbers;
             NumberFormat = numberFormat;
@@ -112,6 +136,9 @@ namespace mbi.platform.editing
 
         /// <summary>The unit shown in the window, or <c>null</c>. Never stored in the sheet.</summary>
         public string Unit { get; }
+
+        /// <summary>Where the window sets the column's header, its values and its editor. Never stored in the sheet.</summary>
+        public ColumnSide Side { get; }
 
         /// <summary>The allowed values, trimmed; empty unless the column is a choice column.</summary>
         public IReadOnlyList<string> Choices { get; }

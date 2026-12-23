@@ -171,6 +171,24 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.RingLongerThanStock);
         }
 
+        [Fact]
+        public void A_box_neither_ticked_nor_cleared_still_finds_a_ring_longer_than_its_stock_at_the_whole_mm()
+        {
+            // Rounding up only lengthens a ring, so the ring too long at the whole mm is too long at any step. A box neither
+            // ticked nor cleared is refused (V-01) and leaves the whole mm and no dimension step (CheckRounding), so K-02 still
+            // measures the ring above as worked out, 13011, where ticked it is 13025: as #670's refused step did (#1556, #1619).
+            var input = new Input { Preferences = Input.With(roundAsCode: null) };
+            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal("13011", Expect.Single(schedule, PileRules.RingLongerThanStock).Data["length"]);
+            Assert.Equal(PileTables.RoundAsCode, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Expect.Only(schedule, PileRules.RingLongerThanStock, PileRules.ValueImpossible);
+        }
+
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
