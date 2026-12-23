@@ -4,13 +4,14 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 
 namespace mbi.rebarx.ui.results
 {
     /// <summary>
     /// The summary lines of the BBS sheet (plan #310, part R3, task 4), as the page the owner answered draws them
     /// (#310 issuecomment-7651189388): the counts, whether every type is complete, each type left out with its rule ids, then
-    /// every finding by cell. Until the messages plan (#296) words each finding, a core issue is written as its rule id and its
+    /// the bundles of each type that has them, zone by zone from the top (#1501), and every finding by cell. Until the messages plan (#296) words each finding, a core issue is written as its rule id and its
     /// data, save the cutting notices #1447 worded (<see cref="IssueWords"/>), and a platform finding as the platform's own
     /// message, so none is left out.
     /// </summary>
@@ -41,6 +42,9 @@ namespace mbi.rebarx.ui.results
             foreach (BbsLeftOut left in bbs.LeftOut)
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");
             BarShapeReference reference = input.Project.Preferences.BarShapeReference;
+            foreach (PileTypeSchedule type in bbs.Written.Where(t => t.LongitudinalZones.Any(z => z.BarsPerBundle > 1)))
+                lines.Add(type.Mark + " has bundled main bars: "
+                          + string.Join(", then ", type.LongitudinalZones.Select(z => BarLabels.Zone(z, reference))) + ".");
             foreach (CellFindings group in BbsFindings.Group(input, issues))
                 lines.Add(Where(group.Cell) + ": " + string.Join("; ", group.Problems.Select(p => p.Message.TrimEnd('.'))
                                                                      .Concat(group.Issues.Select(i => Item(i, reference)))));

@@ -384,13 +384,14 @@ namespace mbi.rebarx.core
     /// <summary>One stock bar of a longitudinal bar line, where it stands in the cage.</summary>
     public sealed class CageBar
     {
-        internal CageBar(string mark, double from, double to, double bar, int run)
+        internal CageBar(string mark, double from, double to, double bar, int run, int place)
         {
             Mark = mark;
             From = from;
             To = to;
             Bar = bar;
             Run = run;
+            Place = place;
         }
 
         /// <summary>The mark of the <see cref="ScheduleBar"/> it is counted in, such as "P1-02".</summary>
@@ -413,6 +414,12 @@ namespace mbi.rebarx.core
         /// on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
         /// </summary>
         public int Run { get; }
+
+        /// <summary>
+        /// Its place round the cage, numbered from 0 as the bar lines are: the bars of a bundle share one, the bundle's first
+        /// bar on the first of their lines (#1501). It belongs to the run, since a line's place is its zone's.
+        /// </summary>
+        public int Place { get; }
     }
 
     /// <summary>One longitudinal bar line.</summary>

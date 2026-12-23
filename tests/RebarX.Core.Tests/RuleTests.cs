@@ -3028,6 +3028,26 @@ namespace RebarX.Core.Tests
                          Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Length)));
         }
 
+        [Fact]
+        public void A_spiral_zone_between_two_others_can_run_on_both_ways()
+        {
+            // T12, T12, then T10: the middle zone starts one lap up beside the same bar, and runs one on down past the change.
+            var input = new Input { Preferences = Input.With(endTurns: SpiralEndTurns.None, roundAsCode: false) };
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 4000, 12, 100));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 4000, 8000, 12, 150));
+            input.Spiral.Add(new SpiralZoneRow(2, "P1", 8000, 12000, 10, 150));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            CageZone[] zones = Expect.Type(schedule, "P1").Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
+            double inside = 1000 - 2 * 75 - 2 * 12;
+            Assert.Equal(3925.0 / 100 * BarCutting.HelixTurn(inside + 12, 100), zones[0].SpiralLength.Value, 6);
+            Assert.Equal(4000.0 / 150 * BarCutting.HelixTurn(inside + 12, 150) + 720 + 720, zones[1].SpiralLength.Value, 6);
+            Assert.Equal(4000.0 / 150 * BarCutting.HelixTurn(inside + 10, 150), zones[2].SpiralLength.Value, 6);
+        }
+
         [Theory]
         [InlineData(PileTables.SizeChangeLapBar)]
         [InlineData(PileTables.SizeChangeLapPosition)]
