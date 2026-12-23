@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الحزم لما الزون تتغير: نفضل نرفض ولا نبني؟ #1579</title>
+<meta name="claude:search" content="صفحة قرار هندسي لتسليح الخوازيق: تشرح الحزم (سيخين جنب بعض في نفس المكان) ووصلاتها المتخالفة، ثم تعرض حالتين يرفضهما البرنامج اليوم، تغيير قطر السيخ وتغيير عدد الأماكن، مع قطاعات ومساقط بالمقياس واختيارين للمالك. A rebar design decision page with pile sections and elevations to scale.">
+
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set
+   of names; the project's drawing style, as its profile names it, sets their values. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1;--steel2:#0f8a6c;--new:#c2410c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff;--steel2:#5fd3b3;--new:#fdba74}}
+/* The viewer's own choice of theme wins over the system's. */
+:root[data-theme=dark]{color-scheme:dark;
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff;--steel2:#5fd3b3;--new:#fdba74}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1200px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:75ch}
+.lead{color:var(--mute)}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.link{fill:none;stroke:var(--mute)}
+.bar{fill:var(--steel)}
+.dim{stroke:var(--measure);stroke-width:1}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+/* The explanation before the options (#1579): what a bundle is, its laps, and the two cases. */
+.part h2{margin-top:22px}
+.part h3{font-size:17px;margin:0 0 6px}
+.situations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-bottom:10px}
+.situation{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px;align-items:end}
+svg.section{max-width:300px;margin-inline:auto}
+/* A source, a rule's name or a path keeps its own order inside the Arabic text. */
+code,cite{unicode-bidi:plaintext}
+.pair figcaption{grid-column:1/-1}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+.option figure svg + svg{margin-top:8px}
+.run{stroke:var(--steel);stroke-width:3.5}
+.run25{stroke:var(--steel2);stroke-width:3.5}
+.new{fill:var(--new)}
+.lapshade{fill:var(--measure);opacity:.15}
+.zone{fill:var(--concrete);stroke:var(--line)}
+.refused{stroke:var(--measure);stroke-width:2.5}
+.axis,.tick{stroke:var(--mute);stroke-width:1}
+svg tspan.measure{fill:var(--measure)}
+bdi{font-variant-numeric:tabular-nums}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>الحزم لما الزون تتغير: نفضل نرفض ولا نبني؟ <cite>#1579</cite></h1>
+<p class="lead"><b>الحزمة</b> (bundle) = سيخين أو تلاتة لازقين جنب بعض في نفس المكان على دايرة القفص، بدل ما كل سيخ ياخد مكان لوحده. الصفحة بتشرح ده الأول على خازوق <cite>#1494</cite>، وبعدين السؤال. كل رقم هنا طالع من موديل الحساب <code>tools/rebarx/pile_model.py</code>، والاختيار B متحسوب على نفس الموديل بعد ما اتعدّل في الذاكرة بس.</p>
+<div class="warnings"></div>
+</header>
+<main>
+
+<section class="part">
+<h2>أولًا: يعني إيه «حزمة»؟</h2>
+<p>خازوق <cite>#1494</cite> قطره <span data-key="ex.D">1,000</span> مم، وفيه من فوق لحد <span data-key="chosen.change">20,900</span> مم <span data-key="ex.single.count">26</span> سيخ
+<bdi dir="ltr">T<span data-key="chosen.above.bar">32</span></bdi>. لو كل سيخ اتحط في مكان لوحده على دايرة القفص يبقوا <span data-key="ex.single.count">26</span> مكان، والمسافة
+الصافية بين كل سيخين <span data-key="ex.single.clear">56.7</span> مم: أقل من الحد <span data-key="ex.min">100</span> مم، والبرنامج بينبّه (<code>S-01</code>).
+لو نفس الأسياخ اتحطت <b>حزم</b>، كل حزمة <span data-key="ex.bundle.per">2</span> سيخ لازقين في بعض، يبقوا <span data-key="ex.bundle.places">13</span> مكان بس،
+والمسافة بين الحزم <span data-key="ex.bundle.clear">112.1</span> مم، فالخرسانة تعدي من غير مشكلة. نفس الحديد، والمسافات أوسع.</p>
+<figure class="pair"><svg class="section" viewBox="0 0 250 236" role="img" aria-label="قطاع: كل سيخ في مكان لوحده"><circle class="concrete" cx="125.0" cy="117.0" r="85.0"/><circle class="link" cx="125.0" cy="117.0" r="65.3"/><circle class="bar" cx="132.54" cy="54.90" r="2.72"/><circle class="bar" cx="147.18" cy="58.51" r="2.72"/><circle class="bar" cx="160.54" cy="65.51" r="2.72"/><circle class="bar" cx="171.83" cy="75.52" r="2.72"/><circle class="bar" cx="180.39" cy="87.93" r="2.72"/><circle class="bar" cx="185.74" cy="102.03" r="2.72"/><circle class="bar" cx="187.56" cy="117.00" r="2.72"/><circle class="bar" cx="185.74" cy="131.97" r="2.72"/><circle class="bar" cx="180.39" cy="146.07" r="2.72"/><circle class="bar" cx="171.83" cy="158.48" r="2.72"/><circle class="bar" cx="160.54" cy="168.49" r="2.72"/><circle class="bar" cx="147.18" cy="175.49" r="2.72"/><circle class="bar" cx="132.54" cy="179.10" r="2.72"/><circle class="bar" cx="117.46" cy="179.10" r="2.72"/><circle class="bar" cx="102.82" cy="175.49" r="2.72"/><circle class="bar" cx="89.46" cy="168.49" r="2.72"/><circle class="bar" cx="78.17" cy="158.48" r="2.72"/><circle class="bar" cx="69.61" cy="146.07" r="2.72"/><circle class="bar" cx="64.26" cy="131.97" r="2.72"/><circle class="bar" cx="62.44" cy="117.00" r="2.72"/><circle class="bar" cx="64.26" cy="102.03" r="2.72"/><circle class="bar" cx="69.61" cy="87.93" r="2.72"/><circle class="bar" cx="78.17" cy="75.52" r="2.72"/><circle class="bar" cx="89.46" cy="65.51" r="2.72"/><circle class="bar" cx="102.82" cy="58.51" r="2.72"/><circle class="bar" cx="117.46" cy="54.90" r="2.72"/><line class="dim" x1="125.0" y1="50.4" x2="125.0" y2="27.0"/><text class="measure" x="125.0" y="19.0" text-anchor="middle"><tspan data-key="ex.single.clear">56.7</tspan></text><text x="125.0" y="228.0" text-anchor="middle"><tspan data-key="ex.single.count">26</tspan> × T<tspan data-key="chosen.above.bar">32</tspan></text></svg><svg class="section" viewBox="0 0 250 236" role="img" aria-label="قطاع: حزم من سيخين"><circle class="concrete" cx="125.0" cy="117.0" r="85.0"/><circle class="link" cx="125.0" cy="117.0" r="65.3"/><circle class="bar" cx="137.33" cy="55.61" r="2.72"/><circle class="bar" cx="142.61" cy="56.91" r="2.72"/><circle class="bar" cx="164.45" cy="68.37" r="2.72"/><circle class="bar" cx="168.52" cy="71.98" r="2.72"/><circle class="bar" cx="182.53" cy="92.27" r="2.72"/><circle class="bar" cx="184.46" cy="97.36" r="2.72"/><circle class="bar" cx="187.43" cy="121.84" r="2.72"/><circle class="bar" cx="186.78" cy="127.24" r="2.72"/><circle class="bar" cx="178.03" cy="150.30" r="2.72"/><circle class="bar" cx="174.94" cy="154.78" r="2.72"/><circle class="bar" cx="156.48" cy="171.13" r="2.72"/><circle class="bar" cx="151.66" cy="173.66" r="2.72"/><circle class="bar" cx="127.72" cy="179.56" r="2.72"/><circle class="bar" cx="122.28" cy="179.56" r="2.72"/><circle class="bar" cx="98.34" cy="173.66" r="2.72"/><circle class="bar" cx="93.52" cy="171.13" r="2.72"/><circle class="bar" cx="75.06" cy="154.78" r="2.72"/><circle class="bar" cx="71.97" cy="150.30" r="2.72"/><circle class="bar" cx="63.22" cy="127.24" r="2.72"/><circle class="bar" cx="62.57" cy="121.84" r="2.72"/><circle class="bar" cx="65.54" cy="97.36" r="2.72"/><circle class="bar" cx="67.47" cy="92.27" r="2.72"/><circle class="bar" cx="81.48" cy="71.98" r="2.72"/><circle class="bar" cx="85.55" cy="68.37" r="2.72"/><circle class="bar" cx="107.39" cy="56.91" r="2.72"/><circle class="bar" cx="112.67" cy="55.61" r="2.72"/><line class="dim" x1="125.0" y1="50.4" x2="125.0" y2="27.0"/><text class="measure" x="125.0" y="19.0" text-anchor="middle"><tspan data-key="ex.bundle.clear">112.1</tspan></text><text x="125.0" y="228.0" text-anchor="middle"><tspan data-key="ex.bundle.places">13</tspan> × <tspan data-key="ex.bundle.per">2</tspan>T<tspan data-key="chosen.above.bar">32</tspan></text></svg>
+<figcaption>قطاع في الجزء اللي فوق <span data-key="chosen.change">20,900</span> مم، بالمقياس. الأول: كل سيخ لوحده. التاني: حزم من سيخين.
+الرقم الأحمر = المسافة الصافية بين مكانين جنب بعض (مم).</figcaption></figure>
+<h2>ثانيًا: الوصلات المتخالفة جوه الحزمة</h2>
+<p>السيخ طوله <span data-key="ex.stock">12,000</span> مم بس، فبيتوصل باللي بعده على طول وصلة <span data-key="ex.lap">1,400</span> مم. لو سيخين الحزمة اتوصلوا في نفس
+الحتة، الوصلتين هيبقوا فوق بعض. عشان كده أول قطعة في السيخ التاني أقصر (<span data-key="ex.r1.0.length">10,180</span> بدل
+<span data-key="ex.r0.0.length">12,000</span>)، فوصلاته بتيجي قبل وصلات السيخ الأول بـ<span data-key="ex.stagger">1,820</span> مم (<span data-key="ex.stagger.factor">1.3</span> × طول
+الوصلة). عند أي وصلة بيبقى فيه <span data-key="ex.most">3</span> أسياخ جنب بعض بالكتير، والمسافة <span data-key="ex.lap.clear">80.1</span> مم. ده اختيارك
+في <cite>#1494</cite>، واتبنى في الحساب في <cite>#1582</cite>، واللوحة هتوريه في الجزء التاني من <cite>#1501</cite>.</p>
+<figure><svg viewBox="0 0 960 190" role="img" aria-label="سيخين حزمة واحدة من فوق لتحت"><rect class="lapshade" x="352.0" y="50.0" width="43.1" height="33.0"/><rect class="lapshade" x="677.9" y="50.0" width="43.1" height="33.0"/><rect class="lapshade" x="296.0" y="112.0" width="43.1" height="33.0"/><rect class="lapshade" x="622.0" y="112.0" width="43.1" height="33.0"/><line class="tick" stroke-dasharray="4 3" x1="721.0" y1="44.0" x2="721.0" y2="164.0"/><line class="run" x1="26.0" y1="64.0" x2="395.0" y2="64.0"/><text x="210.5" y="55.0" text-anchor="middle"><tspan data-key="ex.r0.0.length">12,000</tspan></text><line class="run" x1="352.0" y1="69.0" x2="721.0" y2="69.0"/><text x="536.5" y="55.0" text-anchor="middle"><tspan data-key="ex.r0.1.length">12,000</tspan></text><line class="run" x1="677.9" y1="64.0" x2="844.0" y2="64.0"/><text x="761.0" y="55.0" text-anchor="middle"><tspan data-key="ex.r0.2.length">5,400</tspan></text><text class="row" x="952" y="71.0" text-anchor="end">السيخ الأول</text><line class="run" x1="26.0" y1="126.0" x2="339.1" y2="126.0"/><text x="182.5" y="117.0" text-anchor="middle"><tspan data-key="ex.r1.0.length">10,180</tspan></text><line class="run" x1="296.0" y1="131.0" x2="665.0" y2="131.0"/><text x="480.5" y="117.0" text-anchor="middle"><tspan data-key="ex.r1.1.length">12,000</tspan></text><line class="run" x1="622.0" y1="126.0" x2="721.0" y2="126.0"/><text x="671.5" y="117.0" text-anchor="middle"><tspan data-key="ex.r1.2.length">3,220</tspan></text><text class="row" x="952" y="133.0" text-anchor="end">السيخ التاني</text><path class="dim" d="M296.0 95.0V103.0M296.0 99.0H352.0M352.0 95.0V103.0"/><text class="measure" x="324.0" y="93.0" text-anchor="middle"><tspan data-key="ex.stagger">1,820</tspan></text><path class="dim" d="M622.0 95.0V103.0M622.0 99.0H677.9M677.9 95.0V103.0"/><text class="measure" x="650.0" y="93.0" text-anchor="middle"><tspan data-key="ex.stagger">1,820</tspan></text><line class="axis" x1="26.0" y1="164.0" x2="844.0" y2="164.0"/><line class="tick" x1="26.0" y1="160.0" x2="26.0" y2="168.0"/><text x="26.0" y="182.0" text-anchor="middle"><tspan data-key="ex.r0.0.from">-1,700</tspan></text><line class="tick" x1="78.3" y1="160.0" x2="78.3" y2="168.0"/><text x="78.3" y="182.0" text-anchor="middle"><tspan data-key="chosen.top">0</tspan></text><line class="tick" x1="721.0" y1="160.0" x2="721.0" y2="168.0"/><text x="721.0" y="182.0" text-anchor="middle"><tspan data-key="chosen.change">20,900</tspan></text><line class="tick" x1="844.0" y1="160.0" x2="844.0" y2="168.0"/><text x="844.0" y="182.0" text-anchor="middle"><tspan data-key="ex.cage">24,900</tspan></text></svg>
+<figcaption>سيخين حزمة واحدة، والخازوق مرسوم نايم: الشمال فوق (الأسياخ بتبدأ من
+<bdi dir="ltr"><span data-key="ex.r0.0.from">-1,700</span></bdi>، فوق منسوب القطع <span data-key="chosen.top">0</span>) واليمين تحت (آخر القفص <span data-key="ex.cage">24,900</span>).
+كل خط قطعة سيخ، والمربعات الحمرا الفاتحة هي الوصلات، والرقم الأحمر المسافة بين وصلات السيخين.</figcaption></figure>
+<h2>ثالثًا: السؤال: لما زون فيها حزم تقابل زون مختلفة</h2>
+<p>الحزم اتبنت للحالة اللي اخترتها: <bdi dir="ltr"><span data-key="chosen.above.places">13</span>×<span data-key="chosen.above.per">2</span>T<span data-key="chosen.above.bar">32</span></bdi> لحد <span data-key="chosen.change">20,900</span>، وبعدها
+<bdi dir="ltr"><span data-key="chosen.below.count">13</span>T<span data-key="chosen.below.bar">32</span></bdi>، والسيخ التاني في كل حزمة بيقف عند حد الزون. فيه حالتين تانيين البرنامج النهارده بيرفضهم
+برسالة خطأ (<code>Z-03</code>): مبيحسبش الأسياخ الطولية للنوع ده لحد ما الزونات تتعدل، والكانة بتتحسب عادي.
+الرسومات اللي تحت بتوري البرنامج كان هيعمل إيه لو مكانش بيرفض.</p>
+<div class="situations">
+<article class="situation"><h3>لما قطر السيخ يتغير</h3>
+<p>مثال: <bdi dir="ltr"><span data-key="size.above.places">13</span>×<span data-key="size.above.per">2</span>T<span data-key="size.above.bar">32</span></bdi> لحد <span data-key="size.change">20,900</span>، وبعدها <bdi dir="ltr"><span data-key="size.below.places">13</span>×<span data-key="size.below.per">2</span>T<span data-key="size.below.bar">25</span></bdi>. عند تغيير القطر كل سيخ
+بيكمل بيتوصل عند حد الزون، فالسيخين بتوع كل حزمة يتوصلوا في نفس الحتة من غير تخالف، وده اللي
+<cite>EN 1992-1-1 §8.9.3(3)</cite> بيمنعه. النتيجة: <span data-key="size.most">4</span> أسياخ جنب بعض في نفس المكان من
+<span data-key="size.most.from">20,900</span> لـ<span data-key="size.most.to">22,300</span>، والمسافة <span data-key="size.lap.3.clear">62.1</span> مم بس.</p>
+<figure><svg viewBox="0 0 560 190" role="img" aria-label="تغيير القطر من غير منع"><rect class="lapshade" x="48.0" y="50.0" width="205.3" height="95.0"/><text x="150.7" y="42.0" text-anchor="middle"><tspan data-key="size.lap.3.most">4</tspan> · <tspan class="measure"><tspan data-key="size.lap.3.clear">62.1</tspan></tspan></text><line class="run" x1="26.0" y1="69.0" x2="150.7" y2="69.0"/><line class="run" x1="48.0" y1="64.0" x2="253.3" y2="64.0"/><line class="run25" x1="150.7" y1="69.0" x2="444.0" y2="69.0"/><text class="row" x="552" y="71.0" text-anchor="end">السيخ الأول</text><line class="run" x1="26.0" y1="126.0" x2="253.3" y2="126.0"/><line class="run25" x1="150.7" y1="131.0" x2="444.0" y2="131.0"/><text class="row" x="552" y="133.0" text-anchor="end">السيخ التاني</text><line class="axis" x1="26.0" y1="164.0" x2="444.0" y2="164.0"/><line class="tick" x1="48.0" y1="160.0" x2="48.0" y2="168.0"/><text x="48.0" y="182.0" text-anchor="middle"><tspan data-key="size.lap.3.from">19,500</tspan></text><line class="tick" x1="150.7" y1="160.0" x2="150.7" y2="168.0"/><text x="150.7" y="182.0" text-anchor="middle"><tspan data-key="size.change">20,900</tspan></text><line class="tick" x1="253.3" y1="160.0" x2="253.3" y2="168.0"/><text x="253.3" y="182.0" text-anchor="middle"><tspan data-key="size.most.to">22,300</tspan></text><line class="tick" x1="444.0" y1="160.0" x2="444.0" y2="168.0"/><text x="444.0" y="182.0" text-anchor="middle"><tspan data-key="size.cage">24,900</tspan></text></svg>
+<figcaption>مكان واحد من الـ<span data-key="size.above.places">13</span>، حوالين تغيير القطر. الأزرق <bdi dir="ltr">T<span data-key="size.above.bar">32</span></bdi> والأخضر
+<bdi dir="ltr">T<span data-key="size.below.bar">25</span></bdi>. فوق الوصلة: الرقم الأسود أكتر عدد أسياخ في المكان، والأحمر المسافة (مم).</figcaption></figure>
+</article>
+<article class="situation"><h3>لما عدد الأماكن يتغير</h3>
+<p>مثال: <bdi dir="ltr"><span data-key="places.above.places">13</span>×<span data-key="places.above.per">2</span>T<span data-key="places.above.bar">32</span></bdi> لحد <span data-key="places.change">20,900</span>، وبعدها <bdi dir="ltr"><span data-key="places.below.count">20</span>T<span data-key="places.below.bar">32</span></bdi> فرادى. السيخ المستقيم
+مبيغيرش مكانه على الدايرة، فالسيخ التاني في الحزمة ميقدرش يروح مكان جديد. لو البرنامج كمل، هيحط الـ
+<span data-key="places.below.count">20</span> سيخ اللي بيكملوا على <span data-key="places.under.places">13</span> مكان بس: <span data-key="places.pairs">7</span> أماكن فيها
+سيخين و<span data-key="places.singles">6</span> فيها سيخ واحد، والتصميم بيقول <span data-key="places.below.places">20</span> مكان متساويين.</p>
+<figure class="pair"><svg class="section" viewBox="0 0 250 236" role="img" aria-label="قطاع زي التصميم"><circle class="concrete" cx="125.0" cy="117.0" r="85.0"/><circle class="link" cx="125.0" cy="117.0" r="65.3"/><circle class="bar" cx="134.79" cy="55.21" r="2.72"/><circle class="bar" cx="153.40" cy="61.26" r="2.72"/><circle class="bar" cx="169.24" cy="72.76" r="2.72"/><circle class="bar" cx="180.74" cy="88.60" r="2.72"/><circle class="bar" cx="186.79" cy="107.21" r="2.72"/><circle class="bar" cx="186.79" cy="126.79" r="2.72"/><circle class="bar" cx="180.74" cy="145.40" r="2.72"/><circle class="bar" cx="169.24" cy="161.24" r="2.72"/><circle class="bar" cx="153.40" cy="172.74" r="2.72"/><circle class="bar" cx="134.79" cy="178.79" r="2.72"/><circle class="bar" cx="115.21" cy="178.79" r="2.72"/><circle class="bar" cx="96.60" cy="172.74" r="2.72"/><circle class="bar" cx="80.76" cy="161.24" r="2.72"/><circle class="bar" cx="69.26" cy="145.40" r="2.72"/><circle class="bar" cx="63.21" cy="126.79" r="2.72"/><circle class="bar" cx="63.21" cy="107.21" r="2.72"/><circle class="bar" cx="69.26" cy="88.60" r="2.72"/><circle class="bar" cx="80.76" cy="72.76" r="2.72"/><circle class="bar" cx="96.60" cy="61.26" r="2.72"/><circle class="bar" cx="115.21" cy="55.21" r="2.72"/><line class="dim" x1="125.0" y1="50.4" x2="125.0" y2="27.0"/><text class="measure" x="125.0" y="19.0" text-anchor="middle"><tspan data-key="places.zone.20900.clear">83.1</tspan></text><text x="125.0" y="228.0" text-anchor="middle"><tspan data-key="places.below.count">20</tspan> × T<tspan data-key="places.below.bar">32</tspan></text></svg><svg class="section" viewBox="0 0 250 236" role="img" aria-label="قطاع زي ما البرنامج كان هيرسمه"><circle class="concrete" cx="125.0" cy="117.0" r="85.0"/><circle class="link" cx="125.0" cy="117.0" r="65.3"/><circle class="bar" cx="137.33" cy="55.61" r="2.72"/><circle class="bar" cx="142.61" cy="56.91" r="2.72"/><circle class="bar" cx="164.45" cy="68.37" r="2.72"/><circle class="bar" cx="168.52" cy="71.98" r="2.72"/><circle class="bar" cx="182.53" cy="92.27" r="2.72"/><circle class="bar" cx="184.46" cy="97.36" r="2.72"/><circle class="bar" cx="187.43" cy="121.84" r="2.72"/><circle class="bar" cx="186.78" cy="127.24" r="2.72"/><circle class="bar" cx="178.03" cy="150.30" r="2.72"/><circle class="bar" cx="174.94" cy="154.78" r="2.72"/><circle class="bar" cx="156.48" cy="171.13" r="2.72"/><circle class="bar" cx="151.66" cy="173.66" r="2.72"/><circle class="bar" cx="127.72" cy="179.56" r="2.72"/><circle class="bar" cx="122.28" cy="179.56" r="2.72"/><circle class="bar" cx="95.93" cy="172.39" r="2.72"/><circle class="bar" cx="73.51" cy="152.54" r="2.72"/><circle class="bar" cx="62.90" cy="124.54" r="2.72"/><circle class="bar" cx="66.51" cy="94.82" r="2.72"/><circle class="bar" cx="83.52" cy="70.17" r="2.72"/><circle class="bar" cx="110.03" cy="56.26" r="2.72"/><text x="125.0" y="228.0" text-anchor="middle"><tspan data-key="places.pairs">7</tspan>×<tspan data-key="places.pair.bars">2</tspan>T<tspan data-key="places.below.bar">32</tspan> + <tspan data-key="places.singles">6</tspan>×<tspan data-key="places.single.bars">1</tspan>T<tspan data-key="places.below.bar">32</tspan></text></svg>
+<figcaption>قطاع تحت <span data-key="places.change">20,900</span>. الأول زي التصميم (<span data-key="places.zone.20900.clear">83.1</span> مم بين كل سيخين). التاني اللي البرنامج كان
+هيرسمه.</figcaption></figure>
+</article>
+</div>
+<h2>رابعًا: نعمل إيه في الحالتين؟</h2>
+</section>
+<div class="options"><article class="option recommended" id="option-A"><p class="badge">موصى به</p><h2>A · نفضل نرفض الحالتين، لحد ما خازوق حقيقي يحتاج حالة منهم</h2><figure><svg viewBox="0 0 560 154" role="img" aria-label="الحالتين في الاختيار A"><rect class="zone" x="26.0" y="34.0" width="350.9" height="28"/><rect class="zone" x="376.9" y="34.0" width="67.1" height="28"/><text x="201.4" y="53.0" text-anchor="middle"><tspan data-key="size.above.places">13</tspan>×<tspan data-key="size.above.per">2</tspan>T<tspan data-key="size.above.bar">32</tspan></text><text x="410.4" y="53.0" text-anchor="middle"><tspan data-key="size.below.places">13</tspan>×<tspan data-key="size.below.per">2</tspan>T<tspan data-key="size.below.bar">25</tspan></text><text class="row" x="552" y="53.0" text-anchor="end">القطر</text><rect class="zone" x="26.0" y="80.0" width="350.9" height="28"/><rect class="zone" x="376.9" y="80.0" width="67.1" height="28"/><text x="201.4" y="99.0" text-anchor="middle"><tspan data-key="places.above.places">13</tspan>×<tspan data-key="places.above.per">2</tspan>T<tspan data-key="places.above.bar">32</tspan></text><text x="410.4" y="99.0" text-anchor="middle"><tspan data-key="places.below.count">20</tspan>T<tspan data-key="places.below.bar">32</tspan></text><text class="row" x="552" y="99.0" text-anchor="end">الأماكن</text><line class="refused" x1="376.9" y1="26.0" x2="376.9" y2="128.0"/><text class="measure" x="376.9" y="22.0" text-anchor="middle">✕</text><line class="axis" x1="26.0" y1="128.0" x2="444.0" y2="128.0"/><text x="376.9" y="146.0" text-anchor="middle"><tspan data-key="A.size.z03.from">20,900</tspan></text></svg><figcaption>العلامة الحمرا عند <span data-key="A.size.z03.from">20,900</span>: البرنامج بيوقف هنا ويطلب تعديل الزونات.</figcaption></figure><p class="outcome">البرنامج يفضل يرفض: خطأ <code>Z-03</code> عند <span data-key="A.size.z03.from">20,900</span> بيسمي الزونين، والأسياخ الطولية للنوع ده مش بتتحسب لحد ما المصمم يعدّل الزونات؛ الكانة بتتحسب عادي (<span data-key="A.size.kg">651.0</span> كجم في الخازوق). الحالة اللي اخترتها (السيخ التاني يقف عند حد الزون) شغالة زي ما هي.</p><p class="why">مفيش خازوق لحد دلوقتي محتاج الحالتين. لو اتبنوا دلوقتي هنبني قواعد من غير خازوق حقيقي نراجعها عليه، وحالة الأماكن بالذات بتطلع مسافات أضيق من اللي المصمم كتبه (شوف B). لما خازوق يحتاج حالة منهم نبنيها بأرقامه، فيبقى البناء دايم من أول مرة. <cite>اللوحة القديمة <cite>#1494</cite> والحالات الدراسية <cite>#1513</cite> مفيهاش خازوق محتاجها؛ والتوصية نفسها من الجلسة، في <cite>#1579</cite>.</cite></p></article><article class="option" id="option-B"><h2>B · نبني الحالتين دلوقتي</h2><figure><svg viewBox="0 0 560 190" role="img" aria-label="تغيير القطر في الاختيار B"><rect class="lapshade" x="48.0" y="50.0" width="205.3" height="95.0"/><text x="150.7" y="42.0" text-anchor="middle"><tspan data-key="B.size.lap.3.most">3</tspan> · <tspan class="measure"><tspan data-key="B.size.lap.3.clear">80.1</tspan></tspan></text><rect class="lapshade" x="284.1" y="50.0" width="102.7" height="95.0"/><text x="335.5" y="42.0" text-anchor="middle"><tspan data-key="B.size.lap.4.most">3</tspan> · <tspan class="measure"><tspan data-key="B.size.lap.4.clear">94.1</tspan></tspan></text><line class="run" x1="26.0" y1="69.0" x2="150.7" y2="69.0"/><line class="run" x1="48.0" y1="64.0" x2="253.3" y2="64.0"/><line class="run25" x1="150.7" y1="69.0" x2="444.0" y2="69.0"/><text class="row" x="552" y="71.0" text-anchor="end">السيخ الأول</text><line class="run" x1="26.0" y1="126.0" x2="386.8" y2="126.0"/><line class="run25" x1="284.1" y1="131.0" x2="444.0" y2="131.0"/><text class="row" x="552" y="133.0" text-anchor="end">السيخ التاني</text><line class="axis" x1="26.0" y1="164.0" x2="444.0" y2="164.0"/><line class="tick" x1="150.7" y1="160.0" x2="150.7" y2="168.0"/><text x="150.7" y="182.0" text-anchor="middle"><tspan data-key="size.change">20,900</tspan></text><line class="tick" x1="284.1" y1="160.0" x2="284.1" y2="168.0"/><text x="284.1" y="182.0" text-anchor="middle"><tspan data-key="B.size.r1.3.from">22,720</tspan></text><line class="tick" x1="386.8" y1="160.0" x2="386.8" y2="168.0"/><text x="386.8" y="182.0" text-anchor="middle"><tspan data-key="B.size.r1.2.to">24,120</tspan></text><line class="tick" x1="444.0" y1="160.0" x2="444.0" y2="168.0"/><text x="444.0" y="182.0" text-anchor="middle"><tspan data-key="size.cage">24,900</tspan></text></svg><svg class="section" viewBox="0 0 250 236" role="img" aria-label="تغيير الأماكن في الاختيار B"><circle class="concrete" cx="125.0" cy="117.0" r="85.0"/><circle class="link" cx="125.0" cy="117.0" r="65.3"/><circle class="bar" cx="139.97" cy="56.26" r="2.72"/><circle class="bar" cx="166.48" cy="70.17" r="2.72"/><circle class="bar" cx="183.49" cy="94.82" r="2.72"/><circle class="bar" cx="187.10" cy="124.54" r="2.72"/><circle class="bar" cx="176.49" cy="152.54" r="2.72"/><circle class="bar" cx="154.07" cy="172.39" r="2.72"/><circle class="bar" cx="125.00" cy="179.56" r="2.72"/><circle class="bar" cx="95.93" cy="172.39" r="2.72"/><circle class="bar" cx="73.51" cy="152.54" r="2.72"/><circle class="bar" cx="62.90" cy="124.54" r="2.72"/><circle class="bar" cx="66.51" cy="94.82" r="2.72"/><circle class="bar" cx="83.52" cy="70.17" r="2.72"/><circle class="bar" cx="110.03" cy="56.26" r="2.72"/><circle class="new" cx="125.00" cy="54.44" r="2.72"/><circle class="new" cx="73.51" cy="81.46" r="2.72"/><circle class="new" cx="66.51" cy="139.18" r="2.72"/><circle class="new" cx="110.03" cy="177.74" r="2.72"/><circle class="new" cx="166.48" cy="163.83" r="2.72"/><circle class="new" cx="187.10" cy="109.46" r="2.72"/><circle class="new" cx="154.07" cy="61.61" r="2.72"/><line class="dim" x1="133.0" y1="50.9" x2="135.8" y2="27.7"/><text class="measure" x="137.3" y="19.7" text-anchor="middle"><tspan data-key="B.gap.near">56.7</tspan></text><line class="dim" x1="179.8" y1="79.2" x2="199.1" y2="65.9"/><text class="measure" x="208.9" y="63.1" text-anchor="middle"><tspan data-key="B.gap.far">144.1</tspan></text><text x="125.0" y="228.0" text-anchor="middle"><tspan data-key="places.above.places">13</tspan>T<tspan data-key="places.below.bar">32</tspan> + <tspan data-key="B.places.new">7</tspan>T<tspan data-key="places.below.bar">32</tspan></text></svg><figcaption>فوق: نفس المكان حوالين تغيير القطر. تحت: قطاع تحت <span data-key="places.change">20,900</span>، والبرتقالي الأسياخ الجديدة.</figcaption></figure><p class="outcome"><b>القطر:</b> السيخ التاني في كل حزمة يغيّر قطره بعد الأول بـ<span data-key="B.size.shift">1,820</span> مم: الـ<bdi dir="ltr">T<span data-key="size.above.bar">32</span></bdi> بتاعه يكمل لحد <span data-key="B.size.r1.2.to">24,120</span>، والـ<bdi dir="ltr">T<span data-key="size.below.bar">25</span></bdi> يبدأ من <span data-key="B.size.r1.3.from">22,720</span>. أكتر عدد في مكان واحد يبقى <span data-key="B.size.most">3</span> بدل <span data-key="size.most">4</span>، وأقل مسافة <span data-key="B.size.lap.3.clear">80.1</span> مم بدل <span data-key="size.lap.3.clear">62.1</span>، وفيه وصلة جديدة من <span data-key="B.size.lap.4.from">22,720</span> لـ<span data-key="B.size.lap.4.to">24,120</span> مسافتها <span data-key="B.size.lap.4.clear">94.1</span> مم.<br><b>الأماكن:</b> الـ<span data-key="B.places.stop">13</span> سيخ التانيين يقفوا عند <span data-key="places.change">20,900</span>، و<span data-key="B.places.new">7</span> أسياخ جديدة تبدأ من <span data-key="B.places.new.from">19,500</span> في <span data-key="B.places.new">7</span> فراغات من الـ<span data-key="places.above.places">13</span>. تحت <span data-key="places.change">20,900</span> المسافات مش متساوية: <span data-key="B.gap.near">56.7</span> مم جنب كل سيخ جديد و<span data-key="B.gap.far">144.1</span> مم في الباقي، بدل <span data-key="places.zone.20900.clear">83.1</span> مم لو الـ<span data-key="places.below.count">20</span> متساويين، و<code>S-01</code> بينبّه. وفوق الحد، من <span data-key="B.places.new.from">19,500</span> لـ<span data-key="places.change">20,900</span>، الأسياخ الجديدة بتبقى جنب الحزم، فالمسافة أضيق كمان.</p></article></div>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>
