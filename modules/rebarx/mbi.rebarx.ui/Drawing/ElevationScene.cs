@@ -33,6 +33,15 @@ namespace mbi.rebarx.ui.drawing
         // owner's decision 1 on #1313 (Turns).
         private const double TextSize = 11 * Label.CapHeightPerEm;
         private static readonly StrokeStyle CutMark = new StrokeStyle(PileRoles.SectionCut, LineKind.Solid, 1.8, SizeUnit.Device);
+
+        // On paper a cut's mark is rev 7's bold tick (#1412, the owner's choice): 1.4 mm thick from the pile's face to 3 mm
+        // outside it (s2e:335), its letter's line 0.8 mm over it (docs/rebarx/pages/2026-12-21-sheet-2-content/build.py:221).
+        private const double CutTickMm = 3, CutTickWide = 1.4, LetterOverMm = 0.8;
+        private static readonly StrokeStyle PaperCutMark = new StrokeStyle(PileRoles.SectionCut, LineKind.Solid, CutTickWide, SizeUnit.Paper);
+
+        // How far a callout's lines keep from a cut's level on paper: past the letter's top, 5 mm over it, by 1 mm (the
+        // session's own).
+        private const double CutClearMm = CutTickWide / 2 + LetterOverMm + RebarXSheet2.TextMm + 1;
         private static readonly StrokeStyle Tick = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 1, SizeUnit.Device);
 
         // On paper, the elevation's name (#1361) as step 2's elevation block writes it, and rev 7 keeps it
@@ -48,9 +57,8 @@ namespace mbi.rebarx.ui.drawing
         // starts 6 mm into the band (s2e:399), its leader stops 0.8 mm short of it and, where it must slope, bends 3 mm into
         // the band (s2e:421). Its second line stands 1.45 text heights under its first (s2e:400); its leader runs at its first
         // line's middle; its dot is 1.2 mm across (r 0.6, s2:580) and its leader 0.25 mm (s2:580). Each of its lines stands at
-        // least a line of text from each cut mark, whose letter is as tall (rev 7's 4 mm, decision 3, -7905425590, s2:577, was
-        // for smaller letters: #1261), and from the line of the
-        // cap's soffit or the cage's top (the session's own: the cut marks' distance, kept from the line above the column).
+        // least a line of text from the line of the cap's soffit or the cage's top (the session's own), and CutClearMm from a
+        // cut's level.
         // The text and the bend stand 2.2 mm nearer the pile than those 6 and 3 mm (#1734): the brackets make a label 2.11 mm
         // longer in Segoe UI, so it ends no further out than it did, and the view's edge cuts no digit it did not cut before.
         private const double CalloutMm = RebarXSheet2.TextMm, CutBandMm = 3.0 + 0.62 * CalloutMm, CalloutTextInMm = 3.8,
@@ -162,7 +170,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<ScheduleBar> stretches = SpiralStretches(type);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type);
-            List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
+            List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across, paperRatio);
             List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, paperRatio);
             var layers = new List<Layer>
             {
@@ -370,19 +378,24 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// Each cut's two marks at its depth (<see cref="PileSections.Cuts"/>), outside the pile's faces: from 12 to 4 of the
-        /// page's pixels outside the left one, then from 4 to 12 outside the right.
+        /// page's pixels outside the left one, then from 4 to 12 outside the right. On paper, rev 7's bold
+        /// tick at each face instead (<see cref="PaperCutMark"/>, #1412).
         /// </summary>
         /// <param name="pile">What each mark stands for: the type.</param>
         /// <param name="halfWidth">Half the pile's diameter, mm.</param>
         /// <param name="cuts">The type's cuts.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
-        private static List<Primitive> CutMarks(EntityRef pile, double halfWidth, IReadOnlyList<SectionCut> cuts, double across)
+        /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
+        private static List<Primitive> CutMarks(EntityRef pile, double halfWidth, IReadOnlyList<SectionCut> cuts, double across, double? paperRatio)
         {
+            double near = halfWidth + (paperRatio.HasValue ? 0 : 4 * across);
+            double far = halfWidth + (paperRatio.HasValue ? CutTickMm * paperRatio.Value : 12 * across);
+            StrokeStyle stroke = paperRatio.HasValue ? PaperCutMark : CutMark;
             var marks = new List<Primitive>();
             foreach (SectionCut cut in cuts)
             {
-                marks.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 4 * across, cut.At, CutMark));
-                marks.Add(Line(pile, halfWidth + 4 * across, cut.At, halfWidth + 12 * across, cut.At, CutMark));
+                marks.Add(Line(pile, -far, cut.At, -near, cut.At, stroke));
+                marks.Add(Line(pile, near, cut.At, far, cut.At, stroke));
             }
 
             return marks;
@@ -390,7 +403,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The page's texts, in its order: the levels, each a tick from 14 of the page's pixels outside the pile's left face
-        /// to it, with its depth in metres beside the tick; each cut's letter, 15 pixels outside each face; each longitudinal
+        /// to it, with its depth in metres beside the tick; each cut's letter, 15 pixels outside each face,
+        /// or on paper over its tick's outer end; each longitudinal
         /// zone's bars and each spiral stretch's pitch, 30 pixels outside the right face, a spiral's 14 pixels below the
         /// middle of its stretch. Then, on the screen, the title 18 pixels under the cage and the note on the cage's proportion
         /// 34 pixels under it. Each is 11 px, level, and stands for the type. On paper, the zones' bars and pitches are
@@ -428,8 +442,18 @@ namespace mbi.rebarx.ui.drawing
 
             foreach (SectionCut cut in cuts)
             {
-                texts.Add(Text(pile, -halfWidth - 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleRight, paperRatio.HasValue));
-                texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
+                if (paperRatio.HasValue)
+                {
+                    // Its letters' line stands DescentPerEm of its em over its anchor.
+                    double over = CutTickWide / 2 + LetterOverMm - Label.DescentPerEm * RebarXSheet2.TextMm / Label.CapHeightPerEm;
+                    foreach (int side in Sides)
+                        texts.Add(Text(pile, side * (halfWidth + CutTickMm * paperRatio.Value), cut.At - over * paperRatio.Value / exaggeration,
+                                       cut.Letter, LabelAlignment.BottomCentre, true));
+                    continue;
+                }
+
+                texts.Add(Text(pile, -halfWidth - 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleRight, false));
+                texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft, false));
             }
 
             if (paperRatio.HasValue)
@@ -559,7 +583,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// The callouts' primitives, the callouts placed in one column right of the pile in the order of the depths they would
         /// stand at. Each stands where its leader runs level, at the place for its dot nearest the depth it would stand at, as
-        /// rev 7 moves them (s2:567-596): each of its lines at least <see cref="ClearMm"/> of paper from every cut's level, its
+        /// rev 7 moves them (s2:567-596): each of its lines at least <see cref="CutClearMm"/> of paper from every cut's level, its
         /// first line a line's pitch under the last line of the callout before it and <see cref="ClearMm"/> under the line
         /// above the column, and its last line no lower than the cage's foot. Where no place lets its leader run level, its
         /// text stands at the nearest depth that keeps the rest, the foot aside, and its leader slopes from the place for its
@@ -576,7 +600,7 @@ namespace mbi.rebarx.ui.drawing
         private static List<Primitive> Placed(IEnumerable<Callout> callouts, double face, IReadOnlyList<SectionCut> cuts, double above,
                                               double foot, double across, double down)
         {
-            double pitch = CalloutPitchMm * down, clear = ClearMm * down;                                                // mm down
+            double pitch = CalloutPitchMm * down, clear = ClearMm * down, fromCut = CutClearMm * down;                                                // mm down
             double bend = face + (CutBandMm + CalloutBendInMm) * across, text = face + (CutBandMm + CalloutTextInMm) * across;
             double end = text - LeaderShortMm * across;                                                                // mm across
             var leader = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, LeaderMm, SizeUnit.Paper);
@@ -588,8 +612,8 @@ namespace mbi.rebarx.ui.drawing
                 double span = (lines - 1) * pitch, preferred = callout.Preferred;
                 // Where the first line would bring one of the callout's lines to a cut's very distance.
                 double[] edges = cuts.SelectMany(cut => Enumerable.Range(0, lines)
-                                     .SelectMany(i => new[] { cut.At - i * pitch - clear, cut.At - i * pitch + clear })).ToArray();
-                bool Clear(double at) => cuts.All(cut => Enumerable.Range(0, lines).All(i => Math.Abs(at + i * pitch - cut.At) >= clear - Slack));
+                                     .SelectMany(i => new[] { cut.At - i * pitch - fromCut, cut.At - i * pitch + fromCut })).ToArray();
+                bool Clear(double at) => cuts.All(cut => Enumerable.Range(0, lines).All(i => Math.Abs(at + i * pitch - cut.At) >= fromCut - Slack));
 
                 (double At, double X)? level = null;
                 foreach ((double first, double last, double x) in callout.Places)

@@ -557,10 +557,49 @@ namespace RebarX.UI.Tests.Drawing
 
             Assert.Equal(new[] { "0.00 BottomRight", "3.00 MiddleRight", "10.00 MiddleRight", "18.00 MiddleRight" },
                          Sides(l => l.Text.EndsWith(".00", StringComparison.Ordinal) && !l.Text.Contains(" ")));
-            Assert.Equal(new[] { "A MiddleRight", "B MiddleRight", "C MiddleRight" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
-            Assert.Equal(new[] { "A MiddleLeft", "B MiddleLeft", "C MiddleLeft" }, Sides(l => l.Text.Length == 1 && l.Anchor.X > 0));
+            Assert.Equal(new[] { "A BottomCentre", "B BottomCentre", "C BottomCentre" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
+            Assert.Equal(new[] { "A BottomCentre", "B BottomCentre", "C BottomCentre" }, Sides(l => l.Text.Length == 1 && l.Anchor.X > 0));
             Label cap = Assert.Single(words, l => l.Text.StartsWith("CAP TOP", StringComparison.Ordinal));
             Assert.Equal(LabelAlignment.TopLeft, cap.Alignment);
+        }
+
+        [Fact]
+        public void EveryCutMark_IsRev7sBoldTick_WithItsLetterOverItsOuterEnd()
+        {
+            // #1412, the owner's choice of rev 7's form: a tick 1.4 mm thick from the pile's face to 3 mm outside it, on both
+            // sides (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:335), and the letter 0.8 mm over it,
+            // centred on its outer end (docs/rebarx/pages/2026-12-21-sheet-2-content/build.py:208-222). No callout's leader
+            // comes nearer the letter than 1 mm.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            foreach (PileTypeSchedule type in new[] { RebarXSheet2Tests.P1(), Three(2000), Four(1200), Covered(75) })
+            {
+                Viewport view = Sheet2(type, 3).Find(RebarXSheet2.ElevationId);
+                Primitive[] drawn = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+                double axis = view.Transform.ToPaper(new Point2(0, 0)).X, half = view.Transform.ToPaper(new Point2(type.Row.Diameter / 2000, 0)).X - axis;
+                IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+                Polyline[] ticks = drawn.OfType<Polyline>().Where(l => l.Stroke.Role == PileRoles.SectionCut).ToArray();
+                Label[] letters = drawn.OfType<Label>().Where(l => l.Text.Length == 1 && cuts.Any(c => c.Letter == l.Text)).ToArray();
+                Assert.Equal(cuts.SelectMany(c => new[] { c.Letter, c.Letter }), letters.Select(l => l.Text));
+                Assert.Equal(2 * cuts.Count, ticks.Length);
+                for (int i = 0; i < ticks.Length; i++)
+                {
+                    int side = i % 2 == 0 ? -1 : 1;
+                    double y = view.Transform.ToPaper(new Point2(0, -cuts[i / 2].At / 1000)).Y;
+                    Point2[] ends = ticks[i].Points.Select(view.Transform.ToPaper).OrderBy(p => side * p.X).ToArray();
+                    Near(axis + side * half, ends[0].X);
+                    Near(axis + side * (half + 3), ends[1].X);
+                    Assert.All(ends, p => Near(y, p.Y));
+                    Assert.Equal((1.4, SizeUnit.Paper), (ticks[i].Stroke.Width, ticks[i].Stroke.Unit));
+
+                    Bounds letter = RebarXSheet2Tests.OnPaper(view, letters[i], font);
+                    double line = letter.MinY + Label.DescentPerEm * letters[i].Em;
+                    Near(axis + side * (half + 3), (letter.MinX + letter.MaxX) / 2);
+                    Near(y + 0.7 + 0.8, line);
+                    foreach (Polyline leader in drawn.OfType<Polyline>().Where(l => l.Stroke.Width == 0.25 && l.Points.Count < 4))
+                        foreach (Point2 p in leader.Points.Select(view.Transform.ToPaper).Where(p => Math.Abs(p.Y - y) < 20))
+                            Assert.False(p.Y > y - 5.075 + 1e-6 && p.Y < line + 3.5 + 1 - 1e-6, cuts[i / 2].Letter + "'s mark has a leader at " + (p.Y - y) + " mm.");
+                }
+            }
         }
 
         [Fact]
