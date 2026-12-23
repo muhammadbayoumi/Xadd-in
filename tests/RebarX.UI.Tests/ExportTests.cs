@@ -518,7 +518,8 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(200, 1, "the References table")]
         [InlineData(1, 200, "Project notes in Settings")]
-        [InlineData(35, 35, "the References table or Project notes in Settings")]
+        [InlineData(38, 1, "the References table")]     // fits, but would leave the key plan no room (#1786)
+        [InlineData(33, 37, "the References table or Project notes in Settings")]
         [InlineData(100, 100, "the References table and Project notes in Settings")]
         public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
         {
