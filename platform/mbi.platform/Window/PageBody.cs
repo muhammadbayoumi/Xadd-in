@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -49,6 +50,9 @@ namespace mbi.platform.window
         /// <summary>A part that scrolls, for the page's tables, held in one part that sizes itself to them: it takes the room under the lines at the top.</summary>
         public static Panel MakeScroll() => new ScrollPart();
 
+        /// <summary>Whether a mouse button is down now, for tests to say.</summary>
+        internal static Func<bool> MouseIsDown { get; set; } = () => MouseButtons != MouseButtons.None;
+
         /// <summary>The size of a part at this place that reaches the page's right and bottom edges.</summary>
         internal static void ReachEdges(PageBody page, int x, int y, ref int width, ref int height)
         {
@@ -69,6 +73,16 @@ namespace mbi.platform.window
             {
                 if (Parent is PageBody page) ReachEdges(page, x, y, ref width, ref height);
                 base.SetBoundsCore(x, y, width, height, specified);
+            }
+
+            // WinForms scrolls to the control that takes the keys, by Tab, on the window's return and as a typed value is taken. A
+            // table is often higher than the page, so the page goes to its current cell, and no further than that needs (#1860). A
+            // press of the mouse is on what is in view already: moving the page would take it from under the pointer.
+            protected override Point ScrollToControl(Control activeControl)
+            {
+                if (!(activeControl is TableEditor grid) || grid.CurrentCell == null) return base.ScrollToControl(activeControl);
+                if (!MouseIsDown()) TableView.ScrollPageTo(grid);
+                return DisplayRectangle.Location;
             }
 
             protected override void OnLayout(LayoutEventArgs levent)

@@ -607,16 +607,18 @@ namespace mbi.platform.window
             ScrollPageTo(grid);
         }
 
-        // The page that holds the table scrolls to the current cell.
-        private static void ScrollPageTo(DataGridView grid)
+        // The page that holds the table scrolls to the current cell's row, which has its place even where the cell itself is out of
+        // view at the side.
+        internal static void ScrollPageTo(DataGridView grid)
         {
             if (grid.CurrentCell == null) return;
-            Rectangle cell = grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, grid.CurrentCell.RowIndex, false);
+            Rectangle row = grid.GetRowDisplayRectangle(grid.CurrentCell.RowIndex, false);
+            if (row.IsEmpty) return;
             for (Control parent = grid.Parent; parent != null; parent = parent.Parent)
             {
                 var scroll = parent as ScrollableControl;
                 if (scroll == null || !scroll.AutoScroll) continue;
-                Rectangle seen = scroll.RectangleToClient(grid.RectangleToScreen(cell));
+                Rectangle seen = scroll.RectangleToClient(grid.RectangleToScreen(row));
                 int y = -scroll.AutoScrollPosition.Y;
                 if (seen.Top < 0) y += seen.Top;
                 else if (seen.Bottom > scroll.ClientSize.Height) y += Math.Min(seen.Top, seen.Bottom - scroll.ClientSize.Height);
