@@ -81,6 +81,7 @@ namespace RebarX.UI.Tests
                     WindowPage cage = rig.Content.Content.Page(RebarXContent.CagePage);
                     Assert.Equal(PageState.Empty, cage.State);
                     Assert.Equal("No pile types yet.", cage.EmptyText);
+                    Assert.Equal("Cage holds the bars of a pile type, so a type comes first.", cage.EmptyDetail);
                     Assert.Equal("Add pile type", cage.EmptyAction.Label);
                     Assert.Null(cage.EmptyChoice);
                     Assert.Null(cage.MainAction);
@@ -315,7 +316,10 @@ namespace RebarX.UI.Tests
             {
                 RebarXEditingTests.Press(rig.Content.Content.Page(RebarXContent.CagePage).EmptyAction);
                 Pump(rig);
-                return FocusedGrid(rig);
+                TableEditor grid = FocusedGrid(rig);
+                // The row being typed in shows, not Pile types' own empty state over it.
+                Assert.False(((TableView)grid.Parent).ShowsEmpty);
+                return grid;
             }
 
             // Types a row's values from the cell the cursor is in, each followed by Tab; null leaves a cell blank.
