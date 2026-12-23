@@ -26,13 +26,13 @@ namespace RebarX.UI.Tests.Drawing
         // A millimetre of paper, in metres at the elevation's 1:20 across: the scale of a type without a cap.
         private const double Across = RebarXSheet2.ElevationRatio / 1000;
 
-        // s2:644, COL_W = 38; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:674, a lap's bracket 1.5
+        // #1772: P1's two lapped runs 20.3 mm apart, 9.3 for the first's laps, 1.5 clear, 6 for the second's words and 3.5 for its lapped bar; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:674, a lap's bracket 1.5
         // to 2.5 mm right of the run's line; s2:678, its length 6.2 mm right of it.
-        private const double Column = 38 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across;
+        private const double Column = 20.3 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across;
         private const double BracketFrom = 1.5 * Across, BracketTo = 2.5 * Across, LapTextOff = 6.2 * Across;
 
-        // s2:657-658: the title 6 mm left of the first run's line, 10.5 mm over the highest piece, and its note 2 mm over it.
-        private const double TitleOff = 6 * Across, TitleAbove = 10.5, NoteAbove = 2;
+        // s2:657-658: the title 14 mm left of the first run's line, 10.5 mm over the highest piece, and its note 2 mm over it.
+        private const double TitleOff = 14 * Across, TitleAbove = 10.5, NoteAbove = 2;
 
         [Fact]
         public void BarLabels_WriteDecision4sForm_InItsOrder()
@@ -110,7 +110,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.False(piece.Closed);
             }
 
-            // The runs stand 38 mm apart, the first on the scene's origin (s2:661), and a lapped bar 3.5 mm left of its run's
+            // The runs stand 20.3 mm apart, the first on the scene's origin (s2:661), and a lapped bar 3.5 mm left of its run's
             // line (s2:663).
             Near(0, Piece(pieces, "P1-01").Points[0].X);
             Near(-BarGap, Piece(pieces, "P1-02").Points[0].X);
@@ -165,7 +165,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { "(01) \u00B7 10 H25 \u00B7 L = 12,000", "(02) \u00B7 10 H25 \u00B7 L = 8,500", "(03) \u00B7 10 H25 \u00B7 L = 12,000", "(04) \u00B7 10 H25 \u00B7 L = 2,000" },
                 texts.Where(l => l.Alignment == LabelAlignment.BottomCentre).Select(l => l.Text));
 
-            // s2:657-658: the title and its note over the highest piece, which starts 1,000 mm above the cut-off, 6 mm left of the
+            // s2:657-658: the title and its note over the highest piece, which starts 1,000 mm above the cut-off, 14 mm left of the
             // first run's line, standing for the type.
             Label title = Assert.Single(texts, l => l.Text == "MAIN BARS");
             Assert.Equal(5, title.Size);
@@ -208,6 +208,25 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void MainBars_ARunThatLapsTheOneAbove_StandsBesideIt_WithTheLapsLength()
+        {
+            // docs/rebarx/cases/04-smaller-bars-below: 12 H25 to 5 m over 12 H20. The owner: «المسافة بين تفريد الاسياخ كبيرة جدا
+            // طول الووصلة مش مذكور» (#1772). The H20 stands 3.5 mm left of the H25 it laps, with the lap bracketed and its length
+            // written in the bar it is sized by, the larger (#1583).
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 9000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 25), new LongitudinalZoneRow(1, "P1", 5000, 9000, 12, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) });
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            Scene scene = Draw(type);
+            List<Polyline> pieces = Pieces(scene);
+            Near(0, Piece(pieces, "P1-01").Points[0].X);
+            Near(-3.5 * across, Piece(pieces, "P1-02").Points[0].X);
+            List<Primitive> texts = scene.Layers.Single(l => l.Id == "main-bars.texts").Primitives.ToList();
+            Assert.Equal("LAP 1500 mm (60d)", Assert.Single(texts.OfType<Label>(), l => l.Text.StartsWith("LAP", StringComparison.Ordinal)).Text);
+            Points(Assert.Single(texts.OfType<Polyline>()), (1.5 * across, -5), (2.5 * across, -5), (2.5 * across, -6.5), (1.5 * across, -6.5));
+        }
+
+        [Fact]
         public void MainBars_ALapIsBracketed_AndWritesItsLength()
         {
             // P1's runs are each longer than one 12 m stock bar: two pieces each, the lower one starting a lap, 1,500 mm (60
@@ -219,7 +238,7 @@ namespace RebarX.UI.Tests.Drawing
 
             Assert.Equal(2, brackets.Count);
             // The first run's lap: from the lower bar's top, 9,500 down, to the upper one's end, 11,000 down, 1.5 to 2.5 mm right of
-            // the run's line; the second run's, 38 mm on.
+            // the run's line; the second run's, 20.3 mm on.
             Points(brackets[0], (BracketFrom, -9.5), (BracketTo, -9.5), (BracketTo, -11), (BracketFrom, -11));
             Points(brackets[1], (Column + BracketFrom, -9.5), (Column + BracketTo, -9.5), (Column + BracketTo, -11), (Column + BracketFrom, -11));
             foreach (Polyline bracket in brackets)

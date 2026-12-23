@@ -13,6 +13,7 @@ asks for a release. A release fails when its top heading is not its version. The
 `docs/RELEASE-AUTOMATION.md`, "Cut a release".
 
 ---
+- On RebarX's sheet 2, the main bars beside the elevation now stand close together. Bars that lap each other are drawn side by side, also where the bar size changes, and that lap's length is now written there and on the elevation, for example LAP 1500 mm (60d). A short bar's words are no longer crossed by the bar next to it. Many piles with three to five runs of main bars, which had no sheet 2 before, now have one.
 
 ## Unreleased
 
