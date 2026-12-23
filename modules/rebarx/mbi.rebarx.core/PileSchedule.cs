@@ -9,8 +9,9 @@ namespace mbi.rebarx.core
     public sealed class PileSchedule
     {
         internal PileSchedule(IEnumerable<PileTypeSchedule> types, IEnumerable<SchedulePile> piles, IEnumerable<Issue> issues,
-                              KeyPlanPiles? keyPlanPiles)
+                              KeyPlanPiles? keyPlanPiles, CheckedInputs inputs)
         {
+            Inputs = inputs;
             KeyPlanPiles = keyPlanPiles;
             Types = new ReadOnlyCollection<PileTypeSchedule>(types.ToList());
             Piles = new ReadOnlyCollection<SchedulePile>(piles.ToList());
@@ -35,6 +36,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Which piles the key plans show; null when an Error blocks the key plan (<see cref="OutputKind.KeyPlan"/>).</summary>
         public KeyPlanPiles? KeyPlanPiles { get; }
+
+        /// <summary>Settings' values that the tubes, the spacers, the levels and the sheets take (#1132), as V-01 left them.</summary>
+        public CheckedInputs Inputs { get; }
 
         /// <summary>
         /// The piles the drawing sheet's key plan shows beside a type's cage (#736), in the piles table's order, each with
@@ -75,6 +79,59 @@ namespace mbi.rebarx.core
             if (project == null) throw new ArgumentNullException(nameof(project));
             return new PileScheduleBuilder(project).Build();
         }
+    }
+
+    /// <summary>
+    /// #1132's Settings values that V-01 checks, each as a calculator may take it: as typed, or its default when blank, or
+    /// null when V-01 refused it, so no calculator works from a refused value.
+    /// </summary>
+    public sealed class CheckedInputs
+    {
+        internal CheckedInputs(double? cslTubeDiameter, double? cslAboveCutOff, int? spacerFewest, double? spacerSpacing,
+                               double? overCasting, double? positionTolerance, double? verticalityTolerance,
+                               TestPileTitle? testPileTitle, SettingOutPiles? settingOutPiles, CoordinateGrid? coordinateGrid)
+        {
+            CslTubeDiameter = cslTubeDiameter;
+            CslAboveCutOff = cslAboveCutOff;
+            SpacerFewest = spacerFewest;
+            SpacerSpacing = spacerSpacing;
+            OverCasting = overCasting;
+            PositionTolerance = positionTolerance;
+            VerticalityTolerance = verticalityTolerance;
+            TestPileTitle = testPileTitle;
+            SettingOutPiles = settingOutPiles;
+            CoordinateGrid = coordinateGrid;
+        }
+
+        /// <summary>The CSL tubes' outside diameter, mm; null when refused.</summary>
+        public double? CslTubeDiameter { get; }
+
+        /// <summary>How far the CSL tubes run above the cut-off, mm; null when refused.</summary>
+        public double? CslAboveCutOff { get; }
+
+        /// <summary>The fewest spacers a level takes; null when refused.</summary>
+        public int? SpacerFewest { get; }
+
+        /// <summary>The most that two levels of spacers stand apart, mm; null when refused.</summary>
+        public double? SpacerSpacing { get; }
+
+        /// <summary>The concrete cast above the cut-off, mm; null when refused.</summary>
+        public double? OverCasting { get; }
+
+        /// <summary>The position tolerance, mm; null when refused.</summary>
+        public double? PositionTolerance { get; }
+
+        /// <summary>The verticality tolerance, the N of 1:N; null when refused.</summary>
+        public double? VerticalityTolerance { get; }
+
+        /// <summary>How a test pile type's sheet is titled; null when refused.</summary>
+        public TestPileTitle? TestPileTitle { get; }
+
+        /// <summary>Which piles the setting-out table lists; null when refused.</summary>
+        public SettingOutPiles? SettingOutPiles { get; }
+
+        /// <summary>The grid the setting-out table's E and N are on; null when refused.</summary>
+        public CoordinateGrid? CoordinateGrid { get; }
     }
 
     /// <summary>One pile on a type's key plan (<see cref="PileSchedule.KeyPlan"/>).</summary>
