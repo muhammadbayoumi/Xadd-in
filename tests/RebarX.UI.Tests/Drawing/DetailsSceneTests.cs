@@ -119,10 +119,10 @@ namespace RebarX.UI.Tests.Drawing
         // owner's «LAP 770 mm (48Ø)» on #1556, 2026-12-23). Rounded as the code says, 48 H12s, 576, go up to 580, and 48 H16s,
         // 768, to 770; not rounded, B is the lap asked for.
         [Theory]
-        [InlineData(12.0, true, 580.0, "LAP 580 mm (48\u00D8)")]
-        [InlineData(16.0, true, 770.0, "LAP 770 mm (48\u00D8)")]
-        [InlineData(12.0, false, 576.0, "LAP 576 mm (48\u00D8)")]
-        [InlineData(16.0, false, 768.0, "LAP 768 mm (48\u00D8)")]
+        [InlineData(12.0, true, 580.0, "LAP 580 mm (48d)")]
+        [InlineData(16.0, true, 770.0, "LAP 770 mm (48d)")]
+        [InlineData(12.0, false, 576.0, "LAP 576 mm (48d)")]
+        [InlineData(16.0, false, 768.0, "LAP 768 mm (48d)")]
         public void A_ring_details_lap_writes_its_B_then_the_lap_settings_ask_for(double bar, bool roundAsCode, double b, string words)
         {
             var project = new PileProject(
@@ -166,7 +166,7 @@ namespace RebarX.UI.Tests.Drawing
             Near(-Math.PI * frac, lap.StartAngle);
             Near(2 * Math.PI * frac, lap.SweepAngle);
             Near(9 * Mm, lap.Offset);
-            Assert.Equal("LAP 1200 mm (60\u00D8)", lap.Text);
+            Assert.Equal("LAP 1200 mm (60d)", lap.Text);
             Near(3.5, lap.Size);
             Assert.Equal(SizeUnit.Paper, lap.Unit);
             Assert.Equal(PileRoles.Annotation, lap.Role);

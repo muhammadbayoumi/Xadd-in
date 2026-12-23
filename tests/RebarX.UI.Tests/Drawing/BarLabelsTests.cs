@@ -50,10 +50,10 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         // The main bars beside the pile wrote a lap so before #1328 b3a (MainBarsScene, s2:672-678), and the elevation's lap
         // callout writes it the same way (s2:603-605). The overlap is rounded to a whole millimetre before it is counted in bars.
-        [InlineData(1500.0, 25.0, "LAP 1500 mm (60\u00D8)")]
-        [InlineData(1000.4, 25.0, "LAP 1000 mm (40\u00D8)")]
-        [InlineData(999.6, 25.0, "LAP 1000 mm (40\u00D8)")]
-        [InlineData(1000.0, 32.0, "LAP 1000 mm (31.25\u00D8)")]
+        [InlineData(1500.0, 25.0, "LAP 1500 mm (60d)")]
+        [InlineData(1000.4, 25.0, "LAP 1000 mm (40d)")]
+        [InlineData(999.6, 25.0, "LAP 1000 mm (40d)")]
+        [InlineData(1000.0, 32.0, "LAP 1000 mm (31.25d)")]
         public void A_lap_is_its_overlap_in_whole_millimetres_and_in_its_bar_s_diameters(double overlap, double bar, string expected)
         {
             Assert.Equal(expected, BarLabels.Lap(overlap, bar));
@@ -62,10 +62,10 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         // A ring's lap (#1556, the owner's «LAP 770 mm (48Ø)», 2026-12-23): B in whole millimetres, rounded as a lap's overlap
         // is, then the lap Settings asks for, which B meets. B over the bar is not what the brackets hold.
-        [InlineData(770.0, 48.0, "LAP 770 mm (48\u00D8)")]           // 48 H16s, 768, up to 5 mm
-        [InlineData(580.0, 48.0, "LAP 580 mm (48\u00D8)")]           // 48 H12s, 576, up to 5 mm
-        [InlineData(1187.5, 47.5, "LAP 1188 mm (47.5\u00D8)")]       // 47.5 H25s, not rounded: to the even mm, as Lap
-        [InlineData(1188.5, 47.54, "LAP 1188 mm (47.54\u00D8)")]
+        [InlineData(770.0, 48.0, "LAP 770 mm (48d)")]           // 48 H16s, 768, up to 5 mm
+        [InlineData(580.0, 48.0, "LAP 580 mm (48d)")]           // 48 H12s, 576, up to 5 mm
+        [InlineData(1187.5, 47.5, "LAP 1188 mm (47.5d)")]       // 47.5 H25s, not rounded: to the even mm, as Lap
+        [InlineData(1188.5, 47.54, "LAP 1188 mm (47.54d)")]
         public void A_rings_lap_is_its_B_in_whole_millimetres_and_the_lap_settings_ask_for(double b, double lapInBars, string expected)
         {
             Assert.Equal(expected, BarLabels.RingLap(b, lapInBars));
