@@ -5,6 +5,7 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.results;
@@ -160,6 +161,8 @@ namespace mbi.rebarx.ui
         /// the two joined by " · " as the Issues tab joins them (#1438); empty where the core found neither. An Info is not
         /// counted: the grid marks errors and warnings only (TableEditor.Answers.cs, Severity.Info).
         /// </summary>
+        internal const string NoCageYet = "Cage not entered yet";
+
         internal static string ChecksWords(int errors, int warnings)
         {
             var parts = new List<string>(2);
@@ -215,8 +218,11 @@ namespace mbi.rebarx.ui
             // A row with no mark is no type the core can name.
             if (mark.Length == 0) return Dash;
             int errors, warnings;
-            read.Findings(mark, out errors, out warnings);
+            bool noZones;
+            read.Findings(mark, out errors, out warnings, out noZones);
             string words = ChecksWords(errors, warnings);
+            // A type just typed is not finished, not wrong (#1886).
+            if (words.Length == 0 && noZones) words = NoCageYet;
             return words.Length == 0 ? CellValue.Empty : CellValue.FromText(words);
         }
 
@@ -290,7 +296,13 @@ namespace mbi.rebarx.ui
         // The marks the sheet leaves out (IsWritten), null until a type's mass is first asked for.
         private HashSet<string> _leftOut;
         // Each type's Errors and Warnings, counted as a type's Checks cell is first asked for (Findings).
-        private readonly Dictionary<string, (int Errors, int Warnings)> _findings = new Dictionary<string, (int Errors, int Warnings)>(PileMarks.Comparer);
+        private readonly Dictionary<string, (int Errors, int Warnings, bool NoZones)> _findings =
+            new Dictionary<string, (int Errors, int Warnings, bool NoZones)>(PileMarks.Comparer);
+
+        private readonly Dictionary<TableSnapshot, ILookup<string, RowSnapshot>> _byKey = new Dictionary<TableSnapshot, ILookup<string, RowSnapshot>>();
+
+        // The project's findings Checks counts or tells, each with its type; read at the first count.
+        private List<(Finding Finding, Issue Issue, string Type)> _told;
 
         private RebarXRead(IReadOnlyDictionary<TableSchema, ReadResult> reads, WorkbookSnapshot snapshot, PileInput input, PileSchedule schedule,
                            bool complete)
@@ -408,33 +420,40 @@ namespace mbi.rebarx.ui
             return made;
         }
 
-        /// <summary>
-        /// A type's Errors and Warnings: each issue whose "type" names it, or that stops its outputs, its own or every type's,
-        /// by the sheet's own test of what it leaves out (<see cref="BbsSchedule.Stops"/>). That is the study page's rule
-        /// (DumpResults.FindingsOf). An Info is not counted.
-        /// </summary>
-        internal void Findings(string mark, out int errors, out int warnings)
+        /// <summary>A table's rows with a key, from an index made as the table is first asked for: many findings each name one row.</summary>
+        internal IEnumerable<RowSnapshot> RowsOf(TableSnapshot table, string key)
         {
-            (int Errors, int Warnings) counted;
+            ILookup<string, RowSnapshot> rows;
+            if (!_byKey.TryGetValue(table, out rows)) _byKey.Add(table, rows = table.Rows.ToLookup(r => r.Key, TableReading.KeyComparer));
+            return rows[key];
+        }
+
+        /// <summary>
+        /// A type's Errors and Warnings, of the findings the Issues tab, the status bar and an export's warnings page count
+        /// (<see cref="ProjectWarnings.FindingsOf"/>, #1886): each that is the type's, or that stops its outputs, its own or
+        /// every type's, by the sheet's own test of what it leaves out (<see cref="BbsSchedule.Stops"/>). An Info is not
+        /// counted; the one of a type with no zones in any table is told apart.
+        /// </summary>
+        internal void Findings(string mark, out int errors, out int warnings, out bool noZones)
+        {
+            (int Errors, int Warnings, bool NoZones) counted;
+            if (_told == null)
+                _told = ProjectWarnings.FindingsOf(this).Where(f => f.Finding.Severity != Severity.Info || f.Finding.RuleId == PileRules.NoZones)
+                                       .Select(f => (f.Finding, f.Issue, ProjectWarnings.TypeOf(f.Finding, f.Issue, this))).ToList();
             if (!_findings.TryGetValue(mark, out counted))
             {
-                foreach (Issue issue in Schedule.Issues)
+                foreach ((Finding finding, Issue issue, string type) in _told)
                 {
-                    if (!Concerns(issue, mark)) continue;
-                    if (issue.Severity == IssueSeverity.Error) counted.Errors++;
-                    else if (issue.Severity == IssueSeverity.Warning) counted.Warnings++;
+                    if (!PileMarks.Comparer.Equals(type, mark) && (issue == null || !BbsSchedule.Stops(issue, mark))) continue;
+                    if (finding.Severity == Severity.Error) counted.Errors++;
+                    else if (finding.Severity == Severity.Warning) counted.Warnings++;
+                    else counted.NoZones = true;
                 }
                 _findings.Add(mark, counted);
             }
             errors = counted.Errors;
             warnings = counted.Warnings;
-        }
-
-        private static bool Concerns(Issue issue, string mark)
-        {
-            string named;
-            if (issue.Data.TryGetValue("type", out named) && PileMarks.Comparer.Equals(PileMarks.Normalize(named), mark)) return true;
-            return BbsSchedule.Stops(issue, mark);
+            noZones = counted.NoZones;
         }
     }
 }

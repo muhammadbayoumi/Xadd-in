@@ -145,7 +145,7 @@ namespace mbi.rebarx.ui.results
 
         // The findings the Issues tab lists: the tables' own, then the core's, where one with the key of a table's takes its
         // place (Validator.Merge).
-        private static IEnumerable<(Finding Finding, Issue Issue)> FindingsOf(RebarXRead read)
+        internal static IReadOnlyList<(Finding Finding, Issue Issue)> FindingsOf(RebarXRead read)
         {
             List<(Finding Finding, Issue Issue)> findings = TableFindings.Of(read.Snapshot, null).Select(f => (f, (Issue)null)).ToList();
             var at = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -161,7 +161,7 @@ namespace mbi.rebarx.ui.results
 
         // The type a finding is on: the one its issue names, else the one type of the rows it is on; null where that is none
         // or several, as for a pile mark two types share.
-        private static string TypeOf(Finding finding, Issue issue, RebarXRead read)
+        internal static string TypeOf(Finding finding, Issue issue, RebarXRead read)
         {
             string named;
             if (issue != null && issue.Data.TryGetValue("type", out named) && PileMarks.Normalize(named).Length > 0) return PileMarks.Normalize(named);
@@ -173,7 +173,7 @@ namespace mbi.rebarx.ui.results
                 if (!TableEntities.TryRead(subject, out tableId, out key, out header) || key == null || !TypedTables.Contains(tableId)
                     || !read.Snapshot.Tables.TryGetValue(tableId, out table)) continue;
                 string typeHeader = RebarXTables.HeaderOf(tableId, PileTables.Type);
-                foreach (RowSnapshot row in table.Rows.Where(r => TableReading.KeyComparer.Equals(r.Key, key)))
+                foreach (RowSnapshot row in read.RowsOf(table, key))
                     marks.Add(PileInput.MarkOf(row[typeHeader]));
             }
             return marks.Count == 1 ? marks.Single() : null;
