@@ -130,6 +130,26 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)] // the normal path down the pages: Piles stands before Pile caps
+        public void CapTyped_BeforePileCapsHoldsIt_IsKept(bool noCaps) => DrawingTabTests.OnSta(() =>
+        {
+            Store store = noCaps ? new Store(PileTables.Caps) : new Store();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PilesPage).Single());
+                grid.CurrentCell = grid.Rows[0].Cells[PileCap];
+                Assert.True(grid.BeginEdit(true));
+                grid.EditingControl.Text = "PC5";
+                grid.NotifyCurrentCellDirty(true);
+                Assert.True(grid.EndEdit());
+
+                Assert.Equal("PC5", grid.Rows[0].Cells[PileCap].FormattedValue);
+                Assert.Equal(noCaps ? string.Empty : "Warning: PC5 is not a pile cap in Pile caps.", grid.Rows[0].Cells[PileCap].ErrorText);
+            });
+        });
+
         [Fact]
         public void SourceNotRead_GivesAnEmptyList_AndMarksNothing()
         {
