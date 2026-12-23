@@ -191,16 +191,16 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void The_clear_spacing_is_given_when_S01_does_not_run()
+        public void The_clear_spacing_is_given_when_the_minimum_is_refused()
         {
-            // A refused minimum (V-01) skips S-01; the 24T20 zone's 85.72622 mm is geometry and is still given.
+            // A refused minimum (V-01) is 100, so S-01 warns of the 24T20 zone's 85.72622 mm, the spacing the zone gives.
             var input = new Input { Preferences = Input.With(minimum: -1) };
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 24, 20);
 
             PileSchedule schedule = input.Build();
 
-            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing);
-            Assert.Contains(schedule.Issues, i => i.Cells.Any(c => c.Column == PileTables.MinClearSpacing));
+            Expect.Replaced(schedule, PileTables.MinClearSpacing, "-1", "100");
+            Assert.Equal("100", Expect.Single(schedule, PileRules.ClearSpacing).Data["minimum"]);
             Assert.Equal(85.72621569824, Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing.Value, 8);
         }
 

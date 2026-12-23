@@ -96,6 +96,38 @@ namespace RebarX.Core.Tests.Support
         }
 
         /// <summary>
+        /// The one V-01 of a value replaced (#1839): a Warning on <paramref name="field"/> with the value typed and the one
+        /// used, which leaves nothing out.
+        /// </summary>
+        public static Issue Replaced(PileSchedule schedule, string field, string typed, string used)
+        {
+            Issue issue = Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal((field, typed, used), (issue.Data["field"], issue.Data["value"], issue.Data["used"]));
+            Assert.Empty(issue.Blocks);
+            Assert.True(schedule.IsComplete, Describe(schedule));
+            return issue;
+        }
+
+        /// <summary>
+        /// The schedule is <paramref name="expected"/>, built from the values used (#1839): the same types, with the same bars,
+        /// and the same issues but V-01 and <paramref name="rule"/>, which tell of the values replaced.
+        /// </summary>
+        public static void BuiltAs(PileSchedule expected, PileSchedule schedule, string rule = null)
+        {
+            string Bar(ScheduleBar b) => string.Join(" | ", b.Mark, b.Role, b.ShapeCode, b.ShapeReference, b.Bar, b.Length, b.PerPile,
+                                                     b.Total, b.A, b.B, b.C, b.From, b.To);
+            string Text(Issue i) => i.RuleId + " " + i.Severity + " {" + string.Join(", ", i.Data.Select(d => d.Key + "=" + d.Value)) + "}";
+            IEnumerable<string> Others(PileSchedule s) =>
+                s.Issues.Where(i => i.RuleId != PileRules.ValueImpossible && i.RuleId != rule).Select(Text);
+
+            Assert.Equal(expected.Types.Select(t => t.Mark), schedule.Types.Select(t => t.Mark));
+            Assert.All(expected.Types, t => Assert.NotEmpty(t.Bars));
+            Assert.Equal(expected.Types.SelectMany(t => t.Bars).Select(Bar), schedule.Types.SelectMany(t => t.Bars).Select(Bar));
+            Assert.Equal(Others(expected), Others(schedule));
+        }
+
+        /// <summary>
         /// The schedule obeys its issues: each type stops exactly the bar types its issues leave out, by its mark or for
         /// every type; a stopped bar type has no bars; every bar carries its type's number of piles; and each pile belongs
         /// to the scheduled type it names, or to none. The key plan is drawn for every type unless an Error blocks it.
