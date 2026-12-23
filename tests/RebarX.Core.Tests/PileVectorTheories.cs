@@ -181,6 +181,12 @@ namespace RebarX.Core.Tests
                 { "round-as-code-not-ticked", 110 },
                 { "size-change-larger-runs-on", 655 },     // #1558: the larger bar runs on, down or up; both kinds of bar
                 { "size-change-smaller-runs-on", 655 },
+                { "blank-laps-none", 178 },     // #1527, #1800: every lap blank, over the steel and concrete grades
+                { "blank-laps-b500b-c25", 178 },
+                { "blank-laps-b500c-c40-cube", 179 },
+                { "blank-laps-unknown", 180 },
+                { "blank-laps-low", 179 },
+                { "blank-laps-strong", 178 },
                 { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
             };
 

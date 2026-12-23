@@ -103,7 +103,8 @@ namespace mbi.rebarx.core
         /// <item><description>A longitudinal bar takes it. With 420 steel and f'c 30 a bar from 20 mm keeps the owner's own
         /// 60, where the rule gives 58.6 (#1368).</description></item>
         /// <item><description>A spiral takes the longitudinal bars' or 48, whichever is longer: a wound bar is a tie, spliced
-        /// as Class B (§13.4.4.1.1(e)), and 48 is a spiral's least (§25.7.3.6; the coordinator's ruling on #1800).</description></item>
+        /// as Class B (§13.4.4.1.1(e)), and 48 is a spiral's least (§25.7.3.6; the coordinator's ruling on #1800). With 420
+        /// steel and f'c 30 a bar from 20 mm takes <see cref="PilePreferences.DefaultLapSpiralLarge"/>.</description></item>
         /// <item><description>A ring takes the spiral's of a bar under 20 mm at every size, not from the code (#1368).</description></item>
         /// </list>
         /// </summary>
@@ -115,19 +116,24 @@ namespace mbi.rebarx.core
             switch (role)
             {
                 case BarRole.Longitudinal:
-                    return ClassBLap(!(bar < PilePreferences.LargeBarFrom));
+                    return IsDefault && !(bar < PilePreferences.LargeBarFrom)
+                        ? PilePreferences.DefaultLapLongitudinalLarge : ClassBLap(bar);
                 case BarRole.Spiral:
-                    return Math.Max(PilePreferences.LeastLapSpiral, ClassBLap(!(bar < PilePreferences.LargeBarFrom)));
+                    return IsDefault && !(bar < PilePreferences.LargeBarFrom)
+                        ? PilePreferences.DefaultLapSpiralLarge : Math.Max(PilePreferences.LeastLapSpiral, ClassBLap(bar));
                 case BarRole.Ring:
-                    return Math.Max(PilePreferences.LeastLapSpiral, ClassBLap(false));
+                    return Math.Max(PilePreferences.LeastLapSpiral, ClassBLap(0));
                 default:
                     throw new ArgumentOutOfRangeException(nameof(role), role, "RebarX has no such bar type.");
             }
         }
 
-        private double ClassBLap(bool large)
+        // The grades of a project that gives none, whose laps are the owner's table (#1368).
+        private bool IsDefault => Steel == DefaultSteel && Concrete == DefaultConcrete;
+
+        private double ClassBLap(double bar)
         {
-            if (large && Steel == DefaultSteel && Concrete == DefaultConcrete) return PilePreferences.DefaultLapLongitudinalLarge;
+            bool large = !(bar < PilePreferences.LargeBarFrom);
             double inBars = ClassB * Steel * GradeFactor(Steel) / ((large ? LargeBar : SmallBar) * Math.Min(Math.Sqrt(Concrete), MostRoot));
             return Math.Ceiling(inBars - 1e-9);     // a whole number stays itself: 420 at f'c 25 is 52
         }

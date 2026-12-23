@@ -600,6 +600,13 @@ namespace mbi.rebarx.core
         public const double DefaultLapLongitudinalLarge = 60;
 
         /// <summary>
+        /// The lap a blank cell takes for a spiral bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420 steel
+        /// and f'c 30: the longitudinal bar's, since a wound bar is a tie spliced as Class B (ACI 318-25 §13.4.4.1.1(e)). The
+        /// owner's table of #1368 has 48 here; the change is put to them on #1800. This constant alone holds the number.
+        /// </summary>
+        public const double DefaultLapSpiralLarge = 60;
+
+        /// <summary>
         /// The smallest bar, mm, that takes the longer lap: ACI 318-25 §25.4.2.3 parts its development lengths between
         /// No. 6 (19 mm) and No. 7 (22 mm) bars; the owner's table puts 20 mm with the larger.
         /// </summary>

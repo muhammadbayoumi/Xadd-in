@@ -370,6 +370,9 @@ def coverage(zones, cage, mark, role, issues):
     return len(issues) > before
 
 
+# A blank lap from 20 mm with 420 steel and f'c 30, in bar diameters: the owner's 60 for a main bar, where the code's rule
+# gives 58.6 (#1368), and the same for a spiral (#1800; their table has 48, and the change is put to them).
+OWNERS_LARGE = {"longitudinal": 60.0, "spiral": 60.0}
 LAP_KEYS = {"longitudinal": "lapLongitudinal", "spiral": "lapSpiral", "ring": "lapRing"}
 # The steel grades with laps of their own, by name in capitals (#1527): yield strength, MPa, and ACI 318-25 Table 25.4.2.5's
 # grade factor. The table names no 500, which takes 550's (the coordinator's ruling, -7987823010).
@@ -405,12 +408,9 @@ def concrete(s):
 
 def class_b(s, large):
     """ACI 318-25's Class B splice in whole bar diameters, for a bar from 20 mm (`large`) or under: 1.3 (Table 25.5.2.1) times
-    fy x the grade factor / (1.7 or 2.1 x the root of f'c) (Table 25.4.2.3), the root no more than 8.3 (§25.4.1.4). 420 steel in
-    f'c 30 keeps the owner's 60 for a large bar, where this gives 58.6 (#1368)."""
+    fy x the grade factor / (1.7 or 2.1 x the root of f'c) (Table 25.4.2.3), the root no more than 8.3 (§25.4.1.4)."""
     fy, factor = STEELS.get((s.get("steelGrade") or "").strip().upper(), STEELS[""])
     strength = concrete(s)[0]
-    if large and fy == 420.0 and strength == 30.0:
-        return 60.0
     needed = 1.3 * fy * factor / ((1.7 if large else 2.1) * min(math.sqrt(strength), 8.3))
     return float(math.ceil(round(needed, 9)))
 
@@ -425,7 +425,12 @@ def lap_mm(s, role, bar):
     if role == "ring":
         return max(48.0, class_b(s, False)) * bar
     multiple = class_b(s, bar >= 20.0)
-    return max(300.0, (max(48.0, multiple) if role == "spiral" else multiple) * bar)
+    if role == "spiral":
+        multiple = max(48.0, multiple)
+    fy = STEELS.get((s.get("steelGrade") or "").strip().upper(), STEELS[""])[0]
+    if bar >= 20.0 and fy == 420.0 and concrete(s)[0] == 30.0:
+        multiple = OWNERS_LARGE[role]
+    return max(300.0, multiple * bar)
 
 
 def lap_for(s, role):
@@ -1968,6 +1973,29 @@ def size_change_cases():
                        piles=[p for m in "ABCD" for p in grid(m, m, 1)]))
 
 
+def blank_lap_cases():
+    """Every lap blank, over the steel and concrete grades (#1527, #1800)."""
+    for name, steel, strength, words in (
+            ("none", None, None, "no grade: 420 and f'c 30, main bars 48 and 60, spirals 48 and 60, rings 48"),
+            ("b500b-c25", "B500B", "C25/30", "72 and 88 for main bars and spirals, rings 72"),
+            ("b500c-c40-cube", " b500c ", "C40", "one number, a cube's: f'c 32, 63 and 78, rings 63, and K-09"),
+            ("unknown", "S400", "C250", "neither read: the laps of no grade, with K-07 and K-08"),
+            ("low", "Grade 500", "C20", "a cube's 20 is f'c 16, under ACI's least and used as read: 89 and 110, with K-08"),
+            ("strong", "420", "C80/95", "the root of f'c is no more than 8.3: 32 and 39 for main bars, 48 for the rest")):
+        yield dict(
+            id="blank-laps-" + name,
+            note="Every lap blank; steel %s, concrete %s: %s." % (steel or "blank", strength or "blank", words),
+            input=dict(preferences=dict(preferences(lap_long=None, lap_spiral=None, lap_ring=None), steelGrade=steel,
+                                        concreteGrade=strength),
+                       types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=30000.0, piles=2)],
+                       longitudinal=[{"type": "P1", "from": 0.0, "to": 14000.0, "count": 12, "bar": 25.0},
+                                     {"type": "P1", "from": 14000.0, "to": 30000.0, "count": 12, "bar": 16.0}],
+                       spiral=[{"type": "P1", "from": 0.0, "to": 9000.0, "bar": 20.0, "pitch": 150.0},
+                               {"type": "P1", "from": 9000.0, "to": 30000.0, "bar": 12.0, "pitch": 150.0}],
+                       ring=[{"type": "P1", "from": 0.0, "to": 30000.0, "bar": 20.0, "spacing": 2500.0}],
+                       piles=grid("P", "P1", 2)))
+
+
 def spiral_lap_cases():
     yield dict(
         id="spiral-laps-both-ways",
@@ -2201,7 +2229,7 @@ def bundle_cases():
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
-            + list(spiral_lap_cases()) + list(size_change_cases()):
+            + list(blank_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}
