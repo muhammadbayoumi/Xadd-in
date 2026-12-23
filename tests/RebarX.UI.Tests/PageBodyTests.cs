@@ -635,6 +635,7 @@ namespace RebarX.UI.Tests
                     // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).
                     { H(PileTables.Embedment), "Min. 75 mm: IBC 2018 §1810.3.11. Default 100 mm: CRSI pile caps guide, 4 in. for concrete piles" },
                     { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
+                    { H(PileTables.BarPastSizeChange), "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1" },
                     { H(PileTables.StockLength), "The supplier" },
                 };
                 Assert.Equal(sources.OrderBy(p => p.Key, StringComparer.Ordinal),

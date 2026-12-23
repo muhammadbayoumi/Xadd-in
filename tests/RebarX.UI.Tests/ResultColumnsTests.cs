@@ -321,7 +321,7 @@ namespace RebarX.UI.Tests
             TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings),
                 Sheet.Row("P1", 1, 10000, 16, 1985), Sheet.Row("P1", 2, 1000, 16, 2000), Sheet.Row("P1", 3, 7000, 16, 2000));
             object[] fromTop = Example.SettingsRow();
-            fromTop[10] = "From top";
+            fromTop[9] = "From top";
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(SizeChange(), rings, Example.Settings(fromTop));
             Assert.Empty(Schedule(reads).Types.Single().Zones.Single(z => z.Table == PileTables.Rings && z.Row == 1).Marks);
             RebarXResults results = Results(reads);
@@ -542,7 +542,7 @@ namespace RebarX.UI.Tests
         {
             TableSnapshot rings = Sheet.Read(RebarXTables.Find(PileTables.Rings), Sheet.Row("P1", 1, 11920, 16, 2000), Sheet.Row("P1", 2, 6080, 16, 2000));
             object[] fromTop = Example.SettingsRow();
-            fromTop[10] = "From top";
+            fromTop[9] = "From top";
             return Reads(SizeChange(), rings, Example.Settings(fromTop));
         }
 

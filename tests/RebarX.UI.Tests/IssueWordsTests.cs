@@ -212,11 +212,11 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Lower_bars_run_up_leave_K04_without_a_suggestion()
+        public void Smaller_bars_that_run_up_leave_K04_without_a_suggestion()
         {
             // The H20 bars run their lap up into zone 1, all of it, so none is left to raise: K-04 keeps its own line (the
             // model's case lap-rise-lower-bars-run-up).
-            Finding finding = Single(Pile1447(30000, "Lower bars run up", Sheet.Row(1, 11500, 20, 25), Sheet.Row(2, 10500, 20, 20),
+            Finding finding = Single(Pile1447(30000, "Smaller", Sheet.Row(1, 11500, 20, 25), Sheet.Row(2, 10500, 20, 20),
                                               Sheet.Row(3, 8000, 20, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
