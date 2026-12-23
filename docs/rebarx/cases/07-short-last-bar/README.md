@@ -10,17 +10,20 @@
 ## The schedule by hand
 
 - **Main bars:** 11,500 + 1,000 = 12,500, which is 500 over a stock bar. With a lap of 1,500: **12 of 12,000 and 12 of 2,000**.
-- **Spiral:** 11,425 / 150 + 3 = 79.17 turns of 3,107.5 = 246,012: **21 of 12,000 and one of 6,125**.
+- **Cages:** Maximum lifted cage length is blank, so a cage is no longer than a stock bar: **two, of 12,000 and 2,000** (#1222).
+- **Spiral:** each cage has its own, and the upper one runs one lap of 576 past the foot of its bars, at 11,000. A turn is 3,107.5.
+  - Upper cage, 75 to 11,000: 72.83 + 1.5 turns, and the lap = 231,568: **20 of 12,000 and one of 3,100**.
+  - Lower cage, 11,000 to 11,500: 3.33 + 1.5 turns = 15,020: **one of 12,000 and one of 3,600**.
 - **Rings:** 75 to 10,075 at 2 m, and 11.5 m: **7**.
-- **Mass:** 3,772.0 kg for the four piles.
+- **Mass:** 3,774.0 kg for the four piles.
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
 ## What the print shows
 
-[now/](now/) was printed on 2026-12-23, after #1561's first piece.
+[now/](now/) was printed on 2026-12-23, after the first part of #1222.
 
-RebarX gives this schedule exactly. The 2,000 bar is 1,500 of lap to gain 500, and RebarX says so: «Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.» That notice is what #1447 asked for. It suggests no way out here, because its suggestion is for a lap where the bar size changes; shortening the projection or the cage by 500 is left to the designer.
+RebarX gives this schedule exactly. The 2,000 bar is 1,500 of lap to gain 500, and RebarX says so: «Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.» That notice is what #1447 asked for. It suggests no way out here, because its suggestion is for a lap where the bar size changes; shortening the projection or the cage by 500 is left to the designer. A second notice, K-11, says that the cage is made in two, and that one cage would be 12,500 mm long: with that as the longest cage the crane lifts, this pile is one cage, with the 3,772.0 kg it had before.
 
 No new problem.
 

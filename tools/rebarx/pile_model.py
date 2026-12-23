@@ -766,13 +766,23 @@ def cages_of(zones, chain, s, stock):
     return [tuple(c) for c in cages]
 
 
+def full_length(cages, chains, s, zones, stock):
+    """The cages with every bar line in them: a line of a larger bar than the first starts its lower cage's bar higher, by
+    its own longer lap, and the crane lifts that length. A bar is in the cage its foot is in."""
+    lap_of = MainLaps(s, zones)
+    bars = [p for chain in chains for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
+    feet = [float("-inf")] + [foot for _, foot in cages]
+    return [(min([top] + [a for a, b in bars if above + TOL < b <= foot + TOL]), foot) for above, (top, foot) in zip(feet, cages)]
+
+
 def split_at_joints(chain, ends, cages, lap_of, stock):
     """A bar line's runs and their ends, no bar crossing a joint between two cages: a run that starts above a joint and
-    ends below it, and has no stock lap there already, ends at the upper cage's foot, and the bar goes on from one lap above it."""
+    ends below it, and has no stock lap there already, ends at the upper cage's foot, and the bar goes on from one lap above it.
+    One that starts within that lap is the lower cage's, whole: its part above the foot would be all lap."""
     line, line_ends = [], []
     for (a, b, d, place, first), end in zip(chain, ends):
         for (_, foot), (top, _) in zip(cages, cages[1:]):
-            if not (a < top - TOL and b > foot + TOL):
+            if not (a < min(top, foot - lap_of.ending(d, foot)) - TOL and b > foot + TOL):
                 continue
             cut = stock_pieces(a, b, stock, lap_of.on(d, a, b), first)
             if any(abs(to - foot) <= TOL for _, to in cut):
@@ -1152,7 +1162,7 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
     _, now, now_ends = runs(zones, t["cageLength"], s, stock, step, with_ends=True, rise=(k, rise))
-    if len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in cages_of(zones, now[0], s, stock)):
+    if len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in full_length(cages_of(zones, now[0], s, stock), now, s, zones, stock)):
         return {}       # the joint moves with the lap, and no rise takes a cage over the crane's limit (#1447)
     longer = []         # [start, end, bar, how, zone, held, bars, lines]: each line's own zone, as the core's Line.Zones
     for was, line, line_ends in zip(chains, now, now_ends):
@@ -1519,7 +1529,8 @@ def schedule(case, suggest=True, rise=None):
         groups, chains, ends = (runs(zones["longitudinal"], cage, s, stock, step, with_ends=True, rise=rise,
                                      level=level)
                                 if "longitudinal" not in blocked else (None, None, None))
-        cages = cages_of(zones["longitudinal"], chains[0], s, stock) if chains is not None else []
+        cages = full_length(cages_of(zones["longitudinal"], chains[0], s, stock), chains, s, zones["longitudinal"], stock) \
+            if chains is not None else []
         if chains is not None:
             issues += lap_spacing(chains, Di, stock, main, minimum,
                                   s["lapClearSpacing"], mark)
@@ -2716,6 +2727,9 @@ def cage_cases():
             ("size-short-piece", "H16 to H32 at 10,000, the H16 running on: its second piece starts at 10,400, below the H32's top, "
              "so the lower cage is 10,000 to 22,000 and no H32 bar is cut at the joint.",
              zoned(30000.0, (0.0, 10000.0, 12, 16.0), (10000.0, 30000.0, 12, 32.0), past_size="Smaller")),
+            ("added-larger", "H16 to H32 at 11,800, and 4 H32 added a lap above: they start inside their own lap to the joint, so they "
+             "are the lower cage's, whole, and it is that much longer.",
+             zoned(28200.0, (0.0, 11800.0, 8, 16.0), (11800.0, 28200.0, 12, 32.0), past_size="Smaller")),
             ("spiral-sizes", "The spiral grows from H12 to H16 at 11,000, the joint's foot: the upper one runs on by the H16's lap.",
              zoned(18000.0, (0.0, 18000.0, 12, 25.0), spiral=[(0.0, 11000.0, 12.0, 150.0), (11000.0, 18000.0, 16.0, 150.0)],
                    past_size="Smaller")),

@@ -1606,7 +1606,8 @@ namespace mbi.rebarx.core
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
             List<Piece> cages = Cages(zones, lines[0]);
-            return new Arrangement(GroupRuns(SplitAtJoints(ended, every, cages)), every, cages);
+            List<PlacedRun> split = SplitAtJoints(ended, every, cages);
+            return new Arrangement(GroupRuns(split), every, FullLength(cages, every));
         }
 
         /// <summary>
@@ -1634,7 +1635,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// No bar crosses a joint between two <paramref name="cages"/> (#1222): a run that starts above a joint and ends below it,
         /// and has no stock lap there already, ends at the upper cage's foot, and its line goes on in the next run from one lap
-        /// above it. The runs in the order they <paramref name="ended"/>, each with its parts in its place.
+        /// above it. One that starts within that lap is the lower cage's, whole: its part above the foot would be all lap. The runs in the order they <paramref name="ended"/>, each with its parts in its place.
         /// </summary>
         private List<PlacedRun> SplitAtJoints(List<PlacedRun> ended, List<Line> lines, List<Piece> cages)
         {
@@ -1649,7 +1650,7 @@ namespace mbi.rebarx.core
                     {
                         Piece run = line.Runs[r];
                         double foot = cages[c - 1].To;
-                        if (run.From >= cages[c].From - Tol || run.To <= foot + Tol) continue;
+                        if (run.To <= foot + Tol || run.From >= Math.Min(cages[c].From, foot - LapEnding(run.Bar, foot)) - Tol) continue;
                         if (StockPieces(run).Any(p => Math.Abs(p.To - foot) <= Tol)) continue;
                         line.SplitRun(r, foot, foot - LapEnding(run.Bar, foot));
                         of.Insert(r + 1, of[r]);
@@ -1660,6 +1661,18 @@ namespace mbi.rebarx.core
             }
             return ended.SelectMany(p => Enumerable.Range(0, p.Line.Runs.Count).Where(r => walked[p.Line][r] == p.Run)
                                                    .Select(r => new PlacedRun(p.Line, r))).ToList();
+        }
+
+        /// <summary>
+        /// The <paramref name="cages"/> with every bar line in them (#1222): a line of a larger bar than the first starts its
+        /// lower cage's bar higher, by its own longer lap, and the crane lifts that length. A bar is in the cage its foot is in.
+        /// </summary>
+        private List<Piece> FullLength(List<Piece> cages, List<Line> lines)
+        {
+            List<Piece> bars = lines.SelectMany(line => line.Runs).SelectMany(run => StockPieces(run)).ToList();
+            return cages.Select((cage, c) => new Piece(
+                bars.Where(bar => bar.To <= cage.To + Tol && (c == 0 || bar.To > cages[c - 1].To + Tol)).Select(bar => bar.From)
+                    .Concat(new[] { cage.From }).Min(), cage.To, cage.Bar)).ToList();
         }
 
         /// <summary>
