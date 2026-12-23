@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -34,28 +33,55 @@ namespace mbi.platform.window
             }
         }
 
+        private Action<IntPtr> _look;
+
+        /// <summary>
+        /// The window's look for the bar of the part that scrolls (<see cref="IWindowFrameApi.SetExplorerLook"/>), dark in a dark
+        /// pack: taken now, and by each such part as Windows makes it, one a page is filled with again included.
+        /// </summary>
+        internal void TakeLook(Action<IntPtr> look)
+        {
+            _look = look;
+            foreach (ScrollPart scroll in Controls.OfType<ScrollPart>())
+                if (scroll.IsHandleCreated) _look?.Invoke(scroll.Handle);
+        }
+
         /// <summary>A part that scrolls, for the page's tables, held in one part that sizes itself to them: it takes the room under the lines at the top.</summary>
         public static Panel MakeScroll() => new ScrollPart();
-
-        /// <summary>Lays the parts out, then gives the one that scrolls the room left, out to the page's edge.</summary>
-        protected override void OnLayout(LayoutEventArgs levent)
-        {
-            base.OnLayout(levent);
-            ScrollPart scroll = Controls.OfType<ScrollPart>().FirstOrDefault();
-            if (scroll == null) return;
-            int top = Controls.Cast<Control>().Where(c => c.Visible && c.Dock == DockStyle.Top).Select(c => c.Bottom)
-                              .DefaultIfEmpty(_inset).Max();
-            scroll.Padding = new Padding(0, 0, _inset, 0);
-            // WinForms leaves a scrolling part's own bottom padding out of what it scrolls, so its content carries that room.
-            foreach (Control content in scroll.Controls) content.Padding = new Padding(0, 0, 0, _inset);
-            scroll.Bounds = Rectangle.FromLTRB(_inset, top, Math.Max(_inset, ClientSize.Width), Math.Max(top, ClientSize.Height));
-        }
 
         private sealed class ScrollPart : Panel
         {
             public ScrollPart()
             {
+                Dock = DockStyle.Fill;
                 AutoScroll = true;
+            }
+
+            // Docked under the page's lines as any part, then out to the page's right and bottom edges.
+            protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+            {
+                var page = Parent as PageBody;
+                if (page != null)
+                {
+                    width = Math.Max(0, page.ClientSize.Width - x);
+                    height = Math.Max(0, page.ClientSize.Height - y);
+                }
+                base.SetBoundsCore(x, y, width, height, specified);
+            }
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                int inset = (Parent as PageBody)?.Inset ?? 0;
+                Padding = new Padding(0, 0, inset, 0);
+                // WinForms leaves a scrolling part's own bottom padding out of what it scrolls, so its content carries that room.
+                foreach (Control content in Controls) content.Padding = new Padding(0, 0, 0, inset);
+                base.OnLayout(levent);
+            }
+
+            protected override void OnHandleCreated(EventArgs e)
+            {
+                base.OnHandleCreated(e);
+                (Parent as PageBody)?._look?.Invoke(Handle);
             }
         }
     }

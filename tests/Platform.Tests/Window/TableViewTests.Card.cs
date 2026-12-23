@@ -214,6 +214,32 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_bar_of_the_part_that_scrolls_takes_the_windows_look()
+        {
+            // Left to Windows it is a white strip in a dark pack.
+            var api = new DrawnFrameTests.FakeApi();
+            using (var area = new PageArea(Dark, Dark.Page, api) { Size = new Size(600, 400) })
+            using (var body = new PageBody())
+            {
+                IntPtr made = area.Handle;
+                body.Controls.Add(PageBody.MakeScroll());
+                area.Show(new WindowPage("cage", "Cage"), body);
+                Assert.Equal("dark", api.ExplorerLookOf[body.Controls[0].Handle]);
+                area.ApplyTheme(Light);
+                Assert.Equal("light", api.ExplorerLookOf[body.Controls[0].Handle]);
+                area.ApplyTheme(WindowTheme.Contrast());
+                Assert.Equal("off", api.ExplorerLookOf[body.Controls[0].Handle]);
+
+                // A page filled again, as a Recognize fills it.
+                area.ApplyTheme(Dark);
+                api.ExplorerLookOf.Clear();
+                body.Controls[0].Dispose();
+                body.Controls.Add(PageBody.MakeScroll());
+                Assert.Equal("dark", api.ExplorerLookOf[body.Controls[0].Handle]);
+            }
+        }
+
+        [Fact]
         public void A_contrast_theme_and_a_record_draw_no_card()
         {
             With(Light, (window, view, table) =>
