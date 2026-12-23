@@ -150,7 +150,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The cage's height on sheet 2, mm: step 10's ROOM / (1 + ABOVE / CAGE), the type's cap above the cut-off and its
-        /// cage sharing the elevation's 524 mm room. Shorter where main bars that stand far out of the cap, or far over the
+        /// cage sharing the elevation's 524 mm room with the shaft below the cage (<see cref="PileBottom"/>, #1523). Shorter where main bars that stand far out of the cap, or far over the
         /// cut-off of a type without one, would else pass the frame's top (#1813): such a pile is warned of, not refused (#1747).
         /// </summary>
         internal static double CageHeight(PileTypeSchedule type)
@@ -158,11 +158,15 @@ namespace mbi.rebarx.ui.drawing
             double above = type.Cap == null ? TypedCapThickness - TypedEmbedment : type.Cap.Thickness - type.Cap.Embedment;
             double bars = type.Lines.SelectMany(line => line.Bars).Select(bar => -bar.From).DefaultIfEmpty(0).Max();
             double over = MainBarsScene.Runs(type).Count > 1 ? MainBarsScene.HeadingRoomMm : OverBarsMm;
-            return Math.Min(Room / (1 + above / type.Row.CageLength), (RoomTop + Room - over) / (1 + Math.Max(0, bars) / type.Row.CageLength));
+            return Math.Min(PileBottom.CageHeight(type, Room, above), PileBottom.CageHeight(type, RoomTop + Room - over, Math.Max(0, bars)));
         }
 
         /// <summary>How far the frame's top stands over the cut-off on sheet 2, mm: the 30 mm over the cap, and the cap's share of the room.</summary>
-        internal static double AboveCutOffMm(PileTypeSchedule type) => RoomTop + Room - CageHeight(type);
+        internal static double AboveCutOffMm(PileTypeSchedule type)
+        {
+            double cage = CageHeight(type);
+            return RoomTop + Room - cage * (1 + PileBottom.Depth(type, cage) / type.Row.CageLength);
+        }
 
         /// <summary>
         /// How far over the cut-off the frame's left centring mark stands on sheet 2, mm, negative under it. It is half the sheet's
