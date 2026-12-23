@@ -42,11 +42,11 @@ namespace Platform.Tests.Window
             }
         }
 
-        // Pumps the thread's messages until the list says what the test waits for, or two seconds pass.
+        // Pumps the thread's messages until the list says what the test waits for, or ten seconds pass: 40 timer ticks took over two on a loaded machine.
         private static bool Until(Func<bool> done)
         {
             var clock = Stopwatch.StartNew();
-            while (!done() && clock.ElapsedMilliseconds < 2000)
+            while (!done() && clock.ElapsedMilliseconds < 10000)
             {
                 Application.DoEvents();
                 Thread.Sleep(5);
