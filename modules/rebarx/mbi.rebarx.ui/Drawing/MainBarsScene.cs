@@ -47,6 +47,16 @@ namespace mbi.rebarx.ui.drawing
         // s2:657-658: the title 6 mm left of the first run's line, 11 mm over the highest piece, and its note 6 mm over it.
         private const double TitleOffMm = 6, TitleAboveMm = 11, NoteAboveMm = 6;
 
+        // The heading of a type of one run (#1707). The page draws two runs, whose column holds the heading; one run's column is
+        // its bar's own and a few millimetres. So its heading starts 14 mm left of the line, 2 mm inside the frame, and its note
+        // takes two lines, the title standing one line of it higher: the elevation moves less than the note's one line would
+        // move it, and a wide pile keeps its sections' scale. This session's own places.
+        private const double OneRunTitleOffMm = 14, NoteLineMm = 3.35;
+
+        // The title's width, 25.89 mm: Segoe UI's advances of "MAIN BARS" at 5 mm, 5.18 em. The note's two lines are narrower, 19.35
+        // and 22.12 mm; its one line, 42.16 mm, ends in the column of two runs. The tests measure them in the font.
+        private const double TitleWidthMm = 25.9;
+
         // How wide a character of the words is taken to be, in ems. The page measures its font to stand the ring over the words' top
         // end (s2:665, s11.width); this session does not measure a font, so 0.6 em is its own estimate of a digit's or a capital's
         // width at 3.5 mm.
@@ -142,10 +152,13 @@ namespace mbi.rebarx.ui.drawing
 
             if (lines.Count > 0)
             {
-                // s2:657-658: the title over the highest piece, and the note under it.
-                texts.Add(new Label(pile, new Point2(-TitleOffMm * across, top + TitleAboveMm * up), "MAIN BARS", TitleMm, SizeUnit.Paper,
+                // s2:657-658: the title over the highest piece, and the note under it; one run's in its own places (#1707).
+                bool one = i == 1;
+                double left = -(one ? OneRunTitleOffMm : TitleOffMm) * across;
+                texts.Add(new Label(pile, new Point2(left, top + (TitleAboveMm + (one ? NoteLineMm : 0)) * up), "MAIN BARS", TitleMm, SizeUnit.Paper,
                                     LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
-                texts.Add(new Label(pile, new Point2(-TitleOffMm * across, top + NoteAboveMm * up), "LENGTHS TO THE ELEVATION'S SCALE",
+                texts.Add(new Label(pile, new Point2(left, top + NoteAboveMm * up),
+                                    one ? "LENGTHS TO THE\nELEVATION'S SCALE" : "LENGTHS TO THE ELEVATION'S SCALE",
                                     SmallMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             }
 
@@ -155,6 +168,12 @@ namespace mbi.rebarx.ui.drawing
             if (texts.Count > 0) layers.Add(new Layer("main-bars.texts", PileRoles.Annotation, texts, 1));
             return new Scene(Origin, layers, exaggeration, version);
         }
+
+        /// <summary>
+        /// How far right of the first run's line the heading of a type of <paramref name="runs"/> runs reaches, mm of paper, where
+        /// it can pass the runs themselves: one run's title (#1707). Zero for any other type: two runs' column holds the heading.
+        /// </summary>
+        internal static double HeadingReachMm(int runs) => runs == 1 ? TitleWidthMm - OneRunTitleOffMm : 0;
 
         /// <summary>
         /// A run's pieces: the stock bars (<see cref="CageBar"/>s) among <paramref name="lines"/> that are counted in the run's

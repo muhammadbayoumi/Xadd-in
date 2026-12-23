@@ -223,8 +223,12 @@ namespace RebarX.UI.Tests.Drawing
                 Near(middle + (words.Text.Length * 0.6 * 3.5 / 2 + 5.5) * up, ring.Point.Y);
             }
             double top = pieces.SelectMany(p => p.Points).Max(p => p.Y);
-            Near(top + TitleAbove * up, Assert.Single(texts, l => l.Text == "MAIN BARS").Anchor.Y);
-            Near(top + NoteAbove * up, Assert.Single(texts, l => l.Text == "LENGTHS TO THE ELEVATION'S SCALE").Anchor.Y);
+            // One run's heading (#1707): 14 mm left of its line, the note on two lines and the title one line of it, 3.35 mm, higher.
+            Label title = Assert.Single(texts, l => l.Text == "MAIN BARS"), note = Assert.Single(texts, l => l.Text == "LENGTHS TO THE\nELEVATION'S SCALE");
+            Near(top + (TitleAbove + 3.35) * up, title.Anchor.Y);
+            Near(top + NoteAbove * up, note.Anchor.Y);
+            Near(-14 * ratio / 1000, title.Anchor.X);
+            Near(-14 * ratio / 1000, note.Anchor.X);
         }
 
         [Fact]

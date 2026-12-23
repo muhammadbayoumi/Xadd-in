@@ -886,7 +886,8 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // The main bars' right edge (s2:431-462): x0 + i COL_W for the i-th run, and 1.2 past it, or 7.2 where the run is
-            // lapped. A run is lapped where its longest bar is shorter than the run: it takes more than one stock bar.
+            // lapped. A run is lapped where its longest bar is shorter than the run: it takes more than one stock bar. One run's
+            // heading reaches further than either, and the column holds it (#1707).
             private static double MainBarsRight(PileTypeSchedule type)
             {
                 double right = MainBarsLeft;
@@ -898,7 +899,7 @@ namespace mbi.rebarx.ui.drawing
                     right = Math.Max(right, MainBarsLeft + i * BarColumn + (lapped ? LapReach : BarReach));
                     i++;
                 }
-                return right;
+                return Math.Max(right, MainBarsLeft + MainBarsScene.HeadingReachMm(i));
             }
 
             // Every box the sheet prints in or keeps, the paper space aside: the main bars, the elevation, the sections, the details
