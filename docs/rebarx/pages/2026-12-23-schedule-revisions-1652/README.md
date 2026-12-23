@@ -32,8 +32,13 @@ python -X utf8 -P assemble.py       # build.py, from #1560's page builder and pa
 python -X utf8 -P build.py --model model.json --work . --out index.html > question.json
 ```
 
-Waits on muhammadbayoumi/Xadd-in#1652: the owner's answers, asked by the coordinator (#328).
+## The owner's answers: #1652 is settled
 
-## Not done yet
+2026-12-23, word for word:
 
-- The owner's answers, recorded on #1652, and the build's spec.
+- Where the last issue's rows come from: «A يحفظ كل إصدار» (#1652 -7985557054). RebarX keeps every issue's rows in the workbook.
+- When they are kept: «D زر Issue» (#1652 -7985648274). The user presses a button, and RebarX warns where an issue was forgotten.
+
+- **The build's spec** is on #1652, comment -7987186384, in three steps: keeping and marking, the button's design, then the button.
+- **The button's name is open:** the window has an Issues tab, for the problems RebarX finds. The design step settles it.
+- **Its place:** after the drawings' content and the input tables, and after #1649.
