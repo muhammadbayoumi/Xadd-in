@@ -148,7 +148,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The cage's height on sheet 2, mm: step 10's ROOM / (1 + ABOVE / CAGE), the type's cap above the cut-off and its
-        /// cage sharing the elevation's 524 mm room. Shorter where main bars that stand far out of the cap, or far over the
+        /// cage sharing the elevation's 524 mm room with the shaft below the cage (<see cref="PileBottom"/>, #1523). Shorter where main bars that stand far out of the cap, or far over the
         /// cut-off of a type without one, would else pass the frame's top (#1813): such a pile is warned of, not refused (#1747).
         /// </summary>
         internal static double CageHeight(PileTypeSchedule type)
@@ -156,11 +156,18 @@ namespace mbi.rebarx.ui.drawing
             double above = type.Cap == null ? TypedCapThickness - TypedEmbedment : type.Cap.Thickness - type.Cap.Embedment;
             double bars = type.Lines.SelectMany(line => line.Bars).Select(bar => -bar.From).DefaultIfEmpty(0).Max();
             double over = MainBarsScene.Runs(type).Count > 1 ? MainBarsScene.HeadingRoomMm : OverBarsMm;
-            return Math.Min(Room / (1 + above / type.Row.CageLength), (RoomTop + Room - over) / (1 + Math.Max(0, bars) / type.Row.CageLength));
+            return Math.Min(PileBottom.CageHeight(type, Room, above), PileBottom.CageHeight(type, RoomTop + Room - over, Math.Max(0, bars)));
         }
 
+        // The least a cage is drawn tall, mm: the three callouts every cage has, its bars', its spiral's and its rings', a line each. The session's own.
+        private const double LeastCageMm = 3 * 1.45 * TextMm;
+
         /// <summary>How far the frame's top stands over the cut-off on sheet 2, mm: the 30 mm over the cap, and the cap's share of the room.</summary>
-        internal static double AboveCutOffMm(PileTypeSchedule type) => RoomTop + Room - CageHeight(type);
+        internal static double AboveCutOffMm(PileTypeSchedule type)
+        {
+            double cage = CageHeight(type);
+            return RoomTop + Room - cage * (1 + PileBottom.Depth(type, cage) / type.Row.CageLength);
+        }
 
         /// <summary>
         /// How far over the cut-off the frame's left centring mark stands on sheet 2, mm, negative under it. It is half the sheet's
@@ -422,6 +429,11 @@ namespace mbi.rebarx.ui.drawing
                 throw new ArgumentException(string.Format(CultureInfo.InvariantCulture,
                     "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0.##} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
                     type.Row.CageLength, CageHeight(type), ratio, exaggeration), nameof(type));
+            // Nor does a cage typed in metres, as 9 for 9,000: its levels and callouts would print over one another beside the long
+            // shaft below it (#1523). It is refused as before that shaft was drawn, when its callouts passed the box's foot.
+            if (CageHeight(type) < LeastCageMm)
+                throw NoFit(string.Format(CultureInfo.InvariantCulture, "The cage, {0:0.##} mm, is drawn {1:0.##} mm tall, too short for its texts: the pile type does not fit sheet 2.",
+                                          type.Row.CageLength, CageHeight(type)));
 
             SheetSize size = Size;
             Layout layout = Layout.Of(type);

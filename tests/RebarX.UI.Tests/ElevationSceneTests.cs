@@ -945,7 +945,8 @@ namespace RebarX.UI.Tests
             // #1507's tests pass, should fixes 1 and 2: the name carries the type's own mark, here P2 typed « P2 », and a paper
             // ratio is taken when the proportion is the elevation's own (Exaggeration: 4 D / L), not only when the sheet gives
             // one. The 30 m P2 of 1200 mm is drawn at 4 × 1200 / 30000 = 0.16, so at 1:20 a millimetre of paper down is
-            // 20 / 0.16 = 125 of the model's: the name's line stands 13 × 125 = 1625 mm under the cage's foot, 31.625 m down.
+            // 20 / 0.16 = 125 of the model's. Its toe is 1 m under the cage, so 44 mm of broken shaft stand there (#1523): the name's
+            // line stands (44 + 13) × 125 = 7125 mm under the cage's foot, 37.125 m down.
             PileTypeSchedule type = One(Schedule(new PileTypeRow(0, " P2 ", 1200, 75, 30000, 2), "P2",
                 new[] { new LongitudinalZoneRow(0, "P2", 0, 30000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P2", 0, 30000, 12, 150) },
@@ -959,7 +960,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("ELEVATION P2 " + (char)0xB7 + " NTS", name.Text);
             Assert.Equal(new EntityRef("type", "P2"), name.Entity);
             Assert.Equal(0, name.Anchor.X, 9);
-            Assert.Equal(-31.625, name.Anchor.Y, 9);
+            Assert.Equal(-37.125, name.Anchor.Y, 9);
             Assert.DoesNotContain(labels, label => label.Text.StartsWith("drawn ", StringComparison.Ordinal)
                                                    || label.Text.StartsWith("P2 " + (char)0xB7, StringComparison.Ordinal));
         }
