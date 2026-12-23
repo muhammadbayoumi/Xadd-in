@@ -522,6 +522,8 @@ namespace Platform.Tests.Window
                 int before = table.Record.ContentHeight;
                 table.ApplyDpi(192);
                 Assert.Equal(table.Editor.RowTemplate.Height, table.Record.Grids[0].Rows[0].Height);
+                Font headers = table.Record.Grids[0].ColumnHeadersDefaultCellStyle.Font;
+                Assert.Equal(("Segoe UI Semibold", 24f), (headers.Name, headers.Size)); // the grid's own, #1698
                 Assert.True(table.Record.ContentHeight > before);
                 Assert.Equal(table.Record.ContentHeight, table.GetPreferredSize(new Size(900, 0)).Height);
             });
