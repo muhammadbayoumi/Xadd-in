@@ -650,6 +650,10 @@ namespace mbi.gallery
             return copy;
         }
 
+        // A row typed short, blank to its table's last column, so a column appended to the table leaves the row whole (#1501).
+        private static CellValue[] Full(CellValue[] row, TableSchema schema) =>
+            row.Concat(Enumerable.Repeat(CellValue.Empty, schema.Columns.Count - row.Length)).ToArray();
+
         private static CellValue[] Row(params object[] cells) =>
             cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();
 
@@ -706,7 +710,7 @@ namespace mbi.gallery
             if (runsEndInOneZone)
             {
                 zones = new[] { Row("P1", 1, 3000, 20, 25), Row("P1", 2, 12500, 20, 20), Row("P1", 3, 2500, 10, 16) }
-                    .Concat(zones.Where(z => z[0].Text != "P1")).ToList();
+                    .Select(z => Full(z, RebarXTables.LongitudinalZones)).Concat(zones.Where(z => z[0].Text != "P1")).ToList();
                 settings[SettingsColumn(RebarXTables.Words(PileTables.SizeChangeLapPosition))] = CellValue.FromText(RebarXTables.Words(nameof(SizeChangeLapPosition.LowerBarsRunUp)));
             }
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
