@@ -1,0 +1,86 @@
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
+index b19946c2..5c42b254 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
+@@ -162,7 +162,7 @@ namespace mbi.rebarx.ui.drawing
+             IReadOnlyList<ScheduleBar> stretches = SpiralStretches(type);
+             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+             List<Primitive> turns = Turns(stretches, type);
+-            List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
++            List<Primitive> marks = paperRatio.HasValue && Opt != "" ? new List<Primitive>() : CutMarks(pile, type.Row.Diameter / 2, cuts, across);
+             List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, paperRatio);
+             var layers = new List<Layer>
+             {
+@@ -426,7 +426,8 @@ namespace mbi.rebarx.ui.drawing
+                                onSoffit && at == 0 ? LabelAlignment.BottomRight : LabelAlignment.MiddleRight, paperRatio.HasValue));
+             }
+ 
+-            foreach (SectionCut cut in cuts)
++            if (paperRatio.HasValue && Opt != "") Marks(texts, pile, type, cuts, halfWidth, paperRatio.Value, paperRatio.Value / exaggeration);
++            else foreach (SectionCut cut in cuts)
+             {
+                 texts.Add(Text(pile, -halfWidth - 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleRight, paperRatio.HasValue));
+                 texts.Add(Text(pile, halfWidth + 15 * across, cut.At, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
+@@ -458,6 +459,43 @@ namespace mbi.rebarx.ui.drawing
+             return texts;
+         }
+ 
++        static readonly string Opt = Environment.GetEnvironmentVariable("CUTOPT") ?? "";
++        static void Marks(List<Primitive> to, EntityRef pile, PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, double half, double x1, double y1)
++        {
++            var wide = new StrokeStyle(PileRoles.SectionCut, LineKind.Solid, 0.5, SizeUnit.Paper);
++            var thin = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.25, SizeUnit.Paper);
++            string sheet = RebarXSheet3.Needed(type) ? "3" : null;
++            const double Gap = 2;
++            foreach (SectionCut cut in cuts)
++                foreach (int s in Sides)
++                {
++                    Point2 P(double x, double y) => Place(s * (half + x * x1), cut.At - y * y1);
++                    void L(StrokeStyle k, params Point2[] p) => to.Add(new Polyline(pile, p, false, k));
++                    void T(string t, double x, double line, double size, LabelAlignment a)
++                        => to.Add(new Label(pile, P(x, line - Label.DescentPerEm * size / Label.CapHeightPerEm), t, size, SizeUnit.Paper, a, 0, PileRoles.Annotation));
++                    if (Opt == "C")
++                    {
++                        double r = sheet == null ? 4 : 5.5, c = Gap + 4 + r;
++                        L(wide, P(Gap, 0), P(Gap + 4, 0));
++                        to.Add(new Marker(pile, P(c, 0), MarkerKind.Ring, 2 * r, SizeUnit.Paper, PileRoles.Annotation));
++                        if (sheet == null) T(cut.Letter, c, -1.75, 3.5, LabelAlignment.BottomCentre);
++                        else { L(thin, P(c - r, 0), P(c + r, 0)); T(cut.Letter, c, 0.8, 3.5, LabelAlignment.BottomCentre); T(sheet, c, -4.3, 3.5, LabelAlignment.BottomCentre); }
++                        continue;
++                    }
++                    double end = Gap + (Opt == "A" ? 7 : 5);
++                    L(wide, P(Gap, 0), P(end, 0));
++                    if (Opt == "A")
++                    {
++                        double a = Gap + 3.5;
++                        L(wide, P(a, 7), P(a, 0.25)); L(wide, P(a - 1.8, 2.05), P(a, 0.25), P(a + 1.8, 2.05));
++                    }
++                    // the letter 5 mm (ISO 128-40 A.1), the sheet number 3.5 mm on its line, both on the outer side
++                    double w = cut.Letter == "A" ? 4.6 : cut.Letter == "D" ? 5.0 : 4.4, g = end + 1.5, tail = sheet == null ? 0 : 4.9;
++                    if (s > 0) { T(cut.Letter, g, -2.5, 5, LabelAlignment.BottomLeft); if (sheet != null) T("/" + sheet, g + w, -2.5, 3.5, LabelAlignment.BottomLeft); }
++                    else { if (sheet != null) T("/" + sheet, g, -2.5, 3.5, LabelAlignment.BottomRight); T(cut.Letter, g + tail, -2.5, 5, LabelAlignment.BottomRight); }
++                }
++        }
++
+         /// <summary>
+         /// On paper, the elevation's callouts, rev 7's (s2:564-621) in the one label form (decision 4; <see cref="BarLabels"/>):
+         /// each longitudinal mark's «(01) · 10 H25», each spiral stretch's «(05, 06) · H12 @100», each ring zone's
+@@ -581,6 +619,7 @@ namespace mbi.rebarx.ui.drawing
+             double end = text - LeaderShortMm * across;                                                                // mm across
+             var leader = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, LeaderMm, SizeUnit.Paper);
+             var primitives = new List<Primitive>();
++            double keep = Opt == "" ? clear : (Opt == "C" ? 9 : Opt == "A" ? 9.5 : 8) * down;
+             double low = above + clear;          // mm: the highest a callout's first line may stand, under the one before it
+             foreach (Callout callout in callouts.OrderBy(c => c.Preferred))
+             {
+@@ -588,8 +627,8 @@ namespace mbi.rebarx.ui.drawing
+                 double span = (lines - 1) * pitch, preferred = callout.Preferred;
+                 // Where the first line would bring one of the callout's lines to a cut's very distance.
+                 double[] edges = cuts.SelectMany(cut => Enumerable.Range(0, lines)
+-                                     .SelectMany(i => new[] { cut.At - i * pitch - clear, cut.At - i * pitch + clear })).ToArray();
+-                bool Clear(double at) => cuts.All(cut => Enumerable.Range(0, lines).All(i => Math.Abs(at + i * pitch - cut.At) >= clear - Slack));
++                                     .SelectMany(i => new[] { cut.At - i * pitch - keep, cut.At - i * pitch + keep })).ToArray();
++                bool Clear(double at) => cuts.All(cut => Enumerable.Range(0, lines).All(i => Math.Abs(at + i * pitch - cut.At) >= keep - Slack));
+ 
+                 (double At, double X)? level = null;
+                 foreach ((double first, double last, double x) in callout.Places)

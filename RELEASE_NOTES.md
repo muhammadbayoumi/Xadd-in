@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - In RebarX's window, the tables now follow the theme when you select. The selected cell has a ring, green in Mint and grey in Clay, in place of Windows' blue, and several cells selected together have one ring round them. An error and a warning each show their own sign, as in the Issues tab. The row you are on has one mark, the coloured bar at its first cell, on Piles too, where an arrow stood beside it.
+- In RebarX's Settings, a long project title or long notes now wrap on more lines. Before, one long text pushed the numbers of every section out of view. You can also paste notes from Excel or a letter into Project notes, and each line stays on its own line.
 - In RebarX, each section on sheets 2 and 3 now shows the pile's diameter over it and the cover to the spiral on its left.
 - In RebarX, the centring mark at the foot of sheet 3 no longer stands in the words under a ring, where it could be read as a 1.
 - In RebarX, each section on sheets 2 and 3 now has its title and scale under it, such as SECTION A–A and 1:10, so you can tell which cut in the elevation it shows. The PDF, DWG and DXF all have them.
