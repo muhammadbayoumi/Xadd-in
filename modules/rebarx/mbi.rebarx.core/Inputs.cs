@@ -20,6 +20,12 @@ namespace mbi.rebarx.core
         public const double MaxCageLength = 200000;
 
         /// <summary>
+        /// The thickest pile cap the core accepts, mm: V-01 refuses a Thickness past it. A range that catches typing mistakes,
+        /// the core's own (no code sets it).
+        /// </summary>
+        public const double MaxCapThickness = 10000;
+
+        /// <summary>
         /// The largest pile diameter the core accepts, mm: V-01's range, the core's own, to catch typing mistakes. The window
         /// reads it too, so that it shows no CSL tube count for a diameter V-01 refuses (#1132).
         /// </summary>

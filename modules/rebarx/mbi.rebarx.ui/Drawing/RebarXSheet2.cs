@@ -162,6 +162,9 @@ namespace mbi.rebarx.ui.drawing
             return Math.Min(PileBottom.CageHeight(type, Room, above), PileBottom.CageHeight(type, RoomTop + Room - over, Math.Max(0, bars)));
         }
 
+        // The least a cage is drawn tall, mm: the three callouts every cage has, its bars', its spiral's and its rings', a line each. The session's own.
+        private const double LeastCageMm = 3 * 1.45 * TextMm;
+
         /// <summary>How far the frame's top stands over the cut-off on sheet 2, mm: the 30 mm over the cap, and the cap's share of the room.</summary>
         internal static double AboveCutOffMm(PileTypeSchedule type)
         {
@@ -428,6 +431,11 @@ namespace mbi.rebarx.ui.drawing
                 throw new ArgumentException(string.Format(CultureInfo.InvariantCulture,
                     "The pile type is not drawn on sheet 2: its cage, {0:0.##} mm, drawn {1:0.##} mm tall at 1:{2:0.##} across, is a vertical exaggeration of {3:G4}, not one a scene takes.",
                     type.Row.CageLength, CageHeight(type), ratio, exaggeration), nameof(type));
+            // Nor does a cage typed in metres, as 9 for 9,000: its levels and callouts would print over one another beside the long
+            // shaft below it (#1523). It is refused as before that shaft was drawn, when its callouts passed the box's foot.
+            if (CageHeight(type) < LeastCageMm)
+                throw NoFit(string.Format(CultureInfo.InvariantCulture, "The cage, {0:0.##} mm, is drawn {1:0.##} mm tall, too short for its texts: the pile type does not fit sheet 2.",
+                                          type.Row.CageLength, CageHeight(type)));
 
             SheetSize size = Size;
             Layout layout = Layout.Of(type);

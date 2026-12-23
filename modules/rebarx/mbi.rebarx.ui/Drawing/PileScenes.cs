@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
 
@@ -68,6 +70,13 @@ namespace mbi.rebarx.ui.drawing
             if (!Drawable(type)) return PileLeftOutReason.Error;
             if (!Scene.TakesExaggeration(ElevationScene.Exaggeration(type.Row))) return PileLeftOutReason.Proportion;
             return null;
+        }
+
+        /// <summary>Whether a mark is of a type of the schedule whose cage is drawn (<see cref="Refusal"/>), for the words of its findings.</summary>
+        internal static Func<string, bool> DrawnOf(PileSchedule schedule)
+        {
+            var drawn = new HashSet<string>(schedule.Types.Where(t => Refusal(t) == null).Select(t => t.Mark), PileMarks.Comparer);
+            return drawn.Contains;
         }
 
         /// <summary>Whether <see cref="Refusal"/> refuses the type on every drawing, not for the elevation's own proportion.</summary>
