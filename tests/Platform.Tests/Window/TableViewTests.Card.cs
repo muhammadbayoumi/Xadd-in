@@ -496,6 +496,31 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Theory]
+        [InlineData(Keys.End, 0, 1)]
+        [InlineData(Keys.Control | Keys.End, 1, 1)]
+        [InlineData(Keys.Control | Keys.Right, 0, 1)]
+        [InlineData(Keys.Shift | Keys.End, 0, 2)]
+        public void End_goes_to_the_rows_last_value_and_not_onto_the_delete_after_it(Keys key, int row, int selected)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                MethodInfo process = typeof(TableEditor).GetMethod("ProcessDataGridViewKey", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.Equal(true, process.Invoke(editor, new object[] { new KeyEventArgs(key) }));
+                Assert.Equal(new Point(editor.Columns["Length"].Index, row), editor.CurrentCellAddress);
+                Assert.Equal(selected, editor.SelectedCells.Count);
+                Assert.DoesNotContain(editor.SelectedCells.Cast<DataGridViewCell>(), c => c.OwningColumn == editor.DeleteColumn);
+
+                // The arrow still goes on to it, so the keyboard can delete.
+                process.Invoke(editor, new object[] { new KeyEventArgs(Keys.Right) });
+                Assert.Same(editor.DeleteColumn, editor.CurrentCell.OwningColumn);
+            });
+        }
+
         [Fact]
         public void A_press_on_the_new_rows_end_asks_for_no_delete()
         {
