@@ -403,17 +403,12 @@ namespace mbi.platform.window
         private void TakeText(ComboBox choice)
         {
             choice.DropDownStyle = ComboBoxStyle.DropDown;
+            // Nor is it completed to the first item that starts with it: "2" became 20.
+            choice.AutoCompleteMode = AutoCompleteMode.None;
             AskForNativeField(choice);
             // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
             string header = Columns[CurrentCell.ColumnIndex].Name;
             choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
-        }
-
-        // Windows tells the grid of an item picked, not of text typed.
-        private void OnChoiceTextTyped(object sender, EventArgs e)
-        {
-            if (sender is IDataGridViewEditingControl editing) editing.EditingControlValueChanged = true;
-            NotifyCurrentCellDirty(true);
         }
 
         /// <summary>

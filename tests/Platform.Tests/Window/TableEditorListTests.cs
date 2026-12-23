@@ -152,6 +152,63 @@ namespace Platform.Tests.Window
             });
         }
 
+        // Types into the current cell's box as a user does: the box's text changes and says so (#1718).
+        private static void TypeInBox(Editor editor, string key, string column, string text)
+        {
+            editor.CurrentCell = editor.Cell(key, column);
+            Assert.True(editor.BeginEdit(true));
+            var box = Assert.IsAssignableFrom<ComboBox>(editor.EditingControl);
+            box.Text = text;
+            editor.NotifyCurrentCellDirty(true);
+        }
+
+        [Fact]
+        public void ChoiceCell_TypedValueItLacks_IsRefusedWithTheWords()
+        {
+            // #1718: Windows' fixed list put a choice of its own in the value's place. The schema's choices are all the column
+            // takes, so the cell keeps the text open and says so.
+            With(editor =>
+            {
+                TypeInBox(editor, "A-01", "Kind", "Jacked");
+                Assert.Throws<InvalidOperationException>(() => editor.CurrentCell = editor.Cell("A-01", "Type")); // it stays
+
+                Assert.Same(editor.Cell("A-01", "Kind"), editor.CurrentCell);
+                Assert.True(editor.IsCurrentCellInEditMode);
+                Assert.Equal("Jacked", editor.EditingControl.Text);
+                Assert.StartsWith("Error: 'Kind' must be one of Bored, Driven", editor.CurrentCell.ErrorText);
+                Assert.Empty(editor.Edited);
+            });
+        }
+
+        [Fact]
+        public void ChoiceCell_TypedChoice_IsTaken()
+        {
+            With(editor =>
+            {
+                TypeInBox(editor, "A-01", "Kind", "Driven");
+                editor.CurrentCell = editor.Cell("A-01", "Type");
+                Assert.Equal(T("Driven"), Assert.Single(editor.Edited).After);
+                Assert.Equal(string.Empty, editor.Cell("A-01", "Kind").ErrorText);
+            });
+        }
+
+        [Fact]
+        public void ListCell_OpensOnItsOwnValue_ListedOrNot_AndABlankOneEmpty()
+        {
+            With(editor =>
+            {
+                foreach (string key in new[] { "A-01", "A-02", "A-01" }) // one box serves every cell
+                {
+                    editor.CurrentCell = editor.Cell(key, "Type");
+                    Assert.True(editor.BeginEdit(true));
+                    Assert.Equal(key == "A-01" ? "P9" : string.Empty, editor.EditingControl.Text);
+                    Assert.True(editor.EndEdit());
+                }
+                Assert.Empty(editor.Edited);
+            }, e => e.SetList("Type", new[] { "P1", "P2" }, NotAType),
+               Read(new[] { T("A-01"), T("P9"), N(16), T("Bored") }, new[] { T("A-02"), CellValue.Empty, N(20), T("Driven") }));
+        }
+
         [Fact]
         public void ListCell_PickNumber_SendsNumber()
         {

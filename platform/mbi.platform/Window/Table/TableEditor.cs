@@ -1092,14 +1092,9 @@ namespace mbi.platform.window
         {
             if (editor != _choiceEditor)
             {
-                if (_choiceEditor != null)
-                {
-                    _choiceEditor.HandleCreated -= OnChoiceEditorHandleCreated;
-                    _choiceEditor.TextUpdate -= OnChoiceTextTyped;
-                }
+                if (_choiceEditor != null) _choiceEditor.HandleCreated -= OnChoiceEditorHandleCreated;
                 _choiceEditor = editor;
                 editor.HandleCreated += OnChoiceEditorHandleCreated;
-                editor.TextUpdate += OnChoiceTextTyped;
             }
             if (ThemeApi != null && editor.IsHandleCreated) ThemeApi.SetDarkField(editor.Handle, DarkNativeLook);
         }

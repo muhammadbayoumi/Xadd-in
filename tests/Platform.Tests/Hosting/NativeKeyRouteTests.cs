@@ -586,6 +586,75 @@ namespace Platform.Tests.Hosting
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
+        [Theory]
+        [InlineData("2", 2)] // Windows completed it to 20
+        [InlineData("1", 1)]
+        public void The_start_of_an_item_typed_in_a_list_cell_is_not_completed_to_it(string typed, int stored)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type(typed);
+                Assert.Equal(typed, grid.EditingControl.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData(Keys.Enter)]
+        [InlineData(Keys.Tab)]
+        [InlineData(Keys.F4)]
+        [InlineData(Keys.None)] // another cell clicked
+        public void A_value_off_the_list_outlives_the_list_opened_over_it(Keys close)
+        {
+            // Windows empties the box as its list closes with no item picked.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                Press(Keys.F4);
+                Assert.True(((ComboBox)grid.EditingControl).DroppedDown);
+                if (close != Keys.None) Press(close);
+                if (grid.IsCurrentCellInEditMode) ClickCell(grid, 1, "Pile");
+                Assert.Equal(CellValue.FromNumber(28), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal("Warning: 28 is not a bar size.", grid.Rows[0].Cells["Length"].ErrorText);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void The_caret_keys_move_inside_the_text_of_a_list_cell_as_in_a_text_cell()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("26");
+                Press(Keys.Left);
+                Press(Keys.Delete);
+                Type("5");
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(25), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void Clearing_a_list_cell_leaves_it_blank()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Press(Keys.F2);
+                Press(Keys.Back);
+                Press(Keys.Back);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.Empty, grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
         private static readonly string[] Bars = { "10", "12", "16", "20", "25" };
 
         // A column the window works out from Length, read-only as every derived column is.

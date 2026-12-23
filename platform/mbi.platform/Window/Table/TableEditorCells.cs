@@ -182,6 +182,8 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceCell : DataGridViewComboBoxCell
     {
+        public override Type EditType => typeof(TableChoiceBox);
+
         /// <summary>
         /// Where the editor draws the glyph, so its tooltip shows there (#147 S6): in the room the cell keeps (#147 round 8),
         /// or, on the current cell, left of Windows' drop-down arrow, where Windows lays it out (#147 S7).
@@ -328,6 +330,66 @@ namespace mbi.platform.window
                 get => TableCellWords.Value(Owner) ?? base.Value;
                 set { } // changes nothing: see TableCellWords.Value
             }
+        }
+    }
+
+    /// <summary>
+    /// The box a list cell is edited in (#1718): Windows' own for a combo box cell, made to take text as
+    /// <see cref="TableEditor"/> opens it. Windows wrote its own for a fixed list, so it tells the grid of no text typed, leaves
+    /// the cell on the caret keys, and is emptied when its list closes with no item picked.
+    /// </summary>
+    internal sealed class TableChoiceBox : DataGridViewComboBoxEditingControl
+    {
+        private string _typed = string.Empty;
+
+        protected override void OnTextUpdate(EventArgs e)
+        {
+            base.OnTextUpdate(e);
+            _typed = Text;
+            EditingControlValueChanged = true;
+            EditingControlDataGridView?.NotifyCurrentCellDirty(true);
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            _typed = Text;
+            base.OnDropDown(e);
+        }
+
+        protected override void OnDropDownClosed(EventArgs e)
+        {
+            if (SelectedIndex < 0 && Text.Length == 0) Text = _typed;
+            base.OnDropDownClosed(e);
+        }
+
+        /// <summary>Enter on an open list takes the item and is then the grid's own Enter: one press picks and moves down.</summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Enter && DroppedDown) DroppedDown = false;
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        /// <summary>The caret keys stay in the text while there is text for them to act on, by Windows' rule for a text cell.</summary>
+        public override bool EditingControlWantsInputKey(Keys keyData, bool dataGridViewWantsInputKey)
+        {
+            if (!DroppedDown)
+            {
+                switch (keyData & Keys.KeyCode)
+                {
+                    case Keys.Left:
+                        if (SelectionLength > 0 || SelectionStart > 0) return true;
+                        break;
+                    case Keys.Right:
+                    case Keys.Delete:
+                        if (SelectionLength > 0 || SelectionStart < Text.Length) return true;
+                        break;
+                    case Keys.Home:
+                    case Keys.End:
+                        if (SelectionLength < Text.Length) return true;
+                        break;
+                }
+            }
+            return base.EditingControlWantsInputKey(keyData, dataGridViewWantsInputKey);
         }
     }
 

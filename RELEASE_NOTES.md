@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX's window, a cell with a list, such as Bar, Type or Cap, now keeps the value you type, at any typing speed. Before, 28 typed in Bar became 20 without a message. A value that is not on the list stays, with a warning; F4 still opens the list.
 - In RebarX's window, the tables have a new look: the values are in the same font as the rest of the window, the rows are taller, the values stand clear of each other, and light lines part the rows only, no longer the columns. The column names stand on a quiet band above the rows, in smaller, softer words. In a Windows contrast theme the tables keep Windows' own colours and lines.
 - In RebarX, a new workbook's Embedment, how far each pile's head enters its cap, now starts at 100 mm instead of 75, after the CRSI Design Guide for Pile Caps' 4 in. for concrete piles. Settings shows its source beside it, and the IBC 2018 minimum of 75 mm. A workbook you already have keeps its value.
 - In RebarX's window, a table's column names now show their units, such as Length (mm) and Easting (m), and the name of a number column stands on the right, over its numbers. The columns now share the table's whole width, each in proportion to what it holds, and none becomes narrower than its name or its values: in a narrow window the table scrolls. Excel's own column names are unchanged.
