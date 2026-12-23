@@ -59,7 +59,8 @@ namespace mbi.rebarx.ui.drawing
         // into a thin cap leave less under the frame (#1707's gate: H32 under a 1000 mm cap). It then stands under the lowest
         // piece, the title's foot 8.7 mm down and the note as far under it as above: 17.05 mm of the 20 that RebarXSheet2 leaves
         // between the cage's foot and the frame, at the level of the elevation's own name.
-        private const double HeadingRoomMm = 17.7, FootTitleMm = 8.7;
+        internal const double HeadingRoomMm = 17.7;
+        private const double FootTitleMm = 8.7;
 
         // The direction the words and a lap's length read in: from below, up the page.
         private const double Reading = Math.PI / 2;
