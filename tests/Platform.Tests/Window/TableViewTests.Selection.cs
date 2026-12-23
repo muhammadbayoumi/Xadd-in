@@ -327,6 +327,8 @@ namespace Platform.Tests.Window
             string name = BannerBar.IconOf(severity == Severity.Error ? BannerKind.StopsWork : BannerKind.Warning);
             using (Bitmap sign = LucideIcons.Draw(name, colour, 96))
             {
+                // The cell's icon place, over which its tooltip opens, is the whole sign.
+                Assert.True(room.Width == sign.Width && room.Height == sign.Height, room + " for a sign of " + sign.Size);
                 int left = room.X + (room.Width - sign.Width) / 2, top = room.Y + (room.Height - sign.Height) / 2, whole = 0;
                 for (int y = 0; y < sign.Height; y++)
                     for (int x = 0; x < sign.Width; x++)

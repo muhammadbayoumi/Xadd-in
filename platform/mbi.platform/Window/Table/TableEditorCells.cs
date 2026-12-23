@@ -23,7 +23,8 @@ namespace mbi.platform.window
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
         {
             var editor = DataGridView as TableEditor;
-            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            Rectangle icon = base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            return editor == null ? icon : editor.SignBounds(icon);
         }
 
         /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
@@ -223,7 +224,8 @@ namespace mbi.platform.window
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
         {
             var editor = DataGridView as TableEditor;
-            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            Rectangle icon = base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            return editor == null ? icon : editor.SignBounds(icon);
         }
 
         /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>

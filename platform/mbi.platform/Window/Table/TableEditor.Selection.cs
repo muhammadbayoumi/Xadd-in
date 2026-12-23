@@ -110,6 +110,17 @@ namespace mbi.platform.window
             return PackColours.ContrastRatio(colour, ground) >= 3.0 ? colour : _colours.Foreground;
         }
 
+        /// <summary>
+        /// The whole of the pack's sign in place of Windows' smaller error icon, so that a finding's tooltip opens over all of
+        /// it. It ends where the icon does, in line with the values. A contrast theme keeps Windows' own bounds and icon.
+        /// </summary>
+        internal Rectangle SignBounds(Rectangle icon)
+        {
+            if (HighContrast || icon.IsEmpty) return icon;
+            int size = Scaled(LucideIcons.Size);
+            return new Rectangle(icon.Right - size, icon.Y + (icon.Height - size) / 2, size, size);
+        }
+
         private Bitmap Sign(Severity severity, Color colour)
         {
             string name = BannerBar.IconOf(severity == Severity.Error ? BannerKind.StopsWork : BannerKind.Warning);
