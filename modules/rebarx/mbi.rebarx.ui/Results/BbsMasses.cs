@@ -79,7 +79,10 @@ namespace mbi.rebarx.ui.results
             string total = bbs.IsPartial ? "Total written" : "Total";
 
             var sizes = SizesOf(bbs.Written.SelectMany(t => t.Bars));
-            var sizeRows = sizes.Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Key), CellValue.FromNumber(PrintedKg(s)) })
+            // The bars of a type whose number of piles is not known have no mass for all its piles: an empty cell, never 0 (#1839).
+            var unknown = new HashSet<string>(bbs.Written.Where(t => !t.PilesKnown()).SelectMany(t => t.Bars).Select(b => b.Mark), StringComparer.Ordinal);
+            var sizeRows = sizes.Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Key),
+                                    s.All(b => unknown.Contains(b.Mark)) ? CellValue.Empty : CellValue.FromNumber(PrintedKg(s)) })
                                 .ToList();
             var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(PrintedKg(sizes.SelectMany(s => s))) };
 
@@ -97,15 +100,15 @@ namespace mbi.rebarx.ui.results
                     continue;
                 }
                 // The type's Mass and Mass per pile, read where every place that shows them reads them (#1449).
-                double kg = TypeKg(type);
+                double? kg = TypeKg(type);
                 double? perPile = KgPerPile(type);
                 typeRows.Add(new[]
                 {
                     CellValue.FromText(type.Mark), type.PilesKnown() ? CellValue.FromNumber(type.Piles) : CellValue.Empty,
                     perPile.HasValue ? CellValue.FromNumber(perPile.Value) : CellValue.Empty,
-                    CellValue.FromNumber(kg), Ids(BbsSchedule.NotCalculated(schedule, type)),
+                    kg.HasValue ? CellValue.FromNumber(kg.Value) : CellValue.Empty, Ids(BbsSchedule.NotCalculated(schedule, type)),
                 });
-                written += kg;
+                written += kg ?? 0;
             }
             var typeTotal = new[] { CellValue.FromText(total), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(BbsSchedule.Kg(written)), CellValue.Empty };
 
@@ -117,26 +120,29 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// A pile type's Mass as the sheet prints it: the sum of its bars' printed masses, so the type's row adds up from the
         /// schedule's Mass column (#659). Every place that shows a type's Mass reads it here: the by-type table, and the Pile
-        /// types page and Cage's type line once they show it (#1378).
+        /// types page and Cage's type line once they show it (#1378). Null, an empty cell, where the number of piles is not
+        /// known (<see cref="PileScenes.PilesKnown"/>, #1839).
         /// </summary>
         /// <param name="type">A type of the schedule.</param>
-        public static double TypeKg(PileTypeSchedule type)
+        public static double? TypeKg(PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            return PrintedKg(type.Bars);
+            return type.PilesKnown() ? PrintedKg(type.Bars) : (double?)null;
         }
 
         /// <summary>
         /// A pile type's Mass per pile as the sheet prints it: its Mass (<see cref="TypeKg"/>) over its pile count, rounded as
         /// every mass is (<see cref="BbsSchedule.Kg"/>), so one pile reads the Mass itself. Null, an empty cell, for a type of no
         /// pile, whose Mass is 0. This is the owner's answer A on #1449 (issuecomment-7957299383). Every place that shows a type's
-        /// Mass per pile reads it here, as for <see cref="TypeKg"/>.
+        /// Mass per pile reads it here, as for <see cref="TypeKg"/>. Where the number of piles is not known it is the sum of the
+        /// bars' masses in one pile, each as printed, as a type of one pile reads (#1839).
         /// </summary>
         /// <param name="type">A type of the schedule.</param>
         public static double? KgPerPile(PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            return KgPerPile(TypeKg(type), type.Piles);
+            return type.PilesKnown() ? KgPerPile(TypeKg(type).Value, type.Piles)
+                                     : BbsSchedule.Kg(type.Bars.Sum(b => BbsSchedule.Kg(b.KgEach * b.PerPile)));
         }
 
         /// <summary>A Mass over a pile count, rounded as every mass is; null for no pile (#1449).</summary>

@@ -42,6 +42,7 @@ namespace mbi.platform.window
         internal string RowName(int rowIndex)
         {
             string key = ShownKey(rowIndex);
+            if (key != null && _newRowText != null && IsNewRowLineAt(rowIndex)) return _newRowText;
             return key == null ? null : key.Length == 0 ? _words.UnnamedRow : key;
         }
 

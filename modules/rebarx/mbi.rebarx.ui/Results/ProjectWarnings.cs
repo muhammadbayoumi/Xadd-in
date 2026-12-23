@@ -42,7 +42,7 @@ namespace mbi.rebarx.ui.results
     /// <summary>
     /// What an export's warnings page says (the owner's answer on #1839, issuecomment-7992066146): every Error and Warning of
     /// the project, those the Issues tab lists and in its words, by pile type. A type that is not drawn comes first, with the
-    /// reason; an Info stays in the tab. Pure: no COM, no UI.
+    /// reason; an Info stays in the tab, save the one of a type with no zones yet, which has no bars for it (#1886). Pure: no COM, no UI.
     /// </summary>
     internal sealed class ProjectWarnings
     {
@@ -59,6 +59,7 @@ namespace mbi.rebarx.ui.results
             Warnings = types.Sum(t => t.Findings.Count(f => f.Severity == Severity.Warning));
             NotDrawn = types.Count(t => !t.Drawn);
             NoSheet = types.Count(t => t.NoSheet != null);
+            NoZones = types.Count(t => t.Drawn && t.NoSheet == null && t.Findings.Any(f => f.Severity == Severity.Info));
         }
 
         /// <summary>The groups: the types not drawn, those with no sheet, the others in the schedule's order, then the project. None is empty, save a type not drawn or with no sheet.</summary>
@@ -68,6 +69,9 @@ namespace mbi.rebarx.ui.results
         internal int Warnings { get; }
         internal int NotDrawn { get; }
         internal int NoSheet { get; }
+
+        /// <summary>The types with no zones yet (#1886), save those counted as not drawn or with no sheet.</summary>
+        internal int NoZones { get; }
 
         /// <summary>Whether there is nothing to say, so no page.</summary>
         internal bool IsEmpty => Types.Count == 0;
@@ -80,7 +84,8 @@ namespace mbi.rebarx.ui.results
                 string counted = Counts.ErrorsAndWarnings(Errors, Warnings, ", ");
                 string notDrawn = NotDrawn == 0 ? "" : Counts.Of(NotDrawn, "pile type") + " not drawn";
                 string noSheet = NoSheet == 0 ? "" : Counts.Of(NoSheet, "pile type") + " with no sheet";
-                return string.Join(", ", new[] { notDrawn, noSheet, counted }.Where(words => words.Length > 0));
+                string noZones = NoZones == 0 ? "" : Counts.Of(NoZones, "pile type") + " with no zones";
+                return string.Join(", ", new[] { notDrawn, noSheet, noZones, counted }.Where(words => words.Length > 0));
             }
         }
 
@@ -99,7 +104,8 @@ namespace mbi.rebarx.ui.results
             var ofProject = new List<Finding>();
             foreach ((Finding finding, Issue issue) in FindingsOf(read))
             {
-                if (finding.Severity == Severity.Info) continue;
+                // A type with no zones yet only informs, and has no bars: an export says why (#1886).
+                if (finding.Severity == Severity.Info && finding.RuleId != PileRules.NoZones) continue;
                 string mark = TypeOf(finding, issue, read);
                 List<Finding> of;
                 (mark != null && ofType.TryGetValue(mark, out of) ? of : ofProject).Add(finding);

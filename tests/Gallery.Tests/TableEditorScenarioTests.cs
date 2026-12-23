@@ -98,8 +98,9 @@ namespace Gallery.Tests
             {
                 Assert.Equal(new[] { "A-01", "A-02", "A-03", "B-01", "B-02" }, editor.EditorRows.Select(r => r.Key));
                 DataGridViewColumn delete = editor.DeleteColumn;
-                Assert.True(delete.Frozen);
-                Assert.Equal(editor.Columns["Pile"].DisplayIndex + 1, delete.DisplayIndex);
+                Assert.False(delete.Frozen);
+                Assert.True(editor.Columns["Pile"].Frozen);
+                Assert.Equal(editor.Columns.Count - 1, delete.DisplayIndex);
             });
         }
 
@@ -222,7 +223,6 @@ namespace Gallery.Tests
             {
                 Assert.True(host.Ready);
                 Assert.Equal("Error: 'Easting' needs a number, not the text '512 343.80'.", editor.Rows[1].Cells["Easting"].ErrorText);
-                Assert.Equal(editor.Rows[1].Cells["Easting"].ErrorText, editor.Rows[1].ErrorText);
             });
             Step(Find("Piles, paste past the last row, clay-light"), (host, editor) =>
             {
@@ -265,7 +265,7 @@ namespace Gallery.Tests
                 Assert.True(host.Ready);
                 Assert.Equal("Warning: The toe is above the cut-off of the next pile.", editor.Rows[0].Cells["Toe"].ErrorText);
                 Assert.Equal("Error: Excel holds another value: it was changed by hand.", editor.Rows[1].Cells["Easting"].ErrorText);
-                Assert.Equal("Error: Excel refused the delete: the sheet is protected.", editor.Rows[3].ErrorText);
+                Assert.Equal("Row error: Excel refused the delete: the sheet is protected.", editor.Rows[3].Cells["Pile"].ErrorText);
             });
         }
 

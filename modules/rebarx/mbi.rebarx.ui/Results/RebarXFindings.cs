@@ -49,8 +49,27 @@ namespace mbi.rebarx.ui.results
             // key, is read once.
             var told = new Dictionary<int, Told>();
             Func<string, bool> drawn = PileScenes.DrawnOf(schedule);
+            // The zones past a type's cage that add up to one total are one finding, which names each kind and its cells (#1839).
+            var past = new Dictionary<(string Type, double Total), (int At, List<string> Roles)>();
             foreach (Issue issue in schedule.Issues)
             {
+                if (IssueWords.Past(issue, input.Project, out double total, out double cage))
+                {
+                    string type = issue.Data["type"], role = issue.Data["role"];
+                    Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out _);
+                    if (!past.TryGetValue((type, total), out (int At, List<string> Roles) group))
+                    {
+                        past.Add((type, total), (findings.Count, new List<string> { role }));
+                        findings.Add((one, issue));
+                        continue;
+                    }
+                    if (!group.Roles.Contains(role)) group.Roles.Add(role);
+                    Finding first = findings[group.At].Finding;
+                    findings[group.At] = (new Finding(first.RuleId, first.Severity, FindingWords.PastTitle(type, group.Roles, total, cage),
+                                                      FindingWords.PastTheCage(group.Roles.ToArray()), first.SectionId,
+                                                      first.Subjects.Concat(one.Subjects).Distinct().ToList(), null, first.Blocks), findings[group.At].Issue);
+                    continue;
+                }
                 Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
@@ -125,6 +144,7 @@ namespace mbi.rebarx.ui.results
                 if (graver && !worded) _words.Clear();
                 if (!worded && !graver) return;
                 var words = (next.Title, next.Detail);
+                if (next.Detail == null && next.Title == _first.Title && !graver) return;
                 if (!_said.Add(words))
                 {
                     if (!graver) return;
@@ -139,8 +159,13 @@ namespace mbi.rebarx.ui.results
 
             internal Finding Merged(int most)
             {
-                IEnumerable<string> said = new[] { _words[0].Detail }.Concat(_words.Skip(1).Take(most - 1)
-                    .SelectMany(w => new[] { w.Title, w.Detail }));
+                List<(string Title, string Detail)> told = _words.Take(most).ToList();
+                // One cell to correct for several, as a cage too short for a turn and for a ring, is said once, at the end.
+                bool once = _first.RuleId == PileRules.NoZones;
+                IEnumerable<string> said = told.SelectMany((w, i) => new[]
+                {
+                    i == 0 ? null : w.Title, once && i + 1 < told.Count && told[i + 1].Detail == w.Detail ? null : w.Detail,
+                });
                 // Several rows may say one sentence, so the rest are the rows past the sentences told; none is counted where all are told.
                 int more = most == int.MaxValue ? 0 : _rows.Count - Math.Min(_words.Count, most);
                 if (more > 0) said = said.Concat(new[] { "The same is wrong on " + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more." });

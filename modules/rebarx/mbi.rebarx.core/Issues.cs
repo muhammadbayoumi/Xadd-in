@@ -99,7 +99,8 @@ namespace mbi.rebarx.core
             Severity = severity;
             Cells = new ReadOnlyCollection<SourceRef>((cells ?? Enumerable.Empty<SourceRef>()).ToList());
             Blocks = new ReadOnlyCollection<OutputKey>((blocks ?? Enumerable.Empty<OutputKey>()).ToList());
-            if (severity == IssueSeverity.Info && Blocks.Count > 0)
+            // Save Z-02's: a type with no zones yet is not wrong, and has no bars (#1886).
+            if (severity == IssueSeverity.Info && Blocks.Count > 0 && ruleId != PileRules.NoZones)
                 throw new ArgumentException("An Info leaves no output out.", nameof(blocks));
             var copy = new Dictionary<string, string>(StringComparer.Ordinal);
             if (data != null)
@@ -137,7 +138,7 @@ namespace mbi.rebarx.core
     public static class PileRules
     {
         /// <summary>
-        /// V-01, Warning: a number is missing, not finite, or outside its range (data: field, value, min, max, above or whole
+        /// V-01, Warning, an Info for a Pile count left blank on a type with no zones yet (#1886): a number is missing, not finite, or outside its range (data: field, value, min, max, above or whole
         /// where they apply, and used, what was taken in its place, or "blank"; without used, what needs it is left out,
         /// #1839). An Error only for a spiral pitch or ring spacing no more than its bar, whose turns would run into each
         /// other. Also; or the stock length is not a whole number of the cut-length rounding's step (data: field, value,
@@ -180,7 +181,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string ZonesDoNotCover = "Z-01";
 
-        /// <summary>Z-02, Warning: a pile type has no longitudinal or no spiral zones; or all its spiral or ring zones end above the level
+        /// <summary>Z-02, Warning: a pile type has no longitudinal or no spiral zones, an Info while it has no zones of any kind (#1886); or all its spiral or ring zones end above the level
         /// the first one may stand at, so none is made (data: cage, its length; first, that level). The other bars are made (#1839).</summary>
         public const string NoZones = "Z-02";
 

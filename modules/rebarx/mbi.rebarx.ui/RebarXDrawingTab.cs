@@ -651,6 +651,7 @@ namespace mbi.rebarx.ui
             bool noFit = RebarXSheet2.IsNoFit(refusal), proportion = !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type));
             // A cage shorter than the pile is wide is named, with the unit it was likely typed without (#1839).
             string why = (noFit || proportion) && PileScenes.ShortCage(type) != null ? PileScenes.ShortCage(type)
+                : RebarXSheet2.IsDetailsTooWide(refusal) ? "the ring and spiral details of a " + type.Row.Diameter.ToString("#,0.###", CultureInfo.InvariantCulture) + " mm pile don't fit on the sheet"
                 : noFit ? "its drawings don't fit on the sheet"
                 : proportion ? "its Cage length is too long or too short to draw on the sheet"
                 : "RebarX couldn't draw it";

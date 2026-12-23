@@ -208,6 +208,7 @@ namespace RebarX.Core.Tests
                 { "warned-lap-half", 97 },
                 { "warned-lap-short", 79 },
                 { "warned-lap-stock", 97 },
+                { "warned-no-zones", 16 },     // #1886: an Info
                 { "warned-one-level", 96 },
                 { "warned-past-the-end", 79 },
                 { "warned-pile", 78 },

@@ -159,7 +159,7 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// The rule ids of what a pile type's masses lack, each once, in the order of the core's issues: a bar type left out
         /// (<see cref="Issue.Blocks"/>), a ring zone with no room (F-01), and a pile count that cannot be used (V-01), which
-        /// leaves its Mass at 0. Empty for a type whose masses are whole.
+        /// leaves its Mass empty. Empty for a type whose masses are whole.
         /// </summary>
         internal static IList<string> NotCalculated(PileSchedule schedule, PileTypeSchedule type)
         {
@@ -189,22 +189,24 @@ namespace mbi.rebarx.ui.results
         private static bool Names(Issue issue, string mark) =>
             issue.Data.TryGetValue("type", out string named) && PileMarks.Comparer.Equals(PileMarks.Normalize(named), mark);
 
+        // The numbers for all the type's piles are empty where the number of piles is not known (#1839).
         private static IReadOnlyList<CellValue> Row(PileTypeSchedule type, ScheduleBar bar)
         {
+            bool known = type.PilesKnown();
             return new[]
             {
                 CellValue.FromText(type.Mark),
                 CellValue.FromText(bar.Mark),
                 CellValue.FromText(Size(bar.Bar, bar.ShapeReference)),
-                CellValue.FromNumber(bar.Piles),
+                known ? CellValue.FromNumber(bar.Piles) : CellValue.Empty,
                 CellValue.FromNumber(bar.PerPile),
-                CellValue.FromNumber(bar.Total),
+                known ? CellValue.FromNumber(bar.Total) : CellValue.Empty,
                 CellValue.FromNumber(bar.Length),
                 CellValue.FromText(bar.ShapeCode),
                 Optional(bar.A),
                 Optional(bar.B),
                 Optional(bar.C),
-                CellValue.FromNumber(Kg(bar.KgTotal)),
+                known ? CellValue.FromNumber(Kg(bar.KgTotal)) : CellValue.Empty,
             };
         }
 

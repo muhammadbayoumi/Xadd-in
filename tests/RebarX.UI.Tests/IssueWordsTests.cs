@@ -464,7 +464,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(PileTables.Longitudinal, 32000, 21700, "Longitudinal zones cover 21.7 m of the 32 m cage.")]
         [InlineData(PileTables.Longitudinal, 21705, 21700, "Longitudinal zones cover 21.7 m of the 21.705 m cage.")]
-        [InlineData(PileTables.Longitudinal, 18000, 20000, "Longitudinal zones cover 20 m of the 18 m cage.")]
+        [InlineData(PileTables.Longitudinal, 18000, 20000, "P1's longitudinal zones add up to 20,000 mm, but its cage is 18,000 mm long.")]
         [InlineData(PileTables.Spiral, 18000, 3000, "Spiral zones cover 3 m of the 18 m cage.")]
         [InlineData(PileTables.Rings, 18000, 17500, "Ring zones cover 17.5 m of the 18 m cage.")]
         public void Zones_that_do_not_cover_the_cage_say_what_they_cover(string table, double cage, double length, string title)
@@ -474,21 +474,45 @@ namespace RebarX.UI.Tests
             Assert.Equal(title, finding.Title);
             // Zones past the cage are cut at its end and warn; zones that fall short of it are still an Error (#1839).
             bool past = length > cage;
-            Assert.Equal(past ? "What is past the cage is left out, as the bars end where it does. Correct Length in Longitudinal zones, or Cage length in Pile types." : "", finding.Detail ?? "");
+            Assert.Equal(past ? "What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones." : "", finding.Detail ?? "");
             Assert.Equal(past ? Severity.Warning : Severity.Error, finding.Severity);
             // The words do not name the rule, so the Issues list's place line does.
             Assert.Equal("Z-01", RebarXIssuesTab.RuleShown(finding));
         }
 
         [Fact]
-        public void Each_zone_past_the_cage_says_all_the_zones_cover()
+        public void The_zones_past_the_cage_are_one_finding_on_each_of_their_cells()
         {
             TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,
                 Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 9000, 20, 25), Sheet.Row("P1", 3, 1000, 20, 25));
 
-            Assert.Equal(new[] { "Longitudinal zones cover 20 m of the 18 m cage.", "Longitudinal zones cover 20 m of the 18 m cage." },
-                         RebarXFindings.Of(Example.Workbook(zones), CancellationToken.None).Findings
-                                       .Where(f => f.RuleId == PileRules.ZonesDoNotCover).Select(f => f.Title));
+            Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
+            Assert.Equal("P1's longitudinal zones add up to 20,000 mm, but its cage is 18,000 mm long.", finding.Title);
+            Assert.Equal(3, finding.Subjects.Count);   // the Lengths of zones 2 and 3, and the cage's
+        }
+
+        [Fact]
+        public void Zone_kinds_past_the_cage_by_one_total_are_one_finding_and_another_total_its_own()
+        {
+            // A cage typed 9 for 9,000 (case 13), then with rings to 8,000 alone.
+            TableSnapshot[] Of(double rings) => new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 9, null)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 9000, 12, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, rings, 20, 2000)),
+            };
+            Finding all = Single(Example.Workbook(Of(9000)), PileRules.ZonesDoNotCover);
+            Assert.Equal("P1's longitudinal, spiral and ring zones add up to 9,000 mm, but its cage is 9 mm long.", all.Title);
+            Assert.Equal("What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones, Spiral zones and Ring zones.", all.Detail);
+            Assert.Equal(4, all.Subjects.Count);
+
+            Assert.Equal(new[]
+            {
+                "P1's longitudinal and spiral zones add up to 9,000 mm, but its cage is 9 mm long.",
+                "P1's ring zones add up to 8,000 mm, but its cage is 9 mm long.",
+            }, RebarXFindings.Of(Example.Workbook(Of(8000)), CancellationToken.None).Findings
+                             .Where(f => f.RuleId == PileRules.ZonesDoNotCover).Select(f => f.Title));
         }
 
         [Fact]
@@ -511,7 +535,7 @@ namespace RebarX.UI.Tests
 
             Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
 
-            Assert.Equal("Longitudinal zones cover 20.5 m of the 18 m cage.", finding.Title);
+            Assert.Equal("P1's longitudinal zones add up to 20,500 mm, but its cage is 18,000 mm long.", finding.Title);
             Assert.StartsWith("What is past the cage is left out, as the bars end where it does.", finding.Detail);
             Assert.Equal(finding.Detail.IndexOf("What is past", StringComparison.Ordinal), finding.Detail.LastIndexOf("What is past", StringComparison.Ordinal));
         }

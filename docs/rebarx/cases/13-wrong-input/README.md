@@ -17,9 +17,9 @@ Since #1839 a finding warns and the bars are still made. The zones are cut at th
 
 **The user now reads what is wrong:**
 
-- V-06: "P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. Lengths are in mm, and this one may be in metres. Its bars are made for the length typed. Correct Cage length in Pile types."
-- Z-01, for each bar type: "Longitudinal zones cover 9 m of the 0.009 m cage. What is past the cage is left out, as the bars end where it does. Correct Length in Longitudinal zones, or Cage length in Pile types."
-- Z-02: "P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down. The cage is too short to hold one. Correct Cage length in Pile types." and the same for the rings. Both are on the Cage length cell, so the window shows them as one.
+- V-06: "P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types."
+- Z-01, once for the three bar types: "P1's longitudinal, spiral and ring zones add up to 9,000 mm, but its cage is 9 mm long. What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones, Spiral zones and Ring zones."
+- Z-02: "P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down." and the same for the rings. Both are on the Cage length cell, so the window shows them as one.
 
 **The sheet is still refused,** and no finding refuses it. The bars stand 1,000 mm above a 9 mm cage, and at the stretch that shows such a cage they pass the space sheet 2 has for the elevation. The window and the export say: "P1 has no Sheet 2: its Cage length, 9 mm, is too short to draw. Lengths are in mm." In a project with other pile types, the warnings page lists this one before those with sheets.
 

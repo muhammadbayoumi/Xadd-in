@@ -248,6 +248,22 @@ namespace RebarX.UI.Tests
             IReadOnlyList<CellValue> row = table.Rows.Single();
             Assert.Equal((CellKind.Empty, "V-01"), (row[1].Kind, row[4].Text));
             Assert.Equal("Total written", table.TotalRow[0].Text);
+            // One pile's mass is the one a type of one pile reads; the mass for all its piles is empty, never 0.
+            PileSchedule one = Schedule(1,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new RingZoneRow[0]);
+            Assert.True(row[2].Number > 0);
+            Assert.Equal(BbsMasses.KgPerPile(one.Types.Single()), row[2].Number);
+            Assert.Equal(CellKind.Empty, row[3].Kind);
+            BbsSchedule bbs = BbsSchedule.Of(schedule);
+            Assert.All(BbsMasses.Of(bbs).BySize.Rows, size => Assert.Equal(CellKind.Empty, size[1].Kind));
+            Assert.NotEmpty(bbs.Table.Rows);
+            // The schedule's row: No. of members, Total no. and Mass empty, No. in each and Length there.
+            Assert.All(bbs.Table.Rows, bar => Assert.Equal(
+                new[] { CellKind.Empty, CellKind.Number, CellKind.Empty, CellKind.Number, CellKind.Empty },
+                new[] { bar[3].Kind, bar[4].Kind, bar[5].Kind, bar[6].Kind, bar[11].Kind }));
         }
 
         [Fact]

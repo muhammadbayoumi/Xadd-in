@@ -290,7 +290,7 @@ namespace mbi.rebarx.ui.drawing
         public static string DetailsSlotId(SectionCut cut)
         {
             if (cut == null) throw new ArgumentNullException(nameof(cut));
-            return "details-" + cut.Letter;
+            return Details + cut.Letter;
         }
 
         /// <summary>
@@ -550,9 +550,15 @@ namespace mbi.rebarx.ui.drawing
                 viewport.Transform.ToPaper(new Point2(drawn.MaxX, drawn.MaxY)),
             });
             if (!viewport.Paper.Inflate(1e-6, 1e-6).Contains(paper))
-                throw NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
+            {
+                InvalidOperationException refusal = NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
                             + Show(paper) + ": the pile type does not fit sheet "
                             + sheet.ToString(CultureInfo.InvariantCulture) + ".");
+                // The details' box is as wide as the pile makes it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
+                if (viewport.Id.StartsWith(Details, StringComparison.Ordinal)
+                    && (paper.MinX < viewport.Paper.MinX - 1e-6 || paper.MaxX > viewport.Paper.MaxX + 1e-6)) refusal.Data[DetailsKey] = true;
+                throw refusal;
+            }
             return viewport;
         }
 
@@ -596,7 +602,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Whether a refusal says that the drawings do not fit the sheet (<see cref="NoFit"/>).</summary>
         internal static bool IsNoFit(Exception refusal) => refusal != null && refusal.Data.Contains(NoFitKey);
 
-        private const string NoFitKey = "rebarx.no-fit";
+        /// <summary>Whether it says that the ring and spiral details are too wide for a pile of this diameter.</summary>
+        internal static bool IsDetailsTooWide(Exception refusal) => refusal != null && refusal.Data.Contains(DetailsKey);
+
+        private const string Details = "details-", NoFitKey = "rebarx.no-fit", DetailsKey = "rebarx.details-too-wide";
 
         // What Check refuses, said as it says it, or null where the boxes keep to the drawing area and apart. The sections sheet
         // checks its boxes so too.

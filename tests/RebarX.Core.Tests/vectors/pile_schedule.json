@@ -47243,6 +47243,85 @@
    }
   },
   {
+   "id": "warned-no-zones",
+   "note": "#1886: a type with no zones in any table is not finished yet: Z-02 is an Info.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 48.0,
+     "lapRing": 48.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "OneLapAbove",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2020",
+     "projection": 40.0,
+     "embedment": null,
+     "bottomCover": 75.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps"
+    },
+    "types": [
+     {
+      "mark": "P1",
+      "diameter": 1200.0,
+      "cover": 100.0,
+      "cageLength": 9000.0,
+      "piles": 1
+     }
+    ],
+    "longitudinal": [],
+    "spiral": [],
+    "ring": [],
+    "piles": []
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "P1",
+      "piles": 1,
+      "computed": {
+       "longitudinal": false,
+       "spiral": false,
+       "ring": false
+      },
+      "spiralInsideDiameter": 1000.0,
+      "cutOff": null,
+      "cap": null,
+      "kgPerPile": 0.0,
+      "kgTotal": 0.0,
+      "bars": [],
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "Z-02",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "role": "longitudinal"
+      }
+     },
+     {
+      "rule": "Z-02",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "role": "spiral"
+      }
+     }
+    ],
+    "kgTotal": 0.0
+   }
+  },
+  {
    "id": "warned-lap-three",
    "note": "#1839: main laps of 480\u00d8, 12,000, on bundles of three: the blank's 60\u00d8 and 20 % more, as a blank lap, 1,800 (#1580); K-10 has nothing to say.",
    "input": {

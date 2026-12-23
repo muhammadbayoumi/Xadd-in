@@ -271,7 +271,14 @@ namespace mbi.rebarx.core
                 }
                 else
                 {
-                    countOk = Check(typedCell, mark, row.Piles ?? double.NaN, 0, false, MaxPiles, true, new OutputKey[0]);
+                    var countRange = new ValueRange(0, false, MaxPiles, true);
+                    countOk = row.Piles.HasValue && countRange.Contains(row.Piles.Value);
+                    // A type with no zones yet is not finished: a count left blank is not wrong (#1886), as in Z-02.
+                    bool started = _project.Longitudinal.Concat<PileZoneRow>(_project.Spiral).Concat(_project.Rings)
+                                           .Any(z => PileMarks.Comparer.Equals(Trim(z.Type), mark));
+                    if (!countOk)
+                        Refuse(typedCell, mark, row.Piles ?? double.NaN, countRange, new OutputKey[0], null,
+                               row.Piles.HasValue || started ? IssueSeverity.Warning : IssueSeverity.Info);
                     type.Piles = countOk ? (int)row.Piles.Value : 0;
                 }
                 type.SectionOk = diameterOk;
@@ -769,7 +776,9 @@ namespace mbi.rebarx.core
                     {
                         // With no spiral the main bars stand as if its bar were 0, and the rings with them (#1839).
                         bool main = role == BarRole.Longitudinal;
-                        Add(PileRules.NoZones, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
+                        // A type with no zones in any table is not finished yet, not wrong (#1886).
+                        bool started = AllRoles.Any(r => type.Zones(r).Count > 0);
+                        Add(PileRules.NoZones, started ? IssueSeverity.Warning : IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
                             main ? Keys(type.Mark, role, BarRole.Ring) : Keys(type.Mark, role),
                             new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)) });
                         type.Blocked.Add(role);

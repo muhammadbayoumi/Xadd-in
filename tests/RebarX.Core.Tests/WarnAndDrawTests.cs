@@ -326,6 +326,46 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { BarRole.Spiral }, schedule.Types[0].Bars.Select(b => b.Role).Distinct());
         }
 
+        /// <summary>#1886: a type with no zones in any table is not finished, not wrong; one zone, even a ring's, makes the rest missing.</summary>
+        [Theory]
+        [InlineData(false, IssueSeverity.Info)]
+        [InlineData(true, IssueSeverity.Warning)]
+        public void A_type_with_no_zones_at_all_is_information_and_with_one_a_warning(bool ring, IssueSeverity severity)
+        {
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Spiral.Clear();
+            if (!ring) input.Rings.Clear();
+
+            PileSchedule schedule = input.Build();
+
+            List<Issue> none = schedule.Issues.Where(i => i.RuleId == PileRules.NoZones).ToList();
+            Assert.Equal(new[] { ("longitudinal", severity), ("spiral", severity) }, none.Select(i => (i.Data["role"], i.Severity)));
+            // The bars stay blocked, as before.
+            Expect.Blocks(none[0], (OutputKind.LongitudinalBars, "P1"), (OutputKind.RingBars, "P1"));
+            Expect.Blocks(none[1], (OutputKind.SpiralBars, "P1"));
+            Assert.Empty(Expect.Type(schedule, "P1").Bars);
+        }
+
+        /// <summary>The coordinator on #1886: a type with no zones yet has no count to miss either; a count typed wrong still warns.</summary>
+        [Theory]
+        [InlineData(false, null, IssueSeverity.Info)]
+        [InlineData(true, null, IssueSeverity.Warning)]
+        [InlineData(false, 2.5, IssueSeverity.Warning)]
+        public void A_blank_pile_count_is_information_until_the_type_has_a_zone(bool ring, double? count, IssueSeverity severity)
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, count);
+            input.Piles.Clear();
+            input.Longitudinal.Clear();
+            input.Spiral.Clear();
+            if (!ring) input.Rings.Clear();
+
+            Issue issue = Expect.Single(input.Build(), PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
+            Assert.Equal(severity, issue.Severity);
+        }
+
         /// <summary>A pitch or a ring spacing no more than its bar: the turns run into each other. The drawing stops; the bars stay listed.</summary>
         [Theory]
         [InlineData(10, 2000, PileTables.Pitch)]
@@ -340,6 +380,29 @@ namespace RebarX.Core.Tests
             Assert.True(schedule.Types[0].DrawingStops);
             Assert.False(schedule.IsComplete);
             Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring }, schedule.Types[0].Bars.Select(b => b.Role).Distinct());
+        }
+
+        /// <summary>
+        /// Main bars that run into each other stop the drawing where they have no lap too: 36 H32 inside 376 mm, in a cage
+        /// shorter than its stock bar.
+        /// </summary>
+        [Fact]
+        public void Main_bars_that_run_into_each_other_away_from_a_lap_stop_the_drawing()
+        {
+            var input = new Input();
+            input.Types.Clear();
+            input.Types.Add(new PileTypeRow(0, "P1", 600, 100, 9000, 1));
+            input.WithLongitudinal(0, 9000, 36, 32);
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 9000, 12, 150));
+            input.Rings.Clear();
+            input.Rings.Add(new RingZoneRow(0, "P1", 0, 9000, 16, 3000));
+
+            PileTypeSchedule type = input.Build().Types[0];
+
+            Assert.Empty(type.Laps);
+            Assert.True(type.BarsCollide);
+            Assert.True(type.DrawingStops);
         }
 
         /// <summary>A spacing under 1 mm would lay rings without end: no rings, and the rest is made.</summary>
@@ -448,6 +511,16 @@ namespace RebarX.Core.Tests
             Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.TypeWithoutMark).Severity);
             Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.UnknownType).Severity);
             Assert.Equal(new Input().Build().Types[0].Bars.Count, schedule.Types[0].Bars.Count);
+        }
+
+        [Fact]
+        public void A_type_row_without_a_mark_leaves_the_schedule_incomplete()
+        {
+            var input = new Input();
+            input.Types.Add(new PileTypeRow(1, " ", 1500, 75, 12000, 1));
+            PileSchedule schedule = input.Build();
+            Assert.Equal(PileRules.TypeWithoutMark, Assert.Single(schedule.Issues).RuleId);
+            Assert.False(schedule.IsComplete);
         }
 
         [Fact]
