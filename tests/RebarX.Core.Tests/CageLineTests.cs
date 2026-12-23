@@ -212,21 +212,68 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_bundles_staggered_first_bar_a_whole_stock_bar_long_is_drawn_under_the_whole_bars_mark()
         {
-            // The vector bundle-first-bar-whole (#1582's review): each second bar starts one lap above 7,080, at 5,680, with a
-            // staggered first bar a whole 6,000 long, so its run is 3 x 6,000 + 1,420, the three whole bars under one mark.
-            PileSchedule schedule = PileSchedule.Build(PileVectorTheories.CaseInput("bundle-first-bar-whole"));
+            // The vector bundle-first-bar-whole-25-mm (#1582's review): each second bar starts one lap above 7,085, at 5,685,
+            // with a 5,990 staggered first bar, cut to 6,000, so its run is 3 x 6,000 + 1,425, the three under one mark.
+            PileSchedule schedule = PileSchedule.Build(PileVectorTheories.CaseInput("bundle-first-bar-whole-25-mm"));
 
             PileTypeSchedule d1000 = Expect.Type(schedule, "D1000");
-            List<CageLine> second = d1000.Lines.Where(l => Math.Abs(l.Bars[0].From - 5680) < 1e-6).ToList();
+            List<CageLine> second = d1000.Lines.Where(l => Math.Abs(l.Bars[0].From - 5685) < 1e-6).ToList();
             Assert.Equal(13, second.Count);
             foreach (CageLine line in second)
             {
-                ExpectLine(line, ("D1000-03", 5680, 11680, 32), ("D1000-03", 10280, 16280, 32),
-                           ("D1000-03", 14880, 20880, 32), ("D1000-04", 19480, 20900, 32));
+                ExpectLine(line, ("D1000-03", 5685, 11675, 32), ("D1000-03", 10275, 16275, 32),
+                           ("D1000-03", 14875, 20875, 32), ("D1000-04", 19475, 20900, 32));
                 Assert.All(line.Bars, b => Assert.Equal(2, b.Run));
             }
             Assert.All(d1000.Lines.Except(second), l => Assert.All(l.Bars, b => Assert.Equal(1, b.Run)));
-            MatchesSchedule(d1000, 1);
+            MatchesSchedule(d1000);
+        }
+
+        [Theory]
+        [InlineData(1, 2, 43.75, BundleLapStagger.OnePointThreeLaps)]      // #1624: a second bar added below the top
+        [InlineData(1, 3, 43.75, BundleLapStagger.OnePointThreeLaps)]      // the second and third added together
+        [InlineData(2, 3, 43.75, BundleLapStagger.OnePointThreeLaps)]      // a third added beside a pair
+        [InlineData(1, 3, 70, BundleLapStagger.OnePointThreeLaps)]         // laps so long that some depths clear no first bar
+        [InlineData(1, 3, 43.75, BundleLapStagger.OneLap)]
+        public void No_two_laps_of_a_bundle_start_within_a_stagger_wherever_its_bars_are_added(int above, int bundle, double laps,
+                                                                                            BundleLapStagger option)
+        {
+            double lap = laps * 32, stagger = option == BundleLapStagger.OneLap ? lap : 1.3 * lap;
+            int cut = 0;
+            for (double from = 1000; from <= 20000; from += 100)
+            {
+                var input = new Input
+                {
+                    Preferences = Input.With(lapLong: laps, stagger: option),
+                    Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 24900, 1) },
+                    Longitudinal = new List<LongitudinalZoneRow>
+                    {
+                        new LongitudinalZoneRow(0, "P1", 0, from, 13 * above, 32, above),
+                        new LongitudinalZoneRow(1, "P1", from, 20900, 13 * bundle, 32, bundle),
+                        new LongitudinalZoneRow(2, "P1", 20900, 24900, 13, 32),
+                    },
+                    Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 24900, 10, 150) },
+                    Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 24900, 16, 2500) },
+                    Piles = new List<PileRow> { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -27.4) },
+                };
+                PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
+                Assert.Equal(13 * bundle, p1.Lines.Count);
+
+                // The 13 places are alike, so the lines that differ are one bundle's bars; only bars with no lap can be alike in it.
+                List<List<double>> bars = p1.Lines.GroupBy(l => string.Join(" ", l.Bars.Select(b => b.From + "-" + b.To)))
+                                            .Select(g => { Assert.True(g.Count() == 13 || g.First().Bars.Count == 1, "From " + from + ": " + g.Count() + " bars lap alike."); return g.First().Bars.Skip(1).Select(b => b.From).ToList(); })
+                                            .ToList();
+                for (int i = 0; i < bars.Count; i++)
+                    for (int j = 0; j < i; j++)
+                        foreach (double one in bars[i])
+                            foreach (double other in bars[j])
+                            {
+                                cut++;
+                                Assert.True(Math.Abs(one - other) >= stagger - 1e-6,
+                                    "From " + from + ": laps at " + one + " and " + other + ", under " + stagger + " apart.");
+                            }
+            }
+            Assert.True(cut > 100, "Compared " + cut + " laps.");
         }
 
         [Fact]

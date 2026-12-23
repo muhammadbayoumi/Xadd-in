@@ -1,0 +1,56 @@
+keyboard layout 4090409
+words: Label:No RebarX element in this workbook | Label:Choose an element to create its tables, or recognize a workbook that RebarX made before. | Button:Choose element  ▾ | ActionButton:Recognize this workbook
+at open  ->  focus: WindowRoot ''
+clicked Choose element  ->  focus: Button 'Choose element  ▾'
+  !! 1 key message(s) went to Excel's loop for Down
+  Down  ->  focus: Button 'Choose element  ▾'
+  Return  ->  focus: WindowRoot ''
+after Pile  ->  focus: WindowRoot ''
+words: Label:No pile types yet. | ActionButton:Add pile type
+== create: chars=0 tab=0 enter=1 click=1 other=1 | non-value=3
+PAGE cage  ->  focus: PageTree '' node 'Cage'
+-- the first zone on an empty Cage page, one Tab later
+  click «Add pile type»  ->  focus: grid  row 1/2 'Type' value «»
+  type «P1»  ->  focus: grid  row 1/2 'Type' EDITING «P1»
+  Tab  ->  focus: Panel ''
+  settled  ->  focus: Panel ''
+-- a value left open in the grid, then Add
+PAGE pile-types  ->  focus: PageTree '' node 'Pile types'
+  type «1200»  ->  focus: grid  row 1/2 'Diameter' EDITING «1200»
+  click «Add pile type»  ->  focus: grid  row 2/3 'Type' value «»
+PileTypes in the store: P1|1200||||
+-- piles before caps: Cap typed in page order
+PAGE piles  ->  focus: PageTree '' node 'Piles'
+  click «Add pile»  ->  focus: grid  row 1/2 'Pile' value «»
+  type «P-01»  ->  focus: grid  row 1/2 'Pile' EDITING «P-01»
+  Tab  ->  focus: grid  row 1/2 'Type' value «»
+  type «P1»  ->  focus: grid  row 1/2 'Type' EDITING «P1» list closed
+  Tab  ->  focus: grid  row 1/2 'Easting' value «»
+  at Cap  ->  focus: grid  row 1/2 'Cap' value «»
+  type «PC1»  ->  focus: grid  row 1/2 'Cap' EDITING «» list closed
+  Tab  ->  focus: grid  row 2/2 'Pile' value «»
+Piles in the store: P-01|P1||||||
+WORDS ActionButton:Add pile
+STATUS rebarx.calculate=Calculate · inputs changed
+-- off-list bar 14 and 18, on the longitudinal table
+PAGE cage  ->  focus: PageTree '' node 'Cage'
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  type «9000»  ->  focus: grid  row 1/2 'Length' EDITING «9000»
+  Tab  ->  focus: grid  row 1/2 'Count' value «»
+  type «12»  ->  focus: grid  row 1/2 'Count' EDITING «12»
+  Tab  ->  focus: grid  row 1/2 'Bar' value «»
+  type «14»  ->  focus: grid  row 1/2 'Bar' EDITING «10» list closed
+  Tab  ->  focus: grid  row 2/2 'Length' value «»
+LongitudinalZones in the store: P1|1|9000|12|10
+WORDS ActionButton:Add zone | Label:No spiral zones yet. | Label:No ring zones yet. | Label:Typed | Label: ·  | Label:Derived
+STATUS rebarx.calculate=Calculate · inputs changed
+  type «9000»  ->  focus: grid  row 2/2 'Length' EDITING «9000»
+  Tab  ->  focus: grid  row 2/3 'Count' value «»
+  type «12»  ->  focus: grid  row 2/3 'Count' EDITING «12»
+  Tab  ->  focus: grid  row 2/3 'Bar' value «»
+  type «28»  ->  focus: grid  row 2/3 'Bar' EDITING «20» list closed
+  Tab  ->  focus: grid  row 3/3 'Length' value «»
+LongitudinalZones in the store: P1|1|9000|12|10 ; P1|2|9000|12|20
+WORDS ActionButton:Add zone | Label:No spiral zones yet. | Label:No ring zones yet. | Label:Typed | Label: ·  | Label:Derived
+STATUS rebarx.calculate=Calculate · inputs changed
+END

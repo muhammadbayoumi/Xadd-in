@@ -284,7 +284,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Creation_writes_the_preferences_row_with_its_laps_blank_the_projection_at_40_the_cover_and_the_embedment_at_75()
+        public void Creation_writes_the_preferences_row_with_its_laps_blank_the_projection_at_40_the_cover_at_75_and_the_embedment_at_100()
         {
             IReadOnlyDictionary<string, CellValue> row = RebarXTables.StartingSettingsRow();
 
@@ -300,7 +300,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("BS 8666:2020"),       // a new project's bar-shapes reference (#669; #1555 -7963703376)
                 CellValue.FromText("Type"),               // the key plan shows the type's own piles (#736, «النوع (مُوصى به)»)
                 CellValue.FromNumber(PilePreferences.DefaultProjection),     // 40 bar diameters into the cap (#788, #660)
-                CellValue.FromNumber(PilePreferences.DefaultEmbedment),      // 75 mm into the cap (#788, #344, #660)
+                CellValue.FromNumber(PilePreferences.DefaultEmbedment),      // 100 mm into the cap (#1635 -7967481323)
                 // The drawing sheet's values (#755, #681), all blank.
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty,
                 CellValue.FromText(RebarXTables.DefaultBarSizes),     // BS 4449's preferred sizes, the project's bar list (#1301)
@@ -312,7 +312,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
             Assert.Equal(75, PilePreferences.DefaultCover);
             Assert.Equal(40, PilePreferences.DefaultProjection);
-            Assert.Equal(75, PilePreferences.DefaultEmbedment);
+            Assert.Equal(100, PilePreferences.DefaultEmbedment);
             Assert.Equal(75, PilePreferences.DefaultBottomCover);
         }
 
