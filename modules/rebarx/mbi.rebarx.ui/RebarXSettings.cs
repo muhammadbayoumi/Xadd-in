@@ -53,7 +53,7 @@ namespace mbi.rebarx.ui
         // what a new project starts with (PilePreferences.DefaultEmbedment), in the order that shows both numbers and both
         // sources at the window's default width, where the cell cuts a longer text.
         internal static readonly string EmbedmentSource =
-            "Minimum 75 mm: IBC 2018 §1810.3.11. Default " + PilePreferences.DefaultEmbedment.ToString(CultureInfo.InvariantCulture)
+            "Min. 75 mm: IBC 2018 §1810.3.11. Default " + PilePreferences.DefaultEmbedment.ToString(CultureInfo.InvariantCulture)
             + " mm: CRSI pile caps guide, 4 in. for concrete piles";
 
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
