@@ -105,7 +105,7 @@ namespace mbi.rebarx.ui.results
                     break;
                 }
                 default:
-                    if (!FindingWords.TryWord(issue, data, out title, out detail)) return false;
+                    if (!FindingWords.TryWord(issue, data, out title, out detail) && !PileWords.TryWord(issue, data, out title, out detail)) return false;
                     break;
             }
             if (data.Failed)
