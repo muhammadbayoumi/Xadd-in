@@ -831,12 +831,13 @@ namespace mbi.platform.window
         private void FitColumns()
         {
             if (_parts.Any(p => !p.Grid.IsHandleCreated)) return;
+            TableEditor.DiscardFirstMeasure(Font);
             foreach (string name in new[] { ColumnName, ValueName, UnitName })
             {
                 int width = _parts.Max(p => p.Grid.Columns[name].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
                 // A skeleton needs room for its block where the values are blank.
                 if (_loading && name != ColumnName) width = Math.Max(width, SkeletonBlock.MinimumWidth(_dpi));
-                foreach (Part part in _parts) part.Grid.Columns[name].Width = width;
+                foreach (Part part in _parts) part.Grid.Columns[name].Width = Math.Min(TableEditor.MostWidth, width);
             }
         }
 
