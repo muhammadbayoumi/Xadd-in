@@ -13,7 +13,6 @@ asks for a release. A release fails when its top heading is not its version. The
 `docs/RELEASE-AUTOMATION.md`, "Cut a release".
 
 ---
-- On RebarX's sheet 2, the main bars beside the elevation now stand close together. Bars that lap each other are drawn side by side, also where the bar size changes, and that lap's length is now written there and on the elevation, for example LAP 1500 mm (60d). A short bar's words are no longer crossed by the bar next to it. Many piles with three to five runs of main bars, which had no sheet 2 before, now have one.
 
 ## Unreleased
 
@@ -82,6 +81,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, main bars can now be bundled. Type 2 or 3 in the new Bars per bundle column of the longitudinal zones; Count stays the number of bars, so 26 bars in twos are 13 bundles. The laps of a bundle's bars are kept apart: by 1.3 laps, or by one lap if you choose it in Settings. Each section draws a bundle's bars side by side and names them, such as 13×2H32, and so do the elevation in the window and the BBS sheet's summary, and the main bars beside the pile show each bar of the bundle with its own cuts and laps, in the PDF, the DWG and the DXF alike. An older workbook does not have the new columns: its bars and drawings stay as they are, and RebarX warns that each column is missing. Add them to use bundles.
 - In RebarX's DWG and DXF, dimensions now look as they do in the PDF: they have their ticks, the text runs along the line, and no part of the line is hidden. The spiral's dashes are even, and the small captions in the sheet's blocks are gray.
 - On RebarX's sheets, the text in the drawings is now larger and easy to read: each size is the height of its capital letters, 3.5 mm for the notes on the drawings and 5 mm for their titles, the same in PDF, DWG and DXF. The words in the pile cap no longer run into the bars, and the ring's lap no longer crosses its title.
+- On RebarX's sheet 2, the main bars beside the elevation now stand close together. Bars that lap each other are drawn side by side, also where the bar size changes, and that lap's length is now written there and on the elevation, for example LAP 1500 mm (60d). A short bar's words are no longer crossed by the bar next to it. Many piles with three to five runs of main bars, which had no sheet 2 before, now have one.
 
 ## 1.0.1.90
 

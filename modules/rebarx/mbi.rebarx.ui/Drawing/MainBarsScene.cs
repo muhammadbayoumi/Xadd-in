@@ -29,15 +29,17 @@ namespace mbi.rebarx.ui.drawing
     internal static class MainBarsScene
     {
         // s2:643, BAR_GAP = TH: how far left of its column's line a lapped bar stands.
-        private const double BarGapMm = TextMm;
+        // Where a bar on the line has no room for its words between the bars it laps, 7.5 mm: the words, 6 mm with what they stand
+        // off the bar, then fit between the two lines (this session's own, #1772).
+        private const double BarGapMm = TextMm, WideBarGapMm = 7.5;
 
         // How far apart the columns stand (#1772): no more than what is between them needs. The owner on the page's 38 mm:
         // «المسافة بين تفريد الاسياخ كبيرة جدا». Words reach 6 mm left of their bar at the sheet's text height, and a lap's
         // length 9.3 mm right of its column's line. A lap's length then stands 1.5 mm clear of the next column's words, and a bar
-        // without one 3.5 mm, further than those words stand from their own bar. A lap's length at the height of the next column's words reads as
-        // theirs at 1.5 mm, so it stands 6 mm clear, but where the columns would then be wider than the sheet has room for:
-        // 79.5 mm, past which the toe's detail runs into the blocks column (RebarXSheet2). This session's own.
-        private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, BesideWordsMm = 6, AfterBarMm = 3.5, WidestMm = 79.5;
+        // without one 3.5 mm, further than those words stand from their own bar. A lap's length at the height of the next column's words
+        // reads as theirs at 1.5 mm, so it stands 6 mm clear, but where the columns would then be wider than the sheet has room
+        // for (RebarXSheet2.WidestMainBarsMm). This session's own.
+        private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, BesideWordsMm = 6, AfterBarMm = 3.5;
 
         // How far right of its line a column reaches in the main bars' box, whose edge is 3 mm further: s2:460 and s2:459.
         private const double BarEdgeMm = 1.2, LapEdgeMm = 7.2;
@@ -105,7 +107,8 @@ namespace mbi.rebarx.ui.drawing
             double top = double.NegativeInfinity;          // the highest piece's top
             double foot = double.PositiveInfinity;         // the lowest piece's end
             double mark = RebarXSheet2.CentringMarkMm(type);
-            foreach (Column column in Columns(type, across / exaggeration * 1000))
+            IReadOnlyList<Column> columns = Columns(type);
+            foreach (Column column in columns)
             {
                 double x = column.X * across;                                  // the column's line (s2:661)
                 foreach (Piece piece in column.Pieces)
@@ -114,7 +117,7 @@ namespace mbi.rebarx.ui.drawing
                     string role = PileRoles.Bar(type, bar.Bar);
                     linesRole = linesRole ?? role;
                     var entity = new EntityRef(PileEntities.Bar, bar.Mark);
-                    double xx = x - (piece.Left ? BarGapMm * across : 0);      // a lapped bar stands to the left of the bar it laps (s2:663)
+                    double xx = x - (piece.Left ? column.Gap * across : 0);      // a lapped bar stands to the left of the bar it laps (s2:663)
                     double from = Metres(-bar.From), to = Metres(-bar.To);
 
                     // s2:664-665: the bar's line, its ends plain.
@@ -125,9 +128,9 @@ namespace mbi.rebarx.ui.drawing
                 }
 
                 // s2:667-669: the bars' words, reading from below, their bottom 1.2 mm left of the line.
-                foreach ((Piece piece, bool left, double at) in PlacedWords(column.Pieces, column.X == 0 ? mark : double.NaN))
+                foreach ((Piece piece, double at) in PlacedWords(column.Pieces, column.Gap, column == columns[0] ? mark : double.NaN))
                     texts.Add(new Label(new EntityRef(PileEntities.Bar, piece.Bar.Mark),
-                                        new Point2(x - (WordsOffMm + (left ? BarGapMm : 0)) * across, -at * up), piece.Words, TextMm,
+                                        new Point2(x - (WordsOffMm + (piece.Left ? column.Gap : 0)) * across, -at * up), piece.Words, TextMm,
                                         SizeUnit.Paper, LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 
                 // s2:672-678: each lap from the lower bar's top to the upper's end, drawn 1.5 to 2.5 mm right of the line, and its
@@ -173,7 +176,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="heading">Whether the heading is drawn.</param>
         internal static double ReachMm(PileTypeSchedule type, bool heading)
         {
-            IReadOnlyList<Column> columns = Columns(type, type.Row.CageLength / RebarXSheet2.CageHeight(type));
+            IReadOnlyList<Column> columns = Columns(type);
             if (columns.Count == 0) return 0;
             double right = columns.Max(column => column.X + (column.Laps.Count > 0 ? LapEdgeMm : BarEdgeMm));
             return heading ? Math.Max(right, TitleWidthMm - TitleOffMm) : right;
@@ -183,7 +186,7 @@ namespace mbi.rebarx.ui.drawing
         private sealed class Piece
         {
             internal CageBar Bar;
-            internal bool Left;
+            internal bool Left, Top, Foot;             // Top, Foot: whether it reaches the cage's top or its foot
             internal string Words;
             internal double From, To;
         }
@@ -191,16 +194,17 @@ namespace mbi.rebarx.ui.drawing
         // Bars drawn over one another: a run, and under it the run that laps it, and so on down. X is mm right of the first column's line.
         private sealed class Column
         {
-            internal double X;
+            internal double X, Gap;                    // Gap: how far left of the line the lapped bars stand
             internal List<Piece> Pieces;
             internal List<BarLap> Laps;
         }
 
         // The type's columns, left to right (#1772). A run that laps the end of the run above it stands in that run's column, each bar
         // left or right of the one it laps, as the bars of one run do; where two runs lap one, the run of more bars does. A run that
-        // only passes alongside has a column of its own. down is how many of the model's mm a mm of paper is, down.
-        private static IReadOnlyList<Column> Columns(PileTypeSchedule type, double down)
+        // only passes alongside has a column of its own. The box the sheet keeps (ReachMm) and the drawing both take them from here.
+        private static IReadOnlyList<Column> Columns(PileTypeSchedule type)
         {
+            double down = type.Row.CageLength / RebarXSheet2.CageHeight(type);         // the model's mm in a mm of paper, down
             IReadOnlyList<IReadOnlyList<CageBar>> runs = Runs(type);
             IReadOnlyList<BarLap> laps = Laps(type);
             int Count(IReadOnlyList<CageBar> run) => type.Lines.Count(line => line.Bars.Any(bar => bar.Run == run[0].Run));
@@ -211,9 +215,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 IReadOnlyList<CageBar> below = runs.Where(r => !under.Contains(r[0].Run) && r[0].Run != run[0].Run
                                                                && laps.Any(lap => lap.Above.Run == run[0].Run && lap.Below.Run == r[0].Run)
-                                                               // Clear of the bar before the last, which stands on the same line as the new run's first.
-                                                               && r[0].From >= run[run.Count - 1].From
-                                                               && (run.Count < 2 || r[0].From > run[run.Count - 2].To))
+                                                               && r[0].From >= run[run.Count - 1].From)
                                                    .OrderByDescending(Count).FirstOrDefault();
                 if (below == null) continue;
                 next[run[0].Run] = below;
@@ -229,24 +231,27 @@ namespace mbi.rebarx.ui.drawing
                 {
                     List<Piece> added = run.Select(bar => new Piece
                     {
-                        Bar = bar, From = bar.From / down, To = bar.To / down,
+                        Bar = bar, From = bar.From / down, To = bar.To / down, Top = bar.From <= 0, Foot = bar.To >= type.Row.CageLength - 1,
                         // A run's count is its bar lines (s2:667): a full stock bar's PerPile counts every full bar of its lines.
                         Words = BarLabels.Of(new[] { bar.Mark }, Count(run), bar.Bar, type.ShapeReference, null,
                                              type.Bars.First(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark).Length),
                     }).ToList();
                     // A run whose bars, or those above, would then have no room for their words beside them has a column of its own.
-                    if (pieces.Count > 0 && !HaveRoom(Sided(pieces.Concat(added)), columns.Count == 0 ? mark : double.NaN))
+                    if (pieces.Count > 0 && !HaveRoom(Sided(pieces.Concat(added)), BarGapMm, columns.Count == 0 ? mark : double.NaN))
                     {
-                        columns.Add(new Column { Pieces = Sided(pieces) });
+                        columns.Add(Alone(pieces, columns.Count == 0 ? mark : double.NaN));
                         pieces.Clear();
                     }
                     pieces.AddRange(added);
                 }
-                columns.Add(new Column { Pieces = Sided(pieces) });
+                columns.Add(Alone(pieces, columns.Count == 0 ? mark : double.NaN));
             }
-            foreach (Column column in columns) column.Laps = laps.Where(lap => column.Pieces.Any(piece => Same(piece.Bar, lap.Below))).ToList();
-            Space(columns, down, BesideWordsMm);
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > WidestMm) Space(columns, down, AfterLapMm);
+            // Where two runs lap one at one depth, its column has the lap once, as the elevation does.
+            foreach (Column column in columns)
+                column.Laps = laps.Where(lap => column.Pieces.Any(piece => Same(piece.Bar, lap.Below)))
+                                  .GroupBy(lap => (lap.From, lap.To, lap.Words)).Select(same => same.First()).ToList();
+            Space(columns, down, mark, BesideWordsMm);
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, double.NaN, AfterLapMm);
             return columns;
         }
 
@@ -261,34 +266,63 @@ namespace mbi.rebarx.ui.drawing
             return pieces;
         }
 
-        // Whether each bar's words stand level with the bar.
-        private static bool HaveRoom(List<Piece> pieces, double mark)
-            => PlacedWords(pieces, mark).All(words => words.At >= words.Piece.From && words.At <= words.Piece.To);
+        // The column of these bars: the lapped ones 3.5 mm left of its line, or further where a bar's words need it.
+        private static Column Alone(List<Piece> bars, double mark)
+        {
+            List<Piece> pieces = Sided(bars);
+            return new Column { Pieces = pieces, Gap = HaveRoom(pieces, BarGapMm, mark) ? BarGapMm : WideBarGapMm };
+        }
+
+        // Whether the bars on one line are apart, and each bar's words stand level with the bar, clear of the bars it laps and of
+        // one another.
+        private static bool HaveRoom(List<Piece> pieces, double gap, double mark)
+        {
+            List<(Piece Piece, double At)> words = PlacedWords(pieces, gap, mark).ToList();
+            bool Apart((Piece Piece, double At) one, (Piece Piece, double At) other)
+                => (one.Piece.Left != other.Piece.Left && gap > BarGapMm)
+                   || Math.Abs(one.At - other.At) >= (DetailParts.Width(one.Piece.Words) + DetailParts.Width(other.Piece.Words)) / 2 + 1;
+            return pieces.Skip(2).Zip(pieces, (bar, before) => bar.From - before.To).All(clear => clear >= ApartMm)
+                   && words.Select((one, j) => (pieces[j].Left || Fits(Clear(pieces, j))) && one.At >= one.Piece.From && one.At <= one.Piece.To
+                                            && words.Skip(j + 1).All(other => Apart(one, other))).All(fits => fits);
+        }
 
         // The columns' places, each as far right of the one before as what is between them needs; beside is the room after a lap's
         // length that stands at the height of the next column's words.
-        private static void Space(List<Column> columns, double down, double beside)
+        private static void Space(List<Column> columns, double down, double mark, double beside)
         {
+            // The first column's bars left of its line stand no nearer the frame than 3.5 mm left of where its line would be.
+            // Where its words have no place off the centring mark, given in mark, they stand right of the mark's end, 6 mm left of the line.
+            if (columns.Count > 0)
+            {
+                Column first = columns[0];
+                bool crossed = !double.IsNaN(mark) && PlacedWords(first.Pieces, first.Gap, mark)
+                                   .Any(w => w.Piece.Left && Math.Abs(w.At + mark) < 0.4 * DetailParts.Width(w.Piece.Words));
+                first.X = first.Gap - (crossed ? -0.5 : BarGapMm);
+            }
             for (int i = 1; i < columns.Count; i++)
             {
                 Column before = columns[i - 1], column = columns[i];
-                var words = PlacedWords(column.Pieces, double.NaN).Select(w => (w.At, Half: DetailParts.Width(w.Piece.Words) / 2)).ToList();
+                var words = PlacedWords(column.Pieces, column.Gap, double.NaN).Select(w => (w.At, Half: DetailParts.Width(w.Piece.Words) / 2)).ToList();
                 bool level = PlacedLaps(before, down).Any(lap => words.Any(w => Math.Abs(w.At - lap.At) < w.Half + DetailParts.Width(lap.Lap.Words) / 2 + ApartMm));
                 column.X = before.X + (before.Laps.Count == 0 ? AfterBarMm : LapReachMm + (level ? beside : AfterLapMm)) + WordsReachMm
-                           + (column.Pieces.Any(piece => piece.Left) ? BarGapMm : 0);
+                           + (column.Pieces.Any(piece => piece.Left) ? column.Gap : 0);
             }
         }
 
-        // Where a column's lap lengths stand: at the lap's middle, or lower where the one above it is nearer than they are long.
-        private static IEnumerable<(BarLap Lap, double At)> PlacedLaps(Column column, double down)
+        // Where a column's lap lengths stand, mm of paper under the cut-off: at the lap's middle, or lower where the one above it is
+        // nearer than they are long; and moved up again where the lowest would pass the column's foot by more than 10 mm.
+        private static IReadOnlyList<(BarLap Lap, double At)> PlacedLaps(Column column, double down)
         {
-            double last = double.NegativeInfinity;                         // mm of paper under the cut-off
-            foreach (BarLap lap in column.Laps)
+            double[] half = column.Laps.Select(lap => DetailParts.Width(lap.Words) / 2).ToArray();
+            double[] at = column.Laps.Select(lap => (lap.From + lap.To) / 2 / down).ToArray();
+            for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + half[i - 1] + half[i] + ApartMm);
+            double low = column.Pieces.Max(piece => piece.To) + 10;
+            for (int i = at.Length - 1; i >= 0; i--)
             {
-                double half = DetailParts.Width(lap.Words) / 2, at = Math.Max((lap.From + lap.To) / 2 / down, last + half);
-                last = at + half + ApartMm;
-                yield return (lap, at);
+                at[i] = Math.Min(at[i], low - half[i]);
+                low = at[i] - half[i] - ApartMm;
             }
+            return column.Laps.Select((lap, i) => (lap, at[i])).ToList();
         }
 
         // Where a bar's words can stand beside it clear of the bars it laps, their middle, mm of paper under the cut-off.
@@ -302,31 +336,38 @@ namespace mbi.rebarx.ui.drawing
 
         private static bool Fits((double High, double Low) clear) => clear.High <= clear.Low;
 
-        // Where the words of a column's bars stand: at the bar's middle, moved to stay between its laps where it is on the line
-        // (#1261), and off the frame's centring mark, over or under it, where mark is given. A bar on the line too short for that
-        // has its words left of the bars it laps, level with the part of it that laps none, clear of the others there (#1741).
-        private static IEnumerable<(Piece Piece, bool Left, double At)> PlacedWords(List<Piece> pieces, double mark)
+        // Where the words of a column's bars stand, each beside its own bar and never further along than its ends: at the bar's
+        // middle, moved to stay between its laps where the bar is on the line and the bars it laps stand in its words' way (#1261),
+        // off the frame's centring mark, where mark is given, and off the words before them, those of both lines where the lines are
+        // 3.5 mm apart. The words of a bar that reaches the cage's top do not rise over it, nor those of one that reaches its foot
+        // hang under it: the heading or the frame is there.
+        private static IEnumerable<(Piece Piece, double At)> PlacedWords(List<Piece> pieces, double gap, double mark)
         {
-            var placed = new List<(Piece Piece, bool Left, double At)>();
-            foreach (int j in Enumerable.Range(0, pieces.Count).OrderBy(j => pieces[j].Left ? 0 : 1))
+            var placed = new List<(Piece Piece, double At)>();
+            // The bars at the cage's ends first: their words have the least room to give.
+            foreach (int j in Enumerable.Range(0, pieces.Count).OrderBy(j => pieces[j].Top || pieces[j].Foot ? 0 : 1))
             {
                 Piece piece = pieces[j];
-                double room = DetailParts.Width(piece.Words) / 2 + 1, at = (piece.From + piece.To) / 2;
-                (double High, double Low) clear = Clear(pieces, j);
-                bool left = piece.Left || !Fits(clear);
-                double high = piece.From + room, low = piece.To - room;
-                if (!left) (high, low) = clear;
-                else if (!piece.Left) at = (clear.High + clear.Low) / 2;
-                if (high <= low) at = Math.Min(Math.Max(at, high), low);
+                double half = DetailParts.Width(piece.Words) / 2, room = half + 1;
+                bool open = piece.Left || gap > BarGapMm;                                      // no lapped bar in the words' way
+                (double High, double Low) clear = open ? (piece.From + room, piece.To - room) : Clear(pieces, j);
+                double high = piece.From, low = piece.To, at = (high + low) / 2;                // the furthest the words' middle goes
+                if (Fits(clear)) (high, low) = clear;
+                else if (piece.Top) low = Math.Max(low, high += half);
+                else if (piece.Foot) high = Math.Min(high, low -= half);
+                at = Math.Min(Math.Max(at, high), low);
 
-                // The places nearest that depth: there, or just over or under what is in the way.
-                var taken = placed.Where(p => p.Left == left).Select(p => (p.At, Room: room + DetailParts.Width(p.Piece.Words) / 2 + 1)).ToList();
+                // There, or the nearest place just over or under what is in the way. DetailParts.Width gives these
+                // words about a quarter too much, at the thing in the way and at the bar's end. So beside a bar with no lapped bar in the
+                // way they may pass its end by a quarter of that width, and in print they still end with the bar.
+                double over = open && !piece.Top ? half / 2 : 0, under = open && !piece.Foot ? half / 2 : 0;
+                var taken = placed.Where(p => p.Piece.Left == piece.Left || gap <= BarGapMm).Select(p => (p.At, Room: room + DetailParts.Width(p.Piece.Words) / 2)).ToList();
                 if (!double.IsNaN(mark)) taken.Add((-mark, room));
-                bool Free(double y) => taken.All(t => Math.Abs(y - t.At) >= t.Room - 1e-9);
+                bool Free(double y) => y >= high - over && y <= low + under && taken.All(t => Math.Abs(y - t.At) >= t.Room - 1e-9);
                 double wanted = at;
                 List<double> free = new[] { at }.Concat(taken.SelectMany(t => new[] { t.At - t.Room, t.At + t.Room })).Where(Free)
-                                                .OrderBy(y => y >= high && y <= low ? 0 : 1).ThenBy(y => Math.Abs(y - wanted)).ToList();
-                placed.Add((piece, left, free.Count > 0 ? free[0] : at));
+                                                .OrderBy(y => Math.Abs(y - wanted)).ToList();
+                placed.Add((piece, free.Count > 0 ? free[0] : at));
             }
             return placed.OrderBy(p => pieces.IndexOf(p.Piece));
         }

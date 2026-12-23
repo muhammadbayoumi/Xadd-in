@@ -51,7 +51,7 @@ namespace RebarX.UI.Tests.Drawing
             => RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(),
                                       new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 6000, 150), Spiral(2, 6000, 15000, 125), Spiral(3, 15000, 18000, 100) });
 
-        // Four's spiral zones with four runs of main bars, 4.5 m each: six cuts, A to F, and a main bars' column wide enough
+        // Four's spiral zones with nine runs of main bars, 2 m each: more than three cuts, and a main bars' column wide enough
         // to push sheet 2's head and toe row into its blocks column.
         private static PileTypeSchedule NineRuns(double diameter)
             => RebarXSheet2Tests.Type(diameter, 18000,

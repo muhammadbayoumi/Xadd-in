@@ -214,6 +214,10 @@ namespace mbi.rebarx.ui.drawing
         // taller of the two (s2:578).
         private const double HeadWidth = 177.88, HeadHeight = 114.25;
         private const double ToeWidth = 170.12, ToeHeight = 91.0, ToeGap = 6;
+
+        /// <summary>The widest the main bars can be, mm from their first column's line, with the toe's detail clear of the blocks column.</summary>
+        internal static double WidestMainBarsMm => BlocksColumn.MinX - (HeadWidth + ToeGap + ToeWidth) - MiddleGap - ElevationWidth + ElevationLeft
+                                                   - MainBarsGap - MainBarsLeft;
         private const double RowHeight = HeadHeight;
 
         // A section's unit and its details' box, their sizes at a scale and the gaps between them, are SectionUnits': the

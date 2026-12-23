@@ -537,10 +537,10 @@ namespace RebarX.UI.Tests.Drawing
         // embedment, step 10's at docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:79; 40 diameters' projection, :80).
         // Its ring zones are P1's one ring zone down the cage unless a test gives its own, none included.
         internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null,
-                                              RingZoneRow[] rings = null)
+                                              RingZoneRow[] rings = null, double stock = 12000)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false,
+                new PilePreferences(stock, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
@@ -720,6 +720,100 @@ namespace RebarX.UI.Tests.Drawing
                                                                  : note.MinY > bars.Transform.ToPaper(line.Points[0]).Y));
         }
 
+        [Theory]
+        // Piles the review of #1874 found, each wrong with one rule of the main bars' column broken: zones as short as the laps
+        // over them, whose bars ran into one line; 1 m zones at the cage's top and foot, whose words ran into the heading; words
+        // moved off the centring mark onto the bar beside; laps of bundles, whose lengths left the box. The zones are to/count and size.
+        [InlineData(1500.0, 1500.0, "4000 18 25, 5500 18 20, 10000 18 16", 1)]
+        [InlineData(1200.0, 1500.0, "5000 20 32, 6500 20 25, 14000 20 20", 1)]
+        [InlineData(1400.0, 1000.0, "1000 28 25, 31500 24 25", 1)]
+        [InlineData(1200.0, 1000.0, "29000 24 40, 30000 24 32", 1)]
+        [InlineData(1400.0, 1500.0, "16000 32 25, 20000 32 20, 23500 32 16, 28500 32 16", 1)]
+        [InlineData(1200.0, 600.0, "21000 34 20", 2)]
+        [InlineData(1900.0, 1000.0, "1500 26 32, 8000 22 25, 9500 14 20, 19000 10 20", 1)]
+        [InlineData(1500.0, null, "4000 18 40, 5500 18 32, 6000 18 25, 17500 18 20", 1)]
+        [InlineData(1600.0, 1000.0, "4000 24 40, 6500 22 40, 7500 20 32, 9000 12 25", 1)]
+        [InlineData(1600.0, 600.0, "3000 18 40, 17500 18 32, 19000 18 25, 23000 14 20", 1)]
+        [InlineData(1000.0, null, "7500 24 40, 14000 28 40, 22500 32 40, 32500 36 40", 1)]
+        [InlineData(700.0, null, "6500 30 40, 10000 26 32, 14500 22 25, 15500 14 20", 1)]
+        [InlineData(1600.0, 1000.0, "6500 38 25, 7000 38 20, 11000 38 16, 16500 32 16", 1)]
+        [InlineData(1400.0, 1000.0, "8500 32 40, 13500 24 32, 18500 16 25, 23500 8 20", 1)]
+        [InlineData(1800.0, 1000.0, "8000 30 20, 13000 34 20, 13500 34 25, 19000 34 32", 1)]
+        [InlineData(2000.0, 1000.0, "3500 18 25, 26500 14 25, 28500 14 20", 1)]
+        [InlineData(1600.0, null, "14000 20 20, 26000 18 16, 27500 18 16", 1)]
+        [InlineData(1300.0, null, "14500 30 20, 16000 30 16", 1)]
+        public void Sheet2_MainBars_ReadCleanOnShortZones(double diameter, double? cap, string zones, int bundle)
+        {
+            double[][] rows = zones.Split(',').Select(z => z.Trim().Split(' ').Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+            PileTypeSchedule type = Type(diameter, rows.Last()[0],
+                rows.Select((z, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : rows[i - 1][0], z[0], (int)z[1], z[2], bundle > 1 ? bundle : double.NaN)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, rows.Last()[0], 12, 150) }, cap);
+            Viewport bars = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot));
+            Assert.Empty(MainBarsFaults(bars));
+        }
+
+        // What cannot be read in the main bars' column: a text out of the box, on the frame's centring mark, on a line or on another
+        // text; a bar's words that are not beside it; two bars drawn as one line.
+        private static IReadOnlyList<string> MainBarsFaults(Viewport bars)
+        {
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Primitive[] all = bars.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+            Label[] texts = all.OfType<Label>().ToArray();
+            Bounds[] boxes = texts.Select(l => OnPaper(bars, l, font)).ToArray();
+            Bounds Line(Point2 a, Point2 b) => Bounds.Of(new[] { bars.Transform.ToPaper(a), bars.Transform.ToPaper(b) });
+            Bounds[] lines = all.OfType<Polyline>().SelectMany(p => p.Points.Zip(p.Points.Skip(1), Line)).ToArray();
+            (EntityRef Entity, Bounds At)[] pieces = MainBars(bars).Select(p => (p.Entity, Line(p.Points[0], p.Points[1]))).ToArray();
+            var mark = new Bounds(10, 296.65, 10 + SheetFrame.CentringMarkReachMm, 297.35);
+            bool Meet(Bounds a, Bounds b) => a.MinX < b.MaxX && b.MinX < a.MaxX && a.MinY < b.MaxY && b.MinY < a.MaxY;
+
+            var faults = new List<string>();
+            for (int i = 0; i < texts.Length; i++)
+            {
+                string text = texts[i].Text;
+                if (!bars.Paper.Contains(boxes[i])) faults.Add("out of the box: " + text);
+                if (Meet(boxes[i], mark)) faults.Add("on the centring mark: " + text);
+                if (lines.Any(line => Meet(boxes[i], line))) faults.Add("on a line: " + text);
+                for (int j = i + 1; j < texts.Length; j++) if (Meet(boxes[i], boxes[j])) faults.Add("on another text: " + text + ", " + texts[j].Text);
+                if (texts[i].Entity.Kind == PileEntities.Bar
+                    && !pieces.Any(p => p.Entity == texts[i].Entity && Math.Abs(p.At.MinX - 1.2 - bars.Transform.ToPaper(texts[i].Anchor).X) < 0.01
+                                        && boxes[i].MinY < p.At.MaxY && p.At.MinY < boxes[i].MaxY)) faults.Add("not beside its bar: " + text);
+            }
+            for (int i = 0; i < pieces.Length; i++)
+                for (int j = i + 1; j < pieces.Length; j++)
+                    if (Math.Abs(pieces[i].At.MinX - pieces[j].At.MinX) < 0.01 && pieces[i].At.MinY < pieces[j].At.MaxY + 0.5 && pieces[j].At.MinY < pieces[i].At.MaxY + 0.5)
+                        faults.Add("as one line: " + pieces[i].Entity.Key + ", " + pieces[j].Entity.Key);
+            return faults;
+        }
+
+        [Theory]
+        // Every bar carries its own words, level with it and beside it, whatever the stock and the cage (#1874's review): long runs
+        // of 6, 9 and 12 m bars, whose words stood by other bars or off the sheet, and a short last bar over the heading at the foot.
+        // Two runs that lap one at one depth have that lap once.
+        [InlineData(1200.0, 1500.0, "30000 16 25", 6000.0)]
+        [InlineData(1200.0, 1500.0, "24000 16 25", 6000.0)]
+        [InlineData(1500.0, 1500.0, "60000 24 25", 9000.0)]
+        [InlineData(1500.0, 1500.0, "72000 24 25", 12000.0)]
+        [InlineData(1000.0, 800.0, "12000 12 32, 24500 12 25", 12000.0)]
+        [InlineData(1200.0, 1500.0, "5000 12 32, 10000 24 32, 16000 24 25", 12000.0)]
+        // A short bar that starts at the centring mark, and a short one alone at the cage's foot.
+        [InlineData(1500.0, 2000.0, "11500 11 32, 24000 8 25", 14000.0)]
+        [InlineData(1200.0, 1500.0, "41000 11 25, 42000 11 20", 12000.0)]
+        public void Sheet2_MainBars_EveryBarHasItsOwnWordsBesideIt_AndEveryLapIsWrittenOnce(double diameter, double cap, string zones, double stock)
+        {
+            double[][] rows = zones.Split(',').Select(z => z.Trim().Split(' ').Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray()).ToArray();
+            PileTypeSchedule type = Type(diameter, rows.Last()[0],
+                rows.Select((z, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : rows[i - 1][0], z[0], (int)z[1], z[2])).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, rows.Last()[0], 12, 150) }, cap, stock: stock);
+            Viewport bars = RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Primitive[] all = bars.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+            Label[] texts = all.OfType<Label>().ToArray();
+            string[] Marks(IEnumerable<EntityRef> of) => of.Where(e => e.Kind == PileEntities.Bar).Select(e => e.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+            Assert.Equal(Marks(MainBars(bars).Select(p => p.Entity)), Marks(texts.Select(l => l.Entity)));
+            Assert.Empty(MainBarsFaults(bars));
+            Assert.Equal(texts.Count(l => l.Text.StartsWith("LAP", StringComparison.Ordinal)),
+                         all.OfType<Polyline>().Where(p => p.Points.Count == 4).Select(p => (p.Points[0].X, p.Points[0].Y, p.Points[2].Y)).Distinct().Count());
+        }
+
         [Fact]
         public void Sheet2_MainBars_ALastBarShorterThanItsWords_HasThemBesideIt()
         {
@@ -774,7 +868,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1200.0, 600.0, "3000 18 25, 6000 12 25, 9000 6 25", 3)]
         // A run's own lap and the size change under it, 31 mm apart on paper: nearer than their words are long. Then two
         // short bars, one under the other: the second's words have no room in the first's column, so it has its own.
-        [InlineData(1200.0, 1500.0, "10750 22 32, 32000 22 25", 1)]
+        [InlineData(1200.0, 1500.0, "10750 22 32, 32000 22 25", 2)]
         [InlineData(1200.0, 1500.0, "10750 22 32, 13300 22 25, 32000 22 20", 2)]
         [InlineData(1500.0, 1500.0, "14000 36 25, 19000 24 25, 24000 12 25", 3)]
         [InlineData(1200.0, 1500.0, "12000 24 32, 24000 24 25, 32000 22 20", 3)]
