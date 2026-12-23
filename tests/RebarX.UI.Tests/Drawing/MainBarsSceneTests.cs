@@ -31,8 +31,8 @@ namespace RebarX.UI.Tests.Drawing
         private const double Column = 38 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across;
         private const double BracketFrom = 1.5 * Across, BracketTo = 2.5 * Across, LapTextOff = 6.2 * Across;
 
-        // s2:657-658: the title 6 mm left of the first run's line, 11 mm over the highest piece, and its note 6 mm over it.
-        private const double TitleOff = 6 * Across, TitleAbove = 11, NoteAbove = 6;
+        // s2:657-658: the title 6 mm left of the first run's line, 10.5 mm over the highest piece, and its note 2 mm over it.
+        private const double TitleOff = 6 * Across, TitleAbove = 10.5, NoteAbove = 2;
 
         [Fact]
         public void BarLabels_WriteDecision4sForm_InItsOrder()
@@ -173,7 +173,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(LabelAlignment.BottomLeft, title.Alignment);
             Near(-TitleOff, title.Anchor.X);
             Near(1.0 + TitleAbove * Across / exaggeration, title.Anchor.Y);
-            Label note = Assert.Single(texts, l => l.Text == "LENGTHS TO THE ELEVATION'S SCALE");
+            Label note = Assert.Single(texts, l => l.Text == "LENGTHS TO THE\nELEVATION'S SCALE");
             Assert.Equal(2.5, note.Size);
             Assert.Equal(new EntityRef(PileEntities.Type, "P1"), note.Entity);
             Assert.Equal(LabelAlignment.BottomLeft, note.Alignment);
@@ -181,7 +181,7 @@ namespace RebarX.UI.Tests.Drawing
             Near(1.0 + NoteAbove * Across / exaggeration, note.Anchor.Y);
         }
 
-        // Past 1:20, the title and its note keep their 11 and 6 mm over the highest piece, at the type's own scale across (#1329).
+        // Past 1:20, the title and its note keep their 10.5 and 2 mm over the highest piece, at the type's own scale across (#1329).
         // D1500 on an 18 m cage under a 1500 cap is drawn at 1:37.07. A gap left at 1:20 would print 20/37.07 as tall: 5.9 mm for
         // the title (#1462's tests review, MUST-1 and its second round).
         [Fact]
@@ -199,10 +199,10 @@ namespace RebarX.UI.Tests.Drawing
             List<Polyline> pieces = Pieces(scene);
             Assert.NotEmpty(pieces);
             double top = pieces.SelectMany(p => p.Points).Max(p => p.Y);
-            // One run's heading (#1707): 14 mm left of its line, its note on two lines, the second one line, 3.35 mm, lower.
+            // One run's heading (#1707): 14 mm left of its line.
             Label title = Assert.Single(texts, l => l.Text == "MAIN BARS"), note = Assert.Single(texts, l => l.Text == "LENGTHS TO THE\nELEVATION'S SCALE");
             Near(top + TitleAbove * up, title.Anchor.Y);
-            Near(top + (NoteAbove - 3.35) * up, note.Anchor.Y);
+            Near(top + NoteAbove * up, note.Anchor.Y);
             Near(-14 * ratio / 1000, title.Anchor.X);
             Near(-14 * ratio / 1000, note.Anchor.X);
         }

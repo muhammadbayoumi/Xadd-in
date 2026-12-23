@@ -384,6 +384,10 @@ namespace mbi.platform.window
             // keeps the blank.
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
+            e.Control.GotFocus -= OnBoxFocusChanged;
+            e.Control.GotFocus += OnBoxFocusChanged;
+            e.Control.LostFocus -= OnBoxFocusChanged;
+            e.Control.LostFocus += OnBoxFocusChanged;
             if (e.Control is TableChoiceBox choice) TakeText(choice);
             // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
             // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
@@ -484,7 +488,7 @@ namespace mbi.platform.window
         {
             _leaving = false;
             base.OnEnter(e);
-            InvalidateCurrentCell();
+            InvalidateCurrentRow();
         }
 
         /// <inheritdoc />
@@ -492,8 +496,28 @@ namespace mbi.platform.window
         {
             _leaving = true;
             base.OnLeave(e);
-            InvalidateCurrentCell();
+            InvalidateCurrentRow();
         }
+
+        // As the window itself takes or loses the keys, such as to Excel, no Enter or Leave comes, and Windows draws the current
+        // cell again alone: its row's shade goes with it.
+
+        /// <inheritdoc />
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            InvalidateCurrentRow();
+        }
+
+        /// <inheritdoc />
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            InvalidateCurrentRow();
+        }
+
+        // The box a cell is typed in has the keys in the grid's place. Windows keeps one for every cell of its kind.
+        private void OnBoxFocusChanged(object sender, EventArgs e) => InvalidateCurrentRow();
 
         /// <inheritdoc />
         protected override void OnValidated(EventArgs e)
@@ -509,7 +533,23 @@ namespace mbi.platform.window
         /// The keys the grid defines beyond Windows' (#147 item 19): Delete over selected rows asks to delete them, and over
         /// cells clears them as one batch; Ctrl+0 clears the current cell; the Apps key and Shift+F10 open the row menu.
         /// </summary>
-        protected override bool ProcessDataGridViewKey(KeyEventArgs e)
+        protected override bool ProcessDataGridViewKey(KeyEventArgs e) => TellingMoves(() => ProcessGridKey(e));
+
+        /// <summary>
+        /// A key moved the cursor to another cell. A grid as high as its rows has nothing of its own to scroll, so the page that
+        /// holds it brings the cell into view (<see cref="TableView"/>); a click is on a cell in view already.
+        /// </summary>
+        internal event EventHandler MovedByKey;
+
+        private bool TellingMoves(Func<bool> key)
+        {
+            Point before = CurrentCellAddress;
+            bool taken = key();
+            if (!IsDisposed && CurrentCellAddress != before && CurrentCell != null) MovedByKey?.Invoke(this, EventArgs.Empty);
+            return taken;
+        }
+
+        private bool ProcessGridKey(KeyEventArgs e)
         {
             if (e == null || IsCurrentCellInEditMode || _loading) return base.ProcessDataGridViewKey(e);
             switch (e.KeyData)
@@ -537,7 +577,9 @@ namespace mbi.platform.window
         }
 
         /// <summary>Tab and Shift+Tab while a cell is edited: they come from the cell's editor, which hands them to the grid.</summary>
-        protected override bool ProcessDialogKey(Keys keyData)
+        protected override bool ProcessDialogKey(Keys keyData) => TellingMoves(() => ProcessGridDialogKey(keyData));
+
+        private bool ProcessGridDialogKey(Keys keyData)
         {
             if (!_loading && (keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab)) && TabToInputCell(keyData == (Keys.Shift | Keys.Tab)))
                 return true;
@@ -883,6 +925,7 @@ namespace mbi.platform.window
         /// </summary>
         private static void Widen(DataGridViewColumn column, int wanted)
         {
+            wanted = Math.Min(MostWidth, wanted);
             if (column.InheritedAutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
             {
                 if (column.Width < wanted) column.Width = wanted;

@@ -32,6 +32,14 @@ namespace Platform.Tests.Drawing
         private static readonly EntityRef P1 = new EntityRef("pile", "P1");
 
         [Fact]
+        public void Capitals_are_drawn_the_labels_size_tall()
+        {
+            var label = new DrawingLabel(P1, new Point2(0, 0), "H", 60, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.bar.1");
+            using (Bitmap picture = Draw(Scene(label), View(200, 200, 0, 0, 1)))
+                Assert.InRange(InkedArea(picture).Height, 58, 62);
+        }
+
+        [Fact]
         public void The_background_is_the_palettes()
         {
             using (Bitmap picture = Draw(Scene(), View(100, 100, 0, 0, 1)))
@@ -333,7 +341,7 @@ namespace Platform.Tests.Drawing
             using (var renderer = new SceneRenderer(Palette))
             using (Bitmap picture = Draw(Scene(label), View(100, 100, 0, 0, 1), renderer))
             {
-                SizeF box = renderer.Measure(label, 14);
+                SizeF box = renderer.Measure(label, label.Em);
                 Assert.True(box.Width > 14 && box.Height > 10, "The box holds the text: " + box);
 
                 // The anchor is at (20, 40): every inked pixel lies right of it and below it, inside the box.
@@ -791,7 +799,7 @@ namespace Platform.Tests.Drawing
             using (var renderer = new SceneRenderer(Palette))
             using (Bitmap picture = Draw(Scene(label), View(100, 100, 0, 0, 1), renderer))
             {
-                SizeF box = renderer.Measure(label, 14);
+                SizeF box = renderer.Measure(label, label.Em);
                 (double across, double down) = DrawingLabel.BoxOffset(alignment);
                 double left = 50 + across * box.Width, top = 50 + down * box.Height;
                 Rectangle inked = InkedArea(picture);

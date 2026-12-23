@@ -165,11 +165,23 @@ namespace mbi.rebarx.ui.drawing
         internal static double AboveCutOffMm(PileTypeSchedule type) => RoomTop + Room - CageHeight(type);
 
         /// <summary>
+        /// How far over the cut-off the frame's left centring mark stands on sheet 2, mm, negative under it. It is half the sheet's
+        /// height up and ends 10 mm inside the frame (<see cref="SheetFrame"/>), where the first run's words are.
+        /// </summary>
+        internal static double CentringMarkMm(PileTypeSchedule type) => AboveCutOffMm(type) + Margin - Size.Height / 2;
+
+        // The widest a pile is drawn, mm: the elevation's box reaches 108.24 mm right of its axis, and a callout's
+        // words start 8.97 mm out from the face and take up to 55 mm at the sheet's text height ("(07, 08) \u00B7 10 H20 @2000" is
+        // 51 mm, "LAP 1400 mm (43.75d)" 50). On the other side the cap's words fit beside a pile of this width. The session's own (#1261); the elevation says it is not to scale.
+        private const double WidestPileMm = 88;
+
+        /// <summary>
         /// The elevation's scale across on sheet 2, as 1:this: 1:<see cref="ElevationRatio"/>, unless that would draw the pile
         /// wider than its cap is drawn thick; then just small enough that the two are equal, max(20, D / t), t being the
         /// cap's thickness at the cage's scale down (<see cref="CageHeight"/> over the cage's length). The owner's answer on
         /// #1329, «1. ≤ cap thickness» (-7909608315): «يجب وضع نسبة اكثر منطقية بحيث شكل الخازوق كعرض لا يتعدى سمك الpilecap».
-        /// A type without a cap is at 1:20. A cap still wider than the elevation's box stops at its edges (#1329's break-line
+        /// A type without a cap is at 1:20. With a cap or without, a pile that would leave its callouts and its cap's words less
+        /// room than they take is drawn narrower (<see cref="WidestPileMm"/>). A cap still wider than the elevation's box stops at its edges (#1329's break-line
         /// answer, drawn by <see cref="ElevationScene"/>).
         /// </summary>
         /// <param name="type">The pile type's schedule: its diameter, its cage's length and its cap.</param>
@@ -177,9 +189,9 @@ namespace mbi.rebarx.ui.drawing
         public static double ElevationRatioOf(PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            if (type.Cap == null) return ElevationRatio;
+            if (type.Cap == null) return Math.Max(ElevationRatio, type.Row.Diameter / WidestPileMm);
             double thick = type.Cap.Thickness * CageHeight(type) / type.Row.CageLength;      // mm of paper
-            return Math.Max(ElevationRatio, type.Row.Diameter / thick);
+            return Math.Max(ElevationRatio, type.Row.Diameter / Math.Min(thick, WidestPileMm));
         }
 
         /// <summary>
@@ -800,10 +812,11 @@ namespace mbi.rebarx.ui.drawing
         private static string PileCount(int piles)
             => piles.ToString(CultureInfo.InvariantCulture) + (piles == 1 ? " PILE" : " PILES");
 
-        private static void PlanText(List<Primitive> primitives, double x, double y, string text, double size)
+        // The key plan's sizes are their font's ems, as the side column's others are, until #1469 gives them capital heights.
+        private static void PlanText(List<Primitive> primitives, double x, double y, string text, double em)
         {
             if (!string.IsNullOrWhiteSpace(text))
-                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, size, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
+                primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, em * Label.CapHeightPerEm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
         }
 
         private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
@@ -881,7 +894,11 @@ namespace mbi.rebarx.ui.drawing
 
                 // The places across, from the type's main bars (s2:567-573).
                 double mainBarsRight = MainBarsRight(type, heading);
-                double elevationX = mainBarsRight + MainBarsGap - ElevationLeft;
+                // One run's heading is wider than the run (#1707). It stands over the elevation's empty left first, and moves the
+                // elevation only by what that lacks, so that a wide pile's sections keep their scale at the sheet's text height (#1261).
+                double left = ElevationAxis - ElevationLeft + MainBarsGap / 2;       // mm: from the elevation's box to the pile's axis
+                double needed = Math.Min(left, ElevationScene.LeftMm(type, ElevationRatioOf(type)));
+                double elevationX = Math.Max(MainBarsRight(type, false), mainBarsRight + needed - left) + MainBarsGap - ElevationLeft;
                 double middleX = elevationX + ElevationWidth + MiddleGap;
 
                 // Each unit holds its section at its top, and beside it its details (#1373), which make it grow where they need

@@ -90,7 +90,10 @@ namespace RebarX.UI.Tests
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
             TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100));
 
-            Assert.Contains("P1 is written without its spiral and rings: V-01, Z-01.", Lines(rings, spiral));
+            IReadOnlyList<string> lines = Lines(rings, spiral);
+            Assert.Contains("P1 is written without its spiral and rings: V-01, Z-01.", lines);
+            // Z-01 has words (#1769), and its line names the type and the rule, as the line above does.
+            Assert.Contains("RebarX_SpiralZones row 5, Length: P1 Z-01: Spiral zones cover 3 m of the 18 m cage", lines);
         }
 
         [Fact]

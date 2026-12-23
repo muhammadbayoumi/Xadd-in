@@ -1132,6 +1132,19 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { "8", "2", "6", "5" }, rig.Table.Rows.Select(r => r.Key));
         }
 
+        [Fact]
+        public void A_batch_whose_deletes_go_first_sets_its_cells_on_the_rows_as_the_delete_moved_them()
+        {
+            // Two rows of one key: only the sheet row tells them apart, and the delete above moves both.
+            var rig = new Rig(Row(7, "a", 10), Row(5, "b", 20), Row(6, "c", 30), Row(5, "d", 40));
+            var batch = new EditBatch("x") { DeletesFirst = true };
+            batch.DeleteRow("items", rig.At(4)).Set("items", rig.At(7), "Length", N(44));
+
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(batch).Status);
+
+            Assert.Equal(new[] { N(20), N(30), N(44) }, new[] { 4, 5, 6 }.Select(row => rig.Cell(row, "Length")));
+        }
+
         // #555 re-review 3 (R1 SHOULD-1): a sort between two of the window's steps, then the read back refused.
 
         [Fact]

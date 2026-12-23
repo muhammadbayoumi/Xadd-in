@@ -102,9 +102,9 @@ namespace Platform.Tests.Drawing
         [InlineData(LabelAlignment.BottomRight, 3)]
         public void A_label_is_measured_from_its_box_at_each_alignment(LabelAlignment alignment, double expected)
         {
-            // "AB" at 16 DIPs and 96 DPI, one line: the test's box is W = 16 by H = 20, beside and under its alignment point.
+            // "AB" at 16 DIPs to the em and 96 DPI, one line: the test's box is W = 16 by H = 20, beside and under its alignment point.
             var view = new ViewTransform(100_000, 1, Grid, Screen, 96);
-            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16, SizeUnit.Device, alignment, 0, "drawing.annotation");
+            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16 * Label.CapHeightPerEm, SizeUnit.Device, alignment, 0, "drawing.annotation");
 
             Assert.Equal(expected, Far(label, view, 3, 4), 3);
         }
@@ -112,10 +112,10 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_turned_label_is_measured_in_its_own_direction()
         {
-            // "AB" at 16 DIPs, turned a quarter turn anticlockwise, its bottom left on the anchor: on the device the text
+            // "AB" at 16 DIPs to the em, turned a quarter turn anticlockwise, its bottom left on the anchor: on the device the text
             // runs up from the anchor for W = 16, and its lines fall H = 20 to the left of it.
             var view = new ViewTransform(100_000, 1, Grid, Screen, 96);
-            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16, SizeUnit.Device, LabelAlignment.BottomLeft, Math.PI / 2, "drawing.annotation");
+            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.BottomLeft, Math.PI / 2, "drawing.annotation");
 
             Assert.Equal(0, Far(label, view, 0, 10), 3);
             Assert.Equal(0, Far(label, view, -5, 0), 3);
@@ -126,12 +126,12 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_turned_label_follows_its_direction_on_the_device_under_an_exaggeration()
         {
-            // "AB" at 16 DIPs, turned π/4 anticlockwise, its bottom left on the anchor. At an exaggeration of 2 the
+            // "AB" at 16 DIPs to the em, turned π/4 anticlockwise, its bottom left on the anchor. At an exaggeration of 2 the
             // device steepens that to atan(2), and the box stays W = 16 by H = 20: the text runs up and to the right
             // along (1, 2), 2 px up for 1 px across. The first two points lie on its line, 10 px and 26 px from the
             // anchor; the third is 4 px back from the anchor along it.
             var view = new ViewTransform(100_000, 2, Grid, Screen, 96);
-            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16, SizeUnit.Device, LabelAlignment.BottomLeft, Math.PI / 4, "drawing.annotation");
+            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.BottomLeft, Math.PI / 4, "drawing.annotation");
 
             Assert.Equal(0, Far(label, view, 10 / Math.Sqrt(5), 20 / Math.Sqrt(5)), 3);
             Assert.Equal(10, Far(label, view, 26 / Math.Sqrt(5), 52 / Math.Sqrt(5)), 3);
@@ -141,9 +141,9 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_world_label_keeps_its_shape_under_an_exaggeration()
         {
-            // 0.4 m at 50 px a metre, drawn at the scale across: em = 20, so W = 20 and H = 25, at every exaggeration.
+            // 0.4 m to the em at 50 px a metre, drawn at the scale across: em = 20, so W = 20 and H = 25, at every exaggeration.
             var view = new ViewTransform(50, 0.3, Grid, Screen, 96);
-            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 0.4, SizeUnit.World, LabelAlignment.BottomLeft, 0, "drawing.annotation");
+            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 0.4 * Label.CapHeightPerEm, SizeUnit.World, LabelAlignment.BottomLeft, 0, "drawing.annotation");
             double emGiven = 0;
             TextMeasure measure = (text, em) => { emGiven = em; return Box(text, em); };
 
@@ -157,7 +157,7 @@ namespace Platform.Tests.Drawing
         public void A_label_measure_that_gives_no_size_is_refused()
         {
             var view = new ViewTransform(100_000, 1, Grid, Screen, 96);
-            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16, SizeUnit.Device, LabelAlignment.TopLeft, 0, "drawing.annotation");
+            var label = new Label(new EntityRef("t", "label"), Grid, "AB", 16 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.TopLeft, 0, "drawing.annotation");
 
             Assert.Contains("AB", Assert.Throws<InvalidOperationException>(() => HitTesting.Distance(label, view, Grid, (text, em) => new SizeF(-1, 20))).Message);
             Assert.Contains("AB", Assert.Throws<InvalidOperationException>(() => HitTesting.Distance(label, view, Grid, (text, em) => new SizeF(16, float.NaN))).Message);

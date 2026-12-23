@@ -405,6 +405,28 @@ namespace RebarX.Core.Tests
             Expect.Cell(found[0].Cells[0], PileTables.Types, 0, PileTables.CageLength);
         }
 
+        /// <summary>With no cage length there is no pile to draw, so the drawing stops; the bars do not collide.</summary>
+        [Theory]
+        [InlineData(Blank)]
+        [InlineData(0)]
+        [InlineData(250000)]
+        public void A_cage_length_that_cannot_be_used_stops_the_drawing(double cage)
+        {
+            PileTypeSchedule type = new Pile { Cage = cage, To = 9000 }.Build().Types[0];
+            Assert.True(type.DrawingStops);
+            Assert.False(type.BarsCollide);
+        }
+
+        /// <summary>With no spiral the cover is the main bars'.</summary>
+        [Theory]
+        [InlineData(false, "COVER TO THE SPIRAL: 100 mm.")]
+        [InlineData(true, "COVER TO THE MAIN BARS: 100 mm.")]
+        public void The_cover_note_names_the_outermost_bars_there_are(bool noSpiral, string note)
+        {
+            PileSchedule schedule = new Pile { NoSpiral = noSpiral }.Build();
+            Assert.Contains(note, SheetNotes.Lines(schedule.Types[0], schedule.Preferences, new string[0]));
+        }
+
         [Fact]
         public void A_mark_given_twice_is_the_first_rows()
         {

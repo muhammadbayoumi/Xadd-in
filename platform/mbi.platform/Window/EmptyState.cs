@@ -128,6 +128,14 @@ namespace mbi.platform.window
             if (font != null) Font = font;
         }
 
+        /// <summary>The colour it stands on, where that is not the page's: a table's card (#1698).</summary>
+        internal void StandOn(Color ground)
+        {
+            BackColor = _row.BackColor = ground;
+            if (_words != null) _words.BackColor = ground;
+            if (_detail != null) _detail.BackColor = ground;
+        }
+
         /// <summary>
         /// The empty shape this draws: its words and its detail, its choice's id, words and emphasis, and its choice's
         /// items' and action's ids, words and glyphs.

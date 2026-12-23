@@ -605,11 +605,11 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool errorLeftOut)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut)
         {
             Row = row;
             BarsCollide = barsCollide;
-            DrawingStops = barsCollide || errorLeftOut || !spiralInsideDiameter.HasValue;
+            DrawingStops = barsCollide || leftOut || !spiralInsideDiameter.HasValue;
             Cap = cap;
             CutOff = cutOff;
             Mark = mark;
@@ -685,7 +685,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Whether the type has no drawings: its bars run into each other (<see cref="BarsCollide"/>), an Error left a bar type
-        /// out, or its section is not known. A bar type a Warning left out stops nothing: the drawings show the bars there are
+        /// out, or its cage's length or its section is not known. A bar type a Warning left out stops nothing: the drawings show the bars there are
         /// (#1839).
         /// </summary>
         public bool DrawingStops { get; }

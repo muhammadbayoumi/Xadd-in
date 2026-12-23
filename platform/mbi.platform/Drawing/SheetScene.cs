@@ -212,7 +212,7 @@ namespace mbi.platform.drawing
             }
         }
 
-        // A label at its anchor on paper, its em in millimetres and its direction steepened by the exaggeration.
+        // A label at its anchor on paper, its size in millimetres and its direction steepened by the exaggeration.
         private static Label Text(Label label, PaperTransform paper)
             => new Label(label.Entity, paper.ToPaper(label.Anchor), label.Text, paper.PaperLength(label.Size, label.Unit), SizeUnit.World,
                          label.Alignment, paper.ToPaperAngle(label.Angle), label.Role, label.Halo);
@@ -233,7 +233,7 @@ namespace mbi.platform.drawing
                 {
                     new Point2(x, y + s / 2), new Point2(x + s / 4, y - s / 2), new Point2(x, y - s / 4), new Point2(x - s / 4, y - s / 2),
                 }, null, SheetRoles.Symbol, null, FillPattern.Solid));
-                drawn.Add(new Label(entity, new Point2(x, y + s / 2), "N", s * 0.4, SizeUnit.World, LabelAlignment.BottomCentre, 0, SheetRoles.Symbol));
+                drawn.Add(new Label(entity, new Point2(x, y + s / 2), "N", s * 0.4 * Label.CapHeightPerEm, SizeUnit.World, LabelAlignment.BottomCentre, 0, SheetRoles.Symbol));
                 return;
             }
 
@@ -244,7 +244,7 @@ namespace mbi.platform.drawing
             drawn.Add(new Polyline(entity, new[] { new Point2(x, y), new Point2(x + s, y) }, false, thin));
             drawn.Add(new Polyline(entity, new[] { new Point2(x, y - tick), new Point2(x, y + tick) }, false, thin));
             drawn.Add(new Polyline(entity, new[] { new Point2(x + s, y - tick), new Point2(x + s, y + tick) }, false, thin));
-            drawn.Add(new Label(entity, new Point2(x + s / 2, y + s / 6), SceneRenderer.ScaleBarText(paper.View, s), s / 3, SizeUnit.World,
+            drawn.Add(new Label(entity, new Point2(x + s / 2, y + s / 6), SceneRenderer.ScaleBarText(paper.View, s), s / 3 * Label.CapHeightPerEm, SizeUnit.World,
                                 LabelAlignment.BottomCentre, 0, SheetRoles.Symbol));
         }
     }

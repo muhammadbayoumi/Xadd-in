@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 using Xunit;
@@ -297,7 +299,7 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(new[] { 1, 1, 1, 2 }, assigned.Select(items => items.Count));
             double grown = SectionUnits.HeightWith(type, assigned[3], 10);
-            Assert.InRange(grown, 181.5 - 1e-3, 181.5 + 1e-3);
+            Assert.InRange(grown, 196.624 - 1e-3, 196.624 + 1e-3);
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
@@ -376,6 +378,114 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal("type", e.ParamName);
                 Assert.StartsWith("The pile type is not drawn: its drawing stops.", e.Message);
             }
+        }
+
+        [Fact]
+        public void EverySection_IsNamedUnderIt_WithItsScale()
+        {
+            // #1412: «SECTION A–A» in 5 mm letters and under it «1:10», as rev 7 titles a section
+            // (docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py:167-180), its line 9 mm under the circle and the
+            // scale's 1.5 letters of 3.5 mm lower, centred on the pile. On sheet 2 at both scales, and on sheet 3.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            foreach ((PileTypeSchedule type, PlatformSheet sheet, string scale) in new[]
+            {
+                (RebarXSheet2Tests.P1(), Sheet2(RebarXSheet2Tests.P1(), 3), "1:10"), (Three(2000), Sheet2(Three(2000), 3), "1:20"),
+                (Four(1200), Sheet3(Four(1200)), "1:10"),
+            })
+            {
+                IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
+                Assert.Equal(cuts.Count, Named(sheet, "section-").Length);
+                foreach (SectionCut cut in cuts)
+                {
+                    Viewport view = sheet.Find(RebarXSheet2.SectionId(cut));
+                    Label[] title = view.Scene.Layers.Single(l => l.Id == "title").Primitives.Cast<Label>().ToArray();
+                    Assert.Equal(new[] { "SECTION " + cut.Letter + "–" + cut.Letter, scale }, title.Select(l => l.Text));
+                    Assert.Equal(new[] { 5.0, 3.5 }, title.Select(l => l.Size));
+                    Point2 axis = view.Transform.ToPaper(new Point2(0, 0));
+                    double foot = axis.Y - type.Row.Diameter / 2 / view.Transform.Ratio;
+                    Bounds name = RebarXSheet2Tests.OnPaper(view, title[0], font), under = RebarXSheet2Tests.OnPaper(view, title[1], font);
+                    Near(foot - 9, name.MinY + Label.DescentPerEm * title[0].Em);
+                    Near(foot - 14.25, under.MinY + Label.DescentPerEm * title[1].Em);
+                    foreach (Bounds box in new[] { name, under })
+                    {
+                        Near(axis.X, (box.MinX + box.MaxX) / 2);
+                        Assert.True(view.Paper.Contains(box), cut.Letter + "'s title " + box + " passes its unit " + view.Paper + ".");
+                    }
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(250.0)]
+        [InlineData(300.0)]
+        [InlineData(600.0)]
+        public void ASmallPilesTitle_AtTheCoarserScale_StaysWholeInItsUnit(double diameter)
+        {
+            // At 1:20 a small pile's circle is narrower than its title, which then moves right, never cut at the unit's edge.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 9000, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 6, 12) },
+                                                           new[] { new SpiralZoneRow(0, "P1", 0, 9000, 8, 150) });
+            SectionCut cut = PileSections.CutsOf(type)[0];
+            var unit = new Bounds(300, 100, 300 + SectionUnits.Width(type, 20), 100 + SectionUnits.Height(type, 20));
+            var view = new Viewport("section-A", SectionScene.OnSheet(type, cut, 20, "v1"), RebarXSheet2.Placed(unit, 20, 1, SectionUnits.Axis(unit, type, 20)));
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            foreach (Label line in view.Scene.Layers.Single(l => l.Id == "title").Primitives.Cast<Label>())
+            {
+                Bounds box = RebarXSheet2Tests.OnPaper(view, line, font);
+                Assert.True(unit.Contains(box), line.Text + " " + box + " passes " + unit);
+            }
+        }
+
+        [Fact]
+        public void TheWindowsSection_KeepsItsOwnCaption_WithNoTitleInTheDrawing()
+        {
+            // The Drawing pane names each section over its canvas, where a scale on paper means nothing.
+            PileTypeSchedule p1 = RebarXSheet2Tests.P1();
+            Assert.DoesNotContain(SectionScene.Draw(p1, PileSections.CutsOf(p1)[0], "v1").Layers, l => l.Id == "title");
+        }
+
+        [Theory]
+        [InlineData(1500.0, 100.0)]
+        [InlineData(1900.0, 200.0)]
+        [InlineData(850.0, 200.0)]
+        public void Sheet3_NoWordsStandOnACentringMark(double diameter, double pitch)
+        {
+            // #1864: the frame's bottom mark stood between "=" and "4,750" in the label under the last ring, read as a 1.
+            int zones = diameter == 1500 ? 4 : 3;
+            double Down(int i) => 18000.0 * i / zones;
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000, TwoRuns(),
+                Enumerable.Range(0, zones).Select(i => Spiral(i, Down(i), Down(i + 1), pitch + 25 * (i % 3))).ToArray(), null,
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000), new RingZoneRow(1, "P1", 9000, 18000, 20, 3000) });
+            PlatformSheet sheet = Sheet3(type);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            double middle = SheetSize.A1.Width / 2, end = SheetFrame.DefaultMarginMm + SheetFrame.CentringMarkReachMm;
+            foreach (Viewport view in Named(sheet, "section-").Concat(Named(sheet, "details-")))
+            {
+                Assert.True(RebarXSheet3.Room.Contains(view.Paper), view.Id + " " + view.Paper + " passes the room.");
+                foreach (Label words in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>())
+                {
+                    Bounds box = RebarXSheet2Tests.OnPaper(view, words, font);
+                    Assert.True(box.MaxX < middle - 0.5 || box.MinX > middle + 0.5 || (box.MinY > end && box.MaxY < SheetSize.A1.Height - end),
+                                "«" + words.Text + "» " + box + " stands on a centring mark.");
+                }
+            }
+        }
+
+        [Fact]
+        public void Sheet2_TheElevationsLevelsCutLettersAndCapTop_KeepTheirSides()
+        {
+            // #1864: which side of its place each of these is written on. Turned, a level or a letter runs into the pile, and
+            // CAP TOP leaves the cap.
+            Viewport elevation = Sheet2(RebarXSheet2Tests.Type(1200, 18000, TwoRuns(), new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 18000, 150) }, 1500), 3)
+                                 .Find(RebarXSheet2.ElevationId);
+            Label[] words = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            string[] Sides(Func<Label, bool> which) => words.Where(which).Select(l => l.Text + " " + l.Alignment).ToArray();
+
+            Assert.Equal(new[] { "0.00 BottomRight", "3.00 MiddleRight", "10.00 MiddleRight", "18.00 MiddleRight" },
+                         Sides(l => l.Text.EndsWith(".00", StringComparison.Ordinal) && !l.Text.Contains(" ")));
+            Assert.Equal(new[] { "A MiddleRight", "B MiddleRight", "C MiddleRight" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
+            Assert.Equal(new[] { "A MiddleLeft", "B MiddleLeft", "C MiddleLeft" }, Sides(l => l.Text.Length == 1 && l.Anchor.X > 0));
+            Label cap = Assert.Single(words, l => l.Text.StartsWith("CAP TOP", StringComparison.Ordinal));
+            Assert.Equal(LabelAlignment.TopLeft, cap.Alignment);
         }
 
         [Fact]

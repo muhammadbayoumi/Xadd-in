@@ -740,7 +740,25 @@ namespace RebarX.UI.Tests
             public ReadResult Read(TableSchema schema)
             {
                 _reads[schema.TableId] = ReadsOf(schema.TableId) + 1;
-                return Refused.Contains(schema.TableId) ? ReadResult.Fail(WriteOutcome.Busy, "editing") : _store.Read(schema);
+                if (Refused.Contains(schema.TableId)) return ReadResult.Fail(WriteOutcome.Busy, "editing");
+                ReadResult read = _store.Read(schema);
+                return Formulas.Contains(schema.TableId) ? WithFormulas(schema, read.Snapshot) : read;
+            }
+
+            /// <summary>The tables every read of which says the body holds a formula, as Excel's <c>HasFormula</c> does.</summary>
+            public HashSet<string> Formulas { get; } = new HashSet<string>(StringComparer.Ordinal);
+
+            private static ReadResult WithFormulas(TableSchema schema, TableSnapshot table)
+            {
+                int columns = table.Headers.Count, rows = table.Rows.Count;
+                var header = (object[,])Array.CreateInstance(typeof(object), new[] { 1, columns }, new[] { 1, 1 });
+                var body = (object[,])Array.CreateInstance(typeof(object), new[] { rows, columns }, new[] { 1, 1 });
+                for (int c = 0; c < columns; c++)
+                {
+                    header[1, c + 1] = table.Headers[c];
+                    for (int r = 0; r < rows; r++) body[r + 1, c + 1] = ExcelValues.ToValue2(table.Rows[r][table.Headers[c]]);
+                }
+                return ReadResult.Of(TableReading.Read(schema, new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, true), TextHasher.Instance));
             }
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);
@@ -748,7 +766,10 @@ namespace RebarX.UI.Tests
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 _store.InsertRows(schema, position, rows);
 
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _store.DeleteRows(schema, rows);
+            /// <summary>What every delete ends in where it is set, as Excel refuses one on a protected sheet whose cells are unlocked.</summary>
+            public WriteResult DeleteFails { get; set; }
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => DeleteFails ?? _store.DeleteRows(schema, rows);
         }
 
         private sealed class Shell : IShell

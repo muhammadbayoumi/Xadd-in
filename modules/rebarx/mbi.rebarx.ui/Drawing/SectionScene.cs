@@ -103,6 +103,27 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// The section as the sheets print it, at 1:<paramref name="ratio"/>: <see cref="Draw"/>'s, with its title under it (#1412),
+        /// «SECTION A–A» and its scale, as rev 7 writes them (s3:179-180, <see cref="SectionUnits"/>). The window's canvas has its
+        /// own caption, and no scale on paper.
+        /// </summary>
+        internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version)
+        {
+            Scene drawn = Draw(type, cut, version);
+            var paper = new DetailParts.Paper(ratio);
+            var pile = new EntityRef(PileEntities.Type, type.Mark);
+            string name = "SECTION " + cut.Letter + "–" + cut.Letter;
+            (double x, double line, double scaleLine) = SectionUnits.TitlePlace(type, ratio, name);
+            Label Line(string text, double y, double size) => new Label(pile, paper.P(x, y - Label.DescentPerEm * size / Label.CapHeightPerEm), text, size,
+                                                                        SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
+            var title = new Layer("title", PileRoles.Annotation, new Primitive[]
+            {
+                Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
+            }, 3);
+            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { title }).ToList(), 1, version);
+        }
+
+        /// <summary>
         /// The ring drawn at the cut: of the ring bars that hold it, the one whose rings have the smallest diameter; null
         /// where none does, or none of them has a ring placed. Where two ring marks hold one cut, the smallest is the ring
         /// inside the larger bar, the one the core counts on that level (Profile.Pieces).

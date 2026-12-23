@@ -266,10 +266,11 @@ namespace Platform.Tests.Drawing
             var label = new Label(Pile, P(10, 10), text, size, SizeUnit.World, LabelAlignment.TopLeft, 1, "r");
 
             double longest = text.Split('\n').Max(l => l.Length);
-            double reach = Math.Sqrt(Math.Pow(longest * 1.5 * size, 2) + Math.Pow(lines * 1.5 * size, 2));
+            double em = size * 2048 / 1434;      // the size is the capitals' height (#1261)
+            double reach = Math.Sqrt(Math.Pow(longest * 1.5 * em, 2) + Math.Pow(lines * 1.5 * em, 2));
             AssertBounds(Bounds.Of(P(10, 10)).Inflate(reach, reach), label.Bounds, 1e-12);
             // Wider than the text's real box at any alignment and angle: no glyph advances more than its height.
-            Assert.True(label.Bounds.Width / 2 >= longest * size, "The box " + label.Bounds + " is narrower than the text.");
+            Assert.True(label.Bounds.Width / 2 >= longest * em, "The box " + label.Bounds + " is narrower than the text.");
         }
 
         [Fact]

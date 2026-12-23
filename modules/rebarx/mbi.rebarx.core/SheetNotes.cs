@@ -25,7 +25,7 @@ namespace mbi.rebarx.core
         /// rounds as the code says, and takes its shape codes and steel notation alone where it does not (#1556, the
         /// owner's answer issuecomment-7964322326);</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
-        /// <item>the cover to the spiral, the type's own or the project's;</item>
+        /// <item>the cover to the spiral, or to the main bars where the spiral is left out (#1839): the type's own or the project's;</item>
         /// <item>the laps of each bar type the schedule has bars of, each of its sizes once in mark order, written as
         /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum keeps the rule and names the minimum,
         /// <c>48d, MIN. 300 mm (H6)</c>. Longitudinal and spiral share the first line, and rings take a second;</item>
@@ -65,7 +65,8 @@ namespace mbi.rebarx.core
             };
             lines.AddRange(Steel(letter, type.ShapeReference));
 
-            lines.Add("COVER TO THE SPIRAL: " + Number(type.Cover, "#,0.##") + " mm.");
+            // With no spiral the main bars are the outermost (#1839).
+            lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "#,0.##") + " mm.");
 
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
