@@ -47,8 +47,8 @@ namespace RebarX.UI.Tests
                     Assert.Equal(PileTables.Types, types.Schema.TableId);
                     Assert.Equal(RebarXContent.PileTypesPage, rig.Context.PagesShown.Last());
 
-                    // Digits alone, as a letter key types what the keyboard layout gives. Each value goes in the cell Tab came to; Pile count and Bottom cover are left blank.
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    // Digits alone, as a letter key types what the keyboard layout gives. Each value goes in the cell Tab came to; every column after them is left blank.
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null, null, null);
                     // The page stays, for a second type; its banner leads on to the first one's cage.
                     Assert.Same(types, FocusedGrid(rig));
 
@@ -65,7 +65,7 @@ namespace RebarX.UI.Tests
                     TabInto(rig, PileTables.Rings);
                     TypeRow(rig, "12000", "16", "2000");
 
-                    Assert.Equal(new[] { "101|1200|75|12000||" }, Rows(store, RebarXTables.PileTypes));
+                    Assert.Equal(new[] { "101|1200|75|12000||||" }, Rows(store, RebarXTables.PileTypes));
                     Assert.Equal(new[] { "101|1|12000|20|25|" }, Rows(store, RebarXTables.LongitudinalZones));
                     Assert.Equal(new[] { "101|1|12000|10|150" }, Rows(store, RebarXTables.SpiralZones));
                     Assert.Equal(new[] { "101|1|12000|16|2000" }, Rows(store, RebarXTables.RingZones));
@@ -142,11 +142,11 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null, null, null);
                     TypeRow(rig, "102", "900", "75");
                     Keyed(rig, "9000");
                     GoToCage(rig);
-                    Assert.Equal(new[] { "101|1200|75|12000||", "102|900|75|9000||" }, Rows(store, RebarXTables.PileTypes));
+                    Assert.Equal(new[] { "101|1200|75|12000||||", "102|900|75|9000||||" }, Rows(store, RebarXTables.PileTypes));
                     Assert.Equal("102", rig.Content.CageType);
                     Assert.Equal(PileTables.Longitudinal, FocusedGrid(rig)?.Schema.TableId);
                 });
@@ -160,7 +160,7 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null, null, null);
                     if (diameter != null) TypeRow(rig, "102");
                     Keyed(rig, diameter ?? "102");
                     GoToCage(rig);
@@ -177,7 +177,7 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null, null, null);
                     if (renamed)
                     {
                         TypeRow(rig, "102", "900");
@@ -200,7 +200,7 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null, null, null);
                     TableEditor grid = FocusedGrid(rig);
                     grid.CurrentCell = grid.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter)];
                     if (diameter == "-") Press(rig, Keys.OemMinus);
@@ -216,7 +216,7 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null, null, null);
                     TypeRow(rig, null, "900");
                     GoToCage(rig);
                     Assert.Equal(RebarXContent.PileTypesPage, rig.Context.PagesShown.Last());

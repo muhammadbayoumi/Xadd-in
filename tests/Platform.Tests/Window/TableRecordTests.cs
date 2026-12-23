@@ -106,6 +106,38 @@ namespace Platform.Tests.Window
         private static string Cell(TableView table, int section, int row, string column) =>
             table.Record.Grids[section].Rows[row].Cells[column].Value as string;
 
+        /// <summary>
+        /// A Source that follows the record's other values (<see cref="RecordRow.SourceOf"/>; RebarX's laps name the lap its
+        /// grades give, #1132): from the row's values as read, again at each read, and the one given while there is no row.
+        /// </summary>
+        [Fact]
+        public void A_Source_worked_out_from_the_row_follows_its_values()
+        {
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(new[]
+                {
+                    new RecordSection("Bars", null, new[]
+                    {
+                        RecordRow.Column("Cover", "no note", value => "for " + value("Note")),
+                        RecordRow.Column("Note", null),
+                    }),
+                });
+                Made(table);
+                CellValue[] Row(string note) => new[] { CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty, CellValue.FromText(note) };
+
+                table.Bind(Read());
+                Assert.Equal("no note", Cell(table, 0, 0, "Source"));
+                table.Bind(Read(Row("x")));
+                Assert.Equal("for x", Cell(table, 0, 0, "Source"));
+                table.Bind(Read(Row("y")));
+                Assert.Equal("for y", Cell(table, 0, 0, "Source"));
+                Assert.Equal(string.Empty, Cell(table, 0, 1, "Source"));
+                table.Bind(Read());
+                Assert.Equal("no note", Cell(table, 0, 0, "Source"));
+            });
+        }
+
         [Fact]
         public void The_record_shows_each_section_s_heading_line_and_rows_with_the_four_columns()
         {
