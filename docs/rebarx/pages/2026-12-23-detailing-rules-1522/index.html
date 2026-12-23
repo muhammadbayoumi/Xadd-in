@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المشكلة 7 · #1522: قواعد تفصيل الخوازيق التي لا يفحصها RebarX</title>
+<meta name="claude:search" content="A decision page for a reinforcement shop drawing set: four points on where the sections of a bored pile type and their spiral and ring details go when the type has more than three section cuts, after the owner chose to draw sections at 1:20 when 1:10 does not fit. Each option shows the real sheets the tool draws, which sheet each view lands on and at which scale, the title block under each numbering, and the labels that overlap when the details are placed at 1:20. Written in Arabic, right to left, with the drawings in English.">
+<style>
+/* The mbi-ask skeleton's page (~/.claude/skills/mbi-ask/builder/page.html), with a context section, a
+   comparison table, crops and a sources list added for #1429, and #1556's note question. Self-contained: no font, script or picture is
+   fetched; the sheets are PNGs written into the page. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1;--paper:#ffffff}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff;--paper:#ffffff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main,section.wide{max-width:1240px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.25;margin:0 0 8px}
+h2{font-size:19px;line-height:1.35;margin:0 0 8px}
+h3{font-size:16px;margin:14px 0 6px}
+p{margin:0 0 10px;max-width:80ch}
+.lead{color:var(--mute)}
+/* A name (A3, ISO 3098, #1106) inside running text: not a number the page shows. */
+.outcome p.quote{font-family:ui-monospace,Consolas,monospace;font-size:.92em;margin:.2em 0;padding:.3em .6em;border-inline-start:3px solid var(--line,#ccc);text-align:left}
+[data-name],code,.ltr{unicode-bidi:isolate;direction:ltr}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+.brief{font-weight:600}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+svg.sheets text{font-size:24px}
+svg.column text{font-size:15px}
+.paper{fill:var(--paper)}
+.outline{fill:none;stroke:var(--ink);stroke-width:1.5}
+.outline.dashed{stroke-dasharray:10 7;stroke:var(--mute)}
+.block{fill:var(--concrete);stroke:var(--mute);stroke-width:.6}
+.over{fill:var(--measure);fill-opacity:.25;stroke:var(--measure);stroke-width:1}
+.hit{fill:none;stroke:var(--measure);stroke-width:.4}
+svg text.measure{fill:var(--measure)}
+.steel{fill:none;stroke:var(--steel);stroke-width:2}.steel.first{stroke:var(--measure);stroke-width:3.5}.dimline{fill:none;stroke:var(--measure);stroke-width:1}svg.head{max-width:560px}svg.head text{font-size:13px}svg.tb{max-width:640px;margin:8px 0}svg.tb text{fill:#16202a;font-family:"Segoe UI",Arial,sans-serif}svg.tb text.mut{fill:#5e6570}svg.tb .rule{fill:none;stroke:#16202a;stroke-width:.25}svg.a4{max-width:560px}svg.a4 text{font-size:8.5px;font-weight:500;fill:#16202a}svg.a4 text.head{font-size:7.4px}svg.a4 text.big{font-size:13px;font-weight:700}svg.a4 .outline{stroke:#16202a}svg.a4 .thin{stroke-width:.7}svg.a4 .grid{stroke:#8795a3;stroke-width:.6}svg.a4 .measure-box{fill:none;stroke:#b42318;stroke-width:1.6}svg.a4 text.measure{fill:#b42318}svg.sizes{max-width:560px}svg.sizes text{font-size:14px;fill:#16202a}svg.a1{display:block;width:100%;max-width:760px;margin:8px 0}svg.a1 text{font-size:8.4px;font-weight:500;fill:#16202a}svg.a1 text.head{font-size:7.6px}svg.a1 text.title{font-size:12px;font-weight:700}svg.a1 .outline{stroke:#16202a;stroke-width:1.2}svg.a1 .grid{stroke:#8795a3;stroke-width:.6}svg.a1 .bar{fill:none;stroke:#16202a;stroke-width:1.4}.revs{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 10px;font-size:14px}.revs a{color:var(--accent)}.revs a cite{color:inherit;text-decoration:underline}
+.outcome{font-variant-numeric:tabular-nums}
+.outcome p{max-width:none}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:6px 0 14px}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:start;vertical-align:top}
+thead th{background:var(--panel)}
+td.bad{color:var(--measure);font-weight:600}
+.crops{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.crops figure{background:var(--paper);color:#16202a}
+.crops figcaption{color:#56626e}
+.crops img,.crops svg{display:block;height:auto}
+.files li{margin-bottom:4px}
+.sources li{margin-bottom:6px}
+.drawings{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;margin:0 0 10px}
+@media (max-width:760px){.drawings{grid-template-columns:minmax(0,1fr)}}
+.crop img{display:block;max-width:100%;width:250px;height:auto}
+.crop.wide img{width:560px}
+.crop.mid img{width:330px}
+svg.cols text{font-size:13px}
+.frame{fill:#ffffff;stroke:#56626e;stroke-width:.6}
+.gone{fill:none;stroke:var(--measure);stroke-width:.8;stroke-dasharray:4 3}
+.edge{stroke:#16202a;stroke-width:1.6}
+.slot{fill:none;stroke:#56626e;stroke-width:.6;stroke-dasharray:3 2}
+.unit{fill:#e8ecf0;stroke:#56626e;stroke-width:.5}
+.pile{fill:#c9d1da;stroke:#16202a;stroke-width:.6}
+.details{fill:none;stroke:#1f4fd1;stroke-width:.9}
+svg text.refused{fill:var(--measure)}
+.scroll{overflow-x:auto}
+.note{color:var(--mute);font-size:14px}
+section.question{margin:0 0 28px}
+section.question>h2{font-size:21px;margin:0 0 12px}
+.option h3{font-size:17px;margin:0 0 6px}
+.crop img{display:block;max-width:100%;height:auto}
+.crop.zoom img{width:auto;max-height:420px}
+.crop.title img{width:auto;max-width:100%}
+table.grid{font-size:13px}table.grid td,table.grid th{padding:3px 6px;border-bottom:1px solid #d9dde3;text-align:start}p.cap{margin:10px 0 0;font-weight:600}table.views{width:auto;min-width:300px;font-size:14px}
+table.views caption{text-align:start;font-weight:600;margin-bottom:4px}
+.lead .quote{display:block;margin:6px 0;padding:4px 10px;border-inline-start:3px solid var(--accent);color:var(--ink)}
+svg.plan text{font-size:11px}
+.planfig{background:var(--panel);max-width:520px}
+.slot{fill:none;stroke:var(--mute);stroke-width:.5;stroke-dasharray:3 2}
+.unit{fill:#c9d1da;stroke:#56626e;stroke-width:.5}
+.details{fill:none;stroke:#1f4fd1;stroke-width:.8}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>المشكلة <span data-name="">7</span> · <span data-name="">#1522</span>: قواعد تفصيل الخوازيق التي لا يفحصها RebarX</h1>
+<p class="lead"><p><span data-name="">«مشكلة واحدة فى المرة»</span>: هذه <span data-name="">#1522</span>. الحالات الدراسية (<span data-key="k.cases">16</span> حالة، <span data-key="k.types">19</span> نوعًا من الخوازيق، على <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate">main <span data-name="">5ae288f7</span></span>) تكسر بنودًا من <span data-name="">EN 1536</span> و<span data-name="">ACI 318M-25</span> و<span data-name="">AASHTO</span> و<span data-name="">GEC 10</span> في <span data-key="k.new">61</span> موضعًا، ولا يقول RebarX شيئًا. وينبّه اليوم على غيرها بقاعدة <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">S-01</span></span> (عددها <span data-key="k.flagged">2</span>).</p><p>سؤالان: كيف تُفحص هذه القواعد (A وB وC)، وبأي مرجع يبدأ المشروع الجديد (D وE وF).</p></p>
+<div class="warnings"></div>
+</header>
+<section class="wide"><h2>البنود المكسورة اليوم</h2><table class="grid"><thead><tr><th>البند</th><th>نوعه</th><th>ما يطلبه</th><th>التنبيهات</th><th>أين</th></tr></thead><tbody><tr><td><span data-name="">ACI 318M-25 13.4.4.1.1(b)</span></td><td><span data-name="">RQ</span></td><td><span data-name="">longitudinal steel at least 0.0025 Ag (SDC A/B; strength exception)</span></td><td><span data-key="r0.n">1</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-05/W1</span></span></td></tr><tr><td><span data-name="">ACI 318M-25 25.7.3.4</span></td><td><span data-name="">RQ</span></td><td><span data-name="">a spiral is anchored by 1.5 extra turns at each end</span></td><td><span data-key="r1.n">2</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-06/R1, CS-06/R2</span></span></td></tr><tr><td><span data-name="">ACI 318M-25 25.7.3.6, Table 25.7.3.6</span></td><td><span data-name="">RQ</span></td><td><span data-name="">spiral lap at least the larger of 300 mm and 48 db (uncoated deformed bar)</span></td><td><span data-key="r2.n">2</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-06/R1, CS-06/R2</span></span></td></tr><tr><td><span data-name="">EN 1536 7.5.2.2, Table 3</span></td><td><span data-name="">RQ</span></td><td><span data-name="">least longitudinal steel, unless the design says otherwise</span></td><td><span data-key="r3.n">1</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-05/W1</span></span></td></tr><tr><td><span data-name="">EN 1536 7.5.2.5</span></td><td><span data-name="">RC</span></td><td><span data-name="">bar spacing at most 400 mm (0-12 m)</span></td><td><span data-key="r4.n">1</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-05/W1</span></span></td></tr><tr><td><span data-name="">EN 1536 7.5.3.2</span></td><td><span data-name="">RQ</span></td><td><span data-name="">clear gap between spiral turns at least the bars&#x27; clear distance of 7.5.2 (0-3 m)</span></td><td><span data-key="r5.n">9</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-02/P1, CS-04/C1, CS-09/C, CS-10/Q1, CS-13/L2, CS-14/F1 ×2, CS-15/F2 ×2</span></span></td></tr><tr><td><span data-name="">GEC 10 6.9 (citing AASHTO)</span></td><td><span data-name="">RQ</span></td><td><span data-name="">cover by diameter: 3 in. to 3 ft, 4 in. to 5 ft, 6 in. above</span></td><td><span data-key="r6.n">10</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-02/P1, CS-03/L1, CS-05/W1, CS-06/R1, CS-06/R2, CS-08/TP, CS-09/C, CS-10/Q1, CS-13/L2, CS-16/L3</span></span></td></tr><tr><td><span data-name="">GEC 10 6.3</span></td><td><span data-name="">RC</span></td><td><span data-name="">a practical lower bound of 0.5 % of the gross area, full depth</span></td><td><span data-key="r7.n">4</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-02/P1, CS-05/W1, CS-13/L2, CS-14/F1</span></span></td></tr><tr><td><span data-name="">GEC 10 6.5</span></td><td><span data-name="">RC</span></td><td><span data-name="">at most half of the splices at one level</span></td><td><span data-key="r8.n">16</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-02/P1, CS-03/L1, CS-04/C1, CS-05/W1, CS-06/R1, CS-06/R2, CS-07/N1, CS-08/TP, CS-09/B, CS-09/C, CS-10/Q1, CS-12/V1, CS-13/L2, CS-14/F1, CS-15/F2, CS-16/L3</span></span></td></tr><tr><td><span data-name="">GEC 10 6.3</span></td><td><span data-name="">RC</span></td><td><span data-name="">longitudinal steel over the full depth</span></td><td><span data-key="r9.n">1</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-01/S1</span></span></td></tr><tr><td><span data-name="">AASHTO 5.12.9.5.2 (cited by GEC 10 6.3)</span></td><td><span data-name="">RQ</span></td><td><span data-name="">clear distance at least the larger of 5 x aggregate and 127 mm (0-20 m)</span></td><td><span data-key="r10.n">4</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-04/C1, CS-13/L2, CS-14/F1, CS-15/F2</span></span></td></tr><tr><td><span data-name="">AASHTO 5.12.9.5.2; GEC 10 6.4</span></td><td><span data-name="">RQ</span></td><td><span data-name="">clear gap between transverse bars at least 127 mm (0-3 m)</span></td><td><span data-key="r11.n">10</span></td><td><span dir="ltr" style="unicode-bidi:isolate"><span data-name="">CS-02/P1, CS-04/C1, CS-06/R1, CS-09/C, CS-10/Q1, CS-13/L2, CS-14/F1 ×2, CS-15/F2 ×2</span></span></td></tr></tbody></table><h2>لماذا لا تُفحص كلها معًا</h2><ul><li>المراجع تقيس الشيء نفسه بحدود مختلفة: الفجوة بين لفات الحلزون في <span data-name="">CS-02</span> هي <span data-key="k.gap">88</span> مم، و<span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">EN 1536</span></span> يطلب <span data-key="k.gap.en">100</span> مم على الأقل (البند <span data-name="">7.5.3.2</span>)، و<span data-name="">AASHTO</span> يطلب <span data-key="k.gap.us">127</span> مم (<span data-name="">5.12.9.5.2</span>).</li><li><span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318M-25</span></span> يحدّ الفجوة في الحلزون بـ <span data-name="">75</span> مم في البند <span data-name="">25.7.3.1(b)</span>، لكن بند الخوازيق <span data-name="">13.4.4.1.1(e)</span> يحيل إلى قطر الحلزون وتثبيته (<span data-name="">25.7.3.4</span>) لا إلى تباعده. قراءة الجلسة أن الحد لا يُلزم الخازوق؛ لو أُلزم لتناقضت التنبيهات.</li><li>قاعدة <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">S-01</span></span> وحدّها في الإعدادات تبقى كما هي في كل خيار.</li></ul></section>
+<main>
+<section class="question" id="q-how"><h2>كيف يفحص RebarX قواعد تفصيل الخوازيق؟</h2><div class="options"><article class="option recommended" id="option-A"><p class="badge">مُوصى به</p><h2>A · مرجع واحد للتفصيل في الإعدادات</h2><p class="brief">«مرجع التفصيل» في الإعدادات. تنبيهات الحالات: <span data-key="A.aci">5</span> مع <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318</span></span>، و<span data-key="A.en">11</span> مع <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">EN 1536</span></span>، و<span data-key="A.gec">45</span> مع <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">AASHTO + GEC 10</span></span>.</p><p class="cap"><span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318</span></span></p><svg class="tb" viewBox="-2 -2 154 22" role="img" aria-label="A ACI 318"><rect class="paper" x="-2" y="-2" width="154" height="22"/><rect class="rule" x="0" y="0" width="150" height="18"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><text x="2.00" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start" class="mut">NO WARNING</text></svg><p class="cap"><span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">EN 1536</span></span></p><svg class="tb" viewBox="-2 -2 154 22" role="img" aria-label="A EN 1536"><rect class="paper" x="-2" y="-2" width="154" height="22"/><rect class="rule" x="0" y="0" width="150" height="18"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><path style="fill:#b8860b" d="M2 13.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">SPIRAL CLEAR GAP</tspan> <tspan data-key="m.en.0.v">88</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.en.0.l">100</tspan> mm · <tspan data-name="">EN 1536 7.5.3.2</tspan></text></svg><p class="cap"><span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">AASHTO + GEC 10</span></span></p><svg class="tb" viewBox="-2 -2 154 47.5" role="img" aria-label="A AASHTO + GEC 10"><rect class="paper" x="-2" y="-2" width="154" height="47.5"/><rect class="rule" x="0" y="0" width="150" height="43.5"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><path style="fill:#b8860b" d="M2 13.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">LONGITUDINAL STEEL</tspan> <tspan data-key="m.gec.0.v">0.43</tspan> % · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.0.l">0.5</tspan> % · <tspan data-name="">GEC 10 6.3</tspan></text><path style="fill:#b8860b" d="M2 21.50 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="21.50" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">SPIRAL CLEAR GAP</tspan> <tspan data-key="m.gec.1.v">88</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.1.l">127</tspan> mm · <tspan data-name="">AASHTO 5.12.9.5.2; GEC 10 6.4</tspan></text><path style="fill:#b8860b" d="M2 30.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="30.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">COVER</tspan> <tspan data-key="m.gec.2.v">75</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.2.l">100</tspan> mm · <tspan data-name="">GEC 10 6.9 (citing AASHTO)</tspan></text><path style="fill:#b8860b" d="M2 38.50 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="38.50" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">LAPS AT ONE LEVEL</tspan> <tspan data-key="m.gec.3.v">100</tspan> % · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.3.l">50</tspan> % · <tspan data-name="">GEC 10 6.5</tspan></text></svg><div class="outcome"><p>قيمة جديدة في الإعدادات «مرجع التفصيل»: لا تعمل إلا قواعده، وكل تنبيه يسمّي بنده. تنبيهات الحالات: <span data-key="A.aci">5</span> مع <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318</span></span>، و<span data-key="A.en">11</span> مع <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">EN 1536</span></span>، و<span data-key="A.gec">45</span> مع <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">AASHTO + GEC 10</span></span>؛ وعلى <span data-name="">CS-02</span> وحده: <span data-key="k.show.aci">0</span> و<span data-key="k.show.en">1</span> و<span data-key="k.show.gec">4</span> بالترتيب.</p></div><p class="why">مجموعة واحدة متسقة لكل مشروع، فلا يحمل الشيء الواحد حدّين، وكل تنبيه يذكر مصدره. <cite><span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318M-25</span></span> و<span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">EN 1536</span></span> و<span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">GEC 10</span></span> كما قرأتها الحالات الدراسية (<span data-name="">#1513</span>). الشكل رأي الجلسة.</cite></p></article><article class="option" id="option-B"><h2>B · كل قواعد المراجع كلها</h2><p class="brief"><span data-key="B.all">61</span> تنبيهًا على الحالات، وحدّان للشيء الواحد.</p><svg class="tb" viewBox="-2 -2 154 56" role="img" aria-label="B"><rect class="paper" x="-2" y="-2" width="154" height="56"/><rect class="rule" x="0" y="0" width="150" height="52"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><path style="fill:#b8860b" d="M2 13.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">LONGITUDINAL STEEL</tspan> <tspan data-key="m.all.0.v">0.43</tspan> % · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.all.0.l">0.5</tspan> % · <tspan data-name="">GEC 10 6.3</tspan></text><path style="fill:#b8860b" d="M2 21.50 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="21.50" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">SPIRAL CLEAR GAP</tspan> <tspan data-key="m.all.1.v">88</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.all.1.l">100</tspan> mm · <tspan data-name="">EN 1536 7.5.3.2</tspan></text><path style="fill:#b8860b" d="M2 30.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="30.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">SPIRAL CLEAR GAP</tspan> <tspan data-key="m.all.2.v">88</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.all.2.l">127</tspan> mm · <tspan data-name="">AASHTO 5.12.9.5.2; GEC 10 6.4</tspan></text><path style="fill:#b8860b" d="M2 38.50 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="38.50" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">COVER</tspan> <tspan data-key="m.all.3.v">75</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.all.3.l">100</tspan> mm · <tspan data-name="">GEC 10 6.9 (citing AASHTO)</tspan></text><path style="fill:#b8860b" d="M2 47.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="47.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">LAPS AT ONE LEVEL</tspan> <tspan data-key="m.all.4.v">100</tspan> % · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.all.4.l">50</tspan> % · <tspan data-name="">GEC 10 6.5</tspan></text></svg><div class="outcome"><p><span data-key="B.all">61</span> تنبيهًا على الحالات. على <span data-name="">CS-02</span> وحده <span data-key="k.show.all">5</span>، منها اثنان على فجوة الحلزون نفسها بحدّين: <span data-key="k.gap.en">100</span> و<span data-key="k.gap.us">127</span> مم.</p></div></article><article class="option" id="option-C"><h2>C · بلا قواعد جديدة</h2><p class="brief">لا تنبيه: تبقى المواضع (<span data-key="C.silent">61</span>) صامتة.</p><svg class="tb" viewBox="-2 -2 154 22" role="img" aria-label="C"><rect class="paper" x="-2" y="-2" width="154" height="22"/><rect class="rule" x="0" y="0" width="150" height="18"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><text x="2.00" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start" class="mut">NO WARNING</text></svg><div class="outcome"><p>لا تنبيه. تبقى المواضع (<span data-key="C.silent">61</span>) صامتة، ويراجعها المهندس بنفسه.</p></div></article></div></section><section class="question" id="q-default"><h2>بأي مرجع يبدأ المشروع الجديد (إن كان A)؟</h2><div class="options"><article class="option recommended" id="option-D"><p class="badge">مُوصى به</p><h2>D · <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318</span></span></h2><p class="brief"><span data-key="D.n">5</span> تنبيهات على الحالات، و<span data-name="">CS-02</span> بلا تنبيه.</p><svg class="tb" viewBox="-2 -2 154 22" role="img" aria-label="ACI 318"><rect class="paper" x="-2" y="-2" width="154" height="22"/><rect class="rule" x="0" y="0" width="150" height="18"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><text x="2.00" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start" class="mut">NO WARNING</text></svg><div class="outcome"><p><span data-key="D.n">5</span> تنبيهات على الحالات في <span data-key="D.types">3</span> أنواع، و<span data-name="">CS-02</span> بلا تنبيه.</p></div><p class="why">الوصلة الفارغة في RebarX تأخذ وصلة <span data-name="">ACI 318-19</span> (<span data-name="">#1368</span>)، والغطاء الافتراضي <span data-key="D.cover">75</span> مم هو حدّ <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318M-25</span></span> للخازوق المصبوب على التربة (الجدول <span data-name="">20.5.1.3.4</span>)؛ فيبقى المشروع على مرجع واحد. <cite><span data-name="">#1368</span> و<span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">ACI 318M-25</span></span> الجدول <span data-name="">20.5.1.3.4</span>؛ اختيار المرجع نفسه رأي الجلسة.</cite></p></article><article class="option" id="option-E"><h2>E · <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">EN 1536</span></span></h2><p class="brief"><span data-key="E.n">11</span> تنبيهًا على الحالات، و<span data-name="">CS-02</span> تنبيه على فجوة الحلزون.</p><svg class="tb" viewBox="-2 -2 154 22" role="img" aria-label="EN 1536"><rect class="paper" x="-2" y="-2" width="154" height="22"/><rect class="rule" x="0" y="0" width="150" height="18"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><path style="fill:#b8860b" d="M2 13.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">SPIRAL CLEAR GAP</tspan> <tspan data-key="m.en.0.v">88</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.en.0.l">100</tspan> mm · <tspan data-name="">EN 1536 7.5.3.2</tspan></text></svg><div class="outcome"><p><span data-key="E.n">11</span> تنبيهًا في <span data-key="E.types">8</span> أنواع، وعلى <span data-name="">CS-02</span> وحده تنبيه واحد، على فجوة الحلزون.</p></div></article><article class="option" id="option-F"><h2>F · <span class="ltr" style="white-space:nowrap;unicode-bidi:isolate"><span data-name="">AASHTO + GEC 10</span></span></h2><p class="brief"><span data-key="F.n">45</span> تنبيهًا على الحالات، وعلى <span data-name="">CS-02</span> وحده <span data-key="k.show.gec">4</span> تنبيهات.</p><svg class="tb" viewBox="-2 -2 154 47.5" role="img" aria-label="AASHTO + GEC 10"><rect class="paper" x="-2" y="-2" width="154" height="47.5"/><rect class="rule" x="0" y="0" width="150" height="43.5"/><text x="2.00" y="5.00" style="font-size:2.6px;font-weight:400" text-anchor="start" class="mut"><tspan data-name="">MESSAGES · CS-02 · P1</tspan></text><path style="fill:#b8860b" d="M2 13.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="13.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">LONGITUDINAL STEEL</tspan> <tspan data-key="m.gec.0.v">0.43</tspan> % · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.0.l">0.5</tspan> % · <tspan data-name="">GEC 10 6.3</tspan></text><path style="fill:#b8860b" d="M2 21.50 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="21.50" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">SPIRAL CLEAR GAP</tspan> <tspan data-key="m.gec.1.v">88</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.1.l">127</tspan> mm · <tspan data-name="">AASHTO 5.12.9.5.2; GEC 10 6.4</tspan></text><path style="fill:#b8860b" d="M2 30.00 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="30.00" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">COVER</tspan> <tspan data-key="m.gec.2.v">75</tspan> mm · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.2.l">100</tspan> mm · <tspan data-name="">GEC 10 6.9 (citing AASHTO)</tspan></text><path style="fill:#b8860b" d="M2 38.50 l1.9 -3.3 l1.9 3.3 z"/><text x="6.50" y="38.50" style="font-size:3px;font-weight:400" text-anchor="start"><tspan data-name="">LAPS AT ONE LEVEL</tspan> <tspan data-key="m.gec.3.v">100</tspan> % · <tspan data-name="">LIMIT</tspan> <tspan data-key="m.gec.3.l">50</tspan> % · <tspan data-name="">GEC 10 6.5</tspan></text></svg><div class="outcome"><p><span data-key="F.n">45</span> تنبيهًا في <span data-key="F.types">17</span> نوعًا، وعلى <span data-name="">CS-02</span> وحده <span data-key="k.show.gec">4</span> تنبيهات.</p></div></article></div></section>
+</main>
+<section class="wide"><h2>المصادر</h2><ul class="sources" dir="ltr"><li><cite>BS EN 1536:2010+A1:2015 §7.5, §7.7.2 (your copy).</cite></li><li><cite>ACI CODE-318-25 (SI) 13.4.4.1.1, 25.7.3, Table 20.5.1.3.4 (your copy).</cite></li><li><cite>FHWA-NHI-18-024 (GEC 10) §6.3-6.9; AASHTO LRFD BDS 10th ed. 5.12.9.5.2 (your copies).</cite></li><li><cite>#1513's harness and review.py, run on main 5ae288f7 with BS 8666:2020; #1368 (the lap defaults).</cite></li></ul></section>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>
