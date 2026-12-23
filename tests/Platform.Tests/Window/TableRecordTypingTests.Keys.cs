@@ -159,9 +159,40 @@ namespace Platform.Tests.Window
                     Assert.Same(ring, code.CurrentCell);
                     Assert.False(code.EditingControl is TableChoiceBox first && first.DroppedDown);
                     Click(code, arrow);
-                    Assert.True(Assert.IsType<TableChoiceBox>(code.EditingControl).DroppedDown);
+                    var box = Assert.IsType<TableChoiceBox>(code.EditingControl);
+                    Assert.True(box.DroppedDown);
+
+                    // Its list stands right under it, or over it where the screen ends, and holds the widest choice.
+                    var info = new ListInfo { Size = Marshal.SizeOf(typeof(ListInfo)) };
+                    Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                    Assert.True(GetWindowRect(info.List, out Edges list));
+                    Rectangle own = box.RectangleToScreen(box.ClientRectangle);
+                    Assert.InRange(list.Left, own.Left - 2, own.Left + 2);
+                    Assert.True(Math.Abs(list.Top - own.Bottom) <= 2 || Math.Abs(list.Bottom - own.Top) <= 2, "list " + list.Top + "-" + list.Bottom + ", box " + own);
+                    Assert.True(list.Right - list.Left >= TextRenderer.MeasureText("Middle first", box.Font).Width);
                 }, show: true);
             }
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct Edges
+            {
+                public int Left, Top, Right, Bottom;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct ListInfo
+            {
+                public int Size;
+                public Edges Item, Button;
+                public int State;
+                public IntPtr Combo, Edit, List;
+            }
+
+            [DllImport("user32.dll")]
+            private static extern bool GetComboBoxInfo(IntPtr combo, ref ListInfo info);
+
+            [DllImport("user32.dll")]
+            private static extern bool GetWindowRect(IntPtr hwnd, out Edges edges);
 
             [DllImport("user32.dll", EntryPoint = "SendMessageW")]
             private static extern IntPtr SendMouse(IntPtr hwnd, int message, IntPtr w, IntPtr l);
