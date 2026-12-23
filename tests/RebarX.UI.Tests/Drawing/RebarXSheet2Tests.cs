@@ -69,7 +69,10 @@ namespace RebarX.UI.Tests.Drawing
 
         private static readonly IReadOnlyList<string> Notes = new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." };
 
-        private static PlatformSheet Sheet2() => RebarXSheet2.Of(P1(), Title, Notes, 3, "v1");
+        private static PlatformSheet Sheet2() => SheetOf(P1());
+
+        // Sheet 2 of a type, under this class's title block and notes.
+        internal static PlatformSheet SheetOf(PileTypeSchedule type) => RebarXSheet2.Of(type, Title, Notes, 3, "v1");
 
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - Tolerance, expected + Tolerance);
 
