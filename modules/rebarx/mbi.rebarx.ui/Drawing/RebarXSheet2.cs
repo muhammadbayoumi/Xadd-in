@@ -642,7 +642,9 @@ namespace mbi.rebarx.ui.drawing
                 Labels.TryGetValue(id, out string label);
                 blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes.Count, revisions, references)));
             }
-            double over = blocks.Sum(b => b.Fills ? SheetBlocks.LabelBandMm : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
+            // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
+            double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
+            double over = blocks.Sum(b => b.Fills ? plan : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
             if (over > 1e-9) throw ListsTooLong(over);     // the hair's tolerance SheetBlocks.Stack allows
             IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn, blocks, SheetBlocks.GapMm);
 
@@ -738,6 +740,17 @@ namespace mbi.rebarx.ui.drawing
         // ISO 7200's identification zone dates the current revision (the owner's zones, #1106 -7902135497; ruling A on #755).
         private static string IssueDate(IReadOnlyList<Revision> revisions)
             => revisions.Count > 0 ? revisions[revisions.Count - 1].Date : null;
+
+        // The least height of a key plan block with piles to show (#1786), in mm: the 30 of its margins, and its rows of piles 6
+        // apart, where a dot (3.2) and its mark (1.8, standing 2.6 over the dot's centre) clear the dot above. It counts four
+        // rows at most, as the agreed blocks page's example has: a plan of more is drawn closer, as before. One row needs 34,
+        // where the north arrow's N (26.5 under the top) clears the caption (its top 7.2 over the foot). The 6 and the four
+        // rows are this session's own choice.
+        private static double KeyPlanLeastMm(IReadOnlyList<KeyPlanPile> keyPlan)
+        {
+            int rows = keyPlan.Select(k => k.Pile.Row.Y.Value).Distinct().Count();
+            return Math.Max(34, 30 + 6 * (Math.Min(rows, 4) - 1));
+        }
 
         // The key plan block (the agreed blocks page, blk:187-199; #736): each pile the schedule's key plan shows as a dot with
         // its mark, the type's own filled and any other open, scaled to fit the room and centred in it, north up; a north arrow
