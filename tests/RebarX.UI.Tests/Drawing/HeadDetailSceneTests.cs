@@ -119,6 +119,60 @@ namespace RebarX.UI.Tests.Drawing
                 Near((cap.Value - embedment + 3 * detail.Transform.Ratio) / 1000, Assert.Single(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP").Anchor.Y);
         }
 
+        // #1802: a pile of the zones given, H25 bars, under a 1500 mm cap or none.
+        private static PileTypeSchedule Ties(IEnumerable<SpiralZoneRow> spirals, IEnumerable<RingZoneRow> rings, bool cap = true, double diameter = 1200)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 75),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals, rings,
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -11.6, cap: cap ? "PC1" : null) },
+                cap ? new[] { new PileCapRow(0, "PC1", 1500) } : null);
+            return PileSchedule.Build(project).Types.Single();
+        }
+
+        public static IEnumerable<object[]> FirstTies()
+        {
+            SpiralZoneRow Spiral(int row, double from, double to) => new SpiralZoneRow(row, "P1", from, to, 12, 150);
+            RingZoneRow Ring(int row, double from, double to) => new RingZoneRow(row, "P1", from, to, 20, 2000);
+            SpiralZoneRow[] spiral = { Spiral(0, 0, 9000) }, twoSpirals = { Spiral(0, 0, 40), Spiral(1, 40, 9000) };
+            RingZoneRow[] rings = { Ring(0, 0, 9000) }, twoRings = { Ring(0, 0, 40), Ring(1, 40, 9000) };
+            foreach (bool cap in new[] { true, false })
+                foreach (double diameter in new[] { 1200.0, 2000.0 })
+                {
+                    yield return new object[] { Ties(spiral, rings, cap, diameter), "75" };
+                    yield return new object[] { Ties(spiral, new RingZoneRow[0], cap, diameter), "75" };
+                }
+            // A first zone too short to make a ring or a turn: the core starts the next one at 75 too (#1561).
+            yield return new object[] { Ties(twoSpirals, new RingZoneRow[0]), "75" };
+            yield return new object[] { Ties(twoSpirals, twoRings), "75" };
+        }
+
+        [Theory]
+        [MemberData(nameof(FirstTies))]
+        public void The_first_ring_and_turn_are_dimensioned_from_the_cut_off(PileTypeSchedule type, string text)
+        {
+            Viewport detail = Detail(type);
+            double first = type.Rings.Select(r => r.At).Concat(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => b.From)).Min();
+            // No cap's thickness and no projection goes under the cut-off, but the cap's embedment: this one starts on it.
+            Dimension dimension = Assert.Single(Drawn<Dimension>(detail, "head.texts"), d => Math.Abs(d.From.Y) < 1e-9);
+            Near(-first / 1000, dimension.To.Y);
+            Assert.Equal(text, dimension.Text);
+            // A line drawn there ends on: the first ring, or the helix's start.
+            Near(-first / 1000, detail.Scene.Layers.Where(l => l.Id == "head.ring" || l.Id == "head.spiral").SelectMany(l => l.Primitives).Max(p => p.Bounds.MaxY));
+            // Its text hangs under the cap and the line, clear of the pile's face, and its line stands under the projection's.
+            double soffit = type.Cap == null ? 0 : -type.Cap.Embedment / 1000;
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            var words = new Label(dimension.Entity, dimension.TextAt.Value, dimension.Text, dimension.Size, dimension.Unit, LabelAlignment.BottomCentre, 0, dimension.Role, true);
+            Bounds paper = RebarXSheet2Tests.OnPaper(detail, words, font);
+            Assert.True(paper.MaxY < detail.Transform.ToPaper(new Point2(0, soffit)).Y, "under the cap");
+            Assert.True(paper.MaxX < detail.Transform.ToPaper(new Point2(-type.Row.Diameter / 2000, 0)).X, "left of the pile");
+            Dimension projection = Assert.Single(Drawn<Dimension>(detail, "head.texts"), d => Math.Abs(d.To.Y) < 1e-9 && d.From.Y > 0);
+            Near(projection.From.X + projection.Offset, dimension.From.X + dimension.Offset);
+            Near(dimension.From.X + dimension.Offset, dimension.TextAt.Value.X);
+            AssertStandsInside(detail);
+        }
+
         [Fact]
         public void A_bundle_s_bars_stand_side_by_side_at_its_place_as_the_section_draws_them()
         {
@@ -175,7 +229,7 @@ namespace RebarX.UI.Tests.Drawing
         public void The_cap_s_thickness_and_the_bars_projection_are_measured_where_they_are_drawn()
         {
             Dimension[] dims = Drawn<Dimension>(Detail(Pile()), "head.texts").ToArray();
-            Assert.Equal(new[] { "1500", "1000" }, dims.Select(d => d.Text));
+            Assert.Equal(new[] { "1500", "1000", "75" }, dims.Select(d => d.Text));
             Near(1.425, dims[0].From.Y);                    // the cap's top, 1500 less the head's 75 over the cut-off
             Near(-0.075, dims[0].To.Y);                     // its soffit
             Near(1.0, dims[1].From.Y);                      // 40 x 25 mm over the cut-off
@@ -252,7 +306,7 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = Texts(detail);
             Assert.Contains("CUT-OFF \u22122.500", texts);
             Assert.DoesNotContain(texts, t => t.StartsWith("CAP TOP", StringComparison.Ordinal) || t.StartsWith("SOFFIT", StringComparison.Ordinal) || t.StartsWith("PILE", StringComparison.Ordinal));
-            Assert.Equal("1000", Assert.Single(Drawn<Dimension>(detail, "head.texts")).Text);
+            Assert.Equal(new[] { "1000", "75" }, Drawn<Dimension>(detail, "head.texts").Select(d => d.Text));
             Near(0, Assert.Single(Drawn<Polygon>(detail, "head.concrete")).Bounds.MaxY);       // the pile alone, to its cut-off
         }
 
