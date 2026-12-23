@@ -501,6 +501,8 @@ namespace RebarX.UI.Tests
         [InlineData(BarRole.Ring, "Not from the code: blank = 72d, as a spiral under 20 mm; a welded ring takes its weld")]
         public void A_lap_s_Source_says_the_blank_of_the_project_s_own_grades(BarRole role, string source)
         {
+            // One number where both sizes take it.
+            Assert.EndsWith("(f'c 60, fy 420): blank = 48d", RebarXSettings.LapSource(BarRole.Spiral, new LapGrades("420", "C60/75")));
             Assert.Equal(source, RebarXSettings.LapSource(role, new LapGrades("B500B", "C25/30")));
         }
 

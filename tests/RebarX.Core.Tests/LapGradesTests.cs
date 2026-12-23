@@ -95,6 +95,7 @@ namespace RebarX.Core.Tests
         [InlineData("25/30", 25, ConcreteReading.Cylinder)]
         [InlineData("C40", 32, ConcreteReading.Cube)]
         [InlineData("40 N/mm2", 32, ConcreteReading.Cube)]
+        [InlineData("40 N/mm²", 32, ConcreteReading.Cube)]
         [InlineData("37.5", 30, ConcreteReading.Cube)]
         [InlineData("C45", 35, ConcreteReading.Cube)]
         [InlineData("C20", 16, ConcreteReading.Cube)]
