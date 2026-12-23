@@ -1,0 +1,74 @@
+@@@ EDIT the ninth break run and round 6's red first
+@@@ OLD
+    fail("the legend's break run: %s, M1 against both, then M2, M3 and M4 expected" % [(b[0], b[2]) for b in BREAKS8])
+@@@ NEW
+    fail("the legend's break run: %s, M1 against both, then M2, M3 and M4 expected" % [(b[0], b[2]) for b in BREAKS8])
+# The ninth (stage 5 round 6's return to stage 4): its fix broken ten ways, five in the row and five in Cage's line, each run
+# against the tests that should catch it; the fourth twice, against the row's tests and against Cage's line tests. Each
+# break must have landed (its diff one line, in the file the page names) and turned its tests red.
+broken9_run = pathlib.Path(a.broken9).read_text(encoding="utf-8-sig")
+brk9_sha = re.search(r"broken ten ways at ([0-9a-f]{7,}),", broken9_run)
+if not brk9_sha or (not TESTS_SHA.startswith(brk9_sha.group(1)) and not brk9_sha.group(1).startswith(TESTS_SHA)):
+    fail("round 6's break run is not at the row's tests' commit (%s)" % TESTS_SHA)
+BREAKS9 = []
+for part in re.split(r"^=== ", broken9_run, flags=re.M)[1:]:
+    head = re.match(r"(T\d+) made: (.+?)\s+\[tests/([\w.]+)::(.+?)\]", part)
+    landed = re.search(r"^diff: (\d+)\t(\d+)\t(\S+)$", part, re.M)
+    res = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", part)
+    if not head or not landed or not res:
+        fail("round 6's break run: a part without its break, its diff or a failed run: %r" % part[:60])
+        continue
+    if (landed.group(1), landed.group(2)) != ("1", "1"):
+        fail("round 6's break %s changed %s lines for %s, one expected" % (head.group(1), landed.group(2), landed.group(1)))
+    in_row = int(head.group(1)[1:]) <= 5
+    if landed.group(3).rsplit("/", 1)[-1] != ("ChoiceRow.cs" if in_row else "RebarXContent.cs"):
+        fail("round 6's break %s was made in %s, which the page does not say" % (head.group(1), landed.group(3)))
+    if res.group(1) == "0":
+        fail("round 6's break %s turned no test red" % head.group(1))
+    BREAKS9.append((head.group(1), head.group(2), head.group(3), landed.group(3), res.group(1), res.group(4)))
+PLAN9 = [("T%d" % n, "Platform.Tests") for n in range(1, 5)] + [("T4", "RebarX.UI.Tests"), ("T5", "Platform.Tests")] + [
+    ("T%d" % n, "RebarX.UI.Tests") for n in range(6, 11)]
+if [(b[0], b[2]) for b in BREAKS9] != PLAN9:
+    fail("round 6's break run: %s, T1 to T5 against the row's tests, T4 also and T6 to T10 against Cage's, expected" % [
+        (b[0], b[2]) for b in BREAKS9])
+if not re.search(r"^status after: $", broken9_run, re.M):
+    fail("round 6's break run did not leave the files as they were")
+# Round 6's new tests, run first on the code before its fix, and again after it: red, then green, on the same tests.
+red9_run = pathlib.Path(a.red9).read_text(encoding="utf-8-sig")
+green9_run = pathlib.Path(a.green9).read_text(encoding="utf-8-sig")
+red9_code = re.search(r"whose code is ([0-9a-f]{7,})'s", red9_run)
+green9_sha = re.search(r"committed as ([0-9a-f]{7,})", green9_run)
+RESULT = r"(Passed|Failed)!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)"
+
+
+def runs_of(text):
+    """Each run of a red-and-green record: its tests' filter, then its result."""
+    found = {}
+    for part in re.split(r"^=== ", text.split("# each failure's message")[0], flags=re.M)[1:]:
+        spec = part.split("\n", 1)[0].strip()
+        res = re.search(RESULT, part)
+        if res:
+            found[spec] = (res.group(1), int(res.group(2)), int(res.group(5)))
+    return found
+
+
+red9, green9 = runs_of(red9_run), runs_of(green9_run)
+LOOKS9 = "tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook"
+CAGE9 = "tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_line"
+if sorted(red9) != sorted([LOOKS9, CAGE9]) or sorted(green9) != sorted(red9):
+    fail("round 6's red and green runs: %s and %s, the look tests and Cage's line tests each expected" % (
+        sorted(red9), sorted(green9)))
+else:
+    for spec in red9:
+        if red9[spec][0] != "Failed" or red9[spec][1] == 0:
+            fail("round 6's tests did not fail first: %s" % spec)
+        if green9[spec][0] != "Passed" or green9[spec][1] != 0 or green9[spec][2] != red9[spec][2]:
+            fail("round 6's tests did not all pass after the fix, the same tests: %s" % spec)
+if not red9_code or not green9_sha or not TESTS_SHA.startswith(green9_sha.group(1)[:7]):
+    fail("round 6's red run names no code, or its green run is not at the row's tests' commit (%s)" % TESTS_SHA)
+RED9_FAILED = re.findall(r"^\s+Failed (?:Platform\.Tests\.Window\.ChoiceRowLookTests|RebarX\.UI\.Tests\.RebarXEditingTests)\."
+                         r"(\w+)(?:\(theme: \"([\w.]+)\"\))? \[", red9_run.split("# each failure's message")[0], re.M)
+RED9_THEMES = sorted(t for n, t in RED9_FAILED if n == "Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place")
+if RED9_THEMES != ["clay.dark", "clay.light", "supabase.dark", "supabase.light"]:
+    fail("round 6's red run: the look test failed in %s, the four packs and not the contrast theme expected" % RED9_THEMES)
+@@@ END

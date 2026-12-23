@@ -175,6 +175,17 @@ namespace mbi.platform.hosting
         /// <exception cref="InvalidOperationException">The window has no view yet, or draws none (a host made without one).</exception>
         /// <exception cref="ObjectDisposedException">The window is gone.</exception>
         DrawingCanvas CreateCanvas(string caption);
+
+        /// <summary>
+        /// Makes a row that chooses one of a few choices, labelled <paramref name="label"/>, drawn as the window draws: in its
+        /// colours, at its DPI, and again when either changes (#1299 part c, Cage's pile type). Dock it in a page's or a tab's
+        /// body, which the window owns and disposes. UI thread, from <see cref="IShellContent.CreatePageBody"/> or
+        /// <see cref="IShellContent.CreateTabBody"/> on, as <see cref="CreateTable"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="label"/> is null, empty or white space.</exception>
+        /// <exception cref="InvalidOperationException">The window has no view yet, or draws none (a host made without one).</exception>
+        /// <exception cref="ObjectDisposedException">The window is gone.</exception>
+        ChoiceRow CreateChoiceRow(string label);
     }
 
     /// <summary>
@@ -199,6 +210,58 @@ namespace mbi.platform.hosting
         /// that has no tabs to show, or none at all, does nothing.
         /// </summary>
         public static void ShowTab(this IShellContext context, string tabId) => (context as IShellTabs)?.ShowTab(tabId);
+    }
+
+    /// <summary>
+    /// The window's pages, as a content may open one (#1438): the shell's own context gives it beside
+    /// <see cref="IShellContext"/>, as <see cref="IShellTabs"/> is, so that the contexts tests and the gallery make need
+    /// nothing more. A content asks through <see cref="ShellContextPages.ShowPage"/>.
+    /// </summary>
+    public interface IShellPages
+    {
+        /// <summary>
+        /// Opens the content's page of that id in C, as a press of its row in B1b does. A page the content does not hold opens
+        /// nothing. UI thread; does nothing before the window is shown or after it is gone.
+        /// </summary>
+        void ShowPage(string pageId);
+    }
+
+    /// <summary>The page a content asks the window to open (#1438).</summary>
+    public static class ShellContextPages
+    {
+        /// <summary>
+        /// Asks the window to open <paramref name="pageId"/> (<see cref="IShellPages.ShowPage"/>); a context that has no pages
+        /// to open, or none at all, does nothing.
+        /// </summary>
+        public static void ShowPage(this IShellContext context, string pageId) => (context as IShellPages)?.ShowPage(pageId);
+    }
+
+    /// <summary>
+    /// The window's list of findings, as a content may ask for one for a body (#1438): the shell's own context gives it beside
+    /// <see cref="IShellContext"/>, as <see cref="IShellTabs"/> is. The list is the view's, as a table is
+    /// (<see cref="IShellContext.CreateTable"/>): in its theme and at its DPI, kept so at each change of either.
+    /// </summary>
+    public interface IShellFindings
+    {
+        /// <summary>
+        /// A list of <paramref name="findings"/>, following them at each change; <paramref name="place"/> gives each row's
+        /// line of where the finding is, or null for none; <paramref name="options"/> say which rows go somewhere, the words
+        /// of the banner while the module's checks gave nothing, and how they run again, or null for the words that name no
+        /// module. UI thread, from a page's or a tab's body.
+        /// </summary>
+        FindingsList CreateFindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options);
+    }
+
+    /// <summary>The list of findings a content's context makes (#1438).</summary>
+    public static class ShellContextFindings
+    {
+        /// <summary>
+        /// The window's list of <paramref name="findings"/> (<see cref="IShellFindings.CreateFindingsList"/>), or null where the
+        /// context makes none.
+        /// </summary>
+        public static FindingsList CreateFindingsList(this IShellContext context, IFindingsView findings, Func<Finding, string> place,
+                                                      FindingsListOptions options = null)
+            => (context as IShellFindings)?.CreateFindingsList(findings, place, options);
     }
 
     /// <summary>

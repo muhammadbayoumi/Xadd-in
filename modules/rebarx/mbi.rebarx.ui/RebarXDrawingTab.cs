@@ -44,6 +44,9 @@ namespace mbi.rebarx.ui
         private const int SectionHeightDip = 240;
         // The sheet's canvas: as high as the elevation's, so the A1 shows whole across the pane. The session's own value.
         private const int SheetHeightDip = 480;
+        // A sheet's canvas while it says why there is no sheet (#1748): room for the sentence on four lines, and short enough
+        // to be whole in the smallest window's pane. This session's own value, from the gallery's 600 x 400 picture.
+        internal const int NoSheetHeightDip = 120;
 
         /// <summary>The accessible name of the group of the tab's two views.</summary>
         internal const string ViewPickerName = "View";
@@ -109,9 +112,12 @@ namespace mbi.rebarx.ui
         private TabRead _read;
         private string _sheetMark;
         private Sheet _sheet;
+        // Why that mark has no sheet 2 (NoSheetText), or null where it has one.
+        private string _noSheet;
         // The sections sheet of the mark last asked of (#1521), kept as the sheet 2 is.
         private string _sectionsMark;
         private Sheet _sectionsSheet;
+        private string _noSectionsSheet;
         // The timer that takes "Saved …" from the status line again.
         private Timer _savedTimer;
 
@@ -132,9 +138,9 @@ namespace mbi.rebarx.ui
             _reads = reads;
             _statusChanged = statusChanged;
             // No confirm: the save dialog is the question. Each acts only while the chosen type has a sheet.
-            Export = new PageAction(ExportPdfAction, ExportPdfText, null, new ButtonAction(() => Run(false), HasSheet), new[]
+            Export = new PageAction(ExportPdfAction, ExportPdfText, null, new ButtonAction(() => Run(false), HasSheet, WhyNoExport), new[]
             {
-                new PageAction(ExportCadAction, ExportCadText, null, new ButtonAction(() => Run(true), HasSheet)),
+                new PageAction(ExportCadAction, ExportCadText, null, new ButtonAction(() => Run(true), HasSheet, WhyNoExport)),
             });
         }
 
@@ -218,8 +224,10 @@ namespace mbi.rebarx.ui
             _read = null;
             _sheetMark = null;
             _sheet = null;
+            _noSheet = null;
             _sectionsMark = null;
             _sectionsSheet = null;
+            _noSectionsSheet = null;
             try
             {
                 _read = ReadOf(reads);
@@ -405,19 +413,20 @@ namespace mbi.rebarx.ui
             ShowView();
         }
 
-        // The type chosen in the list, drawn. When the export can act on one type and not on the other, the window redraws,
-        // so the split follows the type: it acts only on a type with a sheet.
+        // The type chosen in the list, drawn. When the export can act on one type and not on the other, or is off for another
+        // reason (#1748), the window redraws, so the split follows the type: it acts only on a type with a sheet.
         private void Choose()
         {
             if (_drawings == null || _picker == null || _picker.SelectedIndex < 0) return;
             bool hadSheet = Exportable(_shownMark);
+            string was = WhyNoExport(_shownMark);
             Show(_drawings.Types[_picker.SelectedIndex]);
-            if (HasSheet() != hadSheet) _context?.Redraw();
+            if (HasSheet() != hadSheet || WhyNoExport() != was) _context?.Redraw();
         }
 
         // The view chosen: the elevation and the sections, or in their place the chosen type's sheet 2, or its sections sheet,
         // on the sheet's canvas, capped for paper (a sheet's world unit is the millimetre, #1167 -7902199164; #1306 item 2). A
-        // type with no such sheet shows the canvas's empty words.
+        // type with no such sheet says so there, and why (NoSheetText, #1748).
         private void ShowView()
         {
             if (_sheetChoice == null || _elevation == null) return;
@@ -438,6 +447,7 @@ namespace mbi.rebarx.ui
             _sheetCanvas.Visible = true;
             Sheet shown = sections ? SectionsSheetOf(_shownMark) : SheetOf(_shownMark);
             Scene scene = null;
+            string none = shown != null ? null : sections ? _noSectionsSheet : _noSheet;
             try
             {
                 if (shown != null) scene = SheetScene.Of(shown);
@@ -446,8 +456,11 @@ namespace mbi.rebarx.ui
             {
                 _context?.Log?.Warning("RebarX could not show sheet " + (sections ? SectionsSheet : "2") + " of pile type " + _shownMark
                                        + " (" + ex.GetType().Name + ").");
+                none = DrawingCanvas.FailureText;
             }
+            _sheetCanvas.NoSceneText = none;
             _sheetCanvas.Scene = scene;
+            FitHeight(_sheetCanvas, SheetHeightDip);
         }
 
         // Sets the canvases' scenes and names to the type's, making the section canvases again when their count differs. A
@@ -505,7 +518,8 @@ namespace mbi.rebarx.ui
 
         private static void FitHeight(DrawingCanvas canvas, int heightDip)
         {
-            int height = DpiScale.ToPixels(heightDip, canvas.Dpi);
+            bool words = canvas.Scene == null && canvas.NoSceneText != null;
+            int height = DpiScale.ToPixels(words ? NoSheetHeightDip : heightDip, canvas.Dpi);
             if (canvas.Height != height) canvas.Height = height;
         }
 
@@ -535,6 +549,62 @@ namespace mbi.rebarx.ui
         internal static string SectionsSheetCaption(string mark) => SectionsSheetView + ", " + mark;
 
         // ---- Sheet 2 and its export (#1315) ----
+
+        /// <summary>
+        /// Why a type has no sheet, in words for the user (#1748; #296 may reword them): the view of the sheet says it in the
+        /// drawing's place, and the export gives it as the reason it is off. It names a cause only where the refusal is one of
+        /// that kind. The refusal's own message stays out: it names boxes of the sheet, and may hold a cell's text.
+        /// </summary>
+        /// <param name="mark">The type's mark.</param>
+        /// <param name="sheet">The sheet as its view names it: «Sheet 2».</param>
+        /// <param name="type">The type's schedule.</param>
+        /// <param name="refusal">What the sheet's making threw.</param>
+        internal static string NoSheetText(string mark, string sheet, PileTypeSchedule type, Exception refusal)
+        {
+            string why = RebarXSheet2.IsNoFit(refusal) ? "its drawings don't fit on the sheet"
+                : !Scene.TakesExaggeration(RebarXSheet2.ElevationExaggeration(type)) ? "its Cage length is too long or too short to draw on the sheet"
+                : "RebarX couldn't draw it";
+            return mark + " has no " + sheet + ": " + why + ".";
+        }
+
+        /// <summary>
+        /// Why a type has no sheet where the lists beside the drawings overfill their column: it names the list whose
+        /// shortening is enough, either one where each is, or both where neither is (#1776 item 1).
+        /// </summary>
+        /// <param name="mark">The type's mark.</param>
+        /// <param name="sheet">The sheet as its view names it: «Sheet 2».</param>
+        /// <param name="over">How much more height the blocks need than their column has, in mm.</param>
+        /// <param name="references">How many references are typed.</param>
+        /// <param name="projectLines">How many lines of the notes block the project's notes take, their heading included.</param>
+        internal static string ListsTooLongText(string mark, string sheet, double over, int references, int projectLines)
+        {
+            bool byReferences = SheetBlockContent.ReferencesHeightMm(references) - SheetBlockContent.ReferencesHeightMm(0) >= over;
+            bool byNotes = SheetBlockContent.NotesHeightMm(projectLines) - SheetBlockContent.NotesHeightMm(0) >= over;
+            const string table = "the References table", notes = "Project notes in Settings";
+            string shorten = byReferences == byNotes ? table + (byReferences ? " or " : " and ") + notes : byReferences ? table : notes;
+            return mark + " has no " + sheet + ": the lists beside the drawings don't fit on it. Shorten " + shorten + ".";
+        }
+
+        // The words of a sheet's refusal: the lists' where they are too long, or else NoSheetText's.
+        private static string WhyNoSheet(string mark, string sheet, PileTypeSchedule type, TabRead project, Exception refusal)
+        {
+            double? over = RebarXSheet2.ListsOver(refusal);
+            if (over == null) return NoSheetText(mark, sheet, type, refusal);
+            int projectLines = SheetNotes.Lines(type, project.Preferences, project.Notes).Count
+                             - SheetNotes.Lines(type, project.Preferences, Array.Empty<string>()).Count;
+            return ListsTooLongText(mark, sheet, over.Value, project.References.Count, projectLines);
+        }
+
+        // Why the export is off for the chosen type: the reason of the first of its sheets that does not compose, as it writes
+        // them together or not at all. Null, the window's own words, where no type is chosen or the reads are not usable.
+        private string WhyNoExport() => WhyNoExport(ChosenMark());
+
+        private string WhyNoExport(string mark)
+        {
+            if (mark == null || Current(ReadsShown()) == null) return null;
+            if (SheetOf(mark) == null) return _noSheet;
+            return NeedsSectionsSheet(mark) && SectionsSheetOf(mark) == null ? _noSectionsSheet : null;
+        }
 
         // Whether the chosen type's sheets compose: the split's condition.
         private bool HasSheet() => Exportable(ChosenMark());
@@ -569,6 +639,7 @@ namespace mbi.rebarx.ui
             if (_sheetMark == mark) return _sheet;
             _sheetMark = mark;
             _sheet = null;
+            _noSheet = null;
             PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             if (type == null) return null;
             try
@@ -584,6 +655,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _context?.Log?.Warning("RebarX has no sheet 2 of pile type " + mark + " (" + ex.GetType().Name + ").");
+                _noSheet = WhyNoSheet(mark, SheetView, type, project, ex);
             }
             return _sheet;
         }
@@ -598,6 +670,7 @@ namespace mbi.rebarx.ui
             if (_sectionsMark == mark) return _sectionsSheet;
             _sectionsMark = mark;
             _sectionsSheet = null;
+            _noSectionsSheet = null;
             PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
             if (type == null || !RebarXSheet3.Needed(type)) return null;
             try
@@ -610,6 +683,7 @@ namespace mbi.rebarx.ui
             {
                 // The type alone: a message may hold a cell's text.
                 _context?.Log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + mark + " (" + ex.GetType().Name + ").");
+                _noSectionsSheet = WhyNoSheet(mark, SectionsSheetView, type, project, ex);
             }
             return _sectionsSheet;
         }

@@ -156,7 +156,7 @@ internal static class Program
         return O("mark", type.Mark, "diameter", type.Row.Diameter, "cover", type.Cover, "cage", type.Row.CageLength,
                  "piles", type.Piles, "test", type.Row.TestPile == TestPile.Yes, "blocked", type.Blocked.Select(r => r.ToString()).ToList(),
                  "spiral_inside", type.SpiralInsideDiameter, "kg_per_pile", type.KgPerPile, "kg_total", type.KgTotal,
-                 "cap", type.Cap == null ? null : O("thickness", type.Cap.Thickness, "embedment", type.Cap.Embedment, "cut_off", type.Cap.CutOff),
+                 "cap", type.Cap == null ? null : O("thickness", type.Cap.Thickness, "embedment", type.Cap.Embedment, "cut_off", type.CutOff),
                  "bars", type.Bars.Select(b => O("mark", b.Mark, "role", b.Role.ToString(), "shape", b.ShapeCode, "type", b.Type,
                                                  "bar", b.Bar, "length", b.Length, "per_pile", b.PerPile, "piles", b.Piles,
                                                  "total", b.Total, "a", b.A, "b", b.B, "c", b.C, "from", b.From, "to", b.To,

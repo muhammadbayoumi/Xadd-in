@@ -130,6 +130,7 @@ namespace mbi.rebarx.ui
                 [Length] = ("Length", Millimetres),
                 [PileTables.Count] = ("Count", null),
                 [PileTables.Bar] = ("Bar", Millimetres),
+                [PileTables.BarsPerBundle] = ("Bars per bundle", null),
                 [PileTables.Pitch] = ("Pitch", Millimetres),
                 [PileTables.Spacing] = ("Spacing", Millimetres),
                 [PileTables.Pile] = ("Pile", null),
@@ -230,6 +231,9 @@ namespace mbi.rebarx.ui
                 // its place.
                 Option<BarsPastZoneChange>(PileTables.BarsPastZoneChange),
                 Number(PileTables.BarsPastZoneChangeLength, required: false),
+                // How far apart the laps of a bundle's bars are (#1501), in the words of the owner's decision (#1494
+                // -7955087371). Appended last, so every column before it keeps its place.
+                Option<BundleLapStagger>(PileTables.BundleLapStagger, StaggerName, header: "Stagger of the laps in a bundle"),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -244,8 +248,14 @@ namespace mbi.rebarx.ui
                 Number(PileTables.BottomCover, required: false),     // #1304, appended last
             }, PileTables.Type);
 
-            LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars"),
-                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar)), PileTables.Type, Zone);
+            // How many of a zone's bars stand side by side as one bundle (#1501, the owner's «A · حزم بوصلات متخالفة (موصى به)»,
+            // #1494 -7955087371): blank or 1 is single bars. Appended last, so every column before it keeps its place.
+            LongitudinalZones = Add(PileTables.Longitudinal, Zones("longitudinal bars") + " Its " + Header(PileTables.Count)
+                                    + " is every bar, bundled or not; " + Header(PileTables.BarsPerBundle)
+                                    + " is 2 or 3 where they stand side by side in bundles, and blank for single bars.",
+                                    ZoneColumns(Number(PileTables.Count), Number(PileTables.Bar))
+                                        .Concat(new[] { Number(PileTables.BarsPerBundle, required: false) }).ToArray(),
+                                    PileTables.Type, Zone);
 
             SpiralZones = Add(PileTables.Spiral, Zones("spiral"),
                               ZoneColumns(Number(PileTables.Bar), Number(PileTables.Pitch)), PileTables.Type, Zone);
@@ -461,7 +471,13 @@ namespace mbi.rebarx.ui
 
         private static Column[] ZoneColumns(Column first, Column second)
         {
-            return new[] { Mark(PileTables.Type), Number(Zone), Number(Length), first, second };
+            return new[]
+            {
+                Mark(PileTables.Type),
+                // No. names a zone and is no quantity, so it stands on the left, as concept v26 has it (#1694).
+                new Column(Zone, new ColumnSpec(Header(Zone), ColumnType.Number, required: true, Named[Zone].Unit, side: ColumnSide.Left)),
+                Number(Length), first, second,
+            };
         }
 
         /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>
@@ -553,18 +569,22 @@ namespace mbi.rebarx.ui
         /// a finding: it takes that choice too (#278 item 11). An option whose values are names people already write, such as
         /// a standard's "BS 8666:2005" (#669), gives them in <paramref name="name"/> in place of the words. A
         /// <paramref name="required"/> option is a row's key, such as a party's Role (#1264): a blank cell is a finding, and
-        /// it has no starting value.
+        /// it has no starting value. A <paramref name="header"/> takes the place of the name in words, where the owner gave one.
         /// </summary>
-        private static Column Option<T>(string core, Func<T, string> name = null, bool required = false) where T : struct, Enum
+        private static Column Option<T>(string core, Func<T, string> name = null, bool required = false, string header = null) where T : struct, Enum
         {
             Func<T, string> text = name ?? (v => Words(v.ToString()));
             var choices = Enum.GetValues(typeof(T)).Cast<T>()
                               .ToDictionary(text, v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
             string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
-            var spec = new ColumnSpec(Words(core), ColumnType.Choice, required, choices: words);
+            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words);
             CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
             return new Column(core, spec, start, choices);
         }
+
+        /// <summary>A bundle's stagger as Settings offers it, "1.3 laps" or "One lap" (#1501): a name has no way to write 1.3.</summary>
+        private static string StaggerName(BundleLapStagger stagger) =>
+            stagger == BundleLapStagger.OnePointThreeLaps ? "1.3 laps" : Words(stagger.ToString());
 
         /// <summary>A party's role as its Role cell offers it: the owner's words for his six blocks (#1106 -7891703007, #1264).</summary>
         private static string PartyRoleName(PartyRole role)

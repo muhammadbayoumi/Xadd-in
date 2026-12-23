@@ -1,0 +1,54 @@
+@@@ EDIT the open PRs, measured again at the head that holds #1630
+@@@ OLD
+# The open PRs that change a file this branch changes, and where each meets its lines, as measured (1299c-open-prs-r6.txt).
+@@@ NEW
+# The open PRs that change a file this branch changes, and where each meets its lines, as measured (1299c-open-prs-r7.txt).
+@@@ END
+@@@ EDIT #1605 now meets this branch in the Drawing tab's refill, and no open PR changes the row's files
+@@@ OLD
+for pr in (1605,):
+    if any(OPEN.get(pr, (False, {}))[1].values()):
+        fail("#%d now meets this branch, the text says it does not" % pr)
+@@@ NEW
+if 1605 in OPEN and {f: n for f, n in OPEN[1605][1].items() if n} != {"RebarXDrawingTab.cs": 1}:
+    fail("#1605 meets this branch elsewhere than the text says: %s" % OPEN[1605][1])
+for pr, (draft, files) in sorted(OPEN.items()):
+    if any(f.startswith("ChoiceRow") for f in files):
+        fail("#%d changes the row's own files, the text says no open PR does" % pr)
+@@@ END
+@@@ EDIT where the open PRs meet this branch, after main's #1630
+@@@ FROM
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>33c58b82</code>, "
+@@@ THROUGH
+        places(1599, "RebarXContent.cs"), places(1599, "RebarXScenarios.cs"), places(1626, "RebarXScenarios.cs")))
+@@@ NEW
+add("<li><strong>Other work on the same files:</strong> main is merged into this branch up to <code>0e05b212</code>. "
+    "Since round 5 that brought #1519 (the tables' value looks, <code>258718ad</code>) and #1562 (the legend line, "
+    "Cage's one From–to column, and Pile count derived, <code>33c58b82</code>), after #1545, #1535, #1534, #1515 "
+    "(<code>09ad5958</code>), #1448, #1475 and #1484; then #1630 (the legend line also names the kinds a page's other "
+    "parts show, <code>919c1127</code>), with #1602, #1601, #1546, #1585, #1588 and #1582 (<code>0e05b212</code>). Five "
+    "open PRs change a file this branch changes, measured with <code>gh</code> and <code>git</code> at %s: each PR's own "
+    "change is laid on the main this branch holds, and it meets this branch where one of its changes, with its three "
+    "lines of context, reaches a line this branch changes. #1607 (#1378's part 2) gives the tables and the Drawing tab "
+    "one shared read of the core's results, with #1598's fix, so a block table the reading refuses no longer counts as "
+    "read; the build takes that read for the line's mass and the drawings' left-out list, and this study's own read "
+    "goes, with the %s where #1607 meets it in <code>RebarXDrawingTab.cs</code>. In <code>RebarXContent.cs</code> they "
+    "meet at %s: among the fields, where #1607 adds one beside the zone views' field, which this branch changes, and "
+    "the row's, which it adds; and after the Drawing tab's refill on every change, where each adds a call (#1607 its "
+    "results, this branch its row). #1597 (the sections sheet) meets this branch at %s in "
+    "<code>RebarXDrawingTab.cs</code>, the fields of this study's own read, which go with it. #1605 (a draft) meets it "
+    "at %s there too: it splits the tab's refill in two where this study's own read is forgotten, which also goes at "
+    "the build. #1599 (the Issues tab, a draft) adds its list of findings to the window as this branch adds its rows: in "
+    "<code>WindowView.cs</code> they meet at the same %s (the list, the method that makes one, and the theme, DPI and "
+    "<code>Dispose</code> passes); it also meets this branch at %s in <code>ShellHost.cs</code>, %s in "
+    "<code>RebarXContent.cs</code> and %s in the gallery's <code>RebarXScenarios.cs</code>. #1626 (a draft) meets it at "
+    "%s in the gallery's file. The rest of these PRs' changes to this branch's files are in other lines. Whichever "
+    "merges second merges main in and settles where they meet. No open PR touches <code>ChoiceRow.cs</code> or its "
+    "tests. The line's «cover» is the Cover column, as its header says; Bottom cover, which #1475 added, is not on the "
+    "line, as the task's line has none.</li></ul></section>" % (
+        open_when.group(1) if open_when else "?",
+        places(1607, "RebarXDrawingTab.cs", 1), places(1607, "RebarXContent.cs", 2),
+        places(1597, "RebarXDrawingTab.cs", 1), places(1605, "RebarXDrawingTab.cs", 1), places(1599, "WindowView.cs", 5),
+        places(1599, "ShellHost.cs"), places(1599, "RebarXContent.cs"), places(1599, "RebarXScenarios.cs"),
+        places(1626, "RebarXScenarios.cs")))
+@@@ END

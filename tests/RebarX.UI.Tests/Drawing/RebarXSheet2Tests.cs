@@ -687,6 +687,47 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
+        // #1734: a bar's words give its mark in brackets, «(01) \u00B7 12 H25», and are the longer for them.
+        // Beside the bars, in the elevation's callouts and under the details, they print whole and over no other label of their view.
+        // The last two are wide piles without a cap, at 1:20, whose callouts reach nearest the view's edge: the first with two sizes
+        // of main bars, so that a ring zone names two marks. Their last digit was cut, «@2000» printing as «@200» (#1743's gate).
+        [InlineData(800.0, 9000.0, 1500.0, 25.0)]
+        [InlineData(1200.0, 18000.0, 1500.0, 25.0)]
+        [InlineData(1500.0, 30000.0, null, 25.0)]
+        [InlineData(2500.0, 18000.0, 1500.0, 25.0)]
+        [InlineData(2480.0, 18000.0, null, 20.0)]
+        [InlineData(2700.0, 18000.0, null, 25.0)]
+        public void Sheet2_EveryBarsWords_PrintInFull_ClearOfEachOther(double diameter, double cage, double? cap, double lower)
+        {
+            PileTypeSchedule type = Type(diameter, cage,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, cage / 2, 20, 25), new LongitudinalZoneRow(1, "P1", cage / 2, cage, 10, lower) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage / 2, 12, 100), new SpiralZoneRow(1, "P1", cage / 2, cage, 12, 150) }, cap);
+            PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
+            var slots = new List<string>();
+            foreach (Viewport viewport in sheet.Viewports)
+            {
+                List<Label> texts = viewport.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Unit == SizeUnit.Paper).ToList();
+                foreach (Label words in texts.Where(l => l.Text.StartsWith("(", StringComparison.Ordinal)))
+                {
+                    Bounds box = OnPaper(viewport, words, font);
+                    string where = viewport.Id + ": " + words.Text + " " + box;
+                    Assert.True(viewport.Paper.Contains(box), where + " in " + viewport.Paper);
+                    foreach (Label other in texts.Where(l => l != words))
+                    {
+                        Bounds its = OnPaper(viewport, other, font);
+                        Assert.False(box.MinX < its.MaxX && its.MinX < box.MaxX && box.MinY < its.MaxY && its.MinY < box.MaxY, where + " over " + other.Text + " " + its);
+                    }
+                    slots.Add(viewport.Id);
+                }
+            }
+            Assert.Contains(RebarXSheet2.MainBarsSlot, slots);
+            Assert.Contains(RebarXSheet2.ElevationId, slots);
+            Assert.Contains(slots, slot => slot != RebarXSheet2.MainBarsSlot && slot != RebarXSheet2.ElevationId);      // a detail's
+        }
+
+        [Theory]
         // #1707's gate: at 1:20 the sections of a pile this wide leave no room for the heading beside them. Its sheet printed before
         // the heading took any, and still does, without it; a narrower one has both.
         [InlineData(3500.0, true)]
@@ -1094,7 +1135,7 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_TooManyReferences_AreRefused()
         {
-            // So many references that the blocks do not fit the column are refused by the stack (SheetBlocks.Stack), as too
+            // So many references that the blocks do not fit the column are refused by the sheet's paper space, as too
             // many notes are (Sheet2_NothingOverlaps_AndAllInsideTheFrame).
             IReadOnlyList<Reference> references = Enumerable.Range(0, 200).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
 
@@ -1195,6 +1236,50 @@ namespace RebarX.UI.Tests.Drawing
             }
             // No two piles of the grid share a place.
             Assert.Equal(24, markers.Select(m => m.Point).Distinct().Count());
+        }
+
+        [Theory]
+        [InlineData(1, 34, 5)]
+        [InlineData(2, 36, 6)]
+        [InlineData(3, 42, 7)]
+        [InlineData(4, 48, 8)]
+        public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
+        {
+            // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least as tall
+            // as its rows of piles need (6 mm apart, and its 30 mm of margins; one row, 34 mm). It was left empty just before
+            // the refusal (#1786). A plan of few rows keeps less room, so no sheet whose plan reads is refused for it.
+            PileSchedule schedule = Schedule(Grid().Take(6 * rows).ToArray());
+            PileTypeSchedule type = schedule.Types.Single(t => t.Mark == "P1");
+            int withPlan = References(type, schedule.KeyPlan(type), paper =>
+            {
+                Assert.Equal(6 * rows, Markers(paper).Length);
+                Assert.True(Frame(paper, KeyPlanLabel).Height >= least - 1e-9);
+            });
+
+            // A type with no pile to show keeps the room it had: its block is empty anyway, and it takes more references.
+            int without = References(type, new KeyPlanPile[0], paper => Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan"));
+            Assert.Equal(fewer, without - withPlan);
+        }
+
+        // How many references the type's sheet takes, each sheet on the way checked.
+        private static int References(PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan, Action<Scene> check)
+        {
+            for (int count = 0; count < 200; count++)
+            {
+                Reference[] references = Enumerable.Range(0, count).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
+                Scene paper;
+                try
+                {
+                    paper = RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, keyPlan, 3, "v1").Viewports[0].Scene;
+                }
+                catch (ArgumentException refusal)
+                {
+                    Assert.NotNull(RebarXSheet2.ListsOver(refusal));
+                    return count - 1;
+                }
+                check(paper);
+            }
+            throw new InvalidOperationException("200 references were not refused.");
         }
 
         [Fact]
@@ -1393,29 +1478,6 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan");
                 Near(height, Frame(paper, KeyPlanLabel).Height);
             }
-        }
-
-        [Fact]
-        public void Sheet2_KeyPlan_InABoxTooLow_DrawsNothing()
-        {
-            // References fill the column until the key plan's box is 30 mm high or less, too low for its room (16 mm at the
-            // foot and 14 at the top): it draws nothing. With one reference fewer it draws P1's piles.
-            PileSchedule schedule = Schedule();
-            PileTypeSchedule type = schedule.Types.Single();
-            IReadOnlyList<KeyPlanPile> plan = schedule.KeyPlan(type);
-            Scene Drawn(int references) => RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
-                                                           Enumerable.Range(0, references).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray(),
-                                                           plan, 3, "v1").Viewports[0].Scene;
-            // Each reference takes its row from the key plan's box: the fewest that bring it to 30 mm or less.
-            double height = Frame(Drawn(0), KeyPlanLabel).Height;
-            int count = 1;
-            while (height - (SheetBlockContent.ReferencesHeightMm(count) - SheetBlockContent.ReferencesHeightMm(0)) > 30) count++;
-
-            Scene low = Drawn(count), enough = Drawn(count - 1);
-            Assert.InRange(Frame(low, KeyPlanLabel).Height, SheetBlocks.LabelBandMm, 30);
-            Assert.True(Frame(enough, KeyPlanLabel).Height > 30);
-            Assert.DoesNotContain(low.Layers, l => l.Id == "block.keyplan");
-            Assert.Equal(24, Markers(enough).Length);
         }
 
         [Fact]

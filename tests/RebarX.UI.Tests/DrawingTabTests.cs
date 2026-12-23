@@ -859,7 +859,7 @@ namespace RebarX.UI.Tests
                                        Assert.Single(content.Content.Page(RebarXContent.PilesPage).OtherActions).Action).Press());
 
         // A test that focuses and captures runs on a thread of its own, single-threaded as a window's is; what it threw fails it.
-        private static void OnSta(Action body)
+        internal static void OnSta(Action body)
         {
             Exception failure = null;
             var thread = new System.Threading.Thread(() =>
@@ -917,6 +917,7 @@ namespace RebarX.UI.Tests
             public IModuleLog Log => this;
             public void Redraw() => Redraws++;
             public TableView CreateTable(TableSchema schema) => throw new InvalidOperationException("No window.");
+            public ChoiceRow CreateChoiceRow(string label) => throw new InvalidOperationException("No window.");
 
             public DrawingCanvas CreateCanvas(string caption)
             {

@@ -525,9 +525,9 @@ namespace mbi.rebarx.ui.drawing
                 viewport.Transform.ToPaper(new Point2(drawn.MaxX, drawn.MaxY)),
             });
             if (!viewport.Paper.Inflate(1e-6, 1e-6).Contains(paper))
-                throw new InvalidOperationException("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
-                                                    + Show(paper) + ": the pile type does not fit sheet "
-                                                    + sheet.ToString(CultureInfo.InvariantCulture) + ".");
+                throw NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
+                            + Show(paper) + ": the pile type does not fit sheet "
+                            + sheet.ToString(CultureInfo.InvariantCulture) + ".");
             return viewport;
         }
 
@@ -554,8 +554,24 @@ namespace mbi.rebarx.ui.drawing
         internal static void Check(IReadOnlyList<(string Id, Bounds Paper)> boxes, Bounds inside)
         {
             string conflict = Conflict(boxes, inside);
-            if (conflict != null) throw new InvalidOperationException(conflict);
+            if (conflict != null) throw NoFit(conflict);
         }
+
+        /// <summary>
+        /// The refusal of a type whose drawings do not fit a sheet, marked as one (<see cref="IsNoFit"/>), so the window can say
+        /// that cause and claim it for no other refusal (#1748).
+        /// </summary>
+        internal static InvalidOperationException NoFit(string message)
+        {
+            var refusal = new InvalidOperationException(message);
+            refusal.Data[NoFitKey] = true;
+            return refusal;
+        }
+
+        /// <summary>Whether a refusal says that the drawings do not fit the sheet (<see cref="NoFit"/>).</summary>
+        internal static bool IsNoFit(Exception refusal) => refusal != null && refusal.Data.Contains(NoFitKey);
+
+        private const string NoFitKey = "rebarx.no-fit";
 
         // What Check refuses, said as it says it, or null where the boxes keep to the drawing area and apart. The sections sheet
         // checks its boxes so too.
@@ -626,6 +642,10 @@ namespace mbi.rebarx.ui.drawing
                 Labels.TryGetValue(id, out string label);
                 blocks.Add(id == "keyplan" ? SheetBlock.Filling(id, label) : new SheetBlock(id, label, Height(id, notes.Count, revisions, references)));
             }
+            // The key plan takes what the others leave: with piles to show, no less than the room it needs (#1786).
+            double plan = keyPlan != null && keyPlan.Count > 0 ? KeyPlanLeastMm(keyPlan) : SheetBlocks.LabelBandMm;
+            double over = blocks.Sum(b => b.Fills ? plan : b.Height) + SheetBlocks.GapMm * (blocks.Count - 1) - BlocksColumn.Height;
+            if (over > 1e-9) throw ListsTooLong(over);     // the hair's tolerance SheetBlocks.Stack allows
             IReadOnlyList<(SheetBlock Block, Bounds Box)> boxes = SheetBlocks.Stack(BlocksColumn, blocks, SheetBlocks.GapMm);
 
             var layers = new List<Layer>
@@ -641,6 +661,21 @@ namespace mbi.rebarx.ui.drawing
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
         }
+
+        // The refusal of blocks that need more height than their column has, marked with how much more, in mm, so the window
+        // can name the list to shorten (#1776 item 1). The references and the notes are the only blocks that grow without end.
+        private static ArgumentException ListsTooLong(double over)
+        {
+            var refusal = new ArgumentException(string.Format(CultureInfo.InvariantCulture,
+                "The blocks need {0:0.##} mm more than their column has: the references and the notes are too long.", over));
+            refusal.Data[ListsOverKey] = over;
+            return refusal;
+        }
+
+        /// <summary>How much more height the blocks need than their column has, in mm, or null for any other refusal.</summary>
+        internal static double? ListsOver(Exception refusal) => refusal?.Data[ListsOverKey] as double?;
+
+        private const string ListsOverKey = "rebarx.lists-over";
 
         // Each block's height from its content (SheetBlockContent's heights, the example's).
         private static double Height(string id, int notes, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references)
@@ -705,6 +740,17 @@ namespace mbi.rebarx.ui.drawing
         // ISO 7200's identification zone dates the current revision (the owner's zones, #1106 -7902135497; ruling A on #755).
         private static string IssueDate(IReadOnlyList<Revision> revisions)
             => revisions.Count > 0 ? revisions[revisions.Count - 1].Date : null;
+
+        // The least height of a key plan block with piles to show (#1786), in mm: the 30 of its margins, and its rows of piles 6
+        // apart, where a dot (3.2) and its mark (1.8, standing 2.6 over the dot's centre) clear the dot above. It counts four
+        // rows at most, as the agreed blocks page's example has: a plan of more is drawn closer, as before. One row needs 34,
+        // where the north arrow's N (26.5 under the top) clears the caption (its top 7.2 over the foot). The 6 and the four
+        // rows are this session's own choice.
+        private static double KeyPlanLeastMm(IReadOnlyList<KeyPlanPile> keyPlan)
+        {
+            int rows = keyPlan.Select(k => k.Pile.Row.Y.Value).Distinct().Count();
+            return Math.Max(34, 30 + 6 * (Math.Min(rows, 4) - 1));
+        }
 
         // The key plan block (the agreed blocks page, blk:187-199; #736): each pile the schedule's key plan shows as a dot with
         // its mark, the type's own filled and any other open, scaled to fit the room and centred in it, north up; a north arrow
@@ -782,7 +828,7 @@ namespace mbi.rebarx.ui.drawing
                                  + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
                     Layout alone = Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see);
                     string conflict = alone.Refusal(inside);
-                    if (conflict != null) throw new InvalidOperationException(conflict);
+                    if (conflict != null) throw NoFit(conflict);
                     return alone;
                 }
 
@@ -806,7 +852,7 @@ namespace mbi.rebarx.ui.drawing
                         At(ratio), with.Stack, inside.Height);
                     return without;
                 }
-                throw new InvalidOperationException(refusal);
+                throw NoFit(refusal);
             }
 
             // One step of the ladder: the head and toe row at the column's top and under it each cut's unit at 1:ratio, its
@@ -895,16 +941,15 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // The main bars' right edge (s2:431-462): x0 + i COL_W for the i-th run, and 1.2 past it, or 7.2 where the run is
-            // lapped. A run is lapped where its longest bar is shorter than the run: it takes more than one stock bar. One run's
+            // lapped. A run is lapped where it takes more than one stock bar. One run's
             // heading reaches further than either, and the column holds it (#1707).
             private static double MainBarsRight(PileTypeSchedule type, bool heading)
             {
                 double right = MainBarsLeft;
                 int i = 0;
-                foreach (IGrouping<(double From, double To, double Bar), ScheduleBar> run in
-                         type.Bars.Where(b => b.Role == BarRole.Longitudinal).GroupBy(b => (b.From, b.To, b.Bar)))
+                foreach (IReadOnlyList<CageBar> run in MainBarsScene.Runs(type))
                 {
-                    bool lapped = run.Max(b => b.Length) < run.Key.To - run.Key.From;
+                    bool lapped = run.Count > 1;
                     right = Math.Max(right, MainBarsLeft + i * BarColumn + (lapped ? LapReach : BarReach));
                     i++;
                 }
@@ -913,7 +958,7 @@ namespace mbi.rebarx.ui.drawing
 
             // How many longitudinal runs the type has, as MainBarsRight and MainBarsScene count them.
             private static int Runs(PileTypeSchedule type)
-                => type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => (b.From, b.To, b.Bar)).Distinct().Count();
+                => MainBarsScene.Runs(type).Count;
 
             // Every box the sheet prints in or keeps, the paper space aside: the main bars, the elevation, the sections, the details
             // drawn, the slots and the blocks column. The main bars' box and each drawn details box are named as their viewports

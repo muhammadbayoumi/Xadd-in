@@ -1,0 +1,110 @@
+@@@ EDIT the look tests, named
+@@@ OLD
+     "the row chooses nothing on an arrow, as Windows Forms' radio buttons do."),
+]
+@@@ NEW
+     "the row chooses nothing on an arrow, as Windows Forms' radio buttons do."),
+    ("Each_value_on_the_line_takes_its_kind_s_look_from_the_tables_one_place",
+     "A line made as Cage makes it, «P2 · Ø900 mm · cover 75 mm ↓ · cage length 14000 mm · 2 piles · mass per pile "
+     "512.3 kg», its cover inherited, in four packs and the contrast theme (5 cases): the mark, the words, the "
+     "separators and each typed value upright in the line's colour; the cover italic in the inherited colour, with its "
+     "«↓»; the count and the mass italic in the derived colour; each colour from <code>TableEditorColours.LookOf</code>."),
+    ("An_inherited_value_s_mark_is_measured_with_it_and_the_next_part_starts_after_it",
+     "The cover with its «↓» is wider than the same cover derived, and no part of the line starts before the part "
+     "before it ends."),
+    ("A_screen_reader_hears_each_value_without_its_mark",
+     "The group's description, which a screen reader reads, is the line with no «↓»: «… · cover 75 mm · …»."),
+    ("A_new_theme_draws_each_kind_in_the_new_theme_s_colours",
+     "Clay light, then Clay dark while the line shows: each kind takes Clay dark's colours, as the line keeps each "
+     "value's kind, not its colour."),
+]
+# Cage's line, tested through the page as the window makes it (RebarX's window tests).
+CAGE_TESTS = [
+    ("Cage_line_ends_with_the_types_mass_per_pile_as_the_sheet_prints_it",
+     "P1 and P2: each type's line ends with the Mass per pile the sheet prints for it, in the column's format, with kg, "
+     "derived."),
+    ("Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile",
+     "P2's Pile count typed 0, with no pile standing for it: the sheet prints no Mass per pile, and the line shows the "
+     "dash after «0 piles», with no kind."),
+    ("Cage_line_shows_the_dash_for_a_type_the_sheet_leaves_out",
+     "P2's spiral has no size, so the sheet leaves P2 out: the dash. P1 keeps its own mass."),
+    ("Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of",
+     "P2 typed twice: the row shows P2 once, and its line the dash."),
+    ("Cage_line_shows_a_blank_Cover_as_Settings_cover_inherited_and_a_typed_one_upright",
+     "P1's Cover blank: the line shows Settings' cover, 65 mm, inherited. P2's typed 75 mm: upright, as typed."),
+    ("Cage_line_shows_a_blank_Pile_count_as_the_piles_Piles_counts_derived_and_a_typed_one_upright",
+     "P1's Pile count blank: the 24 piles that name P1 in Piles, derived. P2's typed 4: upright, as typed."),
+    ("Cage_line_keeps_a_typed_count_Piles_counts_otherwise_with_the_mass_per_pile_Calculate_prints",
+     "P2's count typed 4 while Piles names it twice: the sheet counts 2 piles and the core raises P-06; the line shows "
+     "«4 piles», typed, and the Mass per pile the sheet prints, derived."),
+]
+if sorted(cage_tests) != sorted(n for n, _ in CAGE_TESTS):
+    fail("Cage's line tests and the page's list differ: %s" % sorted(set(cage_tests) ^ {n for n, _ in CAGE_TESTS}))
+@@@ END
+@@@ EDIT Cage's line tests and the line's breaks, after the row's
+@@@ OLD
+for name, what in KEY_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+@@@ NEW
+for name, what in KEY_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+add("<p><strong>Cage's line</strong> is tested through the page, as the window makes it, among RebarX's window tests "
+    "(<code>RebarXEditingTests.CageLine.cs</code>). Their run: %s of %s passed, at <code>%s</code>.</p>" % (
+        rx.group(2) if rx else "?", rx.group(4) if rx else "?", rx_sha.group(1) if rx_sha else "?"))
+add('<div class="wide"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody>')
+for name, what in CAGE_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+add("<p><strong>The line's looks, broken on purpose.</strong> At <code>%s</code>, each way below was made in one line, "
+    "its tests run on a hidden desktop, and the file put back: the row's six ways against "
+    "<code>ChoiceRowLookTests</code>, Cage's five against its line tests. Each break turned its tests red.</p>" % (
+        brk7_sha.group(1) if brk7_sha else "?"))
+add('<div class="wide"><table><thead><tr><th>Way</th><th>What was made</th><th>In</th><th>Tests failed</th></tr></thead>'
+    "<tbody>")
+for way, made, against, path, failed, total in BREAKS7:
+    add("<tr><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s of %s</td></tr>" % (
+        way, html.escape(made), html.escape(path.rsplit("/", 1)[-1]), failed, total))
+add("</tbody></table></div>")
+@@@ END
+@@@ EDIT what a screen reader hears of the line's marks and its dash
+@@@ OLD
+    "line, which the code does and no test checks. What Narrator speaks, and in which order, is heard only in Excel: it "
+    "waits for the build, with the chosen look.</p>")
+@@@ NEW
+    "line, which the code does and no test checks. The description gives each value without its «↓» (tested above), "
+    "so the arrow is not read out; the dash is the character «–» alone, with no words of its own, as Supabase's has "
+    "none. What Narrator speaks, the dash included, and in which order, is heard only in Excel: it waits for the build, "
+    "with the chosen look.</p>")
+@@@ END
+@@@ EDIT the line's value looks in the contrast tables
+@@@ OLD
+for look, pairs in (("A", [LINE] + A_PAIRS), ("B", [LINE] + B_PAIRS)):
+    table("Look %s, from the packs' colours" % look,
+          [(p, [cell(tok(pid, look, p)) for pid, _, _ in CL], tok(CL[0][0], look, p)["needs"]) for p in pairs], names)
+@@@ NEW
+for look, pairs in (("A", [LINE, DERIVED_PAIR, INHERITED_PAIR] + A_PAIRS), ("B", [LINE, DERIVED_PAIR, INHERITED_PAIR] + B_PAIRS)):
+    table("Look %s, from the packs' colours" % look,
+          [(p, [cell(tok(pid, look, p)) for pid, _, _ in CL], tok(CL[0][0], look, p)["needs"]) for p in pairs], names)
+CT_INHERITED = "an inherited value on the line (GrayText, italic, with its mark) on Window"
+for look in ("A", "B"):
+    for p, _, _ in CL:
+        for pair in (DERIVED_PAIR, INHERITED_PAIR):
+            if not tok(p, look, pair)["passes"]:
+                fail("section 6 says the line's values pass, and %s %s %r does not" % (p, look, pair))
+            if (tok(p, "A", pair)["fg"], tok(p, "A", pair)["bg"]) != (tok(p, "B", pair)["fg"], tok(p, "B", pair)["bg"]):
+                fail("section 6 says the line's values take the same colours in A and B, and %s %r does not" % (p, pair))
+if not tok(CONTRAST, "A", CT_INHERITED)["passes"]:
+    fail("section 6 says the contrast theme's inherited value passes, and it does not")
+add("<p>The line's values take the same colours in A and B. The faintest is an inherited value, with its «↓»: %s, "
+    "and %s under the contrast theme's <code>GrayText</code> (below), each over %s.</p>" % (
+        per_pack([tr(p, "A", INHERITED_PAIR) for p, _, _ in CL]), tr(CONTRAST, "A", CT_INHERITED), need(4.5)))
+@@@ END
+@@@ EDIT section 8: the dash among what Narrator says
+@@@ OLD
+    "<li>Screen readers heard: section 5 tests what the row hands Windows; what Narrator says waits for Excel.</li>"
+@@@ NEW
+    "<li>Screen readers heard: section 5 tests what the row hands Windows; what Narrator says, the line's dash "
+    "included, waits for Excel.</li>"
+@@@ END

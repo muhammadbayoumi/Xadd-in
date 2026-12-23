@@ -1,0 +1,33 @@
+@@@ EDIT the held-key test, named: the look tests now follow it in the table
+@@@ OLD
+    "mouse button is down. The key tests now start their walk from a key state with nothing down. The last test above "
+    "begins its thread with the left button, or Shift, down: run on the key tests as they were before (<code>%s</code>, "
+@@@ NEW
+    "mouse button is down. The key tests now start their walk from a key state with nothing down. The held-key test "
+    "above (<code>The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down</code>) begins its thread with "
+    "the left button, or Shift, down: run on the key tests as they were before (<code>%s</code>, "
+@@@ END
+@@@ EDIT the runs on an older row ran without the look tests, and the page says so
+@@@ OLD
+    "changed for this.</p></section>" % (
+        len(runs_m), sha_m, n_runs(len(lost_m)), len(runs_d), sha_d, n_runs(len(lost_d)), reached,
+        brk5_before.group(1) if brk5_before else "?", brk5.group(1) if brk5 else "?", brk5.group(4) if brk5 else "?",
+        len(whole_a), len(runs_a), sha_a, run_count_a))
+@@@ NEW
+    "changed for this.</p>" % (
+        len(runs_m), sha_m, n_runs(len(lost_m)), len(runs_d), sha_d, n_runs(len(lost_d)), reached,
+        brk5_before.group(1) if brk5_before else "?", brk5.group(1) if brk5 else "?", brk5.group(4) if brk5 else "?",
+        len(whole_a), len(runs_a), sha_a, run_count_a))
+SET_ASIDE = "ChoiceRowLookTests.cs set aside for the run, as it tests the line's looks, which that row lacks"
+for name, text in (("third break", broken3_run), ("fourth break", broken4_run), ("first twin", twin_b)):
+    if SET_ASIDE not in text:
+        fail("the page says the look tests were set aside for the %s run, and its file does not say so" % name)
+if "held-key test" not in broken5_run or "The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down" not in tests:
+    fail("the page names the held-key test, and the fifth break run or the key tests do not")
+add("<p>Three of these runs put <code>ChoiceRow.cs</code> back as it was at an older commit: the edges' corners "
+    "(<code>%s</code>), the glyph (<code>%s</code>) and the ring's first twin run (<code>%s</code>). For those three "
+    "the line's look tests, <code>ChoiceRowLookTests.cs</code>, were set aside, as they test the line's looks, which "
+    "those rows lack; the other tests ran as they are.</p></section>" % (
+        brk3_before.group(1) if brk3_before else "?", brk4_before.group(1) if brk4_before else "?",
+        twin_typed.group(1) if twin_typed else "?"))
+@@@ END

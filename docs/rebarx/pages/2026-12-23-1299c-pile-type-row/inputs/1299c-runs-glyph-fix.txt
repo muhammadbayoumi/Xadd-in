@@ -1,0 +1,24 @@
+# tests/Platform.Tests::FullyQualifiedName~ChoiceRow run 6 times at d698659d, 2026-12-22T14:47Z
+=== run 1
+Passed!  - Failed:     0, Passed:    29, Skipped:     0, Total:    29, Duration: 14 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-13f81bde
+=== run 2
+Passed!  - Failed:     0, Passed:    29, Skipped:     0, Total:    29, Duration: 22 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-655f7ab7
+=== run 3
+  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_move_among_the_choices_and_choose_as_they_move [4 s]
+   Assert.Equal() Failure: Collections differ
+                        ↓ (pos 0)
+Expected: string[]     ["P2", "P3", "P2", "P1"]
+Actual:   List<string> []
+Failed!  - Failed:     1, Passed:    28, Skipped:     0, Total:    29, Duration: 16 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-300819f7
+=== run 4
+Passed!  - Failed:     0, Passed:    29, Skipped:     0, Total:    29, Duration: 12 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-41299b47
+=== run 5
+Passed!  - Failed:     0, Passed:    29, Skipped:     0, Total:    29, Duration: 16 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-536f613b
+=== run 6
+Passed!  - Failed:     0, Passed:    29, Skipped:     0, Total:    29, Duration: 12 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-9883a405

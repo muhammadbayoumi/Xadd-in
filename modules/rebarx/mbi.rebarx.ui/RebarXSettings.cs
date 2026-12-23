@@ -56,6 +56,9 @@ namespace mbi.rebarx.ui
             "Min. 75 mm: IBC 2018 §1810.3.11. Default " + PilePreferences.DefaultEmbedment.ToString(CultureInfo.InvariantCulture)
             + " mm: CRSI pile caps guide, 4 in. for concrete piles";
 
+        // The bundle stagger's Source (#1501): each choice's clause, the default first.
+        internal const string BundleLapStaggerSource = "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap";
+
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
         // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's
         // source names it from there, so the two rows cannot disagree. From the code's rows lead Design and code since
@@ -116,6 +119,7 @@ namespace mbi.rebarx.ui
                 // drawing sets where a bar is no longer needed and its anchorage past it (#1494; ACI 318-19 §9.7.3.3).
                 Row(PileTables.BarsPastZoneChange, "Default: the design drawing's zone end"),
                 Row(PileTables.BarsPastZoneChangeLength),
+                Row(PileTables.BundleLapStagger, BundleLapStaggerSource),
             }),
             // The detailer's and the supplier's.
             new RecordSection(DetailingTitle, DetailingLine, new[]

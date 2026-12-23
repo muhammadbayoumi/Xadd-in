@@ -10,6 +10,7 @@ using ACadSharp.IO;
 using ACadSharp.Objects;
 using ACadSharp.Tables;
 using ACadSharp.Types.Units;
+using ACadSharp.XData;
 using CSMath;
 using mbi.platform.drawing;
 using Arc = mbi.platform.drawing.Arc;
@@ -47,6 +48,8 @@ namespace mbi.cad
     /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
     /// <item>An <see cref="ArcDimension"/> is a native ARC_DIMENSION, its block filled from its own parts, where the viewport
     /// draws it round and holds it whole; elsewhere its parts are written as plain entities, cut as the others are (#1371).</item>
+    /// <item>Each layout's page setup has "Plot transparency" on, so a plot shows the bars through the concrete as the PDF
+    /// does (#1779).</item>
     /// <item>An optional coordinate-system name (#1206) is kept in the XRECORD <see cref="CoordinateSystemKey"/> of the
     /// drawing's named-object dictionary, the place DWG and DXF both give an application's own data.</item>
     /// </list>
@@ -88,6 +91,10 @@ namespace mbi.cad
         /// hundredth of a millimetre, far under any pen.
         /// </summary>
         public const double ChordToleranceMm = Flattening.SmallestTolerance;
+
+        // The application name AutoCAD keeps a page setup's "Plot transparency" under, as extended data on the layout: 1 is on.
+        // Without it a CAD program plots the concrete, a hatch 65 % transparent, solid black over the bars (#1779).
+        private const string PlotTransparencyKey = "PLOTTRANSPARENCY";
 
         // A device-independent pixel on paper: 1/96 inch.
         private const double MmPerDip = PaperTransform.MillimetresPerInch / 96;
@@ -188,6 +195,8 @@ namespace mbi.cad
                 document.Header.InsUnits = UnitsType.Millimeters;
                 document.Header.MeasurementUnits = MeasurementUnits.Metric;
                 document.Header.CurrentTextStyleName = TextStyleName;
+                foreach (Layout layout in document.Layouts)
+                    layout.ExtendedData.Add(PlotTransparencyKey, new ExtendedData(new ExtendedDataRecord[] { new ExtendedDataInteger32(1) }));
                 if (coordinateSystem != null)
                 {
                     var record = new XRecord(CoordinateSystemKey);

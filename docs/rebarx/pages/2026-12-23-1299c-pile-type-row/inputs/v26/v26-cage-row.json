@@ -1,0 +1,416 @@
+{
+ "v26-cage-light-1100x640": {
+  "window": {
+   "w": 1100,
+   "h": 640,
+   "layout": "wide",
+   "pane": "open",
+   "side": "expanded"
+  },
+  "title": "Cage · P1 Ø1200",
+  "crumb": "Xadd-in / Modules / RebarX",
+  "main": {
+   "x": 237,
+   "y": 45,
+   "w": 442,
+   "h": 567
+  },
+  "mainStyle": {
+   "padding-left": "14px",
+   "padding-top": "14px",
+   "font-size": "14px",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif"
+  },
+  "winStyle": {
+   "font-size": "14px",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+   "line-height": "20.3px"
+  },
+  "row": {
+   "x": 251,
+   "y": 59,
+   "w": 414,
+   "h": 28.13,
+   "gap": "10px",
+   "align-items": "center",
+   "flex-wrap": "wrap",
+   "margin-bottom": "0px"
+  },
+  "label": {
+   "x": 251,
+   "y": 64,
+   "w": 47.19,
+   "h": 18.13,
+   "text": "Pile type",
+   "textBox": {
+    "x": 251,
+    "y": 65,
+    "w": 47.19,
+    "h": 16
+   },
+   "color": "rgb(94, 93, 89)",
+   "font-size": "12.5px",
+   "font-weight": "400",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+   "line-height": "18.125px"
+  },
+  "group": {
+   "x": 308.19,
+   "y": 59,
+   "w": 115.25,
+   "h": 28.13,
+   "border-top-width": "1px",
+   "border-top-color": "rgba(31, 30, 29, 0.15)",
+   "border-top-left-radius": "8px",
+   "background-color": "rgba(0, 0, 0, 0)"
+  },
+  "buttons": [
+   {
+    "x": 309.19,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P1",
+    "pressed": "true",
+    "color": "rgb(250, 249, 245)",
+    "background-color": "rgb(20, 20, 19)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   },
+   {
+    "x": 346.94,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P2",
+    "pressed": "false",
+    "color": "rgb(94, 93, 89)",
+    "background-color": "rgba(0, 0, 0, 0)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   },
+   {
+    "x": 384.69,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P3",
+    "pressed": "false",
+    "color": "rgb(94, 93, 89)",
+    "background-color": "rgba(0, 0, 0, 0)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   }
+  ],
+  "next": {
+   "x": 251,
+   "y": 101.13,
+   "w": 414,
+   "h": 63.25,
+   "cls": "tchip",
+   "text": "Inputwrites RebarX_PileTypes · RebarX_LongitudinalZones · RebarX_SpiralZones · R"
+  },
+  "cardSubs": [
+   {
+    "x": 266,
+    "y": 236.27,
+    "w": 384,
+    "h": 36.25,
+    "text": "Each bar type has its own zones, measured down from the top of the cage. Select a zone to see its numbers in the side pa",
+    "color": "rgb(94, 93, 89)",
+    "font-size": "12.5px"
+   }
+  ]
+ },
+ "v26-cage-light-600x400": {
+  "window": {
+   "w": 600,
+   "h": 400,
+   "layout": "narrow",
+   "pane": "closed",
+   "side": "hidden"
+  },
+  "title": "Cage · P1 Ø1200",
+  "crumb": "Xadd-in / Modules / RebarX",
+  "main": {
+   "x": 1,
+   "y": 45,
+   "w": 598,
+   "h": 327
+  },
+  "mainStyle": {
+   "padding-left": "14px",
+   "padding-top": "14px",
+   "font-size": "14px",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif"
+  },
+  "winStyle": {
+   "font-size": "14px",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+   "line-height": "20.3px"
+  },
+  "row": {
+   "x": 15,
+   "y": 59,
+   "w": 570,
+   "h": 28.13,
+   "gap": "10px",
+   "align-items": "center",
+   "flex-wrap": "wrap",
+   "margin-bottom": "0px"
+  },
+  "label": {
+   "x": 15,
+   "y": 64,
+   "w": 47.19,
+   "h": 18.13,
+   "text": "Pile type",
+   "textBox": {
+    "x": 15,
+    "y": 65,
+    "w": 47.19,
+    "h": 16
+   },
+   "color": "rgb(94, 93, 89)",
+   "font-size": "12.5px",
+   "font-weight": "400",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+   "line-height": "18.125px"
+  },
+  "group": {
+   "x": 72.19,
+   "y": 59,
+   "w": 115.25,
+   "h": 28.13,
+   "border-top-width": "1px",
+   "border-top-color": "rgba(31, 30, 29, 0.15)",
+   "border-top-left-radius": "8px",
+   "background-color": "rgba(0, 0, 0, 0)"
+  },
+  "buttons": [
+   {
+    "x": 73.19,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P1",
+    "pressed": "true",
+    "color": "rgb(250, 249, 245)",
+    "background-color": "rgb(20, 20, 19)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   },
+   {
+    "x": 110.94,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P2",
+    "pressed": "false",
+    "color": "rgb(94, 93, 89)",
+    "background-color": "rgba(0, 0, 0, 0)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   },
+   {
+    "x": 148.69,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P3",
+    "pressed": "false",
+    "color": "rgb(94, 93, 89)",
+    "background-color": "rgba(0, 0, 0, 0)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   }
+  ],
+  "next": {
+   "x": 15,
+   "y": 101.13,
+   "w": 570,
+   "h": 42.25,
+   "cls": "tchip",
+   "text": "Inputwrites RebarX_PileTypes · RebarX_LongitudinalZones · RebarX_SpiralZones · R"
+  },
+  "cardSubs": [
+   {
+    "x": 30,
+    "y": 215.27,
+    "w": 540,
+    "h": 36.25,
+    "text": "Each bar type has its own zones, measured down from the top of the cage. Select a zone to see its numbers in the side pa",
+    "color": "rgb(94, 93, 89)",
+    "font-size": "12.5px"
+   }
+  ]
+ },
+ "v26-cage-dark-1100x640": {
+  "window": {
+   "w": 1100,
+   "h": 640,
+   "layout": "wide",
+   "pane": "open",
+   "side": "expanded"
+  },
+  "title": "Cage · P1 Ø1200",
+  "crumb": "Xadd-in / Modules / RebarX",
+  "main": {
+   "x": 237,
+   "y": 45,
+   "w": 442,
+   "h": 567
+  },
+  "mainStyle": {
+   "padding-left": "14px",
+   "padding-top": "14px",
+   "font-size": "14px",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif"
+  },
+  "winStyle": {
+   "font-size": "14px",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+   "line-height": "20.3px"
+  },
+  "row": {
+   "x": 251,
+   "y": 59,
+   "w": 414,
+   "h": 28.13,
+   "gap": "10px",
+   "align-items": "center",
+   "flex-wrap": "wrap",
+   "margin-bottom": "0px"
+  },
+  "label": {
+   "x": 251,
+   "y": 64,
+   "w": 47.19,
+   "h": 18.13,
+   "text": "Pile type",
+   "textBox": {
+    "x": 251,
+    "y": 65,
+    "w": 47.19,
+    "h": 16
+   },
+   "color": "rgb(194, 192, 182)",
+   "font-size": "12.5px",
+   "font-weight": "400",
+   "font-family": "system-ui, \"Segoe UI\", \"Noto Sans Arabic\", sans-serif",
+   "line-height": "18.125px"
+  },
+  "group": {
+   "x": 308.19,
+   "y": 59,
+   "w": 115.25,
+   "h": 28.13,
+   "border-top-width": "1px",
+   "border-top-color": "rgba(250, 249, 245, 0.12)",
+   "border-top-left-radius": "8px",
+   "background-color": "rgba(0, 0, 0, 0)"
+  },
+  "buttons": [
+   {
+    "x": 309.19,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P1",
+    "pressed": "true",
+    "color": "rgb(38, 38, 36)",
+    "background-color": "rgb(250, 249, 245)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   },
+   {
+    "x": 346.94,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P2",
+    "pressed": "false",
+    "color": "rgb(194, 192, 182)",
+    "background-color": "rgba(0, 0, 0, 0)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   },
+   {
+    "x": 384.69,
+    "y": 60,
+    "w": 37.75,
+    "h": 26.13,
+    "text": "P3",
+    "pressed": "false",
+    "color": "rgb(194, 192, 182)",
+    "background-color": "rgba(0, 0, 0, 0)",
+    "font-size": "12.5px",
+    "font-weight": "400",
+    "padding-left": "12px",
+    "padding-right": "12px",
+    "padding-top": "4px",
+    "padding-bottom": "4px",
+    "line-height": "18.125px"
+   }
+  ],
+  "next": {
+   "x": 251,
+   "y": 101.13,
+   "w": 414,
+   "h": 63.25,
+   "cls": "tchip",
+   "text": "Inputwrites RebarX_PileTypes · RebarX_LongitudinalZones · RebarX_SpiralZones · R"
+  },
+  "cardSubs": [
+   {
+    "x": 266,
+    "y": 236.27,
+    "w": 384,
+    "h": 36.25,
+    "text": "Each bar type has its own zones, measured down from the top of the cage. Select a zone to see its numbers in the side pa",
+    "color": "rgb(194, 192, 182)",
+    "font-size": "12.5px"
+   }
+  ]
+ }
+}

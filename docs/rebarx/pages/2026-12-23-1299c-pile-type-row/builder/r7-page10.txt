@@ -1,0 +1,319 @@
+@@@ EDIT docstring: the capture's files and the cost, after the merge of main 4f2c125b
+@@@ OLD
+  --c         1299c-c-contrast-cap18.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges18.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost11.txt: a choice, its three tables and its line each alone, the line again with the legend
+              unhooked, the drawings' left-out list, the line's mass, and on a change the row's whole update and its own
+              share, timed in a Release build
+@@@ NEW
+  --c         1299c-c-contrast-cap19.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges19.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost12.txt: a choice, its three tables and its line each alone, and the line again with the legend
+              unhooked; on a change, the content's one read, the row's left-out list, every drawing and the line's mass
+              each alone, then the row's share and its own share; timed in a Release build
+@@@ END
+@@@ EDIT docstring: the merge's red and green runs
+@@@ OLD
+  --green9    1299c-green9.txt: the same tests after the fix, as reported
+@@@ NEW
+  --green9    1299c-green9.txt: the same tests after the fix, as reported
+  --red10     1299c-red10.txt: the merge's new test, run first on the branch before main's #1654 was merged in, with
+              Cage's other line tests, as reported
+  --green10   1299c-green10.txt: the same tests after the merge, as reported
+@@@ END
+@@@ EDIT docstring: the RebarX run and the open PRs, measured again
+@@@ OLD
+  --rebarx-run  1299c-rebarx-r8.txt: every RebarX window test, Cage's line and legend tests among them, as reported
+  --open-prs  1299c-open-prs-r9.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ NEW
+  --rebarx-run  1299c-rebarx-r9.txt: every RebarX window test, Cage's line and legend tests among them, as reported
+  --open-prs  1299c-open-prs-r10.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ END
+@@@ EDIT arguments: red10 and green10
+@@@ OLD
+             "broken7", "broken8", "broken9", "red9", "green9", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+@@@ NEW
+             "broken7", "broken8", "broken9", "red9", "green9", "red10", "green10", "q1a", "sizes", "tests", "row",
+             "study", "sha", "out"):
+@@@ END
+@@@ EDIT cost: the probe's lines after the merge, its fields from the 17th on named
+@@@ OLD
+COST = re.compile(r"types=(\d+) piles=(\d+) drawn=(\d+) leftOut=(\d+): choice median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its three tables alone \(ShowOnly\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its line alone \(SetLine, the legend line made again with it\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its line without the legend \(SetLine, the legend unhooked\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, Drawing tab shut \(LeftOutOf\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, as before \(Draw\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, the line's mass \(BbsSchedule\.Of, KgPerPile\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+) "
+                  r"kg=([\d.]+); "
+                  r"change, the row's whole update \(Refill, ShowTypeRow; Drawing tab body (made|not made)\) median ([\d.]+) "
+                  r"ms, min ([\d.]+), max ([\d.]+); "
+                  r"the row's own share \(ShowTypeRow, the read kept\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+)")
+@@@ NEW
+COST = re.compile(r"types=(\d+) piles=(\d+) drawn=(\d+) leftOut=(\d+): choice median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its three tables alone \(ShowOnly\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its line alone \(SetLine, the legend line made again with it\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its line without the legend \(SetLine, the legend unhooked\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, the content's one read \(RebarXRead\.Of\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, the row's left-out list \(LeftOutOf\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, every drawing \(Draw\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, the line's mass \(IsWritten, KgPerPile\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+) "
+                  r"kg=([\d.]+); "
+                  r"change, the row's share \(Refill, ShowTypeRow, on the change's read; Drawing tab body (made|not made)\) "
+                  r"median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"the row's own share \(ShowTypeRow, the read kept\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+)")
+# A cost line's fields from the 17th on, each a median and then its fastest and slowest, but kg and body: 0 to 15 are the
+# sizes, then a choice, its three tables, its line and the line with the legend unhooked.
+READ, LEFT_OUT, DRAW, MASS, KG, BODY, SHARE, OWN = 16, 19, 22, 25, 28, 29, 30, 33
+if COST.groups != 36:
+    fail("cost: the probe's line has %d fields, 36 expected" % COST.groups)
+@@@ END
+@@@ EDIT cost: the share's body check
+@@@ OLD
+if any(c[26] != "not made" for c in cost):
+    fail("cost: the row's whole update ran with the Drawing tab's body made, and the page says it was not")
+@@@ NEW
+if any(c[BODY] != "not made" for c in cost):
+    fail("cost: the row's share ran with the Drawing tab's body made, and the page says it was not")
+@@@ END
+@@@ EDIT cost: what a choice's time includes after the merge
+@@@ OLD
+    "and that line again with the legend unhooked from the row, for the legend's share. A choice's time includes the "
+    "type's mass per pile, as the schedule and the sheet's split of it are already made.</p>"
+@@@ NEW
+    "and that line again with the legend unhooked from the row, for the legend's share. A choice's time includes the "
+    "type's mass per pile, read from the change's one read of the tables and the sheet's split of its schedule, both "
+    "already made (#1654), and each zone table's result columns, which the table computes again as it is shown "
+    "again.</p>"
+@@@ END
+@@@ EDIT cost: the first table's rows, by field
+@@@ OLD
+for (types, piles, drawn, left, cm, clo, chi, tm, tlo, thi, sm, slo, shi, bm, blo, bhi, lm, llo, lhi, dm, dlo, dhi, mm,
+     mlo, mhi, kg, body, wm, wlo, whi, om, olo, ohi) in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        types, "{:,}".format(int(piles)), timed(cm, clo, chi), timed(tm, tlo, thi), timed(sm, slo, shi),
+        timed(bm, blo, bhi)))
+@@@ NEW
+def times(c, at):
+    """A cost line's median at field at, and under it its fastest and slowest."""
+    return timed(c[at], c[at + 1], c[at + 2])
+
+
+for c in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        c[0], "{:,}".format(int(c[1])), times(c, 4), times(c, 7), times(c, 10), times(c, 13)))
+@@@ END
+@@@ EDIT cost: a change after the merge, its one read and the row's share
+@@@ FROM
+add("<p>When the tables change, Cage updates the row as its change handler does: the Drawing tab forgets its read "
+@@@ THROUGH
+        timed(dm, dlo, dhi), timed(mm, mlo, mhi)))
+@@@ NEW
+add("<p>When the tables change, Cage updates the row as its change handler does, after the change's one read of the "
+    "tables (<code>RebarXResults.ReadOf</code>), which the result columns, the Drawing tab and the row share since "
+    "main's #1654 (#1378's part 2): the Drawing tab forgets its read (<code>RebarXDrawingTab.Refill</code>); then the "
+    "row asks that read's schedule which types the drawings leave out (<code>PileDrawings.LeftOutOf</code>, with no "
+    "scene drawn, once for each read), sets its choices, and sets the chosen type's line with its mass per pile, which "
+    "lays the row out again and makes the legend line again (<code>RebarXContent.ShowTypeRow</code>). The row's share "
+    "is timed, ten times with the first left out, on new reads of the same tables, each read made first, untimed, as "
+    "the result columns make it while Cage shows, with the Drawing tab not opened, so that <code>Refill</code> draws "
+    "nothing; and its own share, <code>ShowTypeRow</code> again with the read kept. The rest is timed alone: the one "
+    "read (<code>RebarXRead.Of</code>: the tables' snapshot, the core's input and its schedule), made once for the "
+    "change; the left-out list; every drawing, as the row had them made at each change before stage 5's first round, "
+    "and as the Drawing tab makes them at each change while it is open; and the line's mass on a new read, the sheet's "
+    "split of its schedule (<code>RebarXRead.IsWritten</code>, made once for each read) and the type's mass "
+    "(<code>BbsMasses.KgPerPile</code>).</p>"
+    "<div class=\"wide\"><table><thead><tr><th>Types</th><th>Piles</th><th>A change: the one read</th>"
+    "<th>Then the row's share</th><th>Its own share</th><th>The left-out list alone</th>"
+    "<th>Every drawing, as before round 1</th><th>The line's mass</th></tr></thead><tbody>")
+for c in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        c[0], "{:,}".format(int(c[1])), times(c, READ), times(c, SHARE), times(c, OWN), times(c, LEFT_OUT),
+        times(c, DRAW), times(c, MASS)))
+@@@ END
+@@@ EDIT cost: a choice reads the change's one read
+@@@ OLD
+shut = [c for c in cost if int(c[0]) == largest][0][16]
+@@@ NEW
+once = [c for c in cost if int(c[0]) == largest][0][READ]
+@@@ END
+@@@ EDIT cost: had a choice read the tables again
+@@@ OLD
+add("<p>%sAt %d types, a choice takes %s to %s with the mass and %s to %s without it. A choice reads the schedule the "
+    "change already built; had it built it again, each choice would add most of the time a change takes with the "
+    "Drawing tab shut, %s at %d types.</p>" % (
+        text, largest, ms("%.1f" % min(with_ms)), ms("%.1f" % max(with_ms)), ms("%.1f" % min(without_ms)),
+        ms("%.1f" % max(without_ms)), ms(shut), largest))
+@@@ NEW
+add("<p>%sAt %d types, a choice takes %s to %s with the mass and %s to %s without it. A choice reads the change's one "
+    "read of the tables, already made; had it read the tables again, each choice would add the read's time, %s at %d "
+    "types.</p>" % (
+        text, largest, ms("%.1f" % min(with_ms)), ms("%.1f" % max(with_ms)), ms("%.1f" % min(without_ms)),
+        ms("%.1f" % max(without_ms)), ms(once), largest))
+@@@ END
+@@@ EDIT cost: where a bind computes the result columns again
+@@@ OLD
+tells = code_line("platform/mbi.platform/Window/ChoiceRow.cs", "KindsChanged?.Invoke(this, EventArgs.Empty);", "public void SetLine(")
+@@@ NEW
+tells = code_line("platform/mbi.platform/Window/ChoiceRow.cs", "KindsChanged?.Invoke(this, EventArgs.Empty);", "public void SetLine(")
+recomputed = code_line("platform/mbi.platform/Window/Table/TableEditor.cs", "Recompute();",
+                       "foreach (DataGridViewRow gridRow in Rows) RowChanged(gridRow);")
+@@@ END
+@@@ EDIT cost: then and now, with the zone tables' result columns
+@@@ OLD
+        "(<code>ChoiceRow.cs:%d</code>). Together, its two parts timed alone take %s at those sizes. The line alone grows "
+@@@ NEW
+        "(<code>ChoiceRow.cs:%d</code>), and computes the zone table's result columns again "
+        "(<code>TableEditor.cs:%d</code>), which #1654 added, from the change's one read. Together, its two parts timed "
+        "alone take %s at those sizes. The line alone grows "
+@@@ END
+@@@ EDIT cost: then and now's arguments
+@@@ OLD
+            ms("%.1f" % min(runs5)), ms("%.1f" % max(runs5)), rebind, retold, tells,
+@@@ NEW
+            ms("%.1f" % min(runs5)), ms("%.1f" % max(runs5)), rebind, retold, tells, recomputed,
+@@@ END
+@@@ EDIT cost: a change's one read, the row's share, and the list the row works out beside the open tab's
+@@@ OLD
+whole = [c for c in cost if int(c[0]) == largest][0]
+if not float(whole[27]) >= float(whole[16]):
+    fail("cost: the row's whole update at %d types takes less than its read alone" % largest)
+add("<p>On a change, at %d types, the row's whole update takes %s, of which its read and the left-out list alone take "
+    "%s; its own share, its choices, its line and the legend line, takes %s, and %s at %d types. Laying out only the "
+    "line when the choices are the same, not the whole row, is left to the build, as round 6's review says "
+    "(section 9).</p>" % (largest, ms(whole[27]), ms(whole[16]), ms(whole[30]), ms(cost[0][30]), int(cost[0][0])))
+@@@ NEW
+whole = [c for c in cost if int(c[0]) == largest][0]
+if not float(whole[SHARE]) >= float(whole[LEFT_OUT]):
+    fail("cost: the row's share at %d types takes less than its left-out list alone" % largest)
+drawn_list = code_line("modules/rebarx/mbi.rebarx.ui/Drawing/PileDrawings.cs",
+                       "return new PileDrawings(types, new List<PileLeftOut>(LeftOutOf(schedule)));",
+                       "public static PileDrawings Draw(PileSchedule schedule, string version)")
+add("<p>On a change, at %d types, the one read takes %s, made once for the change and shared; before the merge, this "
+    "study's row read the tables once more, through a read of its own kept by the Drawing tab. The row's share after "
+    "it takes %s, of which the left-out list alone takes %s; its own share, its choices, its line and the legend line, "
+    "takes %s, and %s at %d types. While the Drawing tab is open, it makes every drawing again at each change for its "
+    "own sake, %s at %d types, and its drawings' left-out list is <code>LeftOutOf</code>'s "
+    "(<code>PileDrawings.cs:%d</code>); the row works the list out once more from the same read, the %s above, as "
+    "main's tab, taken whole in the merge, keeps its drawings to itself. Laying out only the line when the choices are "
+    "the same, not the whole row, is left to the build, as round 6's review says (section 9).</p>" % (
+        largest, ms(whole[READ]), ms(whole[SHARE]), ms(whole[LEFT_OUT]), ms(whole[OWN]), ms(cost[0][OWN]),
+        int(cost[0][0]), ms(whole[DRAW]), largest, drawn_list, ms(whole[LEFT_OUT])))
+@@@ END
+@@@ EDIT section 3: the no-pile state's Checks came with #1654
+@@@ OLD
+    "dash. Its reason is the «0 piles» just before it: #1378's row 15 puts a dash's reason in Pile types' Checks, which "
+    "#1378's part 2 adds and which counts Errors and Warnings only (#1378 Q3 A), so it says nothing of an Info.</p>")
+@@@ NEW
+    "dash. Its reason is the «0 piles» just before it: #1378's row 15 puts a dash's reason in Pile types' Checks, which "
+    "#1378's part 2 added (#1654) and which counts Errors and Warnings only (#1378 Q3 A), so it says nothing of an "
+    "Info.</p>")
+@@@ END
+@@@ EDIT section 4: the line's mass reads the change's one read
+@@@ OLD
+    "nothing-drawn state). #1378's row 15 puts the reason in Pile types' Checks, which #1378's part 2 adds and which "
+    "counts Errors and Warnings only (#1378 Q3 A); a type of no pile is an Info there, so "
+    "its reason is the «0 piles» just before the dash. The line reads the one schedule the drawings read for each "
+    "change, and the sheet's own split of it, made once for each schedule; with #1378's part 2, both read its one "
+    "shared read. The line wraps part by part: where the mass does not fit, it starts a second line under the first, "
+    "and nothing is cut.</li>")
+@@@ NEW
+    "nothing-drawn state). #1378's row 15 puts the reason in Pile types' Checks, which #1378's part 2 added (#1654) "
+    "and which counts Errors and Warnings only (#1378 Q3 A); a type of no pile is an Info there, so "
+    "its reason is the «0 piles» just before the dash. The line reads the change's one read of the tables, which Pile "
+    "types' Mass per pile column, the other result columns and the Drawing tab read too (#1654), and the sheet's own "
+    "split of its schedule, made once for each read. The line wraps part by part: where the mass does not fit, it "
+    "starts a second line under the first, and nothing is cut.</li>")
+@@@ END
+@@@ EDIT section 4: round 6's two dash cases, gone with the merge
+@@@ OLD
+add("<li><strong>Two cases where this mock shows the dash and Calculate prints a mass.</strong> (a) RebarX_Parties, "
+    "RebarX_Revisions or RebarX_References refused, as Excel refuses a table while a cell in it is being edited: "
+    "Calculate reads the seven pile tables alone (<code>RebarXCalculate.CanRun</code>), while the mock reads all ten, "
+    "as the Drawing tab does. That is #1598, fixed on #1378's part 2 (#1607), whose read the build takes. (b) The "
+    "Drawing tab open while its drawing throws: the line takes the tab's schedule, and there is none. The build reads "
+    "#1607's read, which builds the schedule without drawing, so this case goes with it.</li>")
+@@@ NEW
+add("<li><strong>Where Calculate prints a mass, the line shows it.</strong> Round 6's page named two cases where the "
+    "mock showed the dash and Calculate prints a mass; both went with the merge of main's #1654 (#1378's part 2), whose "
+    "one read the line reads. (a) RebarX_Parties, RebarX_Revisions or RebarX_References refused, as Excel refuses a "
+    "table while a cell in it is being edited: Calculate reads the seven pile tables alone "
+    "(<code>RebarXCalculate.CanRun</code>), and so does the one read's schedule, so the line shows the mass Calculate "
+    "prints, as Pile types' Mass per pile column does. The Drawing tab draws nothing then (#1598, "
+    "<code>RebarXRead.Complete</code>), so the row marks no type and the line's end says once why nothing is drawn. A "
+    "test written first failed on the branch before the merge and passes after it (section 5). (b) The Drawing tab "
+    "open while its drawing throws: the line took the tab's schedule, and there was none. The one read builds the "
+    "schedule without drawing, so the line keeps the mass. The row's marks come from that read by the rule the "
+    "drawings ask, with no scene drawn (<code>PileDrawings.LeftOutOf</code>), so a drawing that throws, a fault in "
+    "the code, is said where it fails: the Drawing tab says nothing can be drawn, and the log names it.</li>")
+@@@ END
+@@@ EDIT section 5: the mass's cell words came with #1654
+@@@ OLD
+    "fallbacks' one description, and the mass per pile's as Pile types' Mass per pile column says of it, which comes "
+    "with #1378's part 2 (#1607). Each is #296's placeholder today, «" + html.escape(PENDING.group(1) if PENDING else "?")
+@@@ NEW
+    "fallbacks' one description, and the mass per pile's as Pile types' Mass per pile column says of it, which came "
+    "with #1378's part 2 (#1654). Each is #296's placeholder today, «" + html.escape(PENDING.group(1) if PENDING else "?")
+@@@ END
+@@@ EDIT section 5: the merge's test among Cage's
+@@@ OLD
+    ("Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of",
+     "P2 typed twice: the row shows P2 once, and its line the dash."),
+@@@ NEW
+    ("Cage_line_shows_the_dash_for_a_type_the_core_builds_none_of",
+     "P2 typed twice: the row shows P2 once, and its line the dash."),
+    ("Cage_line_shows_the_mass_Calculate_prints_while_a_block_table_is_refused_and_says_why_nothing_is_drawn",
+     "RebarX_Parties refused to every read, as Excel refuses a table while a cell in it is being edited: P1's line "
+     "shows the Mass per pile Calculate prints, as Pile types' column reads it, derived; the row marks no type, and the "
+     "line's end says once that nothing is drawn and why (#1598)."),
+@@@ END
+@@@ EDIT section 5: the merge of main, tested first
+@@@ OLD
+for name, what in CAGE_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+@@@ NEW
+for name, what in CAGE_TESTS:
+    add("<tr><td><code>%s</code></td><td>%s</td></tr>" % (name, what))
+add("</tbody></table></div>")
+# The merge of main's #1654, its test first: run on the branch before the merge, then after it, on the same tests.
+MERGED_MAIN = "4f2c125b"
+MERGE_TEST = "Cage_line_shows_the_mass_Calculate_prints_while_a_block_table_is_refused_and_says_why_nothing_is_drawn"
+red10_run = pathlib.Path(a.red10).read_text(encoding="utf-8-sig")
+green10_run = pathlib.Path(a.green10).read_text(encoding="utf-8-sig")
+red10, green10 = runs_of(red10_run), runs_of(green10_run)
+red10_at = re.search(r"before the merge, at ([0-9a-f]{7,}) with the test in the working tree", red10_run)
+green10_on = re.search(r"after the merge, in the working tree on ([0-9a-f]{7,})", green10_run)
+red10_failed = re.findall(r"^\s+Failed RebarX\.UI\.Tests\.RebarXEditingTests\.(\w+) \[", red10_run, re.M)
+if sorted(red10) != [CAGE9] or sorted(green10) != [CAGE9]:
+    fail("the merge's red and green runs: %s and %s, Cage's line tests each expected" % (sorted(red10), sorted(green10)))
+elif red10[CAGE9][:2] != ("Failed", 1) or red10_failed != [MERGE_TEST] or green10[CAGE9][:2] != ("Passed", 0) \
+        or green10[CAGE9][2] != red10[CAGE9][2]:
+    fail("the merge's test did not fail alone before the merge and pass after it, the same tests: %s, %s, %s" % (
+        red10.get(CAGE9), red10_failed, green10.get(CAGE9)))
+if MERGE_TEST not in cage_tests:
+    fail("no Cage test " + MERGE_TEST)
+if not red10_at or not green10_on:
+    fail("the merge's red run names no code, or its green run no commit")
+else:
+    test_commit = green10_on.group(1)
+    if not git("rev-parse", test_commit + "^").startswith(red10_at.group(1)):
+        fail("the merge's test was not committed on the code its red run ran at (%s)" % red10_at.group(1))
+    if any(not f.startswith("tests/") for f in git("diff", "--name-only", red10_at.group(1), test_commit).split()):
+        fail("the merge's test commit %s changes more than tests" % test_commit)
+    for before, after, holds in ((MERGED_MAIN, test_commit, False), (MERGED_MAIN, TESTS_SHA, True),
+                                 (test_commit, TESTS_SHA, True)):
+        is_in = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", before, after]).returncode == 0
+        if is_in != holds:
+            fail("main %s is %s %s, not as the merge's runs say" % (before, "in" if is_in else "not in", after))
+add("<p><strong>The merge of main, tested first.</strong> Main's #1654 (#1378's part 2) gives the window one read of the "
+    "tables, which the result columns, the Drawing tab and Cage's row now share. Before it was merged in, the test for "
+    "a refused block table above was written and run first on the branch as it was, <code>%s</code>'s code with the "
+    "test added (committed as <code>%s</code>, which changes tests alone): %s of Cage's %s line tests failed, that one "
+    "alone, as the line showed the dash where Calculate prints a mass. With main <code>%s</code> merged in, all %s "
+    "passed, in the working tree before the merge's commit, and the run of every RebarX window test above holds them "
+    "at <code>%s</code>.</p>" % (
+        red10_at.group(1) if red10_at else "?", green10_on.group(1) if green10_on else "?",
+        red10.get(CAGE9, ("?", "?"))[1], red10.get(CAGE9, ("?", "?", "?"))[2], MERGED_MAIN,
+        green10.get(CAGE9, ("?", "?", "?"))[2], rx_sha.group(1) if rx_sha else "?"))
+@@@ END
