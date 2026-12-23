@@ -1020,21 +1020,25 @@ namespace Platform.Tests.Window
         {
             var findings = new Findings();
             var options = new FindingsListOptions(f => f.Title != "C", "Failed, rows under it.", "Failed, no rows.", null);
-            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            // Off the screen, so that what covers the form is the same on every machine: Windows Forms clicks a control only
+            // where no other window lies over it, and on the build machine one did.
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400), StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
             using (FindingsList list = ListOn(form, findings, options))
             {
                 var chosen = new List<string>();
                 list.Chosen += (s, e) => chosen.Add(e.Finding.Title);
                 findings.Raise(Set(false, Found("A", key: "1"), Found("B", key: "2"), Found("C", key: "3")));
                 Assert.True(Until(() => list.Grid.Settled));
-                form.Activate();
                 foreach (int row in new[] { 1, 2, 0 })
                 {
-                    // Windows' own press and release on the row, at its middle.
+                    // Windows' own press on the row, at its middle, then the click and the release Windows Forms makes of it.
                     Rectangle cell = list.Grid.GetRowDisplayRectangle(row, true);
-                    var at = (IntPtr)(((cell.Top + cell.Height / 2) << 16) | (cell.Left + cell.Width / 2));
-                    SendMessage(list.Grid.Handle, 0x0201, (IntPtr)1, at);
-                    SendMessage(list.Grid.Handle, 0x0202, IntPtr.Zero, at);
+                    var at = new Point(cell.Left + cell.Width / 2, cell.Top + cell.Height / 2);
+                    SendMessage(list.Grid.Handle, 0x0201, (IntPtr)1, (IntPtr)((at.Y << 16) | at.X));
+                    foreach (string raise in new[] { "OnMouseClick", "OnMouseUp" })
+                        typeof(Control).GetMethod(raise, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                            .Invoke(list.Grid, new object[] { new MouseEventArgs(MouseButtons.Left, 1, at.X, at.Y, 0) });
+                    list.Grid.Capture = false;
                 }
                 Assert.Equal(new[] { "B", "A" }, chosen);
             }
