@@ -72,7 +72,7 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
     Oxygen's packs: Clay's from the sources decision 0025 names, Mint's from Supabase.
   - **The concept-page exception: RebarX's content in the window takes concept v26 as its
     floor.** Oxygen's rule row `rebarx-content-follows-concept-v26` (scope `rebarx-content`,
-    decision 0037, Oxygen `MERGE-SHA`) sets the bar aside for one page,
+    decision 0037, Oxygen e7b66338) sets the bar aside for one page,
     `docs/rebarx/pages/2026-12-16-piles-module-concept-v26/v26.html` at `565a9aff`, and for
     RebarX's content alone: the module's tables, data entry, drawings and results, and its
     words. Each piece is like v26 or better, and the owner judges "better", side by side. A
@@ -85,13 +85,12 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
     data entry (mock A, #1291 Q1 A, issuecomment-7904100550) and #1626's check box, approved
     for now. Colour still comes from the packs' tokens: where a pack holds the role a colour
     of v26's plays (its grey note is the pack's muted), that role's token is used, not v26's
-    hex. v26's green is the role `success` (Oxygen decision 0038): Claude's in Clay, Supabase's
-    in Mint. A tone no pack holds stays the owner's choice, shown side by
+    hex. v26's green is the role `success` (Oxygen decision 0038, from v0.1.4): Claude's in
+    Clay, Supabase's in Mint. A tone no pack holds stays the owner's choice, shown side by
     side, and gets an Oxygen gap row if he takes it. The typeface is shell, Segoe UI, not
     v26's (#1644 issuecomment-7982497083); its sizes, weights and hierarchy are floor
-    values. WCAG 2.2 AA is not set aside. The shell
-    stays the exception above's; every other concept page, another module's content and the
-    ribbon keep the bar.
+    values. WCAG 2.2 AA is not set aside. The shell stays the exception above's; every other
+    concept page, another module's content and the ribbon keep the bar.
     The owner's words: «يتراجع على concept اما زيه او افضل منه» (#1644 issuecomment-7968946962) and
     «الى عاوزه من كلود شكل وتقسيمة window والازرار الرئيسية وطريقة التعامل اما محتو النوافذ فهو مختلف ويحتاج للابداع»
     (#1644 issuecomment-7970010243), both 2026-12-23; #1689.
