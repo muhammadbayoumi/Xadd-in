@@ -122,9 +122,12 @@ namespace mbi.gallery
         /// the row's two lines and scroll, with the first chosen as the open chooses it, and with the last chosen and kept in
         /// view after Recognize again; a type the drawings leave out for an error (P3 typed twice), chosen and not chosen;
         /// nothing drawn at all, as Pile caps could not be read; the chosen choice focused; a mark cut at the cap with its
-        /// tooltip open; one type; and P2 still chosen after Recognize again. In look A alone, Pile types not in the workbook;
-        /// a chosen type with no zones, whose tables name it; and a chosen type of no pile, its count typed 0, whose mass per
-        /// pile the line shows as the dash (#1378 study row 4). In A and B at the usual size, a choice under the pointer and
+        /// tooltip open; one type; and P2 still chosen after Recognize again. In look A alone: Pile types not in the workbook,
+        /// and refused, where Cage draws no row and its page's Warning says why (ruling 6); Pile types not in the workbook with
+        /// the undo notice beside the Warning, after the window's first write; Pile types holding no type, where Cage's body is
+        /// the table itself; a chosen type with no zones, whose tables name it; a chosen type of no pile, its count typed 0,
+        /// whose mass per pile the line shows as the dash (#1378 study row 4); and the window at its smallest with the Drawing
+        /// pane open, the page at its least, the line as it is and with Pile caps refused. In A and B at the usual size, a choice under the pointer and
         /// pressed. Three types in Mint light and dark, and in a contrast theme (simulated, as TableEditorScenarios does: this
         /// machine's SystemColors), where B draws as A.
         /// </summary>
@@ -166,6 +169,22 @@ namespace mbi.gallery
                 }
                 string a = pack.Item1 + "-row-a";
                 yield return RowState(a + "-types-not-read", pack.Item2, ChoiceRowLook.A, null, null);
+                // Refused, as Excel refuses a table while a cell in it is being edited: the Warning says so, and Recognize again
+                // reads it again (#992).
+                yield return RowState(a + "-types-refused", pack.Item2, ChoiceRowLook.A, three, null, refused: RebarXTables.PileTypes);
+                yield return RowState(a + "-types-not-read-and-undo-notice", pack.Item2, ChoiceRowLook.A, null, TypeLength, undoNotice: true);
+                yield return RowState(a + "-types-not-read-and-undo-notice-scrolled", pack.Item2, ChoiceRowLook.A, null,
+                                      form => { TypeLength(form); ScrollBannersToEnd(form); }, sizes: new[] { RowSizes[1] }, undoNotice: true);
+                // No type: the table's own empty state says so and adds the first (#1299 part b); no banner repeats it. The
+                // table's caption, blank where its page names it, is not marked.
+                yield return RowState(a + "-no-types", pack.Item2, ChoiceRowLook.A, new CellValue[0][], null,
+                                      form => RowMarkers(form).Concat(Markers(form).Skip(1).Where(m => m.Element.Trim() != "Caption")));
+                // The page at its least, 320 DIP (WindowSizes.PageFloor): the window at its smallest with the Drawing pane open,
+                // as Calculate opens it, where the line takes more lines and a refused table's reason wraps by its words (#1299
+                // stage 5 round 8, reviewer 2's O3).
+                yield return RowState(a + "-drawing-open", pack.Item2, ChoiceRowLook.A, three, OpenDrawing, sizes: new[] { RowSizes[1] });
+                yield return RowState(a + "-drawing-open-nothing-drawn", pack.Item2, ChoiceRowLook.A, three, OpenDrawing, sizes: new[] { RowSizes[1] },
+                                      refused: RebarXTables.PileCaps);
                 yield return RowState(a + "-filtered-to-nothing", pack.Item2, ChoiceRowLook.A, three.Concat(new[] { Marked(three[0], "P4") }).ToList(),
                                       form => Choose(form, "P4"), noZones: new[] { "P4" });
                 yield return RowState(a + "-no-piles", pack.Item2, ChoiceRowLook.A, new[] { three[0], Counted(three[1], 0), three[2] },
@@ -188,13 +207,13 @@ namespace mbi.gallery
 
         // A state of the row: RebarX as the host makes it, with Pile types holding typeRows (null: not in the workbook), the
         // types in noZones with no zones, those in noPiles with no pile, and the table refused not read, on Cage, the row
-        // drawn in the look, then the step.
+        // drawn in the look, then the step. With undoNotice, the window's first write in the workbook shows the undo notice.
         // The look again after it: a step that makes Cage's body again (a Recognize) makes a new row.
         private static Scenario RowState(string state, WindowTheme theme, ChoiceRowLook look, IReadOnlyList<CellValue[]> typeRows, Action<Form> step,
                                          Func<Form, IEnumerable<Marker>> markers = null, ScenarioSize[] sizes = null,
                                          IReadOnlyCollection<string> noZones = null, TableSchema refused = null,
-                                         IReadOnlyCollection<string> noPiles = null) =>
-            new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows, noZones, noPiles), refused), form => form.Visible, markers ?? RowMarkers, form =>
+                                         IReadOnlyCollection<string> noPiles = null, bool undoNotice = false) =>
+            new Scenario(Surface, state, sizes ?? RowSizes, ShowMode.Modeless, () => OpenTakingData(theme, Tables(typeRows, noZones, noPiles), refused, undoNotice), form => form.Visible, markers ?? RowMarkers, form =>
             {
                 Pick(form, RebarXContent.CagePage);
                 SetLook(form, look);
@@ -221,6 +240,34 @@ namespace mbi.gallery
             if (index < 0) throw new InvalidOperationException("Cage's row has no choice '" + mark + "'.");
             Choices(form)[index].Checked = true;
         }
+
+        // The window's first write, as the tests type one (RebarXEditingTests.Type): a length typed into Cage's Longitudinal
+        // zones, first row, and committed as Enter commits it. The gallery's context draws nothing again by itself
+        // (Context.Redraw), so the window shows another page and then Cage again, which draws the banners Cage's page holds.
+        private static void TypeLength(Form form)
+        {
+            TableEditor grid = Descendants(form).OfType<TableEditor>().Single(g => g.Schema.TableId == PileTables.Longitudinal);
+            IntPtr made = grid.Handle;
+            grid.CurrentCell = grid.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Longitudinal, RebarXTables.Length)];
+            if (!grid.BeginEdit(true)) throw new InvalidOperationException("Cage's Longitudinal zones would not open the editor.");
+            grid.EditingControl.Text = "11000";
+            grid.NotifyCurrentCellDirty(true);
+            if (!grid.EndEdit()) throw new InvalidOperationException("Cage's Longitudinal zones would not take the length.");
+            Pick(form, RebarXContent.PileTypesPage);
+            Pick(form, RebarXContent.CagePage);
+        }
+
+        // The banner area scrolled to its end, as the mouse wheel scrolls it, once the window is shown: a panel in a window not
+        // yet shown has no scroll range. The area takes at most half of the page and scrolls past it (PageArea's BannerStack,
+        // round 2's R2-M1), so at the window's smallest the undo notice's Got it is under its fold until then.
+        private static void ScrollBannersToEnd(Form form) => form.Shown += (sender, e) =>
+        {
+            Control last = Descendants(form).Last(c => c.GetType().Name == "BannerBar");
+            if (!(last.Parent is ScrollableControl area) || !area.AutoScroll)
+                throw new InvalidOperationException("Cage's banners do not scroll at this size.");
+            area.AutoScrollPosition = new System.Drawing.Point(0, area.DisplayRectangle.Height);
+            if (area.AutoScrollPosition.Y >= 0) throw new InvalidOperationException("Cage's banners did not scroll.");
+        };
 
         // Cage's page's Recognize again, pressed as the window presses a page's action.
         private static void RecognizeAgain(Form form)
@@ -282,13 +329,16 @@ namespace mbi.gallery
         }
 
         // The window and the row as a whole: an outline round each choice would hide the look's own edges, which the owner
-        // compares (stage 6). The parts states mark each part instead (PartMarkers).
+        // compares (stage 6). The parts states mark each part instead (PartMarkers). Each banner on the page, by its words, as
+        // PageArea names its bar.
         private static IEnumerable<Marker> RowMarkers(Form form)
         {
             yield return new Marker("The window", form);
             ChoiceRow row = Descendants(form).OfType<ChoiceRow>().SingleOrDefault();
             if (row != null)
-                yield return new Marker("ChoiceRow «" + row.Label + "»: " + (row.Note != null ? "its label and its note" : "its label, its choices and the chosen type's line"), row);
+                yield return new Marker("ChoiceRow «" + row.Label + "»: its label, its choices and the chosen type's line", row);
+            foreach (Control bar in Descendants(form).Where(c => c.GetType().Name == "BannerBar"))
+                yield return new Marker("PageBanner «" + bar.AccessibleName + "»", bar);
         }
 
         // Each part of the row, for the marker sheet: the label, each choice, and the line.
@@ -558,11 +608,13 @@ namespace mbi.gallery
         private static Form OpenTakingData(WindowTheme theme, bool newWorkbook, CellValue? box = null) =>
             OpenTakingData(theme, Tables(newWorkbook, box));
 
-        private static Form OpenTakingData(WindowTheme theme, InMemoryTableStore tables, TableSchema refused = null)
+        // With undoNotice, the module says this workbook has had no undo notice yet in this Excel session (#1285 rule 9).
+        private static Form OpenTakingData(WindowTheme theme, InMemoryTableStore tables, TableSchema refused = null, bool undoNotice = false)
         {
             ITableStore store = refused == null ? (ITableStore)tables : new Refusing(tables, refused);
             return Open(theme, view => new RebarXContent(new Context(view), store, new Sheets(), TableEditorSamples.Hasher.Instance,
-                                                         workbook: Workbook, store: new Store(store)));
+                                                         workbook: Workbook, store: new Store(store),
+                                                         claimUndoNotice: undoNotice ? () => true : (Func<bool>)null));
         }
 
         /// <summary>
