@@ -1,4 +1,7 @@
-"""Q5's focused row at the capture's own pixels (100 %), A beside B, for sheet 6 (round 5, A optional 1).
+"""Q5's focused row at the capture's own pixels (100 %), A beside B (round 5, A optional 1).
+
+Round 7 (round 6, A optional 1): both captures draw the window's marker alone, so no marker lies on the pane's edge
+where the dotted rectangle's left side is; and both halves show the same finding, Z-02, as the current row.
 
     python -I crop_q5.py <capture folder> <out.png> <the capture's MBI_MOCK_LOG>
 
@@ -76,8 +79,21 @@ def main():
             break
     assert len(edges) == 2, 'no ring found in keys: %r' % edges
     right = w - 92
-    a_box = (x0 - 4, edges[0] - 6, right, edges[1] + 8)
-    b_box = (x0, y - 6, right, y + int(96 * SCALE))
+    # B's rectangle: its left side is the dotted column at x0, and its ends are the rectangle's top and bottom. Its top edge
+    # lies on the row's top line, so only the bottom edge reads as a dotted row (round 7: the crop once started at that
+    # bottom edge, and showed the next row).
+    bpx = b.load()
+    def dotted_at(yy):
+        return bpx[x0, yy] != bpx[x0, yy - 1] and bpx[x0, yy] != bpx[x0, yy + 1]
+    top = bottom = y
+    while dotted_at(top - 1):
+        top -= 1
+    while dotted_at(bottom + 1):
+        bottom += 1
+    assert bottom - top > 20, 'no dotted side at x=%d' % x0
+    print("B's dotted rectangle: its left side from y=%d to %d" % (top, bottom))
+    a_box = (x0 - 3, edges[0] - 6, right, edges[1] + 8)
+    b_box = (x0 - 3, top - 6, right, bottom + 8)
     rect = (length + 1) / SCALE
     # The rows' width is the grid's, as the list measures its rows at it: the log's first measuring at 1100 x 640.
     import re
@@ -85,7 +101,9 @@ def main():
     print("A's ring: edges at y=%d and %d" % tuple(edges))
     crops = [(["A: the window's ring on the current row", "(keys: Z-02 is current)"], a.crop(a_box)),
              (["B: the grid's dotted rectangle on the current cell, the sign's:",
-               "%d of the row's %d px (native-focused: P-05 is current)" % (round(rect), round(row))], b.crop(b_box))]
+               "%.1f of the row's %d px (native-focused: Z-02 is current)" % (rect, round(row))], b.crop(b_box))]
+    # The marker once stood on the pane's edge and cut the run short (63 device px): the rectangle is the sign's cell, 44 px.
+    assert 43 <= rect <= 45, 'the dotted rectangle measures %.1f px, not the sign cell\'s 44' % rect
     font = ImageFont.truetype('segoeui.ttf', 18)
     pad, label = 12, 54
     cw = max([c[1].size[0] for c in crops] + [int(draw_width(font, line)) for c in crops for line in c[0]])
