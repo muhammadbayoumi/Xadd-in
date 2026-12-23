@@ -74,7 +74,10 @@ namespace RebarX.UI.Tests
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
             TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100));
 
-            Assert.Contains("P1 is not written: V-01, Z-01.", Lines(rings, spiral));
+            IReadOnlyList<string> lines = Lines(rings, spiral);
+            Assert.Contains("P1 is not written: V-01, Z-01.", lines);
+            // Z-01 has words (#1769), and its line names the type and the rule, as the line above does.
+            Assert.Contains("RebarX_SpiralZones row 5, Length: P1 Z-01: Spiral zones cover 3 m of the 18 m cage", lines);
         }
 
         [Fact]
@@ -173,7 +176,7 @@ namespace RebarX.UI.Tests
         public void An_error_in_settings_names_its_row_and_leaves_no_ring_line()
         {
             // A stock length of 0 is refused (V-01), and its Error stops every type.
-            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                                 "Pair as one bar", "From top with bottom ring", "One and a half"));
 
             Assert.Equal(new[]
@@ -190,7 +193,7 @@ namespace RebarX.UI.Tests
             // One pile from -2.1 to -10.1 m, 8000 mm, shorter than its 18000 mm cage (P-05, with the levels in its data);
             // and the Settings row has no stock length (V-01, value blank).
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.1, -10.1));
-            TableSnapshot settings = Example.Settings(Sheet.Row(null, 60, 60, 60, 100, 75, "Larger", "Upper bars run down", "One lap above",
+            TableSnapshot settings = Example.Settings(Sheet.Row(null, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                                 "Pair as one bar", "From top with bottom ring", "One and a half"));
 
             IReadOnlyList<string> lines = Lines(piles, settings);

@@ -143,7 +143,7 @@ namespace RebarX.UI.Tests
             // H20 lines that stop at zone 2's end then run 12,500 mm (the owner's lap rise, #1447 -7965792946, as a suggestion,
             // -7965930660; question 3, -7958877657). The words are the ones the owner confirmed (-7965998991); the numbers the
             // model's, case lap-rise.
-            WorkbookSnapshot workbook = Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
+            WorkbookSnapshot workbook = Pile1447(30000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
                                                  Sheet.Row(3, 8000, 10, 18));
 
             Finding h25 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-02 ");
@@ -164,7 +164,7 @@ namespace RebarX.UI.Tests
         public void A_run_the_suggestion_makes_longer_on_one_line_is_one_bar()
         {
             // #1447's pile with 19 H18 lines: one H20 line stops at zone 2's end (the model's numbers).
-            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
+            Finding finding = Single(Pile1447(30000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
                                               Sheet.Row(3, 8000, 19, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
@@ -178,7 +178,7 @@ namespace RebarX.UI.Tests
         {
             // Zone 2 ending at 20,800 and all 20 lines on to the bottom: the H20 bars run from 10,000 to the end of their lap
             // with the H18, 22,000, one stock bar, until the H25 lap rises 500 mm (the model's case lap-rise-size).
-            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 10800, 20, 20),
+            Finding finding = Single(Pile1447(30000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 10800, 20, 20),
                                               Sheet.Row(3, 9200, 20, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
@@ -191,7 +191,7 @@ namespace RebarX.UI.Tests
         public void A_run_the_suggestion_makes_longer_that_reaches_the_bottom_says_so()
         {
             // #1447's pile cut at 22,000: the H20 bars reach the cage's bottom (the model's case lap-rise-bottom).
-            Finding finding = Single(Pile1447(22000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20)),
+            Finding finding = Single(Pile1447(22000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
@@ -204,7 +204,7 @@ namespace RebarX.UI.Tests
         {
             // H16 to 10,000 over H32: the H16 run down an H32 lap, 1,920, to 12,560 mm. Raising it 575 mm saves their 1,525 mm
             // last bars but starts the H32 bars 575 mm higher, which weighs more (the model's case lap-rise-adds-steel).
-            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 16), Sheet.Row(2, 20000, 20, 32)),
+            Finding finding = Single(Pile1447(30000, "Smaller", Sheet.Row(1, 10000, 20, 16), Sheet.Row(2, 20000, 20, 32)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H16 bars run 12,560 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
@@ -212,11 +212,11 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Lower_bars_run_up_leave_K04_without_a_suggestion()
+        public void Smaller_bars_that_run_up_leave_K04_without_a_suggestion()
         {
             // The H20 bars run their lap up into zone 1, all of it, so none is left to raise: K-04 keeps its own line (the
             // model's case lap-rise-lower-bars-run-up).
-            Finding finding = Single(Pile1447(30000, "Lower bars run up", Sheet.Row(1, 11500, 20, 25), Sheet.Row(2, 10500, 20, 20),
+            Finding finding = Single(Pile1447(30000, "Smaller", Sheet.Row(1, 11500, 20, 25), Sheet.Row(2, 10500, 20, 20),
                                               Sheet.Row(3, 8000, 20, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
@@ -303,7 +303,7 @@ namespace RebarX.UI.Tests
             // #1447's pile with zone 2 to 31,400 in a 36,000 cage: the H20 lines that change size there run 22,600 mm, two
             // stock bars, and 23,100, three, once the H25 lap rises 500 mm (the model's case lap-rise-two-to-three; the
             // owner's words, #1447 -7979059092).
-            Finding finding = Single(Pile1447(36000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 21400, 20, 20),
+            Finding finding = Single(Pile1447(36000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 21400, 20, 20),
                                               Sheet.Row(3, 4600, 10, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
@@ -395,12 +395,12 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// The example with lower bars running up, H25 to 3,000, 20 H20 lines to 15,500 and 10 H16 on to the bottom, and the
+        /// The example with the smaller bars running on, up, H25 to 3,000, 20 H20 lines to 15,500 and 10 H16 on to the bottom, and the
         /// Bars past zone change given; null leaves it blank, the zone end.
         /// </summary>
         private static WorkbookSnapshot LowerBarsRunUpTo16(string barsPastZoneChange)
         {
-            object[] settings = SettingsWith(PileTables.SizeChangeLapPosition, "Lower bars run up",
+            object[] settings = SettingsWith(PileTables.BarPastSizeChange, "Smaller",
                                              PileTables.BarsPastZoneChange, barsPastZoneChange);
             return Example.Workbook(Example.Settings(settings),
                                     Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 3000, 20, 25),
@@ -410,12 +410,12 @@ namespace RebarX.UI.Tests
         /// <summary>
         /// #1447's pile as the model types it (tools/rebarx/pile_model.py, pile_1447): one pile, A1, of a type P1 of Ø1200
         /// with the cage given, the T16 spiral at 125 and T25 rings at 1,600 down all of it, the bars 40 diameters above the
-        /// cut-off and embedded 75, under the example's settings with the lap position given. Each zone is its number,
+        /// cut-off and embedded 75, under the example's settings with the bar past a size change given. Each zone is its number,
         /// length, count and bar.
         /// </summary>
-        private static WorkbookSnapshot Pile1447(double cage, string lapPosition, params object[][] zones)
+        private static WorkbookSnapshot Pile1447(double cage, string barPastSizeChange, params object[][] zones)
         {
-            object[] settings = SettingsWith(PileTables.SizeChangeLapPosition, lapPosition, PileTables.Projection, 40,
+            object[] settings = SettingsWith(PileTables.BarPastSizeChange, barPastSizeChange, PileTables.Projection, 40,
                                              PileTables.Embedment, 75);
             return Example.Workbook(Example.Settings(settings),
                                     Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null)),
@@ -457,6 +457,102 @@ namespace RebarX.UI.Tests
             return (Issue)make.Invoke(new object[] { PileRules.LastBarHalfLap, IssueSeverity.Info, null, null, data });
         }
 
+        /// <summary>
+        /// Z-01 in the owner's words (#1769 -7989192499, concept v26's sentence): what the type's zones of that kind cover, of
+        /// its cage, in metres to the millimetre. The first case is the owner's own.
+        /// </summary>
+        [Theory]
+        [InlineData(PileTables.Longitudinal, 32000, 21700, "Longitudinal zones cover 21.7 m of the 32 m cage.")]
+        [InlineData(PileTables.Longitudinal, 21705, 21700, "Longitudinal zones cover 21.7 m of the 21.705 m cage.")]
+        [InlineData(PileTables.Longitudinal, 18000, 20000, "Longitudinal zones cover 20 m of the 18 m cage.")]
+        [InlineData(PileTables.Spiral, 18000, 3000, "Spiral zones cover 3 m of the 18 m cage.")]
+        [InlineData(PileTables.Rings, 18000, 17500, "Ring zones cover 17.5 m of the 18 m cage.")]
+        public void Zones_that_do_not_cover_the_cage_say_what_they_cover(string table, double cage, double length, string title)
+        {
+            Finding finding = Single(Covering(cage, table, length), PileRules.ZonesDoNotCover, title.Substring(0, 5));
+
+            Assert.Equal(title, finding.Title);
+            Assert.True(string.IsNullOrEmpty(finding.Detail));
+            Assert.Equal(Severity.Error, finding.Severity);
+            // The words do not name the rule, so the Issues list's place line does.
+            Assert.Equal("Z-01", RebarXIssuesTab.RuleShown(finding));
+        }
+
+        [Fact]
+        public void Each_zone_past_the_cage_says_all_the_zones_cover()
+        {
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 9000, 20, 25), Sheet.Row("P1", 3, 1000, 20, 25));
+
+            Assert.Equal(new[] { "Longitudinal zones cover 20 m of the 18 m cage.", "Longitudinal zones cover 20 m of the 18 m cage." },
+                         RebarXFindings.Of(Example.Workbook(zones), CancellationToken.None).Findings
+                                       .Where(f => f.RuleId == PileRules.ZonesDoNotCover).Select(f => f.Title));
+        }
+
+        [Fact]
+        public void Each_types_zones_are_counted_alone()
+        {
+            var sheet = Example.Workbook(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 32000, null), Sheet.Row("P2", 1200, 75, 40000, null)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 21700, 20, 25), Sheet.Row("P2", 1, 30000, 20, 25)));
+
+            Assert.Equal(new[] { "Longitudinal zones cover 21.7 m of the 32 m cage.", "Longitudinal zones cover 30 m of the 40 m cage." },
+                         RebarXFindings.Of(sheet, CancellationToken.None).Findings
+                                       .Where(f => f.RuleId == PileRules.ZonesDoNotCover && f.Title.StartsWith("Long")).Select(f => f.Title));
+        }
+
+        [Fact]
+        public void Two_zones_of_one_number_past_the_cage_say_the_sentence_once()
+        {
+            TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 17500, 20, 25), Sheet.Row("P1", 2, 2000, 20, 25), Sheet.Row("P1", 2, 1000, 20, 25));
+
+            Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
+
+            Assert.Equal("Longitudinal zones cover 20.5 m of the 18 m cage.", finding.Title);
+            Assert.True(string.IsNullOrEmpty(finding.Detail));
+        }
+
+        [Fact]
+        public void Zones_the_words_cannot_tell_keep_the_rule_id_and_data()
+        {
+            PileProject project = PileInput.Read(Covering(18000, PileTables.Longitudinal, 17000)).Project;
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.ZonesDoNotCover);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out _, out _, project));
+
+            // No project to read the cage from, and one that does not hold the type.
+            Assert.False(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out string title, out _));
+            Assert.Null(title);
+            PileProject other = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.PileTypes))).Project;
+            Assert.False(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out title, out _, other));
+            Assert.Null(title);
+            // A gap or an overlap between two zones, which the window's Lengths cannot type: the sentence would say the whole
+            // cage is covered.
+            foreach (string[] wrong in new[] { new[] { "problem", "overlap" }, new[] { "to", "9000" }, new[] { "role", "other" } })
+            {
+                Assert.False(IssueWords.TryWord(With(issue, wrong[0], wrong[1]), BarShapeReference.Bs8666Of2005, out title, out _, project), wrong[0]);
+                Assert.Null(title);
+            }
+        }
+
+        // The example with P1's cage and one zone of the table in place of its own.
+        private static WorkbookSnapshot Covering(double cage, string table, double length)
+        {
+            object[] zone = table == PileTables.Longitudinal ? Sheet.Row("P1", 1, length, 20, 25)
+                          : table == PileTables.Spiral ? Sheet.Row("P1", 1, length, 12, 100)
+                          : Sheet.Row("P1", 1, length, 20, 2000);
+            return Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, cage, null)), Sheet.Read(RebarXTables.All.Single(t => t.TableId == table), zone));
+        }
+
+        // The issue with one value of its data in place of its own.
+        private static Issue With(Issue issue, string key, string value)
+        {
+            var data = issue.Data.ToDictionary(d => d.Key, d => d.Value);
+            data[key] = value;
+            ConstructorInfo make = typeof(Issue).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+            return (Issue)make.Invoke(new object[] { issue.RuleId, issue.Severity, null, null, data });
+        }
+
         [Fact]
         public void Every_other_issue_keeps_its_rule_id_and_data()
         {
@@ -470,6 +566,59 @@ namespace RebarX.UI.Tests
             Assert.Null(detail);
             Assert.False(IssueWords.TryWord(null, BarShapeReference.Bs8666Of2005, out title, out detail));
             Assert.Equal("P-03 Info (type P1)", Single(workbook, PileRules.TypeWithoutPiles).Title);
+        }
+
+        // The window reads neither grade until #1132, so the findings are taken from the core and worded here (#1527, #1800).
+        [Theory]
+        [InlineData("S400", null, "RebarX has no laps for steel grade S400.",
+                    "The blank laps are those of fy 420. Type the laps, or a grade such as B500B.")]
+        [InlineData(null, "C250", "RebarX cannot read concrete grade C250.",
+                    "The blank laps are those of f'c 30 MPa. Type the laps, or a grade such as C30/37.")]
+        [InlineData(null, "C20", "Concrete grade C20 is f'c 16 MPa, under ACI 318-25's least, 17.",
+                    "The blank laps are worked out for it. One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's.")]
+        [InlineData(null, "C21.2", "Concrete grade C21.2 is f'c 16.96 MPa, under ACI 318-25's least, 17.",
+                    "The blank laps are worked out for it. One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's.")]
+        [InlineData(null, "C16/20", "Concrete grade C16/20 is f'c 16 MPa, under ACI 318-25's least, 17.",
+                    "The blank laps are worked out for it.")]
+        [InlineData(null, "C40", "Concrete grade C40 is read as a cube's strength.",
+                    "The blank laps are those of f'c 32 MPa. Type a pair, such as C30/37, to give the cylinder's.")]
+        public void A_grade_the_blank_laps_could_not_take_as_typed_has_words(string steel, string concrete, string title, string detail)
+        {
+            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),
+                                          new PileTypeRow[0], new LongitudinalZoneRow[0], new SpiralZoneRow[0], new RingZoneRow[0], new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues);
+
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string said, out string under));
+            Assert.Equal(title, said);
+            Assert.Equal(detail, under);
+        }
+
+        [Theory]
+        [InlineData(null, "H32 laps 1,280 mm; ACI asks for 2,304 mm. Type 72 bar diameters as the Longitudinal lap, or leave it blank.")]
+        [InlineData("B500B", "H32 laps 1,280 mm; ACI asks for 3,110.4 mm, too long to stagger in 12,000 mm stock bars. "
+                             + "Use longer stock, smaller bars or pairs.")]
+        public void A_bundle_of_three_s_short_lap_has_words_with_what_to_do(string steel, string expected)
+        {
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel),
+                                          new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
+                                          new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.BundleLapShort);
+
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string said, out string under));
+            Assert.Equal("The lap in P1's bundles of three is shorter than ACI 318-25 asks.", said);
+            Assert.Equal(expected, under);
+        }
+
+        [Theory]
+        [InlineData(BarRole.Longitudinal, "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 25, fy 500): blank = 72d to 19 mm, 88d from 20 mm")]
+        [InlineData(BarRole.Spiral, "ACI 318-25 §13.4.4.1.1(e) Class B, min. 48d §25.7.3.6 (f'c 25, fy 500): blank = 72d to 19 mm, 88d from 20 mm")]
+        [InlineData(BarRole.Ring, "Not from the code: blank = 72d, as a spiral under 20 mm; a welded ring takes its weld")]
+        public void A_lap_s_Source_says_the_blank_of_the_project_s_own_grades(BarRole role, string source)
+        {
+            // One number where both sizes take it.
+            Assert.EndsWith("(f'c 60, fy 420): blank = 48d", RebarXSettings.LapSource(BarRole.Spiral, new LapGrades("420", "C60/75")));
+            Assert.Equal(source, RebarXSettings.LapSource(role, new LapGrades("B500B", "C25/30")));
         }
 
         private static Finding Single(WorkbookSnapshot workbook, string rule, string titleStart = "")

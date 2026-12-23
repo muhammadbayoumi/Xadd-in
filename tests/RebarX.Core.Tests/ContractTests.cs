@@ -34,8 +34,7 @@ namespace RebarX.Core.Tests
                 { "LapSpiral", "LapSpiral" },
                 { "LapRing", "LapRing" },
                 { "MinClearSpacing", "MinClearSpacing" },
-                { "SizeChangeLapBar", "SizeChangeLapBar" },
-                { "SizeChangeLapPosition", "SizeChangeLapPosition" },
+                { "BarPastSizeChange", "BarPastSizeChange" },
                 { "AddedBarsStart", "AddedBarsStart" },
                 { "BarsPastZoneChange", "BarsPastZoneChange" },
                 { "BarsPastZoneChangeLength", "BarsPastZoneChangeLength" },
@@ -126,6 +125,10 @@ namespace RebarX.Core.Tests
                 { "LastBarHalfLap", "K-04" },
                 { "LapOnLap", "K-05" },
                 { "RunOverStock", "K-06" },
+                { "SteelGradeUnknown", "K-07" },
+                { "ConcreteGradeUnusable", "K-08" },
+                { "ConcreteGradeAsCube", "K-09" },
+                { "BundleLapShort", "K-10" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },
                 { "PileWithoutMark", "P-02" },
@@ -154,8 +157,7 @@ namespace RebarX.Core.Tests
         {
             var pinned = new Dictionary<string, string>
             {
-                { "SizeChangeLapBar", "Larger=0, Smaller=1" },
-                { "SizeChangeLapPosition", "UpperBarsRunDown=0, LowerBarsRunUp=1" },
+                { "BarPastSizeChange", "Larger=0, Smaller=1" },
                 { "AddedBarsStart", "OneLapAbove=0, AtZoneTop=1" },
                 { "BarsPastZoneChange", "None=0, OneLap=1, TypedLength=2" },
                 { "BundleLapStagger", "OnePointThreeLaps=0, OneLap=1" },

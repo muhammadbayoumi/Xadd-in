@@ -210,7 +210,7 @@ namespace mbi.platform.editing
         private static ColumnDraft Draft(ColumnSpec spec, int column)
         {
             string list = ChoiceLists.Inline(spec.Choices);
-            return new ColumnDraft(column, spec.Header, spec.NumberFormat, spec.Width, list,
+            return new ColumnDraft(column, spec.Header, spec.KeepsTyped ? ResultColumn.TextFormat : spec.NumberFormat, spec.Width, list,
                                    choiceListLeftOut: list == null && spec.Choices.Count > 0);
         }
     }

@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/18): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/22): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/18";
+        private const string Schema = "rebarx-pile-vectors/22";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -135,8 +135,8 @@ namespace RebarX.Core.Tests
                 { "bundle-from-the-top-beside-a-size-lap", 162 },
                 { "bundle-beside-a-bar-that-comes-back", 192 },     // and the third bars' lap where they come back
                 { "bundle-beside-a-bar-back-after-a-gap", 176 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 282 },     // a bar's own laps do not count against it
-                { "bundle-first-bar-all-lap", 199 },     // no first bar shorter than its lap
+                { "bundle-comes-back-beside-itself", 283 },     // a bar's own laps do not count against it
+                { "bundle-first-bar-all-lap", 200 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 200 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 162 },
                 { "bundle-of-three-to-two", 181 },
@@ -144,7 +144,7 @@ namespace RebarX.Core.Tests
                 { "lengths-in-a-type", 80 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 127 },
                 { "size-change", 111 },
-                { "size-change-options", 170 },
+                { "size-change-options", 155 },
                 { "laps-and-spacing", 361 },
                 { "laps-each-bar-alone", 361 },
                 { "rings-even", 201 },
@@ -163,6 +163,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-bottom", 129 },       // the run made longer reaches the cage's bottom
                 { "lap-rise-adds-steel", 147 },       // the rise saves the upper bars' last bar but adds more to the lower
                 { "lap-rise-whole-lap", 144 },        // the lap rises all its length, the owner's limit
+                { "lap-rise-past-the-whole-lap", 146 },     // the rise would pass the whole lap: nothing suggested
                 { "lap-rise-lower-bars-run-up", 161 },    // the lap already lies in the upper zone: nothing suggested
                 { "zone-end-past-the-bottom", 95 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
                 { "lap-rise-three-bars", 129 },     // #1595's review: a run of three stock bars, cut as two
@@ -178,6 +179,25 @@ namespace RebarX.Core.Tests
                 { "lap-rise-runs-apart", 178 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 110 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 110 },
+                { "size-change-larger-runs-on", 655 },     // #1558: the larger bar runs on, down or up; both kinds of bar
+                { "size-change-smaller-runs-on", 655 },
+                { "blank-laps-none", 178 },     // #1527, #1800: every lap blank, over the steel and concrete grades
+                { "blank-laps-b500b-c25", 178 },
+                { "blank-laps-b500c-c40-cube", 179 },
+                { "blank-laps-unknown", 180 },
+                { "blank-laps-low", 179 },
+                { "blank-laps-strong", 178 },
+                { "bundle-lap-blank", 216 },     // #1580: a blank lap in a bundle of three
+                { "bundle-lap-blank-one-lap", 212 },
+                { "bundle-lap-blank-to-pairs", 183 },
+                { "bundle-lap-blank-added", 199 },
+                { "bundle-lap-blank-one-two-three", 177 },
+                { "bundle-lap-blank-second-pass", 177 },
+                { "bundle-lap-blank-three-two-three", 192 },
+                { "bundle-lap-blank-upper-shorter", 144 },
+                { "bundle-lap-typed", 213 },
+                { "bundle-lap-typed-enough", 212 },
+                { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -228,10 +248,9 @@ namespace RebarX.Core.Tests
         internal static PileProject ReadInput(JObject input)
         {
             var s = (JObject)input["preferences"];
-            var preferences = new PilePreferences((double)s["stockLength"], (double)s["lapLongitudinal"], (double)s["lapSpiral"],
-                                            (double)s["lapRing"], (double)s["minClearSpacing"],
-                                            Option<SizeChangeLapBar>(s, "sizeChangeLapBar"),
-                                            Option<SizeChangeLapPosition>(s, "sizeChangeLapPosition"),
+            var preferences = new PilePreferences((double)s["stockLength"], Number(s, "lapLongitudinal"), Number(s, "lapSpiral"),
+                                            Number(s, "lapRing"), (double)s["minClearSpacing"],
+                                            Option<BarPastSizeChange>(s, "barPastSizeChange"),
                                             Option<AddedBarsStart>(s, "addedBarsStart"),
                                             Option<LapClearSpacing>(s, "lapClearSpacing"),
                                             Option<RingDistribution>(s, "ringDistribution"),

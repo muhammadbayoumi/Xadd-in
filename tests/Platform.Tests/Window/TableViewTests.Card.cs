@@ -504,6 +504,8 @@ namespace Platform.Tests.Window
                 table.AddDerived(new DerivedColumn("Checks", "Length", rows => rows.Select(r => CellValue.FromText(words)).ToList()));
                 table.Bind(TwoPiles());
                 Form form = table.FindForm();
+                // Wide enough for its header on one line: a header that grows shorter lays the table out by itself.
+                table.Editor.Columns["Pile"].Width = 200;
                 form.ClientSize = new Size(table.Editor.ColumnsNeed() + 12, 400);
                 form.Show();
                 Application.DoEvents();
