@@ -3128,6 +3128,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Cell(issue.Cells.Single(), PileTables.Piles, 1, PileTables.OnKeyPlan);
+            Assert.DoesNotContain(issue.Data, d => d.Key == "type");
             Assert.Equal("1", issue.Data["max"]);
             Expect.Blocks(issue, (OutputKind.KeyPlan, null));
             Expect.Only(schedule, PileRules.ValueImpossible);

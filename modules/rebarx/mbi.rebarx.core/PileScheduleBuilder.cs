@@ -22,7 +22,7 @@ namespace mbi.rebarx.core
         // It is longer than the blank lap of the largest bar the core takes (60Ø × PileTables.MaxBar, 60 mm = 3,600 mm).
         private const double MaxBarsPastZoneChange = 5000;
         private const double MaxMinSpacing = 1000;
-        private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
+        private const double MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MaxPitch = 2000;
         private const double MaxCount = 1000;
         private const double MaxPiles = 100000;
@@ -34,7 +34,7 @@ namespace mbi.rebarx.core
 
         // #1132's inputs (#1488): the session's own ranges, each holding the owner's value (#1132 -7888654155) and catching
         // typing mistakes; the spacers' level spacing has a floor, under which levels crowd the cage.
-        private const double MinCslTube = 10, MaxCslTube = 200, MaxCslAbove = 3000, MaxCslTubes = 16;
+        private const double MinCslTube = 10, MaxCslTube = 200, MaxCslAbove = 3000;
         private const double MaxSpacerFewest = 12, MinSpacerSpacing = 500, MaxSpacerSpacing = 6000;
         private const double MaxOverCasting = 3000, MaxPositionTolerance = 500, MinVerticality = 10, MaxVerticality = 1000;
         private const double Tol = BarCutting.Tolerance;
@@ -167,7 +167,7 @@ namespace mbi.rebarx.core
             if (stockOk && referenceOk && roundingOk) stockOk = CheckStockOnStep(types);
             bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
             CheckEmbedment();
-            CheckModelFields();
+            CheckedInputs inputs = CheckInputs();
             ReadCaps();
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
@@ -175,7 +175,8 @@ namespace mbi.rebarx.core
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type, stockOk, minimumOk));
-            return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null);
+            return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null,
+                                    inputs);
         }
 
         // ---- Reading -------------------------------------------------------------------------------------------
@@ -231,7 +232,7 @@ namespace mbi.rebarx.core
                 PileTypeRow row = group[0];
                 OutputKey[] all = AllRoles.Select(r => new OutputKey(Kind(r), mark)).ToArray();
                 bool diameterOk = Check(Cell(PileTables.Types, row.Row, PileTables.Diameter), mark, row.Diameter,
-                                        0, true, MaxDiameter, false, all);
+                                        0, true, PileTables.MaxDiameter, false, all);
                 // A type that gives its own cover is checked on its cell; one that takes the preferences' is checked
                 // once for all of them, below.
                 bool coverOk = true;
@@ -267,7 +268,9 @@ namespace mbi.rebarx.core
                 // The typed CSL tube count (#1132, #1488): nothing reads it yet, so a refused one blocks nothing.
                 if (row.CslTubes.HasValue)
                     Check(Cell(PileTables.Types, row.Row, PileTables.CslTubes), mark, row.CslTubes.Value, 0, false,
-                          MaxCslTubes, true, new OutputKey[0]);
+                          PileTables.MaxCslTubes, true, new OutputKey[0]);
+                // Whether it is a test pile (#1132), refused in the same way.
+                CheckChoice(Cell(PileTables.Types, row.Row, PileTables.TestPile), mark, row.TestPile, Enumerable.Empty<OutputKey>());
                 // Every bar line carries the type's number of piles, so a number refused stops them all; a type with
                 // rows in the piles table is counted from them, and the number typed for it then feeds only P-06.
                 int counted;
@@ -527,27 +530,40 @@ namespace mbi.rebarx.core
         /// <summary>
         /// V-01 on #1132's inputs in Settings (#1488): a number typed out of its range, or an option outside its choices,
         /// is refused on its cell. Nothing reads them yet, so a refused one stops nothing; a blank number is not checked,
-        /// and takes its default.
+        /// and takes its default. Returned: each value as the schedule hands it on, a refused one as null.
         /// </summary>
-        private void CheckModelFields()
+        private CheckedInputs CheckInputs()
         {
-            CheckTyped(PileTables.CslTubeDiameter, _preferences.CslTubeDiameter, MinCslTube, MaxCslTube, false);
-            CheckTyped(PileTables.CslAboveCutOff, _preferences.CslAboveCutOff, 0, MaxCslAbove, false);
-            CheckTyped(PileTables.SpacerFewest, _preferences.SpacerFewest, 1, MaxSpacerFewest, true);
-            CheckTyped(PileTables.SpacerSpacing, _preferences.SpacerSpacing, MinSpacerSpacing, MaxSpacerSpacing, false);
-            CheckTyped(PileTables.OverCasting, _preferences.OverCasting, 0, MaxOverCasting, false);
-            CheckTyped(PileTables.PositionTolerance, _preferences.PositionTolerance, 0, MaxPositionTolerance, false);
-            CheckTyped(PileTables.VerticalityTolerance, _preferences.VerticalityTolerance, MinVerticality, MaxVerticality, false);
-            CheckOption(PileTables.TestPileTitle, _preferences.TestPileTitle, Enumerable.Empty<OutputKey>());
-            CheckOption(PileTables.SettingOutPiles, _preferences.SettingOutPiles, Enumerable.Empty<OutputKey>());
-            CheckOption(PileTables.CoordinateGrid, _preferences.CoordinateGrid, Enumerable.Empty<OutputKey>());
+            PilePreferences p = _preferences;
+            return new CheckedInputs(
+                cslTubeDiameter: Typed(PileTables.CslTubeDiameter, p.CslTubeDiameter, p.CslTubeDiameterOrDefault, MinCslTube, MaxCslTube),
+                cslAboveCutOff: Typed(PileTables.CslAboveCutOff, p.CslAboveCutOff, p.CslAboveCutOffOrDefault, 0, MaxCslAbove),
+                spacerFewest: (int?)Typed(PileTables.SpacerFewest, p.SpacerFewest, p.SpacerFewestOrDefault, 1, MaxSpacerFewest, whole: true),
+                spacerSpacing: Typed(PileTables.SpacerSpacing, p.SpacerSpacing, p.SpacerSpacingOrDefault, MinSpacerSpacing, MaxSpacerSpacing),
+                overCasting: Typed(PileTables.OverCasting, p.OverCasting, p.OverCastingOrDefault, 0, MaxOverCasting),
+                positionTolerance: Typed(PileTables.PositionTolerance, p.PositionTolerance, p.PositionToleranceOrDefault, 0, MaxPositionTolerance),
+                verticalityTolerance: Typed(PileTables.VerticalityTolerance, p.VerticalityTolerance, p.VerticalityToleranceOrDefault,
+                                            MinVerticality, MaxVerticality),
+                testPileTitle: Chosen(PileTables.TestPileTitle, p.TestPileTitle),
+                settingOutPiles: Chosen(PileTables.SettingOutPiles, p.SettingOutPiles),
+                coordinateGrid: Chosen(PileTables.CoordinateGrid, p.CoordinateGrid));
         }
 
-        /// <summary>V-01 on a Settings number that stops nothing: NaN, a blank, is left unchecked.</summary>
-        private void CheckTyped(string column, double value, double min, double max, bool whole)
+        /// <summary>
+        /// V-01 on a Settings number that stops nothing: a blank, NaN, is left unchecked and takes its default; a refused one
+        /// gives null.
+        /// </summary>
+        private double? Typed(string column, double value, double valueOrDefault, double min, double max, bool whole = false)
         {
-            if (double.IsNaN(value)) return;
-            Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, whole, new OutputKey[0]);
+            bool ok = double.IsNaN(value)
+                      || Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, whole, new OutputKey[0]);
+            return ok ? valueOrDefault : (double?)null;
+        }
+
+        /// <summary>V-01 on a Settings option that stops nothing; a refused one gives null.</summary>
+        private T? Chosen<T>(string column, T value) where T : struct, Enum
+        {
+            return CheckOption(column, value, Enumerable.Empty<OutputKey>()) ? value : (T?)null;
         }
 
         /// <summary>
@@ -2139,14 +2155,14 @@ namespace mbi.rebarx.core
         /// </summary>
         private bool CheckOption<T>(string column, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
         {
-            return CheckChoice(Cell(PileTables.Settings, 0, column), value, blocks);
+            return CheckChoice(Cell(PileTables.Settings, 0, column), null, value, blocks);
         }
 
-        /// <summary>V-01 on a cell that holds one of an enum's choices, 0 to its last.</summary>
-        private bool CheckChoice<T>(SourceRef cell, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
+        /// <summary>V-01 on a cell that holds one of an enum's choices, 0 to its last; its type's mark, when the cell is a type's.</summary>
+        private bool CheckChoice<T>(SourceRef cell, string type, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
         {
             int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
-            return Check(cell, null, Convert.ToInt32(value, CultureInfo.InvariantCulture), 0, false, last, true, blocks.ToArray());
+            return Check(cell, type, Convert.ToInt32(value, CultureInfo.InvariantCulture), 0, false, last, true, blocks.ToArray());
         }
 
         /// <summary>
@@ -2156,7 +2172,7 @@ namespace mbi.rebarx.core
         private void CheckOnKeyPlan(PileRow pile)
         {
             bool read = _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles;
-            if (!CheckChoice(Cell(PileTables.Piles, pile.Row, PileTables.OnKeyPlan), pile.OnKeyPlan,
+            if (!CheckChoice(Cell(PileTables.Piles, pile.Row, PileTables.OnKeyPlan), null, pile.OnKeyPlan,
                              read ? KeyPlanKeys : Enumerable.Empty<OutputKey>()))
                 _marksOk = false;
         }
