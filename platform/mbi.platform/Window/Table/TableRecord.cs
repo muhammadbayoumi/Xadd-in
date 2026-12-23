@@ -307,13 +307,27 @@ namespace mbi.platform.window
             return old;
         }
 
+        /// <summary>The room kept at the right of the sections and under the last one, in pixels, where the record reaches its page's edges.</summary>
+        internal int EdgeRoom
+        {
+            get => _edgeRoom;
+            set
+            {
+                if (_edgeRoom == value) return;
+                _edgeRoom = value;
+                PerformLayout();
+            }
+        }
+
+        private int _edgeRoom;
+
         /// <inheritdoc />
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
             // AutoScroll lays the panel out as it is set, before its parts are made.
             if (_problems == null) return;
-            int width = Math.Max(0, ClientSize.Width);
+            int width = Math.Max(0, ClientSize.Width - _edgeRoom);
             int y = AutoScrollPosition.Y;
             int problems = ProblemsHeight(width);
             _problems.Bounds = new Rectangle(0, y, width, problems);
@@ -334,7 +348,7 @@ namespace mbi.platform.window
                 y += part.Grid.Height;
                 first = false;
             }
-            AutoScrollMinSize = new Size(0, y - AutoScrollPosition.Y);
+            AutoScrollMinSize = new Size(0, y - AutoScrollPosition.Y + _edgeRoom);
         }
 
         /// <summary>
