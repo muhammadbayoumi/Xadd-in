@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui.results
+{
+    /// <summary>
+    /// A name typed on two rows, or left blank, in Pile types, Piles or Pile caps is one fault that both the table's own check
+    /// and the core find: the first as an Error on the row's key, the second as a Warning that says what RebarX does with it.
+    /// They are shown as one, in the core's words, at the graver level, with its rows named (#1851). Pure: no COM, no UI.
+    /// </summary>
+    internal static class KeyFaults
+    {
+        // The most rows a title names; the rest are counted, as the tables' own messages count them.
+        private const int MostRows = 5;
+
+        // The table's own rule that finds the same fault as a rule of the core.
+        private static readonly IReadOnlyDictionary<string, string> TableRules = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [PileRules.TypeMarkRepeated] = TableRuleIds.DuplicateKey,
+            [PileRules.PileMarkRepeated] = TableRuleIds.DuplicateKey,
+            [PileRules.CapNameRepeated] = TableRuleIds.DuplicateKey,
+            [PileRules.TypeWithoutMark] = TableRuleIds.MissingKey,
+            [PileRules.PileWithoutMark] = TableRuleIds.MissingKey,
+            [PileRules.CapWithoutName] = TableRuleIds.MissingKey,
+        };
+
+        /// <summary>
+        /// Puts one finding in the place of each two that tell one fault: it takes the table's rule and subjects, so that it
+        /// takes that finding's place in the set too (<see cref="Validator"/>), and the core's words. One with no such pair,
+        /// as a name that holds an Excel error, stays as it is.
+        /// </summary>
+        internal static void Join(List<(Finding Finding, Issue Issue)> findings, PileInput input)
+        {
+            var ownOf = new Dictionary<string, IReadOnlyList<Finding>>(StringComparer.Ordinal);
+            for (int i = 0; i < findings.Count; i++)
+            {
+                Finding core = findings[i].Finding;
+                string rule, tableId = null, key = null, header;
+                TableSnapshot table = null;
+                if (!TableRules.TryGetValue(core.RuleId, out rule) || core.Subjects.Count != 1
+                    || !TableEntities.TryRead(core.Subjects[0], out tableId, out key, out header) || key == null
+                    || !input.Tables.TryGetValue(tableId, out table)) continue;
+                EntityRef row = TableEntities.Row(tableId, key);
+                IReadOnlyList<Finding> all;
+                if (!ownOf.TryGetValue(tableId, out all)) ownOf.Add(tableId, all = TableFindings.Of(table, RebarXContent.SectionOf(tableId)));
+                Finding own = all.FirstOrDefault(f => f.RuleId == rule && f.Subjects.Contains(row));
+                if (own == null) continue;
+                string title = Title(findings[i].Issue, Rows(table, rule, key)) ?? core.Title;
+                Severity severity = own.Severity > core.Severity ? own.Severity : core.Severity;
+                findings[i] = (new Finding(rule, severity, title, core.Detail, own.SectionId, own.Subjects, own.Fixes, core.Blocks), findings[i].Issue);
+            }
+        }
+
+        /// <summary>
+        /// The tables' own problems the core's issues tell again, which the BBS sheet's summary leaves to the core's words: a
+        /// repeated name's on every row it is on, and a blank one's on its row.
+        /// </summary>
+        internal static ISet<TableProblem> Told(PileInput input, IEnumerable<Issue> issues)
+        {
+            var told = new HashSet<TableProblem>();
+            foreach (var ofTable in issues.Where(i => TableRules.ContainsKey(i.RuleId))
+                                          .SelectMany(i => i.Cells.Select(input.Find).Where(c => c != null && c.Key != null)
+                                                            .Select(c => (Rule: TableRules[i.RuleId], Cell: c)))
+                                          .GroupBy(f => (f.Rule, f.Cell.TableId)))
+            {
+                var keys = new HashSet<string>(ofTable.Select(f => f.Cell.Key), TableReading.KeyComparer);
+                var rows = new HashSet<int>(ofTable.Select(f => f.Cell.SheetRow));
+                TableSnapshot table;
+                if (!input.Tables.TryGetValue(ofTable.Key.TableId, out table)) continue;
+                told.UnionWith(table.Problems.Where(p => p.RuleId == ofTable.Key.Rule && p.Key != null && keys.Contains(p.Key) && rows.Contains(p.SheetRow)));
+            }
+            return told;
+        }
+
+        /// <summary>The title of an issue on a name typed on several rows, with the rows; null for any other issue.</summary>
+        internal static string TitleOfRepeated(Issue issue, PileInput input)
+        {
+            string rule;
+            if (!TableRules.TryGetValue(issue.RuleId, out rule) || rule != TableRuleIds.DuplicateKey) return null;
+            return Title(issue, issue.Cells.Select(input.Find).Where(c => c != null).Select(c => c.SheetRow).Distinct().OrderBy(r => r).ToList());
+        }
+
+        private static List<int> Rows(TableSnapshot table, string rule, string key) =>
+            table.Problems.Where(p => p.RuleId == rule && p.Key != null && TableReading.KeyComparer.Equals(p.Key, key))
+                          .Select(p => p.SheetRow).Distinct().OrderBy(r => r).ToList();
+
+        // Null where a row is not on the sheet yet, which has no number to name.
+        private static string Title(Issue issue, IReadOnlyList<int> rows)
+        {
+            if (rows.Count == 0 || rows[0] <= 0) return null;
+            bool one = rows.Count == 1;
+            string named = (one ? "ow " : "ows ") + string.Join(", ", rows.Take(MostRows).Select(r => r.ToString(CultureInfo.InvariantCulture)))
+                           + (rows.Count > MostRows ? " and " + (rows.Count - MostRows).ToString(CultureInfo.InvariantCulture) + " more" : "");
+            string of = " of " + RebarXTables.Words(issue.Cells[0].Table), none = "R" + named + of + (one ? " has no " : " have no ");
+            string name;
+            switch (issue.RuleId)
+            {
+                case PileRules.TypeMarkRepeated: return issue.Data.TryGetValue("type", out name) ? "Type " + name + " is on r" + named + of + "." : null;
+                case PileRules.PileMarkRepeated: return issue.Data.TryGetValue("pile", out name) ? "Pile " + name + " is on r" + named + of + "." : null;
+                case PileRules.CapNameRepeated: return issue.Data.TryGetValue("cap", out name) ? "Cap " + name + " is on r" + named + of + "." : null;
+                case PileRules.TypeWithoutMark: return none + "Type.";
+                case PileRules.PileWithoutMark: return none + "Pile name.";
+                case PileRules.CapWithoutName: return none + "Cap name.";
+                default: return null;
+            }
+        }
+    }
+}

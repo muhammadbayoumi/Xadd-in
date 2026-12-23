@@ -77,7 +77,7 @@ namespace mbi.rebarx.ui.results
                     title = Covered(data, project);
                     if (title == null) goto default;
                     // Zones past the cage's end are cut there (#1839).
-                    if (data.Text("problem") == "beyond") detail = "What is past the cage is left out.";
+                    if (data.Text("problem") == "beyond") detail = FindingWords.PastTheCage(data.Text("role"));
                     break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
@@ -115,7 +115,7 @@ namespace mbi.rebarx.ui.results
                     break;
                 }
                 default:
-                    if (!FindingWords.TryWord(issue, data, out title, out detail) && !PileWords.TryWord(issue, data, out title, out detail)) return false;
+                    if (!FindingWords.TryWord(issue, data, out title, out detail) && !PileWords.TryWord(issue, data, project, out title, out detail)) return false;
                     break;
             }
             if (data.Failed)

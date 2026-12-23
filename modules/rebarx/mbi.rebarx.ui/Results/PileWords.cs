@@ -17,7 +17,7 @@ namespace mbi.rebarx.ui.results
         private const int MostKinds = 4;
 
         /// <summary>The issue's title and line; false for a rule with no words here.</summary>
-        internal static bool TryWord(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        internal static bool TryWord(Issue issue, IssueWords.Reader data, PileProject project, out string title, out string detail)
         {
             title = null;
             detail = null;
@@ -31,7 +31,7 @@ namespace mbi.rebarx.ui.results
                 {
                     string type = data.Text("type");
                     title = type.Length == 0 ? "A row of Piles has no Pile name." : "A pile of type " + type + " has no name.";
-                    detail = (type.Length == 0 ? "" : "It is counted, but has no name on the key plan. ") + "Correct Pile in Piles.";
+                    detail = (Holds(project, type) ? "A pile with no name is still counted, but the key plan can't name it. " : "") + "Correct Pile in Piles.";
                     return true;
                 }
                 case PileRules.TypeWithoutPiles:
@@ -47,7 +47,7 @@ namespace mbi.rebarx.ui.results
                     return true;
                 }
                 case PileRules.LevelsDoNotHoldCage:
-                    Levels(issue, data, out title, out detail);
+                    Levels(issue, data, project, out title, out detail);
                     return true;
                 case PileRules.TypedCountDiffers:
                     title = data.Text("type") + "'s Pile count is " + Whole(data.Count("count")) + ", but Piles has "
@@ -60,7 +60,7 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.CapWithoutName:
                     title = "A row of Pile caps has no Cap name.";
-                    detail = "The row is left out, as no pile can name it. Correct Cap in Pile caps.";
+                    detail = "A row with no name is left out, as no pile can name it. Correct Cap in Pile caps.";
                     return true;
                 case PileRules.CapNameRepeated:
                     title = "Cap " + data.Text("cap") + " is on " + data.Text("count") + " rows of Pile caps.";
@@ -95,13 +95,14 @@ namespace mbi.rebarx.ui.results
         }
 
         // P-05: a pile's toe is above its cut-off, or its cage and bottom cover are longer than the pile.
-        private static void Levels(Issue issue, IssueWords.Reader data, out string title, out string detail)
+        private static void Levels(Issue issue, IssueWords.Reader data, PileProject project, out string title, out string detail)
         {
             string name = data.Text("pile"), pile = name.Length == 0 ? "A pile with no name" : "Pile " + name;
             if (data.Text("problem") == "toe")
             {
                 title = pile + " has its Toe, " + Level(data.Number("toe")) + " m, above its Cut-off, " + Level(data.Number("cutOff")) + " m.";
-                detail = "Its length is not known, so its cage is not checked against it. Correct Cut-off or Toe in Piles.";
+                detail = (Holds(project, data.Text("type")) ? "Its cage is drawn as typed, but not checked against the pile, whose length is not known. " : "")
+                         + "Correct Cut-off or Toe in Piles.";
                 return;
             }
             string type = data.Text("type");
@@ -114,6 +115,10 @@ namespace mbi.rebarx.ui.results
                      + "The cage is drawn as typed. Correct Cut-off or Toe in Piles, or Cage length " + (cover > 0 && !settings ? "or Bottom cover " : "")
                      + "in Pile types" + (cover > 0 && settings ? ", or Bottom cover in Settings" : "") + ".";
         }
+
+        // Whether the project has a pile type of that mark; a pile of any other is left out, which its own finding says (V-04).
+        private static bool Holds(PileProject project, string type)
+            => type.Length > 0 && (project == null || project.Types.Any(t => PileMarks.Comparer.Equals(PileMarks.Normalize(t.Mark), PileMarks.Normalize(type))));
 
         // Z-03: bars that go on past a zone's end cannot stay in their bundles, or change size there.
         private static void Bundles(IssueWords.Reader data, Issue issue, out string title, out string detail)

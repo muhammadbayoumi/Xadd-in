@@ -23,7 +23,8 @@ namespace mbi.rebarx.ui.results
         /// title and their line apart (<see cref="IssueWords"/>), and every other issue as its rule id and data while #296 is
         /// paused. Two issues of one rule on the same cells are one finding, with the graver one's words, or the first's of two
         /// as grave, which blocks what either blocks, since a set holds one finding per rule and subjects. A cutting notice keeps the words of each run
-        /// that ends in the same zone, after the first one's line (#1447: one notice per lapped run).
+        /// that ends in the same zone, after the first one's line (#1447: one notice per lapped run). A name typed twice or left
+        /// blank, which the table's own check finds too, takes that finding's place (<see cref="KeyFaults"/>).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
         /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> was cancelled.</exception>
@@ -54,6 +55,7 @@ namespace mbi.rebarx.ui.results
                 byKey.Add(finding.Key, findings.Count);
                 findings.Add((finding, issue));
             }
+            KeyFaults.Join(findings, input);
             return findings;
         }
 

@@ -474,7 +474,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(title, finding.Title);
             // Zones past the cage are cut at its end and warn; zones that fall short of it are still an Error (#1839).
             bool past = length > cage;
-            Assert.Equal(past ? "What is past the cage is left out." : "", finding.Detail ?? "");
+            Assert.Equal(past ? "What is past the cage is left out, as the bars end where it does. Correct Length in Longitudinal zones, or Cage length in Pile types." : "", finding.Detail ?? "");
             Assert.Equal(past ? Severity.Warning : Severity.Error, finding.Severity);
             // The words do not name the rule, so the Issues list's place line does.
             Assert.Equal("Z-01", RebarXIssuesTab.RuleShown(finding));
@@ -512,7 +512,8 @@ namespace RebarX.UI.Tests
             Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
 
             Assert.Equal("Longitudinal zones cover 20.5 m of the 18 m cage.", finding.Title);
-            Assert.Equal("What is past the cage is left out.", finding.Detail);
+            Assert.StartsWith("What is past the cage is left out, as the bars end where it does.", finding.Detail);
+            Assert.Equal(finding.Detail.IndexOf("What is past", StringComparison.Ordinal), finding.Detail.LastIndexOf("What is past", StringComparison.Ordinal));
         }
 
         [Fact]

@@ -22,11 +22,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_pile_named_twice_and_one_with_no_name()
         {
-            Assert.Equal("Pile A1 is on 2 rows of Piles. | Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows.",
-                         Of(PileRules.PileMarkRepeated, Piles(Pile("A1"), Pile("A1"))));
-            Assert.Equal("A pile of type P1 has no name. | It is counted, but has no name on the key plan. Correct Pile in Piles.", Of(PileRules.PileWithoutMark, Piles(Pile("A1"), Pile(null))));
-            Assert.Equal("A row of Piles has no Pile name. | Correct Pile in Piles.",
-                         Of(PileRules.PileWithoutMark, Piles(Pile("A1"), Sheet.Row(null, null, 1000, 2000, -2.5, -20.5))));
+            Assert.Equal("Pile A1 is on rows 5, 6 of Piles. | Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows.",
+                         Of(TableRuleIds.DuplicateKey, Piles(Pile("A1"), Pile("A1"))));
+            Assert.Equal("Row 6 of Piles has no Pile name. | A pile with no name is still counted, but the key plan can't name it. Correct Pile in Piles.",
+                         Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Pile(null))));
+            Assert.Equal("Row 6 of Piles has no Pile name. | Correct Pile in Piles.",
+                         Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Sheet.Row(null, "P9", 1000, 2000, -2.5, -20.5))));
         }
 
         [Fact]
@@ -59,9 +60,13 @@ namespace RebarX.UI.Tests
 
         [Fact]
         public void A_pile_with_its_toe_above_its_cut_off()
-            => Assert.Equal("Pile A1 has its Toe, " + Minus + "2.000 m, above its Cut-off, " + Minus + "2.500 m."
-                            + " | Its length is not known, so its cage is not checked against it. Correct Cut-off or Toe in Piles.",
-                            Of(PileRules.LevelsDoNotHoldCage, Piles(Pile("A1", -2))));
+        {
+            string title = "Pile A1 has its Toe, " + Minus + "2.000 m, above its Cut-off, " + Minus + "2.500 m. | ";
+            Assert.Equal(title + "Its cage is drawn as typed, but not checked against the pile, whose length is not known. Correct Cut-off or Toe in Piles.",
+                         Of(PileRules.LevelsDoNotHoldCage, Piles(Pile("A1", -2))));
+            // A pile of a type there is none of is left out, which its own finding says.
+            Assert.Equal(title + "Correct Cut-off or Toe in Piles.", Of(PileRules.LevelsDoNotHoldCage, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -2))));
+        }
 
         [Fact]
         public void A_typed_count_that_Piles_does_not_match()
@@ -84,10 +89,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Caps_with_no_name_one_name_twice_or_a_name_not_there()
         {
-            Assert.Equal("A row of Pile caps has no Cap name. | The row is left out, as no pile can name it. Correct Cap in Pile caps.",
-                         Of(PileRules.CapWithoutName, Caps(Sheet.Row("PC1", 1500), Sheet.Row(null, 1500))));
-            Assert.Equal("Cap PC1 is on 2 rows of Pile caps. | The first row's Thickness is used. Correct Cap in Pile caps, or delete the extra rows.",
-                         Of(PileRules.CapNameRepeated, Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))));
+            Assert.Equal("Row 6 of Pile caps has no Cap name. | A row with no name is left out, as no pile can name it. Correct Cap in Pile caps.",
+                         Of(TableRuleIds.MissingKey, Caps(Sheet.Row("PC1", 1500), Sheet.Row(null, 1500))));
+            Assert.Equal("Cap PC1 is on rows 5, 6 of Pile caps. | The first row's Thickness is used. Correct Cap in Pile caps, or delete the extra rows.",
+                         Of(TableRuleIds.DuplicateKey, Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))));
             Assert.Equal("Pile A1 names cap PC9, which Pile caps does not hold. | It is taken as a pile with no cap."
                          + " Correct Cap in Piles, or add the cap to Pile caps.", Of(PileRules.UnknownCap, Piles(Pile("A1", cap: "PC9"))));
         }

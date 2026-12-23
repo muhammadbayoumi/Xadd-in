@@ -64,7 +64,7 @@ namespace RebarX.UI.Tests
             {
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0",
                 "P1 is not written: V-01.",
-                "RebarX_PileTypes row 5, Diameter: Diameter is 0 mm; it must be more than 0 and at most 10,000 mm. P1's bars are left out",
+                "RebarX_PileTypes row 5, Diameter: Diameter is 0 mm; it must be more than 0 and at most 10,000 mm. P1's bars are left out. Correct Diameter in Pile types",
             }, Lines(types));
         }
 
@@ -79,7 +79,7 @@ namespace RebarX.UI.Tests
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
                 "P1 is written without its rings: V-01.",
                 ExampleLap,
-                "RebarX_RingZones row 5, Bar: Bar is 0 mm; it must be 4 to 60 mm. P1's rings are left out",
+                "RebarX_RingZones row 5, Bar: Bar is 0 mm; it must be 4 to 60 mm. P1's rings are left out. Correct Bar in Ring zones",
             }, Lines(rings));
         }
 
@@ -125,9 +125,10 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_mark_typed_twice_counts_as_one_error_and_is_listed_by_its_message()
+        public void A_mark_typed_twice_counts_as_one_error_and_is_listed_once()
         {
-            // Two piles share the mark A1: the platform finds the key on each row, and the core cites both rows in one P-01.
+            // Two piles share the mark A1: the platform finds the key on each row, and the core cites both rows in one P-01, which
+            // tells it for both (#1851).
             // Only two piles name P1, which types 24 (P-06).
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
                 Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
@@ -138,9 +139,8 @@ namespace RebarX.UI.Tests
                 "Errors 1 \u00B7 Warnings 1 \u00B7 Info 1",
                 "RebarX_PileTypes row 5, Pile count: P1's Pile count is 24, but Piles has 2 piles of that type. " + CountAdvice,
                 ExampleLap,
-                "RebarX_Piles row 5, Pile: The key 'A1' is also on row 6; Pile A1 is on 2 rows of Piles."
+                "RebarX_Piles row 5, Pile: Pile A1 is on rows 5, 6 of Piles."
                 + " Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows",
-                "RebarX_Piles row 6, Pile: The key 'A1' is also on row 5",
             }, Lines(piles));
         }
 
@@ -189,7 +189,7 @@ namespace RebarX.UI.Tests
             {
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
                 "Every pile type is complete.",
-                "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm",
+                "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm. Correct Stock length in Settings",
                 ExampleLap,
             }, Lines(settings));
         }
