@@ -164,9 +164,15 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>How far the frame's top stands over the cut-off on sheet 2, mm: the 30 mm over the cap, and the cap's share of the room.</summary>
         internal static double AboveCutOffMm(PileTypeSchedule type) => RoomTop + Room - CageHeight(type);
 
-        // The widest a pile without a cap is drawn, mm: the elevation's box reaches 108.24 mm right of its axis, and a callout's
+        /// <summary>
+        /// How far over the cut-off the frame's left centring mark stands on sheet 2, mm, negative under it. It is half the sheet's
+        /// height up and ends 10 mm inside the frame (<see cref="SheetFrame"/>), where the first run's words are.
+        /// </summary>
+        internal static double CentringMarkMm(PileTypeSchedule type) => AboveCutOffMm(type) + Margin - Size.Height / 2;
+
+        // The widest a pile is drawn, mm: the elevation's box reaches 108.24 mm right of its axis, and a callout's
         // words start 8.97 mm out from the face and take up to 55 mm at the sheet's text height ("(07, 08) \u00B7 10 H20 @2000" is
-        // 51 mm, "LAP 1400 mm (43.75d)" 50). The session's own (#1261); the elevation says it is not to scale.
+        // 51 mm, "LAP 1400 mm (43.75d)" 50). On the other side the cap's words fit beside a pile of this width. The session's own (#1261); the elevation says it is not to scale.
         private const double WidestPileMm = 88;
 
         /// <summary>
@@ -174,8 +180,8 @@ namespace mbi.rebarx.ui.drawing
         /// wider than its cap is drawn thick; then just small enough that the two are equal, max(20, D / t), t being the
         /// cap's thickness at the cage's scale down (<see cref="CageHeight"/> over the cage's length). The owner's answer on
         /// #1329, «1. ≤ cap thickness» (-7909608315): «يجب وضع نسبة اكثر منطقية بحيث شكل الخازوق كعرض لا يتعدى سمك الpilecap».
-        /// A type without a cap is at 1:20, unless its pile would then leave its callouts less room than their words take
-        /// (<see cref="WidestPileMm"/>). A cap still wider than the elevation's box stops at its edges (#1329's break-line
+        /// A type without a cap is at 1:20. With a cap or without, a pile that would leave its callouts and its cap's words less
+        /// room than they take is drawn narrower (<see cref="WidestPileMm"/>). A cap still wider than the elevation's box stops at its edges (#1329's break-line
         /// answer, drawn by <see cref="ElevationScene"/>).
         /// </summary>
         /// <param name="type">The pile type's schedule: its diameter, its cage's length and its cap.</param>
@@ -185,7 +191,7 @@ namespace mbi.rebarx.ui.drawing
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (type.Cap == null) return Math.Max(ElevationRatio, type.Row.Diameter / WidestPileMm);
             double thick = type.Cap.Thickness * CageHeight(type) / type.Row.CageLength;      // mm of paper
-            return Math.Max(ElevationRatio, type.Row.Diameter / thick);
+            return Math.Max(ElevationRatio, type.Row.Diameter / Math.Min(thick, WidestPileMm));
         }
 
         /// <summary>

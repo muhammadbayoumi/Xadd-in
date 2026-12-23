@@ -219,11 +219,12 @@ namespace mbi.rebarx.ui.drawing
             double right = Math.Max(face + 1, Math.Min(face + Math.Min(6, 15 * pixel), texts - 1));
             double high = Math.Min(top - 1.5, room - 0.5), low = Y(-plan.Below) - 1;
             // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
+            // Where that is left of the box's corner, the leader starts under the name's start, not to cross it.
             double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);
             return new Layer("detail-box.head", PileRoles.Annotation, new Primitive[]
             {
                 new Polyline(pile, new[] { P(-right, high), P(right, high), P(right, low), P(-right, low) }, true, DetailParts.DetailBox),
-                new Polyline(pile, new[] { P(right, high), P(x1, y1), P(x1 + 1.5, y1) }, false, DetailParts.Leader),
+                new Polyline(pile, new[] { P(Math.Min(right, x1), high), P(x1, y1), P(x1 + 1.5, y1) }, false, DetailParts.Leader),
                 new Label(pile, P(x1 + 2.5, y1), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
             }, 1);
         }

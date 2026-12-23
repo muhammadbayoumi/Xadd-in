@@ -700,6 +700,9 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(2500.0, 18000.0, 1500.0, 25.0)]
         [InlineData(2480.0, 18000.0, null, 20.0)]
         [InlineData(2700.0, 18000.0, null, 25.0)]
+        // Wide piles under thick caps, whose ring's «@1000» and «@2000» printed as «@100» and «@20» (#1837's gate).
+        [InlineData(2400.0, 9000.0, 2500.0, 25.0)]
+        [InlineData(2500.0, 6000.0, 2000.0, 25.0)]
         public void Sheet2_EveryBarsWords_PrintInFull_ClearOfEachOther(double diameter, double cage, double? cap, double lower)
         {
             PileTypeSchedule type = Type(diameter, cage,
@@ -741,6 +744,9 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1200.0, 9000.0, 1500.0)]
         [InlineData(1200.0, 18000.0, 1500.0)]
         [InlineData(1500.0, 6000.0, 1500.0)]
+        // Wide piles under thick caps, which left the words no room beside them (#1837's gate).
+        [InlineData(2400.0, 9000.0, 2500.0)]
+        [InlineData(2500.0, 6000.0, 2000.0)]
         public void Sheet2_TheCapsWords_StandClearOfThePile_AndNoLineCrossesTheCutOffsLevel(double diameter, double cage, double cap)
         {
             // An H20 ring's lap is longer than so small a pile's ring, which is refused on its own account (#1456).
@@ -766,6 +772,26 @@ namespace RebarX.UI.Tests.Drawing
             Bounds figures = OnPaper(elevation, level, font);
             double foot = figures.MinY + Label.DescentPerEm * level.Em;
             Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit, " + slab.MinY + ", runs through 0.00, " + foot + " to " + figures.MaxY);
+        }
+
+        [Theory]
+        // The frame's left centring mark ends 10 mm inside it, in the first run's words: it met the last figure of the length of
+        // docs/rebarx/cases/01-simple-pile's bar, and struck through a lapped bar's (#1837's gate).
+        [InlineData(1200.0, 9000.0, 1500.0)]
+        [InlineData(800.0, 30000.0, null)]
+        [InlineData(1000.0, 24900.0, 2500.0)]
+        public void Sheet2_TheFirstRunsWords_StandClearOfTheCentringMark(double diameter, double cage, double? cap)
+        {
+            Viewport bars = RebarXSheet2.Of(OneRun(diameter, cage, cap), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            double end = SheetFrame.DefaultMarginMm + SheetFrame.CentringMarkReachMm, middle = SheetSize.A1.Height / 2;
+            List<Label> words = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains("L = ")).ToList();
+            Assert.NotEmpty(words);
+            Assert.All(words, l =>
+            {
+                Bounds box = OnPaper(bars, l, font);
+                Assert.True(box.MinX > end + 0.5 || box.MinY > middle + 0.5 || box.MaxY < middle - 0.5, l.Text + " " + box + " on the mark");
+            });
         }
 
         [Fact]

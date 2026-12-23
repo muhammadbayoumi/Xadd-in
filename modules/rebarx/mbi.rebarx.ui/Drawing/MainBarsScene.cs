@@ -119,13 +119,15 @@ namespace mbi.rebarx.ui.drawing
 
                     // s2:667-669: its words, reading from below, their bottom 1.2 mm left of the line at the piece's middle depth. The
                     // bars this one laps stand in the words' way, 3.5 mm left of it: where its length between the laps holds the
-                    // words, they stand there (#1261).
-                    if (j % 2 == 0)
-                    {
-                        double high = (j > 0 ? Math.Min(from, Metres(-pieces[j - 1].To)) : from) - (DetailParts.Width(words) / 2 + 1) * up;
-                        double low = (j + 1 < pieces.Count ? Math.Max(to, Metres(-pieces[j + 1].From)) : to) + (DetailParts.Width(words) / 2 + 1) * up;
-                        if (low <= high) middle = Math.Min(Math.Max(middle, low), high);
-                    }
+                    // words, they stand there (#1261). The first run's also stand off the frame's centring mark, over or under it.
+                    double room = (DetailParts.Width(words) / 2 + 1) * up, highest = from - room, lowest = to + room;
+                    if (j % 2 == 0 && j > 0) highest = Math.Min(highest, Metres(-pieces[j - 1].To) - room);
+                    if (j % 2 == 0 && j + 1 < pieces.Count) lowest = Math.Max(lowest, Metres(-pieces[j + 1].From) + room);
+                    if (lowest <= highest) middle = Math.Min(Math.Max(middle, lowest), highest);
+                    double mark = RebarXSheet2.CentringMarkMm(type) * up;
+                    if (i == 0 && Math.Abs(middle - mark) < room)
+                        middle = new[] { mark + room, mark - room }.Where(at => at >= lowest && at <= highest)
+                                                                   .OrderBy(at => Math.Abs(at - middle)).DefaultIfEmpty(middle).First();
                     texts.Add(new Label(entity, new Point2(xx - WordsOffMm * across, middle), words, TextMm, SizeUnit.Paper,
                                         LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 

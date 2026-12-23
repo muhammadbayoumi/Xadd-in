@@ -355,6 +355,19 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
+        [InlineData(1800.0, 11000.0)]
+        [InlineData(2000.0, 6000.0)]
+        public void On_a_wide_pile_the_leader_ends_before_the_name(double diameter, double cage)
+        {
+            // The name starts left of the box's corner there, and a leader from the corner crossed its first letter (#1837's gate).
+            Layer named = Assert.Single(Sheet(Other(diameter, cage, null, 0, 25)).Find(RebarXSheet2.ElevationId).Scene.Layers, l => l.Id == "detail-box.head");
+            List<Polyline> lines = named.Primitives.OfType<Polyline>().ToList();
+            Label name = Assert.Single(named.Primitives.OfType<Label>());
+            Assert.True(lines[0].Bounds.MaxX > name.Anchor.X, "a pile this wide has its box's corner past the name's start");
+            Assert.All(lines[1].Points, p => Assert.True(p.X < name.Anchor.X));
+        }
+
+        [Theory]
         [InlineData(-12.0, "CAP TOP \u221210.900")]
         [InlineData(612.5, "CAP TOP 613.600")]
         public void On_a_narrow_pile_the_box_stays_clear_of_the_cap_s_texts(double cutOff, string capTop)
