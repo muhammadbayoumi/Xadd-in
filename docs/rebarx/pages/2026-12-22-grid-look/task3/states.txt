@@ -1,0 +1,12 @@
+clay-light-data-piles
+clay-dark-data-piles
+clay-light-data-pile-types
+clay-dark-data-pile-types
+clay-light-data-cage
+clay-dark-data-cage
+Piles, normal list, clay-light
+Piles, normal list, clay-dark
+Longitudinal zones, From and To derived, clay-light
+Longitudinal zones, From and To derived, clay-dark
+Pile types, italic Cover and Pile count, clay-light
+Pile types, italic Cover and Pile count, clay-dark
