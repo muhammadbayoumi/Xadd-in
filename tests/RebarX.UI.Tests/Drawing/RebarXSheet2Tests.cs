@@ -646,17 +646,23 @@ namespace RebarX.UI.Tests.Drawing
 
         [Theory]
         // #1707: a type of one run printed «MAI» and «LENGTHS», its column cut to its bar's line. One run of one bar, as case 01
-        // (docs/rebarx/cases/01-simple-pile), and one that laps, under a cap and without one; then two runs and three.
-        [InlineData(9000.0, 1500.0, 1)]
-        [InlineData(9000.0, null, 1)]
-        [InlineData(18000.0, 1500.0, 1)]
-        [InlineData(18000.0, null, 1)]
-        [InlineData(9000.0, 1500.0, 2)]
-        [InlineData(18000.0, null, 2)]
-        [InlineData(18000.0, 1500.0, 3)]
-        public void Sheet2_MainBars_EveryTextPrintsInFull(double cage, double? cap, int runs)
+        // (docs/rebarx/cases/01-simple-pile), and one that laps, under a cap and without one; then two runs and three. Last, one run
+        // whose bars reach near the frame's top, through a thin cap or by their size (#1707's gate): its heading is under the bars.
+        [InlineData(9000.0, 1500.0, 1, 25.0, false)]
+        [InlineData(9000.0, null, 1, 25.0, false)]
+        [InlineData(18000.0, 1500.0, 1, 25.0, false)]
+        [InlineData(18000.0, null, 1, 25.0, false)]
+        [InlineData(9000.0, 1500.0, 2, 25.0, false)]
+        [InlineData(18000.0, null, 2, 25.0, false)]
+        [InlineData(18000.0, 1500.0, 3, 25.0, false)]
+        [InlineData(12000.0, 1000.0, 1, 32.0, true)]
+        [InlineData(15000.0, 1000.0, 1, 32.0, false)]
+        [InlineData(18000.0, 600.0, 1, 25.0, true)]
+        [InlineData(9000.0, 800.0, 1, 25.0, true)]
+        [InlineData(9000.0, 1500.0, 1, 40.0, false)]
+        public void Sheet2_MainBars_EveryTextPrintsInFull(double cage, double? cap, int runs, double bar, bool under)
         {
-            LongitudinalZoneRow[] zones = Enumerable.Range(0, runs).Select(i => new LongitudinalZoneRow(i, "P1", i * cage / runs, (i + 1) * cage / runs, 10 * (runs - i), 25)).ToArray();
+            LongitudinalZoneRow[] zones = Enumerable.Range(0, runs).Select(i => new LongitudinalZoneRow(i, "P1", i * cage / runs, (i + 1) * cage / runs, 10 * (runs - i), bar)).ToArray();
             PileTypeSchedule type = Type(1200, cage, zones, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap);
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Viewport bars = sheet.Find(RebarXSheet2.MainBarsSlot);
@@ -665,17 +671,32 @@ namespace RebarX.UI.Tests.Drawing
             List<Label> labels = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
             List<Label> heading = labels.Where(l => l.Angle == 0 && l.Alignment == LabelAlignment.BottomLeft).ToList();
             Assert.Equal(new[] { "MAIN BARS", "LENGTHS TO THE ELEVATION'S SCALE" }, heading.Select(l => l.Text.Replace('\n', ' ')));
-            if (runs == 1) Assert.Equal(cage > 12000, labels.Any(l => l.Text.Contains("LAP")));
+            Assert.Equal(runs == 1, heading[1].Text.Contains("\n"));
+            if (runs == 1 && bar == 25) Assert.Equal(cage > 12000, labels.Any(l => l.Text.Contains("LAP")));
 
             // Each text lies inside its viewport, which clips what passes it; the viewport's box is clear of the elevation's,
             // where the cap is drawn (Sheet2_NothingOverlaps_AndAllInsideTheFrame).
             Assert.All(labels, l => Assert.True(bars.Paper.Contains(OnPaper(bars, l, font)), l.Text + " " + OnPaper(bars, l, font) + " in " + bars.Paper));
             Assert.True(bars.Paper.MaxX <= sheet.Find(RebarXSheet2.ElevationId).Paper.MinX + Tolerance);
 
-            // The title stands over its note, and both over every bar.
+            // The title stands over its note, and both over every bar, or under them.
             Bounds title = OnPaper(bars, heading[0], font), note = OnPaper(bars, heading[1], font);
             Assert.True(title.MinY >= note.MaxY, title + " over " + note);
-            Assert.All(MainBars(bars), bar => Assert.True(note.MinY > bars.Transform.ToPaper(bar.Points[0]).Y));
+            Assert.All(MainBars(bars), line => Assert.True(under ? title.MaxY < bars.Transform.ToPaper(line.Points[1]).Y
+                                                                 : note.MinY > bars.Transform.ToPaper(line.Points[0]).Y));
+        }
+
+        [Theory]
+        // #1707's gate: at 1:20 the sections of a pile this wide leave no room for the heading beside them. Its sheet printed before
+        // the heading took any, and still does, without it; a narrower one has both.
+        [InlineData(3500.0, true)]
+        [InlineData(3600.0, false)]
+        public void Sheet2_OneRun_WithNoRoomForItsHeading_IsDrawnWithoutIt(double diameter, bool heading)
+        {
+            Viewport bars = RebarXSheet2.Of(OneRun(diameter, 9000, 1500), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Assert.Equal(heading ? 2 : 0, bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Count(l => l.Alignment == LabelAlignment.BottomLeft));
+            Near(heading ? 26 + 11.9 + 3 : 26 + 1.2 + 3, bars.Paper.MaxX);
+            Assert.NotEmpty(MainBars(bars));
         }
 
         [Theory]

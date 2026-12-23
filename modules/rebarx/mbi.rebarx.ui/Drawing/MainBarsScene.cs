@@ -49,13 +49,19 @@ namespace mbi.rebarx.ui.drawing
 
         // The heading of a type of one run (#1707). The page draws two runs, whose column holds the heading; one run's column is
         // its bar's own and a few millimetres. So its heading starts 14 mm left of the line, 2 mm inside the frame, and its note
-        // takes two lines, the title standing one line of it higher: the elevation moves less than the note's one line would
-        // move it, and a wide pile keeps its sections' scale. This session's own places.
+        // takes two lines, the second one line lower: the elevation moves less than the note's one line would move it, a wide pile
+        // keeps its sections' scale, and the title stands no nearer the frame's top. This session's own places.
         private const double OneRunTitleOffMm = 14, NoteLineMm = 3.35;
 
         // The title's width, 25.89 mm: Segoe UI's advances of "MAIN BARS" at 5 mm, 5.18 em. The note's two lines are narrower, 19.35
         // and 22.12 mm; its one line, 42.16 mm, ends in the column of two runs. The tests measure them in the font.
         private const double TitleWidthMm = 25.9;
+
+        // One run's heading needs 17.7 mm over the highest piece: the title's 11 and its line, 1.33 em of 5 mm. Bars that run far
+        // into a thin cap leave less under the frame (#1707's gate: H32 under a 1000 mm cap). It then stands under the lowest
+        // piece, the title's foot 8.7 mm down and the note as far under it as above: 17.05 mm of the 20 that RebarXSheet2 leaves
+        // between the cage's foot and the frame, at the level of the elevation's own name.
+        private const double HeadingRoomMm = 17.7, FootTitleMm = 8.7;
 
         // How wide a character of the words is taken to be, in ems. The page measures its font to stand the ring over the words' top
         // end (s2:665, s11.width); this session does not measure a font, so 0.6 em is its own estimate of a digit's or a capital's
@@ -76,6 +82,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule, as the core computed it: its longitudinal bars and its bar lines.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         /// <param name="exaggeration">The elevation's vertical exaggeration, which RebarXSheet2 gives as it draws the elevation.</param>
+        /// <param name="heading">Whether the title and its note are drawn: not where the sheet has no room for one run's (#1707).</param>
         /// <returns>
         /// The scene, in the elevation's world: three layers, "main-bars" with the bar lines, each in the role of its bar size
         /// (<see cref="PileRoles.Bar"/>); "main-bars.marks" with each bar's mark in a ring; and "main-bars.texts" with the words,
@@ -86,7 +93,7 @@ namespace mbi.rebarx.ui.drawing
         /// The exaggeration is not one a scene takes (<see cref="Scene.TakesExaggeration"/>), or the version is blank.
         /// </exception>
         /// <exception cref="InvalidOperationException">A run of the schedule has no piece among the type's bar lines (<see cref="Pieces"/>).</exception>
-        internal static Scene Draw(PileTypeSchedule type, string version, double exaggeration)
+        internal static Scene Draw(PileTypeSchedule type, string version, double exaggeration, bool heading = true)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             double across = RebarXSheet2.ElevationRatioOf(type) / 1000, up = across / exaggeration;      // a millimetre of paper, in metres
@@ -96,6 +103,7 @@ namespace mbi.rebarx.ui.drawing
             var texts = new List<Primitive>();
             string linesRole = null;                       // the lines' layer takes the first run's role; each line keeps its own
             double top = double.NegativeInfinity;          // the highest piece's top
+            double foot = double.PositiveInfinity;         // the lowest piece's end
             IReadOnlyList<BarLap> laps = Laps(type);
             int i = 0;
             foreach (IGrouping<(double From, double To, double Bar), ScheduleBar> run in Runs(type))
@@ -135,6 +143,7 @@ namespace mbi.rebarx.ui.drawing
                                         PileRoles.Annotation));
 
                     top = Math.Max(top, from);
+                    foot = Math.Min(foot, to);
 
                     // s2:672-678: the lap this bar starts with the run's bar above it (Laps), from this bar's top to that bar's
                     // end, drawn 1.5 to 2.5 mm right of the run's line, and its words along it.
@@ -150,14 +159,20 @@ namespace mbi.rebarx.ui.drawing
                 i++;
             }
 
-            if (lines.Count > 0)
+            if (heading && lines.Count > 0)
             {
                 // s2:657-658: the title over the highest piece, and the note under it; one run's in its own places (#1707).
                 bool one = i == 1;
                 double left = -(one ? OneRunTitleOffMm : TitleOffMm) * across;
-                texts.Add(new Label(pile, new Point2(left, top + (TitleAboveMm + (one ? NoteLineMm : 0)) * up), "MAIN BARS", TitleMm, SizeUnit.Paper,
+                double title = top + TitleAboveMm * up, note = top + (NoteAboveMm - (one ? NoteLineMm : 0)) * up;
+                if (one && RebarXSheet2.AboveCutOffMm(type) - top / up < HeadingRoomMm)
+                {
+                    note += foot - FootTitleMm * up - title;
+                    title = foot - FootTitleMm * up;
+                }
+                texts.Add(new Label(pile, new Point2(left, title), "MAIN BARS", TitleMm, SizeUnit.Paper,
                                     LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
-                texts.Add(new Label(pile, new Point2(left, top + NoteAboveMm * up),
+                texts.Add(new Label(pile, new Point2(left, note),
                                     one ? "LENGTHS TO THE\nELEVATION'S SCALE" : "LENGTHS TO THE ELEVATION'S SCALE",
                                     SmallMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             }
