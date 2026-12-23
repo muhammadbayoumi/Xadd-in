@@ -715,8 +715,9 @@ namespace mbi.gallery
         /// <summary>
         /// The samples with every pile long enough for its type's cage and bottom cover, so RebarX's checks find nothing
         /// (P-05 holds cage + bottom cover against cut-off − toe); with <paramref name="issues"/>, one of each kind besides:
-        /// pile A-03 cut short (P-05 and, as P2's piles then differ in length, P-07: two Warnings), and a type P4 with no
-        /// zones (Z-02, an Error) and a typed pile count of 0 (P-03, an Info).
+        /// pile A-03 cut short (P-05 and, as P2's piles then differ in length, P-07: two Warnings), and a type P4 whose spiral
+        /// turns run into each other (V-01, an Error), with no main bars (Z-02, a Warning) and a typed pile count of 0 (P-03, an
+        /// Info).
         /// </summary>
         /// <param name="stock">A stock length in place of the samples', so long that no run laps (no K-04 to K-06).</param>
         /// <param name="runsEndInOneZone">
@@ -737,6 +738,8 @@ namespace mbi.gallery
             if (issues)
                 types.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.FromNumber(0), CellValue.Empty });
             IReadOnlyList<CellValue[]> zones = SampleRows(RebarXTables.LongitudinalZones);
+            IReadOnlyList<CellValue[]> spirals = SampleRows(RebarXTables.SpiralZones);
+            if (issues) spirals = spirals.Concat(new[] { Row("P4", 1, 12000, 10, 10) }).ToList();
             CellValue[] settings = SampleRows(RebarXTables.Settings).Single().ToArray();
             if (stock.HasValue) settings[SettingsColumn("Stock length")] = CellValue.FromNumber(stock.Value);
             if (runsEndInOneZone)
@@ -749,7 +752,7 @@ namespace mbi.gallery
             foreach (TableSchema schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
                            schema == RebarXTables.PileTypes ? types : schema == RebarXTables.Piles ? piles
-                           : schema == RebarXTables.LongitudinalZones ? zones : schema == RebarXTables.Settings ? new[] { settings }
+                           : schema == RebarXTables.SpiralZones ? spirals : schema == RebarXTables.LongitudinalZones ? zones : schema == RebarXTables.Settings ? new[] { settings }
                            : SampleRows(schema));
             return tables;
         }

@@ -1,7 +1,7 @@
 {
  "findings": [
-  "cage shorter than the pile's diameter",
-  "spiral and rings left out"
+  "V-06",
+  "Z-02"
  ],
  "refused": [
   "P1 - Sheet 2"
