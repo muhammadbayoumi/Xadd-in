@@ -106,6 +106,7 @@ namespace RebarX.Core.Tests
                 { "bundle-beside-a-size-lap", 162 },     // #1709's review: the first bars' lap at a size change counts
                 { "bundle-from-the-top-beside-a-size-lap", 161 },
                 { "bundle-beside-a-bar-that-comes-back", 191 },     // and the third bars' lap where they come back
+                { "bundle-beside-a-bar-back-after-a-gap", 175 },     // with a gap between its runs there is no lap
                 { "bundle-comes-back-beside-itself", 281 },     // a bar's own laps do not count against it
                 { "bundle-first-bar-all-lap", 198 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 199 },     // nor one just a lap long on the grid

@@ -1912,6 +1912,14 @@ def bundle_cases():
                                            (16500.0, 17200.0, 16, 32.0, 2), (17200.0, 20900.0, 24, 32.0, 3),
                                            (20900.0, 24900.0, 8, 32.0, 1)]))
     yield dict(
+        id="bundle-beside-a-bar-back-after-a-gap",
+        note="bundle-beside-a-bar-that-comes-back with two to a bundle from 13,500 to 17,300: the third bars stop at 13,500 "
+             "and come back from 15,900, clear of themselves, so there is no lap there, and the second bars are cut "
+             "plainly, 12,000 first, lapping at 15,300.",
+        input=bundled(d1000_count_drop(), [(0.0, 6100.0, 8, 32.0, 1), (6100.0, 13500.0, 24, 32.0, 3),
+                                           (13500.0, 17300.0, 16, 32.0, 2), (17300.0, 20900.0, 24, 32.0, 3),
+                                           (20900.0, 24900.0, 8, 32.0, 1)]))
+    yield dict(
         id="bundle-comes-back-beside-itself",
         note="#1709's tests review: 13x3T20 to 13,100, 13T20 to 13,300, then 13x3T20, laps of 45 diameters staggered one "
              "lap, 9 m stock, the bars that stop running 1,400 on. The third bars come back beside their own stopped "
