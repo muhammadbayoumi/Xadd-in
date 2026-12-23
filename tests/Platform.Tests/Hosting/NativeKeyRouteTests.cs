@@ -819,6 +819,50 @@ namespace Platform.Tests.Hosting
             });
         }
 
+        // A table with a choice column of its own.
+        private static readonly TableSchema Plans = new TableSchema("plans", "Plans", new[] { "Pile" }, new[]
+        {
+            new ColumnSpec("Pile", ColumnType.Text, true),
+            new ColumnSpec("On key plan", ColumnType.Choice, false, choices: new[] { "No", "Yes" }),
+        }, new TableSheetLayout("Plans"));
+
+        [Fact]
+        public void A_choice_begun_and_refused_stays_as_typed_and_is_taken_once_it_is_whole()
+        {
+            // The refusal's mark takes room and narrows the box, and Windows then showed Yes over the y it refused.
+            var rows = new[] { new[] { CellValue.FromText("A-01"), CellValue.FromText("No") }, new[] { CellValue.FromText("A-02"), CellValue.FromText("No") } };
+            WithTableInShell(rows, (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "On key plan");
+                TypeText("Y");
+                Press(Keys.Tab);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.StartsWith("Error: ", grid.CurrentCell.ErrorText);
+                Assert.Equal("Y", grid.EditingControl.Text);
+
+                TypeText("es");
+                Press(Keys.Tab);
+                Assert.Equal(CellValue.FromText("Yes"), grid.Rows[0].Cells["On key plan"].Value);
+                Assert.Equal(string.Empty, grid.Rows[0].Cells["On key plan"].ErrorText);
+            }, schema: Plans);
+        }
+
+        // Characters as such: a letter key's own depends on the keyboard's language. The first opens the cell by F2 and clears it.
+        private static void TypeText(string text)
+        {
+            if (!(Control.FromChildHandle(GetFocus()) is ComboBox))
+            {
+                Press(Keys.F2);
+                ((ComboBox)Control.FromChildHandle(GetFocus())).SelectAll();
+            }
+            foreach (char c in text)
+            {
+                Assert.True(PostMessage(GetFocus(), WM_CHAR, (IntPtr)c, (IntPtr)1));
+                PumpLikeExcel();
+            }
+        }
+
         [Fact]
         public void The_next_list_cell_opens_on_its_own_value_not_on_the_text_typed_before_it()
         {
@@ -934,13 +978,14 @@ namespace Platform.Tests.Hosting
         /// A table of <paramref name="rows"/> piles, attached to an in-memory store, in a shell window on the real route,
         /// owned by a form standing in for Excel, both shown: the window is active and holds the focus.
         /// </summary>
-        private static void WithTableInShell(CellValue[][] rows, Action<Form, ShellWindow, TableView, InMemoryTableStore> act, Action<TableView> before = null)
+        private static void WithTableInShell(CellValue[][] rows, Action<Form, ShellWindow, TableView, InMemoryTableStore> act, Action<TableView> before = null, TableSchema schema = null)
         {
+            schema = schema ?? Piles;
             Sta.Run(() =>
             {
                 var store = new InMemoryTableStore(TextHasher.Instance);
-                store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), rows);
-                var edits = new EditService(new[] { Piles }, store, TextHasher.Instance);
+                store.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
+                var edits = new EditService(new[] { schema }, store, TextHasher.Instance);
                 edits.Reload();
 
                 using (var owner = new Form { ShowInTaskbar = false })
@@ -949,14 +994,14 @@ namespace Platform.Tests.Hosting
                 using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 600, 400) { Size = new Size(900, 500) })
                 {
                     IntPtr unused = viewWindow.Handle;
-                    TableView table = view.CreateTable(Piles);
+                    TableView table = view.CreateTable(schema);
                     table.Dock = DockStyle.Fill;
                     var page = new Panel();
                     page.Controls.Add(table);
                     window.SetContent(page);
                     before?.Invoke(table);
-                    table.Bind(edits.Current.Tables[Piles.TableId]);
-                    using (TableEdits.Attach(table, edits, Piles.TableId))
+                    table.Bind(edits.Current.Tables[schema.TableId]);
+                    using (TableEdits.Attach(table, edits, schema.TableId))
                     {
                         owner.Show();
                         window.ShowOwned();
