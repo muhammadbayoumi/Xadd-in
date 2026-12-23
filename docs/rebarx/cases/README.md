@@ -5,6 +5,10 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | Case | What it shows | State |
 |---|---|---|
 | [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707 is fixed; the sheet has open problems (#1412, #1359, #1411, #1561) |
+| [02-lapped-bars](02-lapped-bars/README.md) | A cage of 18 m: a lap in the main bars | Schedule and sheet right; case 01's open problems only |
+| [03-fewer-bars-below](03-fewer-bars-below/README.md) | Two longitudinal zones, fewer bars below | Schedule and sheet right; case 01's open problems only |
+| [04-smaller-bars-below](04-smaller-bars-below/README.md) | Two longitudinal zones, smaller bars below | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
+| [05-two-spiral-pitches](05-two-spiral-pitches/README.md) | Two spiral pitches | Schedule and sheet right; the two spirals meet with no lap (#1214) |
 
 ## What a case holds
 
