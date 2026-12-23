@@ -414,6 +414,54 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        [Fact]
+        public void EverySection_IsDimensioned_ByItsDiameterAndItsCover()
+        {
+            // #1412, as rev 7 dimensions a section (docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py:145-155): the
+            // pile's diameter on a line 5 mm over the circle, and the cover to the spiral at the pile's middle on the left, its
+            // figure outside the circle. Both numbers are the schedule's. On sheet 2 at both scales, and on sheet 3.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            foreach ((PileTypeSchedule type, PlatformSheet sheet, string diameter) in new[]
+            {
+                (RebarXSheet2Tests.P1(), Sheet2(RebarXSheet2Tests.P1(), 3), "1200"), (Three(2000), Sheet2(Three(2000), 3), "2000"),
+                (Four(1200), Sheet3(Four(1200)), "1200"),
+            })
+                foreach (Viewport view in Named(sheet, "section-"))
+                {
+                    double ratio = view.Transform.Ratio, r = type.Row.Diameter / 2 / ratio;
+                    Point2 axis = view.Transform.ToPaper(new Point2(0, 0));
+                    Dimension[] dims = view.Scene.Layers.Single(l => l.Id == "dimensions").Primitives.Cast<Dimension>().ToArray();
+                    Assert.Equal(new[] { diameter, "75" }, dims.Select(d => d.Text));
+                    Assert.All(dims, d => Assert.Equal((3.5, SizeUnit.Paper), (d.Size, d.Unit)));
+
+                    Point2 from = view.Transform.ToPaper(dims[0].From), to = view.Transform.ToPaper(dims[0].To);
+                    Near(axis.X - r, from.X);
+                    Near(axis.X + r, to.X);
+                    Near(r + 5, dims[0].Offset * 1000 / ratio);
+                    from = view.Transform.ToPaper(dims[1].From);
+                    to = view.Transform.ToPaper(dims[1].To);
+                    Near(axis.X - r, from.X);
+                    Near(axis.X - r + 75 / ratio, to.X);
+                    Near(axis.Y, to.Y);
+
+                    // Their figures stand in the unit, the cover's clear of the circle and of the diameter's line up from its side.
+                    double em = 3.5 / Label.CapHeightPerEm;
+                    double Wide(string text) => text.Sum(c => font.Advance(font.GlyphOf(c))) * em / font.UnitsPerEm;
+                    Point2 at = view.Transform.ToPaper(dims[1].TextAt.Value);
+                    Assert.True(at.X + Wide("75") / 2 < axis.X - r - 1, "The cover's figure meets the circle.");
+                    Assert.True(at.X - Wide("150") / 2 > view.Paper.MinX, "The cover's figure passes the unit's left edge.");
+                    Assert.True(axis.Y + r + 5 + 1 + 1.4 * em < view.Paper.MaxY, "The diameter's figure passes the unit's top.");
+                }
+        }
+
+        [Fact]
+        public void ASectionWithNoCover_IsDimensionedByItsDiameterAlone()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.P1();
+            Assert.Equal(new[] { "1200" }, SectionScene.Dimensions(type.Mark, 1200, 0, 10).Select(d => d.Text));
+            Assert.Equal(new[] { "1200" }, SectionScene.Dimensions(type.Mark, 1200, double.NaN, 10).Select(d => d.Text));
+        }
+
         [Theory]
         [InlineData(250.0)]
         [InlineData(300.0)]

@@ -31,6 +31,12 @@ namespace mbi.rebarx.ui.drawing
         // the room under the circle to the title's line.
         private const double Edge = 3, Left = 9, Top = 10, Lead = 6, Under = 9;
 
+        /// <summary>How far over the circle the diameter's line stands, mm of paper (s3:147), in the room the unit keeps there.</summary>
+        internal const double DiameterOver = 5;
+
+        /// <summary>How far left of the circle the cover's figure ends, mm of paper (s3:155).</summary>
+        internal const double CoverOut = 1;
+
         // The scale's line under the title's (s3:180, 1.5 H).
         private const double ScaleUnder = 1.5 * RebarXSheet2.TextMm;
 
