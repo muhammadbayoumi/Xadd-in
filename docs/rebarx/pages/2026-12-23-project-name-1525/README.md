@@ -30,8 +30,11 @@ python -X utf8 -P assemble.py  # build.py, from #1560's page builder and part152
 python -X utf8 -P build.py --model model.json --work . --out index.html > question.json
 ```
 
-Waits on muhammadbayoumi/Xadd-in#1525: the owner's answer, asked by the coordinator (#328).
+## The owner's answer: #1525 is settled
 
-## Not done yet
+2026-12-23, word for word: «A لحد 3 سطور» (#1525 -7985464157). So it is A: up to three lines at today's size, then smaller down to
+1.8 mm capitals, then a warning in Settings.
 
-- The owner's answer, recorded on #1525, and the build's spec.
+- **The build's spec** is on #1525, comment -7987075829. It also checks the legal owner's name of #1557 part c: the same rule serves its
+  75 mm cell with the cell's own numbers, on two lines at most.
+- **Its place:** with the title block's other work, after the drawings' content (#328 -7981282004).
