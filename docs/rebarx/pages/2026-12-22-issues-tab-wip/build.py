@@ -1,18 +1,23 @@
-"""#1438's owner page (mbi-design stage 6): RebarX's Issues tab, six questions and the rows to review.
+"""#1438's owner page (mbi-design stage 6): RebarX's Issues tab, six questions, concept v26's four differences the
+owner judges (#1644), and the rows to review.
 
-    python -I build.py --shots shots --record record --out index.html
+    python -I build.py --shots shots --record record --extra extra --mock "mock/1438-issues at <sha>" --out index.html
 
 The model is the window itself. Every picture is a gallery capture of the mock-up branch (mock/1438-issues, never
 merges), composed by compose.py into shots/ with shots.json, which names the captures each image was made of. Every
 question, option, sheet row and review line is quoted from the study's record on #1438, copied word for word into
-record/ (one file per comment, named in RECORD).
+record/ (one file per comment, named in RECORD). The extra folder holds the pictures that are not gallery states:
+Q5's and Q6's close-ups, cut from the same captures at their own pixels (crop_q5.py, q6_supabase.py), and the concept
+pairs, v26's render beside the same captures (concept-v26/compose.py).
 
 It writes no page while a check fails:
   - every picture shots.json lists is on the page, every picture on the page is in shots.json, each made of both
     sizes, all captured at one scale;
   - every quoted passage stands word for word in the record file it names;
   - every number in the page's own words is tied to a value the builder read (data-v) and shows that value;
-  - there are six questions, each with the recommended option first and only one recommended;
+  - there are six questions and the four differences D3, D8, D9 and D10, each with the recommended option first and
+    only one recommended;
+  - every close-up and concept picture is on the page, once;
   - every row the page shows for review exists in the reference sheet.
 """
 from __future__ import annotations
@@ -35,9 +40,10 @@ RECORD = {
     "stage4": "stage 4, the mock-up and the reference sheet, -7957193458",
     "stage5": "stage 5, the review and the questions, STAGE5_ID",
 }
-# The reference sheet's rows as they stand after round 5: round 3 added 4a to 4c, and round 4 split 5, 19 and 20.
-SHEET_ROWS = ["1", "2", "3", "4", "4a", "4b", "4c", "5a", "5b", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
-              "16", "17", "18", "19a", "19b", "20a", "20b", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30"]
+# The reference sheet's rows as they stand after round 7 (full_sheet.py): round 3 added 4a to 4c, round 4 split 5, 19
+# and 20, round 6 added 31, and round 7 added 6a and folded row 7 into row 2.
+SHEET_ROWS = ["1", "2", "3", "4", "4a", "4b", "4c", "5a", "5b", "6", "6a", "8", "9", "10", "11", "12", "13", "14", "15",
+              "16", "17", "18", "19a", "19b", "20a", "20b", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"]
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark"), ("mint-light", "Mint light"), ("mint-dark", "Mint dark"),
           ("contrast", "the contrast theme")]
 # Each composed state, as its caption names it. The option states name the question and the option's letter as the
@@ -89,6 +95,22 @@ OPTION_PICTURES = {
 REVIEW = [("11", ["empty"]), ("13", ["failed-none"]), ("17", ["long"]), ("18", ["list"]), ("24", ["no-answer"]),
           ("26", ["tick-none"]), ("29", ["never-read"]), ("30", ["counts"])]
 MARKED = ["marked", "empty-marked", "checking-marked", "failed-marked"]
+# Close-ups shown under a question's words (extra/), each with its caption. No digits in the words: a number on the page
+# must be a value the builder read.
+CLOSE_UPS = {
+    "5": [("q5-crop.png", "Q5 at the capture's own pixels, Z-02's row focused: A's ring on the left, B's dotted "
+                          "rectangle on the right")],
+    "6": [("q6-supabase.png", "Q6 side by side: Supabase's Advisor bars as they shimmer, drawn from its CSS in Clay "
+                              "light's colours, then A and B as captured")],
+}
+# The concept check's pictures (#1644): v26 on the left, #1599 on the right, at the same size and scale.
+CONCEPT = [("concept-issues-light-1100x640.webp", "Clay light", "big"),
+           ("concept-issues-light-600x400.webp", "Clay light", "small"),
+           ("concept-issues-dark-1100x640.webp", "Clay dark", "big")]
+CONCEPT_HEADING = "## Concept v26's differences"
+DIFFS = ["3", "8", "9", "10"]
+DIFF_TITLES = {"3": "The status line's count", "8": "If it stands", "9": "Source", "10": "The row's action"}
+DIFF_HEADERS = {"3": "D3 Status", "8": "D8 Stands", "9": "D9 Source", "10": "D10 Action"}
 
 
 def squeeze(text: str) -> str:
@@ -179,22 +201,61 @@ def sheet_rows(md: str) -> dict[str, list[str]]:
     return rows
 
 
-def questions(md: str) -> list[dict]:
-    found = []
+def asks(md: str, letter: str) -> list[dict]:
+    """The record's choices of one kind, Q (the questions) or D (concept v26's differences), each with its options.
+
+        - **Q1. The ask?** What the question needs said first.
+          - **A, recommended. The option's name.** Its words, with its numbers.
+            - A point of the option, such as one of its costs.
+          - **B. ...** ...
+          - A note on the question, after its options.
+
+    An option belongs to the choice above it, and a point to the option above it; another kind's heading ends them."""
+    found, current = [], None
     for line in md.splitlines():
-        m = re.match(r"^- \*\*Q(\d)\. (.+?)\*\*\s*$", line)
+        m = re.match(r"^- \*\*([QD])(\d+)\. (.+?)\*\*(?: (.+))?$", line)
         if m:
-            found.append({"n": m[1], "ask": m[2], "options": []})
+            current = ({"n": m[2], "ask": m[3], "intro": m[4] or "", "options": [], "notes": []}
+                       if m[1] == letter else None)
+            if current is not None:
+                found.append(current)
+            continue
+        if current is None or not line.strip():
+            continue
+        if not line.startswith(" "):  # a line at the margin, such as the next heading, ends the choice
+            current = None
             continue
         m = re.match(r"^  - \*\*([A-Z])(, recommended)?\. (.+?)\*\* (.+)$", line)
-        if m and found:
-            found[-1]["options"].append({"key": m[1], "recommended": bool(m[2]), "label": m[3], "text": m[4]})
-    if [q["n"] for q in found] != ["1", "2", "3", "4", "5", "6"]:
-        raise SystemExit("the record holds %r, not Q1 to Q6" % [q["n"] for q in found])
+        if m:
+            current["options"].append({"key": m[1], "recommended": bool(m[2]), "label": m[3], "text": m[4], "points": []})
+            continue
+        m = re.match(r"^    - (.+)$", line)
+        if m and current["options"] and not current["notes"]:
+            current["options"][-1]["points"].append(m[1])
+            continue
+        m = re.match(r"^  - (.+)$", line)
+        if m and current["options"]:
+            current["notes"].append(m[1])
+            continue
+        raise SystemExit("%s%s: a line the page would drop: %s" % (letter, current["n"], line[:80]))
     for q in found:
         flags = [o["recommended"] for o in q["options"]]
         if len(flags) < 2 or not flags[0] or sum(flags) != 1:
-            raise SystemExit("Q%s: the recommended option must come first, and only one" % q["n"])
+            raise SystemExit("%s%s: the recommended option must come first, and only one" % (letter, q["n"]))
+    return found
+
+
+def questions(md: str) -> list[dict]:
+    found = asks(md, "Q")
+    if [q["n"] for q in found] != ["1", "2", "3", "4", "5", "6"]:
+        raise SystemExit("the record holds %r, not Q1 to Q6" % [q["n"] for q in found])
+    return found
+
+
+def differences(md: str) -> list[dict]:
+    found = asks(md, "D")
+    if [d["n"] for d in found] != DIFFS:
+        raise SystemExit("the record holds %r, not concept v26's differences %r" % ([d["n"] for d in found], DIFFS))
     return found
 
 
@@ -239,6 +300,28 @@ class Shots:
         return ('<figure><button type="button" aria-label="Open at full size: %s"><img src="shots/%s" width="%d" height="%d" '
                 'loading="lazy" alt="%s"></button><figcaption>%s</figcaption></figure>'
                 % (html.escape(words), name, s["width"], s["height"], html.escape(words), html.escape(words)))
+
+
+class Extra:
+    """The pictures that are not gallery states, in extra/: the close-ups and the concept pairs. Each is shown once."""
+
+    def __init__(self, folder: pathlib.Path) -> None:
+        from PIL import Image
+        self.sizes: dict[str, tuple[int, int]] = {}
+        self.used: list[str] = []
+        for name in [n for pics in CLOSE_UPS.values() for n, _ in pics] + [n for n, _, _ in CONCEPT]:
+            if not (folder / name).exists():
+                raise SystemExit("no such picture: extra/" + name)
+            with Image.open(folder / name) as im:
+                self.sizes[name] = im.size
+
+    def figure(self, name: str, alt: str, caption: str) -> str:
+        """caption is HTML: a value it names is shown through Values.show."""
+        self.used.append(name)
+        w, h = self.sizes[name]
+        return ('<figure><button type="button" aria-label="Open at full size: %s"><img src="extra/%s" width="%d" height="%d" '
+                'loading="lazy" alt="%s"></button><figcaption>%s</figcaption></figure>'
+                % (html.escape(alt), name, w, h, html.escape(alt), caption))
 
 
 class Reader(HTMLParser):
@@ -305,10 +388,20 @@ def check(page: str, v: Values, record: dict[str, str], shots: Shots) -> int:
     return quotes
 
 
+def ask(q: dict) -> str:
+    """A choice's question, then what it needs said first, each quoted from the stage 5 record."""
+    return quote(q["ask"], "stage5", "strong") + (" " + quote(q["intro"], "stage5") if q["intro"] else "")
+
+
+def points(items: list[str]) -> str:
+    return "<ul>%s</ul>" % "".join("<li>%s</li>" % quote(i, "stage5") for i in items) if items else ""
+
+
 def build(args) -> str:
     v = Values()
     record = {k: (args.record / (k + ".md")).read_text(encoding="utf-8") for k in RECORD if (args.record / (k + ".md")).exists()}
     shots = Shots(args.shots, v)
+    extra = Extra(args.extra)
     sheet_src = "stage5" if "stage5" in record and sheet_rows(record["stage5"]) else "stage4"
     rows = sheet_rows(record[sheet_src])
     if list(rows) != SHEET_ROWS:
@@ -319,19 +412,40 @@ def build(args) -> str:
             if (q["n"], o["key"]) not in OPTION_PICTURES:
                 raise SystemExit("no pictures for Q%s %s" % (q["n"], o["key"]))
     clay = lambda state: shots.figure("clay-light", state)
+    ds = differences(record["stage5"])
     nav = [("q%s" % q["n"], "Q%s · %s" % (q["n"], TITLES[q["n"]])) for q in qs]
-    nav += [("review", "For review"), ("sheet", "The reference sheet"), ("contrast", "Contrast"), ("cost", "The cost"),
+    nav += [("concept", "Concept v26"), ("review", "For review"), ("sheet", "The reference sheet"), ("contrast", "Contrast"), ("cost", "The cost"),
             ("findings", "The review"), ("every", "Every picture")]
     body = []
     for q in qs:
-        part = ['<section id="q%s"><h2>Q%s · %s</h2>' % (q["n"], q["n"], TITLES[q["n"]]), "<p>%s</p>" % quote(q["ask"], "stage5")]
+        part = ['<section id="q%s"><h2>Q%s · %s</h2>' % (q["n"], q["n"], TITLES[q["n"]]), "<p>%s</p>" % ask(q)]
+        part += [extra.figure(name, words, html.escape(words)) for name, words in CLOSE_UPS.get(q["n"], [])]
         for o in q["options"]:
             pictures = "".join(clay(s) for s in OPTION_PICTURES[(q["n"], o["key"])])
-            part.append('<div class="option%s" id="q%s-%s">%s<h3>%s · %s</h3>%s<p>%s</p></div>' % (
+            part.append('<div class="option%s" id="q%s-%s">%s<h3>%s · %s</h3>%s<p>%s</p>%s</div>' % (
                 " recommended" if o["recommended"] else "", q["n"], o["key"].lower(),
                 '<span class="badge">Recommended</span>' if o["recommended"] else "", o["key"], quote(o["label"], "stage5"),
-                pictures, quote(o["text"], "stage5")))
-        body.append("".join(part) + "</section>")
+                pictures, quote(o["text"], "stage5"), points(o["points"])))
+        body.append("".join(part) + points(q["notes"]) + "</section>")
+    # Concept v26's differences the owner judges (#1644): the record's words before them, the pairs once, then each.
+    intro = [b for b in section_blocks(record["stage5"], CONCEPT_HEADING) if not b.startswith("- **D")]
+    part = ['<section id="concept"><h2>Concept v26: four more choices</h2>'] + [render(b, "stage5") for b in intro]
+    pairs = []
+    for name, scheme, size in CONCEPT:
+        words = "Concept v26 on the left, #1599 on the right: %s, " % scheme
+        pairs.append(extra.figure(name, words + v.v[size], html.escape(words) + v.show(size)))
+    part.append('<div class="gallery">%s</div>' % "".join(pairs))
+    for d in ds:
+        part.append('<div class="diff" id="d%s"><h3>D%s · %s</h3><p>%s</p>' % (d["n"], d["n"], DIFF_TITLES[d["n"]], ask(d)))
+        for o in d["options"]:
+            part.append('<div class="option%s" id="d%s-%s">%s<h3>%s · %s</h3><p>%s</p>%s</div>' % (
+                " recommended" if o["recommended"] else "", d["n"], o["key"].lower(),
+                '<span class="badge">Recommended</span>' if o["recommended"] else "", o["key"], quote(o["label"], "stage5"),
+                quote(o["text"], "stage5"), points(o["points"])))
+        part.append(points(d["notes"]) + "</div>")
+    body.append("".join(part) + "</section>")
+    if sorted(extra.used) != sorted(extra.sizes):
+        raise SystemExit("close-ups and concept pictures not on the page once: %r" % sorted(extra.used))
     for n in rows:
         v.put("row-" + n, rows[n][0])
 
@@ -366,20 +480,23 @@ def build(args) -> str:
                 "%s images, %s pictures.</p>%s</section>" % (v.show("images"), v.show("pictures"), "".join(every)))
     lead = ('<p class="lead">#1438 adds an Issues tab to RebarX\'s window: the side pane lists what the checks found, '
             "the tab and the status line count it, and choosing an issue goes to its cell. Six questions are yours, each "
-            "with the recommended option first and its source. The points the sources settle follow them, for review.</p>"
+            "with the recommended option first and its source. Four of concept v26's differences follow, for you to "
+            "judge the same way, and then the points the sources settle, for review.</p>"
             '<p class="lead">Every picture is the real window, drawn by the add-in\'s own code on a mock-up branch that '
             "never merges, at %s and at the minimum %s, at %s %%. Click a picture to see it at full size. Nothing is "
             "built before your answers.</p>" % (v.show("big"), v.show("small"), v.show("scale")))
     footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
-              "<code>%s</code>; "
+              "<code>%s</code>. The close-ups are cut from the same captures at their own pixels, and the concept pairs put "
+              "concept v26's render beside them; "
               "its words are quoted from #1438's record (%s). <code>build.py</code> checks every quote against the record, "
               "every number against what it read and every picture against its captures, and writes no page while one "
               "fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so the page follows the skill's own defaults.</p>"
               % (args.mock, "; ".join("<cite>%s: %s</cite>" % (k, RECORD[k]) for k in record)))
     page = TEMPLATE.read_text(encoding="utf-8")
-    title = "RebarX's Issues tab: six questions on how it lists what the checks find"
+    title = "RebarX's Issues tab: six questions and four concept differences"
     search = ("A decision page for the RebarX window's Issues tab: six design questions with the recommended option "
-              "first, each drawn as screenshots of the real window at two sizes. It also shows the points settled by "
+              "first, each drawn as screenshots of the real window at two sizes, then four differences from concept v26 "
+              "to judge. It also shows the points settled by "
               "the design system for review, the reference sheet, contrast, the review's result and every picture in "
               "every theme.")
     for key, text in {"PAGE_TITLE": title, "SEARCH": search, "TITLE": title, "LEAD": lead,
@@ -395,6 +512,10 @@ def build(args) -> str:
               "options": [{"label": "%s · %s%s" % (o["key"], plain_md(o["label"]), " (Recommended)" if o["recommended"] else ""),
                            "description": "%s Section Q%s · %s of the page." % (plain_md(o["text"]), q["n"], o["key"])}
                           for o in q["options"]]} for q in qs]
+    asked += [{"question": "D%s: %s" % (d["n"], plain_md(d["ask"])), "header": DIFF_HEADERS[d["n"]], "multiSelect": False,
+               "options": [{"label": "%s · %s%s" % (o["key"], plain_md(o["label"]), " (Recommended)" if o["recommended"] else ""),
+                            "description": "%s Section D%s · %s of the page." % (plain_md(o["text"]), d["n"], o["key"])}
+                           for o in d["options"]]} for d in ds]
     (args.out.parent / "question.json").write_text(json.dumps(asked, indent=1, ensure_ascii=False), encoding="utf-8")
     return page
 
@@ -403,7 +524,8 @@ def main(argv):
     p = argparse.ArgumentParser()
     p.add_argument("--shots", type=pathlib.Path, required=True)
     p.add_argument("--record", type=pathlib.Path, required=True)
-    p.add_argument("--mock", default="mock/1438-issues at 5deafca6")
+    p.add_argument("--extra", type=pathlib.Path, required=True)
+    p.add_argument("--mock", required=True)
     p.add_argument("--out", type=pathlib.Path, required=True)
     args = p.parse_args(argv)
     args.out.write_text(build(args), encoding="utf-8")
