@@ -423,8 +423,8 @@ namespace RebarX.UI.Tests.Drawing
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             foreach ((PileTypeSchedule type, PlatformSheet sheet, string diameter) in new[]
             {
-                (RebarXSheet2Tests.P1(), Sheet2(RebarXSheet2Tests.P1(), 3), "1200"), (Three(2000), Sheet2(Three(2000), 3), "2000"),
-                (Four(1200), Sheet3(Four(1200)), "1200"),
+                (RebarXSheet2Tests.P1(), Sheet2(RebarXSheet2Tests.P1(), 3), "Ø1200"), (Three(2000), Sheet2(Three(2000), 3), "Ø2000"),
+                (Four(1200), Sheet3(Four(1200)), "Ø1200"),
             })
                 foreach (Viewport view in Named(sheet, "section-"))
                 {
@@ -458,8 +458,8 @@ namespace RebarX.UI.Tests.Drawing
         public void ASectionWithNoCover_IsDimensionedByItsDiameterAlone()
         {
             PileTypeSchedule type = RebarXSheet2Tests.P1();
-            Assert.Equal(new[] { "1200" }, SectionScene.Dimensions(type.Mark, 1200, 0, 10).Select(d => d.Text));
-            Assert.Equal(new[] { "1200" }, SectionScene.Dimensions(type.Mark, 1200, double.NaN, 10).Select(d => d.Text));
+            Assert.Equal(new[] { "Ø1200" }, SectionScene.Dimensions(type.Mark, 1200, 0, 10).Select(d => d.Text));
+            Assert.Equal(new[] { "Ø1200" }, SectionScene.Dimensions(type.Mark, 1200, double.NaN, 10).Select(d => d.Text));
         }
 
         [Theory]

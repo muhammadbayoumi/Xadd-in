@@ -127,8 +127,8 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// A section's dimensions at 1:<paramref name="ratio"/> (#1412), as rev 7 draws them (s3:145-155): the pile's diameter,
-        /// mm, on a line over the circle, and the cover to the spiral, mm, in from the circle's left at its middle, the figure
-        /// outside the circle. No cover's where the schedule has none.
+        /// mm, on a line over the circle, with the sign Ø that rev 7 leaves out (the coordinator, on #1877), and the cover to the
+        /// spiral, mm, in from the circle's left at its middle, the figure outside the circle. No cover's where the schedule has none.
         /// </summary>
         internal static IReadOnlyList<Dimension> Dimensions(string mark, double diameter, double cover, double ratio)
         {
@@ -137,7 +137,7 @@ namespace mbi.rebarx.ui.drawing
             double r = diameter / 2;
             var dimensions = new List<Dimension>
             {
-                new Dimension(pile, paper.M(-r, 0), paper.M(r, 0), r / 1000 + SectionUnits.DiameterOver * paper.Mm, DetailParts.Length(diameter),
+                new Dimension(pile, paper.M(-r, 0), paper.M(r, 0), r / 1000 + SectionUnits.DiameterOver * paper.Mm, "Ø" + DetailParts.Length(diameter),
                               RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above),
             };
             if (cover > 0)
