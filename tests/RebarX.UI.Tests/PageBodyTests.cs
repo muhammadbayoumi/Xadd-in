@@ -717,7 +717,8 @@ namespace RebarX.UI.Tests
                     DataGridViewCell value = row.Cells["Value"];
                     Assert.Equal(option.Value, value.Value);
                     Assert.True(value.Style.Font.Italic, option.Key);
-                    Assert.DoesNotContain(option.Value, ((string)row.Cells["Unit"].Value).Split(new[] { " · " }, StringSplitOptions.None));
+                    // Unit holds each choice, and the dot after it, with no-break spaces (#1504).
+                    Assert.DoesNotContain(option.Value, ((string)row.Cells["Unit"].Value).Replace((char)0xA0, ' ').Split(new[] { " · " }, StringSplitOptions.None));
                 }
             });
         }
