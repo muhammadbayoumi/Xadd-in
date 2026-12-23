@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbi.rebarx.core;
@@ -338,9 +339,57 @@ namespace RebarX.Core.Tests
                 PileTypeSchedule type = input.Build().Types[0];
                 for (int i = 1; i < type.Cages.Count; i++)
                     Assert.True(type.Cages[i].From >= type.Cages[i - 1].From - 1e-6 && type.Cages[i].To > type.Cages[i - 1].To, "Change at " + change);
+                Assert.All(type.Cages, c => Assert.True(c.To > c.From));
                 List<double> feet = type.Cages.Take(type.Cages.Count - 1).Select(c => c.To).ToList();
                 Assert.All(feet, foot => Assert.Contains(Expect.Bars(type, BarRole.Spiral), b => b.To == foot));
             }
+        }
+
+        /// <summary>
+        /// The second bars end at 21,500, where the cage's second stock bar does, so nothing is cut shorter to level them: the
+        /// cage runs to 21,500, not 19,550.
+        /// </summary>
+        [Fact]
+        public void Nothing_is_cut_shorter_where_the_second_bars_end_at_the_joint()
+        {
+            PileSchedule schedule = Paired(40000, 24000, 0, 21500, 24, 2, 21500, 40000, 12, 1);
+            Assert.Equal(new[] { (-1000.0, 21500.0), (20000.0, 40000.0) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
+            Assert.Empty(Of(schedule, PileRules.BundleLapsLevel));
+        }
+
+        /// <summary>H16 to 1,300, H20 to 1,500 and H32 below, each lapping up or down past its neighbour: the cages stay in order.</summary>
+        [Fact]
+        public void A_cage_that_would_start_above_the_one_before_it_is_one_with_it()
+        {
+            Input input = Pile(12000, 500);
+            input.Longitudinal = new List<LongitudinalZoneRow>
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 1300, 12, 16), new LongitudinalZoneRow(1, "P1", 1300, 1500, 12, 20), new LongitudinalZoneRow(2, "P1", 1500, 12000, 12, 32),
+            };
+            IReadOnlyList<PileCage> cages = input.Build().Types[0].Cages;
+            for (int i = 1; i < cages.Count; i++) Assert.True(cages[i].From >= cages[i - 1].From, i + ": " + cages[i].From + " above " + cages[i - 1].From);
+        }
+
+        /// <summary>
+        /// Pairs of 3,000 stock bars in cages of up to 8,000: at each joint both bars of a pair end and start at one level, and
+        /// inside a cage no two of their laps start within 1.3 laps, 975 mm.
+        /// </summary>
+        [Fact]
+        public void Pairs_of_many_bars_are_staggered_in_each_cage_and_level_at_each_joint()
+        {
+            Input input = Pile(18000, 8000);
+            input.Preferences = new PilePreferences(3000, 30, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 8000);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 18000, 24, 25, 2) };
+            PileSchedule schedule = input.Build();
+            List<double> feet = schedule.Types[0].Cages.Take(schedule.Types[0].Cages.Count - 1).Select(c => c.To).ToList();
+            Assert.Equal(2, feet.Count);
+            List<List<(double From, double To)>> pair = Cut(schedule).GroupBy(l => string.Join(" ", l)).Select(g => g.First()).ToList();
+            Assert.Equal(2, pair.Count);
+            foreach (double foot in feet) Assert.All(pair, bars => Assert.Contains(bars, b => Math.Abs(b.To - foot) < 1e-6));
+            List<double>[] inside = pair.Select(bars => bars.Skip(1).Where((b, i) => !feet.Any(f => Math.Abs(bars[i].To - f) < 1e-6)).Select(b => b.From).ToList()).ToArray();
+            Assert.All(inside, laps => Assert.NotEmpty(laps));
+            foreach (double one in inside[0])
+                Assert.All(inside[1], other => Assert.True(Math.Abs(one - other) >= 975 - 1e-6, one + " and " + other));
         }
     }
 }

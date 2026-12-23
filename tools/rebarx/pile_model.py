@@ -2855,6 +2855,12 @@ def cage_cases():
              paired(18000.0, (0.0, 11000.0, 24, 2), (11000.0, 18000.0, 12, 1))),
             ("pairs-added", "30 m, second bars added at 6,000 cross both joints: cut there with the first.",
              paired(30000.0, (0.0, 6000.0, 12, 1), (6000.0, 30000.0, 24, 2))),
+            ("pairs-end-at-two-bar-joint", "40 m, 24,000 typed, the second bars ending at 21,500, the foot of the cage's second bar: nothing "
+             "is cut shorter to level them, and the cage is 22,500.", paired(40000.0, (0.0, 21500.0, 24, 2), (21500.0, 40000.0, 12, 1), lifted=24000.0)),
+            ("pairs-many-bars", "18 m of pairs from 4 m stock bars, 9,000 typed: the pairs lap inside each cage and level at each joint.",
+             paired(18000.0, (0.0, 18000.0, 24, 2), lifted=9000.0, stock=4000.0, laps=(30.0, 48.0, 48.0))),
+            ("under-stock-order", "500 typed, H16, H20 and H32 to 1,300, 1,500 and 12,000: the H32 laps up past the top of the cage before it, "
+             "so the two are one.", zoned(12000.0, (0.0, 1300.0, 12, 16.0), (1300.0, 1500.0, 12, 20.0), (1500.0, 12000.0, 12, 32.0), lifted=500.0)),
             ("lap-rise", "18 m, H25 to 10,400 and H20 below: K-04's raised lap moves the joint, and it gives the cages then.",
              zoned(18000.0, (0.0, 10400.0, 12, 25.0), (10400.0, 18000.0, 12, 20.0))),
             ("gap", "18 m with a stretch no zone covers: the main bars are left out, and the spiral with them.", gap),
