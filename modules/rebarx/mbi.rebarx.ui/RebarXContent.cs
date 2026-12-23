@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -163,6 +164,8 @@ namespace mbi.rebarx.ui
         // (ValidateAsync), run after each change once the host's debounce ends. Null where there is no service, or the context
         // gives no scheduler (tests, the gallery), and then nothing is checked.
         private readonly Validator _validator;
+        // The Issues tab and its status item (#1438), where the tables are checked; null where they are not.
+        private readonly RebarXIssuesTab _issues;
         // Each table view's connection to the service, disposed with its view or with the content.
         private readonly List<IDisposable> _attached = new List<IDisposable>();
         // Asks the module whether this workbook has had its undo notice in this Excel session (#1285 rule 9): true once.
@@ -186,6 +189,8 @@ namespace mbi.rebarx.ui
         private readonly HashSet<TableView> _waiting = new HashSet<TableView>();
         // The views now shown with a list column, each with its table: their lists follow the tables they come from.
         private readonly List<(TableView View, TableSchema Schema)> _listViews = new List<(TableView, TableSchema)>();
+        // Every view now shown, each with its table: an Issues row goes to its cell through it (GoTo, #1438).
+        private readonly List<(TableView View, TableSchema Schema)> _views = new List<(TableView, TableSchema)>();
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
         // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
@@ -246,6 +251,8 @@ namespace mbi.rebarx.ui
                 if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
                     _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
                                                ShellContextValidation.Debounce);
+                if (_validator != null)
+                    _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageShowsTypes, _edits);
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
@@ -260,6 +267,45 @@ namespace mbi.rebarx.ui
         /// checked (<see cref="_validator"/>).
         /// </summary>
         internal IFindingsView Findings => _validator;
+
+        /// <summary>
+        /// Goes to the cell an entity names, for an Issues row (#1438): Cage first shows the type of a zone row of a type it
+        /// does not show (#1299 part b), then the page that shows the table opens and its view puts the cursor on the cell
+        /// (<see cref="TableView.GoTo"/>). <see cref="TableGoTo.NotThisTable"/> where the entity names no table a page shows.
+        /// </summary>
+        internal TableGoTo GoTo(EntityRef entity)
+        {
+            string tableId, key, header;
+            if (_context == null || !TableEntities.TryRead(entity, out tableId, out key, out header)) return TableGoTo.NotThisTable;
+            string page = SectionOf(tableId);
+            if (page == null) return TableGoTo.NotThisTable;
+            TableSchema zones = PageTables[CagePage].Select(t => t.Schema).FirstOrDefault(z => z.TableId == tableId);
+            if (zones != null && key != null) ShowTypeOf(zones, key, header);
+            _context.ShowPage(page);
+            TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
+            return view == null ? TableGoTo.NotThisTable : view.GoTo(entity);
+        }
+
+        /// <summary>Whether an Issues row can go to an entity: it names a table a page shows (<see cref="GoTo"/>).</summary>
+        internal static bool CanGoTo(EntityRef entity)
+        {
+            string tableId, key, header;
+            return TableEntities.TryRead(entity, out tableId, out key, out header) && SectionOf(tableId) != null;
+        }
+
+        // A zone row of a type Cage does not show: Cage shows that type, as a choice of it does (ChooseCageType), so its zones
+        // hold the row. The row's type is the last read's; a type Pile types no longer holds leaves the choice as it is.
+        private void ShowTypeOf(TableSchema zones, string key, string header)
+        {
+            ReadResult read = ReadOf(zones);
+            if (!read.Found) return;
+            RowSnapshot row = read.Snapshot.RowNamed(key, header);
+            if (row == null) return;
+            CellValue type = row[RebarXTables.HeaderOf(zones.TableId, PileTables.Type)];
+            if (IsChosenType(type)) return;
+            string mark = PileInput.MarkOf(type);
+            if (mark.Length > 0 && CageTypes().Contains(mark, PileMarks.Comparer)) ChooseCageType(mark);
+        }
 
         // The section a table's findings count in: the page that shows it, as the window's sidebar counts a page (design-shell
         // 5.3). Null for a table no page shows.
@@ -397,9 +443,29 @@ namespace mbi.rebarx.ui
             return page;
         }
 
-        /// <summary>The Drawing tab's body (<see cref="RebarXDrawingTab"/>); null for any other tab.</summary>
+        /// <summary>
+        /// The Drawing tab's body (<see cref="RebarXDrawingTab"/>), and the Issues tab's (<see cref="RebarXIssuesTab"/>);
+        /// null for any other tab.
+        /// </summary>
         public Control CreateTabBody(string tabId) =>
-            string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads) : null;
+            string.Equals(tabId, RebarXDrawingTab.TabId, StringComparison.Ordinal) ? _drawing.CreateBody(_reads)
+            : _issues != null && string.Equals(tabId, RebarXIssuesTab.TabId, StringComparison.Ordinal) ? _issues.CreateBody()
+            : null;
+
+        // A page's title, as the tree shows it.
+        private string TitleOf(string pageId) => Content?.Page(pageId)?.Title;
+
+        // A table's caption on its page, where the page holds several tables (Cage's zones); null where it holds only it.
+        private static string CaptionOf(string tableId)
+        {
+            foreach (IReadOnlyList<(TableSchema Schema, string Caption)> tables in PageTables.Values)
+            {
+                if (tables.Count < 2) continue;
+                foreach ((TableSchema Schema, string Caption) table in tables)
+                    if (string.Equals(table.Schema.TableId, tableId, StringComparison.Ordinal)) return table.Caption;
+            }
+            return null;
+        }
 
         /// <summary>RebarX's checks, stage 2 (#870 part 2): the core's issues as findings. Pure, so it runs off the UI thread.</summary>
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation)
@@ -411,6 +477,7 @@ namespace mbi.rebarx.ui
             if (_disposed) return;
             _disposed = true;
             // Before the service: a run in progress is cancelled, and a result that comes back later is dropped.
+            _issues?.Dispose();
             _validator?.Dispose();
             _drawing.Dispose();
             _watch?.Dispose();
@@ -623,6 +690,8 @@ namespace mbi.rebarx.ui
             TableView view = _context.CreateTable(schema);
             view.Dock = DockStyle.Fill;
             if (caption != null) view.Caption = caption;
+            _views.Add((view, schema));
+            view.Disposed += (s, e) => _views.RemoveAll(kept => ReferenceEquals(kept.View, view));
             // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A): a zone's From–to; a
             // type's blank Cover, Bottom cover and Pile count.
             if (IsZoneTable(schema))
@@ -1060,8 +1129,10 @@ namespace mbi.rebarx.ui
                 {
                     new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
                 },
-                tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle) },
-                statusItems: _drawing.Saved == null ? new[] { _calculateItem } : new[] { _calculateItem, _drawing.Saved });
+                // Issues after Drawing, in the side pane as the owner placed it («Issues tab, side pane», #870 -7918982260),
+                // where RebarX's tables are checked. The pane and its tabs are the shell's (IS-02, #1644).
+                tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle), _issues?.Tab }.Where(t => t != null).ToArray(),
+                statusItems: new[] { _calculateItem, _issues?.Item, _drawing.Saved }.Where(i => i != null).ToArray());
         }
 
         // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one

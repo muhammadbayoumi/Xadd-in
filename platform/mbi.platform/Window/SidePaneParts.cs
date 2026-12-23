@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.window.core;
@@ -32,6 +33,8 @@ namespace mbi.platform.window
         private readonly Panel _body;
         private readonly List<Image> _images = new List<Image>();
         private Font _bold;
+        // What a tab's press opens: the last ShowTabs', which the buttons it keeps call too.
+        private Action<string> _pick;
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private ButtonSlot _menuSlot;
@@ -118,6 +121,22 @@ namespace mbi.platform.window
         /// </summary>
         public void ShowTabs(IReadOnlyList<SideTab> tabs, string open, Action<string> pick)
         {
+            _pick = pick;
+            List<SideTab> active = (tabs ?? new SideTab[0]).Where(t => t.IsActive).ToList();
+            // The same tabs as drawn keep their buttons, so a redraw while the window is open, such as for the status line's
+            // new count of issues, does not take a keyboard user's place on the strip (#1438 round 2).
+            if (active.Count > 0 && active.Select(t => t.Id).SequenceEqual(_tabButtons.Select(b => b.Name), StringComparer.Ordinal))
+            {
+                for (int i = 0; i < active.Count; i++)
+                {
+                    ToolStripButton kept = _tabButtons[i];
+                    kept.Text = active[i].Title;
+                    kept.Checked = active[i].Id == open;
+                    kept.Overflow = active[i].Id == open ? ToolStripItemOverflow.Never : ToolStripItemOverflow.AsNeeded;
+                }
+                Draw();
+                return;
+            }
             foreach (ToolStripButton old in _tabButtons)
             {
                 _tabs.Items.Remove(old);
@@ -125,9 +144,8 @@ namespace mbi.platform.window
             }
             _tabButtons.Clear();
             int at = 0;
-            foreach (SideTab tab in tabs ?? new SideTab[0])
+            foreach (SideTab tab in active)
             {
-                if (!tab.IsActive) continue;
                 string id = tab.Id;
                 var button = new ToolStripButton(tab.Title)
                 {
@@ -138,7 +156,7 @@ namespace mbi.platform.window
                     AccessibleRole = AccessibleRole.PageTab,
                     AutoToolTip = false,
                 };
-                button.Click += (s, e) => pick?.Invoke(id);
+                button.Click += (s, e) => _pick?.Invoke(id);
                 _tabButtons.Add(button);
                 _tabs.Items.Insert(at++, button);
             }

@@ -198,7 +198,7 @@ namespace mbi.platform.validation
                     else findings.Add(finding);
                 }
             }
-            return new FindingSet(findings, stageTwo?.PassedCount ?? 0, fingerprint);
+            return new FindingSet(findings, stageTwo?.PassedCount ?? 0, fingerprint, checksFailed: stageTwo == null);
         }
 
         private static Task<FindingSet> Faulted(Exception exception)
