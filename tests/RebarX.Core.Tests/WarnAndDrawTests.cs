@@ -151,7 +151,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_bar_thinner_than_any_made_is_used_as_typed()
         {
-            PileSchedule schedule = new Pile { SpiralBar = 3 }.Build();
+            PileSchedule schedule = new Pile { SpiralBar = 3, LapSpiral = 48 }.Build();
             Replaced(schedule, PileTables.Bar, "3", "3");
             Assert.Equal(531.1, Kg(schedule), 1);
         }
@@ -215,6 +215,84 @@ namespace RebarX.Core.Tests
             PileSchedule lap = new Pile { Cage = 18000, LapLong = -5 }.Build();
             Replaced(lap, PileTables.LapLongitudinal, "-5", "blank");
             Assert.Equal(1397.7, Kg(lap), 1);
+        }
+
+        [Theory]
+        [InlineData(240, null, 1883.3)]
+        [InlineData(480, "1500", 1397.7)]
+        public void A_lap_of_half_a_stock_bar_is_used_until_no_bar_could_be_cut(double lap, string used, double kg)
+        {
+            PileSchedule schedule = new Pile { Cage = 18000, LapLong = lap }.Build();
+            Issue tooLong = Expect.Single(schedule, PileRules.LapTooLong);
+            Assert.Equal(IssueSeverity.Warning, tooLong.Severity);
+            Assert.Equal(used, tooLong.Data.TryGetValue("used", out string value) ? value : null);
+            Assert.Equal(kg, Kg(schedule), 1);
+            if (used == null)
+                Assert.Equal(new[] { (12000, 24), (7000, 12) },
+                             Expect.Bars(schedule.Types[0], BarRole.Longitudinal).Select(b => ((int)b.Length, b.PerPile)));
+        }
+
+        /// <summary>A lap as long as the stock bar when blank too cannot be cut by any rule: those bars alone are left out.</summary>
+        [Fact]
+        public void Bars_no_lap_could_cut_are_left_out_alone()
+        {
+            PileSchedule schedule = new Pile { Stock = 1400, LapSpiral = 48 }.Build();
+            Assert.Equal(IssueSeverity.Warning, schedule.Issues.First(i => i.RuleId == PileRules.LapTooLong).Severity);
+            Assert.Equal(new[] { BarRole.Longitudinal }, schedule.Types[0].Blocked);
+            Assert.NotEmpty(Expect.Bars(schedule.Types[0], BarRole.Spiral));
+        }
+
+        [Fact]
+        public void A_lap_under_300_mm_is_used_as_typed()
+        {
+            PileSchedule schedule = new Pile { LapSpiral = 20 }.Build();
+            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.LapTooShort).Severity);
+            Assert.Equal(695.2, Kg(schedule), 1);
+        }
+
+        [Fact]
+        public void A_ring_longer_than_a_stock_bar_is_made_at_its_length()
+        {
+            PileSchedule schedule = new Pile { Diameter = 4200 }.Build();
+            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.RingLongerThanStock).Severity);
+            ScheduleBar ring = Assert.Single(Expect.Bars(schedule.Types[0], BarRole.Ring));
+            Assert.Equal((13275, 6), ((int)ring.Length, ring.PerPile));
+        }
+
+        /// <summary>
+        /// Two H32 with laps of 1,920 need 3 × 2,496 in a stock bar less a lap; 6 m leaves 4,080. They lap at one level.
+        /// </summary>
+        [Fact]
+        public void A_bundle_whose_stagger_does_not_fit_laps_at_one_level()
+        {
+            var input = new Input { Preferences = Input.With(stock: 6000, lapLong: 60) };
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32, 2) };
+            PileSchedule schedule = input.Build();
+            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.LapTooLong).Severity);
+            var single = new Input { Preferences = Input.With(stock: 6000, lapLong: 60) }.WithLongitudinal(0, 12000, 16, 32);
+            Assert.Equal(Expect.Bars(single.Build().Types[0], BarRole.Longitudinal).Select(b => (b.Length, b.PerPile)),
+                         Expect.Bars(schedule.Types[0], BarRole.Longitudinal).Select(b => (b.Length, b.PerPile)));
+        }
+
+        /// <summary>The spec's stop: Ø600 with 24 H32 has 12.9 mm between bars, and −19.1 where a pair laps in 18 m.</summary>
+        [Theory]
+        [InlineData(9000, false)]
+        [InlineData(18000, true)]
+        public void Bars_that_run_into_each_other_are_the_one_stop_and_stay_in_the_schedule(double cage, bool collide)
+        {
+            var input = new Input
+            {
+                Preferences = new PilePreferences(12000, Blank, Blank, Blank, 100),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 600, 75, cage, 1) },
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, cage, 24, 32) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
+                Rings = new List<RingZoneRow>(),
+                Piles = new List<PileRow>(),
+            };
+            PileSchedule schedule = input.Build();
+            Assert.Equal(collide, schedule.Types[0].BarsCollide);
+            Assert.Equal(collide, schedule.Issues.Any(i => i.RuleId == PileRules.ClearSpacing && i.Severity == IssueSeverity.Error));
+            Assert.NotEmpty(Expect.Bars(schedule.Types[0], BarRole.Longitudinal));
         }
 
         [Fact]

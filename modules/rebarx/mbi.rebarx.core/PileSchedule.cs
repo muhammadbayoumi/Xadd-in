@@ -68,7 +68,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public bool IsComplete
         {
-            get { return Issues.All(i => i.Severity != IssueSeverity.Error && i.Blocks.Count == 0); }
+            get { return Issues.All(i => i.Severity != IssueSeverity.Error && i.Blocks.Count == 0 && i.RuleId != PileRules.NoRoom); }
         }
 
         /// <summary>Builds the schedule. Data problems come back as <see cref="Issues"/>, never as exceptions.</summary>

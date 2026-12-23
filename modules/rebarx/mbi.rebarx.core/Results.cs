@@ -605,9 +605,10 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide)
         {
             Row = row;
+            BarsCollide = barsCollide;
             Cap = cap;
             CutOff = cutOff;
             Mark = mark;
@@ -674,7 +675,14 @@ namespace mbi.rebarx.core
         /// </summary>
         public IReadOnlyList<ScheduleBar> Bars { get; }
 
-        /// <summary>The bar types an Error stopped; their bars are not in <see cref="Bars"/>.</summary>
+        /// <summary>
+        /// The bars run into each other: the main bars have no clear spacing between them somewhere, laps included (S-01), or the
+        /// cage has no room in the pile (F-01). It is the one thing that stops the type's drawings; its bars stay in
+        /// <see cref="Bars"/> where they could be worked out (the owner's rule, #1839).
+        /// </summary>
+        public bool BarsCollide { get; }
+
+        /// <summary>The bar types left out; their bars are not in <see cref="Bars"/>.</summary>
         public IReadOnlyList<BarRole> Blocked { get; }
 
         /// <summary>
