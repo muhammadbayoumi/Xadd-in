@@ -568,12 +568,14 @@ namespace Platform.Tests.Window
                 table.Bind(OneRow());
                 foreach (DataGridView grid in table.Record.Grids)
                 {
-                    foreach (string name in new[] { TableRecord.ColumnName, TableRecord.ValueName })
-                    {
-                        DataGridViewColumn column = grid.Columns[name];
-                        Assert.True(column.Width >= column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true), grid.Name + " " + name);
-                    }
-                    // A list of choices wraps in Unit, and its row holds every line of it (#1504).
+                    DataGridViewColumn column = grid.Columns[TableRecord.ColumnName];
+                    Assert.True(column.Width >= column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true), grid.Name);
+                    // A value that does not wrap, such as a number, stands whole on its line. Windows' preferred width of a
+                    // wrapping one is a search whose answer differs between 32 and 64 bits, so its row's height is asked below.
+                    foreach (DataGridViewCell cell in grid.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[TableRecord.ValueName])
+                                                              .Where(c => c.InheritedStyle.WrapMode != DataGridViewTriState.True))
+                        Assert.True(cell.OwningColumn.Width >= cell.PreferredSize.Width, grid.Name + " " + cell.Value);
+                    // A choice and a list of choices wrap, and their row holds every line of them (#1504).
                     foreach (DataGridViewRow row in grid.Rows)
                         Assert.True(row.Height >= row.GetPreferredHeight(row.Index, DataGridViewAutoSizeRowMode.AllCells, true), grid.Name + " " + row.Index);
                     // The sections' columns line up.
