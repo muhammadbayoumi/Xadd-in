@@ -341,16 +341,40 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceBox : DataGridViewComboBoxEditingControl
     {
+        private const int CB_GETCOMBOBOXINFO = 0x0164;
+
         private readonly ExactList _list = new ExactList();
 
         // What the list opened over, which Escape gives back.
         private string _textAtOpen = string.Empty;
 
+        // Whether text was typed in this edit: it stands over an item the pointer only rests on.
+        private bool _typed;
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            var info = new ComboBoxInfo { Size = Marshal.SizeOf(typeof(ComboBoxInfo)) };
-            if (GetComboBoxInfo(Handle, ref info) && info.List != IntPtr.Zero) _list.AssignHandle(info.List);
+            IntPtr list = ListWindow();
+            if (list != IntPtr.Zero) _list.AssignHandle(list);
+        }
+
+        // The box's own list window, as Windows answers CB_GETCOMBOBOXINFO. The message goes by WinForms' own managed
+        // DefWndProc, with no native call of the platform's, as PageTree's does.
+        private IntPtr ListWindow()
+        {
+            int size = Marshal.SizeOf(typeof(ComboBoxInfo));
+            IntPtr at = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(new ComboBoxInfo { Size = size }, at, false);
+                Message m = Message.Create(Handle, CB_GETCOMBOBOXINFO, IntPtr.Zero, at);
+                DefWndProc(ref m);
+                return m.Result == IntPtr.Zero ? IntPtr.Zero : ((ComboBoxInfo)Marshal.PtrToStructure(at, typeof(ComboBoxInfo))).List;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(at);
+            }
         }
 
         protected override void OnHandleDestroyed(EventArgs e)
@@ -362,6 +386,7 @@ namespace mbi.platform.window
         protected override void OnTextUpdate(EventArgs e)
         {
             base.OnTextUpdate(e);
+            _typed = true;
             EditingControlValueChanged = true;
             EditingControlDataGridView?.NotifyCurrentCellDirty(true);
         }
@@ -370,6 +395,7 @@ namespace mbi.platform.window
         public override void PrepareEditingControlForEdit(bool selectAll)
         {
             base.PrepareEditingControlForEdit(selectAll);
+            _typed = false;
             if (!selectAll) Select(Text.Length, 0);
         }
 
@@ -396,7 +422,13 @@ namespace mbi.platform.window
                 }
                 return true;
             }
-            if (keyData == Keys.Enter && DroppedDown) DroppedDown = false;
+            if (keyData == Keys.Enter && DroppedDown)
+            {
+                // Closed this way, Windows drops the item the pointer is on, the one the list shows as chosen.
+                int shown = SelectedIndex;
+                DroppedDown = false;
+                if (!_typed && shown >= 0) SelectedIndex = shown;
+            }
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
@@ -450,10 +482,6 @@ namespace mbi.platform.window
             public IntPtr Item;
             public IntPtr List;
         }
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetComboBoxInfo(IntPtr combo, ref ComboBoxInfo info);
     }
 
     /// <summary>

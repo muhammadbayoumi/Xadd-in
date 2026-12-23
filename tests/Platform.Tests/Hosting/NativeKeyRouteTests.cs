@@ -910,6 +910,32 @@ namespace Platform.Tests.Hosting
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
+        [Theory]
+        [InlineData(new Keys[0], new[] { Keys.Enter }, 20)] // the item the pointer is on is the one shown chosen
+        [InlineData(new Keys[0], new[] { Keys.Escape, Keys.Enter }, 12)]
+        [InlineData(new[] { Keys.D2, Keys.D8 }, new[] { Keys.Enter }, 28)] // typed: a pointer resting on the list picks nothing
+        public void Enter_takes_the_item_the_pointer_is_on_unless_text_was_typed(Keys[] typed, Keys[] then, int stored)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                foreach (Keys key in typed) Press(key);
+                Press(Keys.F4);
+                var box = (ComboBox)grid.EditingControl;
+                var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
+                Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                const int WM_MOUSEMOVE = 0x0200;
+                PostMessage(info.List, WM_MOUSEMOVE, IntPtr.Zero, (IntPtr)((box.ItemHeight / 2 << 16) | 9));
+                PostMessage(info.List, WM_MOUSEMOVE, IntPtr.Zero, (IntPtr)(((box.ItemHeight * 3 + box.ItemHeight / 2) << 16) | 10)); // 20
+                PumpLikeExcel();
+                Assert.Equal(3, box.SelectedIndex);
+                foreach (Keys key in then) Press(key);
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         private struct ComboInfo
         {
@@ -937,11 +963,22 @@ namespace Platform.Tests.Hosting
         {
             Rectangle cell = grid.GetCellDisplayRectangle(grid.Columns[column].Index, row, false);
             Assert.False(cell.IsEmpty);
-            IntPtr at = (IntPtr)(((cell.Y + cell.Height / 2) << 16) | (cell.X + cell.Width / 2));
+            var point = new Point(cell.X + cell.Width / 2, cell.Y + cell.Height / 2);
+            IntPtr at = (IntPtr)((point.Y << 16) | point.X);
+            string before = Layout(grid, point);
             Assert.True(PostMessage(grid.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
             Assert.True(PostMessage(grid.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
             PumpLikeExcel();
-            Assert.Equal(row, grid.CurrentCell.RowIndex);
+            // A click that lands beside its cell shows here, with where the columns stood, and not later as a key that did nothing.
+            Assert.True(grid.CurrentCell?.RowIndex == row && grid.CurrentCell.OwningColumn.Name == column,
+                        "The click on " + column + ", row " + row + ", chose " + grid.CurrentCellAddress + ".\nBefore: " + before + "\nAfter: " + Layout(grid, point));
+        }
+
+        private static string Layout(TableEditor grid, Point point)
+        {
+            DataGridView.HitTestInfo hit = grid.HitTest(point.X, point.Y);
+            return point + " hits column " + hit.ColumnIndex + ", row " + hit.RowIndex + "; scrolled " + grid.HorizontalScrollingOffset + "; client " + grid.ClientSize + "; columns "
+                 + string.Join(" ", grid.Columns.Cast<DataGridViewColumn>().Select(c => { Rectangle r = grid.GetColumnDisplayRectangle(c.Index, false); return c.Name + "=" + r.Left + ".." + r.Right; }));
         }
 
         // A key pressed while Shift is held: the thread's key state says Shift is down, as Windows' own would.
@@ -986,6 +1023,9 @@ namespace Platform.Tests.Hosting
             schema = schema ?? Piles;
             Sta.Run(() =>
             {
+                // A new thread starts with the keys held on the PC at that moment: a Ctrl held in another window loses the
+                // digits typed here, and a Shift turns them into signs.
+                Assert.True(SetKeyboardState(new byte[256]));
                 var store = new InMemoryTableStore(TextHasher.Instance);
                 store.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
                 var edits = new EditService(new[] { schema }, store, TextHasher.Instance);
