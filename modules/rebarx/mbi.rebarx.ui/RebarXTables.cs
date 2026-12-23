@@ -195,8 +195,8 @@ namespace mbi.rebarx.ui
                 Number(PileTables.LapRing, required: false),
                 Number(PileTables.MinClearSpacing, CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing)),
                 Number(PileTables.Cover, CellValue.FromNumber(PilePreferences.DefaultCover), required: false),
-                Option<SizeChangeLapBar>(PileTables.SizeChangeLapBar),
-                Option<SizeChangeLapPosition>(PileTables.SizeChangeLapPosition),
+                // One column in place of two, the lap's bar and its position (#1558, the owner's answer of 2026-12-23).
+                Option<BarPastSizeChange>(PileTables.BarPastSizeChange),
                 Option<AddedBarsStart>(PileTables.AddedBarsStart),
                 Option<LapClearSpacing>(PileTables.LapClearSpacing),
                 Option<RingDistribution>(PileTables.RingDistribution),

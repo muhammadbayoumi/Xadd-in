@@ -223,7 +223,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
         }
 
-        // P1's main bars are 32 mm down to where the upper bars' lap ends, 11,920 mm (Settings' «Upper bars run down»), and
+        // P1's main bars are 32 mm down to where their lap ends, 11,920 mm (Settings' «Bar past size change», Larger), and
         // 25 mm below it. Its one ring zone's rings sit inside either size: two marks, of two cut lengths.
         [Fact]
         public void A_ring_zone_across_a_change_of_bar_size_shows_each_cut_length()

@@ -205,7 +205,7 @@ namespace RebarX.UI.Tests
         public void Blank_laps_take_the_codes_and_P1_is_drawn()
         {
             // #1357's other input: Settings' three laps left empty. Since #1368 each takes the code's lap, so P1 is drawn.
-            TableSnapshot settings = Example.Settings(Sheet.Row(12000, null, null, null, 100, 75, "Larger", "Upper bars run down",
+            TableSnapshot settings = Example.Settings(Sheet.Row(12000, null, null, null, 100, 75, "Larger",
                                                                 "One lap above", "Pair as one bar", "From top with bottom ring",
                                                                 "One and a half", true, "BS 8666:2005", "Type", null, null));
             TableSnapshot[] tables = RebarXTables.All.Select(t => t.TableId == settings.TableId ? settings : Example.Table(t.TableId)).ToArray();

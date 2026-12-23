@@ -545,8 +545,8 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.SizeChangeLapBar),
-                    H(PileTables.SizeChangeLapPosition), H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
+                    H(PileTables.StockLength), H(PileTables.BarPastSizeChange),
+                    H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                 }, Column(sections[1]));
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
@@ -691,8 +691,7 @@ namespace RebarX.UI.Tests
                 string H(string core) => RebarXTables.HeaderOf(PileTables.Settings, core);
                 var expected = new Dictionary<string, string>
                 {
-                    { H(PileTables.SizeChangeLapBar), "Larger" },
-                    { H(PileTables.SizeChangeLapPosition), "Upper bars run down" },
+                    { H(PileTables.BarPastSizeChange), "Larger" },
                     { H(PileTables.AddedBarsStart), "One lap above" },
                     { H(PileTables.LapClearSpacing), "Pair as one bar" },
                     { H(PileTables.RingDistribution), "From top with bottom ring" },

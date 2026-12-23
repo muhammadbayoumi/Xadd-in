@@ -143,7 +143,7 @@ namespace RebarX.UI.Tests
             // H20 lines that stop at zone 2's end then run 12,500 mm (the owner's lap rise, #1447 -7965792946, as a suggestion,
             // -7965930660; question 3, -7958877657). The words are the ones the owner confirmed (-7965998991); the numbers the
             // model's, case lap-rise.
-            WorkbookSnapshot workbook = Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
+            WorkbookSnapshot workbook = Pile1447(30000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
                                                  Sheet.Row(3, 8000, 10, 18));
 
             Finding h25 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-02 ");
@@ -164,7 +164,7 @@ namespace RebarX.UI.Tests
         public void A_run_the_suggestion_makes_longer_on_one_line_is_one_bar()
         {
             // #1447's pile with 19 H18 lines: one H20 line stops at zone 2's end (the model's numbers).
-            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
+            Finding finding = Single(Pile1447(30000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20),
                                               Sheet.Row(3, 8000, 19, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
@@ -178,7 +178,7 @@ namespace RebarX.UI.Tests
         {
             // Zone 2 ending at 20,800 and all 20 lines on to the bottom: the H20 bars run from 10,000 to the end of their lap
             // with the H18, 22,000, one stock bar, until the H25 lap rises 500 mm (the model's case lap-rise-size).
-            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 10800, 20, 20),
+            Finding finding = Single(Pile1447(30000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 10800, 20, 20),
                                               Sheet.Row(3, 9200, 20, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
@@ -191,7 +191,7 @@ namespace RebarX.UI.Tests
         public void A_run_the_suggestion_makes_longer_that_reaches_the_bottom_says_so()
         {
             // #1447's pile cut at 22,000: the H20 bars reach the cage's bottom (the model's case lap-rise-bottom).
-            Finding finding = Single(Pile1447(22000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20)),
+            Finding finding = Single(Pile1447(22000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 12000, 20, 20)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
@@ -204,7 +204,7 @@ namespace RebarX.UI.Tests
         {
             // H16 to 10,000 over H32: the H16 run down an H32 lap, 1,920, to 12,560 mm. Raising it 575 mm saves their 1,525 mm
             // last bars but starts the H32 bars 575 mm higher, which weighs more (the model's case lap-rise-adds-steel).
-            Finding finding = Single(Pile1447(30000, "Upper bars run down", Sheet.Row(1, 10000, 20, 16), Sheet.Row(2, 20000, 20, 32)),
+            Finding finding = Single(Pile1447(30000, "Smaller", Sheet.Row(1, 10000, 20, 16), Sheet.Row(2, 20000, 20, 32)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H16 bars run 12,560 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
@@ -303,7 +303,7 @@ namespace RebarX.UI.Tests
             // #1447's pile with zone 2 to 31,400 in a 36,000 cage: the H20 lines that change size there run 22,600 mm, two
             // stock bars, and 23,100, three, once the H25 lap rises 500 mm (the model's case lap-rise-two-to-three; the
             // owner's words, #1447 -7979059092).
-            Finding finding = Single(Pile1447(36000, "Upper bars run down", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 21400, 20, 20),
+            Finding finding = Single(Pile1447(36000, "Larger", Sheet.Row(1, 10000, 20, 25), Sheet.Row(2, 21400, 20, 20),
                                               Sheet.Row(3, 4600, 10, 18)),
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
@@ -395,12 +395,12 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// The example with lower bars running up, H25 to 3,000, 20 H20 lines to 15,500 and 10 H16 on to the bottom, and the
+        /// The example with the smaller bars running on, up, H25 to 3,000, 20 H20 lines to 15,500 and 10 H16 on to the bottom, and the
         /// Bars past zone change given; null leaves it blank, the zone end.
         /// </summary>
         private static WorkbookSnapshot LowerBarsRunUpTo16(string barsPastZoneChange)
         {
-            object[] settings = SettingsWith(PileTables.SizeChangeLapPosition, "Lower bars run up",
+            object[] settings = SettingsWith(PileTables.BarPastSizeChange, "Smaller",
                                              PileTables.BarsPastZoneChange, barsPastZoneChange);
             return Example.Workbook(Example.Settings(settings),
                                     Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 3000, 20, 25),
@@ -410,12 +410,12 @@ namespace RebarX.UI.Tests
         /// <summary>
         /// #1447's pile as the model types it (tools/rebarx/pile_model.py, pile_1447): one pile, A1, of a type P1 of Ø1200
         /// with the cage given, the T16 spiral at 125 and T25 rings at 1,600 down all of it, the bars 40 diameters above the
-        /// cut-off and embedded 75, under the example's settings with the lap position given. Each zone is its number,
+        /// cut-off and embedded 75, under the example's settings with the bar past a size change given. Each zone is its number,
         /// length, count and bar.
         /// </summary>
-        private static WorkbookSnapshot Pile1447(double cage, string lapPosition, params object[][] zones)
+        private static WorkbookSnapshot Pile1447(double cage, string barPastSizeChange, params object[][] zones)
         {
-            object[] settings = SettingsWith(PileTables.SizeChangeLapPosition, lapPosition, PileTables.Projection, 40,
+            object[] settings = SettingsWith(PileTables.BarPastSizeChange, barPastSizeChange, PileTables.Projection, 40,
                                              PileTables.Embedment, 75);
             return Example.Workbook(Example.Settings(settings),
                                     Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null)),

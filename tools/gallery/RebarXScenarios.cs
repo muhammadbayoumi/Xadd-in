@@ -679,7 +679,7 @@ namespace mbi.gallery
         /// </summary>
         /// <param name="stock">A stock length in place of the samples', so long that no run laps (no K-04 to K-06).</param>
         /// <param name="runsEndInOneZone">
-        /// P1's zones as #1447's test of two runs that end in one zone (IssueWordsTests), the lower bars running up at the size
+        /// P1's zones as #1447's test of two runs that end in one zone (IssueWordsTests), the smaller bars running up at the size
         /// change: the longest words a finding has.
         /// </param>
         private static InMemoryTableStore CheckedTables(bool issues, double? stock = null, bool runsEndInOneZone = false)
@@ -702,7 +702,7 @@ namespace mbi.gallery
             {
                 zones = new[] { Row("P1", 1, 3000, 20, 25), Row("P1", 2, 12500, 20, 20), Row("P1", 3, 2500, 10, 16) }
                     .Select(z => Full(z, RebarXTables.LongitudinalZones)).Concat(zones.Where(z => z[0].Text != "P1")).ToList();
-                settings[SettingsColumn(RebarXTables.Words(PileTables.SizeChangeLapPosition))] = CellValue.FromText(RebarXTables.Words(nameof(SizeChangeLapPosition.LowerBarsRunUp)));
+                settings[SettingsColumn(RebarXTables.Words(PileTables.BarPastSizeChange))] = CellValue.FromText(RebarXTables.Words(nameof(BarPastSizeChange.Smaller)));
             }
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             foreach (TableSchema schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
