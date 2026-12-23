@@ -162,7 +162,6 @@ namespace RebarX.UI.Tests
             With(store, rig =>
             {
                 rig.Open(page);
-                rig.Form.Show();
                 TableView View() => Assert.Single(Descendants(rig.Form).OfType<TableView>(), v => Grid(v).Schema.TableId == tableId);
                 void Read()
                 {
