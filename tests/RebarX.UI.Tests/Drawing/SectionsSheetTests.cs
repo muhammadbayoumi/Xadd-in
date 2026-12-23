@@ -564,6 +564,37 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void Sheet2_TheElevation_ShowsThePilesDiameterOverItsTop_AndTheCoverNearItsFoot()
+        {
+            // #1412, as rev 7 draws the elevation (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py): the
+            // pile's diameter on a line 8 mm over its top, face to face (:384-389), and a callout COVER 75, 750 mm over the
+            // cage's foot, its dot on the pile's right face and a line from there in over the cover (:234, :423-425).
+            foreach ((PileTypeSchedule type, string diameter, string words) in new[]
+            {
+                (RebarXSheet2Tests.P1(), "Ø1200", "COVER 75"), (Three(2000), "Ø2000", "COVER 75"), (Covered(62.5), "Ø1200", "COVER 62.5"),
+            })
+            {
+                Viewport view = Sheet2(type, 3).Find(RebarXSheet2.ElevationId);
+                Primitive[] drawn = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.ToArray();
+                double half = type.Row.Diameter / 2000, length = type.Row.CageLength / 1000;      // m
+                Dimension width = Assert.Single(drawn.OfType<Dimension>());
+                Assert.Equal((diameter, 3.5, SizeUnit.Paper), (width.Text, width.Size, width.Unit));
+                Assert.Equal((new Point2(-half, 0), new Point2(half, 0)), (width.From, width.To));
+                Near(8, view.Transform.ToPaper(new Point2(0, width.Offset)).Y - view.Transform.ToPaper(new Point2(0, 0)).Y);
+
+                Label cover = Assert.Single(drawn.OfType<Label>(), l => l.Text.StartsWith("COVER", StringComparison.Ordinal));
+                Assert.Equal(words, cover.Text);
+                int at = Array.IndexOf(drawn, cover);
+                var dot = Assert.IsType<Marker>(drawn[at - 2]);
+                Near(half, dot.Point.X);
+                Near(-(length - 0.75), dot.Point.Y);
+                Point2[] line = Assert.IsType<Polyline>(drawn[at + 1]).Points.ToArray();
+                Assert.Equal(new[] { Math.Round(half - type.Cover / 1000, 9), Math.Round(half, 9) }, line.Select(p => Math.Round(p.X, 9)));
+                Assert.All(line, p => Near(dot.Point.Y, p.Y));
+            }
+        }
+
+        [Fact]
         public void Holding_NamesTheSheet_ItsDrawingDoesNotFit()
         {
             // A drawing that passes its box is refused, never clipped, on the sheet it is on: P1's section in a box 100 mm wide.

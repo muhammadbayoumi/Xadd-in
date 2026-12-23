@@ -57,6 +57,10 @@ namespace mbi.rebarx.ui.drawing
                              CalloutBendInMm = 0.8, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
                              LeaderMm = 0.25, ClearMm = CalloutPitchMm;
 
+        // On paper, how far over the pile's top its diameter's line stands (s2e:384, #1412), and how far over the cage's foot the
+        // cover is called out, mm of the pile (s2e:234).
+        private const double DiameterOverMm = 8, CoverOverFoot = 750;
+
         // On paper, how near under the cut-off the cap's soffit may be before the cut-off's level is lifted off it (Texts).
         private const double LevelClearMm = 3;
 
@@ -176,6 +180,14 @@ namespace mbi.rebarx.ui.drawing
                 double half = CapHalfWidth(type, across, capReach, paperRatio);      // mm
                 layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, half, across, tall), 0));
                 texts.AddRange(CapTexts(pile, type, half, across, tall, paperRatio));
+            }
+            if (paperRatio.HasValue)
+            {
+                // The pile's diameter over its top, face to face, with the sign the sections write (SectionScene.Dimensions).
+                double half = type.Row.Diameter / 2;
+                texts.Add(new Dimension(pile, Place(-half, 0), Place(half, 0), Metres(DiameterOverMm * paperRatio.Value / exaggeration),
+                                        "Ø" + DetailParts.Length(type.Row.Diameter), RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation,
+                                        DimensionTextSide.Above));
             }
             if (turns.Count > 0) layers.Add(new Layer("spiral", PileRoles.Spiral, turns, 1));
             if (type.Laps.Count > 0)
@@ -483,6 +495,8 @@ namespace mbi.rebarx.ui.drawing
         /// are the bars beside the pile's (<see cref="BarLap.Words"/>), and its TOP is where it starts, as <see cref="Level"/>
         /// writes it. A lap where a bar line changes size is not called out (#1583).</item>
         /// </list>
+        /// The cover to the spiral is called out too (#1412), «COVER 75», where the schedule has one: its dot is on the pile's
+        /// right face, 750 mm over the cage's foot or at the middle of a shorter cage, and a line runs from it in over the cover.
         /// A spiral's «+1.5 TURNS AT TOP» line is not written here: the schedule does not carry the spiral's end turns, and
         /// #1374 brings them to sheet 2.
         /// </summary>
@@ -551,6 +565,13 @@ namespace mbi.rebarx.ui.drawing
                 if (!laps.Add((lap.From, lap.To, lap.Below.Bar))) continue;
                 callouts.Add(new Callout(pile, new[] { lap.Words, "TOP " + Level(type, lap.From) },
                                          new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
+            }
+
+            if (type.Cover > 0)
+            {
+                double face = type.Row.Diameter / 2, length = type.Row.CageLength;      // mm
+                callouts.Add(new Callout(pile, new[] { "COVER " + DetailParts.Length(type.Cover) }, new[] { (0.0, length, face) },
+                                         Math.Max(length - CoverOverFoot, length / 2), face - type.Cover));
             }
 
             return Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, across, down);
@@ -624,6 +645,8 @@ namespace mbi.rebarx.ui.drawing
                 for (int i = 0; i < lines; i++)
                     primitives.Add(new Label(callout.Entity, Place(text, textAt + i * pitch), callout.Lines[i], CalloutMm, SizeUnit.Paper,
                                              LabelAlignment.MiddleLeft, 0, PileRoles.Annotation));
+                if (callout.Inner.HasValue)
+                    primitives.Add(new Polyline(callout.Entity, new[] { Place(callout.Inner.Value, dotAt), Place(dotX, dotAt) }, false, leader));
                 low = textAt + span + pitch;
             }
 
@@ -633,16 +656,17 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// A callout before it is placed (<see cref="Callouts"/>): what it stands for, its lines, the places its dot may stand,
         /// each a stretch of depths from its first to its last at one x, mm (a stretch of one depth where they are the same),
-        /// and the depth it would stand at, mm down.
+        /// the depth it would stand at, mm down, and the x a line runs to from its dot, or null for none.
         /// </summary>
         private sealed class Callout
         {
-            internal Callout(EntityRef entity, string[] lines, (double First, double Last, double X)[] places, double preferred)
+            internal Callout(EntityRef entity, string[] lines, (double First, double Last, double X)[] places, double preferred, double? inner = null)
             {
                 Entity = entity;
                 Lines = lines;
                 Places = places;
                 Preferred = preferred;
+                Inner = inner;
             }
 
             internal EntityRef Entity { get; }
@@ -652,6 +676,8 @@ namespace mbi.rebarx.ui.drawing
             internal (double First, double Last, double X)[] Places { get; }
 
             internal double Preferred { get; }
+
+            internal double? Inner { get; }
         }
 
         /// <summary>
