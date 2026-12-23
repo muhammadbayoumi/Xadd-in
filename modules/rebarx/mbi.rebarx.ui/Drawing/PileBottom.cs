@@ -25,8 +25,9 @@ namespace mbi.rebarx.ui.drawing
         // Two lengths this near are one, mm: the core's own tolerance.
         private const double Tol = 1e-6;
 
-        // Off the pile's face on paper, mm: a level's mark, its words, and the length's dimension line and words. The session's own.
-        private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = 1, DimensionOutMm = 4, DimensionWordsMm = 3,
+        // Off the pile's face on paper, mm: a level's mark, its words, and the length's dimension line and words. The
+        // words stand under their line by their box, which has 1.9 mm of its own over the capitals. The session's own.
+        private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = -0.7, DimensionOutMm = 4, DimensionWordsMm = 3,
                              PitchMm = 1.45 * RebarXSheet2.TextMm;
 
         /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
