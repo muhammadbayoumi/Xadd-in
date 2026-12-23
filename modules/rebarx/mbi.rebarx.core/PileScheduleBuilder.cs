@@ -933,7 +933,7 @@ namespace mbi.rebarx.core
 
             // The bars of every bar type no Error stopped, in mark order. The spiral's give each spiral zone's turns and length.
             var bars = new List<Pending>();
-            var helices = new Dictionary<PileZoneRow, (double Turns, double Length)>();
+            var helices = new Dictionary<PileZoneRow, SpiralHelix>();
             if (!type.IsBlocked(BarRole.Longitudinal))
                 bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
             if (!type.IsBlocked(BarRole.Spiral))
@@ -978,8 +978,9 @@ namespace mbi.rebarx.core
                 type.IsBlocked(role) ? null : made.TryGetValue(zone, out List<string> listed) ? listed : new List<string>();
             IEnumerable<CageZone> zoneResults =
                 longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null, null))
-                         .Concat(spiralZones.Select(z => helices.TryGetValue(z, out (double Turns, double Length) helix)
-                                                             ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral))
+                         .Concat(spiralZones.Select(z => helices.TryGetValue(z, out SpiralHelix helix)
+                                                             ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral),
+                                                                            helix.Top, helix.Toe, helix.Lap)
                                                              : new CageZone(z, null, null, null, MarksOf(z, BarRole.Spiral))))
                          .Concat(ringZones.Select(z => new CageZone(z, null, null, null, MarksOf(z, BarRole.Ring))));
             // A ring's lap in bar diameters takes no size (PilePreferences.LapInBars): the typed lap, or the code's.
@@ -2207,6 +2208,16 @@ namespace mbi.rebarx.core
             return pieces.Count(p => BarCutting.RoundUp(p.To - p.From, _step) >= full);
         }
 
+        /// <summary>What a spiral zone's helix comes to, for its <see cref="CageZone"/>: all 0 and null where it makes no turn.</summary>
+        private struct SpiralHelix
+        {
+            public double Turns;
+            public double Length;
+            public double? Lap;
+            public SpiralExtraTurns Top;
+            public SpiralExtraTurns Toe;
+        }
+
         /// <summary>
         /// Each spiral zone is its own run: the exact helix, wound on the longitudinal bars. The top zone and the bottom zone
         /// take the extra turns of the spiral's two ends, each as long as the zone's own turn; a change of pitch is no end
@@ -2219,12 +2230,12 @@ namespace mbi.rebarx.core
         /// the lap with the other (<see cref="SpiralLaps"/>, #1214), more turns of its own.
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
-                                                Dictionary<PileZoneRow, (double Turns, double Length)> results)
+                                                Dictionary<PileZoneRow, SpiralHelix> results)
         {
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
-            foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = (0, 0);
+            foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = new SpiralHelix();
             List<PileZoneRow> wound = zones.Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
             double[] laps = SpiralLaps(wound);
             for (int i = 0; i < wound.Count; i++)
@@ -2242,8 +2253,16 @@ namespace mbi.rebarx.core
                 double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0)
                                + laps[i] / perTurn;
                 double total = turns * perTurn;
-                results[zone] = (turns, total);
-                BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
+                double lap = LapLength(BarRole.Spiral, ds);
+                BarRun cut = BarCutting.Cut(total, stock, lap, _step);
+                // The extra turns touch each other, so they stand their number times the bar deep, inside the zone (#1841).
+                double deep = Math.Min(extra * ds, zone.To - from);
+                results[zone] = new SpiralHelix
+                {
+                    Turns = turns, Length = total, Lap = cut.FullBars > 0 ? lap : (double?)null,
+                    Top = i == 0 && extra > 0 ? new SpiralExtraTurns(extra, from, from + deep) : null,
+                    Toe = i == wound.Count - 1 && extra > 0 ? new SpiralExtraTurns(extra, zone.To - deep, zone.To) : null,
+                };
                 if (cut.FullBars > 0)
                 {
                     int full = BarCutting.RoundUp(stock, _step);

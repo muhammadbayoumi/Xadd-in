@@ -528,14 +528,47 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// The extra turns that anchor a spiral at one of its ends, as <see cref="PilePreferences.SpiralEndTurns"/> sets them, and
+    /// where they stand (#1841). They touch each other, so they are as deep as their number times the spiral's bar, from the
+    /// spiral's end inward. ACI 318M-25 25.7.3.4 gives the number and not the place: turns that touch are RebarX's own choice,
+    /// and the steel does not depend on it, as each is counted as long as a turn of the zone.
+    /// </summary>
+    public sealed class SpiralExtraTurns
+    {
+        internal SpiralExtraTurns(double turns, double from, double to)
+        {
+            Turns = turns;
+            From = from;
+            To = to;
+        }
+
+        /// <summary>How many turns, 1.5.</summary>
+        public double Turns { get; }
+
+        /// <summary>
+        /// Where they start, mm down from the top of the cage: the spiral's first turn at the top, and the turns' own depth
+        /// above the zone's end at the toe.
+        /// </summary>
+        public double From { get; }
+
+        /// <summary>Where they end, mm down from the top of the cage, inside the zone.</summary>
+        public double To { get; }
+    }
+
+    /// <summary>
     /// One zone row of a pile type, with the results the core computes for it, so a zone table can show them beside the row
     /// (#1422; the owner's «All six», #1378). A value the core cannot compute is null, and so is every value of a bar type
     /// an Error stopped.
     /// </summary>
     public sealed class CageZone
     {
-        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks)
+        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks,
+                          SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null)
         {
+            TopTurns = topTurns;
+            ToeTurns = toeTurns;
+            SpiralLap = spiralLap;
+            SpiralLapInBars = spiralLap / zone.Bar;
             Table = zone.Table;
             Row = zone.Row;
             From = zone.From;
@@ -584,6 +617,25 @@ namespace mbi.rebarx.core
         /// stopped.
         /// </summary>
         public double? SpiralLength { get; }
+
+        /// <summary>
+        /// The extra turns at the spiral's top end, on the zone that has that end: the first that makes a turn. Null on every
+        /// other zone, where Settings asks for none, and when the spiral bars are stopped (#1841).
+        /// </summary>
+        public SpiralExtraTurns TopTurns { get; }
+
+        /// <summary>The extra turns at the spiral's toe end, on the last zone, as <see cref="TopTurns"/> (#1841).</summary>
+        public SpiralExtraTurns ToeTurns { get; }
+
+        /// <summary>
+        /// The lap where two pieces of a spiral zone's bar are joined, mm along the bar, as its bars are cut with it. Null for a
+        /// zone made in one piece, for a zone that makes no turn, for a longitudinal or ring zone, and when the spiral bars are
+        /// stopped (#1841).
+        /// </summary>
+        public double? SpiralLap { get; }
+
+        /// <summary><see cref="SpiralLap"/> in diameters of the zone's bar; null where it is.</summary>
+        public double? SpiralLapInBars { get; }
 
         /// <summary>
         /// The marks of the bars the zone made, in mark order (#1532). A spiral zone's are its full stock bars, then its last
