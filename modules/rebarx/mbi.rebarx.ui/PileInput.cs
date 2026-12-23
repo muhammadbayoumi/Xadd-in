@@ -51,12 +51,13 @@ namespace mbi.rebarx.ui
         private readonly IReadOnlyDictionary<string, int[]> _before;
 
         private PileInput(PileProject project, IReadOnlyList<string> projectNotes, IReadOnlyList<Party> parties,
-                          IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
+                          PartyRole? legalOwner, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
                           IReadOnlyDictionary<string, TableSnapshot> tables, IReadOnlyDictionary<string, int[]> before)
         {
             Project = project;
             ProjectNotes = projectNotes;
             Parties = parties;
+            LegalOwner = legalOwner;
             Revisions = revisions;
             References = references;
             _tables = tables;
@@ -78,6 +79,14 @@ namespace mbi.rebarx.ui
         /// None without the table.
         /// </summary>
         public IReadOnlyList<Party> Parties { get; }
+
+        /// <summary>
+        /// The role of the party the title block names as the drawing's legal owner (#1557): the one chosen in Settings, the
+        /// contractor when the cell is blank, and null when it holds none of the six (<see cref="LegalOwnerOf"/>). The role is
+        /// kept when <see cref="Parties"/> has no row of it: the sheet then prints no name and says nothing, as an empty party
+        /// block does. Always the contractor until Settings holds the column (#1557 part c); no sheet reads it yet.
+        /// </summary>
+        public PartyRole? LegalOwner { get; }
 
         /// <summary>
         /// The revisions (#1264), the oldest first (<see cref="Revision.CompareRevs"/>). A row whose Rev or Description is
@@ -211,6 +220,8 @@ namespace mbi.rebarx.ui
                     ? null
                     : new Party(i, (PartyRole)role.Value, name, Text(cell(PileTables.ArabicName)), Text(cell(PileTables.Address)));
             }, (a, b) => a.Role.CompareTo(b.Role));
+            // Settings holds no such column until part c of #1557, which reads setting(RebarXTables.LegalOwner) here.
+            PartyRole? legalOwner = LegalOwnerOf(CellValue.Empty);
             IReadOnlyList<Revision> revisions = SheetRows(tables, PileTables.Revisions, (i, cell) =>
             {
                 string rev = Text(cell(PileTables.Rev)), description = Text(cell(PileTables.Description));
@@ -225,7 +236,7 @@ namespace mbi.rebarx.ui
                 return type.Length == 0 || document.Length == 0 ? null : new Reference(i, type, document);
             }, (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Document, b.Document));
 
-            return new PileInput(project, notes, parties, revisions, references, tables, before);
+            return new PileInput(project, notes, parties, legalOwner, revisions, references, tables, before);
         }
 
         /// <summary>
@@ -249,6 +260,13 @@ namespace mbi.rebarx.ui
         /// <summary>A party's role in its Role cell, or null when the cell is blank or holds none of the six.</summary>
         private static int? RoleOf(CellValue cell)
             => cell.IsBlank ? null : RebarXTables.ChoiceNumber(PileTables.Parties, PileTables.Role, cell);
+
+        /// <summary>
+        /// The legal owner a cell of its Settings column chooses (#1557): the contractor when blank, and null when it holds none
+        /// of the six, so a mistyped party never prints as the contractor; the platform reports the cell.
+        /// </summary>
+        internal static PartyRole? LegalOwnerOf(CellValue cell)
+            => cell.IsBlank ? PartyRole.Contractor : RebarXTables.LegalOwnerChoice(cell);
 
         /// <summary>
         /// A text cell of the sheet's blocks' tables, as Settings' text columns are read (<see cref="Mark"/>): a number as its

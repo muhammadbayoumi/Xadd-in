@@ -47,7 +47,7 @@ STATES = {
     "settings-problems-design": "Settings with mistakes and the longest text: Design and code",
     "settings-problems-detailing": "Settings with mistakes: Detailing and fabrication",
     "settings-problems-sheet": "Settings with mistakes: Drawing sheet",
-    "pile-types": "Pile types as it opens; at the minimum size CSL tube count and Test pile are out of view, and at the larger one Test pile is",
+    "pile-types": "Pile types as it opens; at the minimum size CSL tube count and Test pile are out of view, and at the larger one only Test pile's edge shows",
     "pile-types-problems": "Pile types with mistakes, scrolled to Test pile",
     "piles": "Piles",
     "old-top": "A workbook made before #1132: Settings' warnings",
@@ -745,13 +745,13 @@ def build(args) -> tuple[str, dict]:
           + page.quote("Unit needs about 236 px (Ring distribution) to 241 px (Test pile title). Today it is 167 (964–1130), so it would grow by about 70.", "v26-check-1132.md")
           + " " + page.quote("At 600 × 400 those 70 px come out of Source, which is 273 wide (652–924). That leaves about 203.", "v26-check-1132.md")
           + " " + page.quote("The longest new Source, \"The engineer; blank = 75, for 1:75\", has 235 px of ink (656–890), so it would be cut.", "v26-check-1132.md"))),
-        ("The grids' look", "v26 separates thousands, draws a true minus and groups a coordinate's digits; main shows the numbers as Windows writes them. Units in the headers, as v26 has them, are main's since #1665. v26 also draws the grid on white, in its own type sizes and cell insets, on taller rows.",
+        ("The grids' look", "v26 separates thousands, draws a true minus and groups a coordinate's digits; main shows the numbers as Windows writes them. Units in the headers are main's since #1665, by your answer to #1377's second question, headers only. v26 has them in Pile types; in Piles its headers have none, and the line above the table names the metres. v26 also draws the grid on white, in its own type sizes and cell insets, on taller rows.",
          "#1377 holds much of the grid's look, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289. No issue held the white ground, the type size, the header's type or the cell inset: #1644's checklist asks you about the first three, and not about the inset. All four are filed on #1289 now. The row height is your answer on #147; the checklist asks you again whether v26's taller rows should replace it. #1705, a draft, brings v26's font, header band, row lines and taller rows to these tables. Once it merges, the window will look different from these pictures, and each size will cut the columns elsewhere; no question here changes."),
         ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
          "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, both are out of view, as the Pile types comparison below shows; at " + wide + " CSL tube count is whole and only Test pile's edge shows. A scroll brings them in."),
     ]
     v26_cite = {"Long values": "#1132 -7974516739, miss 1 of the check against RebarX UI quality's checklist (#1644 -7973478070)",
-                "The grids' look": "#1132 -7974516739, note 1; #1289 -7974525279, the gaps filed now; #1644 -7973465530, "
+                "The grids' look": "#1377 -7954101384, your answer on the units; #1132 -7974516739, note 1; #1289 -7974525279, the gaps filed now; #1644 -7973465530, "
                                    "open questions 1, 2, 3 and 7, and -7973459433, open questions 1 and 13",
                 "Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read",
                 "Pile types' two inputs": "#1132 -7970605970, the ruling word for word; #1607 -7969865190, #1607's order; #1643 -7970715628, the paste"}
@@ -805,6 +805,9 @@ def build(args) -> tuple[str, dict]:
             '<p class="lead">Every picture is the real window, drawn by the add-in\'s own code on a mock-up branch that never '
             "merges, at %s and at the minimum %s, side by side, at %s %%. Click a picture to see it at full size. Nothing is "
             "built before your answers.</p>"
+            '<p class="lead">The pictures were taken just before main merged #1702. So Settings\' Embedment row shows 75 with no '
+            "Source here, and the window now starts a new project at 100, with a Source. It is not one of #1132's inputs, and "
+            "no question here turns on it.</p>"
             % (counts["all"], counts["settings"], counts["types"], counts["piles"], esc(wide), esc(narrow), scale))
     footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
               "<code>mock/1132-step3-columns</code> at <code>%s</code>, which holds main at <code>%s</code>, with "
