@@ -451,6 +451,98 @@ namespace Platform.Tests.Window
             });
         }
 
+        // Cage's page with a second table under the first, each higher than the page (#1860).
+        private static void WithTwoTables(Action<Panel, TableEditor, TableEditor> act)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(Many(30));
+                TableView below = view.CreateTable(Piles);
+                below.Bind(Many(30));
+                below.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+                below.AutoSize = true;
+                below.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                Panel scroll = InAPageThatScrolls(table);
+                table.Parent.Controls.Add(below);
+                Application.DoEvents();
+                act(scroll, table.Editor, below.Editor);
+            });
+        }
+
+        [Theory]
+        [InlineData(Keys.Tab, 0)]
+        [InlineData(Keys.Tab, 20)]
+        [InlineData(Keys.Shift | Keys.Tab, 0)]
+        [InlineData(Keys.Shift | Keys.Tab, 20)]
+        public void Tab_from_one_table_into_the_next_brings_its_current_cell_into_view(Keys key, int left)
+        {
+            WithTwoTables((scroll, first, second) =>
+            {
+                bool back = key != Keys.Tab;
+                TableEditor from = back ? second : first, to = back ? first : second;
+                to.CurrentCell = to.Rows[left].Cells["Length"];
+                from.CurrentCell = back ? from.Rows[0].Cells["Pile"] : from.Rows[29].Cells["Length"];
+                from.Focus();
+                Assert.True(from.Focused);
+                MethodInfo process = typeof(TableEditor).GetMethod("ProcessDataGridViewKey", BindingFlags.Instance | BindingFlags.NonPublic);
+                process.Invoke(from, new object[] { new KeyEventArgs(key) });
+                Application.DoEvents();
+                Assert.True(to.Focused);
+                Assert.Equal(left, to.CurrentCell.RowIndex);
+                AssertInView(scroll, to);
+            });
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(25)]
+        public void The_page_stays_as_the_window_takes_the_keys_back(int row)
+        {
+            WithTwoTables((scroll, first, second) =>
+            {
+                second.Focus();
+                second.CurrentCell = second.Rows[row].Cells["Length"];
+                TableView.ScrollPageTo(second);
+                AssertInView(scroll, second);
+                Point place = scroll.AutoScrollPosition;
+                // What WinForms asks of each part that scrolls as the focus comes back to the control that had it.
+                scroll.ScrollControlIntoView(second);
+                Assert.Equal(place, scroll.AutoScrollPosition);
+            });
+        }
+
+        [Fact]
+        public void A_press_of_the_mouse_in_another_table_leaves_the_page_where_it_is()
+        {
+            WithTwoTables((scroll, first, second) =>
+            {
+                second.CurrentCell = second.Rows[20].Cells["Length"];
+                first.Focus();
+                scroll.AutoScrollPosition = new Point(0, first.Height - 100);
+                Point place = scroll.AutoScrollPosition;
+                Func<bool> before = PageBody.MouseIsDown;
+                PageBody.MouseIsDown = () => true;
+                try { second.Focus(); }
+                finally { PageBody.MouseIsDown = before; }
+                Assert.True(second.Focused);
+                Assert.Equal(place, scroll.AutoScrollPosition);
+            });
+        }
+
+        [Fact]
+        public void A_button_out_of_view_is_still_scrolled_to_as_it_takes_the_keys()
+        {
+            WithTwoTables((scroll, first, second) =>
+            {
+                var button = new Button { Height = 24, Margin = Padding.Empty };
+                first.Parent.Parent.Controls.Add(button);
+                Application.DoEvents();
+                button.Focus();
+                int top = scroll.PointToClient(button.PointToScreen(Point.Empty)).Y;
+                Assert.True(top >= 0 && top + button.Height <= scroll.ClientSize.Height, "at " + top);
+            });
+        }
+
         [Fact]
         public void A_row_added_under_the_pages_foot_is_brought_into_view()
         {

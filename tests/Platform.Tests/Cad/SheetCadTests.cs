@@ -91,6 +91,27 @@ namespace Platform.Tests.Cad
             => document.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(role, layerId));
 
         [Theory]
+        [InlineData(LabelAlignment.TopLeft, 1)]
+        [InlineData(LabelAlignment.TopCentre, 1)]
+        [InlineData(LabelAlignment.TopRight, 1)]
+        [InlineData(LabelAlignment.MiddleLeft, 0)]
+        [InlineData(LabelAlignment.Centre, 0)]
+        [InlineData(LabelAlignment.MiddleRight, 0)]
+        [InlineData(LabelAlignment.BottomLeft, -1)]
+        [InlineData(LabelAlignment.BottomCentre, -1)]
+        [InlineData(LabelAlignment.BottomRight, -1)]
+        public void Letters_stand_where_the_pdfs_do(LabelAlignment alignment, int row)
+        {
+            // The PDF hangs the font's box, 2210 up and 514 down of 2048 to the em; the capitals are 1434 of it (#1261).
+            CadDocument read = RoundTrip("dxf", With(1, new Label(default(EntityRef), new Point2(0, 0), "H", 3.5, SizeUnit.Paper, alignment, 0, Bars)));
+            MText text = read.Entities.OfType<MText>().Single();
+            double em = 3.5 * 2048 / 1434, boxTop = row == 1 ? 0 : row == 0 ? 2724 / 2048.0 * em / 2 : 2724 / 2048.0 * em;
+            double baseline = boxTop - 2210 / 2048.0 * em, middle = baseline + 3.5 / 2;
+            double cad = text.InsertPoint.Y - 160 + (row == 1 ? -1.75 : row == 0 ? 0 : 1.75);
+            Assert.Equal(middle, cad, 6);
+        }
+
+        [Theory]
         [MemberData(nameof(Formats))]
         public void The_file_is_AC1032_in_millimetres(string format)
         {
@@ -159,7 +180,11 @@ namespace Platform.Tests.Cad
             Assert.Equal(3.5, label.Height, 9);
             Assert.Equal(AttachmentPointType.BottomCenter, label.AttachmentPoint);
             Assert.Equal(140, label.InsertPoint.X, 9);
-            Assert.Equal(210, label.InsertPoint.Y, 9);
+            // The anchor is the foot of the font's box; an MTEXT stands on its letters' baseline, 514 of the capitals' 1434 units
+            // higher (Segoe UI's descent), so that both files print the letters in one place (#1780).
+            Assert.Equal(210 + 3.5 * 514 / 1434, label.InsertPoint.Y, 9);
+            // Its lines stand the font's own line apart, 2724 units, where an MTEXT's stand 5/3 of its height at a spacing of 1.
+            Assert.Equal(2724 / 1434.0 * 3 / 5, label.LineSpacing, 9);
 
             Assert.Contains(read.Entities.OfType<MText>(), t => t.Value == "\\{A\\}\\\\B");
         }
@@ -246,9 +271,11 @@ namespace Platform.Tests.Cad
             CadDocument read = RoundTrip(format, sheet);
 
             // The first three lines lie at y = 110, 210 and 170, their middles at x = 140; the fourth at x = 70, its middle at
-            // y = 160. The picture's text stands on its near edge, 2 DIP off the line; the dimension's own text place, from
-            // which a CAD program draws it again, is the middle of that box, half the text's height, 1.75 mm, further out.
-            const double gap = 2 * 25.4 / 96, half = 3.5 / 2;
+            // y = 160. The font's box stands 2 DIP off the line, on its foot over it and from its top under it. The picture's
+            // text stands on its letters: their baseline 514 of the capitals' 1434 units over the box's foot, or their capitals
+            // 2210 - 1434 = 776 units under its top (#1780). The dimension's own text place, from which a CAD program draws it
+            // again, is the letters' middle, half their height, 1.75 mm, further out.
+            const double box = 2 * 25.4 / 96, over = box + 3.5 * 514 / 1434, under = box + 3.5 * 776 / 1434, half = 3.5 / 2;
             var expected = new[]
             {
                 (Text: "2000", X: 140.0, Y: 110.0, Right: 0, Up: 1, On: AttachmentPointType.BottomCenter),
@@ -261,6 +288,7 @@ namespace Platform.Tests.Cad
                 DimensionAligned dimension = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == text);
                 MText label = dimension.Block.Entities.OfType<MText>().Single();
 
+                double gap = on == AttachmentPointType.BottomCenter ? over : under;
                 Assert.True(dimension.IsTextUserDefinedLocation, text + "'s text is not at the dimension's own place.");
                 Assert.Equal(x + right * (gap + half), dimension.TextMiddlePoint.X, 6);
                 Assert.Equal(y + up * (gap + half), dimension.TextMiddlePoint.Y, 6);
@@ -359,9 +387,9 @@ namespace Platform.Tests.Cad
                     Assert.Equal(Math.Abs(tick.End.X - tick.Start.X), Math.Abs(tick.End.Y - tick.Start.Y), 6);
                 }
 
-                // The text lies along the line, 2 DIP off it, over the level one and left of the upright one.
+                // The text lies along the line, its box 2 DIP off it and its letters the font's descent more, over the level one and left of the upright one.
                 MText label = Assert.Single(block.Entities.OfType<MText>());
-                double off = 2 * 25.4 / 96;
+                double off = 2 * 25.4 / 96 + 3.5 * 514 / 1434;
                 Assert.Equal(text, label.Value);
                 Assert.Equal(AttachmentPointType.BottomCenter, label.AttachmentPoint);
                 Assert.Equal((a.X + b.X) / 2 - off * Math.Sin(turn), label.InsertPoint.X, 6);
@@ -442,13 +470,14 @@ namespace Platform.Tests.Cad
             Assert.Equal(start + 2 * Math.PI, dimension.StartAngle, 9);
             Assert.Equal(end, dimension.EndAngle, 9);
 
-            // The text stands outside the dimension arc, 11.8 mm on paper from the centre: the middle of its box is
-            // Label.HaloDip, 2 DIP, off the arc and half its height further out, where the box hangs outward as the text
+            // The text stands outside the dimension arc, 11.8 mm on paper from the centre: its box is
+            // Label.HaloDip, 2 DIP, off the arc, and its letters' middle 776 of the capitals' 1434 units and half their height
+            // further out, where the box hangs outward as the text
             // reads from below.
             double reach = paper.PaperLength(lap.Radius + lap.Offset, SizeUnit.World);
             double distance = Math.Sqrt(Math.Pow(dimension.TextMiddlePoint.X - centre.X, 2) + Math.Pow(dimension.TextMiddlePoint.Y - centre.Y, 2));
             Assert.True(distance > reach, "The text's middle point is " + distance + " mm from the centre, not outside the dimension arc at " + reach + " mm.");
-            Assert.Equal(reach + 2 * 25.4 / 96 + 3.5 / 2, distance, 6);
+            Assert.Equal(reach + 2 * 25.4 / 96 + 3.5 * 776 / 1434 + 3.5 / 2, distance, 6);
             Assert.True(dimension.IsTextUserDefinedLocation);
 
             // The dimension arc runs through its definition point, its middle: 0.59 m out at 0 rad, (151.8, 160) on paper.
@@ -767,8 +796,8 @@ namespace Platform.Tests.Cad
 
             MText n = document.Entities.OfType<MText>().Single();
             Assert.Equal("N", n.Value);
-            Assert.Equal(180 + s / 2, n.InsertPoint.Y, 9);
-            Assert.Equal(s * SymbolLayout.NorthEm * SheetCad.CapHeightPerEm, n.Height, 9);
+            Assert.Equal(180 + s / 2 + s * SymbolLayout.NorthEm * 514 / 2048, n.InsertPoint.Y, 9);
+            Assert.Equal(s * SymbolLayout.NorthEm * Label.CapHeightPerEm, n.Height, 9);
         }
 
         [Fact]
@@ -788,8 +817,8 @@ namespace Platform.Tests.Cad
             Assert.Equal(SymbolLayout.ScaleBarText(s / 20), text.Value);
             Assert.Equal("0.529 m", text.Value);
             Assert.Equal(160 + s / 2, text.InsertPoint.X, 9);
-            Assert.Equal(180 + s * SymbolLayout.ScaleBarTextLift, text.InsertPoint.Y, 9);
-            Assert.Equal(s * SymbolLayout.ScaleBarEm * SheetCad.CapHeightPerEm, text.Height, 9);
+            Assert.Equal(180 + s * SymbolLayout.ScaleBarTextLift + s * SymbolLayout.ScaleBarEm * 514 / 2048, text.InsertPoint.Y, 9);
+            Assert.Equal(s * SymbolLayout.ScaleBarEm * Label.CapHeightPerEm, text.Height, 9);
         }
 
         [Fact]

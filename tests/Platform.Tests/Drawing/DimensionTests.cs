@@ -110,36 +110,36 @@ namespace Platform.Tests.Drawing
             Assert.Equal(new Bounds(0, -1, 2, 3), Make(P(0, 0), P(2, 0), offset: -1, text: "2000", size: 12, textAt: P(1, 3)).Bounds);
 
             // Sized in metres, the text's box joins the bounds, as a world-sized label's does: about the middle of the
-            // line, (1, -1), a box 2 characters 0.15 m wide and one line 0.15 m tall reaches the diagonal, 0.335410197 m.
+            // line, (1, -1), 0.1 m to the em, a box 2 characters 0.15 m wide and one line 0.15 m tall reaches the diagonal, 0.335410197 m.
             // Placed away, the box lies about where the text is put, (1, 3), and the line's ends are still the bottom.
             PrimitiveTests.AssertBounds(new Bounds(0, -1.335410197, 2, 0),
-                                       Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1, unit: SizeUnit.World).Bounds, 1e-9);
+                                       Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1 * Label.CapHeightPerEm, unit: SizeUnit.World).Bounds, 1e-9);
             PrimitiveTests.AssertBounds(new Bounds(0, -1, 2, 3.335410197),
-                                       Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1, unit: SizeUnit.World, textAt: P(1, 3)).Bounds, 1e-9);
+                                       Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1 * Label.CapHeightPerEm, unit: SizeUnit.World, textAt: P(1, 3)).Bounds, 1e-9);
         }
 
         [Fact]
         public void A_dimension_reaches_past_its_bounds_by_its_lines_or_its_text()
         {
-            // "2000" at 12 DIP is held to a box 4 characters 1.5 em wide and 1.5 em tall: sqrt(72^2 + 18^2) from its
+            // "2000" at 12 DIP to the em is held to a box 4 characters 1.5 em wide and 1.5 em tall: sqrt(72^2 + 18^2) from its
             // anchor, and the halo's 2 DIP. That is past the 6.5 DIP its lines reach. Its anchor stands another 2 DIP off
             // the line's middle, which lies in the bounds, over the line or under it: the reach counts that lift too, the
             // same on either side (#1328 part a1).
-            Assert.Equal(Math.Sqrt(5508) + 4, Make(P(-40, 0), P(40, 0), text: "2000", size: 12).DeviceReach(View()), 9);
-            Assert.Equal(Math.Sqrt(5508) + 4, Make(P(-40, 0), P(40, 0), text: "2000", size: 12, textSide: DimensionTextSide.Below).DeviceReach(View()), 9);
+            Assert.Equal(Math.Sqrt(5508) + 4, Make(P(-40, 0), P(40, 0), text: "2000", size: 12 * Label.CapHeightPerEm).DeviceReach(View()), 9);
+            Assert.Equal(Math.Sqrt(5508) + 4, Make(P(-40, 0), P(40, 0), text: "2000", size: 12 * Label.CapHeightPerEm, textSide: DimensionTextSide.Below).DeviceReach(View()), 9);
 
             // The lift is not covered by every text's diagonal: "1" at 3.5 DIP is held to a box 5.25 DIP square standing on
             // its anchor, 2 DIP off the line's middle, so its far top corners are sqrt(2.625^2 + 7.25^2) = 7.711 from that
             // middle and 9.711 with the halo. Its reach is the box's diagonal and 4 DIP, 11.425: without the lift it was
             // 9.425, short of that corner.
-            Dimension one = Make(P(-40, 0), P(40, 0), text: "1", size: 3.5);
+            Dimension one = Make(P(-40, 0), P(40, 0), text: "1", size: 3.5 * Label.CapHeightPerEm);
             double corner = Math.Sqrt(1.5 * 3.5 / 2 * (1.5 * 3.5 / 2) + (1.5 * 3.5 + 2) * (1.5 * 3.5 + 2)) + 2;
             Assert.True(one.DeviceReach(View()) >= corner,
                         "The reach is " + one.DeviceReach(View()) + ", under the text's far corner at " + corner + ".");
 
-            // "1" at 1 DIP reaches sqrt(1.5^2 + 1.5^2) + 4, under the lines: an extension line's 6 DIP past the line and
+            // "1" at 1 DIP to the em reaches sqrt(1.5^2 + 1.5^2) + 4, under the lines: an extension line's 6 DIP past the line and
             // half its 1 DIP (a tick reaches 4 x sqrt(2) + 0.8, less). A DIP is 1 px at 96 DPI and 1.5 at 144.
-            Dimension small = Make(P(-40, 0), P(40, 0), text: "1", size: 1);
+            Dimension small = Make(P(-40, 0), P(40, 0), text: "1", size: Label.CapHeightPerEm);
             Assert.Equal(6.5, small.DeviceReach(View()), 9);
             Assert.Equal(9.75, small.DeviceReach(new ViewTransform(1, 1, new Point2(0, 0), new Size(100, 100), 144)), 9);
         }

@@ -297,7 +297,7 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(new[] { 1, 1, 1, 2 }, assigned.Select(items => items.Count));
             double grown = SectionUnits.HeightWith(type, assigned[3], 10);
-            Assert.InRange(grown, 181.5 - 1e-3, 181.5 + 1e-3);
+            Assert.InRange(grown, 196.624 - 1e-3, 196.624 + 1e-3);
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));

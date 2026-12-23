@@ -60,6 +60,35 @@ namespace RebarX.UI.Tests.Drawing
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - 1e-6, expected + 1e-6);
 
         [Theory]
+        [InlineData(600.0, -12.0)] [InlineData(600.0, 612.5)] [InlineData(600.0, -112.0)]
+        [InlineData(800.0, -12.0)] [InlineData(800.0, 612.5)] [InlineData(800.0, -112.0)]
+        [InlineData(1000.0, -12.0)] [InlineData(1000.0, 612.5)] [InlineData(1000.0, -112.0)]
+        public void The_box_stays_clear_of_the_cap_s_texts_at_any_level(double diameter, double cutOff)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: 100),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, 12000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 8, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 12000, 12, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, cutOff, cutOff - 12.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1200) });
+            Viewport elevation = Sheet(PileSchedule.Build(project).Types.Single()).Find(RebarXSheet2.ElevationId);
+            Bounds box = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First().Bounds;
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Label text = Assert.Single(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("CAP TOP"));
+            double gap = elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X - RebarXSheet2Tests.OnPaper(elevation, text, font).MaxX;
+            Assert.True(gap > 0, "the box's line passes " + -gap + " mm into " + text.Text);
+        }
+
+        [Theory]
+        [InlineData(500.0)]
+        [InlineData(550.0)]
+        public void Pile_cap_is_written_on_one_line_where_the_cap_is_too_thin_for_two(double cap)
+        {
+            Viewport detail = Detail(Other(800, 9000, cap, 75, 40));
+            Assert.InRange(cap / detail.Transform.Ratio, 10, 11.4);      // mm of paper: two lines of the words take 11.4
+            Assert.Contains(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP");
+        }
+
+        [Theory]
         [InlineData(600.0, 600.0, 20.0)]
         [InlineData(1200.0, 1500.0, 20.0)]
         [InlineData(1200.0, null, 20.0)]
@@ -106,7 +135,7 @@ namespace RebarX.UI.Tests.Drawing
             double top = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).Max(p => p.Bounds.MaxY);
             Near(40 * bar / 1000, top);
             // The room over the bars, mm: the pile head's box and name, or the main bars' heading where two runs keep it there.
-            Near(first > 0 ? 17.7 : 8, RebarXSheet2.AboveCutOffMm(type) - RebarXSheet2.CageHeight(type) * 40 * bar / cage);
+            Near(first > 0 ? 20 : 8, RebarXSheet2.AboveCutOffMm(type) - RebarXSheet2.CageHeight(type) * 40 * bar / cage);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             Viewport mainBars = sheet.Find(RebarXSheet2.MainBarsSlot);
             foreach (Label words in mainBars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text == "MAIN BARS" || l.Text.StartsWith("LENGTHS", StringComparison.Ordinal)))
@@ -116,7 +145,15 @@ namespace RebarX.UI.Tests.Drawing
             AssertStandsInside(detail);
             // At 1:50 a 300 mm cap is 6 mm tall, too thin for its two words one under the other: they stand over it.
             if (cap.HasValue && detail.Transform.Ratio > 20)
-                Near((cap.Value - embedment + 3 * detail.Transform.Ratio) / 1000, Assert.Single(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP").Anchor.Y);
+            {
+                Label words = Assert.Single(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP");
+                Near((cap.Value - embedment + 3.5 * detail.Transform.Ratio) / 1000, words.Anchor.Y);
+                // Between the outermost bar and the cap's break line, which runs 3 mm over the cap.
+                Bounds box = RebarXSheet2Tests.OnPaper(detail, words, font);
+                double At(double x) => detail.Transform.ToPaper(new Point2(x, 0)).X;
+                Assert.True(box.MaxX < At(Drawn<Polyline>(detail, "head.concrete").Max(l => l.Bounds.MaxX)) - 2, "PILE CAP ends inside the break");
+                Assert.True(box.MinX > At(Drawn<Polyline>(detail, "head.bar").Max(l => l.Bounds.MaxX)), "PILE CAP starts past the bars");
+            }
         }
 
         // #1802: a pile of the zones given, H25 bars, under a 1500 mm cap or none.
@@ -347,6 +384,19 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
+        [InlineData(1800.0, 11000.0)]
+        [InlineData(2000.0, 6000.0)]
+        public void On_a_wide_pile_the_leader_ends_before_the_name(double diameter, double cage)
+        {
+            // The name starts left of the box's corner there, and a leader from the corner crossed its first letter (#1837's gate).
+            Layer named = Assert.Single(Sheet(Other(diameter, cage, null, 0, 25)).Find(RebarXSheet2.ElevationId).Scene.Layers, l => l.Id == "detail-box.head");
+            List<Polyline> lines = named.Primitives.OfType<Polyline>().ToList();
+            Label name = Assert.Single(named.Primitives.OfType<Label>());
+            Assert.True(lines[0].Bounds.MaxX > name.Anchor.X, "a pile this wide has its box's corner past the name's start");
+            Assert.All(lines[1].Points, p => Assert.True(p.X < name.Anchor.X));
+        }
+
+        [Theory]
         [InlineData(-12.0, "CAP TOP \u221210.900")]
         [InlineData(612.5, "CAP TOP 613.600")]
         public void On_a_narrow_pile_the_box_stays_clear_of_the_cap_s_texts(double cutOff, string capTop)
@@ -360,8 +410,8 @@ namespace RebarX.UI.Tests.Drawing
             Bounds box = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First().Bounds;
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             Label text = Assert.Single(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == capTop);
-            // The text runs right from its anchor, its size in pixels of 25.4 / 96 mm of paper.
-            double width = capTop.Sum(c => font.Advance(font.GlyphOf(c))) * text.Size * 25.4 / 96 / font.UnitsPerEm;
+            // The text runs right from its anchor, its size in mm of paper.
+            double width = capTop.Sum(c => font.Advance(font.GlyphOf(c))) * text.Em / font.UnitsPerEm;
             Assert.True(elevation.Transform.ToPaper(text.Anchor).X + width < elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X, "the box meets " + capTop);
         }
 

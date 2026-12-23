@@ -71,7 +71,7 @@ namespace mbi.platform.drawing
         /// <param name="entity">What the label stands for; empty for drawing only.</param>
         /// <param name="anchor">The point the label is placed at.</param>
         /// <param name="text">The text; one line, or several separated by line feeds.</param>
-        /// <param name="size">The text's em size, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>: the size of the font it is drawn with.</param>
+        /// <param name="size">The height of the text's capitals, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>, as ISO 3098 names a text height.</param>
         /// <param name="unit">The unit of <paramref name="size"/>.</param>
         /// <param name="alignment">Which point of the label's box sits on the anchor.</param>
         /// <param name="angle">The direction the text runs in, in radians, counter-clockwise from the x axis.</param>
@@ -88,7 +88,7 @@ namespace mbi.platform.drawing
         /// <param name="entity">What the label stands for; empty for drawing only.</param>
         /// <param name="anchor">The point the label is placed at.</param>
         /// <param name="text">The text; one line, or several separated by line feeds.</param>
-        /// <param name="size">The text's em size, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>: the size of the font it is drawn with.</param>
+        /// <param name="size">The height of the text's capitals, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>, as ISO 3098 names a text height.</param>
         /// <param name="unit">The unit of <paramref name="size"/>.</param>
         /// <param name="alignment">Which point of the label's box sits on the anchor.</param>
         /// <param name="angle">The direction the text runs in, in radians, counter-clockwise from the x axis.</param>
@@ -117,11 +117,26 @@ namespace mbi.platform.drawing
         /// <summary>The text.</summary>
         public string Text { get; }
 
-        /// <summary>The text's em size, in <see cref="Unit"/>: the size of the font it is drawn with, not the height of its capitals.</summary>
+        /// <summary>The height of the text's capitals, in <see cref="Unit"/>, as ISO 3098 names a text height (the owner, #1200). The font it is drawn with is <see cref="Em"/>.</summary>
         public double Size { get; }
 
         /// <summary>The unit of <see cref="Size"/>.</summary>
         public SizeUnit Unit { get; }
+
+        /// <summary>The size of the font the text is drawn with, in <see cref="Unit"/>.</summary>
+        public double Em => Size / CapHeightPerEm;
+
+        /// <summary>
+        /// The height of a capital per em: Segoe UI's, 1434 of its 2048 units (the OS/2 table's sCapHeight). The screen, the
+        /// PDF, the CAD file and the sheet's blocks all turn a text height into a font's size with it (#1261).
+        /// </summary>
+        public const double CapHeightPerEm = 1434.0 / 2048;
+
+        /// <summary>
+        /// How far a line's box reaches over its baseline and under it, in ems: Segoe UI's ascent and descent, 2210 and 514 of
+        /// its 2048 units (the hhea table). An alignment places this box, not the letters alone, and lines stand the two apart.
+        /// </summary>
+        public const double AscentPerEm = 2210.0 / 2048, DescentPerEm = 514.0 / 2048;
 
         /// <summary>Which point of the label's box sits on the anchor.</summary>
         public LabelAlignment Alignment { get; }
@@ -155,9 +170,10 @@ namespace mbi.platform.drawing
         /// </summary>
         internal static double Reach(string text, double size)
         {
+            double em = size / CapHeightPerEm;
             string[] lines = text.Split('\n');
-            double width = lines.Max(line => line.Length) * EmsPerCharacter * size;
-            double height = lines.Length * EmsPerLine * size;
+            double width = lines.Max(line => line.Length) * EmsPerCharacter * em;
+            double height = lines.Length * EmsPerLine * em;
             return Math.Sqrt(width * width + height * height);
         }
 
