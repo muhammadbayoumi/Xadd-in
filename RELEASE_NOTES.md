@@ -44,6 +44,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, after you press Add (Add pile type, Add zone), what you type goes straight into the new row. Before, the first value was lost, and Enter added a second empty row.
 - In RebarX's window, the Cage page shows one pile type's zones at a time, and a zone added there takes that type and the next number.
 - A menu built from the data, such as Sika Egypt, can show an image on each item and on its "export all" items.
+- RebarX's Settings has a box beside the bar shape code, "Round as the code says", ticked in a new project. Ticked, cut lengths go up to 25 mm and shape dimensions to 5 mm, and the schedule says it complies with BS 8666; cleared, cut lengths go up to the whole mm, and the schedule names BS 8666 for its shape codes only. It replaces "Cut length rounding". On sheet 2, a ring's detail writes the lap it is bent with and the lap Settings asks for, as in "LAP 770 mm (48Ø)".
 
 ## 1.0.1.90
 

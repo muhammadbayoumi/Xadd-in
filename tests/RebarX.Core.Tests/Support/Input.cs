@@ -54,7 +54,7 @@ namespace RebarX.Core.Tests.Support
                                         LapClearSpacing lapSpacing = LapClearSpacing.PairAsOneBar,
                                         RingDistribution rings = RingDistribution.FromTopWithBottomRing,
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
-                                        CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm,
+                                        bool? roundAsCode = PilePreferences.DefaultRoundAsCode,
                                         BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
                                         KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN,
                                         double embedment = double.NaN,
@@ -63,7 +63,7 @@ namespace RebarX.Core.Tests.Support
                                         BundleLapStagger stagger = BundleLapStagger.OnePointThreeLaps)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
-                                    rings, endTurns, rounding, shapes, keyPlan, projection: projection, embedment: embedment,
+                                    rings, endTurns, roundAsCode, shapes, keyPlan, projection: projection, embedment: embedment,
                                     barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
                                     bundleLapStagger: stagger);
         }

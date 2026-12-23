@@ -135,6 +135,42 @@ namespace mbi.rebarx.core
         {
             return SteelLetter(reference) + bar.ToString("g", System.Globalization.CultureInfo.InvariantCulture);
         }
+
+        /// <summary>
+        /// The step the reference rounds a bar's total length up to, mm: a multiple of 25 mm, BS 8666:2020 clause 7.2 and 2005
+        /// clause 7.1. The schedule takes it while the project rounds as the code says (<see cref="PilePreferences.RoundAsCode"/>,
+        /// #1556).
+        /// </summary>
+        /// <param name="reference">The project's reference.</param>
+        public static int LengthStep(BarShapeReference reference)
+        {
+            switch (reference)
+            {
+                case BarShapeReference.Bs8666Of2020:
+                case BarShapeReference.Bs8666Of2005:
+                    return 25;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
+            }
+        }
+
+        /// <summary>
+        /// The step the reference gives a bar's dimensions in, mm: multiples of 5 mm, BS 8666:2020 clause 7.2 and 2005 Figure 1's
+        /// footnote. The schedule takes it while the project rounds as the code says (<see cref="PilePreferences.RoundAsCode"/>,
+        /// #1556).
+        /// </summary>
+        /// <param name="reference">The project's reference.</param>
+        public static int DimensionStep(BarShapeReference reference)
+        {
+            switch (reference)
+            {
+                case BarShapeReference.Bs8666Of2020:
+                case BarShapeReference.Bs8666Of2005:
+                    return 5;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such bar-shapes reference.");
+            }
+        }
     }
 
     /// <summary>The cutting rules of RebarX v0.1, alone so that each can be tested.</summary>
@@ -157,22 +193,7 @@ namespace mbi.rebarx.core
             return SteelDensity * Math.PI * metres * metres / 4.0;
         }
 
-        /// <summary>The step a rounding rounds cut lengths up to, mm: 25 or 1.</summary>
-        /// <param name="rounding">The project's rounding.</param>
-        public static int Step(CutLengthRounding rounding)
-        {
-            switch (rounding)
-            {
-                case CutLengthRounding.TwentyFiveMm:
-                    return 25;
-                case CutLengthRounding.OneMm:
-                    return 1;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(rounding), rounding, "RebarX has no such rounding.");
-            }
-        }
-
-        /// <summary>A length rounded up to a multiple of <paramref name="step"/> mm.</summary>
+        /// <summary>A length rounded up to a multiple of <paramref name="step"/> mm; one within the tolerance above a multiple is that multiple.</summary>
         /// <param name="length">The length, mm.</param>
         /// <param name="step">The step, mm: 1 or more.</param>
         public static int RoundUp(double length, int step)
@@ -183,7 +204,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// A length rounded down to a multiple of <paramref name="step"/> mm; a length within <see cref="Tolerance"/> below a
-        /// multiple is that multiple. Where a bundle's laps are staggered, each bar's first stock bar is so rounded (#1501).
+        /// multiple is that multiple. Where a bundle's laps are staggered, each bar's first stock bar is so rounded (#1501);
+        /// rounded as the code says, so is a ring's A, to 5 mm, so it stays inside the bars (#1556).
         /// </summary>
         /// <param name="length">The length, mm.</param>
         /// <param name="step">The step, mm: 1 or more.</param>
@@ -326,13 +348,21 @@ namespace mbi.rebarx.core
         /// <summary>How many of this bar the project takes: <see cref="PerPile"/> × <see cref="Piles"/>.</summary>
         public long Total { get; }
 
-        /// <summary>BS 8666 dimension A, mm: the length for shape 00, the outside diameter for 77 and for 75.</summary>
+        /// <summary>
+        /// BS 8666 dimension A, mm: the length for shape 00, the outside diameter for 77 and for 75. Where the schedule rounds as
+        /// the code says, it is on the reference's dimension step (<see cref="PilePreferences.DimensionStep"/>, #1556): a
+        /// helix's up, so it still goes round the longitudinal bars, and a ring's down, so it stays inside them.
+        /// </summary>
         public double? A { get; }
 
-        /// <summary>BS 8666 dimension B, mm: the pitch for shape 77, the lap for 75; null for 00.</summary>
+        /// <summary>
+        /// BS 8666 dimension B, mm: the pitch for shape 77, the lap for 75; null for 00. Where the schedule rounds as the code
+        /// says, it is on the dimension step: a pitch down, so the turns are never further apart than the zone says (but as
+        /// given where that would take it to the bar or below), and a lap up, so it is never short (#1556).
+        /// </summary>
         public double? B { get; }
 
-        /// <summary>BS 8666 dimension C: the number of turns for shape 77; null otherwise.</summary>
+        /// <summary>BS 8666 dimension C: the number of turns for shape 77, from its A and B; null otherwise.</summary>
         public double? C { get; }
 
         /// <summary>Where the stretch the bar serves starts, mm down from the top of the cage.</summary>
@@ -434,7 +464,8 @@ namespace mbi.rebarx.core
         public double Bar { get; }
 
         /// <summary>
-        /// Its centre-line diameter, mm: the spiral's inside diameter, less twice the longitudinal bar it sits inside,
+        /// Its centre-line diameter, mm: its bar's outside diameter (<see cref="ScheduleBar.A"/>), the spiral's inside diameter
+        /// less twice the longitudinal bar it sits inside and down to 5 mm where the schedule rounds as the code says (#1556),
         /// less its own bar.
         /// </summary>
         public double Diameter { get; }
@@ -483,7 +514,8 @@ namespace mbi.rebarx.core
         public double? ClearSpacing { get; }
 
         /// <summary>
-        /// A spiral zone's turns: its length over its pitch, and in the top zone and the bottom zone the spiral's end turns as
+        /// A spiral zone's turns: its length over its pitch, the pitch its bars are bent to (<see cref="ScheduleBar.B"/>, on 5 mm
+        /// where the schedule rounds as the code says, #1556), and in the top zone and the bottom zone the spiral's end turns as
         /// <see cref="PilePreferences.SpiralEndTurns"/> sets them. Null for a longitudinal or ring zone, and when the spiral
         /// bars are stopped.
         /// </summary>
@@ -491,7 +523,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// A spiral zone's spiral length, mm, before it is cut into bars: its <see cref="Turns"/> × the length of one turn of
-        /// its helix (<see cref="BarCutting.HelixTurn"/>). Null for a longitudinal or ring zone, and when the spiral bars are
+        /// its helix (<see cref="BarCutting.HelixTurn"/>), as its bars' A and B give it. Null for a longitudinal or ring zone, and when the spiral bars are
         /// stopped.
         /// </summary>
         public double? SpiralLength { get; }
@@ -512,7 +544,7 @@ namespace mbi.rebarx.core
     public sealed class PileTypeSchedule
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
-                                  IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
+                                  double ringLapInBars, IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
@@ -524,6 +556,7 @@ namespace mbi.rebarx.core
             ShapeReference = shapeReference;
             Piles = piles;
             Cover = cover;
+            RingLapInBars = ringLapInBars;
             Bars = new ReadOnlyCollection<ScheduleBar>(bars.ToList());
             Blocked = new ReadOnlyCollection<BarRole>(blocked.Distinct().OrderBy(r => r).ToList());
             SpiralInsideDiameter = spiralInsideDiameter;
@@ -567,6 +600,14 @@ namespace mbi.rebarx.core
         /// notes print it (#1450).
         /// </summary>
         public double Cover { get; }
+
+        /// <summary>
+        /// The rings' lap as Settings asks for it, in bar diameters (<see cref="PilePreferences.LapInBars"/>): the typed lap, or
+        /// the code's where it is blank, the same for every ring size. A ring's B meets it: B is this times the bar, rounded up
+        /// to the dimension step where the schedule rounds as the code says (#1556), so B over the bar can be more. Sheet 2's
+        /// ring detail writes it after B, «LAP 770 mm (48Ø)» (the owner's answer on #1556, 2026-12-23).
+        /// </summary>
+        public double RingLapInBars { get; }
 
         /// <summary>
         /// The bars, in mark order: longitudinal run by run (from the top, the longest first), then spiral zone by zone,
