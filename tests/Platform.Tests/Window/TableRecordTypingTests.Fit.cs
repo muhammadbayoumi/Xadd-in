@@ -144,6 +144,45 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_page_follows_the_caret_when_lines_are_pasted_at_once_and_as_a_key_moves_it()
+        {
+            With(1000, (store, table) =>
+            {
+                table.FindForm().Show();
+                table.FindForm().Height = 260;
+                Application.DoEvents();
+                TableRecord page = table.Record;
+                Assert.True(page.VerticalScroll.Visible, "the page is short enough to scroll");
+                TextBox box = Open(table, Notes);
+                box.Text = "One\r\nTwo\r\nThree\r\nFour";
+                box.Select(box.TextLength, 0);
+                page.ReadClipboard = () => "\nFive\nSix\nSeven\nEight";
+                Paste(box);
+                Assert.EndsWith("Eight", box.Text);
+                AssertInSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal));
+
+                // A key that grows no row brings the caret's line back too.
+                page.AutoScrollPosition = Point.Empty;
+                Application.DoEvents();
+                Assert.False(InSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal)), "the test scrolls it away");
+                SendMessage(box.Handle, WmKeyDown, (IntPtr)(int)Keys.Left, IntPtr.Zero);
+                AssertInSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal));
+            });
+        }
+
+        private const int WmKeyDown = 0x0100;
+
+        private static bool InSight(TableRecord page, TextBox box, int index)
+        {
+            int top = page.PointToClient(box.PointToScreen(box.GetPositionFromCharIndex(index))).Y;
+            return top >= 0 && top + box.Font.Height - 1 <= page.ClientSize.Height;
+        }
+
+        private static void AssertInSight(TableRecord page, TextBox box, int index) =>
+            Assert.True(InSight(page, box, index), page.PointToClient(box.PointToScreen(box.GetPositionFromCharIndex(index))) + " in " + page.ClientSize
+                                                   + " scrolled " + page.AutoScrollPosition + " of " + page.DisplayRectangle);
+
+        [Fact]
         public void A_row_typed_in_grows_no_taller_than_the_page()
         {
             With(1000, (store, table) =>
