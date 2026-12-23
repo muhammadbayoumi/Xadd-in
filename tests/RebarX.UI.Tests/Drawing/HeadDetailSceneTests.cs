@@ -76,7 +76,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1000.0, 12000.0, 1900.0, 300.0, 25.0, 0.0, 0.0, 50.0)]      // the callouts under a deep soffit pass the slot at 1:20
         [InlineData(1200.0, 12000.0, 1500.0, 300.0, 40.0, 0.0, 0.0, 50.0)]      // 1600 mm of projection over the same soffit
         [InlineData(2000.0, 18000.0, 4550.0, 100.0, 25.0, 0.0, 0.0, 100.0)]     // the same at 1:50
-        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 100.0, 300.0, 50.0)]  // four callouts, beside a first run of 300 mm
+        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 200.0, 300.0, 50.0)]  // four callouts, beside a first run of 300 mm
         [InlineData(1500.0, 12000.0, null, 0.0, 50.0, 0.0, 0.0, 50.0)]          // on the elevation, the name over 2000 mm of projection
         public void A_sheet_that_printed_without_the_detail_prints_with_it(double diameter, double cage, double? cap, double embedment, double bar,
                                                                            double spiral, double first, double ratio)
@@ -183,13 +183,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(bars, b => Near(1.25, b.Stroke.Width));
             Assert.Equal(SectionBars(Sheet(type)), bars.Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
 
-            // The spiral's front solid and its back dashed at 0.7 of it, a 100 mm pitch from the cut-off down.
+            // The spiral's front solid and its back dashed at 0.7 of it, a 100 mm pitch from 75 mm under the cut-off down (#1561).
             Polyline[] spiral = Drawn<Polyline>(detail, "head.spiral").ToArray();
             Polyline[] front = spiral.Where(h => h.Stroke.Kind == LineKind.Solid).ToArray(), back = spiral.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
-            Assert.Equal(5, front.Length);                  // the pile is drawn 453 mm down, the fifth front half ends at 450
+            Assert.Equal(4, front.Length);                  // the pile is drawn 453 mm down, the fourth front half ends at 425
             Assert.All(front, h => Near(0.6, h.Stroke.Width));
             Assert.All(back, h => Near(0.42, h.Stroke.Width));
-            Near(0, front.Max(h => h.Bounds.MaxY));
+            Near(-0.075, front.Max(h => h.Bounds.MaxY));
             for (int k = 1; k < front.Length; k++) Near(-0.1, front[k].Bounds.MaxY - front[k - 1].Bounds.MaxY);
 
             // The first ring, at the schedule's own depth and diameter.

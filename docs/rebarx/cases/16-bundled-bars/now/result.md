@@ -1,4 +1,4 @@
-# 16-bundled-bars: printed by RebarX at `1e5fd381 + changes`
+# 16-bundled-bars: printed by RebarX at `f4de9942 + changes`
 
 **Against expected.json: 36 differences**
 
@@ -18,8 +18,8 @@
 - TP1-05 Mass: expected 2272.8, got 1058.7
 - TP1-06 No. in each: expected 1, got 30
 - TP1-06 Total no.: expected 4, got 120
-- TP1-06 Length: expected 11525, got 12000
-- TP1-06 Mass: expected 72.8, got 2272.8
+- TP1-06 Length: expected 11100, got 12000
+- TP1-06 Mass: expected 70.1, got 2272.8
 - TP1-07 Type and size: expected H12, got H16
 - TP1-07 No. in each: expected 6, got 1
 - TP1-07 Total no.: expected 24, got 4

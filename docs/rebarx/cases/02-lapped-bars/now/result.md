@@ -1,4 +1,4 @@
-# 02-lapped-bars: printed by RebarX at `1e5fd381 + changes`
+# 02-lapped-bars: printed by RebarX at `f4de9942 + changes`
 
 **Against expected.json: matches**
 

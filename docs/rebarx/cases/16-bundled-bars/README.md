@@ -19,14 +19,14 @@ The cap's thickness, the rings and the clear spacing of 80 are this case's own. 
 - **The 13 bars that go to the bottom:** 1,700 + 24,900 = 26,600. That is 12,000 + 12,000 + 5,400, less two laps.
 - **The 13 that stop at 20.9 m:** 1,700 + 20,900 = 22,600. The first is shorter, so that its lap stands a stagger above its partner's: 12,000 − 1,820 = 10,180, down to **10,175**. Then 12,000, and 22,600 + 2 × 1,400 − 10,175 − 12,000 = **3,225**.
 - **H32 in all:** **39 of 12,000, 13 of 10,175, 13 of 5,400 and 13 of 3,225.** The 39 are one bar, so they take one mark (the owner's answer on #1459).
-- **Spiral H16:** A = 1000 − 200 = 800. 20,900 / 150 + 1.5 = 140.8 turns, 347,516 in all. With laps of 800: **30 of 12,000 and one of 11,525**.
+- **Spiral H16:** A = 1000 − 200 = 800. The first turn is 75 mm below the pile head (#1561): 20,825 / 150 + 1.5 = 140.3 turns, 346,282 in all. It runs on one lap, 800, past the change of zone (#1214): 347,082. With laps of 800: **30 of 12,000 and one of 11,100**.
 - **Spiral H12:** it goes round the same main bars: 800 − 32 + 24 = 792, up to **795**. 28.2 turns, 69,415 in all. With laps of 600: **6 of 12,000 and one of 1,025**.
-- **Rings:** 800 − 32 − 64 = 704, down to 700. π × 680 + 960 + 25 = 3,121, up to **3,125**. They stand at 0 to 24 m at 2 m, and at 24.9: **14**.
-- **Mass:** **21,027.0 kg** for the four piles.
+- **Rings:** 800 − 32 − 64 = 704, down to 700. π × 680 + 960 + 25 = 3,121, up to **3,125**. They stand at 0.075 to 24.075 m at 2 m, and at 24.9: **14**.
+- **Mass:** **21,024.3 kg** for the four piles.
 
 ## What the print shows
 
-[before/](before/) and [now/](now/) are the same print, made on 2026-12-23 at main `75a321f3`.
+[before/](before/) was made on 2026-12-23 at main `75a321f3`. [now/](now/) was made the same day with the first ring and turn 75 mm below the pile head (#1561): the last H16 spiral bar went from 11,525 to 10,300, and the total from 21,027.0 to 21,019.2 kg. With the lap where the spiral changes (#1214) they are 11,100 and 21,024.3 kg.
 
 **The case fails, on one thing:** RebarX gives the 12,000 mm H32 bar two marks, TP1-01 (26) and TP1-04 (13). The later marks move by one, which is why result.md lists many differences. Every length, count and the total mass agree.
 
