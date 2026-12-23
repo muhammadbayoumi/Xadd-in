@@ -504,8 +504,6 @@ namespace Platform.Tests.Window
                 table.AddDerived(new DerivedColumn("Checks", "Length", rows => rows.Select(r => CellValue.FromText(words)).ToList()));
                 table.Bind(TwoPiles());
                 Form form = table.FindForm();
-                // Wide enough for its header on one line: a header that grows shorter lays the table out by itself.
-                table.Editor.Columns["Pile"].Width = 200;
                 form.ClientSize = new Size(table.Editor.ColumnsNeed() + 12, 400);
                 form.Show();
                 Application.DoEvents();
@@ -513,7 +511,7 @@ namespace Platform.Tests.Window
                 int last = editor.Rows.GetLastRow(DataGridViewElementStates.Visible);
                 Assert.True(editor.ColumnsNeed() <= table.ClientSize.Width - 2);
 
-                if (grown == "key column") editor.Columns["Pile"].Width += 120;
+                if (grown == "key column") editor.Columns["Pile"].Width += 40;
                 else if (grown == "least width") editor.Columns["Length"].MinimumWidth += 120;
                 else
                 {
@@ -522,7 +520,8 @@ namespace Platform.Tests.Window
                 }
                 Application.DoEvents();
 
-                Assert.True(editor.ColumnsNeed() > table.ClientSize.Width - 2);
+                // The bar is there: Windows shows none where the frozen key column leaves the others no room.
+                Assert.True(editor.Controls.OfType<HScrollBar>().Single().Visible);
                 Assert.Equal(editor.Rows[last].Height, editor.GetRowDisplayRectangle(last, true).Height);
             });
         }
