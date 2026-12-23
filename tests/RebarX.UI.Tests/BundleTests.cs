@@ -74,6 +74,34 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>
+        /// A bar line that stops and comes back stands at its new run's place (<see cref="CageBar.Place"/>): 13 pairs, then 13
+        /// single bars, then 26 single bars, and the same pile the other way up.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_bar_that_comes_back_is_drawn_at_its_own_runs_place(bool pairsFirst)
+        {
+            PileTypeSchedule type = PileSchedule.Build(PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones,
+                Sheet.Row("P1", 1, 6000, 26, 32, pairsFirst ? (object)2 : null), Sheet.Row("P1", 2, 6000, 13, 32, null),
+                Sheet.Row("P1", 3, 6000, 26, 32, pairsFirst ? null : (object)2)))).Project).Types.Single();
+
+            foreach (SectionCut cut in PileSections.CutsOf(type).Where(c => c.At < 6000 || c.At > 12000))
+            {
+                double[] angles = SectionScene.Draw(type, cut, "v1").Layers.SelectMany(l => l.Primitives).OfType<Marker>()
+                                              .Select(d => (Math.Atan2(d.Point.X, d.Point.Y) * 180 / Math.PI + 370) % 360).OrderBy(a => a).ToArray();
+                Assert.Equal(26, angles.Length);
+                double[] gaps = angles.Select((a, i) => i + 1 < angles.Length ? angles[i + 1] - a : angles[0] + 360 - a).ToArray();
+                if (cut.At < 6000 == pairsFirst)
+                {
+                    Assert.Equal(13, gaps.Count(g => g < 5));       // the two of each pair touch
+                    Assert.Equal(13, gaps.Count(g => g > 20));
+                }
+                else Assert.All(gaps, g => Assert.Equal(360.0 / 26, g, 6));
+            }
+        }
+
         [Fact]
         public void Each_section_and_the_BBS_name_the_bundles_and_only_where_there_are_some()
         {
@@ -127,6 +155,8 @@ namespace RebarX.UI.Tests
         [InlineData(9000, "Bars P1-03 and P1-04 lap from 4,580 to 6,500 mm, and bars P1-04 and P1-05 from 11,660 to 13,580 mm.")]
         [InlineData(7000, "Bars P1-03 and P1-04 lap from 2,580 to 4,500 mm, bars P1-04 lap each other from 7,660 to 9,580 mm, "
                           + "and bars P1-04 and P1-05 from 12,740 to 14,660 mm.")]
+        [InlineData(6000, "Bars P1-03 and P1-04 lap from 1,580 to 3,500 mm, bars P1-04 lap each other from 5,660 to 7,580 and from "
+                          + "9,740 to 11,660 mm, and bars P1-04 and P1-05 from 13,820 to 15,740 mm.")]
         public void A_bundles_staggered_run_names_the_bars_each_lap_joins(double stock, string title)
         {
             // Both runs of the bundle end in one zone, so the second's words follow the first's in one finding (#1447).
