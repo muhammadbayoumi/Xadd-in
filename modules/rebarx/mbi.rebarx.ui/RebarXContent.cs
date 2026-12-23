@@ -153,6 +153,8 @@ namespace mbi.rebarx.ui
         private readonly Dictionary<string, Panel> _bodies = new Dictionary<string, Panel>(StringComparer.Ordinal);
         // The Drawing tab's body: made when the window asks for it, and filled again at each Recognize.
         private readonly RebarXDrawingTab _drawing;
+        // The core's results the input pages show beside their inputs (#1378 part 2), from the reads now.
+        private readonly RebarXResults _results;
         // What the window writes through (#1285): null where the host has no table store, or the press no workbook, and the
         // window then only reads.
         private readonly EditService _edits;
@@ -181,14 +183,17 @@ namespace mbi.rebarx.ui
         // The zone views now shown, each with its table and its empty state's Add: their rows are the chosen type's, and follow a
         // change of it, and so do the words they say while they show none.
         private readonly List<(TableView View, TableSchema Zones, PageAction Add)> _zoneViews = new List<(TableView, TableSchema, PageAction)>();
+
+        // Views whose results wait for their page to show again: it was out of the window at a change (RecomputeResults).
+        private readonly HashSet<TableView> _waiting = new HashSet<TableView>();
         // The views now shown with a list column, each with its table: their lists follow the tables they come from.
         private readonly List<(TableView View, TableSchema Schema)> _listViews = new List<(TableView, TableSchema)>();
         // Cage's row of pile types now shown, above its three tables (#1299 part c); null while no Cage body holds one.
         private ChoiceRow _typeRow;
-        // The marks the sheet leaves out of the schedule Cage's line last read a mass from, split once for each schedule as the
-        // sheet splits it (KgPerPileOf).
-        private PileSchedule _sheetSplitOf;
-        private HashSet<string> _sheetLeftOut;
+        // The types the drawings of the content's read leave out, and the read they are of (LeftOut): worked out once for each
+        // read, with no scene drawn.
+        private RebarXRead _leftOutOf;
+        private IReadOnlyList<PileLeftOut> _leftOut;
         // A Recognize is reading the tables again: the service's reload is the Recognize's one read of each table, and its
         // ModelChanged is not the content's to follow, since the Recognize makes the reads from it.
         private bool _recognizing;
@@ -216,8 +221,10 @@ namespace mbi.rebarx.ui
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
             _create = new RebarXCreate(creation, workbook);
+            _results = new RebarXResults(hasher, context?.Log, () => _reads);
             // The tab's export writes the sheet of the tables read now, and its "Saved" item joins the status line (#1315).
-            _drawing = new RebarXDrawingTab(context, hasher, () => _reads, () =>
+            // It draws from the results' own read of the tables: one schedule for each change (#1377 task 5, -7961871097).
+            _drawing = new RebarXDrawingTab(context, _results.ReadOf, () => _reads, () =>
             {
                 // The pages are made again, so an undo notice closed by the window's × stays closed (rule 9), as at Recognize.
                 ForgetClosedNotice();
@@ -342,6 +349,11 @@ namespace mbi.rebarx.ui
             // The container is the window's body, which stays while a Recognize gives it other tables.
             var container = new Panel { Dock = DockStyle.Fill };
             container.Controls.AddRange(made);
+            // A page that shows again takes the results that changed while it was out of the window (RecomputeResults).
+            container.ParentChanged += (s, e) =>
+            {
+                if (container.Parent != null) RecomputeWaiting(container);
+            };
             _bodies[pageId] = container;
             return container;
         }
@@ -637,6 +649,8 @@ namespace mbi.rebarx.ui
             if (IsZoneTable(schema))
             {
                 foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema)) view.AddDerived(derived);
+                // Each zone's results from the core, after the table's last column (#1378 part 2).
+                foreach (DerivedColumn result in _results.ZoneColumns(schema)) view.AddDerived(result);
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
                 view.ShowOnly(ZonesOf(schema));
@@ -646,6 +660,9 @@ namespace mbi.rebarx.ui
             else if (schema == RebarXTables.PileTypes)
             {
                 SetTypeFallbacks(view);
+                // Each type's Mass per pile, Mass and Checks, right after Pile count (#1378 part 2, the study's row 11; #1377
+                // task 5's rows 16-17, #1377 -7961871097).
+                foreach (DerivedColumn result in _results.TypeColumns(schema)) view.AddDerived(result);
                 // Kept while shown, so live follow sets them again (OnModelChanged).
                 _typeViews.Add(view);
                 view.Disposed += (s, e) => _typeViews.Remove(view);
@@ -756,10 +773,54 @@ namespace mbi.rebarx.ui
             CountRows();
             SetCalculateText();
             _drawing.Refill(_reads);
+            RecomputeResults(change.Tables);
             // Cage's row follows every change in place (#1299 part c): its types come from Pile types, its line from Settings
             // and Piles too, and its error glyphs from the drawings of all the tables.
             ShowTypeRow();
             _context?.Redraw();
+        }
+
+        // The result columns follow every change (the study's row 18; #1285 rule 10), from the reads now: a view whose own
+        // table changed is bound again by its TableEdits, which computes them; every other view computes them again here, or,
+        // while its page is out of the window, when the page shows again (RecomputeWaiting): a large project's hidden pages
+        // are then neither read nor fitted at each change (#1607's gate).
+        private void RecomputeResults(IEnumerable<string> changed)
+        {
+            var tables = new HashSet<string>(changed, StringComparer.Ordinal);
+            _waiting.RemoveWhere(view => view.IsDisposed);
+            foreach (TableView view in _typeViews.ToList())
+            {
+                if (!tables.Contains(RebarXTables.PileTypes.TableId)) Recompute(view);
+            }
+            foreach ((TableView view, TableSchema zones, PageAction _) in _zoneViews.ToList())
+            {
+                if (!tables.Contains(zones.TableId)) Recompute(view);
+            }
+        }
+
+        private void Recompute(TableView view)
+        {
+            if (OutOfWindow(view)) _waiting.Add(view);
+            else view.RecomputeDerived();
+        }
+
+        // Whether the view's page is out of the window: PageArea takes a page's body out while another page shows, and keeps
+        // it, so the body is then the top of the view's controls.
+        private bool OutOfWindow(Control view)
+        {
+            Control top = view;
+            while (top.Parent != null) top = top.Parent;
+            return top is Panel body && _bodies.ContainsValue(body);
+        }
+
+        // The results of a page that shows again, for each of its views that waited (RecomputeResults).
+        private void RecomputeWaiting(Control body)
+        {
+            foreach (TableView view in _waiting.Where(v => body.Contains(v)).ToList())
+            {
+                _waiting.Remove(view);
+                if (!view.IsDisposed) view.RecomputeDerived();
+            }
         }
 
         // The tree's counts of rows, from the reads now: a page of one table counts its rows, as Page sets them.
@@ -1049,15 +1110,41 @@ namespace mbi.rebarx.ui
                 _typeRow.SetLine(null);
                 return;
             }
-            // The bound: at most one read of the schedule for each change of the tables, with no scene drawn while the Drawing
-            // tab is shut (RebarXDrawingTab.LeftOut, PileDrawings.LeftOutOf); a choice reads nothing again, as the reads are
-            // the same (#1299 stage 5, cost).
-            IReadOnlyList<PileLeftOut> leftOut = _drawing.LeftOut(_reads);
+            // The bound: one read of the schedule for each change of the tables, the content's one read, which the result
+            // columns and the Drawing tab share (RebarXResults.ReadOf), and its left-out list worked out once for each read,
+            // with no scene drawn (LeftOut, PileDrawings.LeftOutOf); a choice reads nothing again, as the read is the same
+            // (#1299 stage 5, cost).
+            IReadOnlyList<PileLeftOut> leftOut = LeftOut();
             // Where nothing can be drawn (leftOut null) the cause is in no type: no type carries the error glyph, and the line
-            // says the cause once (#1299 stage 5 round 2, should fix 3). The row never shows a type as drawn that the tab does
-            // not draw (stage 5, no silent failure).
+            // says the cause once (#1299 stage 5 round 2, should fix 3). The row marks the types the Drawing tab's list leaves
+            // out, worked out as Draw works it out, from the same read (PileDrawings.LeftOutOf; stage 5, no silent failure).
+            // A drawing that throws is a fault the Drawing tab says where it fails, and logs (RebarXDrawingTab.Current).
             _typeRow.SetChoices(types.Select(t => new ChoiceRowItem(t, leftOut == null ? null : NotDrawn(t, leftOut))).ToList(), _cageType);
             _typeRow.SetLine(LineOf(_cageType, leftOut == null ? NothingDrawn() : NotDrawn(_cageType, leftOut)));
+        }
+
+        // The pile types the drawings of the tables as read now leave out, with why (#310 -7736065657): Cage's type row marks
+        // each (#1299 part c, reference map row 18). Worked out from the content's one read of the tables (RebarXResults.ReadOf)
+        // with no scene drawn (PileDrawings.LeftOutOf), so a change made while the Drawing tab is shut costs no drawing (#1299
+        // stage 5, cost), once for each read. Null where the Drawing tab draws nothing: a table was refused, Parties, Revisions
+        // or References among them (RebarXRead.Complete, #1598), the host gives no hasher, or the read failed.
+        private IReadOnlyList<PileLeftOut> LeftOut()
+        {
+            RebarXRead read = _results.ReadOf(_reads);
+            if (read == null || !read.Complete) return null;
+            if (ReferenceEquals(read, _leftOutOf)) return _leftOut;
+            _leftOutOf = read;
+            _leftOut = null;
+            try
+            {
+                _leftOut = PileDrawings.LeftOutOf(read.Schedule);
+            }
+            catch (Exception ex)
+            {
+                // None, as the tab then draws nothing. The type alone: a message may hold a cell's text or a path.
+                _context?.Log?.Warning("RebarX could not read which pile types it draws (" + ex.GetType().Name + ").");
+            }
+            return _leftOut;
         }
 
         // What the row says of a type the drawings leave out. The reason after it is the enum's name for now (#1464).
@@ -1075,7 +1162,7 @@ namespace mbi.rebarx.ui
         // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words
         // its own page says that with (Unread), «Not drawn: the table RebarX_PileCaps could not be read (Busy)», where
         // Recognize again reads it again (#992); else that RebarX could not read which types it draws, as the log says it
-        // with the cause's type (RebarXDrawingTab.ReadAlone).
+        // with the cause's type (LeftOut).
         private string NothingDrawn()
         {
             TableSchema refused = RebarXTables.All.FirstOrDefault(s =>
@@ -1120,13 +1207,14 @@ namespace mbi.rebarx.ui
             return runs;
         }
 
-        // The words of the sheet's by-type column the line's last value is (BbsMasses.ByTypeColumns).
-        private const string MassPerPileHeader = "Mass per pile";
+        // The words of the sheet's by-type column the line's last value is (BbsMasses.ByTypeColumns), Pile types' column's.
+        private const string MassPerPileHeader = RebarXResults.MassPerPile;
 
-        // What the line's Mass per pile says of its value, as Pile types' Mass per pile column says it of each type's: #1378
-        // part 2 (#1607) gives that column the placeholder until #296. At the build the line reads that column's description,
-        // which this branch does not hold yet.
-        private const string MassPerPileDescription = TableEditorWords.Pending;
+        // What the line's Mass per pile says of its value: what Pile types' Mass per pile column says of each type's
+        // (RebarXResults.TypeColumns, #1378 part 2; the placeholder until #296), read from the column once.
+        private string MassPerPileDescription => _massPerPileDescription ?? (_massPerPileDescription =
+            _results.TypeColumns(RebarXTables.PileTypes).Single(c => c.Header == MassPerPileHeader).Description);
+        private string _massPerPileDescription;
 
         // The type's Mass per pile (#1378 study row 4, moved here by the coordinator, #1378 -7960577236). It is what Calculate
         // prints for the type for the tables as they stand, read where every place that shows it reads it (BbsMasses.KgPerPile,
@@ -1148,21 +1236,15 @@ namespace mbi.rebarx.ui
                 : new ChoiceRowRun(words + "\u2013");
         }
 
-        // The Mass per pile Calculate prints for the type, for the tables as they stand, or null where it prints none. The
-        // schedule is the one the drawings read for each change (RebarXDrawingTab.Schedule), and the sheet's split of it is
-        // made once (BbsSchedule.LeftOut). At the merge with #1378 part 2 both come from RebarXResults.Current instead, as the
-        // drawings' LeftOut will.
+        // The Mass per pile Calculate prints for the type, for the tables as they stand, or null where it prints none: read as
+        // Pile types' Mass per pile column reads it (RebarXResults.TypeColumns), from the content's one read of the tables
+        // (RebarXResults.ReadOf), which stands wherever Calculate prints, with a block table refused too (#1598), and whose
+        // split of the sheet is made once (RebarXRead.IsWritten).
         private double? KgPerPileOf(string type)
         {
-            PileSchedule schedule = _drawing.Schedule(_reads);
-            PileTypeSchedule scheduled = schedule?.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, type));
-            if (scheduled == null) return null;
-            if (!ReferenceEquals(schedule, _sheetSplitOf))
-            {
-                _sheetLeftOut = new HashSet<string>(BbsSchedule.Of(schedule).LeftOut.Select(l => l.Mark), PileMarks.Comparer);
-                _sheetSplitOf = schedule;
-            }
-            return _sheetLeftOut.Contains(scheduled.Mark) ? null : BbsMasses.KgPerPile(scheduled);
+            RebarXRead read = _results.ReadOf(_reads);
+            PileTypeSchedule scheduled = read?.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, type));
+            return scheduled != null && read.IsWritten(scheduled) ? BbsMasses.KgPerPile(scheduled) : null;
         }
 
         // One length of the line with no fallback: the typed value, else nothing.

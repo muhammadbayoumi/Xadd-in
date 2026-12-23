@@ -98,9 +98,8 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         /// <remarks>
         /// A BBS of a schedule alone has no input, so its <see cref="HasError"/> reads the core's Errors only and the summary
-        /// refuses it. The sheet builds its BBS from the input (<see cref="Of(PileInput)"/>). This one serves the tests of the
-        /// split, which build their schedules in code, and Cage's type line, which needs only the split, to know which types
-        /// the sheet leaves out (RebarXContent.KgPerPileOf).
+        /// refuses it. The sheet builds its BBS from the input (<see cref="Of(PileInput)"/>); this one serves the tests of the
+        /// split, which build their schedules in code.
         /// </remarks>
         public static BbsSchedule Of(PileSchedule schedule)
         {
@@ -161,12 +160,20 @@ namespace mbi.rebarx.ui.results
 
         private static IList<string> RuleIds(IEnumerable<Issue> issues, string mark)
         {
-            // Only an Error blocks an output (Issue.Blocks).
-            return issues.Where(i => i.Blocks.Any(b => b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark)))
+            return issues.Where(i => Stops(i, mark))
                          .Select(i => i.RuleId)
                          .Distinct(StringComparer.Ordinal)
                          .ToList();
         }
+
+        /// <summary>
+        /// Whether <paramref name="issue"/> stops an output of the pile type <paramref name="mark"/>: one of its blocks names
+        /// the type, or every type (a null subject). Only an Error blocks an output (<see cref="Issue.Blocks"/>). The sheet
+        /// names such an issue's rule where it leaves the type out (<see cref="LeftOut"/>), and the window counts it in the
+        /// type's Checks (#1378 part 2): one test for both.
+        /// </summary>
+        internal static bool Stops(Issue issue, string mark) =>
+            issue.Blocks.Any(b => b.Subject == null || PileMarks.Comparer.Equals(b.Subject, mark));
 
         private static IReadOnlyList<CellValue> Row(PileTypeSchedule type, ScheduleBar bar)
         {

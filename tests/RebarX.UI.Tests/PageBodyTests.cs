@@ -113,6 +113,102 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Cage_shows_each_zones_results_after_its_last_column()
+        {
+            // #1378 part 2: the core's own numbers for the example's P1 (ResultColumnsTests pins each against the core).
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: TextHasher.Instance), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.CagePage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                TableView[] views = CageTables(body);
+                var results = new[]
+                {
+                    (PileTables.Longitudinal, new[] { RebarXResults.ClearSpacing }),
+                    (PileTables.Spiral, new[] { RebarXResults.Turns, RebarXResults.SpiralLength, RebarXResults.Bars }),
+                    (PileTables.Rings, new[] { RebarXResults.Rings, RebarXResults.CutLength }),
+                };
+                for (int t = 0; t < 3; t++)
+                {
+                    DataGridView grid = Grid(views[t]);
+                    int last = grid.Columns[RebarXTables.Find(results[t].Item1).Columns.Last().Header].Index;
+                    Assert.Equal(Enumerable.Range(last + 1, results[t].Item2.Length), results[t].Item2.Select(header => grid.Columns[header].Index));
+                }
+
+                DataGridView longitudinal = Grid(views[0]), spiral = Grid(views[1]), rings = Grid(views[2]);
+                Assert.Equal(new[] { "132", "284" }, longitudinal.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.ClearSpacing].FormattedValue));
+                Assert.Equal(new[] { CellValue.FromNumber(31.5), CellValue.FromNumber(101.5) },
+                             spiral.Rows.Cast<DataGridViewRow>().Select(r => (CellValue)r.Cells[RebarXResults.Turns].Value));
+                Assert.Equal(new[] { "102769", "331339" }, spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.SpiralLength].FormattedValue));
+                Assert.Equal(new[] { "10 (last 1250)", "30 (last 4225)" },
+                             spiral.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[RebarXResults.Bars].FormattedValue));
+                Assert.Equal("10", rings.Rows[0].Cells[RebarXResults.Rings].FormattedValue);
+                Assert.Equal("4225", rings.Rows[0].Cells[RebarXResults.CutLength].FormattedValue);
+            });
+        }
+
+        [Fact]
+        public void Pile_types_shows_each_types_masses_and_Checks_right_after_Pile_count()
+        {
+            // #1378 part 2 (#1377 task 5's rows 16-17): the example's P1, its 24 piles' masses as the sheet prints them (#1449).
+            WorkbookSnapshot book = Example.Workbook();
+            var reads = RebarXTables.All.ToDictionary(schema => schema, schema => ReadResult.Of(book.Tables[schema.TableId]));
+            PileTypeSchedule type = RebarXRead.Of(reads, TextHasher.Instance).Schedule.Types.Single();
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: TextHasher.Instance), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PileTypesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                DataGridView grid = Grid(Child<TableView>(body));
+                string[] results = { RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks };
+                // Right after Pile count, as the study's map places them (row 11, #1378 -7943814720) and concept v26 draws them.
+                int count = grid.Columns[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].Index;
+                Assert.Equal(Enumerable.Range(count + 1, results.Length), results.Select(header => grid.Columns[header].Index));
+
+                DataGridViewRow p1 = grid.Rows[0];
+                Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
+                Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type)), p1.Cells[RebarXResults.Mass].Value);
+                Assert.Equal(CellValue.Empty, p1.Cells[RebarXResults.Checks].Value);
+            });
+        }
+
+        [Fact]
+        public void The_Drawing_tab_draws_from_the_read_the_result_columns_made()
+        {
+            // #1377 task 5's «one schedule per change, shared with the Drawing tab», moved to #1378 part 2 (-7961871097): the
+            // tab builds no snapshot of its own once the columns have read the tables, so the hasher every snapshot is
+            // fingerprinted with is not asked again.
+            var hasher = new CountingHasher();
+            var reader = Reader.Of(RebarXTables.All.Select(t => Example.Table(t.TableId)));
+            WithWindow(context => new RebarXContent(context, reader, hasher: hasher), (content, form) =>
+            {
+                Panel body = Body(content, RebarXContent.PileTypesPage);
+                form.Controls.Add(body);
+                IntPtr made = form.Handle;
+                Assert.Equal(CellValue.Empty, Grid(Child<TableView>(body)).Rows[0].Cells[RebarXResults.Checks].Value);
+                int once = hasher.Calls;
+                Assert.True(once > 0, "The columns read the tables through a snapshot.");
+
+                using (var tab = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+                    Assert.Equal(new[] { "P1" }, tab.Controls.OfType<ComboBox>().Single().Items.Cast<string>());
+                Assert.Equal(once, hasher.Calls);
+            });
+        }
+
+        private sealed class CountingHasher : IContentHasher
+        {
+            internal int Calls;
+
+            public string Sha256Hex(string text)
+            {
+                Calls++;
+                return TextHasher.Instance.Sha256Hex(text);
+            }
+        }
+
+        [Fact]
         public void A_pages_legend_sits_above_its_first_table_and_names_the_kinds_its_tables_show()
         {
             // #1377 Q1 A: a blank Cover and Bottom cover show Settings' values as they are (inherited); a blank Pile count is

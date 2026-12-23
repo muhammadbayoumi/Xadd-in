@@ -243,9 +243,8 @@ namespace RebarX.UI.Tests
             // round 6, reviewer 2's S1; #1377 Q1 A: «UI Automation's description keeps saying where a blank's value comes
             // from»). P1's Cover and Pile count are blank: their cells in Pile types show Settings' cover and the counted piles
             // in italics, and say where each comes from, as their tooltips. The line says the same words after the same values.
-            // Its mass per pile, worked out, says what Pile types' Mass per pile column says of it. That column comes with #1378
-            // part 2 (#1607), whose description is the placeholder until #296, as here. P2 types its values and says nothing
-            // more of them, as a typed cell says nothing.
+            // Its mass per pile, worked out, says what its cell in Pile types' Mass per pile column says of it (#1378 part 2),
+            // the placeholder until #296. P2 types its values and says nothing more of them, as a typed cell says nothing.
             Dictionary<string, object[][]> rows = TwoTypesRows();
             rows[PileTables.Types] = new[] { Sheet.Row("P1", 1200, null, 18000, null), rows[PileTables.Types][1] };
             With(new Store(rows), rig =>
@@ -255,6 +254,8 @@ namespace RebarX.UI.Tests
                 string countSays = p1.Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount)].ToolTipText;
                 Assert.False(string.IsNullOrEmpty(coverSays), "P1's blank Cover says nothing of its value");
                 Assert.False(string.IsNullOrEmpty(countSays), "P1's blank Pile count says nothing of its value");
+                string massSays = p1.Cells[RebarXResults.MassPerPile].ToolTipText;
+                Assert.False(string.IsNullOrEmpty(massSays), "P1's Mass per pile says nothing of its value");
 
                 rig.Open(RebarXContent.CagePage);
                 ChoiceRow row = Descendants(rig.Form).OfType<ChoiceRow>().Single();
@@ -264,11 +265,11 @@ namespace RebarX.UI.Tests
                 ChoiceRowRun mass = MassPart(row);
                 Assert.Equal(coverSays, cover.Description);
                 Assert.Equal(countSays, count.Description);
-                Assert.Equal(TableEditorWords.Pending, mass.Description);
+                Assert.Equal(massSays, mass.Description);
                 string said = row.AccessibilityObject.Description;
                 Assert.Contains("cover " + cover.Value + ", " + coverSays + Dot, said);
                 Assert.Contains(Dot + count.Value + ", " + countSays + Dot, said);
-                Assert.EndsWith(Dot + "mass per pile " + mass.Value + ", " + TableEditorWords.Pending, said);
+                Assert.EndsWith(Dot + "mass per pile " + mass.Value + ", " + massSays, said);
                 // The typed Diameter and Cage length say nothing more.
                 Assert.StartsWith("P1" + Dot + "\u00d8" + "1200 mm" + Dot + "cover ", said);
                 Assert.Contains(Dot + "cage length 18000 mm" + Dot, said);
