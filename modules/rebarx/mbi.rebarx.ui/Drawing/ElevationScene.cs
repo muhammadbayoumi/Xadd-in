@@ -61,6 +61,10 @@ namespace mbi.rebarx.ui.drawing
         // cover is called out, mm of the pile (s2e:234).
         private const double DiameterOverMm = 8, CoverOverFoot = 750;
 
+        // Where its line stands under the cage's foot instead, how far it then moves the elevation's name down, and the room the figure
+        // takes over its line, clear of the cap's top, mm of paper: the session's own.
+        private const double DiameterUnderMm = 7, NameDownMm = 5.5, FigureRoomMm = 5.6;
+
         // How wide a character of the diameter's figure is at most, in text heights: this session's measure of Ø1200 in print.
         private const double FigureWidth = 0.85;
 
@@ -170,7 +174,12 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type);
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
-            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, paperRatio);
+            // The longitudinal bars, each in the list of its role's layer.
+            IReadOnlyList<string> roles = PileRoles.BarRoles(type);
+            var bars = roles.ToDictionary(role => role, role => new List<Primitive>());
+            AddBars(bars, type, PileRoles.BarRolesBySize(type), inside);
+            Dimension width = paperRatio.HasValue ? Width(pile, type, bars.Values.SelectMany(b => b), exaggeration, paperRatio.Value) : null;
+            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, paperRatio, width != null && width.Offset < 0);
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, new Primitive[]
@@ -192,21 +201,6 @@ namespace mbi.rebarx.ui.drawing
                     .Select(ring => Line(new EntityRef(PileEntities.Bar, ring.Mark), -ring.Diameter / 2, ring.At, ring.Diameter / 2, ring.At, PileStrokes.Ring))
                     .ToArray(), 1));
 
-            // The longitudinal bars, each in the list of its role's layer.
-            IReadOnlyList<string> roles = PileRoles.BarRoles(type);
-            var bars = roles.ToDictionary(role => role, role => new List<Primitive>());
-            AddBars(bars, type, PileRoles.BarRolesBySize(type), inside);
-            if (paperRatio.HasValue)
-            {
-                // The pile's diameter over its top, face to face, with the sign the sections write (SectionScene.Dimensions).
-                // Its figure stands on the cap's fill bare, as the cap's own texts do, unless a bar passes under it.
-                double half = type.Row.Diameter / 2;
-                string figure = "Ø" + DetailParts.Length(type.Row.Diameter);
-                double reach = Metres((figure.Length * FigureWidth * RebarXSheet2.TextMm / 2) * paperRatio.Value);
-                bool crossed = bars.Values.SelectMany(b => b).OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach);
-                texts.Add(new Dimension(pile, Place(-half, 0), Place(half, 0), Metres(DiameterOverMm * paperRatio.Value / exaggeration),
-                                        figure, RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above, crossed));
-            }
             int number = 1;
             foreach (string role in roles)
             {
@@ -215,9 +209,27 @@ namespace mbi.rebarx.ui.drawing
             }
 
             if (marks.Count > 0) layers.Add(new Layer("section-cut", PileRoles.SectionCut, marks, 1));
+            if (width != null) texts.Add(width);
             if (texts.Count > 0) layers.Add(new Layer("annotation", PileRoles.Annotation, texts, 1));
 
             return new Scene(Origin, layers, exaggeration, version);
+        }
+
+        /// <summary>
+        /// The pile's diameter on paper, face to face, with the sign the sections write (<see cref="SectionScene"/>). It stands over
+        /// the pile's top, its figure bare on the cap's fill as the cap's own texts are; or, where a bar or the cap's top would run
+        /// through the figure there, on the clear paper under the cage's foot, and the elevation's name under it.
+        /// </summary>
+        private static Dimension Width(EntityRef pile, PileTypeSchedule type, IEnumerable<Primitive> bars, double exaggeration, double paperRatio)
+        {
+            double half = type.Row.Diameter / 2, down = paperRatio / exaggeration;      // mm; mm down a mm of paper
+            string figure = "\u00D8" + DetailParts.Length(type.Row.Diameter);
+            double reach = Metres(figure.Length * FigureWidth * RebarXSheet2.TextMm / 2 * paperRatio);
+            bool crossed = bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
+                           || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down;
+            double at = crossed ? type.Row.CageLength : 0;
+            return new Dimension(pile, Place(-half, at), Place(half, at), Metres((crossed ? -DiameterUnderMm : DiameterOverMm) * down), figure,
+                                 RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above, false);
         }
 
         /// <summary>
@@ -425,9 +437,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="exaggeration">The scene's vertical exaggeration (<see cref="Exaggeration"/>, or the caller's).</param>
         /// <param name="tall">How many times as tall as wide the cage is drawn.</param>
         /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
+        /// <param name="widthUnder">Whether the pile's diameter stands under the cage's foot (<see cref="Width"/>), which moves the elevation's name down.</param>
         private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<ScheduleBar> stretches,
                                              IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall,
-                                             double? paperRatio)
+                                             double? paperRatio, bool widthUnder = false)
         {
             double halfWidth = type.Row.Diameter / 2, length = type.Row.CageLength;      // mm
             double down = Down(type, tall);                                              // mm: a page pixel, down
@@ -455,7 +468,7 @@ namespace mbi.rebarx.ui.drawing
                 // A millimetre of paper down is paperRatio / exaggeration of the model's: the sheet draws the scene's y at
                 // 1000 × exaggeration / paperRatio mm of paper a metre (RebarXSheet2's Placed).
                 texts.AddRange(Callouts(type, stretches, cuts, paperRatio.Value, paperRatio.Value / exaggeration));
-                texts.Add(new Label(pile, Place(0, length + NameUnderFootMm * paperRatio.Value / exaggeration),
+                texts.Add(new Label(pile, Place(0, length + (NameUnderFootMm + (widthUnder ? NameDownMm : 0)) * paperRatio.Value / exaggeration),
                                     "ELEVATION " + type.Mark + " \u00B7 NTS", NameMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0,
                                     PileRoles.Annotation));
                 return texts;

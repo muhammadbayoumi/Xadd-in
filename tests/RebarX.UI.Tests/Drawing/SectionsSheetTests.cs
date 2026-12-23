@@ -580,7 +580,7 @@ namespace RebarX.UI.Tests.Drawing
                 Dimension width = Assert.Single(drawn.OfType<Dimension>());
                 Assert.Equal((diameter, 3.5, SizeUnit.Paper), (width.Text, width.Size, width.Unit));
                 Assert.Equal((new Point2(-half, 0), new Point2(half, 0)), (width.From, width.To));
-                // No bar passes under the figure, so it stands bare on the cap's fill, as SOFFIT and CAP TOP do.
+                // Bare on the cap's fill, as SOFFIT and CAP TOP are.
                 Assert.False(width.Halo);
                 Near(8, view.Transform.ToPaper(new Point2(0, width.Offset)).Y - view.Transform.ToPaper(new Point2(0, 0)).Y);
 
@@ -596,20 +596,44 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
-        [Fact]
-        public void Sheet2_TheElevationsDiameter_IsBacked_WhereABarPassesUnderItsFigure()
+        [Theory]
+        // The third bar zone's bars stand just clear of the figure over the head; a fourth's would run through it. Sheet 2 refuses
+        // four zones today (#1655), so the elevation is drawn on its own, at its scale across.
+        [InlineData(1200.0, 9000.0, 1500.0, 3, false)]
+        [InlineData(1200.0, 9000.0, 1500.0, 4, true)]
+        // Long piles are drawn narrow (ElevationRatioOf): the bars would pass behind the figure, and in the last the cap's top too.
+        [InlineData(1000.0, 30000.0, 1000.0, 1, true)]
+        [InlineData(1000.0, 25000.0, 900.0, 1, true)]
+        [InlineData(1200.0, 30000.0, 700.0, 1, true)]
+        // A thin cap whose top alone would run through the figure, and no cap at all.
+        [InlineData(1200.0, 18000.0, 400.0, 1, true)]
+        [InlineData(900.0, 20000.0, 600.0, 1, true)]
+        [InlineData(900.0, 31000.0, 900.0, 1, true)]
+        [InlineData(750.0, 25000.0, 750.0, 1, true)]
+        [InlineData(1200.0, 18000.0, null, 1, false)]
+        public void TheElevationsDiameter_StandsWhereNoLineRunsThroughIt(double diameter, double cage, double? cap, int zones, bool under)
         {
-            // Each bar zone starts bars of its own at the top, drawn further in than the zone before. The third's stand just
-            // clear of the figure, and a fourth's run up into the cap behind it. Sheet 2 refuses four zones today (#1655), so
-            // the elevation is drawn on its own, at the sheet's 1:20 for a 1200 mm pile.
-            Dimension Width(params double[] counts)
-            {
-                LongitudinalZoneRow[] zones = counts.Select((bars, i) => new LongitudinalZoneRow(i, "P1", 3600 * i, i == counts.Length - 1 ? 18000 : 3600 * (i + 1), bars, 25)).ToArray();
-                PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 18000, zones, new[] { Spiral(0, 0, 18000, 150) }, 1500);
-                return Assert.Single(ElevationScene.Draw(type, "v1", paperRatio: 20).Layers.SelectMany(l => l.Primitives).OfType<Dimension>());
-            }
-            Assert.False(Width(18, 12, 6).Halo);
-            Assert.True(Width(24, 18, 12, 6).Halo);
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, cage,
+                Enumerable.Range(0, zones).Select(i => new LongitudinalZoneRow(i, "P1", cage / 5 * i, i == zones - 1 ? cage : cage / 5 * (i + 1), 6 * (zones - i) + 6, 25)).ToArray(),
+                new[] { Spiral(0, 0, cage, 150) }, cap);
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type), down = exaggeration * 1000 / ratio;
+            Primitive[] drawn = ElevationScene.Draw(type, "v1", exaggeration, null, ratio).Layers.SelectMany(l => l.Primitives).ToArray();
+            Dimension width = Assert.Single(drawn.OfType<Dimension>());
+            Assert.False(width.Halo);
+            Label name = Assert.Single(drawn.OfType<Label>(), l => l.Text == "ELEVATION P1 \u00B7 NTS");
+            Near(under ? -cage / 1000 : 0, width.From.Y);
+            Near(under ? -7 : 8, width.Offset * down);
+            Near(under ? -18.5 : -13, (name.Anchor.Y + cage / 1000) * down);
+
+            // The figure's letters, mm of paper from the axis and from the line: 3.5 mm tall, 1.1 to 1.6 over it, 2.9 mm a character.
+            double line = (width.From.Y + width.Offset) * down, half = width.Text.Length * 2.9 / 2;
+            foreach (Polyline p in drawn.OfType<Polyline>())
+                for (int i = 1; i < p.Points.Count; i++)
+                {
+                    double x0 = p.Points[i - 1].X * 1000 / ratio, x1 = p.Points[i].X * 1000 / ratio, y0 = p.Points[i - 1].Y * down, y1 = p.Points[i].Y * down;
+                    Assert.False(Math.Min(x0, x1) < half && Math.Max(x0, x1) > -half && Math.Min(y0, y1) < line + 5.1 && Math.Max(y0, y1) > line + 1.1,
+                                 p.Stroke.Role + " runs through the figure.");
+                }
         }
 
         [Fact]
