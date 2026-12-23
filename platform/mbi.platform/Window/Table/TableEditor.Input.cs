@@ -568,6 +568,8 @@ namespace mbi.platform.window
                     ShowRefusal(editing, refused.Message, quietIfStanding: false);
                     return true;
                 }
+                // The words about the value it had: EndEdit leaves the cell before OnCellValidating can take them back (#1732).
+                if (_refusal == editing) ClearRefusal();
                 if (!EndEdit()) return true;
             }
             // The commit may have written the row (a new row's first value): the way on is read from the grid as it is now.

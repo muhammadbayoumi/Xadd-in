@@ -347,6 +347,10 @@ namespace mbi.platform.window
         // selects the first item that starts with the text as the list opens and as it closes, and 1 became 10.
         private string _typed;
 
+        // What the list opened over, which Escape gives back.
+        private string _typedAtOpen;
+        private string _textAtOpen = string.Empty;
+
         /// <summary>Opens the box on <paramref name="text"/>, the cell's own value.</summary>
         public void Open(string text)
         {
@@ -368,6 +372,8 @@ namespace mbi.platform.window
         protected override void OnDropDown(EventArgs e)
         {
             base.OnDropDown(e);
+            _typedAtOpen = _typed;
+            _textAtOpen = _typed ?? Text;
             // Windows selects once this returns.
             BeginInvoke((Action)ShowTyped);
         }
@@ -381,12 +387,14 @@ namespace mbi.platform.window
 
         private void ShowTyped()
         {
-            if (_typed == null || Text == _typed) return;
-            string typed = _typed;
+            if (_typed != null && Text != _typed) Show(_typed);
+        }
+
+        private void Show(string text)
+        {
             SelectedIndex = -1;
-            Text = typed;
-            _typed = typed;
-            SelectionStart = typed.Length;
+            Text = text;
+            SelectionStart = text.Length;
         }
 
         protected override void OnTextUpdate(EventArgs e)
@@ -397,9 +405,19 @@ namespace mbi.platform.window
             EditingControlDataGridView?.NotifyCurrentCellDirty(true);
         }
 
-        /// <summary>Enter on an open list takes the item and is then the grid's own Enter: one press picks and moves down.</summary>
+        /// <summary>
+        /// Enter on an open list takes the item and is then the grid's own Enter: one press picks and moves down. Escape on one
+        /// closes it on the text it opened over, and a second Escape is the grid's, which gives the cell's value back.
+        /// </summary>
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (keyData == Keys.Escape && DroppedDown)
+            {
+                DroppedDown = false;
+                _typed = _typedAtOpen;
+                if (Text != _textAtOpen) Show(_textAtOpen);
+                return true;
+            }
             if (keyData == Keys.Enter && DroppedDown) DroppedDown = false;
             return base.ProcessCmdKey(ref msg, keyData);
         }

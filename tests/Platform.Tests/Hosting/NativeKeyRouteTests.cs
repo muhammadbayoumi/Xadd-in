@@ -693,6 +693,66 @@ namespace Platform.Tests.Hosting
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
+        [Theory]
+        [InlineData(new[] { Keys.F4, Keys.Down }, "12")] // an item chosen in the list, then cancelled
+        [InlineData(new[] { Keys.F4 }, "12")]
+        [InlineData(new[] { Keys.D2, Keys.D8, Keys.F4 }, "28")]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Down, Keys.Down }, "1")]
+        public void Escape_closes_the_open_list_and_takes_back_what_was_chosen_in_it(Keys[] keys, string before)
+        {
+            foreach (bool second in new[] { true, false })
+            {
+                WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+                {
+                    TableEditor grid = table.Editor;
+                    ClickCell(grid, 0, "Length");
+                    foreach (Keys key in keys) Press(key);
+                    var box = (ComboBox)grid.EditingControl;
+                    Assert.True(box.DroppedDown);
+
+                    Press(Keys.Escape);
+                    Assert.False(box.DroppedDown);
+                    Assert.True(grid.IsCurrentCellInEditMode);
+                    Assert.Equal(before, box.Text);
+
+                    if (second) Press(Keys.Escape); // the cell's own value comes back
+                    else ClickCell(grid, 1, "Pile");
+                    Assert.False(grid.IsCurrentCellInEditMode);
+                    Assert.Equal(CellValue.FromNumber(second ? 12 : int.Parse(before)), grid.Rows[0].Cells["Length"].Value);
+                }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_refused_value_corrected_and_left_by_Tab_loses_its_mark(bool list)
+        {
+            // #1732: the right value was stored, and the words about the wrong one stayed.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("9");
+                Assert.True(PostMessage(GetFocus(), WM_CHAR, (IntPtr)'x', (IntPtr)1)); // a letter key's own depends on the keyboard's language
+                PumpLikeExcel();
+                Assert.Equal("9x", grid.EditingControl.Text);
+                Press(Keys.Tab);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.StartsWith("Error: ", grid.CurrentCell.ErrorText);
+
+                Press(Keys.Back);
+                Press(Keys.Back);
+                Type("16");
+                Press(Keys.Tab);
+                Assert.Equal(CellValue.FromNumber(16), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(string.Empty, grid.Rows[0].Cells["Length"].ErrorText);
+            }, table =>
+            {
+                if (list) table.SetList("Length", Bars, v => v + " is not a bar size.");
+            });
+        }
+
         [Fact]
         public void The_next_list_cell_opens_on_its_own_value_not_on_the_text_typed_before_it()
         {
