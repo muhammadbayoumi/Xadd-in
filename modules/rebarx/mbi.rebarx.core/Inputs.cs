@@ -631,11 +631,12 @@ namespace mbi.rebarx.core
         public const double DefaultProjection = 40;
 
         /// <summary>
-        /// The embedment of the piles' heads in their caps a new project starts with, mm: the example the owner approved
-        /// (#788 item 3, «اوافق على الموصى» on #660 issuecomment-7834487602), as #344 issuecomment-7759859077 and step 10's
-        /// page give it.
+        /// The embedment of the piles' heads in their caps a new project starts with, mm: the owner's «100 مم هو الافتراضي
+        /// للمشروع الجديد» (#1635 -7967481323), after the CRSI <i>Design Guide for Pile Caps</i> (2015), 4 in. for concrete
+        /// piles (PDF pp. 16-17). It meets IBC 2018 §1810.3.11's minimum of 3 in. (75 mm). A workbook keeps the value it
+        /// holds, and a blank one is none.
         /// </summary>
-        public const double DefaultEmbedment = 75;
+        public const double DefaultEmbedment = 100;
 
         /// <summary>Creates the project's numbers.</summary>
         /// <param name="stockLength">The length of a stock bar, mm.</param>
