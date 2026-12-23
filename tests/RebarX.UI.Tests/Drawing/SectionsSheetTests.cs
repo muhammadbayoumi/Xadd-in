@@ -580,6 +580,8 @@ namespace RebarX.UI.Tests.Drawing
                 Dimension width = Assert.Single(drawn.OfType<Dimension>());
                 Assert.Equal((diameter, 3.5, SizeUnit.Paper), (width.Text, width.Size, width.Unit));
                 Assert.Equal((new Point2(-half, 0), new Point2(half, 0)), (width.From, width.To));
+                // No bar passes under the figure, so it stands bare on the cap's fill, as SOFFIT and CAP TOP do.
+                Assert.False(width.Halo);
                 Near(8, view.Transform.ToPaper(new Point2(0, width.Offset)).Y - view.Transform.ToPaper(new Point2(0, 0)).Y);
 
                 Label cover = Assert.Single(drawn.OfType<Label>(), l => l.Text.StartsWith("COVER", StringComparison.Ordinal));
@@ -592,6 +594,24 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Equal(new[] { Math.Round(half - type.Cover / 1000, 9), Math.Round(half, 9) }, line.Select(p => Math.Round(p.X, 9)));
                 Assert.All(line, p => Near(dot.Point.Y, p.Y));
             }
+        }
+
+        [Fact]
+        public void Sheet2_TheElevationsCover_TakesAFreePlace_AndMovesNoOtherCallout()
+        {
+            // #1412: a 3 m cage with short spiral zones and a ring zone, whose callouts fill the depth the cover would stand at.
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75), new[] { new PileTypeRow(0, "P1", 1200, null, 3000, 4) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 3000, 12, 25) },
+                                          new[] { new SpiralZoneRow(0, "P1", 0, 2000, 12, 100), new SpiralZoneRow(1, "P1", 2000, 2500, 12, 150), new SpiralZoneRow(2, "P1", 2500, 3000, 12, 200) },
+                                          new[] { new RingZoneRow(0, "P1", 0, 3000, 16, 1000) }, new PileRow[0]);
+            Viewport view = Sheet2(PileSchedule.Build(project).Types.Single(), 3).Find(RebarXSheet2.ElevationId);
+            Label[] lines = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
+                                .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
+            Label cover = Assert.Single(lines, l => l.Text == "COVER 75");
+            double at = view.Transform.ToPaper(cover.Anchor).Y;
+            Assert.InRange(cover.Anchor.Y, -3.0, 0);
+            Assert.True(Math.Abs(cover.Anchor.Y + 2.25) > 0.01, "The cover's own depth was free: the case tests nothing.");
+            Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
         }
 
         [Fact]
