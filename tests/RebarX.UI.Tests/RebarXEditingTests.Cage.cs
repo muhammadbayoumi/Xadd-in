@@ -439,17 +439,19 @@ namespace RebarX.UI.Tests
             });
         }
 
-        [Fact]
-        public void Cage_DeleteZones_WhileExcelIsBusy_DeletesBoth_AndTheNextDeleteClosesTheGap()
+        [Theory]
+        [InlineData(0, 1)]
+        [InlineData(1, 0)]
+        public void Cage_DeleteZones_WhileExcelIsBusy_DeletesBoth_AndTheNextDeleteClosesTheGap(int first, int second)
         {
             Store store = ThreeZones();
             With(store, rig =>
             {
                 TableView view = rig.Open(RebarXContent.CagePage)[0];
                 store.Tables.FailNext(WriteOutcome.Busy);
-                DeleteZone(view, 0);
+                DeleteZone(view, first);
                 store.Tables.FailNext(WriteOutcome.Busy);
-                DeleteZone(view, 1);
+                DeleteZone(view, second);
                 Application.DoEvents();
                 Assert.Equal(5, Stored(store, PileTables.Longitudinal).Length);
                 while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
