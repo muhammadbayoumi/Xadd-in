@@ -80,7 +80,7 @@ namespace Platform.Tests.Window
                     using (var p = new Bitmap(choice.Width, choice.Height))
                     {
                         choice.DrawToBitmap(p, new Rectangle(Point.Empty, choice.Size));
-                        Color at = p.GetPixel(pack == "contrast" ? p.Width - 1 : p.Width / 2, 0);
+                        Color at = p.GetPixel(pack == "contrast" ? p.Width - 1 : p.Width / 2, pack == "contrast" ? 1 : 0);
                         if (at.ToArgb() == theme.Choice.Focus.ToArgb()) rings++; else seen = at;
                         if (went) lost++;
                         if (shown) shownBefore++;
