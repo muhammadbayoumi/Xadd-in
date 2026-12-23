@@ -1,0 +1,185 @@
+keyboard layout 4090409
+words: Label:No RebarX element in this workbook | Label:Choose an element to create its tables, or recognize a workbook that RebarX made before. | Button:Choose element  ▾ | ActionButton:Recognize this workbook
+at open  ->  focus: WindowRoot ''
+clicked Choose element  ->  focus: Button 'Choose element  ▾'
+  !! 1 key message(s) went to Excel's loop for Down
+  Down  ->  focus: Button 'Choose element  ▾'
+  Return  ->  focus: WindowRoot ''
+after Pile  ->  focus: WindowRoot ''
+words: Label:No pile types yet. | ActionButton:Add pile type
+== create: chars=0 tab=0 enter=1 click=1 other=1 | non-value=3
+PAGE pile-types  ->  focus: PageTree '' node 'Pile types'
+  click «Add pile type»  ->  focus: grid  row 1/2 'Type' value «»
+  type «P1»  ->  focus: grid  row 1/2 'Type' EDITING «P1»
+  Tab  ->  focus: grid  row 1/2 'Diameter' value «»
+  type «1200»  ->  focus: grid  row 1/2 'Diameter' EDITING «1200»
+  Tab  ->  focus: grid  row 1/2 'Cover' value «75»
+  Tab  ->  focus: grid  row 1/2 'Cage length' value «»
+  type «9000»  ->  focus: grid  row 1/2 'Cage length' EDITING «9000»
+  Tab  ->  focus: grid  row 1/2 'Pile count' value «»
+  Tab  ->  focus: grid  row 1/2 'Bottom cover' value «75»
+  Tab  ->  focus: grid  row 2/2 'Type' value «»
+  type «P2»  ->  focus: grid  row 2/2 'Type' EDITING «P2»
+  Tab  ->  focus: grid  row 2/3 'Diameter' value «»
+  type «1200»  ->  focus: grid  row 2/3 'Diameter' EDITING «1200»
+  Tab  ->  focus: grid  row 2/3 'Cover' value «75»
+  Tab  ->  focus: grid  row 2/3 'Cage length' value «»
+  type «9000»  ->  focus: grid  row 2/3 'Cage length' EDITING «9000»
+  Tab  ->  focus: grid  row 2/3 'Pile count' value «»
+  Tab  ->  focus: grid  row 2/3 'Bottom cover' value «75»
+  Tab  ->  focus: grid  row 3/3 'Type' value «»
+  type «P12»  ->  focus: grid  row 3/3 'Type' EDITING «P12»
+  Tab  ->  focus: grid  row 3/4 'Diameter' value «»
+  type «1200»  ->  focus: grid  row 3/4 'Diameter' EDITING «1200»
+  Tab  ->  focus: grid  row 3/4 'Cover' value «75»
+  Tab  ->  focus: grid  row 3/4 'Cage length' value «»
+  type «9000»  ->  focus: grid  row 3/4 'Cage length' EDITING «9000»
+  Tab  ->  focus: grid  row 3/4 'Pile count' value «»
+  Tab  ->  focus: grid  row 3/4 'Bottom cover' value «75»
+  Tab  ->  focus: grid  row 4/4 'Type' value «»
+  type «B1»  ->  focus: grid  row 4/4 'Type' EDITING «B1»
+  Tab  ->  focus: grid  row 4/5 'Diameter' value «»
+  type «1200»  ->  focus: grid  row 4/5 'Diameter' EDITING «1200»
+  Tab  ->  focus: grid  row 4/5 'Cover' value «75»
+  Tab  ->  focus: grid  row 4/5 'Cage length' value «»
+  type «9000»  ->  focus: grid  row 4/5 'Cage length' EDITING «9000»
+  Tab  ->  focus: grid  row 4/5 'Pile count' value «»
+  Tab  ->  focus: grid  row 4/5 'Bottom cover' value «75»
+  Tab  ->  focus: grid  row 5/5 'Type' value «»
+PileTypes in the store: P1|1200||9000|| ; P2|1200||9000|| ; P12|1200||9000|| ; B1|1200||9000||
+PAGE cage  ->  focus: PageTree '' node 'Cage'
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  type «1000»  ->  focus: grid  row 1/2 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 1/2 'Bar' value «»
+  type «8»  ->  focus: grid  row 1/2 'Bar' EDITING «8» list closed
+  Tab  ->  focus: grid  row 1/2 'Pitch' value «»
+  type «150»  ->  focus: grid  row 1/2 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 2/2 'Length' value «»
+  settled  ->  focus: grid  row 2/2 'Length' value «»
+  type «1000»  ->  focus: grid  row 2/2 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 2/3 'Bar' value «»
+  type «10»  ->  focus: grid  row 2/3 'Bar' EDITING «10» list closed
+  Tab  ->  focus: grid  row 2/3 'Pitch' value «»
+  type «150»  ->  focus: grid  row 2/3 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 3/3 'Length' value «»
+  settled  ->  focus: grid  row 3/3 'Length' value «»
+  type «1000»  ->  focus: grid  row 3/3 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 3/4 'Bar' value «»
+  type «12»  ->  focus: grid  row 3/4 'Bar' EDITING «12» list closed
+  Tab  ->  focus: grid  row 3/4 'Pitch' value «»
+  type «150»  ->  focus: grid  row 3/4 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 4/4 'Length' value «»
+  settled  ->  focus: grid  row 4/4 'Length' value «»
+  type «1000»  ->  focus: grid  row 4/4 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 4/5 'Bar' value «»
+  type «16»  ->  focus: grid  row 4/5 'Bar' EDITING «16» list closed
+  Tab  ->  focus: grid  row 4/5 'Pitch' value «»
+  type «150»  ->  focus: grid  row 4/5 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 5/5 'Length' value «»
+  settled  ->  focus: grid  row 5/5 'Length' value «»
+  type «1000»  ->  focus: grid  row 5/5 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 5/6 'Bar' value «»
+  type «20»  ->  focus: grid  row 5/6 'Bar' EDITING «20» list closed
+  Tab  ->  focus: grid  row 5/6 'Pitch' value «»
+  type «150»  ->  focus: grid  row 5/6 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 6/6 'Length' value «»
+  settled  ->  focus: grid  row 6/6 'Length' value «»
+  type «1000»  ->  focus: grid  row 6/6 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 6/7 'Bar' value «»
+  type «25»  ->  focus: grid  row 6/7 'Bar' EDITING «25» list closed
+  Tab  ->  focus: grid  row 6/7 'Pitch' value «»
+  type «150»  ->  focus: grid  row 6/7 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 7/7 'Length' value «»
+  settled  ->  focus: grid  row 7/7 'Length' value «»
+  type «1000»  ->  focus: grid  row 7/7 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 7/8 'Bar' value «»
+  type «32»  ->  focus: grid  row 7/8 'Bar' EDITING «32» list closed
+  Tab  ->  focus: grid  row 7/8 'Pitch' value «»
+  type «150»  ->  focus: grid  row 7/8 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 8/8 'Length' value «»
+  settled  ->  focus: grid  row 8/8 'Length' value «»
+  type «1000»  ->  focus: grid  row 8/8 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 8/9 'Bar' value «»
+  type «40»  ->  focus: grid  row 8/9 'Bar' EDITING «40» list closed
+  Tab  ->  focus: grid  row 8/9 'Pitch' value «»
+  type «150»  ->  focus: grid  row 8/9 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 9/9 'Length' value «»
+  settled  ->  focus: grid  row 9/9 'Length' value «»
+  type «1000»  ->  focus: grid  row 9/9 'Length' EDITING «1000»
+  Tab  ->  focus: grid  row 9/10 'Bar' value «»
+  type «14»  ->  focus: grid  row 9/10 'Bar' EDITING «10» list closed
+  Tab  ->  focus: grid  row 9/10 'Pitch' value «»
+  type «150»  ->  focus: grid  row 9/10 'Pitch' EDITING «150»
+  Tab  ->  focus: grid  row 10/10 'Length' value «»
+  settled  ->  focus: grid  row 10/10 'Length' value «»
+SpiralZones in the store: P1|1|1000|8|150 ; P1|2|1000|10|150 ; P1|3|1000|12|150 ; P1|4|1000|16|150 ; P1|5|1000|20|150 ; P1|6|1000|25|150 ; P1|7|1000|32|150 ; P1|8|1000|40|150 ; P1|9|1000|10|150
+WORDS Label:No longitudinal zones yet. | ActionButton:Add zone | Label:No ring zones yet. | Label:Typed | Label: ·  | Label:Derived
+STATUS rebarx.calculate=Calculate · inputs changed
+-- the list by F4, and Escape
+  click Bar  ->  focus: grid  row 1/10 'Bar' value «8»
+  F4  ->  focus: grid  row 1/10 'Bar' EDITING «8» list open
+  Down  ->  focus: grid  row 1/10 'Bar' EDITING «10» list open
+  Escape  ->  focus: grid  row 1/10 'Bar' EDITING «10» list closed
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid  row 1/10 'Bar' value «8»
+SpiralZones in the store: P1|1|1000|8|150 ; P1|2|1000|10|150 ; P1|3|1000|12|150 ; P1|4|1000|16|150 ; P1|5|1000|20|150 ; P1|6|1000|25|150 ; P1|7|1000|32|150 ; P1|8|1000|40|150 ; P1|9|1000|10|150
+  Alt+Down  ->  focus: grid  row 1/10 'Bar' EDITING «8» list open
+  Down  ->  focus: grid  row 1/10 'Bar' EDITING «10» list open
+  Return  ->  focus: grid  row 1/10 'Bar' EDITING «10» list closed
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid  row 1/10 'Bar' value «8»
+SpiralZones in the store: P1|1|1000|8|150 ; P1|2|1000|10|150 ; P1|3|1000|12|150 ; P1|4|1000|16|150 ; P1|5|1000|20|150 ; P1|6|1000|25|150 ; P1|7|1000|32|150 ; P1|8|1000|40|150 ; P1|9|1000|10|150
+  click Bar  ->  focus: grid  row 1/10 'Bar' EDITING «8» list closed
+  type «2»  ->  focus: grid  row 1/10 'Bar' EDITING «20» list closed
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid  row 1/10 'Bar' value «8»
+SpiralZones in the store: P1|1|1000|8|150 ; P1|2|1000|10|150 ; P1|3|1000|12|150 ; P1|4|1000|16|150 ; P1|5|1000|20|150 ; P1|6|1000|25|150 ; P1|7|1000|32|150 ; P1|8|1000|40|150 ; P1|9|1000|10|150
+  one click on another Bar  ->  focus: grid  row 2/10 'Bar' value «10»
+  second click on it  ->  focus: grid  row 2/10 'Bar' EDITING «10» list closed
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid  row 2/10 'Bar' value «10»
+-- piles: Type and Cap
+PAGE piles  ->  focus: PageTree '' node 'Piles'
+  click «Add pile»  ->  focus: grid  row 1/2 'Pile' value «»
+  type «xP1»  ->  focus: grid  row 1/2 'Pile' EDITING «xP1»
+  Tab  ->  focus: grid  row 1/2 'Type' value «»
+  type «P1»  ->  focus: grid  row 1/2 'Type' EDITING «P1» list closed
+  Tab  ->  focus: grid  row 1/2 'Easting' value «»
+  tabbed on  ->  focus: grid  row 2/2 'Pile' value «»
+  type «xP2»  ->  focus: grid  row 2/2 'Pile' EDITING «xP2»
+  Tab  ->  focus: grid  row 2/3 'Type' value «»
+  type «P2»  ->  focus: grid  row 2/3 'Type' EDITING «P2» list closed
+  Tab  ->  focus: grid  row 2/3 'Easting' value «»
+  tabbed on  ->  focus: grid  row 3/3 'Pile' value «»
+  type «xP12»  ->  focus: grid  row 3/3 'Pile' EDITING «xP12»
+  Tab  ->  focus: grid  row 3/4 'Type' value «»
+  type «P12»  ->  focus: grid  row 3/4 'Type' EDITING «P12» list closed
+  Tab  ->  focus: grid  row 3/4 'Easting' value «»
+  tabbed on  ->  focus: grid  row 4/4 'Pile' value «»
+  type «xB1»  ->  focus: grid  row 4/4 'Pile' EDITING «xB1»
+  Tab  ->  focus: grid  row 4/5 'Type' value «»
+  type «B1»  ->  focus: grid  row 4/5 'Type' EDITING «B1» list closed
+  Tab  ->  focus: grid  row 4/5 'Easting' value «»
+  tabbed on  ->  focus: grid  row 5/5 'Pile' value «»
+  type «xp1»  ->  focus: grid  row 5/5 'Pile' EDITING «xp1»
+  Tab  ->  focus: grid  row 5/6 'Type' value «»
+  type «p1»  ->  focus: grid  row 5/6 'Type' EDITING «P1» list closed
+  Tab  ->  focus: grid  row 5/6 'Easting' value «»
+  tabbed on  ->  focus: grid  row 6/6 'Pile' value «»
+Piles in the store: xP1|P1|||||| ; xP2|P2|||||| ; xP12|P12|||||| ; xB1|B1||||||
+WORDS ActionButton:Add pile
+  MARK row mark 5: Error: The key 'xp1' is also on row 5.
+  MARK cell mark 5/Pile: Error: The key 'xp1' is also on row 5.
+STATUS rebarx.calculate=Calculate · inputs changed
+-- Cap with an empty list
+  click Cap  ->  focus: grid  row 1/6 'Cap' value «»
+  type «PC1»  ->  focus: grid  row 1/6 'Cap' EDITING «» list closed
+  F4  ->  focus: grid  row 1/6 'Cap' EDITING «» list open
+  Tab  ->  focus: grid  row 2/6 'Pile' value «xP2»
+Piles in the store: xP1|P1|||||| ; xP2|P2|||||| ; xP12|P12|||||| ; xB1|B1||||||
+-- On key plan
+  click  ->  focus: grid  row 1/6 'On key plan' value «»
+  type «Yes»  ->  focus: grid  row 1/6 'On key plan' EDITING «Yes» list closed
+  Return  ->  focus: grid  row 2/6 'On key plan' value «»
+Piles in the store: xP1|P1|||||Yes| ; xP2|P2|||||| ; xP12|P12|||||| ; xB1|B1||||||
+END

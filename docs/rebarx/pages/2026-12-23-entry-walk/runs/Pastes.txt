@@ -1,0 +1,111 @@
+keyboard layout 4090409
+words: Label:No RebarX element in this workbook | Label:Choose an element to create its tables, or recognize a workbook that RebarX made before. | Button:Choose element  ▾ | ActionButton:Recognize this workbook
+at open  ->  focus: WindowRoot ''
+clicked Choose element  ->  focus: Button 'Choose element  ▾'
+  !! 1 key message(s) went to Excel's loop for Down
+  Down  ->  focus: Button 'Choose element  ▾'
+  Return  ->  focus: WindowRoot ''
+after Pile  ->  focus: WindowRoot ''
+words: Label:No pile types yet. | ActionButton:Add pile type
+== create: chars=0 tab=0 enter=1 click=1 other=1 | non-value=3
+PAGE pile-types  ->  focus: PageTree '' node 'Pile types'
+  click «Add pile type»  ->  focus: grid  row 1/2 'Type' value «»
+  Ctrl+V «P1⇥1200⇥⇥9000⇥⇥⏎» -> not taken; refused at 'Mass per pile' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Type' value «»
+WORDS ActionButton:Add pile type | Label:Typed | Label: ·  | Label:Inherited ↓ | Label:Derived
+  MARK row mark 1: Error: [words pending #296]
+  MARK cell mark 1/Mass per pile: Error: [words pending #296]
+STATUS rebarx.calculate=Calculate · inputs changed
+  Ctrl+V «Type⇥Diameter⇥Cover⇥Cage length⇥Pile count⇥Bottom cover⏎P1⇥1200⇥⇥9000⇥⇥⏎» -> not taken; refused at 'Mass per pile' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Type' value «»
+  Ctrl+V «Type⇥Diameter⇥Cover⇥Cage length⏎P1⇥1200⇥⇥9000⏎» -> not taken; refused at 'Diameter' line 1: 'Diameter' needs a number, not the text 'Diameter'.  ->  focus: grid  row 1/2 'Type' value «»
+  Ctrl+V «P1⇥1200⇥⇥9000⏎» -> taken  ->  focus: grid  row 1/2 'Type' value «P1»
+PileTypes in the store: P1|1200||9000||
+== Pile types pasted: chars=0 tab=0 enter=0 click=0 other=4 | non-value=4
+WORDS ActionButton:Add pile type | Label:Typed | Label: ·  | Label:Inherited ↓ | Label:Derived | ActionButton:Got it
+  MARK row mark 1: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Type: Error: Z-02 Error (type P1, role longitudinal)
+  MARK cell mark 1/Pile count: Error: V-01 Error (type P1, field PileCount, value empty, min 0, max 100000, whole true)
+STATUS rebarx.calculate=Calculate · inputs changed
+PAGE cage  ->  focus: PageTree '' node 'Cage'
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «P1⇥1⇥9000⇥12⇥25⏎» -> not taken; refused at 'From–to' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «9000⇥12⇥25⏎» -> not taken; refused at 'From–to' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «9000⏎» -> taken  ->  focus: grid  row 1/2 'Length' value «9000»
+  Tab  ->  focus: grid  row 1/2 'Count' value «»
+  Ctrl+V «12⇥25⏎» -> taken  ->  focus: grid  row 1/2 'Count' value «12»
+LongitudinalZones in the store: P1|1|9000|12|25
+== LongitudinalZones pasted: chars=0 tab=1 enter=0 click=2 other=4 | non-value=7
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «P1⇥1⇥9000⇥12⇥150⏎» -> not taken; refused at 'From–to' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «9000⇥12⇥150⏎» -> not taken; refused at 'From–to' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «9000⏎» -> taken  ->  focus: grid  row 1/2 'Length' value «9000»
+  Tab  ->  focus: grid  row 1/2 'Bar' value «»
+  Ctrl+V «12⇥150⏎» -> taken  ->  focus: grid  row 1/2 'Bar' value «12»
+SpiralZones in the store: P1|1|9000|12|150
+== SpiralZones pasted: chars=0 tab=1 enter=0 click=1 other=4 | non-value=6
+  click «Add zone»  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «P1⇥1⇥9000⇥20⇥2000⏎» -> not taken; refused at 'From–to' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «9000⇥20⇥2000⏎» -> not taken; refused at 'From–to' line 1: [words pending #296]  ->  focus: grid  row 1/2 'Length' value «»
+  Ctrl+V «9000⏎» -> taken  ->  focus: grid  row 1/2 'Length' value «9000»
+  Tab  ->  focus: grid  row 1/2 'Bar' value «»
+  Ctrl+V «20⇥2000⏎» -> taken  ->  focus: grid  row 1/2 'Bar' value «20»
+RingZones in the store: P1|1|9000|20|2000
+== RingZones pasted: chars=0 tab=1 enter=0 click=1 other=4 | non-value=6
+PAGE pile-caps  ->  focus: PageTree '' node 'Pile caps'
+  click «Add pile cap»  ->  focus: grid  row 1/2 'Cap' value «»
+  Ctrl+V «PC1⇥1500⏎» -> taken  ->  focus: grid  row 1/2 'Cap' value «PC1»
+PileCaps in the store: PC1|1500
+== caps pasted: chars=0 tab=0 enter=0 click=2 other=1 | non-value=3
+PAGE piles  ->  focus: PageTree '' node 'Piles'
+  click «Add pile»  ->  focus: grid  row 1/2 'Pile' value «»
+rows 2
+  Ctrl+V «Pile⇥Type⇥Easting⇥Northing⇥Cut-off⇥Toe⇥On key plan⇥Cap⏎P-01⇥P1⇥1000.000⇥2000.000⇥-2.00⇥-11.10⇥⇥PC1⏎P-02⇥P1⇥1003.600⇥2000.000⇥-2.00⇥-11.10⇥⇥PC1⏎P-03⇥P1⇥1000.000⇥2003.600⇥-2.00⇥-11.10⇥⇥PC1⏎P-04⇥P1⇥1003.600⇥2003.600⇥-2.00⇥-11.10⇥⇥PC1⏎» -> not taken; refused at 'Easting' line 1: 'Easting' needs a number, not the text 'Easting'.  ->  focus: grid  row 1/2 'Pile' value «»
+  Ctrl+V «P-01⇥P1⇥1000.000⇥2000.000⇥-2.00⇥-11.10⇥⇥PC1⏎P-02⇥P1⇥1003.600⇥2000.000⇥-2.00⇥-11.10⇥⇥PC1⏎P-03⇥P1⇥1000.000⇥2003.600⇥-2.00⇥-11.10⇥⇥PC1⏎P-04⇥P1⇥1003.600⇥2003.600⇥-2.00⇥-11.10⇥⇥PC1⏎» -> taken  ->  focus: grid  row 1/5 'Pile' value «P-01»
+Piles in the store: P-01|P1|1000|2000|-2|-11.1||PC1 ; P-02|P1|1003.6|2000|-2|-11.1||PC1 ; P-03|P1|1000|2003.5999999999999|-2|-11.1||PC1 ; P-04|P1|1003.6|2003.5999999999999|-2|-11.1||PC1
+== piles pasted: chars=0 tab=0 enter=0 click=2 other=2 | non-value=4
+rows 5
+WORDS ActionButton:Add pile
+STATUS rebarx.calculate=Calculate · inputs changed
+-- one value over four selected cells
+  Shift+Down  ->  focus: grid  row 2/5 'Toe' value «-11.10»
+  Shift+Down  ->  focus: grid  row 3/5 'Toe' value «-11.10»
+  Shift+Down  ->  focus: grid  row 4/5 'Toe' value «-11.10»
+selected 4, current row 4
+  Ctrl+V «-12⏎» -> taken  ->  focus: grid  row 4/5 'Toe' value «-12.00»
+Piles in the store: P-01|P1|1000|2000|-2|-11.1||PC1 ; P-02|P1|1003.6|2000|-2|-11.1||PC1 ; P-03|P1|1000|2003.5999999999999|-2|-11.1||PC1 ; P-04|P1|1003.6|2003.5999999999999|-2|-12||PC1
+-- Ctrl+D
+  Ctrl+D  ->  focus: grid  row 4/5 'Toe' value «-12.00»
+Piles in the store: P-01|P1|1000|2000|-2|-11.1||PC1 ; P-02|P1|1003.6|2000|-2|-11.1||PC1 ; P-03|P1|1000|2003.5999999999999|-2|-11.1||PC1 ; P-04|P1|1003.6|2003.5999999999999|-2|-12||PC1
+-- past the last column, a wrong value, an unknown type, a repeated key
+  (cell 1/Cap off screen, visible part {X=0,Y=0,Width=0,Height=0}, grid {Width=620, Height=511}, sideways 0: scrolled into view)
+  Ctrl+V «PC1⇥x⏎» -> not taken; refused at 'Cap' line 1: [words pending #296]  ->  focus: grid  row 1/5 'Cap' value «PC1»
+  Ctrl+V «10o0⏎» -> not taken; refused at 'Easting' line 1: 'Easting' needs a number, not the text '10o0'.  ->  focus: grid  row 1/5 'Easting' value «1000.000»
+  Ctrl+V «P-05⇥P9⇥1⇥1⇥-2⇥-11.1⇥⇥PC9⏎P-01⇥P1⇥1⇥1⇥-2⇥-11.1⇥⇥PC1⏎» -> taken  ->  focus: grid  row 5/7 'Pile' value «P-05»
+Piles in the store: P-01|P1|1000|2000|-2|-11.1||PC1 ; P-02|P1|1003.6|2000|-2|-11.1||PC1 ; P-03|P1|1000|2003.5999999999999|-2|-11.1||PC1 ; P-04|P1|1003.6|2003.5999999999999|-2|-12||PC1
+WORDS ActionButton:Add pile
+  MARK row mark 1: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 1/Cut-off: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 1/Toe: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK row mark 2: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 2/Cut-off: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 2/Toe: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK row mark 3: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 3/Cut-off: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 3/Toe: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK row mark 4: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 4/Cut-off: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK cell mark 4/Toe: Warning: P-07 Warning (type P1, lengths 2, length1 9100, piles1 3, length2 10000, piles2 1) and 7 more cells
+  MARK row mark 5: Error: The key 'P-01' is also on row 5.
+  MARK cell mark 5/Pile: Error: The key 'P-01' is also on row 5.
+  MARK cell mark 5/Type: Warning: P9 is not a pile type in Pile types.
+  MARK cell mark 5/Cap: Warning: PC9 is not a pile cap in Pile caps.
+  MARK row mark 6: Error: The key 'P-01' is also on row 5.
+  MARK cell mark 6/Pile: Error: The key 'P-01' is also on row 5.
+STATUS rebarx.calculate=Calculate · inputs changed
+-- a row copied in the window (GetClipboardContent, the clipboard untouched) pasted on the «*» row
+selected 9
+copied: «P-01⇥×⇥P1⇥1000.000⇥2000.000⇥-2.00⇥-11.10⇥⇥PC1»
+  Ctrl+V «P-01⇥×⇥P1⇥1000.000⇥2000.000⇥-2.00⇥-11.10⇥⇥PC1» -> not taken; refused at 'Cap' line 1: [words pending #296]  ->  focus: grid  row 7/7 'Pile' value «»
+PAGE settings  ->  focus: PageTree '' node 'Settings'
+  (wheel: scrolled to «Project»)
+  click setting «Project»  ->  focus: grid Drawing sheet row 2/6 'Project/Value' value «»
+END
