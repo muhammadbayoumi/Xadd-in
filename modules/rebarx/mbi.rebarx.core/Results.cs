@@ -605,7 +605,8 @@ namespace mbi.rebarx.core
         /// The rings' lap as Settings asks for it, in bar diameters (<see cref="PilePreferences.LapInBars"/>): the typed lap, or
         /// the code's where it is blank, the same for every ring size. A ring's B meets it: B is this times the bar, rounded up
         /// to the dimension step where the schedule rounds as the code says (#1556), so B over the bar can be more. Sheet 2's
-        /// ring detail writes it after B, «LAP 770 mm (48Ø)» (the owner's answer on #1556, 2026-12-23).
+        /// ring detail writes it after B, «LAP 770 mm (48Ø)» (the owner's answer on #1556, 2026-12-23; written
+        /// with d since #1560).
         /// </summary>
         public double RingLapInBars { get; }
 

@@ -391,6 +391,106 @@ namespace mbi.rebarx.core
         /// <summary>K-05: the third bar, beside the lap.</summary>
         public const string Beside = "beside";
 
+        /// <summary>
+        /// K-04's suggestion (#1447, the owner's lap rise, -7965792946): the size, mm, of the bars below the size change, whose
+        /// lap with the run's bars it raises. The suggestion's keys, this one to <see cref="Longer"/>, are there only where
+        /// K-04 has a suggestion.
+        /// </summary>
+        public const string NextBar = "nextBar";
+
+        /// <summary>K-04's suggestion: how far the lap rises, mm, its zones' Lengths left as typed.</summary>
+        public const string Rise = "rise";
+
+        /// <summary>K-04's suggestion: where the raised lap starts, mm down the cage.</summary>
+        public const string RaisedFrom = "raisedFrom";
+
+        /// <summary>K-04's suggestion: where the raised lap ends, mm down the cage.</summary>
+        public const string RaisedTo = "raisedTo";
+
+        /// <summary>
+        /// K-04's suggestion: how many stock bars the run is cut from once the lap rises, one fewer than before (#1595's
+        /// review).
+        /// </summary>
+        public const string RaisedBars = "raisedBars";
+
+        /// <summary>K-04's suggestion: the change it makes in the type's kg a pile, negative where it saves steel.</summary>
+        public const string Kg = "kg";
+
+        /// <summary>
+        /// K-04's suggestion: how many runs, other than its own, it cuts from more stock bars, counted by their bar lines that
+        /// end alike, in one zone, from as many stock bars before and after. Each is numbered from 1, in mark order:
+        /// <see cref="LongerBar"/>, <see cref="LongerLines"/>, <see cref="LongerRun"/>, <see cref="LongerZone"/>,
+        /// <see cref="LongerEnd"/>, <see cref="LongerHeld"/> and <see cref="LongerBars"/>.
+        /// </summary>
+        public const string Longer = "longer";
+
+        /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: they stop at the end of its zone.</summary>
+        public const string Stops = "stop";
+
+        /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: their bar size changes at the end of its zone.</summary>
+        public const string ChangesSize = "size";
+
+        /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: they reach the cage bottom.</summary>
+        public const string ReachesBottom = "bottom";
+
+        /// <summary>The bar of the run <paramref name="j"/> that K-04's suggestion cuts from more stock bars: longerBar1 and on.</summary>
+        public static string LongerBar(int j)
+        {
+            return Numbered("longerBar", j);
+        }
+
+        /// <summary>How many bar lines of that run end alike: longerLines1 and on.</summary>
+        public static string LongerLines(int j)
+        {
+            return Numbered("longerLines", j);
+        }
+
+        /// <summary>That run's length, mm, after the suggestion: longerRun1 and on.</summary>
+        public static string LongerRun(int j)
+        {
+            return Numbered("longerRun", j);
+        }
+
+        /// <summary>
+        /// The longitudinal zone that run ends in, counted from 1, top down, among its type's zones: longerZone1 and on.
+        /// </summary>
+        public static string LongerZone(int j)
+        {
+            return Numbered("longerZone", j);
+        }
+
+        /// <summary>
+        /// How that run's lines end: <see cref="Stops"/>, <see cref="ChangesSize"/> or <see cref="ReachesBottom"/>: longerEnd1
+        /// and on.
+        /// </summary>
+        public static string LongerEnd(int j)
+        {
+            return Numbered("longerEnd", j);
+        }
+
+        /// <summary>
+        /// How many stock bars held that run before the suggestion, which then cuts it from more: longerHeld1 and on (#1595's
+        /// review).
+        /// </summary>
+        public static string LongerHeld(int j)
+        {
+            return Numbered("longerHeld", j);
+        }
+
+        /// <summary>
+        /// How many stock bars that run is cut from once the lap rises, more than <see cref="LongerHeld"/>: longerBars1 and on
+        /// (#1595's review; the owner's words, "cut from three stock bars instead of two", #1447 -7979059092).
+        /// </summary>
+        public static string LongerBars(int j)
+        {
+            return Numbered("longerBars", j);
+        }
+
+        private static string Numbered(string key, int j)
+        {
+            return key + j.ToString(CultureInfo.InvariantCulture);
+        }
+
         /// <summary>Where K-06's lap <paramref name="j"/> starts, counted from 1, top down: from1, from2 and on.</summary>
         public static string LapFrom(int j)
         {

@@ -40,6 +40,14 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void A_column_keeps_the_side_its_table_sets_and_only_a_side_there_is()
+        {
+            Assert.Equal(ColumnSide.Left, new ColumnSpec("Length", ColumnType.Number, false, side: ColumnSide.Left).Side);
+            Assert.Equal(ColumnSide.Right, new ColumnSpec("Type", ColumnType.Text, false, side: ColumnSide.Right).Side);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnSpec("Length", ColumnType.Number, false, side: (ColumnSide)7));
+        }
+
+        [Fact]
         public void A_value_finds_its_choice_in_the_columns_spelling()
         {
             var support = new ColumnSpec("Support", ColumnType.Choice, false, choices: new[] { " Abutment ", "Pier" });
