@@ -145,7 +145,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Contains("200", Lengths(Toe(PileSchedule.Build(project).Types.Single())));
         }
 
-        public static IEnumerable<object[]> Sizes() => new[] { 700.0, 900, 1200, 1500, 1750, 1900, 2000, 2200, 2500, 2700 }.Select(d => new object[] { d });
+        public static IEnumerable<object[]> Sizes() => new[] { 700.0, 900, 1200, 1500, 1750, 1900, 2000, 2150, 2200, 2500, 2700 }.Select(d => new object[] { d });
 
         [Theory]
         [MemberData(nameof(Sizes))]

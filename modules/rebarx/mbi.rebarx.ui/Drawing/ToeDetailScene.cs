@@ -134,9 +134,9 @@ namespace mbi.rebarx.ui.drawing
             return plan;
         }
 
-        // What stands left of the pile, mm: the dimensions and their words.
+        // What stands left of the pile, mm: the dimensions and their words, and 1 mm over them but in a narrow detail.
         private static double LeftOf(PileTypeSchedule type, Plan plan, bool narrow)
-            => Math.Max(LeastLeftMm, LineMm + WordsMm + 1 + new[] { Shaft(type, narrow) ?? "", DetailParts.Length(type.Cover), Pitch(type, plan)?.Words ?? "" }.Max(DetailParts.Width));
+            => Math.Max(LeastLeftMm, LineMm + WordsMm + (narrow ? 0 : 1) + new[] { Shaft(type, narrow) ?? "", DetailParts.Length(type.Cover), Pitch(type, plan)?.Words ?? "" }.Max(DetailParts.Width));
 
         // How far the callouts' first row stands over the cage's bottom, mm of paper: they end clear over the levels' texts.
         private static double Rows(PileTypeSchedule type, Plan plan, IReadOnlyList<LevelText> levels)
