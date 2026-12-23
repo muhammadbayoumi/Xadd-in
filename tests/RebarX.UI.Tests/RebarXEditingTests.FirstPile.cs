@@ -190,6 +190,38 @@ namespace RebarX.UI.Tests
                 });
             }
 
+            [Theory]
+            [InlineData("01200", RebarXContent.CagePage)]
+            [InlineData("1200", RebarXContent.CagePage)]
+            [InlineData("-", RebarXContent.PileTypesPage)]
+            public void The_key_goes_on_from_a_value_typed_again_as_it_was(string diameter, string page)
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TableEditor grid = FocusedGrid(rig);
+                    grid.CurrentCell = grid.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter)];
+                    if (diameter == "-") Press(rig, Keys.OemMinus);
+                    else Keyed(rig, diameter);
+                    GoToCage(rig);
+                    Assert.Equal(page, rig.Context.PagesShown.Last());
+                });
+            }
+
+            [Fact]
+            public void The_key_stays_on_a_row_with_a_value_and_no_name()
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, null, "900");
+                    GoToCage(rig);
+                    Assert.Equal(RebarXContent.PileTypesPage, rig.Context.PagesShown.Last());
+                });
+            }
+
             [Fact]
             public void The_undo_notice_closed_with_its_x_does_not_come_back_on_Cage()
             {

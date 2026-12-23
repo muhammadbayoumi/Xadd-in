@@ -687,7 +687,8 @@ namespace mbi.rebarx.ui
             {
                 object before = cell.Value;
                 string typed = cell.EditedFormattedValue as string ?? "";
-                if (!grid.EndEdit() || (Equals(cell.Value, before) && typed != (cell.FormattedValue as string ?? ""))) return;
+                bool changed = grid.IsCurrentCellDirty;
+                if (!grid.EndEdit() || (changed && cell.ErrorText.Length > 0 && Equals(cell.Value, before) && typed != (cell.FormattedValue as string ?? ""))) return;
             }
             string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type), typedIn = cell?.OwningColumn.Name;
             var row = cell?.OwningRow?.Tag as TableEditorRow;
@@ -695,7 +696,9 @@ namespace mbi.rebarx.ui
             _context?.Dispatcher?.Post(() =>
             {
                 if (_disposed) return;
-                if (mark.Length == 0) OpenCage(TypeForItsCage());
+                // A row with values and no name yet is no type to go on with, and another's Cage would take its bars.
+                if (mark.Length == 0 && (row == null || row.Values.Values.All(v => v.IsBlank))) OpenCage(TypeForItsCage());
+                else if (mark.Length == 0) return;
                 else if (Written(row, type) && Written(row, typedIn)) OpenCage(mark);
             });
         }
