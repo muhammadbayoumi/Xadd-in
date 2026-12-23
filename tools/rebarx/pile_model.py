@@ -135,7 +135,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/23"
+SCHEMA = "rebarx-pile-vectors/24"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -1532,8 +1532,7 @@ def schedule(case, suggest=True, rise=None):
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars,
-                              laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends),
-                              cages=[{"from": a, "to": b} for a, b in cages]))
+                              laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends)))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 
 
