@@ -359,6 +359,64 @@ namespace Platform.Tests.Window
             });
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_new_rows_words_go_while_the_cursor_or_a_typed_value_would_cut_them_and_come_back(bool marks)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowRowMarks = marks;
+                table.NewRowText = "New pile with words that run on past its first cell";
+                table.ShowNewRowLine = true;
+                var other = new TextBox { Dock = DockStyle.Top };
+                table.FindForm().Controls.Add(other);
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                Assert.True(editor.Focus());
+                Application.DoEvents();
+                Assert.True(editor.SelectionShown);
+                int star = editor.RowCount - 1;
+                int first = LeftOf(table, editor.Columns["Pile"]);
+                int second = LeftOf(table, editor.Columns["Length"]);
+                bool Words(int from, int to)
+                {
+                    using (Bitmap picture = Drawn(table)) return Inked(picture, table, star, from, to) > 0;
+                }
+
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(Words(second + 2, second + 40));
+
+                // The cursor on the first cell: the words do not go on after it in another colour.
+                editor.CurrentCell = editor.Rows[star].Cells["Pile"];
+                Assert.False(Words(second + 2, second + 40));
+
+                // On the next cell, which they run over: none before it, but the star where no column at the left has it.
+                Assert.True(DrawsTheRow(editor, () => editor.CurrentCell = editor.Rows[star].Cells["Length"]));
+                Assert.False(Words(first + 30, second - 2));
+                Assert.Equal(!marks, Words(first + 6, first + 25));
+
+                // Short words end before that cell, so they stay until a value is typed, and come back on Esc.
+                table.NewRowText = "N";
+                int from = marks ? first + 6 : first + 18;
+                Assert.True(Words(from, first + 40));
+                Assert.True(DrawsTheRow(editor, () => editor.BeginEdit(false)));
+                Assert.True(editor.IsCurrentCellInEditMode);
+                Assert.False(Words(from, first + 40));
+                Assert.True(DrawsTheRow(editor, () => { editor.CancelEdit(); editor.EndEdit(); }));
+                Assert.True(Words(from, first + 40));
+
+                // Without the keys the cursor is not drawn, so it cuts nothing.
+                table.NewRowText = "New pile with words that run on past its first cell";
+                Assert.False(Words(second + 2, second + 40));
+                Assert.True(other.Focus());
+                Application.DoEvents();
+                Assert.False(editor.SelectionShown);
+                Assert.True(Words(second + 2, second + 40));
+            });
+        }
+
         [Fact]
         public void Shift_and_Space_select_the_whole_row_where_no_column_at_the_left_does()
         {

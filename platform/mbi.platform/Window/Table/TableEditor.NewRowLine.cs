@@ -116,7 +116,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// A cell of the new-row line: its ground, and its part of the line's words, which start in the row's first cell and run
-        /// on over the blank cells after it. The line has no ×: there is no row yet to delete.
+        /// on over the blank cells after it. The line has no ×: there is no row yet to delete. The words go, and the star stays,
+        /// while they would be cut (<see cref="NewRowWordsCut"/>); no star is drawn under the box a cell is typed in.
         /// </summary>
         private void PaintNewRow(DataGridViewCellPaintingEventArgs e)
         {
@@ -126,6 +127,8 @@ namespace mbi.platform.window
             string words = RowHeadersVisible ? _newRowText : (NewRowMark + " " + _newRowText).TrimEnd();
             DataGridViewColumn first = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
             if (delete || string.IsNullOrEmpty(words) || first == null) return;
+            if (NewRowWordsCut(e.RowIndex, first, words)) words = RowHeadersVisible ? string.Empty : NewRowMark;
+            if (words.Length == 0 || (IsCurrentCellInEditMode && CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex))) return;
             bool selected = (e.State & DataGridViewElementStates.Selected) != 0 && !SelectionHiddenAt(e.RowIndex, e.ColumnIndex);
             int left = GetColumnDisplayRectangle(first.Index, false).Left + Side;
             var all = new Rectangle(left, e.CellBounds.Y, System.Math.Max(0, ClientSize.Width - left), e.CellBounds.Height - 1);
@@ -135,6 +138,17 @@ namespace mbi.platform.window
                                   TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix
                                   | TextFormatFlags.PreserveGraphicsClipping);
             e.Graphics.Restore(before);
+        }
+
+        // Whether something in the line would cut its words, so that a part of them reads as a value beside it: a cell of it is
+        // typed in, or the cursor shows on a cell they run over.
+        private bool NewRowWordsCut(int rowIndex, DataGridViewColumn first, string words)
+        {
+            if (CurrentCellAddress.Y != rowIndex) return false;
+            if (IsCurrentCellInEditMode) return true;
+            if (!SelectionShown) return false;
+            int right = GetColumnDisplayRectangle(first.Index, false).Left + Side + TextRenderer.MeasureText(words, Font).Width;
+            return GetColumnDisplayRectangle(CurrentCellAddress.X, false).Left < right;
         }
 
         // A «*» row: one the window added that holds no value and was never sent.

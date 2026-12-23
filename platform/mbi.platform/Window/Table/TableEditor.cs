@@ -735,6 +735,14 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc />
+        protected override void OnCurrentCellChanged(EventArgs e)
+        {
+            base.OnCurrentCellChanged(e);
+            // Within one row Windows draws the two cells alone, and the new row's words run over others too (#1698).
+            if (IsNewRowLineAt(CurrentCellAddress.Y)) InvalidateCurrentRow();
+        }
+
+        /// <inheritdoc />
         protected override void OnRowEnter(DataGridViewCellEventArgs e)
         {
             base.OnRowEnter(e);
