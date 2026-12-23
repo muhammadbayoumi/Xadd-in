@@ -76,8 +76,8 @@ namespace RebarX.Core.Tests
         /// <summary>Sheet 2's note on the spiral's end turns says what happens at the joint, and nothing of one in a single cage.</summary>
         [Theory]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.Lap,
-                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH OR A JOINT BETWEEN TWO CAGES IS NOT AN END."
-                    + "| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH OR"
+                    + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
         [InlineData(18000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.ClosingTurns,
@@ -85,7 +85,7 @@ namespace RebarX.Core.Tests
                     + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
-                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, AND THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, AND| THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
         [InlineData(9000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.")]
         public void The_note_on_end_turns_says_what_the_spirals_do_at_a_joint(double cage, SpiralEndTurns ends, SpiralAtCageJoint joint, string note)
@@ -93,8 +93,10 @@ namespace RebarX.Core.Tests
             Input input = Pile(cage);
             input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, spiralEndTurns: ends, projection: 40, bottomCover: 75, spiralAtCageJoint: joint);
             PileSchedule schedule = input.Build();
-            Assert.Equal(note.Split('|'), SheetNotes.Lines(schedule.Types[0], schedule.Preferences, new string[0])
-                                                    .Where(line => line.Contains("TURNS") || line.Contains("JOINT")));
+            string[] lines = SheetNotes.Lines(schedule.Types[0], schedule.Preferences, new string[0])
+                                       .Where(line => line.Contains("TURNS") || line.Contains("JOINT") || line.Contains("LOWER ONE")).ToArray();
+            Assert.Equal(note.Split('|'), lines);
+            Assert.All(lines, line => Assert.InRange(line.Length, 1, 101));       // the notes block's width
         }
 
         /// <summary>11.5 m: 500 over the limit. The notice gives the length that keeps one cage, and typing it does.</summary>

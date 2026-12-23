@@ -143,16 +143,19 @@ namespace mbi.rebarx.core
         private static IEnumerable<string> EndTurns(PilePreferences preferences, bool joint)
         {
             double turns = preferences.SpiralExtraTurns, closing = preferences.SpiralJointTurns;
-            yield return turns > 0
+            string ends = turns > 0
                 ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH "
-                  + (joint && closing == 0 ? "OR A JOINT BETWEEN TWO CAGES " : "") + "IS NOT AN END."
                 : "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
-            if (!joint) yield break;
-            string laps = "THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S";
-            yield return closing == 0
-                ? " AT A JOINT " + laps + "."
-                : " AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS, "
-                  + (preferences.SpiralLapsAtJoint ? "AND " + laps : "WITH NO LAP") + ".";
+            const string laps = "THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.";
+            // Broken here, as the notes block holds about 100 characters on a line and does not wrap them.
+            if (joint && closing == 0)
+                return new[] { turns > 0 ? ends + "OR" : ends, (turns > 0 ? " A JOINT BETWEEN TWO CAGES IS NOT AN END." : "") + " AT A JOINT " + laps };
+            var lines = new List<string> { turns > 0 ? ends + "IS NOT AN END." : ends };
+            if (!joint) return lines;
+            lines.Add(" AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS, "
+                      + (preferences.SpiralLapsAtJoint ? "AND" : "WITH NO LAP."));
+            if (preferences.SpiralLapsAtJoint) lines.Add(" " + laps);
+            return lines;
         }
 
         /// <summary>
