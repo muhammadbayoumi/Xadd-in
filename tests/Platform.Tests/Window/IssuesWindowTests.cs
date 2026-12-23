@@ -153,13 +153,6 @@ namespace Platform.Tests.Window
         }
 
         // No findings yet: the list shows its skeleton.
-        private sealed class NoFindings : mbi.platform.validation.IFindingsView
-        {
-            public mbi.platform.validation.FindingSet Current => mbi.platform.validation.FindingSet.Empty;
-
-            public event EventHandler<mbi.platform.validation.FindingsChanged> Changed { add { } remove { } }
-        }
-
         [Fact]
         public void The_issue_list_s_skeleton_pulses_where_Windows_animates_inside_windows_as_the_page_s_does()
         {
@@ -184,6 +177,8 @@ namespace Platform.Tests.Window
 
         private sealed class TestWindow : mbi.platform.hosting.ShellWindow
         {
+            public void Send(ref Message m) => WndProc(ref m);
+
             private readonly Form _owner;
 
             public TestWindow() : this(new Form { ShowInTaskbar = false })
@@ -204,6 +199,48 @@ namespace Platform.Tests.Window
             protected override void ShowCore(IWin32Window owner)
             {
             }
+        }
+
+        [Fact]
+        public void A_theme_and_a_DPI_change_reach_the_window_s_lists()
+        {
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi()))
+            using (FindingsList list = view.CreateFindingsList(new NoFindings(), null, null))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                WindowTheme dark = WindowTheme.From(PackRegistry.ClayDark);
+                Assert.NotEqual(dark.Background.ToArgb(), Light.Background.ToArgb());
+                view.ApplyTheme(dark);
+                Assert.Equal(dark.Background.ToArgb(), list.BackColor.ToArgb());
+                Assert.Equal(dark.Foreground.ToArgb(), list.Grid.DefaultCellStyle.ForeColor.ToArgb());
+
+                int before = list.Dpi;
+                IntPtr rect = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
+                try
+                {
+                    foreach (int i in new[] { 0, 1 }) System.Runtime.InteropServices.Marshal.WriteInt32(rect, i * 4, 0);
+                    System.Runtime.InteropServices.Marshal.WriteInt32(rect, 8, 900);
+                    System.Runtime.InteropServices.Marshal.WriteInt32(rect, 12, 600);
+                    // WM_DPICHANGED, as Windows sends it when the window goes to a screen of another scale.
+                    var m = Message.Create(window.Handle, 0x02E0, new IntPtr((192 << 16) | 192), rect);
+                    window.Send(ref m);
+                }
+                finally
+                {
+                    System.Runtime.InteropServices.Marshal.FreeHGlobal(rect);
+                }
+                Assert.NotEqual(192, before);
+                Assert.Equal(192, list.Dpi);
+            }
+        }
+
+        private sealed class NoFindings : mbi.platform.validation.IFindingsView
+        {
+            public mbi.platform.validation.FindingSet Current => mbi.platform.validation.FindingSet.Empty;
+
+            public event EventHandler<mbi.platform.validation.FindingsChanged> Changed { add { } remove { } }
         }
 
         private sealed class Bodies : mbi.platform.hosting.IShellContent

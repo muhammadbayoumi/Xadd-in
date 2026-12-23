@@ -171,6 +171,9 @@ namespace mbi.platform.window
         /// <summary>Whether a press of Check again waits for the set that answers it.</summary>
         internal bool CheckingAgain => _checkingAgain;
 
+        /// <summary>The DPI the list draws at, for a test.</summary>
+        internal int Dpi => _dpi;
+
         /// <summary>The list's rows, for a test.</summary>
         internal FindingsGrid Grid => _grid;
 
@@ -310,6 +313,16 @@ namespace mbi.platform.window
         {
             base.OnParentChanged(e);
             if (_stale && Parent != null && Visible && !IsDisposed) SafeFill();
+        }
+
+        /// <summary>
+        /// Says the words of tables never read once the list has its window, as Narrator hears nothing before it: they stand
+        /// from the open, so no set brings them (#1599, the UI lane's recheck of round 9).
+        /// </summary>
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (_unread && !RecreatingHandle) Announce(_options.Words.Unread);
         }
 
         /// <inheritdoc/>
@@ -633,7 +646,7 @@ namespace mbi.platform.window
                 }
                 (_state as Skeleton)?.SetTop(banners);
                 int rest = Math.Max(0, ClientSize.Height - y);
-                _grid.SetBounds(0, y, width, rest);
+                _grid.Place(new Rectangle(0, y, width, rest));
                 // 48: the session's own least height, so the empty state keeps its words at the shortest pane.
                 _state?.SetBounds(0, y, width, Math.Max(Px(48), rest));
             }
@@ -1040,6 +1053,16 @@ namespace mbi.platform.window
                 if (first != top) FirstDisplayedScrollingRowIndex = first;
             }
 
+            /// <summary>
+            /// Puts the grid in what the banners leave it. A banner that comes takes its height from the grid's foot, so the focused
+            /// row's ring is kept on screen here too, as at a set (#1438 round 9, the tests' review, blocker 1). Bounds that are
+            /// the grid's already move nothing.
+            /// </summary>
+            internal void Place(Rectangle bounds)
+            {
+                if (bounds != Bounds) KeepRing(() => SetBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+            }
+
             // Where the set's measuring starts: at the first row shown, or, where fewer than FewRows rows follow it, FewRows rows
             // from the end, as the grid then shows its last rows above it: the rows on screen are measured first, and none past
             // the end wraps to the list's start (round 8, review B optional 1).
@@ -1112,15 +1135,24 @@ namespace mbi.platform.window
                     if (!kept || (heights[i] > 0 && _given[was] != heights[i])) touched++;
                 }
                 if (touched > FewRows) return false;
+                // From the list's top, where the grid has no scroll to move as rows above the first row shown go or come. KeepPlace,
+                // which read the first row shown before this, puts it back.
+                if (FirstDisplayedScrollingRowIndex > 0) FirstDisplayedScrollingRowIndex = 0;
                 _items = after;
                 // The rows that went, from the last; then the rows that came, from the first: each index is then the one it ends at.
+                bool removed = false;
                 for (int i = before.Count - 1; i >= 0; i--)
                 {
                     if (afterAt.ContainsKey(before[i].Finding.Key)) continue;
-                    _given.RemoveAt(i);
+                    // The grid's row first: as it goes the grid takes its height off the total it keeps, and with the height gone
+                    // first it took the next row's. The scroll bar then ended short of the rows, and a view near the list's end
+                    // threw (#1438 round 9, the user's review).
                     Rows.RemoveAt(i);
+                    _given.RemoveAt(i);
+                    removed = true;
                 }
-                int changed = -1;
+                // Every row is read again where some went: each was laid out while the row before it still had its height here.
+                int changed = removed ? 0 : -1;
                 for (int i = 0; i < after.Count; i++)
                 {
                     if (!beforeAt.ContainsKey(after[i].Finding.Key))

@@ -1090,6 +1090,29 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void A_page_asked_for_opens_only_on_its_own_held_view_inside_the_dpi_block()
+        {
+            // As a tab: an Issues row's press opens its finding's page through its own window (#1438).
+            var host = HostWithViews();
+            var a = OpenOn(host, "stationx");
+            var b = OpenOn(host, "rebarx");
+
+            IShellPages pages = Assert.IsAssignableFrom<IShellPages>(a.Context);
+            a.Context.ShowPage("piles");
+            Assert.Equal(new[] { "enter", "view-page", "leave" }, _trail.Skip(_trail.Count - 3));
+            Assert.Equal(new[] { "piles" }, _views[0].PagesOpened);
+            Assert.Empty(_views[1].PagesOpened);
+
+            // No page named opens nothing, nor does a window no longer held; the other still opens its own.
+            pages.ShowPage(null);
+            _f.Made[0].Kill();
+            pages.ShowPage("piles");
+            Assert.Single(_views[0].PagesOpened);
+            b.Context.ShowPage("cage");
+            Assert.Equal(new[] { "cage" }, _views[1].PagesOpened);
+        }
+
+        [Fact]
         public void The_account_is_read_from_the_host_at_the_open_and_again_at_each_redraw()
         {
             // B2 (#807): the open shows who is signed in then, and a redraw shows who is signed in now.

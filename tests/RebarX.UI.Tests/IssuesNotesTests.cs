@@ -92,6 +92,26 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_press_that_cannot_reach_its_cell_says_what_stopped_it_and_what_to_do()
+        {
+            string zones = RebarXTables.LongitudinalZones.TableId, types = RebarXTables.PileTypes.TableId;
+            var tab = new RebarXIssuesTab(new Context(), new NoFindings(), RebarXContent.SectionOf, page => Titles[page],
+                                          tableId => tableId == zones ? "Longitudinal" : null, entity => TableGoTo.Gone, null);
+            Finding At(string table, string key) =>
+                new Finding("V-04", Severity.Error, "T", null, "zones", new[] { TableEntities.Cell(table, key, "Type") }, null, null);
+
+            Assert.Null(tab.WordsOf(TableGoTo.Shown, At(types, "P9")));
+            Assert.Equal("Row P9 is no longer in Pile types.", tab.WordsOf(TableGoTo.Gone, At(types, "P9")));
+            Assert.Equal("Pile types is still being read. Choose the issue again once its rows show.",
+                         tab.WordsOf(TableGoTo.Reading, At(types, "P9")));
+            Assert.Equal("The value being typed in Longitudinal isn't accepted. Correct it or press Esc, then choose the issue again.",
+                         tab.WordsOf(TableGoTo.EditOpen, At(zones, "P9")));
+            Assert.Equal("Row P9 isn't shown in Pile types.", tab.WordsOf(TableGoTo.Hidden, At(types, "P9")));
+            Assert.Equal("Row P9 isn't shown: its type is blank or not in Pile types. Give it a type from Pile types, then choose the issue again.",
+                         tab.WordsOf(TableGoTo.Hidden, At(zones, "P9")));
+        }
+
+        [Fact]
         public void A_zone_row_s_press_while_Cage_shows_Pile_types_says_why_and_what_to_do()
         {
             bool showsTypes = true;

@@ -580,6 +580,8 @@ namespace Platform.Tests.Window
                 // tab blank until the tables are read (#1599's shell read at round 9, new finding 1).
                 Assert.False(list.ShowsChecksFailed);
                 Assert.Empty(Descendants(list).OfType<BannerBar>());
+                // A screen reader hears them, as it heard the note they took the place of.
+                Assert.Equal(FindingsListWords.Default.Unread, list.LastAnnouncement);
 
                 // The tables are read at last: the list waits for the checks, as at a first showing, and says it once the wait
                 // is over.
@@ -872,6 +874,169 @@ namespace Platform.Tests.Window
                 Assert.True(Until(() => list.Grid.Settled));
                 Assert.Equal(last, list.Grid.CurrentCellAddress.Y);
                 Assert.True(RingInView(list), "the ring is on screen after");
+            }
+        }
+
+        [Fact]
+        public void A_set_that_clears_rows_while_the_list_stands_at_its_end_takes_every_row_away_with_nothing_thrown()
+        {
+            // Thirteen rows of ordinary heights, scrolled to the last, three of which go: the grid moved its scroll by heights
+            // read one row off, past what its scroll bar allows, and threw (#1438 round 9, the user's review).
+            int[] heights = { 129, 60, 60, 129, 110, 85, 85, 60, 129, 85, 110, 85, 110 };
+            foreach (int height in new[] { 200, 240, 300, 340 })
+                SetsAtTheEnd(height, Enumerable.Range(0, 13).ToDictionary(i => Name(i), i => heights[i]), Enumerable.Range(0, 13), current: 4,
+                             after: new[] { Enumerable.Range(0, 13).Except(new[] { 1, 2, 7 }) });
+        }
+
+        [Fact]
+        public void Sets_of_any_rows_while_the_list_stands_at_its_end_leave_it_whole_with_nothing_thrown()
+        {
+            // Few rows come and go at each set, at random from a fixed seed, so a failure is met again.
+            var random = new Random(1438);
+            int[] ordinary = { 41, 60, 85, 110, 129 };
+            Dictionary<string, int> heights = Enumerable.Range(0, 100).ToDictionary(i => Name(i), i => ordinary[random.Next(ordinary.Length)]);
+            foreach (int height in new[] { 200, 300 })
+            {
+                var sets = new List<IEnumerable<int>>();
+                List<int> rows = Enumerable.Range(0, 100).Where(i => random.Next(3) == 0).ToList();
+                List<int> first = rows;
+                for (int n = 0; n < 60; n++)
+                {
+                    rows = rows.Where(i => random.Next(6) > 0).Union(Enumerable.Range(0, 5).Select(i => random.Next(100))).OrderBy(i => i).ToList();
+                    sets.Add(rows);
+                }
+                SetsAtTheEnd(height, heights, first, current: 4, after: sets);
+            }
+        }
+
+        // Raises each set with the list scrolled to its last row, and says of each that every row stands and nothing threw.
+        private static void SetsAtTheEnd(int height, IReadOnlyDictionary<string, int> heights, IEnumerable<int> first, int current,
+                                         IEnumerable<IEnumerable<int>> after)
+        {
+            var log = new Errors();
+            var thrown = new List<Exception>();
+            ThreadExceptionEventHandler onThrown = (s, e) => thrown.Add(e.Exception);
+            Application.ThreadException += onThrown;
+            var findings = new Findings();
+            try
+            {
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(355, height) })
+                using (FindingsList list = ListOn(form, findings, new FindingsListOptions(null, "Failed.", "Failed.", null, log)))
+                {
+                    list.Grid.HeightOf = (item, width) => heights[item.Finding.Title];
+                    findings.Raise(Set(false, Titled(first.Select(Name))));
+                    Assert.True(Until(() => list.Grid.Settled));
+                    list.Grid.CurrentCell = list.Grid.Rows[current].Cells[0];
+                    foreach (IEnumerable<int> set in after)
+                    {
+                        list.Grid.FirstDisplayedScrollingRowIndex = list.Grid.Rows.Count - 1;
+                        string[] titles = set.Select(Name).ToArray();
+                        findings.Raise(Set(false, Titled(titles)));
+                        Application.DoEvents();
+                        Assert.Empty(log.Thrown);
+                        Assert.Empty(thrown);
+                        Assert.Null(list.Note);
+                        Assert.Equal(titles, list.Shown.Select(f => f.Title));
+                        Assert.Equal(titles.Length, list.Grid.Rows.Count);
+                        Assert.Equal(titles.Select(t => heights[t]), Enumerable.Range(0, titles.Length).Select(i => list.Grid.Rows[i].Height));
+                    }
+                }
+            }
+            finally
+            {
+                Application.ThreadException -= onThrown;
+            }
+        }
+
+        private sealed class Errors : mbi.platform.modules.IModuleLog
+        {
+            public List<Exception> Thrown { get; } = new List<Exception>();
+
+            public void Info(string message) { }
+
+            public void Warning(string message) { }
+
+            public void Error(string message, Exception exception = null) => Thrown.Add(exception);
+        }
+
+        [Theory]
+        [InlineData(false, 600)]
+        [InlineData(true, 600)]
+        [InlineData(false, 340)]
+        [InlineData(true, 340)]
+        public void A_banner_that_comes_over_the_rows_keeps_the_focused_row_s_ring_on_screen(bool failed, int width)
+        {
+            // The focus on the last row shown whole, then a banner: a press that couldn't go, or checks that failed. The banner
+            // takes the grid's height from its foot, where the ring is (#1438 round 9, the tests' review, blocker 1).
+            const string long_ = "The value being typed in Longitudinal isn't accepted. Correct it or press Esc, then choose the issue again.";
+            Finding[] rows = Titled(Enumerable.Range(0, 100).Select(Name));
+            var findings = new Findings();
+            var options = new FindingsListOptions(null, long_, long_, () => { });
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(width, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                findings.Raise(Set(false, rows));
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.True(list.Grid.Focus());
+                list.Grid.FirstDisplayedScrollingRowIndex = 40;
+                int last = 40 + list.Grid.DisplayedRowCount(false) - 1;
+                list.Grid.CurrentCell = list.Grid.Rows[last].Cells[0];
+                Application.DoEvents();
+                Assert.True(RingInView(list), "the ring is on screen before");
+                if (failed) findings.Raise(Set(true, rows));
+                else list.Say(long_);
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(last, list.Grid.CurrentCellAddress.Y);
+                Assert.True(RingInView(list), "the ring is on screen under the banner");
+                // Just far enough: one row more above would not fit.
+                int top = list.Grid.FirstDisplayedScrollingRowIndex;
+                Assert.True(top > 40);
+                Assert.True(Enumerable.Range(top - 1, last - top + 2).Sum(i => list.Grid.GivenHeight(i)) > list.Grid.ClientSize.Height);
+
+                // No room for a row at all, and room again: nothing throws, and the row keeps the focus.
+                form.Height = 60;
+                form.Height = 400;
+                Application.DoEvents();
+                Assert.Equal(last, list.Grid.CurrentCellAddress.Y);
+            }
+        }
+
+        [Fact]
+        public void The_rows_stand_Errors_first_then_Warnings_then_Info_each_by_its_title()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Found("A info", Severity.Info, "1"), Found("D warning", Severity.Warning, "2"),
+                                   Found("Z error", Severity.Error, "3"), Found("C warning", Severity.Warning, "4"),
+                                   Found("Y error", Severity.Error, "5")));
+                Assert.Equal(new[] { "Y error", "Z error", "C warning", "D warning", "A info" }, list.Shown.Select(f => f.Title));
+            }
+        }
+
+        [Fact]
+        public void A_click_on_a_row_chooses_its_finding_and_one_on_a_row_that_goes_nowhere_chooses_none()
+        {
+            var findings = new Findings();
+            var options = new FindingsListOptions(f => f.Title != "C", "Failed, rows under it.", "Failed, no rows.", null);
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings, options))
+            {
+                var chosen = new List<string>();
+                list.Chosen += (s, e) => chosen.Add(e.Finding.Title);
+                findings.Raise(Set(false, Found("A", key: "1"), Found("B", key: "2"), Found("C", key: "3")));
+                Assert.True(Until(() => list.Grid.Settled));
+                form.Activate();
+                foreach (int row in new[] { 1, 2, 0 })
+                {
+                    // Windows' own press and release on the row, at its middle.
+                    Rectangle cell = list.Grid.GetRowDisplayRectangle(row, true);
+                    var at = (IntPtr)(((cell.Top + cell.Height / 2) << 16) | (cell.Left + cell.Width / 2));
+                    SendMessage(list.Grid.Handle, 0x0201, (IntPtr)1, at);
+                    SendMessage(list.Grid.Handle, 0x0202, IntPtr.Zero, at);
+                }
+                Assert.Equal(new[] { "B", "A" }, chosen);
             }
         }
 
