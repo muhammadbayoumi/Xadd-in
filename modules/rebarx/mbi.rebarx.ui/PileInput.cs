@@ -20,6 +20,8 @@ namespace mbi.rebarx.ui
     /// - a mark as Excel shows it, a number in it as the platform writes its key, and an error as "";
     /// - an option left blank as its choice numbered 0, the recommended one (#278 item 11), and an option that holds none
     ///   of its choices as a number outside them, which V-01 refuses, so a mistyped option never becomes the default.
+    /// - a TRUE or FALSE box left blank as the one a new project is made with, and a box that holds neither as null, which
+    ///   V-01 refuses as it does an option outside its choices (#1556);
     /// - a type's cover or pile count left blank as null: the core then takes the cover in Settings, and counts the
     ///   type's rows in Piles (R1b, #310 issuecomment-7747486697);
     /// - a zone's From and To, which no table holds, from the lengths of its type's zones in the order of their No.: each
@@ -172,7 +174,7 @@ namespace mbi.rebarx.ui
                     Option<LapClearSpacing>(PileTables.LapClearSpacing, setting),
                     Option<RingDistribution>(PileTables.RingDistribution, setting),
                     Option<SpiralEndTurns>(PileTables.SpiralEndTurns, setting),
-                    Option<CutLengthRounding>(PileTables.CutLengthRounding, setting),
+                    Flag(PileTables.RoundAsCode, setting, blank: PilePreferences.DefaultRoundAsCode),
                     Option<BarShapeReference>(PileTables.BarShapeReference, setting),
                     Option<KeyPlanPiles>(PileTables.KeyPlanPiles, setting),
                     Number(setting(PileTables.Cover)),
@@ -461,6 +463,18 @@ namespace mbi.rebarx.ui
 
         private static T Option<T>(string column, Func<string, CellValue> setting) where T : struct, Enum
             => Option<T>(PileTables.Settings, column, setting);
+
+        /// <summary>
+        /// A TRUE or FALSE cell of Settings (#1556): as typed, and a blank as <paramref name="blank"/>, what creation writes.
+        /// Any other value, a text "FALSE" too, is null: the platform names it as wrong ("needs TRUE or FALSE"), the page draws
+        /// the box as neither, and the core refuses it (V-01) and stops every bar, so no guess becomes a schedule.
+        /// </summary>
+        private static bool? Flag(string column, Func<string, CellValue> setting, bool blank)
+        {
+            CellValue cell = setting(column);
+            if (cell.IsBlank) return blank;
+            return cell.Kind == CellKind.Boolean ? cell.Boolean : (bool?)null;
+        }
 
         /// <summary>An option cell of a row: blank takes the choice numbered 0, and a text none of its choices is refused by the core (V-01).</summary>
         private static T Option<T>(string table, string column, Func<string, CellValue> cells) where T : struct, Enum

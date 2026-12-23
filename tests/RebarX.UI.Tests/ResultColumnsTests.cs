@@ -223,8 +223,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("4175, 4225") }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
-        // Main bars of 25 mm, then 22: two ring marks, which Settings' 25 mm rounding gives one cut length. The zone shows that
-        // length once, as a number, not twice in words (#1607's gate, tests SHOULD-1).
+        // Main bars of 25 mm, then 22: two ring marks, which the code's 25 mm rounding gives one cut length (the box beside the code,
+        // ticked, #1556). The zone shows that length once, as a number, not twice in words (#1607's gate, tests SHOULD-1).
         [Fact]
         public void A_ring_zone_of_two_marks_of_one_cut_length_shows_one_number()
         {
@@ -237,7 +237,9 @@ namespace RebarX.UI.Tests
         }
 
         // Two ring zones meet at 10,000 mm: the lower zone's first ring there is left out, since the upper zone's last ring
-        // is there (PileScheduleBuilder.RingPositions), so each zone's rings are its own.
+        // is there (PileScheduleBuilder.RingPositions), so each zone's rings are its own. The ring inside the 25 mm bars is
+        // 976 mm across, which the code's rounding takes down to 975 (#1556, the owner's own example): it is cut 3975 long,
+        // where 976 gave 4000.
         [Fact]
         public void Two_ring_zones_each_show_their_own_rings()
         {
@@ -246,7 +248,7 @@ namespace RebarX.UI.Tests
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
-            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromNumber(4000) },
+            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromNumber(3975) },
                          Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
@@ -265,7 +267,7 @@ namespace RebarX.UI.Tests
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
-            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3950, 4000") },
+            Assert.Equal(new[] { CellValue.FromNumber(3950), CellValue.FromText("3950, 3975") },
                          Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
         }
 
@@ -287,7 +289,7 @@ namespace RebarX.UI.Tests
                     Assert.Equal(CellValue.FromText(Cell(10) + " (last " + Cell(1250) + ")"),
                                  Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads)[0]);
                     reads = BoundaryRings();
-                    Assert.Equal(CellValue.FromText(Cell(3950) + ", " + Cell(4000)),
+                    Assert.Equal(CellValue.FromText(Cell(3950) + ", " + Cell(3975)),
                                  Values(Results(reads), PileTables.Rings, RebarXResults.CutLength, reads)[1]);
                 }
             }
