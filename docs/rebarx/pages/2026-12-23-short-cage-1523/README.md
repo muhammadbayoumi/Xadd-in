@@ -47,6 +47,10 @@ python -X utf8 -P build.py --model model.json --work . --out index.html > questi
 The shaft below the cage is drawn shortened by a break line, with CAGE BOTTOM, TOE and the unreinforced length. Where piles of
 one type have different toes, one line gives the range, from the highest to the deepest.
 
-**The build's spec** is on #1523, comment -7984394201, in two parts: the core's toes, then sheet 2. It adds one number that was not on the
-page: the shaft is drawn where 500 mm or more is left below the cage, the session's own. An ordinary cage also stops 75 to
-100 mm above its toe.
+**The build's spec** is on #1523, comment -7984394201, in two parts: the core's toes, then sheet 2.
+
+The coordinator ruled what is written for what is left below the cage (2026-12-23). None of it was on the page:
+
+- the type's bottom cover or less: nothing;
+- more than that, under 500 mm: today's drawing, and one line of words with the toe and the unreinforced length;
+- 500 mm or more: the shaft with its break line.

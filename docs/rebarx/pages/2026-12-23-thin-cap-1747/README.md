@@ -41,8 +41,18 @@ python -X utf8 -P assemble.py  # build.py, from #1560's page builder and part174
 python -X utf8 -P build.py --model model.json --work . --out index.html > question.json
 ```
 
-Waits on muhammadbayoumi/Xadd-in#1747: the owner's two answers, asked by the coordinator (#328).
+## The owner's answers: #1747 is settled
 
-## Not done yet
+2026-12-23, word for word:
 
-- The owner's answers, recorded on #1747, and the build's spec.
+> «A تحذير» (#1747 -7984312744)
+
+> «E والمثني بعدين» (#1747 -7984511163)
+
+The finding is a Warning, and sheet 2 and the BBS still come out. It gives the most the bars can project, if the designer confirms
+the anchorage, or a thicker cap. The recommendation for the second question was C, which is E without the bent bar.
+
+- **The build's spec,** the finding only, is on #1747, comment -7984594053.
+- **The bent bar** is #1764, for later.
+- RebarX holds no cover for the cap. Settings' Cover and Bottom cover are the pile's own, so the finding uses the codes' values. A cap
+  cover added later would win over them (the coordinator's ruling).
