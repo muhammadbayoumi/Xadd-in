@@ -124,6 +124,13 @@ namespace mbi.rebarx.ui
             }),
         };
 
+        /// <summary>
+        /// The Drawing sheet section's row for the title block's legal owner (#1557), to stand right after Project: the two are
+        /// the title block's own, and the names after them are the people who sign it. No section holds it until the sheets
+        /// print it (#1557 part c), when the table gets its column. Its Source is blank until #296 writes the window's words.
+        /// </summary>
+        internal static RecordRow LegalOwnerRow { get; } = RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null);
+
         private static RecordRow Row(string core, string source = null) =>
             RecordRow.Column(RebarXTables.HeaderOf(PileTables.Settings, core), source);
     }
