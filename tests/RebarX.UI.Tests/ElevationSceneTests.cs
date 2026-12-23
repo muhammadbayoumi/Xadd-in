@@ -1474,7 +1474,7 @@ namespace RebarX.UI.Tests
             // the rounding is the core's, tested there (CodeRoundingTests).
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
-                                                              ringDistribution: ringDistribution), new[] { type },
+                                                              ringDistribution: ringDistribution, maxLiftedCageLength: Example.AnyCage), new[] { type },
                                           longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, cutOff1, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, cutOff2, toe + cutOff2 - cutOff1, cap: cap) },
                                           capThickness.HasValue ? new[] { new PileCapRow(0, "PC1", capThickness.Value) } : null);

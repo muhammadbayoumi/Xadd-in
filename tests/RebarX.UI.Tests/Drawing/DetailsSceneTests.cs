@@ -143,7 +143,7 @@ namespace RebarX.UI.Tests.Drawing
         public void A_ring_details_lap_writes_its_B_then_the_lap_settings_ask_for(double bar, bool roundAsCode, double b, string words)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 48, 100, roundAsCode: roundAsCode, cover: 75),
+                new PilePreferences(12000, 60, 60, 48, 100, roundAsCode: roundAsCode, cover: 75, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },

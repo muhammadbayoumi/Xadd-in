@@ -1241,10 +1241,13 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None):
     dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556). Where two
     zones meet, one runs on by the lap between them (spiral_laps, #1214). Each cage has its own spiral (#1222): a zone is cut at
     the foot of the upper cage, `joints`, whose spiral runs on past it by one lap, by the larger bar, and covers the main bars'
-    lap; the lower cage's starts there. There are no closing turns at a joint («تداخل 60Ø فقط»).
+    lap; the lower cage's starts there. `spiralAtCageJoint` puts 1.5 closing turns on each side of a joint, with the lap or in
+    its place; "Lap", the default, has none («تداخل 60Ø فقط»).
     `out` takes each zone's spiral_ends (#1841), one for its parts in every cage."""
     lap_of = lap_for(s, "spiral")
     extra = 1.5 if s["spiralEndTurns"] == "OneAndAHalf" else 0.0
+    option = s.get("spiralAtCageJoint", "Lap")
+    closing = 0.0 if option == "Lap" else 1.5
     bars = []
     zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones if z["to"] > FIRST_TRANSVERSE + TOL]
     whole, zones = zones, []
@@ -1260,7 +1263,7 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None):
         mine = [i for i, z in enumerate(zones) if sum(z["from"] > at - TOL for at in joints) == cage]
         for i, lap in zip(mine, spiral_laps([zones[i] for i in mine], s)):
             on[i] = lap
-        if mine[-1] + 1 < len(zones):
+        if mine[-1] + 1 < len(zones) and option != "ClosingTurns":
             on[mine[-1]] += lap_mm(s, "spiral", max(zones[mine[-1]]["bar"], zones[mine[-1] + 1]["bar"]))
     for i, z in enumerate(zones):
         ds, pitch = z["bar"], z["pitch"]
@@ -1273,7 +1276,8 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None):
         around = math.pi * dc
         per_turn = math.sqrt(around * around + pitch * pitch)
         turns = (z["to"] - z["from"]) / pitch + (extra if i == 0 else 0.0) + (extra if i == len(zones) - 1 else 0.0) \
-            + on[i] / per_turn
+            + on[i] / per_turn \
+            + closing * sum(1 for at in joints for end in ([z["from"]] if i else []) + [z["to"]] if abs(end - at) <= TOL)
         total = turns * per_turn
         n, full, last = pieces(total, stock, lap_of(ds), step)
         if out is not None:
@@ -1564,13 +1568,13 @@ def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, mi
                 added="OneLapAbove", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
                 round_as_code=True, shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0,
-                stopping="None", stopping_length=None, stagger="OnePointThreeLaps", lifted=None):
+                stopping="None", stopping_length=None, stagger="OnePointThreeLaps", lifted=None, joint="Lap"):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, barPastSizeChange=past_size,
                 addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns,
                 roundAsCode=round_as_code, barShapeReference=shapes, projection=projection, embedment=embedment,
                 bottomCover=bottom_cover, barsPastZoneChange=stopping, barsPastZoneChangeLength=stopping_length,
-                bundleLapStagger=stagger, maxLiftedCageLength=lifted)
+                bundleLapStagger=stagger, maxLiftedCageLength=lifted, spiralAtCageJoint=joint)
 
 
 def cases():
@@ -2692,6 +2696,9 @@ def cage_cases():
             ("just-over", "12,499 typed: two cages, and no K-11, for the limit is not blank.", warned_pile(cage=11500.0, lifted=12499.0)),
             ("over-limit", "8,000 typed on a cage of 10,000: K-12, and the bars as they were, 700.0 kg.", warned_pile(lifted=8000.0)),
             ("three", "30 m: three cages, two joints.", warned_pile(cage=30000.0)),
+            ("closing-turns", "18 m with closing turns at the joint and no lap: 1.5 turns on each cage's spiral.",
+             warned_pile(cage=18000.0, joint="ClosingTurns")),
+            ("lap-and-closing-turns", "The same with the lap as well.", warned_pile(cage=30000.0, joint="LapAndClosingTurns")),
             ("two-bars", "40 m with 23,000 typed: each cage gathers two stock bars, 22,500.", warned_pile(cage=40000.0, lifted=23000.0)),
             ("limit-refused", "A limit of -1 is read as blank.", warned_pile(cage=18000.0, lifted=-1.0)),
             ("added", "4 bars added at 7,000 cross the joint: 4,000 and 8,500 (#1511).",

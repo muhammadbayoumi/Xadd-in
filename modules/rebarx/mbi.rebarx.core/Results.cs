@@ -530,7 +530,7 @@ namespace mbi.rebarx.core
     /// <summary>
     /// The extra turns that anchor a spiral at one of its ends, as <see cref="PilePreferences.SpiralEndTurns"/> sets them, and
     /// where they stand (#1841). They touch each other, so they are as deep as their number times the spiral's bar, from the
-    /// spiral's end inward. ACI 318M-25 25.7.3.4 gives the number and not the place: turns that touch are RebarX's own choice,
+    /// spiral's end inward, and no deeper than the zone, or its part in the cage, that they are in. ACI 318M-25 25.7.3.4 gives the number and not the place: turns that touch are RebarX's own choice,
     /// and the steel does not depend on it, as each is counted as long as a turn of the zone.
     /// </summary>
     public sealed class SpiralExtraTurns
@@ -634,7 +634,10 @@ namespace mbi.rebarx.core
         /// </summary>
         public double? SpiralLap { get; }
 
-        /// <summary><see cref="SpiralLap"/> in diameters of the zone's bar; null where it is.</summary>
+        /// <summary>
+        /// <see cref="SpiralLap"/> in diameters of the zone's bar; null where it is. A blank lap raised to its least length gives
+        /// more than Settings asks for: 50 for H6's 300 mm, which sheet 2's note writes as 48d, MIN. 300 mm.
+        /// </summary>
         public double? SpiralLapInBars { get; }
 
         /// <summary>

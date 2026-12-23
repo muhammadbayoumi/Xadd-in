@@ -40,6 +40,7 @@ namespace RebarX.Core.Tests
                 { "BarsPastZoneChangeLength", "BarsPastZoneChangeLength" },
                 { "BundleLapStagger", "BundleLapStagger" },
                 { "MaxLiftedCageLength", "MaxLiftedCageLength" },
+                { "SpiralAtCageJoint", "SpiralAtCageJoint" },
                 { "LapClearSpacing", "LapClearSpacing" },
                 { "RingDistribution", "RingDistribution" },
                 { "SpiralEndTurns", "SpiralEndTurns" },
@@ -173,6 +174,7 @@ namespace RebarX.Core.Tests
                 { "TestPileTitle", "TestPileType=0, PileTypeTestPile=1" },
                 { "SettingOutPiles", "KeyPlanPiles=0, Project=1, Type=2" },
                 { "CoordinateGrid", "Wgs84UtmZone38N=0" },
+                { "SpiralAtCageJoint", "Lap=0, ClosingTurns=1, LapAndClosingTurns=2" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

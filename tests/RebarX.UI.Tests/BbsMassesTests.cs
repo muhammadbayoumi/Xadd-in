@@ -295,7 +295,7 @@ namespace RebarX.UI.Tests
         public void No_type_written_leaves_no_total_by_size_and_a_total_of_zero_by_type()
         {
             // P1 has no Diameter (V-01), so none of its bars can be made.
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100),
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", double.NaN, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
@@ -315,7 +315,7 @@ namespace RebarX.UI.Tests
         public void A_project_of_no_type_leaves_both_tables_without_a_total_row()
         {
             // No row in any table: the schedule holds no type, so neither table has a row.
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100), new PileTypeRow[0], new LongitudinalZoneRow[0],
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, maxLiftedCageLength: Example.AnyCage), new PileTypeRow[0], new LongitudinalZoneRow[0],
                                           new SpiralZoneRow[0], new RingZoneRow[0], new PileRow[0]);
 
             BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(PileSchedule.Build(project)));
@@ -452,7 +452,7 @@ namespace RebarX.UI.Tests
             return PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 60, 48, 48, 100, cover: 75, projection: 40, embedment: 75, bottomCover: double.NaN,
                                     barShapeReference: BarShapeReference.Bs8666Of2020, concreteGrade: "C35/45", steelGrade: "B500B",
-                                    barsPastZoneChange: past),
+                                    barsPastZoneChange: past, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "C", 1200, null, 20000, null) },
                 new[] { new LongitudinalZoneRow(0, "C", 0, 12000, 18, 25), new LongitudinalZoneRow(1, "C", 12000, 20000, 12, 25) },
                 new[] { new SpiralZoneRow(0, "C", 0, 4000, 12, 100), new SpiralZoneRow(1, "C", 4000, 20000, 12, 150) },
@@ -576,7 +576,7 @@ namespace RebarX.UI.Tests
             }
             // BS 8666:2005, the edition the cases were chosen under (#1449): under 2020 the rings' 25 mm more (#1555) makes the
             // Mass over two and three piles print as one pile's unrounded mass, and the cases no longer tell the rules apart.
-            var preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005);
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005, maxLiftedCageLength: Example.AnyCage);
             return PileSchedule.Build(new PileProject(preferences, types, longitudinal, spiral, rings, rows));
         }
     }

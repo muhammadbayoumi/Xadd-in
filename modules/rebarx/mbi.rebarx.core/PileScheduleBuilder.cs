@@ -2298,7 +2298,8 @@ namespace mbi.rebarx.core
         /// above it makes no turn, and the spiral's top end is then the next zone's. Where two zones meet, one of them runs on by
         /// the lap with the other (<see cref="SpiralLaps"/>, #1214), more turns of its own. Each of <paramref name="cages"/> has
         /// its own spiral (#1222): a zone is cut at the foot of the upper cage, whose spiral runs on past it by one lap; the lower
-        /// cage's starts there, and there are no closing turns at a joint («تداخل 60Ø فقط»).
+        /// cage's starts there. Neither has closing turns there («تداخل 60Ø فقط») unless Settings asks for them, with the lap or
+        /// in its place (<see cref="mbi.rebarx.core.SpiralAtCageJoint"/>).
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
                                                 Dictionary<PileZoneRow, SpiralHelix> results, List<Piece> cages)
@@ -2333,6 +2334,7 @@ namespace mbi.rebarx.core
                 double outside = DimensionUp(inner + 2 * ds);
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
                 double turns = (to - from) / pitch + (i == 0 ? extra : 0) + (i == parts.Count - 1 ? extra : 0)
+                               + _preferences.SpiralJointTurns * ((i > 0 && AtJoint(joints, from) ? 1 : 0) + (AtJoint(joints, to) ? 1 : 0))
                                + laps[i] / perTurn;
                 double total = turns * perTurn;
                 double lap = LapLength(BarRole.Spiral, ds);
@@ -2366,7 +2368,7 @@ namespace mbi.rebarx.core
         /// starts one lap above the boundary, whether the pitch changes or not. Where the bar size changes, the lap's bar and
         /// side are the longitudinal bars': the larger bar's lap, and the larger or the smaller bar runs on, down or up
         /// (<see cref="mbi.rebarx.core.BarPastSizeChange"/>). At a cage joint the upper spiral always runs on, by the larger
-        /// bar's lap, over the main bars' lap (#1222).
+        /// bar's lap, over the main bars' lap, or has no lap where Settings asks for closing turns alone (#1222).
         /// </summary>
         private double[] SpiralLaps(List<(PileZoneRow Zone, double From, double To)> zones, List<double> joints)
         {
@@ -2374,11 +2376,15 @@ namespace mbi.rebarx.core
             for (int i = 1; i < zones.Count; i++)
             {
                 double above = zones[i - 1].Zone.Bar, below = zones[i].Zone.Bar;
-                bool upperRunsDown = joints.Any(j => Math.Abs(j - zones[i].From) <= Tol) || above != below && UpperRunsOn(above, below);
+                bool joint = AtJoint(joints, zones[i].From);
+                if (joint && !_preferences.SpiralLapsAtJoint) continue;
+                bool upperRunsDown = joint || above != below && UpperRunsOn(above, below);
                 laps[upperRunsDown ? i - 1 : i] += LapLength(BarRole.Spiral, Math.Max(above, below));
             }
             return laps;
         }
+
+        private static bool AtJoint(List<double> joints, double level) => joints.Any(j => Math.Abs(j - level) <= Tol);
 
         /// <summary>
         /// Where a spiral or ring zone's first bar sits, mm down from the pile head: the zone's start, and no less than

@@ -611,7 +611,7 @@ namespace RebarX.UI.Tests
                     "The blank laps are those of f'c 32 MPa. Type a pair, such as C30/37, to give the cylinder's.")]
         public void A_grade_the_blank_laps_could_not_take_as_typed_has_words(string steel, string concrete, string title, string detail)
         {
-            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),
+            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: Example.AnyCage),
                                           new PileTypeRow[0], new LongitudinalZoneRow[0], new SpiralZoneRow[0], new RingZoneRow[0], new PileRow[0]);
             Issue issue = Assert.Single(PileSchedule.Build(project).Issues);
 
@@ -626,7 +626,7 @@ namespace RebarX.UI.Tests
                              + "Use longer stock, smaller bars or pairs.")]
         public void A_bundle_of_three_s_short_lap_has_words_with_what_to_do(string steel, string expected)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel),
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel, maxLiftedCageLength: Example.AnyCage),
                                           new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) },
                                           new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
                                           new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);

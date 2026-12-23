@@ -206,6 +206,28 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_typed_lap_no_bar_can_be_cut_with_gives_the_blank_s()
+        {
+            // 1,300 diameters of T10 are 13,000 mm, longer than the stock bar: the bars are cut with the blank's lap (K-01).
+            CageZone zone = Zone(new Input { Preferences = Input.With(lapSpiral: 1300) }.Build(), PileTables.Spiral, 0);
+
+            double blank = Input.With(lapSpiral: double.NaN).LapLength(BarRole.Spiral, 10);
+            Assert.Equal(blank, zone.SpiralLap.Value, 9);
+            Assert.Equal(blank / 10, zone.SpiralLapInBars.Value, 9);
+        }
+
+        [Fact]
+        public void The_toe_s_extra_turns_stay_inside_a_short_last_zone()
+        {
+            var input = new Input();
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 11990, 10, 150));
+            input.Spiral.Add(new SpiralZoneRow(1, "P1", 11990, 12000, 10, 150));
+
+            Assert.Equal((1.5, 11990.0, 12000.0), Of(Zone(input.Build(), PileTables.Spiral, 1).ToeTurns));
+        }
+
+        [Fact]
         public void A_zone_made_in_one_piece_has_no_lap()
         {
             // The top 300 mm at 150: 225 / 150 + 1.5 = 3 turns of 2,643 mm, one bar under 12,000. The zone below takes several.

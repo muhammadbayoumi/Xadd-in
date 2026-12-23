@@ -238,6 +238,8 @@ namespace RebarX.Core.Tests
                 { "cages-three", 169 },
                 { "cages-two", 137 },
                 { "cages-two-bars", 136 },
+                { "cages-closing-turns", 137 },
+                { "cages-lap-and-closing-turns", 169 },
                 { "warned-thin-spiral", 89 },
             };
 
@@ -318,7 +320,8 @@ namespace RebarX.Core.Tests
                                             barsPastZoneChange: OptionOr(s, "barsPastZoneChange", BarsPastZoneChange.None),
                                             barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"),
                                             bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps),
-                                            maxLiftedCageLength: Number(s, "maxLiftedCageLength"));
+                                            maxLiftedCageLength: Number(s, "maxLiftedCageLength"),
+                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

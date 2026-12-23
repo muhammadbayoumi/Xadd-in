@@ -477,7 +477,7 @@ namespace RebarX.UI.Tests.Drawing
         // A 1200 mm pile with one zone and the given cover, mm.
         private static PileTypeSchedule Covered(double cover)
         {
-            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: cover), new[] { new PileTypeRow(0, "P1", 1200, null, 9000, 4) },
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: cover, maxLiftedCageLength: Example.AnyCage), new[] { new PileTypeRow(0, "P1", 1200, null, 9000, 4) },
                                           new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
                                           new RingZoneRow[0], new PileRow[0]);
             return PileSchedule.Build(project).Types.Single();

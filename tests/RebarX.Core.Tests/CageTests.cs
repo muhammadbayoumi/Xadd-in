@@ -52,6 +52,26 @@ namespace RebarX.Core.Tests
             Assert.False(split.Data.ContainsKey("whole"));
         }
 
+        /// <summary>
+        /// The joint's other two choices: 1.5 closing turns on each spiral, with the lap or in its place. A turn is
+        /// √((π × 1012)² + 150²) = 3,182.8 mm, so the two take 9,548 mm more than none.
+        /// </summary>
+        [Theory]
+        [InlineData(SpiralAtCageJoint.Lap, 0, 1)]
+        [InlineData(SpiralAtCageJoint.ClosingTurns, 3, 0)]
+        [InlineData(SpiralAtCageJoint.LapAndClosingTurns, 3, 1)]
+        [InlineData((SpiralAtCageJoint)3, 0, 1)]        // refused (V-01): the default is used
+        public void The_spiral_at_a_joint_is_joined_as_Settings_says(SpiralAtCageJoint joint, double closing, double laps)
+        {
+            Input input = Pile(18000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, spiralAtCageJoint: joint);
+            PileSchedule schedule = input.Build();
+            CageZone zone = schedule.Types[0].Zones.Single(z => z.Table == PileTables.Spiral);
+            double turn = zone.SpiralLength.Value / zone.Turns.Value;
+            Assert.Equal(17925.0 / 150 + 3 + closing + laps * 576 / turn, zone.Turns.Value, 6);
+            Assert.Equal((int)joint == 3, Of(schedule, PileRules.ValueImpossible).Length == 1);
+        }
+
         /// <summary>11.5 m: 500 over the limit. The notice gives the length that keeps one cage, and typing it does.</summary>
         [Fact]
         public void A_last_cage_that_is_mostly_lap_names_the_length_of_one_cage()
