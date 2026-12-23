@@ -22,7 +22,7 @@ namespace mbi.rebarx.core
         // It is longer than the blank lap of the largest bar the core takes (60Ø × PileTables.MaxBar, 60 mm = 3,600 mm).
         private const double MaxBarsPastZoneChange = 5000;
         private const double MaxMinSpacing = 1000;
-        private const double MaxDiameter = 10000, MaxCover = 500, MaxCage = PileTables.MaxCageLength;
+        private const double MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MaxPitch = 2000;
         private const double MaxCount = 1000;
         private const double MaxPiles = 100000;
@@ -34,7 +34,7 @@ namespace mbi.rebarx.core
 
         // #1132's inputs (#1488): the session's own ranges, each holding the owner's value (#1132 -7888654155) and catching
         // typing mistakes; the spacers' level spacing has a floor, under which levels crowd the cage.
-        private const double MinCslTube = 10, MaxCslTube = 200, MaxCslAbove = 3000, MaxCslTubes = 16;
+        private const double MinCslTube = 10, MaxCslTube = 200, MaxCslAbove = 3000;
         private const double MaxSpacerFewest = 12, MinSpacerSpacing = 500, MaxSpacerSpacing = 6000;
         private const double MaxOverCasting = 3000, MaxPositionTolerance = 500, MinVerticality = 10, MaxVerticality = 1000;
         private const double Tol = BarCutting.Tolerance;
@@ -150,9 +150,8 @@ namespace mbi.rebarx.core
             CheckProjection(types);
             bool minimumOk = CheckPreference(PileTables.MinClearSpacing, _preferences.MinClearSpacing, 0, MaxMinSpacing,
                                           Enumerable.Empty<OutputKey>());
-            CheckArrangementOption(PileTables.SizeChangeLapBar, _preferences.SizeChangeLapBar, types.Where(t => t.SizesVary));
-            CheckArrangementOption(PileTables.SizeChangeLapPosition, _preferences.SizeChangeLapPosition,
-                                   types.Where(t => t.SizesVary));
+            CheckSizeChangeOption(PileTables.SizeChangeLapBar, _preferences.SizeChangeLapBar, types);
+            CheckSizeChangeOption(PileTables.SizeChangeLapPosition, _preferences.SizeChangeLapPosition, types);
             CheckArrangementOption(PileTables.AddedBarsStart, _preferences.AddedBarsStart, types.Where(CountRises));
             CheckArrangementOption(PileTables.BarsPastZoneChange, _preferences.BarsPastZoneChange, types.Where(CountDrops));
             _staggerOk = CheckArrangementOption(PileTables.BundleLapStagger, _preferences.BundleLapStagger, types.Where(Bundles));
@@ -167,7 +166,7 @@ namespace mbi.rebarx.core
             if (stockOk && referenceOk && roundingOk) stockOk = CheckStockOnStep(types);
             bool keyPlanOk = CheckOption(PileTables.KeyPlanPiles, _preferences.KeyPlanPiles, KeyPlanKeys);
             CheckEmbedment();
-            CheckModelFields();
+            CheckedInputs inputs = CheckInputs();
             ReadCaps();
 
             List<SchedulePile> piles = ReadPiles(byMark, unscheduled);
@@ -175,7 +174,8 @@ namespace mbi.rebarx.core
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type, stockOk, minimumOk));
-            return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null);
+            return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null,
+                                    inputs);
         }
 
         // ---- Reading -------------------------------------------------------------------------------------------
@@ -231,7 +231,7 @@ namespace mbi.rebarx.core
                 PileTypeRow row = group[0];
                 OutputKey[] all = AllRoles.Select(r => new OutputKey(Kind(r), mark)).ToArray();
                 bool diameterOk = Check(Cell(PileTables.Types, row.Row, PileTables.Diameter), mark, row.Diameter,
-                                        0, true, MaxDiameter, false, all);
+                                        0, true, PileTables.MaxDiameter, false, all);
                 // A type that gives its own cover is checked on its cell; one that takes the preferences' is checked
                 // once for all of them, below.
                 bool coverOk = true;
@@ -267,7 +267,9 @@ namespace mbi.rebarx.core
                 // The typed CSL tube count (#1132, #1488): nothing reads it yet, so a refused one blocks nothing.
                 if (row.CslTubes.HasValue)
                     Check(Cell(PileTables.Types, row.Row, PileTables.CslTubes), mark, row.CslTubes.Value, 0, false,
-                          MaxCslTubes, true, new OutputKey[0]);
+                          PileTables.MaxCslTubes, true, new OutputKey[0]);
+                // Whether it is a test pile (#1132), refused in the same way.
+                CheckChoice(Cell(PileTables.Types, row.Row, PileTables.TestPile), mark, row.TestPile, Enumerable.Empty<OutputKey>());
                 // Every bar line carries the type's number of piles, so a number refused stops them all; a type with
                 // rows in the piles table is counted from them, and the number typed for it then feeds only P-06.
                 int counted;
@@ -527,27 +529,40 @@ namespace mbi.rebarx.core
         /// <summary>
         /// V-01 on #1132's inputs in Settings (#1488): a number typed out of its range, or an option outside its choices,
         /// is refused on its cell. Nothing reads them yet, so a refused one stops nothing; a blank number is not checked,
-        /// and takes its default.
+        /// and takes its default. Returned: each value as the schedule hands it on, a refused one as null.
         /// </summary>
-        private void CheckModelFields()
+        private CheckedInputs CheckInputs()
         {
-            CheckTyped(PileTables.CslTubeDiameter, _preferences.CslTubeDiameter, MinCslTube, MaxCslTube, false);
-            CheckTyped(PileTables.CslAboveCutOff, _preferences.CslAboveCutOff, 0, MaxCslAbove, false);
-            CheckTyped(PileTables.SpacerFewest, _preferences.SpacerFewest, 1, MaxSpacerFewest, true);
-            CheckTyped(PileTables.SpacerSpacing, _preferences.SpacerSpacing, MinSpacerSpacing, MaxSpacerSpacing, false);
-            CheckTyped(PileTables.OverCasting, _preferences.OverCasting, 0, MaxOverCasting, false);
-            CheckTyped(PileTables.PositionTolerance, _preferences.PositionTolerance, 0, MaxPositionTolerance, false);
-            CheckTyped(PileTables.VerticalityTolerance, _preferences.VerticalityTolerance, MinVerticality, MaxVerticality, false);
-            CheckOption(PileTables.TestPileTitle, _preferences.TestPileTitle, Enumerable.Empty<OutputKey>());
-            CheckOption(PileTables.SettingOutPiles, _preferences.SettingOutPiles, Enumerable.Empty<OutputKey>());
-            CheckOption(PileTables.CoordinateGrid, _preferences.CoordinateGrid, Enumerable.Empty<OutputKey>());
+            PilePreferences p = _preferences;
+            return new CheckedInputs(
+                cslTubeDiameter: Typed(PileTables.CslTubeDiameter, p.CslTubeDiameter, p.CslTubeDiameterOrDefault, MinCslTube, MaxCslTube),
+                cslAboveCutOff: Typed(PileTables.CslAboveCutOff, p.CslAboveCutOff, p.CslAboveCutOffOrDefault, 0, MaxCslAbove),
+                spacerFewest: (int?)Typed(PileTables.SpacerFewest, p.SpacerFewest, p.SpacerFewestOrDefault, 1, MaxSpacerFewest, whole: true),
+                spacerSpacing: Typed(PileTables.SpacerSpacing, p.SpacerSpacing, p.SpacerSpacingOrDefault, MinSpacerSpacing, MaxSpacerSpacing),
+                overCasting: Typed(PileTables.OverCasting, p.OverCasting, p.OverCastingOrDefault, 0, MaxOverCasting),
+                positionTolerance: Typed(PileTables.PositionTolerance, p.PositionTolerance, p.PositionToleranceOrDefault, 0, MaxPositionTolerance),
+                verticalityTolerance: Typed(PileTables.VerticalityTolerance, p.VerticalityTolerance, p.VerticalityToleranceOrDefault,
+                                            MinVerticality, MaxVerticality),
+                testPileTitle: Chosen(PileTables.TestPileTitle, p.TestPileTitle),
+                settingOutPiles: Chosen(PileTables.SettingOutPiles, p.SettingOutPiles),
+                coordinateGrid: Chosen(PileTables.CoordinateGrid, p.CoordinateGrid));
         }
 
-        /// <summary>V-01 on a Settings number that stops nothing: NaN, a blank, is left unchecked.</summary>
-        private void CheckTyped(string column, double value, double min, double max, bool whole)
+        /// <summary>
+        /// V-01 on a Settings number that stops nothing: a blank, NaN, is left unchecked and takes its default; a refused one
+        /// gives null.
+        /// </summary>
+        private double? Typed(string column, double value, double valueOrDefault, double min, double max, bool whole = false)
         {
-            if (double.IsNaN(value)) return;
-            Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, whole, new OutputKey[0]);
+            bool ok = double.IsNaN(value)
+                      || Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, whole, new OutputKey[0]);
+            return ok ? valueOrDefault : (double?)null;
+        }
+
+        /// <summary>V-01 on a Settings option that stops nothing; a refused one gives null.</summary>
+        private T? Chosen<T>(string column, T value) where T : struct, Enum
+        {
+            return CheckOption(column, value, Enumerable.Empty<OutputKey>()) ? value : (T?)null;
         }
 
         /// <summary>
@@ -1931,7 +1946,8 @@ namespace mbi.rebarx.core
         /// diameter, up to the dimension step, so the spiral still goes round the longitudinal bars; B, the pitch, down to it, so
         /// the turns are never further apart than the zone says; and the turns and lengths from those two. The first turn starts
         /// <see cref="PilePreferences.FirstTransverseBelowHead"/> below the pile head (#1561): a zone that ends at that level or
-        /// above it makes no turn, and the spiral's top end is then the next zone's.
+        /// above it makes no turn, and the spiral's top end is then the next zone's. Where two zones meet, one of them runs on by
+        /// the lap with the other (<see cref="SpiralLaps"/>, #1214), more turns of its own.
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
                                                 Dictionary<PileZoneRow, (double Turns, double Length)> results)
@@ -1941,6 +1957,7 @@ namespace mbi.rebarx.core
             var bars = new List<Pending>();
             foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = (0, 0);
             List<PileZoneRow> wound = zones.Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
+            double[] laps = SpiralLaps(wound);
             for (int i = 0; i < wound.Count; i++)
             {
                 PileZoneRow zone = wound[i];
@@ -1953,7 +1970,8 @@ namespace mbi.rebarx.core
                 if (pitch <= ds) pitch = given;
                 double outside = DimensionUp(inner + 2 * ds);
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
-                double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0);
+                double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0)
+                               + laps[i] / perTurn;
                 double total = turns * perTurn;
                 results[zone] = (turns, total);
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
@@ -1967,6 +1985,25 @@ namespace mbi.rebarx.core
                                      outside, pitch, cut.LastLength / perTurn, from, zone.To) { Zone = zone });
             }
             return bars;
+        }
+
+        /// <summary>
+        /// The lap each of the spiral's <paramref name="zones"/>, top down, runs on by where it meets the zone above or below it,
+        /// mm along its bar (#1214, the owner's answers, issuecomment-7890592237). Between zones of one bar the lower zone
+        /// starts one lap above the boundary, whether the pitch changes or not. Where the bar size changes, the lap's bar and
+        /// side are Settings', as the longitudinal bars' are: <see cref="SizeChangeLapSize"/>, the upper zone's bar running down
+        /// or the lower's up (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>).
+        /// </summary>
+        private double[] SpiralLaps(List<PileZoneRow> zones)
+        {
+            var laps = new double[zones.Count];
+            for (int i = 1; i < zones.Count; i++)
+            {
+                double above = zones[i - 1].Bar, below = zones[i].Bar;
+                bool upperRunsDown = above != below && _preferences.SizeChangeLapPosition == SizeChangeLapPosition.UpperBarsRunDown;
+                laps[upperRunsDown ? i - 1 : i] += LapLength(BarRole.Spiral, SizeChangeLapSize(above, below));
+            }
+            return laps;
         }
 
         /// <summary>
@@ -2139,14 +2176,14 @@ namespace mbi.rebarx.core
         /// </summary>
         private bool CheckOption<T>(string column, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
         {
-            return CheckChoice(Cell(PileTables.Settings, 0, column), value, blocks);
+            return CheckChoice(Cell(PileTables.Settings, 0, column), null, value, blocks);
         }
 
-        /// <summary>V-01 on a cell that holds one of an enum's choices, 0 to its last.</summary>
-        private bool CheckChoice<T>(SourceRef cell, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
+        /// <summary>V-01 on a cell that holds one of an enum's choices, 0 to its last; its type's mark, when the cell is a type's.</summary>
+        private bool CheckChoice<T>(SourceRef cell, string type, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
         {
             int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
-            return Check(cell, null, Convert.ToInt32(value, CultureInfo.InvariantCulture), 0, false, last, true, blocks.ToArray());
+            return Check(cell, type, Convert.ToInt32(value, CultureInfo.InvariantCulture), 0, false, last, true, blocks.ToArray());
         }
 
         /// <summary>
@@ -2156,7 +2193,7 @@ namespace mbi.rebarx.core
         private void CheckOnKeyPlan(PileRow pile)
         {
             bool read = _preferences.KeyPlanPiles == KeyPlanPiles.ChosenPiles;
-            if (!CheckChoice(Cell(PileTables.Piles, pile.Row, PileTables.OnKeyPlan), pile.OnKeyPlan,
+            if (!CheckChoice(Cell(PileTables.Piles, pile.Row, PileTables.OnKeyPlan), null, pile.OnKeyPlan,
                              read ? KeyPlanKeys : Enumerable.Empty<OutputKey>()))
                 _marksOk = false;
         }
@@ -2214,6 +2251,23 @@ namespace mbi.rebarx.core
             foreach (TypeState type in types)
                 StopArrangement(type);
             return false;
+        }
+
+        /// <summary>
+        /// An option the laps at a change of bar size are made by: refused, it stops the longitudinal bars' arrangement of the
+        /// types whose longitudinal size changes, and the spiral of those whose spiral size does (#1214).
+        /// </summary>
+        private void CheckSizeChangeOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
+        {
+            List<TypeState> spirals = types.Where(t => t.Zones(BarRole.Spiral).Select(z => z.Bar).Where(IsValidBar).Distinct().Count() > 1)
+                                           .ToList();
+            List<TypeState> bars = types.Where(t => t.SizesVary).ToList();
+            if (CheckOption(column, value, bars.SelectMany(ArrangementKeys)
+                                               .Concat(spirals.Select(t => new OutputKey(OutputKind.SpiralBars, t.Mark))))) return;
+            foreach (TypeState type in bars)
+                StopArrangement(type);
+            foreach (TypeState type in spirals)
+                type.Blocked.Add(BarRole.Spiral);
         }
 
         /// <summary>An option one bar type's bars are cut by: refused, it stops those bars in every type with zones of them.</summary>

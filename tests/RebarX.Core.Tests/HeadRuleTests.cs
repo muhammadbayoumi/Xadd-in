@@ -65,8 +65,9 @@ namespace RebarX.Core.Tests
         public void The_first_spiral_zone_starts_at_75_and_loses_the_turns_above_it_and_the_next_zone_does_not_move()
         {
             PileTypeSchedule type = P1(Zones(RingDistribution.FromTop, new[] { 0.0, 3000, 100, 3000, 18000, 150 }, new[] { 0.0, 18000, 2000 }));
-            Assert.Equal(new[] { 2925 / 100.0 + 1.5, 15000 / 150.0 + 1.5 },
-                         type.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => z.Turns.Value));
+            // The second zone's turns are its own 100, its end's 1.5 and its lap with the first, 60 x 12 mm of bar (#1214).
+            Assert.Equal(new[] { 2925 / 100.0 + 1.5, Math.Round(15000 / 150.0 + 1.5 + 720 / BarCutting.HelixTurn(1038, 150), 9) },
+                         type.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => Math.Round(z.Turns.Value, 9)));
             Assert.Equal(new[] { (75.0, 3000.0), (3000.0, 18000.0) },
                          type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => (b.From, b.To)).Distinct());
             Assert.Equal(new[] { 0.0, 3000 }, type.SpiralZones.Select(z => z.From));     // the zones stay as typed

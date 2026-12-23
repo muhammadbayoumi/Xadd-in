@@ -34,6 +34,10 @@ namespace mbi.rebarx.ui.drawing
         // slot has the room, until the callouts beside it end level with the pile's break.
         private const double LeastBelow = 300;
 
+        // The first ring and turn's dimension, mm: its text hangs level under its line, this far under the soffit or, without a
+        // cap, the cut-off: 75 mm is 3.75 mm of paper at 1:20, too short for a text along it (#1802).
+        private const double FirstTieDownMm = 6.5;
+
         // The callouts, mm: their texts right of the pile's face, the first this far under the soffit, clear of its hung text.
         private const double CalloutOutMm = 7, CalloutDownMm = 7.5;
 
@@ -167,6 +171,15 @@ namespace mbi.rebarx.ui.drawing
                 (CageBar highest, double x) = bars.Where(b => -b.Bar.From >= projection - BarCutting.Tolerance).OrderBy(b => b.X).First();
                 notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, projection / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
             }
+            (string mark, double radius, double first) = FirstTie(type);
+            if (mark != null && first > 0 && first <= plan.Below)
+            {
+                // Under the projection's line, from the cut-off down: the first ring and turn, 75 mm by the core's rule (#1561).
+                double x = -radius / sc, line = (bars.Count > 0 ? bars.Min(b => b.X) / sc : x) - ProjectionOutMm;
+                notes.Add(new Dimension(new EntityRef(PileEntities.Bar, mark), paper.P(x, 0), paper.P(x, -first / sc), -(x - line) * paper.Mm,
+                                        DetailParts.Length(first), RebarXSheet2.TextMm, SizeUnit.Paper,
+                                        paper.P(line, Math.Min(soffit, -first / sc) - FirstTieDownMm), PileRoles.Annotation));
+            }
             notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.5), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             layers.Add(new Layer("head.texts", PileRoles.Annotation, notes, 1));
@@ -214,6 +227,12 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>How far the bars at the cut-off stand up over it, mm: the furthest one's start, as the core cut it.</summary>
         private static double Projection(PileTypeSchedule type) => Math.Max(0, -DetailParts.BarsAt(type, 0).Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
+
+        // The highest ring or spiral turn as the core placed it: its mark, the radius it is drawn at and its depth under the cut-off.
+        private static (string Mark, double Radius, double At) FirstTie(PileTypeSchedule type)
+            => type.Rings.Select(r => (r.Mark, r.Diameter / 2, r.At))
+                .Concat(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
+                .OrderBy(t => t.Item3).FirstOrDefault();
 
         // The cap's top over the cut-off, mm.
         private static double CapTop(PileTypeSchedule type) => type.Cap.Thickness - type.Cap.Embedment;

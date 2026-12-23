@@ -62,6 +62,28 @@ namespace Platform.Tests.Window
             });
         }
 
+        // The window's link (#1439) on the same route: Tab reaches it, and Enter follows it and never reaches the workbook.
+        [Fact]
+        public void Tab_reaches_a_link_and_Enter_follows_it()
+        {
+            WithRow((row, before, after) =>
+            {
+                int followed = 0;
+                var link = new LinkLine("Not drawn: P1 (Error)", WindowTheme.From(Oxygen.Tokens.PackRegistry.ClayLight)) { Dock = DockStyle.Top, TabIndex = 0 };
+                link.LinkClicked += (sender, e) => followed++;
+                row.Parent.Controls.Add(link);
+                before.TabIndex = 0;
+                link.TabIndex = 1;
+                row.TabIndex = 2;
+                after.TabIndex = 3;
+
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Equal(link.Handle, GetFocus());
+                Assert.Empty(Press(Keys.Enter));
+                Assert.Equal(1, followed);
+            });
+        }
+
         [Fact]
         public void Tab_enters_on_the_chosen_choice_and_leaves_past_the_scrollbar()
         {

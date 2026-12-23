@@ -444,7 +444,7 @@ namespace mbi.platform.hosting
             }
         }
 
-        private sealed class ShellContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellValidation
+        private sealed class ShellContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellLinks, IShellValidation
         {
             private readonly ShellHost _host;
 
@@ -499,6 +499,13 @@ namespace mbi.platform.hosting
                 if (findings == null) throw new ArgumentNullException(nameof(findings));
                 if (View == null) throw new InvalidOperationException("The window has no view to draw a list in: ask from a page's or a tab's body.");
                 return View.CreateFindingsList(findings, place, options);
+            }
+
+            public LinkLine CreateLink(string text)
+            {
+                if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A link has words.", nameof(text));
+                if (View == null) throw new InvalidOperationException("The window has no view to draw a link in: ask from a page's or a tab's body.");
+                return View.CreateLink(text);
             }
 
             public ChoiceRow CreateChoiceRow(string label)
