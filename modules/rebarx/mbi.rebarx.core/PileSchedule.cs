@@ -8,9 +8,10 @@ namespace mbi.rebarx.core
     /// <summary>The bar schedule of every pile type, and the issues found on the way.</summary>
     public sealed class PileSchedule
     {
-        internal PileSchedule(IEnumerable<PileTypeSchedule> types, IEnumerable<SchedulePile> piles, IEnumerable<Issue> issues,
+        internal PileSchedule(PilePreferences preferences, IEnumerable<PileTypeSchedule> types, IEnumerable<SchedulePile> piles, IEnumerable<Issue> issues,
                               KeyPlanPiles? keyPlanPiles, CheckedInputs inputs)
         {
+            Preferences = preferences;
             Inputs = inputs;
             KeyPlanPiles = keyPlanPiles;
             Types = new ReadOnlyCollection<PileTypeSchedule>(types.ToList());
@@ -21,6 +22,12 @@ namespace mbi.rebarx.core
                 total += type.KgTotal;
             KgTotal = total;
         }
+
+        /// <summary>
+        /// The settings the schedule was made with: as typed, but for a value that could not be used, which is the one V-01 says
+        /// was taken in its place (#1839). What prints a setting beside the bars reads it here (<see cref="SheetNotes"/>).
+        /// </summary>
+        public PilePreferences Preferences { get; }
 
         /// <summary>The pile types that could be scheduled, in table order, with their bars.</summary>
         public IReadOnlyList<PileTypeSchedule> Types { get; }

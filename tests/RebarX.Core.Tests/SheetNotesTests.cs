@@ -286,7 +286,23 @@ namespace RebarX.Core.Tests
 
             Input noSpiral = ExampleP1();
             noSpiral.Spiral.Clear();
-            Refused(noSpiral);
+            PileSchedule warned = PileSchedule.Build(new PileProject(noSpiral.Preferences, noSpiral.Types, noSpiral.Longitudinal, noSpiral.Spiral,
+                                                                     noSpiral.Rings, noSpiral.Piles, noSpiral.Caps));
+            IReadOnlyList<string> lines = SheetNotes.Lines(Expect.Type(warned, "P1"), warned.Preferences, None);
+            Assert.DoesNotContain(lines, line => line.Contains("SPIRAL TAKES") || line.Contains("SPIRAL 60d"));     // drawn without it (#1839)
+        }
+
+        // A typed lap or stock length that cannot be used is not what the bars were cut to, so the notes print what was (#1839).
+        [Fact]
+        public void The_notes_print_the_settings_the_bars_were_cut_with()
+        {
+            Input input = ExampleP1();
+            input.Preferences = Input.With(stock: 0, lapLong: 480, lapSpiral: 60, lapRing: 60);
+            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
+                                                                       input.Rings, input.Piles, input.Caps));
+            IReadOnlyList<string> lines = SheetNotes.Lines(Expect.Type(schedule, "P1"), schedule.Preferences, None);
+            Assert.Contains(lines, line => line.StartsWith("BARS ARE CUT FROM 12,000 mm"));
+            Assert.Contains(lines, line => line.StartsWith("LAPS: LONGITUDINAL 60d = 1,500 mm (H25)"));
         }
 
         // The type as the schedule builds it, Errors and all, after showing that an Error stopped a bar type of it and that

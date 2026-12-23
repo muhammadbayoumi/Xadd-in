@@ -73,7 +73,6 @@ namespace mbi.rebarx.core
         private readonly int _riseAt = -1;      // the zone below whose end the lap rises, by its place in the type's zones
         private readonly double _rise;          // mm the lap rises there
         private Arrangement _priced;
-        private readonly PilePreferences _coded;    // the settings with every lap blank: the code's laps
         // The main bar sizes whose bundles cannot stagger their laps in the type being scheduled: they lap at one level (K-01).
         private HashSet<double> _level = new HashSet<double>();
 
@@ -96,8 +95,6 @@ namespace mbi.rebarx.core
             _suggest = suggest;
             _project = project;
             _preferences = UsablePreferences.Read(project.Preferences, _issues);
-            _coded = _preferences.Copy();
-            _coded.LapLongitudinal = _coded.LapSpiral = double.NaN;
             _laps = new Dictionary<BarRole, Lap>
             {
                 { BarRole.Longitudinal, new Lap(PileTables.LapLongitudinal, _preferences.LapLongitudinal) },
@@ -131,7 +128,7 @@ namespace mbi.rebarx.core
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type));
-            return new PileSchedule(schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null,
+            return new PileSchedule(_preferences, schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null,
                                     inputs);
         }
 
@@ -947,7 +944,8 @@ namespace mbi.rebarx.core
                                         _preferences.LapInBars(BarRole.Ring, double.NaN), schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
-                                        ringZones.Cast<RingZoneRow>(), zoneResults, cap, SharedCutOff(type.CutOffs), collide || noRoom);
+                                        ringZones.Cast<RingZoneRow>(), zoneResults, cap, SharedCutOff(type.CutOffs), collide || noRoom,
+                                        _issues.Any(i => i.Severity == IssueSeverity.Error && i.Blocks.Any(k => IsBarsOf(k, type.Mark))));
         }
 
         /// <summary>
@@ -1069,7 +1067,7 @@ namespace mbi.rebarx.core
         /// </summary>
         private bool Cuts(double lap)
         {
-            return BarCutting.RoundDown(_preferences.StockLength - lap, _preferences.CutLengthStep) >= _preferences.CutLengthStep;
+            return _preferences.Cuts(lap);
         }
 
         /// <summary>
@@ -1191,7 +1189,7 @@ namespace mbi.rebarx.core
         /// </summary>
         private double BundleFactor(double bundle, double bar)
         {
-            return (Cuts(_preferences.LapLength(BarRole.Longitudinal, bar)) ? _preferences : _coded).BundleLapFactor(bundle);
+            return _preferences.LapSource(BarRole.Longitudinal, bar).BundleLapFactor(bundle);
         }
 
         /// <summary>Whether three bars stand together anywhere between two levels, where the blank lap is longer (#1580).</summary>
@@ -2366,9 +2364,7 @@ namespace mbi.rebarx.core
         /// </summary>
         private double LapLength(BarRole role, double bar)
         {
-            double lap = _preferences.LapLength(role, bar);
-            // One as long as the stock bar could never be cut, so what a blank takes is used (K-01, #1839).
-            return role == BarRole.Ring || Cuts(lap) ? lap : _coded.LapLength(role, bar);
+            return _preferences.LapSource(role, bar).LapLength(role, bar);
         }
 
         // ---- Helpers -------------------------------------------------------------------------------------------
@@ -2476,6 +2472,12 @@ namespace mbi.rebarx.core
                          IEnumerable<KeyValuePair<string, string>> data)
         {
             _issues.Add(new Issue(rule, severity, cells, blocks, data));
+        }
+
+        /// <summary>Whether an output is a bar type of a pile type, or of every type.</summary>
+        private static bool IsBarsOf(OutputKey key, string mark)
+        {
+            return key.Kind != OutputKind.KeyPlan && (key.Subject == null || PileMarks.Comparer.Equals(key.Subject, mark));
         }
 
         private static SourceRef Cell(string table, int row, string column)

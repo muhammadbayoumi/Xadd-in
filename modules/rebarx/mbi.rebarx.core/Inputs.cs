@@ -913,6 +913,28 @@ namespace mbi.rebarx.core
             return double.IsNaN(LapLongitudinal) && bundle == 3 ? BundleOfThreeLap : 1;
         }
 
+        /// <summary>
+        /// The settings a bar's lap is read from: these; or, where a typed lap is as long as the stock bar and so cannot be cut,
+        /// these with that lap blank (K-01, #1839). The schedule and the sheet's notes both read it here.
+        /// </summary>
+        internal PilePreferences LapSource(BarRole role, double bar)
+        {
+            if (role == BarRole.Ring || double.IsNaN(TypedLap(role)) || Cuts(LapLength(role, bar))) return this;
+            PilePreferences blank = Copy();
+            if (role == BarRole.Longitudinal) blank.LapLongitudinal = double.NaN;
+            else blank.LapSpiral = double.NaN;
+            return blank;
+        }
+
+        /// <summary>
+        /// Whether a stock bar is longer than a lap by one step of the cut lengths or more, so that each bar of a run reaches
+        /// further than the one above it.
+        /// </summary>
+        internal bool Cuts(double lap)
+        {
+            return BarCutting.RoundDown(StockLength - lap, CutLengthStep) >= CutLengthStep;
+        }
+
         /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>
         private double TypedLap(BarRole role)
         {

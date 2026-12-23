@@ -44,9 +44,8 @@ namespace mbi.rebarx.core
         /// <paramref name="type"/>, <paramref name="preferences"/> or <paramref name="projectNotes"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="projectNotes"/> holds a null line, or an Error stopped a bar type of <paramref name="type"/>
-        /// (<see cref="PileTypeSchedule.Blocked"/>). Sheet 2 draws no such type, and its notes would mislead: a cover V-01
-        /// refused stops every bar type yet would print, and rings still cut lose their lap when the bars they sit in stop.
+        /// <paramref name="projectNotes"/> holds a null line, or <paramref name="type"/> has no drawings
+        /// (<see cref="PileTypeSchedule.DrawingStops"/>). A bar type a Warning left out has no line of its own (#1839).
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference RebarX does not have.</exception>
         public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes)
@@ -55,7 +54,7 @@ namespace mbi.rebarx.core
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             if (projectNotes == null) throw new ArgumentNullException(nameof(projectNotes));
             if (projectNotes.Any(line => line == null)) throw new ArgumentException("A project note is null.", nameof(projectNotes));
-            if (type.Blocked.Count > 0) throw new ArgumentException("The pile type has no notes: an Error stopped a bar type of it.", nameof(type));
+            if (type.DrawingStops) throw new ArgumentException("The pile type has no notes: its drawing stops.", nameof(type));
 
             string letter = BarShapes.SteelLetter(type.ShapeReference);
             var lines = new List<string>
@@ -66,7 +65,6 @@ namespace mbi.rebarx.core
             };
             lines.AddRange(Steel(letter, type.ShapeReference));
 
-            // A type no Error stopped has a known cover: an unknown one is refused by V-01 (PileTypeSchedule.Cover).
             lines.Add("COVER TO THE SPIRAL: " + Number(type.Cover, "#,0.##") + " mm.");
 
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
@@ -74,12 +72,12 @@ namespace mbi.rebarx.core
             BarShapeReference reference = type.ShapeReference;
             // A blank lap is longer in a bundle of three (#1580): it takes a line of its own after the first, or the first's
             // place where every main bar stands in one.
-            double[] three = type.LongitudinalZones.Where(z => preferences.BundleLapFactor(z.BarsPerBundle) != 1)
+            double[] three = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) != 1)
                                  .Select(z => z.Bar).Distinct().ToArray();
             string bundles = three.Length == 0 || !Has(type, BarRole.Longitudinal) ? null
                 : "LONGITUDINAL IN BUNDLES OF THREE "
                   + string.Join(", ", three.Select(bar => Lap(preferences, BarRole.Longitudinal, bar, reference, PilePreferences.BundleOfThreeLap)));
-            double[] other = type.LongitudinalZones.Where(z => preferences.BundleLapFactor(z.BarsPerBundle) == 1)
+            double[] other = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) == 1)
                                  .Select(z => z.Bar).ToArray();
             string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, three.Length == 0 ? null : other);
             string[] first = new[] { single ?? bundles,
@@ -129,6 +127,7 @@ namespace mbi.rebarx.core
         /// </summary>
         private static string Lap(PilePreferences preferences, BarRole role, double bar, BarShapeReference reference, double times = 1)
         {
+            preferences = preferences.LapSource(role, bar);     // a typed lap no stock bar can take is a blank (#1839)
             double inBars = preferences.LapInBars(role, bar) * times, length = preferences.LapLength(role, bar) * times;
             string relation = length > inBars * bar ? "d, MIN. " : "d = ";
             return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
