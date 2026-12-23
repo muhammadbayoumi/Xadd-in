@@ -1,4 +1,5 @@
 using System.Linq;
+using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -12,22 +13,22 @@ namespace RebarX.UI.Tests
         public partial class FirstPile
         {
             [Theory]
-            [InlineData(RebarXContent.PileTypesPage, PileTables.Types, PileTables.Diameter, "1200", "1300", "7|1300||||")]
-            [InlineData(RebarXContent.PileTypesPage, PileTables.Types, PileTables.CageLength, "12000", "1300", "7|1300||12000||")]
-            [InlineData(RebarXContent.PilesPage, PileTables.Piles, PileTables.X, "5", "101", "7|101|5|||||")]
+            [InlineData(RebarXContent.PileTypesPage, PileTables.Types, PileTables.Diameter, "1200", "1300", "7|1300")]
+            [InlineData(RebarXContent.PileTypesPage, PileTables.Types, PileTables.CageLength, "12000", "1300", "7|1300||12000")]
+            [InlineData(RebarXContent.PilesPage, PileTables.Piles, PileTables.X, "5", "101", "7|101|5")]
             [InlineData(RebarXContent.PileCapsPage, PileTables.Caps, PileTables.Thickness, "900", "800", "7|800")]
             public void A_name_typed_after_another_value_keeps_the_next_value_out_of_it(string page, string table, string first, string value, string next, string row)
             {
                 WithEmptyProject((rig, store) =>
                 {
                     TableEditor grid = OnNewRow(rig, page, table, first);
-                    int at = grid.CurrentCell.RowIndex, before = Rows(store, grid.Schema).Length;
+                    int at = grid.CurrentCell.RowIndex, before = Filled(store, grid.Schema).Length;
                     TypeRow(rig, value);
                     GoTo(rig, grid, at, 0);
                     TypeRow(rig, "7");
                     Assert.Equal((at, 1), (grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex));
                     TypeRow(rig, next);
-                    Assert.Equal(new[] { row }, Rows(store, grid.Schema).Where(r => r.Trim('|').Length > 0).Skip(before));
+                    Assert.Equal(new[] { row }, Filled(store, grid.Schema).Skip(before));
                 });
             }
 
@@ -37,16 +38,16 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     TableEditor grid = AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000");
                     grid.CurrentCell = grid.Rows[0].Cells[0];
                     TypeRow(rig, "102", "1300");
                     Assert.Equal((0, 2), (grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex));
-                    Assert.Equal(new[] { "102|1300|75|12000||" }, Rows(store, RebarXTables.PileTypes));
+                    Assert.Equal(new[] { "102|1300|75|12000" }, Filled(store, RebarXTables.PileTypes));
                 });
             }
 
             [Theory]
-            [InlineData(PileTables.Longitudinal, PileTables.Bar, "101|1|12000|20|25|")]
+            [InlineData(PileTables.Longitudinal, PileTables.Bar, "101|1|12000|20|25")]
             [InlineData(PileTables.Spiral, PileTables.Pitch, "101|1|12000|20|25")]
             [InlineData(PileTables.Rings, PileTables.Spacing, "101|1|12000|20|25")]
             public void A_zone_s_last_value_typed_first_keeps_the_others_in_their_cells(string table, string last, string row)
@@ -54,7 +55,7 @@ namespace RebarX.UI.Tests
                 WithEmptyProject((rig, store) =>
                 {
                     AddFirstType(rig);
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    TypeRow(rig, "101", "1200", "75", "12000");
                     GoToCage(rig);
                     TabInto(rig, table);
                     TableEditor grid = FocusedGrid(rig);
@@ -63,9 +64,13 @@ namespace RebarX.UI.Tests
                     TypeRow(rig, "25");
                     GoTo(rig, grid, at, start);
                     TypeRow(rig, "12000", "20");
-                    Assert.Equal(row, Rows(store, grid.Schema).Single());
+                    Assert.Equal(row, Filled(store, grid.Schema).Single());
                 });
             }
+
+            // The rows that hold a value, without the blank columns at their end: a column added later changes none of them.
+            private static string[] Filled(Store store, TableSchema schema) =>
+                Rows(store, schema).Select(r => r.TrimEnd('|')).Where(r => r.Length > 0).ToArray();
 
             // A click on the cell, whichever table Tab went on to.
             private static void GoTo(Rig rig, TableEditor grid, int row, int column)
