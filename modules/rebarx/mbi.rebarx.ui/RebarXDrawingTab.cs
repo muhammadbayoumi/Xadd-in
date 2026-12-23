@@ -740,6 +740,8 @@ namespace mbi.rebarx.ui
                                          project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
                 if (leftOut != null) _context?.Log?.Warning("RebarX drew sheet 2 of pile type " + mark + " without its spiral and ring details. " + leftOut);
+                string smaller = RebarXSheet2.HeadSmaller(type);
+                if (smaller != null) _context?.Log?.Warning("RebarX drew the pile head detail of pile type " + mark + " smaller than its elevation. " + smaller);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {

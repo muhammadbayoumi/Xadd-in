@@ -275,6 +275,19 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// Why sheet 2 draws the pile head's detail smaller than its elevation, or null where it does not (#1893): the main bars and
+        /// the pile leave no room across for the detail at the elevation's scale.
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        internal static string HeadSmaller(PileTypeSchedule type)
+        {
+            Bounds slot = Layout.Of(type).HeadDetail;
+            HeadDetailScene.Plan plan = HeadDetailScene.PlanOf(type, slot.Width, slot.Height);
+            return !HeadDetailScene.Smaller(type, plan) ? null : string.Format(CultureInfo.InvariantCulture,
+                "The sheet has no room for it at the elevation's 1:{0:0.#}; it is drawn at 1:{1:0}.", ElevationRatioOf(type), plan.Ratio);
+        }
+
+        /// <summary>
         /// Why sheet 2 of a type is drawn without its spiral and ring details, or null when they are drawn or are on its
         /// sections sheet: they would make the middle column overflow at the sections' scale, so the type keeps its sheet
         /// without them (#1406; at 1:20 where even 1:10 without them does not fit, #1521).
