@@ -21,6 +21,7 @@ using Dimension = mbi.platform.drawing.Dimension;
 using Viewport = mbi.platform.drawing.Viewport;
 using MeasurementUnits = ACadSharp.Header.MeasurementUnits;
 using CadArc = ACadSharp.Entities.Arc;
+using CadDimension = ACadSharp.Entities.Dimension;
 using CadLine = ACadSharp.Entities.Line;
 using Polyline = mbi.platform.drawing.Polyline;
 
@@ -278,7 +279,7 @@ namespace mbi.cad
                     List<Point2> distinct = vertices.Where((p, i) => i == 0 || p != piece[i - 1]).ToList();
                     if (distinct.Count < 2) continue;
                     var polyline = new LwPolyline(distinct.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = whole };
-                    Add(polyline, layer, Nearest(PrintPalette.PrintedMm(stroke, paper)), stroke.Kind);
+                    Stroked(polyline, layer, stroke, paper);
                 }
             }
 
@@ -290,15 +291,14 @@ namespace mbi.cad
                 {
                     XYZ centre = XYZ(paper.ToPaper(arc.Centre));
                     double radius = paper.PaperLength(arc.Radius, SizeUnit.World);
-                    LineWeightType weight = Nearest(PrintPalette.PrintedMm(arc.Stroke, paper));
                     if (full)
                     {
-                        Add(new Circle(centre, radius), layer, weight, arc.Stroke.Kind);
+                        Stroked(new Circle(centre, radius), layer, arc.Stroke, paper);
                     }
                     else
                     {
                         (double start, double end) = Counterclockwise(arc.StartAngle, arc.SweepAngle);
-                        Add(new CadArc(centre, radius, Turn(start), Turn(end)), layer, weight, arc.Stroke.Kind);
+                        Stroked(new CadArc(centre, radius, Turn(start), Turn(end)), layer, arc.Stroke, paper);
                     }
 
                     return;
@@ -309,6 +309,16 @@ namespace mbi.cad
                 // repeats, whole or cut.
                 if (full && chords.Count > 3) chords = chords.Take(chords.Count - 1).ToList();
                 Lines(chords, full, arc.Stroke, layer, paper, window);
+            }
+
+            // A stroke's line: its printed width, its role's colour in print and its line type. A dashed polyline carries its
+            // dashes on round its corners (DXF code 70, 128), as the PDF does: without the flag a CAD program starts them
+            // again at every vertex, and a curve drawn as short pieces comes out in uneven dashes (#1781).
+            private void Stroked(Entity entity, Layer layer, StrokeStyle stroke, PaperTransform paper)
+            {
+                entity.Color = ColourOf(stroke.Role);
+                if (stroke.Kind != LineKind.Solid && entity is LwPolyline polyline) polyline.Flags |= LwPolylineFlags.Plinegen;
+                Add(entity, layer, Nearest(PrintPalette.PrintedMm(stroke, paper)), stroke.Kind);
             }
 
             // An area: its fill as a HATCH of its loops cut to the viewport, then each loop's stroke.
@@ -402,9 +412,8 @@ namespace mbi.cad
             }
 
             // An arc dimension (#1328 part a3, #1371): a native ARC_DIMENSION of the measured arc on paper, its arc through
-            // the dimension arc's middle, the module's text and #1335's style, its text where the screen stands it. ACadSharp
-            // does not draw an arc dimension's block (its UpdateBlock only makes the empty anonymous *D block), so the block
-            // is filled from the drawing core's own parts (DimensionLayout.ArcParts), taken to paper in their order.
+            // the dimension arc's middle, the module's text and #1335's style, its text where the screen stands it, and
+            // its picture the drawing core's own (Picture).
             private void ArcMeasure(ArcDimension arcDimension, Layer layer, PaperTransform paper)
             {
                 (double start, double end) = Counterclockwise(arcDimension.StartAngle, arcDimension.SweepAngle);
@@ -435,8 +444,20 @@ namespace mbi.cad
                 }
 
                 Add(cad, layer, null, LineKind.Solid);
+                Picture(cad, parts, layer, paper);
+            }
+
+            // A dimension's picture: its anonymous *D block, which a CAD program shows until it works the dimension out again
+            // from its style, filled with the drawing core's own parts, taken to paper. ACadSharp's own picture
+            // of a straight dimension has no ticks and lays its text level, over the line (#1780), and it draws none for an arc
+            // dimension; so that a file looks as the PDF does, neither is kept. The text goes in first: its background mask is a
+            // box, not the letters' outline as the PDF's halo, and would hide the dimension's own line beside it.
+            private void Picture(CadDimension cad, IReadOnlyList<Primitive> parts, Layer layer, PaperTransform paper, bool placed = false)
+            {
                 cad.UpdateBlock();
-                foreach (Primitive part in parts)
+                cad.Block.Entities.Clear();
+                // A text placed away keeps the parts' order, as in SheetPdf: its leader runs up through it, under its mask.
+                foreach (Primitive part in parts.OrderBy(p => p is Label && !placed ? 0 : 1))
                 {
                     Entity entity;
                     switch (part)
@@ -453,7 +474,7 @@ namespace mbi.cad
                             entity = TextOf(label, paper);
                             break;
                         default:
-                            throw new InvalidOperationException("The CAD writer has no drawing for an arc dimension's " + part.GetType().Name + ".");
+                            throw new InvalidOperationException("The CAD writer has no drawing for a dimension's " + part.GetType().Name + ".");
                     }
 
                     // Each part prints as the dimension does: thin, in the colour of the block's insert.
@@ -466,9 +487,9 @@ namespace mbi.cad
 
             // A dimension: a native aligned DIMENSION between From and To on paper, its line through the paper point of the
             // scene's offset line, and the module's text where the screen stands it. Under an exaggeration that line stays
-            // parallel to From → To. ACadSharp builds a dimension's *D block with the line on the left of its first point →
-            // second point only, so a line on the right is written with the two points the other way round: the text is the
-            // module's, and the distance is the same either way.
+            // parallel to From → To. A line on the right of its first point → second point is written with the two points the
+            // other way round, so it is always on their left: the text is the module's, and the distance is the same either
+            // way. Its picture is the drawing core's own (Picture).
             private void Measure(Dimension dimension, Layer layer, PaperTransform paper)
             {
                 Point2 from = paper.ToPaper(dimension.From), to = paper.ToPaper(dimension.To);
@@ -495,39 +516,21 @@ namespace mbi.cad
                     Style = DimensionStyleOf(height, dimension.TextSide),
                 };
                 Add(cad, layer, null, LineKind.Solid);
-                // Its anonymous *D block: the geometry a CAD program shows until it recomputes the dimension itself.
-                cad.UpdateBlock();
-                if (dimension.TextAt.HasValue)
-                {
-                    cad.IsTextUserDefinedLocation = true;
-                    cad.TextMiddlePoint = XYZ(paper.ToPaper(dimension.TextAt.Value));
-                    cad.UpdateBlock();
-                }
-                else
-                {
-                    // ACadSharp's block stands the text a gap off the line toward the definition point, and reads neither the
-                    // style's side nor the two points written the other way round: its text lies under a line the screen puts
-                    // it over, over a line the screen puts it under, and the line runs through it. So the text's place is made
-                    // the dimension's own, and the block is built again from it.
-                    Point2? middle = TextMiddle(dimension, paper);
-                    if (middle.HasValue)
-                    {
-                        cad.IsTextUserDefinedLocation = true;
-                        cad.TextMiddlePoint = XYZ(middle.Value);
-                        cad.UpdateBlock();
-                    }
-                }
-            }
-
-            // The middle of a dimension's text box on paper, where its text stands beside its line (#1328 part a1): the anchor
-            // DimensionLayout gives the text, Label.HaloDip off the line's middle on the text's side, moved half the text's
-            // height up as the text reads for text above the line and down for text below it. Null when the view lays out no
-            // parts, a dimension too small for its paper view to draw: the text then has no place of its own.
-            private static Point2? TextMiddle(Dimension dimension, PaperTransform paper)
-            {
                 IReadOnlyList<Primitive> parts = dimension.Parts(paper.View);
-                if (parts.Count == 0) return null;
-                return BoxMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper);
+                // Too small for its paper view to draw: no parts, and no place for its text. The picture is ACadSharp's.
+                if (parts.Count == 0)
+                {
+                    cad.UpdateBlock();
+                    return;
+                }
+
+                // The text's place is made the dimension's own, so that it keeps it when a CAD program works the dimension out
+                // again: CAD reads the side from the two points' order, which may be the other way round here.
+                cad.IsTextUserDefinedLocation = true;
+                cad.TextMiddlePoint = XYZ(dimension.TextAt.HasValue
+                    ? paper.ToPaper(dimension.TextAt.Value)
+                    : BoxMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper));
+                Picture(cad, parts, layer, paper, dimension.TextAt.HasValue);
             }
 
             // The middle of a text's box on paper, from an anchor on the box's bottom edge (`up`) or its top edge: the
@@ -614,9 +617,13 @@ namespace mbi.cad
             }
 
             // Puts an entity on its layer, in the line type of `kind`, at `role`'s weight where that is not the layer's.
+            // A role with a colour of its own in print, as a sheet block's gray captions, takes it here too (#1796).
             // A null role is a hatch's, a dimension's or a leader's line, which prints thin.
             private void Add(Entity entity, Layer layer, string role, LineKind kind)
-                => Add(entity, layer, role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role), kind);
+            {
+                if (role != null) entity.Color = ColourOf(role);
+                Add(entity, layer, role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role), kind);
+            }
 
             // Puts an entity on its layer, in the line type of `kind`, at `weight` where that is not the layer's: a stroke's
             // printed width (PrintPalette.PrintedMm) as the nearest standard lineweight.
@@ -650,9 +657,8 @@ namespace mbi.cad
             // "-BELOW" for text that stands below its line: the text above or below the line as it reads, ticks, not arrows,
             // and DimensionLayout's gap and overshoot, in the Segoe UI text style. CAD's above and below are in the text's
             // reading frame, as DimensionTextSide's are, so the style keeps the side when a CAD program recomputes a dimension
-            // whose two points are written the other way round. The block ACadSharp stores does not read the style's side:
-            // Measure sets the text's place itself (TextMiddlePoint), so the stored block keeps that side too, until the
-            // dimension is recomputed.
+            // whose two points are written the other way round. The stored picture is the drawing core's own parts
+            // (Picture), so it keeps that side too.
             private DimensionStyle DimensionStyleOf(double height, DimensionTextSide side)
             {
                 double key = Math.Round(height, 3);

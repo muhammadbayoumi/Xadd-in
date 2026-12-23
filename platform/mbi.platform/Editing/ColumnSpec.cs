@@ -82,9 +82,10 @@ namespace mbi.platform.editing
         /// <param name="check">The module's own rule: a problem, or <c>null</c> when the value is fine.</param>
         /// <param name="width">The column's width when its table is created, in Excel's column-width units (characters of the workbook's standard font), from 1 to 255; <c>null</c> lets the host fit the column to its header.</param>
         /// <param name="side">Where the window sets the column's header, its values and its editor; <see cref="ColumnSide.ByKind"/> by their kind.</param>
+        /// <param name="keepsTyped">Whether the sheet keeps what is typed in the column as typed (<see cref="KeepsTyped"/>); only a text column with no number format may.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
                           string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
-                          ColumnSide side = ColumnSide.ByKind)
+                          ColumnSide side = ColumnSide.ByKind, bool keepsTyped = false)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
@@ -93,6 +94,9 @@ namespace mbi.platform.editing
             // Spelled as what is accepted: a NaN fails both comparisons, so "below 1 or above 255" would let it through.
             if (width.HasValue && !(width.Value >= 1 && width.Value <= 255))
                 throw new ArgumentOutOfRangeException(nameof(width), "A column's width is from 1 to 255.");
+
+            if (keepsTyped && (type != ColumnType.Text || numberFormat != null))
+                throw new ArgumentException("Only a text column with no number format keeps what is typed.", nameof(keepsTyped));
 
             string[] list = (choices ?? Array.Empty<string>()).Select(c => c?.Trim()).ToArray();
             double?[] numbers = list.Select(ParseChoiceNumber).ToArray();
@@ -117,6 +121,7 @@ namespace mbi.platform.editing
             _choiceNumbers = numbers;
             NumberFormat = numberFormat;
             Width = width;
+            KeepsTyped = keepsTyped;
             Check = check;
         }
 
@@ -140,6 +145,13 @@ namespace mbi.platform.editing
 
         /// <summary>The number format set when the table is created (SR-b), or <c>null</c>.</summary>
         public string NumberFormat { get; }
+
+        /// <summary>
+        /// Whether creation formats the column as Excel's Text, so a name typed in the sheet, such as 1-01 or 007, is not
+        /// turned into a date or a number (#1768). A formula typed there stays text too. Not a <see cref="NumberFormat"/>:
+        /// the window shows a number in the column, from a table made before, as it shows any other.
+        /// </summary>
+        public bool KeepsTyped { get; }
 
         /// <summary>The column's width when its table is created, in Excel's column-width units, from 1 to 255; <c>null</c> when the host fits the column to its header.</summary>
         public double? Width { get; }

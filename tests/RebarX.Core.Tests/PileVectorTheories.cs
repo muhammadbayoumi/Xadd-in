@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/17): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/20): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/17";
+        private const string Schema = "rebarx-pile-vectors/20";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -50,6 +50,33 @@ namespace RebarX.Core.Tests
             Assert.True(check.Failures.Count == 0,
                 check.Failures.Count + " of " + check.Comparisons + " comparisons failed:\n" + string.Join("\n", check.Failures));
             Assert.True(check.Comparisons > 0, id + " compared nothing.");
+        }
+
+        /// <summary>
+        /// The laps of each type's bar lines (#1583), the lines that lap alike counted together, as the model has them: where,
+        /// how long, and the bar each is sized by, "-" where no lap rule sized it.
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(CaseIds))]
+        public void The_core_gives_the_models_laps(string id)
+        {
+            JObject @case = Cases().Single(c => (string)c["id"] == id);
+            var expected = @case["expect"]["types"].Select(t => (string)t["type"] + ": " + string.Join(", ", t["laps"].Select(l =>
+                LapText((double)l["from"], (double)l["to"], (double?)l["bar"] ?? double.NaN, (int)l["lines"]))));
+
+            var actual = PileSchedule.Build(ReadInput((JObject)@case["input"])).Types.Select(t => t.Mark + ": " + string.Join(", ",
+                t.Lines.SelectMany(line => line.Laps)
+                 .GroupBy(l => (From: Math.Round(l.From, 6), To: Math.Round(l.To, 6), Bar: double.IsNaN(l.Bar) ? 0 : l.Bar))
+                 .OrderBy(g => g.Key.From).ThenBy(g => g.Key.To).ThenBy(g => g.Key.Bar)
+                 .Select(g => LapText(g.Key.From, g.Key.To, g.First().Bar, g.Count()))));
+
+            Assert.Equal(expected, actual);
+        }
+
+        private static string LapText(double from, double to, double bar, int lines)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{0:0.###}-{1:0.###} by {2} x{3}", from, to,
+                                 double.IsNaN(bar) ? "-" : bar.ToString(CultureInfo.InvariantCulture), lines);
         }
 
         /// <summary>
@@ -117,11 +144,12 @@ namespace RebarX.Core.Tests
                 { "lengths-in-a-type", 80 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 127 },
                 { "size-change", 111 },
-                { "size-change-options", 170 },
+                { "size-change-options", 155 },
                 { "laps-and-spacing", 361 },
                 { "laps-each-bar-alone", 361 },
                 { "rings-even", 201 },
                 { "rings-from-top", 201 },
+                { "head-zones-in-the-top-75", 276 },     // #1561: a first zone that ends above, at and just below 75
                 { "rings-bs8666-2020", 201 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
                 { "bottom-cover", 566 },
                 { "bottom-cover-refused", 144 },
@@ -135,6 +163,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-bottom", 129 },       // the run made longer reaches the cage's bottom
                 { "lap-rise-adds-steel", 147 },       // the rise saves the upper bars' last bar but adds more to the lower
                 { "lap-rise-whole-lap", 144 },        // the lap rises all its length, the owner's limit
+                { "lap-rise-past-the-whole-lap", 146 },     // the rise would pass the whole lap: nothing suggested
                 { "lap-rise-lower-bars-run-up", 161 },    // the lap already lies in the upper zone: nothing suggested
                 { "zone-end-past-the-bottom", 95 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
                 { "lap-rise-three-bars", 129 },     // #1595's review: a run of three stock bars, cut as two
@@ -150,6 +179,9 @@ namespace RebarX.Core.Tests
                 { "lap-rise-runs-apart", 178 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 110 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 110 },
+                { "size-change-larger-runs-on", 655 },     // #1558: the larger bar runs on, down or up; both kinds of bar
+                { "size-change-smaller-runs-on", 655 },
+                { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -202,8 +234,7 @@ namespace RebarX.Core.Tests
             var s = (JObject)input["preferences"];
             var preferences = new PilePreferences((double)s["stockLength"], (double)s["lapLongitudinal"], (double)s["lapSpiral"],
                                             (double)s["lapRing"], (double)s["minClearSpacing"],
-                                            Option<SizeChangeLapBar>(s, "sizeChangeLapBar"),
-                                            Option<SizeChangeLapPosition>(s, "sizeChangeLapPosition"),
+                                            Option<BarPastSizeChange>(s, "barPastSizeChange"),
                                             Option<AddedBarsStart>(s, "addedBarsStart"),
                                             Option<LapClearSpacing>(s, "lapClearSpacing"),
                                             Option<RingDistribution>(s, "ringDistribution"),
@@ -235,7 +266,7 @@ namespace RebarX.Core.Tests
                                                                                 (double?)t["piles"],
                                                                                 bottomCover: (double?)t["bottomCover"],
                                                                                 cslTubes: (double?)t["cslTubes"],
-                                                                                testPile: (bool?)t["testPile"] ?? false));
+                                                                                testPile: (bool?)t["testPile"] == true ? TestPile.Yes : TestPile.No));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"],
                                         Blank(z["bundle"]) ? double.NaN : (double)z["bundle"]));

@@ -166,7 +166,7 @@ namespace mbiXaddin.PlatformBridge
                     return TableWritePlan.Refused(WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " +
                         Number(write.Row.SheetRow) + " no longer holds the value the window saw."));
                 }
-                cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, ToValue2(write.Value)));
+                cells.Add(new TableCellWrite(write.Row.SheetRow - table.HeaderRow, column + 1, ToValue2(write.Value, schema.FindColumn(write.Header))));
             }
             return TableWritePlan.ForCells(cells);
         }
@@ -204,7 +204,7 @@ namespace mbiXaddin.PlatformBridge
                     int column = ColumnOf(table, value.Key);
                     if (column < 0 || kept.ContainsKey(table.Headers[column])) continue;
                     kept.Add(table.Headers[column], value.Value);
-                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, ToValue2(value.Value)));
+                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, ToValue2(value.Value, schema.FindColumn(value.Key))));
                 }
 
                 int at = position + i;
@@ -241,13 +241,17 @@ namespace mbiXaddin.PlatformBridge
         /// typed written as text: a text that starts with <c>=</c>, <c>+</c>, <c>-</c> or <c>@</c> and is not a finite number, which
         /// Excel would read as a formula (and refuse for good when it is a bad one, <see cref="ExcelRefusals.OutcomeOf"/>), or
         /// one that starts with an apostrophe, which Excel would drop. It gets a leading apostrophe, Excel's mark for text, which
-        /// a read does not give back, so the cell reads as the text the window wrote.
+        /// a read does not give back, so the cell reads as the text the window wrote. In a text column every text gets it:
+        /// Excel would read a name such as 1-01 as a date and 007 as 7, by rules that follow the computer's region (#1768).
         /// </summary>
-        internal static object ToValue2(CellValue value)
+        /// <param name="value">The value.</param>
+        /// <param name="spec">Its column, or <c>null</c> when the schema has none under that header.</param>
+        internal static object ToValue2(CellValue value, ColumnSpec spec = null)
         {
             object value2 = ExcelValues.ToValue2(value);
             string text = value2 as string;
             if (string.IsNullOrEmpty(text)) return value2;
+            if (spec != null && spec.Type == ColumnType.Text) return "'" + text;
             char first = text[0];
             if (first == '\'') return "'" + text;
             if (first != '=' && first != '+' && first != '-' && first != '@') return value2;

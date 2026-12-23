@@ -235,8 +235,7 @@ namespace Platform.Tests.Cad
             // Dimensions of one text height, 3.5 mm (#1328 part a1): "2000" as Sample's, its line under its points, so
             // written the other way round; "4000", its line over its points; "6000", its text below its line; and "8000",
             // a line from (70, 140) up to (70, 180) with its text below it, which reads from below and so stands on the
-            // line's right. On the screen each text stands Label.HaloDip, 2 DIP, off its line, so the middle of its box is
-            // that and half the text's height from the line, on the text's side.
+            // line's right. On the screen each text stands Label.HaloDip, 2 DIP, off its line, on the text's side.
             Sheet sheet = With(1,
                 new Dimension(default(EntityRef), new Point2(-1, -2), new Point2(1, -2), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions),
                 new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), 0.5, "4000", 3.5, SizeUnit.Paper, null, Dimensions),
@@ -246,26 +245,28 @@ namespace Platform.Tests.Cad
                               DimensionTextSide.Below));
             CadDocument read = RoundTrip(format, sheet);
 
-            // 2 DIP on paper and half the text's height, 2.279 mm. The first three lines lie at y = 110, 210 and 170,
-            // their middles at x = 140; the fourth at x = 70, its middle at y = 160. ACadSharp's own block stands each
-            // text a gap off its line toward its definition point instead: "2000" under its line, "6000" and "8000" on
-            // the side the screen puts above it, and the line through the text.
-            double off = 2 * 25.4 / 96 + 3.5 / 2;
+            // The first three lines lie at y = 110, 210 and 170, their middles at x = 140; the fourth at x = 70, its middle at
+            // y = 160. The picture's text stands on its near edge, 2 DIP off the line; the dimension's own text place, from
+            // which a CAD program draws it again, is the middle of that box, half the text's height, 1.75 mm, further out.
+            const double gap = 2 * 25.4 / 96, half = 3.5 / 2;
             var expected = new[]
             {
-                (Text: "2000", X: 140.0, Y: 110.0 + off),
-                (Text: "4000", X: 140.0, Y: 210.0 + off),
-                (Text: "6000", X: 140.0, Y: 170.0 - off),
-                (Text: "8000", X: 70.0 + off, Y: 160.0),
+                (Text: "2000", X: 140.0, Y: 110.0, Right: 0, Up: 1, On: AttachmentPointType.BottomCenter),
+                (Text: "4000", X: 140.0, Y: 210.0, Right: 0, Up: 1, On: AttachmentPointType.BottomCenter),
+                (Text: "6000", X: 140.0, Y: 170.0, Right: 0, Up: -1, On: AttachmentPointType.TopCenter),
+                (Text: "8000", X: 70.0, Y: 160.0, Right: 1, Up: 0, On: AttachmentPointType.TopCenter),
             };
-            foreach (var (text, x, y) in expected)
+            foreach (var (text, x, y, right, up, on) in expected)
             {
                 DimensionAligned dimension = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == text);
                 MText label = dimension.Block.Entities.OfType<MText>().Single();
 
                 Assert.True(dimension.IsTextUserDefinedLocation, text + "'s text is not at the dimension's own place.");
-                Assert.Equal(x, label.InsertPoint.X, 6);
-                Assert.Equal(y, label.InsertPoint.Y, 6);
+                Assert.Equal(x + right * (gap + half), dimension.TextMiddlePoint.X, 6);
+                Assert.Equal(y + up * (gap + half), dimension.TextMiddlePoint.Y, 6);
+                Assert.Equal(on, label.AttachmentPoint);
+                Assert.Equal(x + right * gap, label.InsertPoint.X, 6);
+                Assert.Equal(y + up * gap, label.InsertPoint.Y, 6);
             }
         }
 
@@ -306,11 +307,100 @@ namespace Platform.Tests.Cad
 
             // The block's longest line is the dimension line: 40 mm along y = 110 from x = 120 to 160.
             DimensionAligned dimension = document.Entities.OfType<DimensionAligned>().Single(d => d.Text == "2000");
-            ACadSharp.Entities.Line line = dimension.Block.Entities.OfType<ACadSharp.Entities.Line>()
-                .OrderByDescending(l => Math.Abs(l.EndPoint.X - l.StartPoint.X)).First();
-            Assert.Equal(110, line.StartPoint.Y, 9);
-            Assert.Equal(110, line.EndPoint.Y, 9);
-            Assert.Equal(40, Math.Abs(line.EndPoint.X - line.StartPoint.X), 9);
+            List<CSMath.XY> line = dimension.Block.Entities.OfType<LwPolyline>().Select(l => l.Vertices.Select(v => v.Location).ToList())
+                .OrderByDescending(l => Math.Abs(l[1].X - l[0].X)).First();
+            Assert.Equal(110, line[0].Y, 9);
+            Assert.Equal(110, line[1].Y, 9);
+            Assert.Equal(40, Math.Abs(line[1].X - line[0].X), 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_text_placed_away_hides_its_leader(string format)
+        {
+            // The leader ends at the text's foot, so it runs up through the text: drawn first, as SheetPdf draws it, it lies under
+            // the text's background mask. Drawn last, a "75" reads as "7|5" (#1834's review).
+            var dimension = new Dimension(default(EntityRef), new Point2(-2, 2), new Point2(-2, 1.8), -0.5, "75", 3.5, SizeUnit.Paper, new Point2(-2.5, 1), Dimensions);
+            List<Entity> block = RoundTrip(format, With(1, dimension)).Entities.OfType<DimensionAligned>().Single(d => d.Text == "75").Block.Entities.ToList();
+            Assert.Equal(6, block.OfType<LwPolyline>().Count());          // two extension lines, the line, two ticks and the leader
+            Assert.IsType<MText>(block.Last());
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_straight_dimensions_block_is_the_drawing_cores_picture(string format)
+        {
+            // A level one, 40 mm on paper at y = 210, and a vertical one, 80 mm at x = 90, whose text reads from below (#1780).
+            var level = new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), 0.5, "A = 2,000", 3.5, SizeUnit.Paper, null, Dimensions);
+            var upright = new Dimension(default(EntityRef), new Point2(-2, -2), new Point2(-2, 2), 0.5, "B = 4,000", 3.5, SizeUnit.Paper, null, Dimensions);
+            CadDocument read = RoundTrip(format, With(1, level, upright));
+
+            foreach (var (text, a, b, turn) in new[]
+            {
+                ("A = 2,000", new Point2(120, 210), new Point2(160, 210), 0.0),
+                ("B = 4,000", new Point2(90, 120), new Point2(90, 200), Math.PI / 2),
+            })
+            {
+                BlockRecord block = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == text).Block;
+                List<(Point2 Start, Point2 End)> lines = block.Entities.OfType<LwPolyline>().Select(l => l.Vertices.Select(v => v.Location).ToList())
+                    .Select(v => (new Point2(v[0].X, v[0].Y), new Point2(v[1].X, v[1].Y))).ToList();
+
+                // Two extension lines, the dimension line, a tick at each end, the text, and nothing else.
+                Assert.Equal(5, lines.Count);
+                Assert.Equal(6, block.Entities.Count);
+                // Drawn first, so that the background mask of the text lies under the dimension's own line.
+                Assert.IsType<MText>(block.Entities.First());
+                foreach (Point2 end in new[] { a, b })
+                {
+                    // A tick: 45° through the line's end, TickDip along and across, on both sides of it.
+                    (Point2 Start, Point2 End) tick = Assert.Single(lines, l => Math.Abs((l.Start.X + l.End.X) / 2 - end.X) < 1e-6
+                                                                             && Math.Abs((l.Start.Y + l.End.Y) / 2 - end.Y) < 1e-6);
+                    Assert.True(Math.Abs(tick.End.X - tick.Start.X) > 0.5, text + ": the tick has no width.");
+                    Assert.Equal(Math.Abs(tick.End.X - tick.Start.X), Math.Abs(tick.End.Y - tick.Start.Y), 6);
+                }
+
+                // The text lies along the line, 2 DIP off it, over the level one and left of the upright one.
+                MText label = Assert.Single(block.Entities.OfType<MText>());
+                double off = 2 * 25.4 / 96;
+                Assert.Equal(text, label.Value);
+                Assert.Equal(AttachmentPointType.BottomCenter, label.AttachmentPoint);
+                Assert.Equal((a.X + b.X) / 2 - off * Math.Sin(turn), label.InsertPoint.X, 6);
+                Assert.Equal((a.Y + b.Y) / 2 + off * Math.Cos(turn), label.InsertPoint.Y, 6);
+                Assert.Equal(Math.Cos(turn), label.AlignmentPoint.X, 6);
+                Assert.Equal(Math.Sin(turn), label.AlignmentPoint.Y, 6);
+                Assert.All(block.Entities, e => Assert.True(e.Color.IsByBlock, e.GetType().Name + " is not ByBlock."));
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dashed_polyline_carries_its_dashes_round_its_corners(string format)
+        {
+            var points = new[] { new Point2(-1, 0), new Point2(0, 0.1), new Point2(1, 0) };
+            Polyline Line(LineKind kind, bool closed) => new Polyline(default(EntityRef), points, closed, new StrokeStyle(Bars, kind, 1, SizeUnit.Device));
+            CadDocument read = RoundTrip(format, With(1, Line(LineKind.Dashed, false), Line(LineKind.Dashed, true), Line(LineKind.Solid, false)));
+
+            List<LwPolyline> lines = On(read, Bars, "only").OfType<LwPolyline>().ToList();
+            Assert.Equal(new[] { true, true, false }, lines.Select(l => l.Flags.HasFlag(LwPolylineFlags.Plinegen)));
+            Assert.Equal(new[] { false, true, false }, lines.Select(l => l.IsClosed));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_text_or_line_takes_its_roles_colour_in_print(string format)
+        {
+            var at = new Point2(0, 0);
+            CadDocument read = RoundTrip(format, With(1,
+                new Label(default(EntityRef), at, "OWNER", 1.7, SizeUnit.Paper, LabelAlignment.TopLeft, 0, SheetRoles.BlockLabel),
+                new Label(default(EntityRef), at, "Client", 2.6, SizeUnit.Paper, LabelAlignment.TopLeft, 0, SheetRoles.Text),
+                new Polyline(default(EntityRef), new[] { at, new Point2(1, 0) }, false, new StrokeStyle(SheetRoles.BlockLabel, LineKind.Solid, 1, SizeUnit.Device))));
+
+            // The PDF's gray (#1796); black stays the layer's colour 7, which a CAD program draws white on a dark screen.
+            ACadSharp.Color gray = read.Entities.OfType<MText>().Single(t => t.Value == "OWNER").Color;
+            Assert.Equal((0x77, 0x77, 0x77), ((int)gray.R, (int)gray.G, (int)gray.B));
+            Assert.True(read.Entities.OfType<MText>().Single(t => t.Value == "Client").Color.IsByLayer);
+            ACadSharp.Color line = read.Entities.OfType<LwPolyline>().Single().Color;
+            Assert.Equal((0x77, 0x77, 0x77), ((int)line.R, (int)line.G, (int)line.B));
         }
 
         [Theory]
@@ -383,6 +473,7 @@ namespace Platform.Tests.Cad
             // The dimension arc's radius: 0.5 m and the 0.09 m offset, at 20 mm a metre.
             Assert.Equal(11.8, Assert.Single(block.Entities.OfType<ACadSharp.Entities.Arc>()).Radius, 9);
             Assert.Equal(Lap().Text, Assert.Single(block.Entities.OfType<MText>()).Value);
+            Assert.IsType<MText>(block.Entities.First());
             Assert.Equal(6, block.Entities.Count);
             // The block's entities print as the dimension does, whatever their scene layer's weight and colour: thin, ByBlock.
             Assert.All(block.Entities, e => Assert.Equal(LineWeightType.W25, e.LineWeight));
@@ -534,6 +625,11 @@ namespace Platform.Tests.Cad
             Assert.Equal(BoundaryPathFlags.External | BoundaryPathFlags.Polyline, hatch.Paths[0].Flags & (BoundaryPathFlags.External | BoundaryPathFlags.Polyline));
             Assert.Equal(BoundaryPathFlags.Polyline, hatch.Paths[1].Flags & (BoundaryPathFlags.External | BoundaryPathFlags.Polyline));
             Assert.Equal(HatchStyleType.Normal, hatch.Style);
+            Assert.Equal(65, hatch.Transparency.Value);
+
+            // Cut by the viewport's right edge, at 5 m, it is as see-through (#1799).
+            var cut = new Polygon(default(EntityRef), Square(4, -1, 6, 1), null, Bars, null, FillPattern.Solid);
+            Assert.Equal(65, RoundTrip(format, With(1, cut)).Entities.OfType<Hatch>().Single().Transparency.Value);
         }
 
         [Fact]

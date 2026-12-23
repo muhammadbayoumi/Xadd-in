@@ -341,6 +341,14 @@ namespace Platform.Tests.Hosting
                 return null;
             }
 
+            public readonly List<string> LinksAsked = new List<string>();
+
+            public mbi.platform.window.LinkLine CreateLink(string text)
+            {
+                LinksAsked.Add(text);
+                return null;
+            }
+
             public IWindowFrame Frame => FrameHook;
 
             public void Show(WindowContent content, IShellContent bodies, ShellViewInfo info)
@@ -1097,6 +1105,22 @@ namespace Platform.Tests.Hosting
             Assert.Single(_views[0].TabsOpened);
             b.Context.ShowTab("drawing");
             Assert.Equal(new[] { "drawing" }, _views[1].TabsOpened);
+        }
+
+        [Fact]
+        public void A_link_asked_for_is_made_by_the_windows_own_view()
+        {
+            // #1439: without it a content's link falls back to plain words, and nothing says so.
+            var host = HostWithViews();
+            var a = OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+
+            Assert.IsAssignableFrom<IShellLinks>(a.Context);
+            a.Context.CreateLink("Not drawn: P1 (Error)");
+
+            Assert.Equal(new[] { "Not drawn: P1 (Error)" }, _views[0].LinksAsked);
+            Assert.Empty(_views[1].LinksAsked);
+            Assert.Throws<ArgumentException>(() => a.Context.CreateLink(" "));
         }
 
         [Fact]

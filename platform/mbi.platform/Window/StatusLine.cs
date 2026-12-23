@@ -176,31 +176,41 @@ namespace mbi.platform.window
             // An item that carries an action has a place: pressable only while its action can run, and saying why in its
             // tooltip and accessible description while it cannot (#267). The others show as they are.
             bool active = item.Place == null || SlotLook.PutState(part, item.Place, item.Text);
-            BannerKind? kind = KindOf(item.Tone);
+            string sign = SignOf(item.Tone, out Color colour);
             part.Text = item.Text;
             part.AccessibleName = item.Text;
             part.ForeColor = _theme.MutedForeground;
             Image old = part.Image;
-            part.DisplayStyle = kind == null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.ImageAndText;
-            part.Image = kind == null ? null
-                : LucideIcons.Draw(BannerBar.IconOf(kind.Value), active ? _theme.Page.Icon(kind.Value) : _theme.IconDisabled, _dpi);
+            part.DisplayStyle = sign == null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.ImageAndText;
+            part.Image = sign == null ? null : LucideIcons.Draw(sign, active ? colour : _theme.IconDisabled, _dpi);
             old?.Dispose();
         }
 
-        // The kind of banner whose sign and colour a tone's icon takes, as C's banners carry their kinds' (BannerBar.IconOf,
-        // PageColours.Icon): Info is Info, Warning is Warning and Error is StopsWork. Neutral has no icon. Nor has Success,
-        // for which the window has chosen none: its words show alone, as Neutral's do. The words stay muted for every tone
-        // because an icon needs 3:1 where words need 4.5:1 (WCAG 1.4.11 and 1.4.3): on Supabase light the warning colour
-        // reads 3.06:1 on the window's background, which is why the tone is an icon and not coloured words.
-        private static BannerKind? KindOf(StatusTone tone)
+        // A tone's icon and its colour, or null for Neutral, which has none. Info, Warning and Error take their banners' (Info,
+        // Warning and StopsWork: BannerBar.IconOf, PageColours.Icon). No banner says a thing went well, so Success has its own:
+        // a check sign in the pack's green (#1683). The words stay muted for every tone because an icon needs 3:1 where words
+        // need 4.5:1 (WCAG 1.4.11 and 1.4.3): on Supabase light the warning colour reads 3.06:1 on the window's background,
+        // which is why the tone is an icon and not coloured words.
+        private string SignOf(StatusTone tone, out Color colour)
         {
             switch (tone)
             {
-                case StatusTone.Info: return BannerKind.Info;
-                case StatusTone.Warning: return BannerKind.Warning;
-                case StatusTone.Error: return BannerKind.StopsWork;
-                default: return null;
+                case StatusTone.Info: return SignOf(BannerKind.Info, out colour);
+                case StatusTone.Warning: return SignOf(BannerKind.Warning, out colour);
+                case StatusTone.Error: return SignOf(BannerKind.StopsWork, out colour);
+                case StatusTone.Success:
+                    colour = _theme.Page.Success;
+                    return "circle-check";
+                default:
+                    colour = Color.Empty;
+                    return null;
             }
+        }
+
+        private string SignOf(BannerKind kind, out Color colour)
+        {
+            colour = _theme.Page.Icon(kind);
+            return BannerBar.IconOf(kind);
         }
 
         protected override void Dispose(bool disposing)

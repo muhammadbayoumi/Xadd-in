@@ -108,6 +108,10 @@ namespace mbi.gallery
                 yield return NoSheet2(pack.Item1, theme);
                 yield return ListsTooLong(pack.Item1, theme);
             }
+            // Nothing found, with the status line's green sign in Mint's own green (#1683).
+            yield return NoIssues("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
+            yield return NoIssues("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
+            yield return RingsMissing("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             yield return NoSheet2("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
             yield return NoSheet2("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             yield return ListsTooLong("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
@@ -347,11 +351,18 @@ namespace mbi.gallery
         // checks' run it waits for has been shown: the list holds its rows, and the tab and the status line their counts.
         private static IEnumerable<Scenario> Issues(string pack, WindowTheme theme)
         {
-            ScenarioSize[] sizes = { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight) };
+            ScenarioSize[] sizes = IssueSizes;
             yield return new Scenario(Surface, pack + "-issues", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, OpenIssues);
-            yield return new Scenario(Surface, pack + "-issues-empty", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run), Checked, Markers, OpenIssues);
+            yield return NoIssues(pack, theme);
+            // The Drawing tab with a type left out (#1439): P4's line is a link to its issue.
+            yield return new Scenario(Surface, pack + "-not-drawn", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, form =>
+                {
+                    Pick(form, RebarXContent.PileTypesPage);
+                    OpenDrawing(form);
+                });
+            yield return RingsMissing(pack, theme);
             yield return new Scenario(Surface, pack + "-issues-long", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-checking", sizes, ShowMode.Modeless,
@@ -359,6 +370,22 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues-failed", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, Markers, OpenIssues);
         }
+
+        private static ScenarioSize[] IssueSizes =>
+            new[] { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight) };
+
+        private static Scenario NoIssues(string pack, WindowTheme theme) =>
+            new Scenario(Surface, pack + "-issues-empty", IssueSizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run), Checked, Markers, OpenIssues);
+
+        // Nothing found, in a workbook without the Rings table (#1805): the status line names it, with no sign.
+        private static Scenario RingsMissing(string pack, WindowTheme theme) =>
+            new Scenario(Surface, pack + "-issues-rings-missing", IssueSizes, ShowMode.Modeless, () =>
+            {
+                InMemoryTableStore tables = CheckedTables(issues: false, stock: 20000);
+                tables.Remove(RebarXTables.RingZones.TableId);
+                return OpenChecked(theme, tables, Checks.Run);
+            }, Checked, Markers, OpenIssues);
 
         private static void OpenIssues(Form form)
         {
@@ -679,7 +706,7 @@ namespace mbi.gallery
         /// </summary>
         /// <param name="stock">A stock length in place of the samples', so long that no run laps (no K-04 to K-06).</param>
         /// <param name="runsEndInOneZone">
-        /// P1's zones as #1447's test of two runs that end in one zone (IssueWordsTests), the lower bars running up at the size
+        /// P1's zones as #1447's test of two runs that end in one zone (IssueWordsTests), the smaller bars running up at the size
         /// change: the longest words a finding has.
         /// </param>
         private static InMemoryTableStore CheckedTables(bool issues, double? stock = null, bool runsEndInOneZone = false)
@@ -702,7 +729,7 @@ namespace mbi.gallery
             {
                 zones = new[] { Row("P1", 1, 3000, 20, 25), Row("P1", 2, 12500, 20, 20), Row("P1", 3, 2500, 10, 16) }
                     .Select(z => Full(z, RebarXTables.LongitudinalZones)).Concat(zones.Where(z => z[0].Text != "P1")).ToList();
-                settings[SettingsColumn(RebarXTables.Words(PileTables.SizeChangeLapPosition))] = CellValue.FromText(RebarXTables.Words(nameof(SizeChangeLapPosition.LowerBarsRunUp)));
+                settings[SettingsColumn(RebarXTables.Words(PileTables.BarPastSizeChange))] = CellValue.FromText(RebarXTables.Words(nameof(BarPastSizeChange.Smaller)));
             }
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
             foreach (TableSchema schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
@@ -837,7 +864,7 @@ namespace mbi.gallery
         /// (#1438) gives what the host's does for RebarX's checks: the window's dispatcher, a log, a scheduler, the view's
         /// list of findings, its tabs and pages, and a redraw of the view.
         /// </summary>
-        private sealed class Context : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellValidation
+        private sealed class Context : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellLinks, IShellValidation
         {
             private readonly WindowView _view;
             private readonly Checks? _checks;
@@ -884,6 +911,8 @@ namespace mbi.gallery
             // full: a using of mbi.platform.drawing would make the file's Label (the control's) ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => _view.CreateCanvas(caption);
             public ChoiceRow CreateChoiceRow(string label) => _view.CreateChoiceRow(label);
+
+            public LinkLine CreateLink(string text) => _view.CreateLink(text);
         }
 
         // What the window shows of the workbook and the account, at the open and at each redraw.

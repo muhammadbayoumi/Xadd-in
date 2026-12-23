@@ -34,8 +34,7 @@ namespace RebarX.Core.Tests
                 { "LapSpiral", "LapSpiral" },
                 { "LapRing", "LapRing" },
                 { "MinClearSpacing", "MinClearSpacing" },
-                { "SizeChangeLapBar", "SizeChangeLapBar" },
-                { "SizeChangeLapPosition", "SizeChangeLapPosition" },
+                { "BarPastSizeChange", "BarPastSizeChange" },
                 { "AddedBarsStart", "AddedBarsStart" },
                 { "BarsPastZoneChange", "BarsPastZoneChange" },
                 { "BarsPastZoneChangeLength", "BarsPastZoneChangeLength" },
@@ -154,8 +153,7 @@ namespace RebarX.Core.Tests
         {
             var pinned = new Dictionary<string, string>
             {
-                { "SizeChangeLapBar", "Larger=0, Smaller=1" },
-                { "SizeChangeLapPosition", "UpperBarsRunDown=0, LowerBarsRunUp=1" },
+                { "BarPastSizeChange", "Larger=0, Smaller=1" },
                 { "AddedBarsStart", "OneLapAbove=0, AtZoneTop=1" },
                 { "BarsPastZoneChange", "None=0, OneLap=1, TypedLength=2" },
                 { "BundleLapStagger", "OnePointThreeLaps=0, OneLap=1" },
@@ -177,6 +175,9 @@ namespace RebarX.Core.Tests
                 Assert.True(option.HasDefaultValue, option.Name + " has no default.");
                 Assert.Equal(0, Convert.ToInt32(option.DefaultValue, CultureInfo.InvariantCulture));
             }
+
+            // The options of a table's row, not of Settings: a blank cell takes No, 0.
+            Assert.Equal("No=0, Yes=1", Choices(typeof(TestPile)));
         }
 
         /// <summary>A class's public string constants, by name.</summary>

@@ -1,4 +1,4 @@
-# 01-simple-pile: printed by RebarX at `576b22c6`
+# 01-simple-pile: printed by RebarX at `096abd5f`
 
 **Against expected.json: matches**
 
@@ -17,8 +17,8 @@ Lengths in mm, masses in kg.
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | P1 | P1-01 | H25 | 4 | 12 | 48 | 10000 | 00 | 10000 |  |  | 1849.6 |
-| P1 | P1-02 | H12 | 4 | 17 | 68 | 12000 | 77 | 1000 | 150 | 3.861605332 | 724.5 |
-| P1 | P1-03 | H12 | 4 | 1 | 4 | 1575 | 77 | 1000 | 150 | 0.5068356998 | 5.6 |
+| P1 | P1-02 | H12 | 4 | 16 | 64 | 12000 | 77 | 1000 | 150 | 3.861605332 | 681.8 |
+| P1 | P1-03 | H12 | 4 | 1 | 4 | 11450 | 77 | 1000 | 150 | 3.684615088 | 40.7 |
 | P1 | P1-04 | H20 | 4 | 6 | 24 | 3850 | 75 | 925 | 960 |  | 227.9 |
 
 ## Clauses

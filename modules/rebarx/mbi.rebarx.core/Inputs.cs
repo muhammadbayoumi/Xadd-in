@@ -19,6 +19,15 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double MaxCageLength = 200000;
 
+        /// <summary>
+        /// The largest pile diameter the core accepts, mm: V-01's range, the core's own, to catch typing mistakes. The window
+        /// reads it too, so that it shows no CSL tube count for a diameter V-01 refuses (#1132).
+        /// </summary>
+        public const double MaxDiameter = 10000;
+
+        /// <summary>The most CSL tubes a type may be given: V-01's range, the core's own, to catch typing mistakes (#1132).</summary>
+        public const double MaxCslTubes = 16;
+
         /// <summary>The smallest bar size the core accepts, mm: V-01's range, the core's own.</summary>
         public const double MinBar = 4;
 
@@ -75,11 +84,8 @@ namespace mbi.rebarx.core
         /// <summary>Column: the minimum clear spacing of the longitudinal bars, mm.</summary>
         public const string MinClearSpacing = "MinClearSpacing";
 
-        /// <summary>Column: which bar sets the lap where the longitudinal bar size changes (<see cref="SizeChangeLapBar"/>).</summary>
-        public const string SizeChangeLapBar = "SizeChangeLapBar";
-
-        /// <summary>Column: where that lap sits (<see cref="SizeChangeLapPosition"/>).</summary>
-        public const string SizeChangeLapPosition = "SizeChangeLapPosition";
+        /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
+        public const string BarPastSizeChange = "BarPastSizeChange";
 
         /// <summary>Column: where bars added going down start (<see cref="AddedBarsStart"/>).</summary>
         public const string AddedBarsStart = "AddedBarsStart";
@@ -202,7 +208,7 @@ namespace mbi.rebarx.core
         /// <summary>Column: a pile type's CSL tube count, as typed, in the types table (#1132).</summary>
         public const string CslTubes = "CslTubes";
 
-        /// <summary>Column: whether a pile type is a test pile, in the types table (#1132).</summary>
+        /// <summary>Column: whether a pile type is a test pile (<see cref="mbi.rebarx.core.TestPile"/>), in the types table (#1132).</summary>
         public const string TestPile = "TestPile";
 
         /// <summary>Column: a pile's working platform level, m, in the piles table (#1132).</summary>
@@ -374,28 +380,21 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// Which bar sets the lap where the longitudinal bar size changes between two zones (#231 issuecomment-7517656844).
-    /// The lap is the longitudinal lap, in bar diameters, times that bar.
+    /// Which bar runs on into the other's zone where the bar size changes between two longitudinal or two spiral zones: by
+    /// size, wherever it stands, so it runs down or up (#1558, #1559, the owner's words of 2026-12-23). The other bar stops at
+    /// the change. It runs on by one lap of the larger bar, whichever is chosen: that lap is never short of what ACI 318-19
+    /// §25.5.2.2 asks of two sizes where the laps are left blank.
     /// </summary>
-    public enum SizeChangeLapBar
+    public enum BarPastSizeChange
     {
-        /// <summary>The larger bar: the default, the recommended choice.</summary>
+        /// <summary>The larger bar: the default.</summary>
         Larger = 0,
 
-        /// <summary>The smaller bar.</summary>
-        Smaller = 1,
-    }
-
-    /// <summary>Where the lap sits where the longitudinal bar size changes (#231 issuecomment-7517656844).</summary>
-    public enum SizeChangeLapPosition
-    {
         /// <summary>
-        /// The bars above run one lap down past the change, lapping the bars below: the default, the recommended choice.
+        /// The smaller bar. Only the smaller bars then cross the change, so the larger bar's development past it (ACI 318-19
+        /// §25.4.1.1) is the designer's to decide.
         /// </summary>
-        UpperBarsRunDown = 0,
-
-        /// <summary>The bars below start one lap above the change.</summary>
-        LowerBarsRunUp = 1,
+        Smaller = 1,
     }
 
     /// <summary>Where the longitudinal bars added going down start (#231 issuecomment-7517656844).</summary>
@@ -413,7 +412,7 @@ namespace mbi.rebarx.core
     /// above (#1494, the owner's «A · عند حد الـ zone (موصى به)», -7954944071). That end is the design drawing's: the designer
     /// sets where a bar is no longer needed and its anchorage past it (ACI 318-19 §9.7.3.3 and §9.7.3.4), so a shop drawing
     /// that runs the bar on counts that anchorage twice. Where the bar size changes, the bars that go on keep
-    /// <see cref="SizeChangeLapBar"/> and <see cref="SizeChangeLapPosition"/>.
+    /// <see cref="BarPastSizeChange"/>.
     /// </summary>
     public enum BarsPastZoneChange
     {
@@ -531,6 +530,16 @@ namespace mbi.rebarx.core
         Yes = 1,
     }
 
+    /// <summary>Whether a pile type is a test pile (#1132): a list, as <see cref="OnKeyPlan"/> is, so a mistyped one is refused.</summary>
+    public enum TestPile
+    {
+        /// <summary>Not a test pile: the default, which a blank cell takes.</summary>
+        No = 0,
+
+        /// <summary>A test pile.</summary>
+        Yes = 1,
+    }
+
     /// <summary>
     /// The standard every bar's shape code, its dimension letters, the steel's letter and the ring's length are read from
     /// (#669: a RebarX setting, BS 8666 its first value; #1555: both editions stay in the settings, the owner's answer
@@ -596,6 +605,13 @@ namespace mbi.rebarx.core
         public const double MinimumLap = 300;
 
         /// <summary>
+        /// How far below the pile head the first ring and the first spiral turn sit, mm, a fixed rule and no setting (#1561,
+        /// the owner's answer issuecomment-7965409129): ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
+        /// 3 in. (75 mm) from the top. The zones stay typed from the head, and Z-01 checks them from there.
+        /// </summary>
+        public const double FirstTransverseBelowHead = 75;
+
+        /// <summary>
         /// The longitudinal lap a blank cell takes for a bar under <see cref="LargeBarFrom"/>, in bar diameters (#1368, the
         /// owner's ruling of 2026-12-21): ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where
         /// ℓd = fy / (2.1 √f'c) = 36.5Ø for f'c 30 MPa and fy 420 MPa, uncoated deformed bars in normal-weight concrete.
@@ -654,8 +670,7 @@ namespace mbi.rebarx.core
         /// blank: <see cref="DefaultLapRing"/>.
         /// </param>
         /// <param name="minClearSpacing">The minimum clear spacing of the longitudinal bars, mm.</param>
-        /// <param name="sizeChangeLapBar">Which bar sets the lap where the longitudinal bar size changes.</param>
-        /// <param name="sizeChangeLapPosition">Where that lap sits.</param>
+        /// <param name="barPastSizeChange">Which bar runs on where the bar size changes.</param>
         /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
@@ -709,8 +724,7 @@ namespace mbi.rebarx.core
         /// How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.
         /// </param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
-                               double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
-                               SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+                               double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
@@ -737,8 +751,7 @@ namespace mbi.rebarx.core
             LapSpiral = lapSpiral;
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
-            SizeChangeLapBar = sizeChangeLapBar;
-            SizeChangeLapPosition = sizeChangeLapPosition;
+            BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
@@ -792,11 +805,8 @@ namespace mbi.rebarx.core
         /// <summary>The cover a type that gives none takes, mm; NaN when blank or unreadable.</summary>
         public double Cover { get; }
 
-        /// <summary>Which bar sets the lap where the longitudinal bar size changes; a value outside the enum is refused.</summary>
-        public SizeChangeLapBar SizeChangeLapBar { get; }
-
-        /// <summary>Where that lap sits; a value outside the enum is refused.</summary>
-        public SizeChangeLapPosition SizeChangeLapPosition { get; }
+        /// <summary>Which bar runs on where the bar size changes, by one lap of the larger bar; a value outside the enum is refused.</summary>
+        public BarPastSizeChange BarPastSizeChange { get; }
 
         /// <summary>Where longitudinal bars added going down start; a value outside the enum is refused.</summary>
         public AddedBarsStart AddedBarsStart { get; }
@@ -945,9 +955,8 @@ namespace mbi.rebarx.core
         public double BottomCover { get; }
 
         // #1132's inputs (#1488). Each number is held as given, NaN when blank; its ...OrDefault is the value as typed, or
-        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it:
-        // nothing reads them yet, and step 3 of #1132, which hands them to the calculators, keeps each check's result
-        // first, as the type's BottomCoverOk does.
+        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it: a
+        // calculator reads the schedule's CheckedInputs, which hold none for a refused one.
 
         /// <summary>The CSL tubes' outside diameter, mm, as given; NaN when blank.</summary>
         public double CslTubeDiameter { get; }
@@ -1053,9 +1062,9 @@ namespace mbi.rebarx.core
         /// <param name="cslTubes">
         /// The CSL tube count, a whole number, as typed; null when blank, so the type takes <see cref="mbi.rebarx.core.CslTubes.Count"/>'s rule (#1132).
         /// </param>
-        /// <param name="testPile">Whether the type is a test pile (#1132); false when blank.</param>
+        /// <param name="testPile">Whether the type is a test pile (#1132), No when blank; a value outside the enum is refused.</param>
         public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles,
-                           double? bottomCover = null, double? cslTubes = null, bool testPile = false)
+                           double? bottomCover = null, double? cslTubes = null, TestPile testPile = TestPile.No)
         {
             Row = row;
             Mark = mark;
@@ -1096,8 +1105,8 @@ namespace mbi.rebarx.core
         /// <summary>The CSL tube count, as typed; null when blank: the type takes the rule's count (#1132).</summary>
         public double? CslTubes { get; }
 
-        /// <summary>Whether the type is a test pile (#1132).</summary>
-        public bool TestPile { get; }
+        /// <summary>Whether the type is a test pile (#1132), No when blank; a value outside the enum is refused.</summary>
+        public TestPile TestPile { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>

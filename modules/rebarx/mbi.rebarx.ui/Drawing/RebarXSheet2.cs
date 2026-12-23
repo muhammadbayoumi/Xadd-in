@@ -16,7 +16,7 @@ namespace mbi.rebarx.ui.drawing
     /// slot. Beside each section that shows a spiral zone first or takes a ring zone (<see cref="Assign"/>), its spiral and
     /// ring details are a viewport too, at the section's scale (<see cref="DetailsScene"/>, #1373, #1521); a section's unit
     /// grows to hold them. The places that are still open are reserved (<see cref="Slots"/>): the details slot of a section
-    /// with no detail, and the pile head's and the pile toe's details in the top row. Nothing is drawn in them.
+    /// with no detail, and the pile toe's detail in the top row, beside the pile head's (<see cref="HeadDetailScene"/>, #1359). Nothing is drawn in them.
     /// <para>
     /// The sections' scale is the largest that fits the middle column (#1521, the owner's choice A): 1:10 with their
     /// details; 1:10 without them, as #1406 keeps a sheet that printed; then 1:20 with the details at 1:20; then 1:20 without
@@ -48,7 +48,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         public const string MainBarsSlot = "main-bars";
 
-        /// <summary>DETAIL: PILE HEAD's slot, at the top of the middle column (#1230 -7904392836, note 5).</summary>
+        /// <summary>DETAIL: PILE HEAD's viewport's id, at the top of the middle column (#1230 -7904392836, note 5), drawn by <see cref="HeadDetailScene"/> (#1359).</summary>
         public const string HeadDetailSlot = "detail-pile-head";
 
         /// <summary>DETAIL: PILE TOE's slot, beside the head's (#1230 -7904580659).</summary>
@@ -144,14 +144,21 @@ namespace mbi.rebarx.ui.drawing
         // without a cap is drawn as step 11 draws it: the cage 485.56 mm tall, the cut-off 68.44 mm down (s2:138, EL_TOP).
         private const double TypedCapThickness = 1500, TypedEmbedment = 75;
 
+        // The room kept over main bars that stand out of the cap, mm (#1813): the pile head's box and its name go there. Two runs
+        // and more keep the main bars' heading there too, which only one run's can leave (MainBarsScene).
+        private const double OverBarsMm = 8;
+
         /// <summary>
         /// The cage's height on sheet 2, mm: step 10's ROOM / (1 + ABOVE / CAGE), the type's cap above the cut-off and its
-        /// cage sharing the elevation's 524 mm room.
+        /// cage sharing the elevation's 524 mm room. Shorter where main bars that stand far out of the cap, or far over the
+        /// cut-off of a type without one, would else pass the frame's top (#1813): such a pile is warned of, not refused (#1747).
         /// </summary>
         internal static double CageHeight(PileTypeSchedule type)
         {
             double above = type.Cap == null ? TypedCapThickness - TypedEmbedment : type.Cap.Thickness - type.Cap.Embedment;
-            return Room / (1 + above / type.Row.CageLength);
+            double bars = type.Lines.SelectMany(line => line.Bars).Select(bar => -bar.From).DefaultIfEmpty(0).Max();
+            double over = MainBarsScene.Runs(type).Count > 1 ? MainBarsScene.HeadingRoomMm : OverBarsMm;
+            return Math.Min(Room / (1 + above / type.Row.CageLength), (RoomTop + Room - over) / (1 + Math.Max(0, bars) / type.Row.CageLength));
         }
 
         /// <summary>How far the frame's top stands over the cut-off on sheet 2, mm: the 30 mm over the cap, and the cap's share of the room.</summary>
@@ -423,6 +430,10 @@ namespace mbi.rebarx.ui.drawing
             Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach, ratio);
             // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
             elevation = LightHelix(elevation);
+            // The pile head's detail, and the box on the elevation that names it (#1359).
+            HeadDetailScene.Plan head = HeadDetailScene.PlanOf(type, HeadWidth, HeadHeight);
+            elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y) }).ToList(),
+                                  elevation.VerticalExaggeration, elevation.Version);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
             // The main bars after the elevation, in its world: the first run's line at MainBarsLeft (s2:567, x0 = M + 16), the cut-off on
@@ -430,6 +441,9 @@ namespace mbi.rebarx.ui.drawing
             Bounds slot = layout.MainBars;
             viewports.Add(Holding(new Viewport(MainBarsSlot, MainBarsScene.Draw(type, version, exaggeration, layout.Heading),
                                               Placed(slot, ratio, exaggeration, new Point2(MainBarsLeft, layout.CutOff.Y)))));
+
+            viewports.Add(Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, head, version),
+                                              Placed(layout.HeadDetail, head.Ratio, 1, HeadDetailScene.Origin(layout.HeadDetail, head)))));
 
             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
             // draws them.
@@ -532,8 +546,8 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The reserved slots of a pile type's sheet 2, none printed: DETAIL: PILE HEAD, DETAIL: PILE TOE, then, in the cuts'
-        /// order, the details slot of each section that holds no detail. The main bars (<see cref="MainBarsSlot"/>) and the
+        /// The reserved slots of a pile type's sheet 2, none printed: DETAIL: PILE TOE, then, in the cuts'
+        /// order, the details slot of each section that holds no detail. The main bars (<see cref="MainBarsSlot"/>), the pile head's detail (<see cref="HeadDetailSlot"/>) and the
         /// details beside a section (<see cref="DetailsSlotId"/>, #1373) are no longer among them: they are drawn, each in the
         /// viewport of that id, whose box the layout keeps apart from the slots.
         /// </summary>
@@ -801,6 +815,7 @@ namespace mbi.rebarx.ui.drawing
         {
             public Bounds Elevation;
             public Bounds MainBars;
+            public Bounds HeadDetail;
             public Point2 CutOff;
             public SectionsLayout Sections;                               // the sections the middle column draws, at their scale
             public bool Heading;                                          // whether the main bars' title and note are drawn (#1707)
@@ -888,10 +903,10 @@ namespace mbi.rebarx.ui.drawing
                     // Two runs and more hold the heading in their own width.
                     Heading = heading || Runs(type) != 1,
                     Units = units,
+                    HeadDetail = new Bounds(middleX, Up(y + RowHeight), middleX + HeadWidth, Up(y + RowHeight - HeadHeight)),
                     Stack = stack,
                     Slots = new List<SheetSlot>
                     {
-                        new SheetSlot(HeadDetailSlot, new Bounds(middleX, Up(y + RowHeight), middleX + HeadWidth, Up(y + RowHeight - HeadHeight))),
                         new SheetSlot(ToeDetailSlot, new Bounds(middleX + HeadWidth + ToeGap, Up(y + RowHeight),
                                                                 middleX + HeadWidth + ToeGap + ToeWidth, Up(y + RowHeight - ToeHeight))),
                     },
@@ -965,7 +980,7 @@ namespace mbi.rebarx.ui.drawing
             // (MainBarsSlot, DetailsSlotId): Slots leaves them out, so Of draws in them.
             public IReadOnlyList<(string Id, Bounds Paper)> Boxes()
             {
-                var boxes = new List<(string, Bounds)> { (ElevationId, Elevation), (MainBarsSlot, MainBars) };
+                var boxes = new List<(string, Bounds)> { (ElevationId, Elevation), (MainBarsSlot, MainBars), (HeadDetailSlot, HeadDetail) };
                 boxes.AddRange(Sections.Drawn());
                 boxes.AddRange(Slots.Select(s => (s.Id, s.Paper)));
                 if (SeeSections != null) boxes.Add((SeeSectionsId, SeeSectionsBox));

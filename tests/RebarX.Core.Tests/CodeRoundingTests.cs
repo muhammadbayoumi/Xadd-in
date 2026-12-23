@@ -152,7 +152,7 @@ namespace RebarX.Core.Tests
             Assert.DoesNotContain(schedule.Issues, i => i.Severity == IssueSeverity.Error);
             Assert.All(Expect.Bars(p1, BarRole.Spiral), b => Assert.Equal(pitch, b.B));
             Assert.All(Expect.Bars(p1, BarRole.Spiral), b => Assert.Equal(850, b.A));
-            Assert.Equal(12000 / pitch + 3, p1.Zones.Single(z => z.Table == PileTables.Spiral).Turns.Value, 9);
+            Assert.Equal((12000 - 75) / pitch + 3, p1.Zones.Single(z => z.Table == PileTables.Spiral).Turns.Value, 9);
         }
 
         [Fact]

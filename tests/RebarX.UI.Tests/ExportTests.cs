@@ -442,6 +442,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Export_WhereNoTypeIsDrawn_SaysSo()
+        {
+            // No spiral zone (Z-02) leaves P1, the only type, out: the window's own «Not available yet» said nothing of it (#1439).
+            var reader = Reader.Example();
+            reader.Add(new[] { Sheet.Read(RebarXTables.SpiralZones) });
+            using (var content = Content(new Context(), reader))
+            using (content.CreateTabBody(RebarXDrawingTab.TabId))
+                Assert.Equal((ButtonState.Inactive, "No pile type is drawn, so there's no sheet to export."), (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
+        }
+
+        [Fact]
         public void SheetView_OfATypeWithNoSheet2_SaysSoAndWhy_AndExportGivesTheReason()
         {
             // At 700 mm across the ring detail passes its box (#1608), so P1 has no sheet 2: the view was blank and the export
