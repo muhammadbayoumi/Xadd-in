@@ -32,6 +32,27 @@ namespace RebarX.UI.Tests
                 });
             }
 
+            // The row is the one being typed still, so what is not typed yet is not marked (#1916).
+            [Fact]
+            public void A_row_named_after_another_value_is_judged_when_it_is_left()
+            {
+                var clock = new FakeScheduler();
+                WithEmptyProject((rig, store) =>
+                {
+                    TableEditor types = AddFirstType(rig);
+                    GoTo(rig, types, 0, 1);
+                    TypeRow(rig, "1200");
+                    GoTo(rig, types, 0, 0);
+                    TypeRow(rig, "101");
+                    Checked(rig, clock);
+                    Assert.Empty(Marks(types));
+
+                    TabToTheNextRow(rig, types);
+                    Checked(rig, clock);
+                    Assert.Equal(new[] { "Cage length: Error: Cage length is empty, so 101 isn't drawn." }, Marks(types));
+                }, clock);
+            }
+
             [Fact]
             public void A_filled_row_s_name_typed_again_keeps_the_cursor()
             {
