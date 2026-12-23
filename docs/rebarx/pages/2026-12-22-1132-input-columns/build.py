@@ -7,8 +7,8 @@ study settled, to confirm, and Q3 (whether a row copied from Excel pastes across
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r9.md (-7972711836), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r10.md (-7974188828), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r9.md": "#1132 -7972711836",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r10.md": "#1132 -7974188828",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -46,12 +46,12 @@ STATES = {
     "settings-problems-design": "Settings with mistakes and the longest text: Design and code",
     "settings-problems-detailing": "Settings with mistakes: Detailing and fabrication",
     "settings-problems-sheet": "Settings with mistakes: Drawing sheet",
-    "pile-types": "Pile types: CSL tube count and Test pile",
-    "pile-types-problems": "Pile types with mistakes",
+    "pile-types": "Pile types as it opens; at the minimum size, CSL tube count is cut and Test pile is out of view",
+    "pile-types-problems": "Pile types with mistakes, scrolled to Test pile",
     "piles": "Piles",
     "old-top": "A workbook made before #1132: Settings' warnings",
     "old-design": "A workbook made before #1132: Design and code",
-    "old-pile-types": "A workbook made before #1132: Pile types",
+    "old-pile-types": "A workbook made before #1132: Pile types, scrolled to Test pile",
     "settings-editing": "Settings: the editor open on the longest text, its text selected to show its extent",
     "settings-sheet-filled": "Settings: the Drawing sheet's texts filled in (samples)",
     "settings-filled-design": "Settings, a project named (sample texts): Design and code from #1534's first row",
@@ -67,7 +67,7 @@ STATES = {
     "marked-settings-detailing": "Marked: Detailing and fabrication's new rows",
     "marked-settings-sheet": "Marked: Drawing sheet's new rows",
     "marked-settings-problems": "Marked: mistakes and the longest text",
-    "marked-pile-types": "Marked: Pile types",
+    "marked-pile-types": "Marked: Pile types, scrolled to Test pile",
     "marked-piles": "Marked: Piles",
     "v26-settings": "Concept v26's Settings above the mock's Design and code rows",
     "v26-pile-types": "Concept v26's Pile types above the mock's",
@@ -536,7 +536,7 @@ def build(args) -> tuple[str, dict]:
               "As today, %d of the table's %d pastes are refused, each whole, with nothing written. A type, or many, "
               "goes in as two copies and two pastes: %s to %s, then %s to %s."
               % (refused, len(cases), inputs[0], anchor, inputs[after], inputs[-1]),
-              "#147's row 28, which W-S7's study settled from the sources (#147 -7761004514) and you reviewed with its "
+              "#147's row 28, which the grid's study settled from the sources (#147 -7761004514) and you reviewed with its "
               "pictures (#147 -7768873517); the zone tables, which already refuse a row across From\u2013to (#1643 "
               "-7970715628); and v26's order (#1644; the coordinator's ruling, #1132 -7970605970). A keeps both rules "
               "as they stand. No source weighs a second paste against a study: that weighing is the session's own",
@@ -577,8 +577,8 @@ def build(args) -> tuple[str, dict]:
         "columns as it has values, from the cell it starts in. One that reaches a column that takes no input, such as a "
         "result, is refused whole, with nothing written: #147's row 28, which the grid's study settled from the sources and "
         "you reviewed with its pictures (#147 -7761004514, -7768873517), as the platform's grid applies it "
-        "(TableEditor.Input.cs). The zone tables already refuse a zone row copied whole, at From\u2013to, which sits "
-        "after Length.</p>"
+        "(TableEditor.Input.cs). The zone tables already refuse a zone row copied whole: at Type, which the page "
+        "fills for the chosen type, or, with no type to choose, at From\u2013to, which sits after Length.</p>"
         "<p>%s Had the results come after the inputs, as #1607 first drew them, it would take %s; the last column shows "
         "that order only to compare. Taken means the block reaches no column that takes no input: each value is still "
         "checked against its column, as a typed one is. The table applies the grid's paste rule to the order the Pile "
@@ -625,7 +625,7 @@ def build(args) -> tuple[str, dict]:
         ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them.",
          "#1377 holds the grid's look and the units in the headers, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289 now. #1377's task 3 is #1665, a draft: units in the headers, number headers on the right, and columns that fill the width."),
         ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
-         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at 600 × 400, as the table opens, CSL tube count is cut and Test pile is out of view, as the Pile types picture shows; a scroll brings them in. #1665's units in the headers would push them further out."),
+         "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, CSL tube count is cut and Test pile is out of view, as the Pile types picture shows; a scroll brings them in. #1665's units in the headers would push them further out."),
     ]
     v26_cite = {"Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read",
                 "Pile types' two inputs": "#1132 -7970605970, the ruling word for word; #1607 -7969865190, #1607's order; #1643 -7970715628, the paste"}
@@ -650,8 +650,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "a ninth time, after the review's eighth round and the coordinator's paste ruling, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r9.md") for b in blocks(record["stage4-r9.md"])))
+                "a tenth time, after the review's ninth and tenth rounds and main's #1626, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r10.md") for b in blocks(record["stage4-r10.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
@@ -676,8 +676,8 @@ def build(args) -> tuple[str, dict]:
             "built before your answers.</p>"
             % (counts["all"], counts["settings"], counts["types"], counts["piles"], esc(wide), esc(narrow), scale))
     footer = ("<p><strong>How this page was built.</strong> Its pictures are the gallery's captures of the mock-up, "
-              "<code>mock/1132-step3-columns</code> at <code>%s</code>, which holds today's main, with #1607's result "
-              "columns (#1654); its words are read from that code or quoted from "
+              "<code>mock/1132-step3-columns</code> at <code>%s</code>, which holds main at <code>2cbdb4b7</code>, with "
+              "#1607's result columns (#1654) and #1626's box; its words are read from that code or quoted from "
               "the record (%s). <code>build.py</code> checks every quote against the record and every number against "
               "what it read, and writes no page while one fails. Xadd-in has no <code>mbi-ask</code> profile yet (#685), so "
               "the page follows the skill's own defaults.</p>"

@@ -133,16 +133,13 @@
           "start": "One and a half"
         },
         {
-          "header": "Cut length rounding",
-          "type": "Choice",
+          "header": "Round as the code says",
+          "type": "Boolean",
           "unit": null,
           "required": false,
-          "choices": [
-            "Twenty five mm",
-            "One mm"
-          ],
+          "choices": [],
           "format": null,
-          "start": "Twenty five mm"
+          "start": "TRUE"
         },
         {
           "header": "Bar shape reference",
@@ -651,6 +648,13 @@
         },
         {
           "label": null,
+          "header": "Round as the code says",
+          "value": null,
+          "unit": null,
+          "source": "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out"
+        },
+        {
+          "label": null,
           "header": "Bar sizes",
           "value": null,
           "unit": null,
@@ -822,13 +826,6 @@
           "value": null,
           "unit": null,
           "source": "The supplier"
-        },
-        {
-          "label": null,
-          "header": "Cut length rounding",
-          "value": null,
-          "unit": null,
-          "source": null
         },
         {
           "label": null,

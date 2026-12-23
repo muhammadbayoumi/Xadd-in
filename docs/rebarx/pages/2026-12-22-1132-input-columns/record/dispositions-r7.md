@@ -30,3 +30,5 @@ Round 7's review is -7971248995. It found no must fix, one should fix (R7-1) and
 - **The captures stand.** The mock's code at `24a0fd53` is the same as at `413f0f4c`, where every state was captured, except for the one comment (`git diff 413f0f4c 24a0fd53 -- modules platform tools tests`).
 
 *Overtaken three minutes after posting (round 8's review, R8-8, -7972543149): main reapplied #1607 as #1654 (`4f2c125b`), and the mock merged main as `0e8f6afc`, which changed none of its code.*
+
+*Corrected 2026-12-23, after round 10's review (R10-4, -7974162867): #1607 was reverted (`8e3f7bae`) when main's run on the merge commit failed, as that commit's message says. The reapply's message (`23c2a26b`) gives the cause: the run had crashed in Platform.Tests' x86 test host (#1622's flake), and the same tree had passed as the PR's own run.*

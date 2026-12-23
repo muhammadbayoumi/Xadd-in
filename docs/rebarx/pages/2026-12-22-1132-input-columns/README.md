@@ -19,10 +19,11 @@ The page holds:
 Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, side by side, at 150 %. In each question the recommended option comes first.
 
 **State:**
-- `index.html` is round 9's draft. Stage 5's sixth round was clean: no must fix and no should fix.
+- `index.html` is round 10's draft. Stage 5's sixth round was clean: no must fix and no should fix.
 - Round 7 moved Platform to sit with the levels, as concept v26 does (the coordinator's ruling, #1132 -7969869990). Stage 5's seventh round found no must fix and one should fix.
 - Round 8 drew Pile types by the coordinator's ruling (#1132 -7970605970): its results right after Pile count, and the two new inputs after Checks. Stage 5's eighth round found no must fix and three should fix.
-- Round 9 answers round 8's review: Pile types opens unscrolled, to show what 600 × 400 cuts. It adds Q3, whether a row copied from Excel pastes across Pile types' results, by the coordinator's ruling (#1132 -7971711132; #1658). Stage 5's ninth round reviewed Q3 alone and found no must fix and five should fix, all answered. Stage 5's tenth round reviews round 9's change.
+- Round 9 answers round 8's review: Pile types opens unscrolled, to show what 600 × 400 cuts. It adds Q3, whether a row copied from Excel pastes across Pile types' results, by the coordinator's ruling (#1132 -7971711132; #1658). Stage 5's ninth round reviewed Q3 alone and found no must fix and five should fix, all answered. Stage 5's tenth round found no must fix and one should fix: draw main's #1626, which had merged as the page was built.
+- Round 10 draws main with #1626, whose box row now stands in every Settings picture, and answers round 10's review. Stage 5's eleventh round reviews that change.
 - The page goes to the owner, through the coordinator, only after a round finds no must fix and no should fix.
 
 **Artifact:** not published yet. It is published after a clean round, and its link is added here.
@@ -30,18 +31,18 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 **Record:** #1132. The page quotes these comments word for word. Each one is copied into `record/`:
 - `stage123.md` is -7955014568: stages 1 to 3, which are the intake, the reference map and the gaps.
 - `stage4.md` is -7956352109: stage 4, the first drawing.
-- `stage4-r9.md` is -7972711836: stage 4 drawn again after round 8's review and the coordinator's paste ruling. This is the drawing the pictures show. `record/make_stage4_r9.py` wrote it from round 8's drawing, `stage4-r8.md` (-7971294513). Stage 4's earlier drawings are -7959289881, -7961738822, -7964027656, -7966497959, -7968733231 and -7969992619.
-- `dispositions-r1.md` to `dispositions-r9.md` are -7958658008, -7961218563, -7964026691, -7966465997, -7968717133, -7969940328, -7971276235, -7972702364 and -7973127462: what was done with each finding of rounds 1 to 9. Round 6's carries a dated correction under R6-3, and round 7's a dated note at its end.
-- `review-r2.md` to `review-r9.md` are -7961105501, -7963381028, -7965342838, -7968035777, -7969841129, -7971248995, -7972543149 and -7973125756: rounds 2 to 9 of the review. Round 9 reviewed Q3 alone. Round 1's review is -7958190804.
+- `stage4-r10.md` is -7974188828: stage 4 drawn again after rounds 9 and 10, with main's #1626. This is the drawing the pictures show. `record/make_stage4_r10.py` wrote it from round 9's drawing, `stage4-r9.md` (-7972711836). Stage 4's earlier drawings are -7959289881, -7961738822, -7964027656, -7966497959, -7968733231, -7969992619 and -7971294513.
+- `dispositions-r1.md` to `dispositions-r10.md` are -7958658008, -7961218563, -7964026691, -7966465997, -7968717133, -7969940328, -7971276235, -7972702364, -7973127462 and -7974170255: what was done with each finding of rounds 1 to 10. Round 6's carries a dated correction under R6-3, and round 7's two dated notes at its end.
+- `review-r2.md` to `review-r10.md` are -7961105501, -7963381028, -7965342838, -7968035777, -7969841129, -7971248995, -7972543149, -7973125756 and -7974162867: rounds 2 to 10 of the review. Round 9 reviewed Q3 alone. Round 1's review is -7958190804.
 - `stage5.md` is the review section. `record/make_stage5.py` writes it from those files:
-  `python -I make_stage5.py review-r2.md:-7961105501 dispositions-r2.md:-7961218563 review-r3.md:-7963381028 dispositions-r3.md:-7964026691 review-r4.md:-7965342838 dispositions-r4.md:-7966465997 review-r5.md:-7968035777 dispositions-r5.md:-7968717133 review-r6.md:-7969841129 dispositions-r6.md:-7969940328 review-r7.md:-7971248995 dispositions-r7.md:-7971276235 review-r8.md:-7972543149 dispositions-r8.md:-7972702364 review-r9.md:-7973125756 dispositions-r9.md:-7973127462`
+  `python -I make_stage5.py review-r2.md:-7961105501 dispositions-r2.md:-7961218563 review-r3.md:-7963381028 dispositions-r3.md:-7964026691 review-r4.md:-7965342838 dispositions-r4.md:-7966465997 review-r5.md:-7968035777 dispositions-r5.md:-7968717133 review-r6.md:-7969841129 dispositions-r6.md:-7969940328 review-r7.md:-7971248995 dispositions-r7.md:-7971276235 review-r8.md:-7972543149 dispositions-r8.md:-7972702364 review-r9.md:-7973125756 dispositions-r9.md:-7973127462 review-r10.md:-7974162867 dispositions-r10.md:-7974170255`
 - `probe-1643.md` is #1643 -7970715628: the probe in the window that Q3 quotes, and whose four cases the builder checks.
 - `answers.md` is -7955839136: the owner's earlier answers on these inputs.
 
 ## Where the pictures come from
 
 The model is the window itself and its code.
-- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `614cb499`, which never merges. It holds main at `30e64033`, and with it #1607's result columns: main merged #1607 as `11ae363e`, reverted it as `8e3f7bae`, and reapplied it as #1654. The captures were taken at `614cb499`.
+- **The branch.** Both come from the mock-up branch `mock/1132-step3-columns` at `b7248398`, which never merges. It holds main at `2cbdb4b7`, and with it #1607's result columns and #1626's box: main merged #1607 as `11ae363e`, reverted it as `8e3f7bae`, and reapplied it as #1654. The captures were taken at `b7248398`.
 - **The states** are the `-1132-` scenarios in `tools/gallery/RebarXScenarios.cs` on that branch. Each one opens `RebarXContent` the way the host does.
 
 **The captures.** `capture.ps1` took them on a hidden desktop at 150 %, through `docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1`. Build the gallery on that branch first:
@@ -76,20 +77,20 @@ python -I v26/render.py <v26.html> <a folder outside the repository>
 python -I compose_v26.py --v26 <that folder> --capture <Out>/A --shots shots
 ```
 
-The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r9`, with the gallery's `capture.json` and `markers.md`.
+The full-size captures are not in the repository. They are in the coordinator's notes folder, under `1132-step3-mock-r10`, with the gallery's `capture.json` and `markers.md`.
 
 **The cost of Platform's place.** `count_piles_rows.py` lists each test row that writes Piles by position past Toe, and so takes a blank in Platform's place:
 ```
-python -I count_piles_rows.py <checkout> 614cb499
+python -I count_piles_rows.py <checkout> b7248398
 ```
-At `614cb499` it lists 23 rows in 7 files, #1597's two among them. #1651 adds 2 more; counted on a merge of the branch with it, made by `git merge-tree`, it lists 25 rows in 8 files.
+At `b7248398` it lists 23 rows in 7 files, #1597's two among them. #1651 adds 2 more; counted on a merge of the branch with it, made by `git merge-tree`, it lists 25 rows in 8 files.
 
 ## Rebuilding the page
 
 From this folder:
 
 ```
-python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock 614cb499 --out index.html
+python -I build.py --shots shots --model models/model-1132-A.json --model-b models/model-1132-B.json --model-c models/model-1132-C.json --measure measure.json --record record --mock b7248398 --out index.html
 ```
 
 It also writes `question.json`: the questions in the question tool's form, with each option's words taken from the same values the page shows.
