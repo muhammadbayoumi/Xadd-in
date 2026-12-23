@@ -8,6 +8,7 @@ using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using Xunit;
 
@@ -83,6 +84,56 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // #1439: a type's "Not drawn" line opens the tab on the first Error that stops that type, not another's.
+        [Fact]
+        public void Issues_ANotDrawnLine_OpensTheTabOnThatTypesFirstError()
+        {
+            var clock = new FakeScheduler();
+            Store store = TwoTypes();
+            Broken(store, PileTables.Longitudinal, 1, PileTables.Bar);
+            Broken(store, PileTables.Longitudinal, 4, PileTables.Bar);
+            string p2 = KeyOf(store, PileTables.Longitudinal, 4);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                FindingsList list = Issues(rig);
+                LinkLine[] lines = Descendants(drawing).OfType<LinkLine>().OrderBy(l => l.Text).ToArray();
+                Assert.Equal(new[] { "Not drawn: P1 (Error)", "Not drawn: P2 (Error)" }, lines.Select(l => l.Text));
+
+                Follow(lines[1]);
+
+                Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
+                Finding at = list.Shown.ElementAt(Descendants(list).OfType<DataGridView>().Single().CurrentCellAddress.Y);
+                Assert.True(RebarXFindings.StopsBarsOf(at, "P2"), at.Title);
+                Assert.True(TableEntities.TryRead(at.Subjects[0], out string table, out string key, out _));
+                Assert.Equal((PileTables.Longitudinal, p2), (table, key));
+                // Only moved to: nothing opened its page.
+                Assert.Empty(rig.Context.PagesShown);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // Before the tab was ever opened there is no list: the line asks for the tab, and nothing throws.
+        [Fact]
+        public void Issues_ANotDrawnLine_WithNoListYet_OpensTheTab()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store(SpiralZonesId);
+            With(store, rig =>
+            {
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                Follow(Assert.Single(Descendants(drawing).OfType<LinkLine>()));
+                Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // The link followed as Enter on it does (LinkLabel.OnLinkClicked, a left button).
+        private static void Follow(LinkLine link) =>
+            typeof(LinkLabel).GetMethod("OnLinkClicked", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(link, new object[] { new LinkLabelLinkClickedEventArgs(link.Links[0]) });
+
         [Fact]
         public void Issues_ARowDeletedSinceTheRun_IsSaidOnTheList()
         {
@@ -126,6 +177,70 @@ namespace RebarX.UI.Tests
                 StatusItem item = rig.Content.Content.StatusItems.Single(i => i.Id == RebarXIssuesTab.TabId);
                 Assert.Equal((words, words == RebarXIssuesTab.NoErrorsText ? StatusTone.Success : StatusTone.Neutral), (item.Text, item.Tone));
             }, make: WithScheduler(store, clock));
+        }
+
+        // #1823: the tab says it too, and where to look; once the table is read, a run that finds nothing says "No issues."
+        [Fact]
+        public void Issues_WithNothingFound_TheListNamesATableNotChecked_UntilItIsRead()
+        {
+            var findings = new RaisedFindings();
+            var missing = new List<TableSchema> { RebarXTables.RingZones };
+            bool cageShowsTypes = false;
+            With(new Store(), rig =>
+            {
+                using (var tab = new RebarXIssuesTab(rig.Context, findings, RebarXContent.SectionOf, page => page == RebarXContent.CagePage ? "Cage" : "Pile caps",
+                                                     table => table == PileTables.Rings ? "Rings" : null, entity => TableGoTo.Shown, null, () => cageShowsTypes, null,
+                                                     () => missing.Select(s => s.TableId).ToList()))
+                {
+                    var list = (FindingsList)tab.CreateBody();
+                    rig.Form.Controls.Add(list);
+                    rig.Form.Show();
+                    findings.Raise(new FindingSet(new Finding[0], 0, "one"));
+                    Assert.Equal("Rings not checked. The Cage page says why.", list.StateWords);
+
+                    missing.Add(RebarXTables.PileCaps);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "two"));
+                    Assert.Equal("Not checked: Rings, Pile caps. Each table's page says why.", list.StateWords);
+
+                    // With no pile type, Cage shows Pile types in place of its tables, so it says nothing of Rings.
+                    cageShowsTypes = true;
+                    findings.Raise(new FindingSet(new Finding[0], 0, "types"));
+                    Assert.Equal("Not checked: Rings, Pile caps.", list.StateWords);
+                    missing.RemoveAt(1);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "types alone"));
+                    Assert.Equal("Rings not checked.", list.StateWords);
+                    cageShowsTypes = false;
+
+                    // No page shows Parties.
+                    missing.Add(RebarXTables.Parties);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "parties"));
+                    Assert.EndsWith(".", list.StateWords);
+                    Assert.DoesNotContain("says why", list.StateWords);
+
+                    missing.Clear();
+                    missing.Add(RebarXTables.PileCaps);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "three"));
+                    Assert.Equal("Pile caps not checked. The Pile caps page says why.", list.StateWords);
+
+                    missing.Clear();
+                    findings.Raise(new FindingSet(new Finding[0], 0, "four"));
+                    Assert.Equal("No issues.", list.StateWords);
+                }
+            });
+        }
+
+        private sealed class RaisedFindings : IFindingsView
+        {
+            public FindingSet Current { get; private set; } = FindingSet.Empty;
+
+            public event EventHandler<FindingsChanged> Changed;
+
+            public void Raise(FindingSet next)
+            {
+                FindingsChanged change = FindingsDiff.Compare(Current, next, null);
+                Current = next;
+                Changed?.Invoke(this, change);
+            }
         }
 
         [Fact]

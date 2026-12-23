@@ -2,6 +2,16 @@
 
 **Withdrawn on 2026-12-23, before it was asked.** The owner said «ما القفص مربوط بحدود الونش» (#1222 -7990294824): the crane's limit decides the split, not the zones. So B and C fell away, and the question became what a blank length means. The page is kept as a record.
 
+## The owner's answer
+
+2026-12-23, on what a blank length means, word for word:
+
+> «A نحسب 12 متر»
+
+A blank limit is the stock length, 12,000 by default, with a notice (#1222 -7990384131). This is not quite the A drawn here, which splits a long cage at every size change. By the rule, whole pieces are gathered up to the limit, and a size change is a joint only where the gathering puts one.
+
+## What the page drew
+
 When «longest cage length» is left blank, where does RebarX put the joints between cages? The page draws three choices on two Ø1200 piles: an 18,000 cage of 12 H25, and a 9,000 cage that changes from H25 to H20 at 5,000 (cases 02 and 04). The bars also project 1,000 into the cap, so the cages are 19,000 and 10,000 long.
 
 | One pile | A · by the stock bar (recommended) | B · both | C · by size change only (21 December) |

@@ -269,6 +269,7 @@ namespace mbi.rebarx.ui
                                                ShellContextValidation.Debounce);
                 if (_validator != null)
                     _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageShowsTypes, _edits, NotRead);
+                if (_issues != null) _drawing.ShowWhatStops = _issues.ShowWhatStops;
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
