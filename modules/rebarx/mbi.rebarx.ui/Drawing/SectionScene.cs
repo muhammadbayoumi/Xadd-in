@@ -153,6 +153,20 @@ namespace mbi.rebarx.ui.drawing
         private static void AddBars(Dictionary<string, List<Primitive>> dots, PileTypeSchedule type, IReadOnlyDictionary<double, string> rolesBySize,
                                     List<CageBar> here, double place)
         {
+            foreach ((CageBar bar, double radius, double angle) in Around(type, here, place))
+            {
+                string role = rolesBySize[bar.Bar];
+                var centre = new Point2(Metres(radius * Math.Cos(angle)), Metres(radius * Math.Sin(angle)));
+                dots[role].Add(new Marker(new EntityRef(PileEntities.Bar, bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
+            }
+        }
+
+        /// <summary>
+        /// Where the bars that share one place round the cage stand, as <see cref="AddBars"/> draws them: each one's distance
+        /// from the pile's axis, mm, and its angle. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
+        /// </summary>
+        internal static IEnumerable<(CageBar Bar, double Radius, double Angle)> Around(PileTypeSchedule type, List<CageBar> here, double place)
+        {
             double radius = (type.SpiralInsideDiameter.Value - here.Max(bar => bar.Bar)) / 2.0;      // mm
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
             var turns = new double[here.Count - 1];
@@ -162,10 +176,7 @@ namespace mbi.rebarx.ui.drawing
             double angle = place + turns.Sum() / 2.0;
             for (int i = 0; i < here.Count; i++)
             {
-                CageBar bar = here[i];
-                string role = rolesBySize[bar.Bar];
-                var centre = new Point2(Metres(radius * Math.Cos(angle)), Metres(radius * Math.Sin(angle)));
-                dots[role].Add(new Marker(new EntityRef(PileEntities.Bar, bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
+                yield return (here[i], radius, angle);
                 if (i < turns.Length) angle -= turns[i];
             }
         }
