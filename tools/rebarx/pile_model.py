@@ -224,7 +224,7 @@ def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
     return end + n * p - a
 
 
-def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True):
+def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
     """The first stock bar of each run at one place, as first_piece gives it, or None where the run is cut plainly, a
     whole stock bar first (#1624, the owner's «A · نقطّعه عادي (موصى به)» and «A · نقصّر أول قطعة في التالت (موصى به)»).
     `bars` are the place's runs as (line, a, b, bar, grid), the bundle's first bar first, `grid` their first_piece. Each
@@ -233,7 +233,8 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True):
     no cut moves (#1709's review): plainly, else on its rank's grid, else with the longest first bar, on the step, that keeps the stagger. The
     grid can fail only beside a bar cut plainly or a lap between runs; where no first bar clears either, the whole place is cut on the grid,
     whose ranks K-01 keeps a stagger apart. Where the laps of a run differ (MainLaps.on) the grid alone does not, so the place
-    is cut a second time first, with `plain` False: each bar on its grid, else the longest first bar that clears (#1580)."""
+    is cut a second time first, with `plain` False: each bar on its grid, else the longest first bar that clears (#1580).
+    A stock lap at a cage joint, its foot one of `joints`, has no stagger to keep: the bars of a bundle lap level there (#1222)."""
     firsts = []
     laid = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
             if line == before and a + TOL < end]    # (line, its laps as (top, length)); a join's 0: only the lap beside it counts
@@ -246,7 +247,7 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True):
 
     def tops(a, b, lap, first):
         cut = stock_pieces(a, b, stock, lap, first)
-        return [(below[0], above[1] - below[0]) for above, below in zip(cut, cut[1:])]
+        return [(below[0], above[1] - below[0]) for above, below in zip(cut, cut[1:]) if all(abs(above[1] - x) > TOL for x in joints)]
 
     for line, a, b, d, grid in bars:
         lap, first = lap_of.on(d, a, b), grid
@@ -280,7 +281,7 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True):
                 first = next((x for x in sorted(near, reverse=True) if x < stock and clears(x)), None)
                 if first is None:
                     if plain and any(callable(lap_of.on(bar, a, b)) for _, a, b, bar, _ in bars):
-                        return bundle_firsts(bars, stock, lap_of, stagger, step, plain=False)
+                        return bundle_firsts(bars, stock, lap_of, stagger, step, plain=False, joints=joints)
                     return [bar[4] for bar in bars]
         firsts.append(first)
         laid.append((line, tops(a, b, lap, first)))
@@ -746,25 +747,57 @@ def lift_limit(s):
     return s["stockLength"] if limit is None else limit
 
 
-def cages_of(zones, chain, s, stock):
+def cages_of(zones, chain, s, stock, step=1, level=()):
     """The cages a pile is made in (#1222), as (from, to), mm from the cut-off, top down; `chain` is the runs of the first
-    bar line, which stands in every zone. The crane's limit alone decides: a cage gathers that line's whole stock bars while
-    their feet are within the limit of its top, the projection counted. So a joint is a lap that is there anyway, from the
-    lower bar's top to the upper bar's foot. One bar longer than the limit is still a cage. Where the bar size changes, the next
-    bar can start above the last piece of the run before it: the two are one cage, from the higher top. A bar of a zone
-    shorter than its lap can end above the bar before it: it is in that bar's cage, whose foot stays. None where a zone bundles its bars:
-    their laps at a joint are the next part's."""
-    if any(bundle_of(z) > 1 for z in zones):
-        return []
-    lap_of, limit = MainLaps(s, zones), lift_limit(s)
-    line = [p for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
-    cages = [list(line[0])]
-    for a, b in line[1:]:
-        top, foot = cages[-1]
-        if a < top or b <= foot + TOL or b - top <= limit + TOL:
-            cages[-1] = [min(a, top), max(b, foot)]
-        else:
-            cages.append([a, b])
+    bar line, which stands in every zone and is the first of its bundle. The crane's limit alone decides: a cage gathers that
+    line's whole stock bars while their feet are within the limit of its top, the projection counted. So a joint is a lap that
+    is there anyway, from the lower bar's top to the upper bar's foot. One bar longer than the limit is still a cage. Where
+    the bar size changes, the next bar can start above the last piece of the run before it: the two are one cage, from the
+    higher top. A bar of a zone shorter than its lap can end above the bar before it: it is in that bar's cage, whose foot
+    stays. No cage starts above the one before it: the two are one.
+
+    The bars of a bundle end level at a joint (the owner, 2026-12-23) and lap a stagger apart inside a cage. So a cage that
+    holds a bundle's lap and is closed by a stock bar ends the last rank's stagger higher (closing): each bar of the bundle then has
+    its shorter stock bars in another place, and all their feet are at the joint."""
+    lap_of, limit, stagger = MainLaps(s, zones), lift_limit(s), BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
+
+    def bundle_past(x):
+        return next((bundle_of(z) for z in zones if z["to"] > x + TOL), 1)
+
+    def closing(laps, foot, d, lap):
+        """How much higher a cage's foot is than `foot`, its last stock bar's: `laps` are the feet its run laps at in it."""
+        if not laps or d in level:
+            return 0.0
+        first = float(stock)
+        for _ in range(min(max(bundle_past(x) for x in laps), bundle_past(foot)) - 1):
+            first = float(floor_mm(first - stagger * (lap.longest if callable(lap) else lap), step))
+        return stock - first
+
+    cages = []
+    for a, b, d, *_ in chain:
+        lap, at, laps = lap_of.on(d, a, b), a, []       # laps: the feet of this run's stock bars in the cage at hand
+        while True:
+            last = b - at <= stock + TOL
+            foot = b if last else at + stock
+            short = 0.0 if last else closing(laps, foot, d, lap)
+            if cages and (at < cages[-1][0] or foot <= cages[-1][1] + TOL or foot - short - cages[-1][0] <= limit + TOL):
+                cages[-1] = [min(at, cages[-1][0]), max(foot, cages[-1][1])]
+                while len(cages) > 1 and cages[-1][0] < cages[-2][0]:
+                    cages[-2:] = [[cages[-1][0], cages[-1][1]]]
+            else:
+                if laps:        # the bar above closes its cage
+                    up = closing(laps[:-1], laps[-1], d, lap)
+                    if up:
+                        cages[-1][1] -= up
+                        at -= up
+                        last = b - at <= stock + TOL
+                        foot = b if last else at + stock
+                laps = []
+                cages.append([at, foot])
+            if last:
+                break
+            laps.append(foot)
+            at = foot - (lap(foot) if callable(lap) else lap)
     return [tuple(c) for c in cages]
 
 
@@ -777,17 +810,21 @@ def full_length(cages, chains, s, zones, stock):
     return [(min([top] + [a for a, b in bars if above + TOL < b <= foot + TOL]), foot) for above, (top, foot) in zip(feet, cages)]
 
 
-def split_at_joints(chain, ends, cages, lap_of, stock):
+def split_at_joints(chain, ends, cages, lap_of, stock, bundled=False):
     """A bar line's runs and their ends, no bar crossing a joint between two cages: a run that starts above a joint and
     ends below it, and has no stock lap there already, ends at the upper cage's foot, and the bar goes on from one lap above it.
-    One that starts within that lap is the lower cage's, whole: its part above the foot would be all lap."""
+    One that starts within that lap is the lower cage's, whole: its part above the foot would be all lap. In a type with
+    bundles (`bundled`) a run that also laps inside a cage is parted at a stock lap at the joint too: staggering its laps would
+    move it."""
+    feet = [foot for _, foot in cages[:-1]]
     line, line_ends = [], []
     for (a, b, d, place, first), end in zip(chain, ends):
         for (_, foot), (top, _) in zip(cages, cages[1:]):
             if not (a < min(top, foot - lap_of.ending(d, foot)) - TOL and b > foot + TOL):
                 continue
             cut = stock_pieces(a, b, stock, lap_of.on(d, a, b), first)
-            if any(abs(to - foot) <= TOL for _, to in cut):
+            inner = any(all(abs(to - x) > TOL for x in feet) for _, to in cut[:-1])
+            if any(abs(to - foot) <= TOL for _, to in cut) and not (bundled and inner):
                 continue
             line.append((a, foot, d, place, first))
             line_ends.append((end[0], "joint"))
@@ -860,30 +897,39 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
             chain_ends.append(how)
             for a, b, d, z0, z1 in chain:
                 a = a if a > TOL else 0.0 - projection * d
-                rank, place = divmod(i, places[z0])
-                first = None
-                if rank and stock is not None and d not in level:
-                    anchor = next(r[0] for r in spans[place] if r[1] <= z0 <= r[2])
-                    lap = lap_of.on(d, a, b)
-                    apart = stagger * (lap.longest if callable(lap) else lap)
-                    first = first_piece(a, b, anchor, rank, stock, lap, apart, step)
-                line.append((a, b, d, place, first))
+                line.append((a, b, d, i % places[z0], None))
                 span.append((a, z0, z1))
             line_ends += chain_ends
             j = m
         chains.append(line)
         spans.append(span)
         ends.append(line_ends)
+    cages = []
     if stock is not None:
+        cages = cages_of(zones, chains[0], s, stock, step, level)
+        feet = [foot for _, foot in cages[:-1]]
+        bundled = any(bundle_of(z) > 1 for z in zones)
+        for i, line in enumerate(chains):
+            whole = line
+            if feet:
+                line, ends[i] = split_at_joints(line, ends[i], cages, lap_of, stock, bundled)
+            for j, (a, b, d, place, _) in enumerate(line):
+                # The run of the zones this one was walked in: a part of it starts at the joint's lap, its bundle's first bar too.
+                k = max(k for k in range(len(whole)) if whole[k][0] <= a + TOL and whole[k][1] >= b - TOL and whole[k][2] == d)
+                rank = i // places[spans[i][k][1]]
+                if not rank or d in level:
+                    continue
+                anchor = a if a > whole[k][0] + TOL else next(r[0] for r in spans[place] if r[1] <= spans[i][k][1] <= r[2])
+                lap = lap_of.on(d, a, b)
+                apart = stagger * (lap.longest if callable(lap) else lap)
+                line[j] = (a, b, d, place, first_piece(a, b, anchor, rank, stock, lap, apart, step))
+            chains[i] = line
         for place in range(max(places)):
             at = [(i, j) for i, line in enumerate(chains) for j, run in enumerate(line) if run[3] == place]
-            cut = bundle_firsts([(i, *chains[i][j][:3], chains[i][j][4]) for i, j in at], stock, lap_of, stagger, step)
+            cut = bundle_firsts([(i, *chains[i][j][:3], chains[i][j][4]) for i, j in at], stock, lap_of, stagger, step, joints=feet)
             for (i, j), first in zip(at, cut):
                 chains[i][j] = (*chains[i][j][:4], first)
-        cages = cages_of(zones, chains[0], s, stock)
-        if len(cages) > 1:
-            split = [split_at_joints(line, line_ends, cages, lap_of, stock) for line, line_ends in zip(chains, ends)]
-            chains, ends = [line for line, _ in split], [line_ends for _, line_ends in split]
+        cages = full_length(cages, chains, s, zones, stock)
     groups = []
     for a, b, d, _, first in (run for line in chains for run in line):
         for g in groups:
@@ -892,7 +938,7 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
                 break
         else:
             groups.append([a, b, d, 1, first])
-    return (groups, chains, ends) if with_ends else (groups, chains)
+    return (groups, chains, ends, cages) if with_ends else (groups, chains)
 
 
 def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark):
@@ -1163,8 +1209,8 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
         return {}
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
-    _, now, now_ends = runs(zones, t["cageLength"], s, stock, step, with_ends=True, rise=(k, rise))
-    if len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in full_length(cages_of(zones, now[0], s, stock), now, s, zones, stock)):
+    _, now, now_ends, now_cages = runs(zones, t["cageLength"], s, stock, step, with_ends=True, rise=(k, rise))
+    if len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in now_cages):
         return {}       # the joint moves with the lap, and no rise takes a cage over the crane's limit (#1447)
     longer = []         # [start, end, bar, how, zone, held, bars, lines]: each line's own zone, as the core's Line.Zones
     for was, line, line_ends in zip(chains, now, now_ends):
@@ -1535,11 +1581,9 @@ def schedule(case, suggest=True, rise=None):
 
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
-        groups, chains, ends = (runs(zones["longitudinal"], cage, s, stock, step, with_ends=True, rise=rise,
+        groups, chains, ends, cages = (runs(zones["longitudinal"], cage, s, stock, step, with_ends=True, rise=rise,
                                      level=level)
-                                if "longitudinal" not in blocked else (None, None, None))
-        cages = full_length(cages_of(zones["longitudinal"], chains[0], s, stock), chains, s, zones["longitudinal"], stock) \
-            if chains is not None else []
+                                if "longitudinal" not in blocked else (None, None, None, []))
         if chains is not None:
             issues += lap_spacing(chains, Di, stock, main, minimum,
                                   s["lapClearSpacing"], mark)
