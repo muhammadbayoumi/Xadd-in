@@ -16,6 +16,9 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right; case 01's open problems only |
 | [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right; sheet 3's sections have no titles (#1412); the same spiral has two pairs of marks (#1459) |
 | [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule right; on Ø900 the ring's lap dimension crosses its texts (#1745) |
+| [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Refused, as it must be; the reason is not in clear words (#296) |
+| [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right; the bars come out of the cap with no finding (#1747) |
+| [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,800 apart and labelled @2000 (#1746) |
 
 ## What a case holds
 
