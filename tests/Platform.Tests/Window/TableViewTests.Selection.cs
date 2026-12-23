@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using mbi.platform.designsystem;
 using mbi.platform.validation;
 using mbi.platform.window;
+using mbi.window.core;
 using Oxygen.Tokens;
 using Xunit;
 
@@ -282,6 +283,7 @@ namespace Platform.Tests.Window
                         Rectangle at = PlaceOf(table, 1, "Length");
                         Rectangle room = editor.Rows[1].Cells["Length"].ErrorIconBounds;
                         room.Offset(at.Location);
+                        AssertSign(picture, room, severity, severity == Severity.Error ? colours.Error.Value : colours.Warning.Value);
                         room.Inflate(2, 2);
                         Color own = severity == Severity.Error ? colours.Error.Value : colours.Warning.Value;
                         Color drawn = editor.SignColour(severity, colours.Background);
@@ -292,6 +294,45 @@ namespace Platform.Tests.Window
                         Assert.True(PackColours.ContrastRatio(editor.SignColour(severity, ground), ground) >= 3.0, id);
                 });
             }
+        }
+
+        // Every whole pixel of the kind's own sign, a warning's or an error's, is on the picture where the cell lays its icon.
+        private static void AssertSign(Bitmap picture, Rectangle room, Severity severity, Color colour)
+        {
+            string name = BannerBar.IconOf(severity == Severity.Error ? BannerKind.StopsWork : BannerKind.Warning);
+            using (Bitmap sign = LucideIcons.Draw(name, colour, 96))
+            {
+                int left = room.X + (room.Width - sign.Width) / 2, top = room.Y + (room.Height - sign.Height) / 2, whole = 0;
+                for (int y = 0; y < sign.Height; y++)
+                    for (int x = 0; x < sign.Width; x++)
+                    {
+                        if (sign.GetPixel(x, y).A != 255) continue;
+                        whole++;
+                        Assert.Equal(colour.ToArgb(), picture.GetPixel(left + x, top + y).ToArgb());
+                    }
+                Assert.True(whole > 0);
+            }
+        }
+
+        [Fact]
+        public void A_first_cell_with_a_warning_of_its_own_shows_its_row_s_error()
+        {
+            TableEditorColours colours = TableEditorColours.For(Light);
+            With(Light, (window, view, table) =>
+            {
+                Shown(table);
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                var row = (TableEditorRow)editor.Rows[1].Tag;
+                Assert.True(editor.SetFinding(row, null, Severity.Error, "The row is wrong."));
+                Assert.True(editor.SetFinding(row, "Pile", Severity.Warning, "Look here."));
+                using (Bitmap picture = Drawn(table))
+                {
+                    Rectangle room = editor.Rows[1].Cells["Pile"].ErrorIconBounds;
+                    room.Offset(PlaceOf(table, 1, "Pile").Location);
+                    AssertSign(picture, room, Severity.Error, colours.Error.Value);
+                }
+            });
         }
 
         [Theory]
