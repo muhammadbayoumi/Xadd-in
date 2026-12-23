@@ -12,16 +12,16 @@ namespace mbi.rebarx.core
     internal sealed class PileScheduleBuilder
     {
         // Ranges that catch typing mistakes and keep every count inside an int.
-        private const double MinStock = 1000, MaxStock = 30000;
-        private const double MaxLap = 200;
+        internal const double MinStock = 1000, MaxStock = 30000;
+        internal const double MaxLap = 200;
 
         // The longest projection into the pile cap, in bar diameters: the laps' range, the session's own (#788).
-        private const double MaxProjection = MaxLap;
+        internal const double MaxProjection = MaxLap;
 
         // The longest typed run of a bar that stops past its zone, mm (#1500): the session's own range, to catch typing mistakes.
         // It is longer than the blank lap of the largest bar the core takes (60Ø × PileTables.MaxBar, 60 mm = 3,600 mm).
-        private const double MaxBarsPastZoneChange = 5000;
-        private const double MaxMinSpacing = 1000;
+        internal const double MaxBarsPastZoneChange = 5000;
+        internal const double MaxMinSpacing = 1000;
         private const double MaxCover = 500, MaxCage = PileTables.MaxCageLength;
         private const double MaxPitch = 2000;
         private const double MaxCount = 1000;
@@ -30,7 +30,7 @@ namespace mbi.rebarx.core
 
         // The pile caps' ranges, mm, the session's own (#788): an embedment up to 1 m, and a cap up to 10 m thick, catch
         // typing mistakes, as the other ranges do.
-        private const double MaxEmbedment = 1000, MaxThickness = 10000;
+        internal const double MaxEmbedment = 1000, MaxThickness = 10000;
 
         // #1132's inputs (#1488): the session's own ranges, each holding the owner's value (#1132 -7888654155) and catching
         // typing mistakes; the spacers' level spacing has a floor, under which levels crowd the cage.
@@ -96,7 +96,7 @@ namespace mbi.rebarx.core
         {
             _suggest = suggest;
             _project = project;
-            _preferences = project.Preferences;
+            _preferences = UsablePreferences.Read(project.Preferences, _issues);
             _laps = new Dictionary<BarRole, Lap>
             {
                 { BarRole.Longitudinal, new Lap(PileTables.LapLongitudinal, _preferences.LapLongitudinal) },
