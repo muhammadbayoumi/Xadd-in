@@ -187,7 +187,7 @@ namespace mbi.rebarx.ui.drawing
             double toe = paperRatio.HasValue ? length + PileBottom.Depth(type, length / mm) : length;
             Dimension width = paperRatio.HasValue ? Width(pile, type, bars.Values.SelectMany(b => b), exaggeration, paperRatio.Value, toe) : null;
             List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, toe, paperRatio, width != null && width.Offset < 0);
-            if (paperRatio.HasValue) texts.AddRange(PileBottom.Texts(pile, type, toe, paperRatio.Value, mm));
+            if (paperRatio.HasValue) texts.AddRange(PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm));
             var layers = new List<Layer>
             {
                 new Layer("concrete", PileRoles.Concrete, paperRatio.HasValue

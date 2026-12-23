@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
@@ -25,7 +26,8 @@ namespace mbi.rebarx.ui.drawing
         private const double Tol = 1e-6;
 
         // Off the pile's face on paper, mm: a level's mark, its words, and the length's dimension line and words. The session's own.
-        private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = 1, DimensionOutMm = 4, DimensionWordsMm = 3;
+        private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = 1, DimensionOutMm = 4, DimensionWordsMm = 3,
+                             PitchMm = 1.45 * RebarXSheet2.TextMm;
 
         /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
         internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom;
@@ -73,38 +75,52 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The levels left of the pile, each under its line: the toe's, or the highest to the deepest, and over a break the cage's
-        /// bottom where the piles share a cut-off; and right of a break the length without steel.
+        /// bottom where the piles share a cut-off; and right of a break the length without steel. Words too long for the room
+        /// beside the pile, <paramref name="reach"/> mm out from its axis, take two lines.
         /// </summary>
-        internal static IReadOnlyList<Primitive> Texts(EntityRef pile, PileTypeSchedule type, double toe, double across, double down)
+        internal static IReadOnlyList<Primitive> Texts(EntityRef pile, PileTypeSchedule type, double toe, double reach, double across, double down)
         {
             var texts = new List<Primitive>();
             double half = type.Row.Diameter / 2, cage = type.Row.CageLength;
             Point2 P(double x, double at) => new Point2(x / 1000, -at / 1000);
-            void Level(string words, double at)
+            void Level(string first, string second, double at)
             {
+                string[] lines = half + (WordsOutMm + DetailParts.Width(first + " " + second)) * across <= reach ? new[] { (first + " " + second).Trim() } : new[] { first, second };
                 double mark = -half - MarkOutMm * across, right = -half - WordsOutMm * across;
-                texts.Add(new Polyline(pile, new[] { P(right - DetailParts.Width(words) * across, at), P(-half, at) }, false, DetailParts.Leader));
+                texts.Add(new Polyline(pile, new[] { P(right - lines.Max(DetailParts.Width) * across, at), P(-half, at) }, false, DetailParts.Leader));
                 texts.Add(new Polygon(pile, new[] { P(mark, at), P(mark - 1.1 * across, at + 2 * down), P(mark + 1.1 * across, at + 2 * down) }, null, PileRoles.Annotation, null));
-                texts.Add(new Label(pile, P(right, at + WordsUnderMm * down), words, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.TopRight, 0, PileRoles.Annotation));
+                for (int i = 0; i < lines.Length; i++)
+                    texts.Add(new Label(pile, P(right, at + (WordsUnderMm + i * PitchMm) * down), lines[i], RebarXSheet2.TextMm, SizeUnit.Paper,
+                                        LabelAlignment.TopRight, 0, PileRoles.Annotation));
             }
 
-            if (Broken(type) && type.CutOff.HasValue) Level("CAGE BOTTOM " + ElevationScene.Level(type, cage), cage);
+            if (Broken(type) && type.CutOff.HasValue) Level("CAGE BOTTOM", ElevationScene.Level(type, cage), cage);
             if (type.Toe != null && toe > cage)
-                Level("TOE " + ElevationScene.ThreeDecimals(type.Toe.Most)
-                      + (type.Toe.Most > type.Toe.Least ? " TO " + ElevationScene.ThreeDecimals(type.Toe.Least) : ""), toe);
+                Level("TOE " + ElevationScene.ThreeDecimals(type.Toe.Most),
+                      type.Toe.Most > type.Toe.Least ? "TO " + ElevationScene.ThreeDecimals(type.Toe.Least) : "", toe);
             if (!Broken(type)) return texts;
 
-            string length = Unreinforced(type);
+            string length = Unreinforced(type), over = null;
             double line = half + DimensionOutMm * across, start = line + DimensionWordsMm * across, middle = (cage + toe) / 2;
-            double width = DetailParts.Width(length) * across;
+            if (start + DetailParts.Width(length) * across > reach)
+            {
+                over = Bare;
+                length = length.Substring(Bare.Length + 1);
+            }
+            double width = DetailParts.Width(over ?? length) * across;
+            if (over != null)
+                texts.Add(new Label(pile, P(start + width / 2, middle - PitchMm * down), over, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0,
+                                    PileRoles.Annotation));
             texts.Add(new Dimension(pile, P(half, cage), P(half, toe), DimensionOutMm * across / 1000, length, RebarXSheet2.TextMm, SizeUnit.Paper,
                                     P(start + width / 2, middle), PileRoles.Annotation, DimensionTextSide.Above, false));
             texts.Add(new Polyline(pile, new[] { P(start + width / 2, middle), P(start + width, middle) }, false, DetailParts.Leader));
             return texts;
         }
 
+        private const string Bare = "UNREINFORCED";
+
         private static string Unreinforced(PileTypeSchedule type)
-            => "UNREINFORCED " + DetailParts.Length(type.BelowCage.Least)
+            => Bare + " " + DetailParts.Length(type.BelowCage.Least)
                + (type.BelowCage.Most > type.BelowCage.Least ? " TO " + DetailParts.Length(type.BelowCage.Most) : "");
     }
 }
