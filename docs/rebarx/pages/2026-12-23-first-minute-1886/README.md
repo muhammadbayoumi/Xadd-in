@@ -1,6 +1,6 @@
 # The first pile, with no red (#1886)
 
-- `first-pile.png`: the three steps from an empty project to the first zone. P1 has no zones yet: Checks says "Cage not entered yet", nothing is marked, and the status bar says "No errors or warnings".
+- `first-pile.png`: the three steps from an empty project to the first zone. P1 has no zones yet: Checks says "Cage not entered yet", nothing is marked, and the status bar says "No errors or warnings". Export PDF is off: its reason, "There's no sheet to export yet. Type a pile type's zones in Cage first.", is its tooltip, which the pictures do not show.
 - `first-pile-smallest.png`: the same steps in the smallest window. Checks is past the right edge there.
 - `dark.png`: step 2 in Clay dark.
 
