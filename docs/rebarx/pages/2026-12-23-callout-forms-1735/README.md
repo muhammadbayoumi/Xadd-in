@@ -43,8 +43,25 @@ Before `build.sh`, #1513's harness was set to BS 8666:2020 (`patch2020.py`, in t
 `Program.cs` limited to CS-09. `t01.json` is case 01's tables, as `docs/rebarx/cases/run.py` makes them.
 The section callouts are this page's: main draws none yet (#1328 b3b).
 
-Waits on muhammadbayoumi/Xadd-in#1735: the owner's answer, asked by the coordinator (#328).
+## The owner's answer: #1735 is settled
 
-## Not done yet
+2026-12-23, word for word (#1735 -7984006606):
 
-- The owner's answer, recorded on #1735, and the build's spec.
+> «A نقطة في مكان فاضي»
+
+The dot stays the one mark, and each callout moves to a place clear of the rings and the turns. All callouts stay. The
+recommendation was D.
+
+**The build's spec** is on #1735, comment -7984392940. `spec/` holds how its rule was tried on main `576b22c6`, on the cases of
+`docs/rebarx/cases` and on harder variants of them (`spec/v`, made from cases 04, 05 and 06). With the rule, no main bar's or
+lap's dot is on a ring; today 11 are, in 9 cases.
+
+```
+git archive 576b22c6 | tar -x -C main     # in a copy of spec/
+python -P clear.py main
+dotnet build main/docs/rebarx/cases/harness/Cases.csproj -p:REPO=<main> -o bin
+bash run.sh                               # log/<case>.0 today, .1 the rule
+python -X utf8 -P tally.py
+```
+
+Two things differ from the page's drawing of A: a main bar keeps 4 mm from a ring, not 5, and stays out of a lap's band.
