@@ -1,38 +1,29 @@
-# 21-pairs-change-size: printed by RebarX at `45462443`
+# 21-pairs-change-size: printed by RebarX at `958a2488`
 
-**Against expected.json: 96 differences**
+**Against expected.json: 87 differences**
 
 - findings: expected ['K-04', 'K-06', 'S-01', 'Z-03'], got ['Z-03']
 - refused sheets: expected [], got ['TP1 - Sheet 2']
-- bar marks: expected ['TP1-01', 'TP1-02', 'TP1-03', 'TP1-04', 'TP1-05', 'TP1-06', 'TP1-07', 'TP1-08', 'TP1-09', 'TP1-10', 'TP1-11'], got []
-- TP1-01 Bar mark: expected TP1-01, got None
-- TP1-01 Type and size: expected H32, got None
-- TP1-01 No. of members: expected 4, got None
-- TP1-01 No. in each: expected 39, got None
-- TP1-01 Total no.: expected 156, got None
-- TP1-01 Length: expected 12000, got None
-- TP1-01 Shape code: expected 00, got None
-- TP1-02 Bar mark: expected TP1-02, got None
-- TP1-02 Type and size: expected H32, got None
-- TP1-02 No. of members: expected 4, got None
-- TP1-02 No. in each: expected 13, got None
-- TP1-02 Total no.: expected 52, got None
-- TP1-02 Length: expected 2800, got None
-- TP1-02 Shape code: expected 00, got None
-- TP1-03 Bar mark: expected TP1-03, got None
-- TP1-03 Type and size: expected H32, got None
-- TP1-03 No. of members: expected 4, got None
-- TP1-03 No. in each: expected 13, got None
-- TP1-03 Total no.: expected 52, got None
-- TP1-03 Length: expected 10175, got None
-- TP1-03 Shape code: expected 00, got None
-- TP1-04 Bar mark: expected TP1-04, got None
-- TP1-04 Type and size: expected H32, got None
-- TP1-04 No. of members: expected 4, got None
-- TP1-04 No. in each: expected 13, got None
-- TP1-04 Total no.: expected 52, got None
-- TP1-04 Length: expected 4625, got None
-- TP1-04 Shape code: expected 00, got None
+- bar marks: expected ['TP1-01', 'TP1-02', 'TP1-03', 'TP1-04', 'TP1-05', 'TP1-06', 'TP1-07', 'TP1-08', 'TP1-09', 'TP1-10', 'TP1-11'], got ['TP1-01', 'TP1-02', 'TP1-03', 'TP1-04']
+- TP1-01 Type and size: expected H32, got H16
+- TP1-01 No. in each: expected 39, got 30
+- TP1-01 Total no.: expected 156, got 120
+- TP1-01 Shape code: expected 00, got 77
+- TP1-02 Type and size: expected H32, got H16
+- TP1-02 No. in each: expected 13, got 1
+- TP1-02 Total no.: expected 52, got 4
+- TP1-02 Length: expected 2800, got 11100
+- TP1-02 Shape code: expected 00, got 77
+- TP1-03 Type and size: expected H32, got H12
+- TP1-03 No. in each: expected 13, got 6
+- TP1-03 Total no.: expected 52, got 24
+- TP1-03 Length: expected 10175, got 12000
+- TP1-03 Shape code: expected 00, got 77
+- TP1-04 Type and size: expected H32, got H12
+- TP1-04 No. in each: expected 13, got 1
+- TP1-04 Total no.: expected 52, got 4
+- TP1-04 Length: expected 4625, got 1025
+- TP1-04 Shape code: expected 00, got 77
 - TP1-05 Bar mark: expected TP1-05, got None
 - TP1-05 Type and size: expected H25, got None
 - TP1-05 No. of members: expected 4, got None
@@ -101,12 +92,12 @@
 
 ## Sheets
 
-- TP1 - Sheet 2: refused, ArgumentException: The pile type has no notes: an Error stopped a bar type of it.
+- TP1 - Sheet 2: refused, ArgumentException: The pile type has no notes: its drawing stops.
 Parameter name: type
 
 ## RebarX's findings
 
-- Error Z-03: Z-03 Error (type TP1, problem size, from 20900, above 26, aboveBundle 2, below 26, belowBundle 2) and 3 more cells. 
+- Error Z-03: TP1's main bars change size at 20,900 mm, where they are in bundles. TP1's main bars and rings are left out. Use one Bar size above and below, or single bars in both zones.
 
 ## Bar bending schedule
 
@@ -114,6 +105,10 @@ Lengths in mm, masses in kg.
 
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| TP1 | TP1-01 | H16 | 4 | 30 | 120 | 12000 | 77 | 800 | 150 | 4.863079988 | 2272.8 |
+| TP1 | TP1-02 | H16 | 4 | 1 | 4 | 11100 | 77 | 800 | 150 | 4.498348989 | 70.1 |
+| TP1 | TP1-03 | H12 | 4 | 6 | 24 | 12000 | 77 | 795 | 150 | 4.869267824 | 255.7 |
+| TP1 | TP1-04 | H12 | 4 | 1 | 4 | 1025 | 77 | 795 | 150 | 0.4159166266 | 3.6 |
 
 ## Clauses
 

@@ -1,4 +1,4 @@
-# 02-lapped-bars: printed by RebarX at `4bcc6add`
+# 02-lapped-bars: printed by RebarX at `958a2488`
 
 **Against expected.json: matches**
 
@@ -8,7 +8,7 @@
 
 ## RebarX's findings
 
-- Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm.. The H25 bars run 19,000 mm with 12,000 mm stock bars.
+- Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm. The H25 bars run 19,000 mm with 12,000 mm stock bars.
 
 ## Bar bending schedule
 

@@ -1,10 +1,10 @@
-# 13-wrong-input: printed by RebarX at `6febfa19`
+# 13-wrong-input: printed by RebarX at `958a2488`
 
 **Against expected.json: matches**
 
 ## Sheets
 
-- P1 - Sheet 2: refused, InvalidOperationException: The box "elevation" (52, 10)-(246.68, 584) does not hold its drawing (52, 0.81)-(224.91, 560.27): the pile type does not fit sheet 2.
+- P1 - Sheet 2: refused, InvalidOperationException: The box "elevation" (52, 10)-(246.68, 584) does not hold its drawing (52, -4.27)-(224.91, 560.27): the pile type does not fit sheet 2.
 
 ## RebarX's findings
 

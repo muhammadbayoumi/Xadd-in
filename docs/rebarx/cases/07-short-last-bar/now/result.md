@@ -1,4 +1,4 @@
-# 07-short-last-bar: printed by RebarX at `4bcc6add`
+# 07-short-last-bar: printed by RebarX at `958a2488`
 
 **Against expected.json: matches**
 
@@ -8,7 +8,7 @@
 
 ## RebarX's findings
 
-- Info K-04: Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.. The H25 bars run 12,500 mm with 12,000 mm stock bars.
+- Info K-04: Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars.
 
 ## Bar bending schedule
 

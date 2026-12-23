@@ -1,74 +1,17 @@
-# 20-zones-too-long: printed by RebarX at `149f0fa3`
+# 20-zones-too-long: printed by RebarX at `958a2488`
 
-**Against expected.json: 58 differences**
+**Against expected.json: 2 differences**
 
-- refused sheets: expected [], got ['P1 - Sheet 2']
-- bar marks: expected ['P1-01', 'P1-02', 'P1-03', 'P1-04', 'P1-05', 'P1-06'], got []
-- P1-01 Bar mark: expected P1-01, got None
-- P1-01 Type and size: expected H25, got None
-- P1-01 No. of members: expected 4, got None
-- P1-01 No. in each: expected 12, got None
-- P1-01 Total no.: expected 48, got None
-- P1-01 Length: expected 7500, got None
-- P1-01 Shape code: expected 00, got None
-- P1-01 Mass: expected 1387.2, got None
-- P1-02 Bar mark: expected P1-02, got None
-- P1-02 Type and size: expected H20, got None
-- P1-02 No. of members: expected 4, got None
-- P1-02 No. in each: expected 12, got None
-- P1-02 Total no.: expected 48, got None
-- P1-02 Length: expected 5000, got None
-- P1-02 Shape code: expected 00, got None
-- P1-02 Mass: expected 591.9, got None
-- P1-03 Bar mark: expected P1-03, got None
-- P1-03 Type and size: expected H12, got None
-- P1-03 No. of members: expected 4, got None
-- P1-03 No. in each: expected 16, got None
-- P1-03 Total no.: expected 64, got None
-- P1-03 Length: expected 12000, got None
-- P1-03 Shape code: expected 77, got None
-- P1-03 A: expected 1000, got None
-- P1-03 B: expected 150, got None
-- P1-03 Mass: expected 681.8, got None
-- P1-04 Bar mark: expected P1-04, got None
-- P1-04 Type and size: expected H12, got None
-- P1-04 No. of members: expected 4, got None
-- P1-04 No. in each: expected 1, got None
-- P1-04 Total no.: expected 4, got None
-- P1-04 Length: expected 11450, got None
-- P1-04 Shape code: expected 77, got None
-- P1-04 A: expected 1000, got None
-- P1-04 B: expected 150, got None
-- P1-04 Mass: expected 40.7, got None
-- P1-05 Bar mark: expected P1-05, got None
-- P1-05 Type and size: expected H20, got None
-- P1-05 No. of members: expected 4, got None
-- P1-05 No. in each: expected 4, got None
-- P1-05 Total no.: expected 16, got None
-- P1-05 Length: expected 3850, got None
-- P1-05 Shape code: expected 75, got None
-- P1-05 A: expected 925, got None
-- P1-05 B: expected 960, got None
-- P1-05 Mass: expected 151.9, got None
-- P1-06 Bar mark: expected P1-06, got None
-- P1-06 Type and size: expected H20, got None
-- P1-06 No. of members: expected 4, got None
-- P1-06 No. in each: expected 2, got None
-- P1-06 Total no.: expected 8, got None
-- P1-06 Length: expected 3875, got None
-- P1-06 Shape code: expected 75, got None
-- P1-06 A: expected 935, got None
-- P1-06 B: expected 960, got None
-- P1-06 Mass: expected 76.5, got None
+- P1-02 Length: expected 5000, got 4000
+- P1-02 Mass: expected 591.9, got 473.5
 
 ## Sheets
 
-- P1 - Sheet 2: refused, ArgumentException: The pile type has no notes: an Error stopped a bar type of it.
-Parameter name: type
+- P1 - Sheet 2: [PDF](<P1 - Sheet 2.pdf>), [PNG](<P1 - Sheet 2.png>)
 
 ## RebarX's findings
 
-- Error Z-01: Longitudinal zones cover 10 m of the 9 m cage.. 
+- Warning Z-01: P1's longitudinal zones add up to 10,000 mm, but its cage is 9,000 mm long. What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones.
 
 ## Bar bending schedule
 
@@ -76,10 +19,16 @@ Lengths in mm, masses in kg.
 
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| P1 | P1-01 | H25 | 4 | 12 | 48 | 7500 | 00 | 7500 |  |  | 1387.2 |
+| P1 | P1-02 | H20 | 4 | 12 | 48 | 4000 | 00 | 4000 |  |  | 473.5 |
+| P1 | P1-03 | H12 | 4 | 16 | 64 | 12000 | 77 | 1000 | 150 | 3.861605332 | 681.8 |
+| P1 | P1-04 | H12 | 4 | 1 | 4 | 11450 | 77 | 1000 | 150 | 3.684615088 | 40.7 |
+| P1 | P1-05 | H20 | 4 | 4 | 16 | 3850 | 75 | 925 | 960 |  | 151.9 |
+| P1 | P1-06 | H20 | 4 | 2 | 8 | 3875 | 75 | 935 | 960 |  | 76.5 |
 
 ## Clauses
 
-23 met, 1 failed, 0 not modelled.
+23 met, 2 failed, 0 not modelled.
 
 | Type | Check | Source | Kind | Limit | Value | Verdict |
 |---|---|---|---|---|---|---|
@@ -89,11 +38,11 @@ Lengths in mm, masses in kg.
 | P1 | at least four bars of 12 mm | EN 1536:2010+A1:2015, 7.5.2.3 | RQ | 4 bars, 12 mm | 12 bars, 20 mm | meets |
 | P1 | at least six bars enclosed by a spiral | ACI 318M-25, 13.4.4.1.1(a), 10.7.3.1(c) | RQ | 6 bars | 12 bars | meets |
 | P1 | bar spacing at most 400 mm (0-5 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 249 mm c/c | meets |
-| P1 | clear distance between bars at least 100 mm (0-5 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 224 mm | meets |
-| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-5 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 224 mm | meets |
-| P1 | bar spacing at most 400 mm (5-10 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 250 mm c/c | meets |
-| P1 | clear distance between bars at least 100 mm (5-10 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 230 mm | meets |
-| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (5-10 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 230 mm | meets |
+| P1 | clear distance between bars at least 100 mm (0-5 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 221 mm | meets |
+| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-5 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 221 mm | meets |
+| P1 | bar spacing at most 400 mm (5-9 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 250 mm c/c | meets |
+| P1 | clear distance between bars at least 100 mm (5-9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 227 mm | meets |
+| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (5-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 227 mm | meets |
 | P1 | spiral at least 6 mm and a quarter of the largest bar (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.1, Table 4 | RC | 6.25 mm | 12 mm | meets |
 | P1 | spiral bar at least 10 mm (0-9 m) | ACI 318M-25, 13.4.4.1.1(e), 25.7.3.2 | RQ | 10 mm | 12 mm | meets |
 | P1 | clear gap between spiral turns at least the bars' clear distance of 7.5.2 (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.2 | RQ | 100 mm | 138 mm | meets |
@@ -107,3 +56,4 @@ Lengths in mm, masses in kg.
 | P1 | longitudinal steel over the full depth | FHWA GEC 10 (FHWA-NHI-18-024), 6.3 | RC | cage to the toe | 100 mm of shaft below the cage | meets |
 | P1 | at least 3 spacers per level, levels at most 3.0 m apart | EN 1536:2010+A1:2015, 8.3.5.1 | RQ | 3 per level, 3000 mm | 4 per level, 2400 mm | meets |
 | P1 | internal bracing for a cage of length to diameter 8 or more | FHWA GEC 10 (FHWA-NHI-18-024), 6.10 | RC | L/D < 8, or bracing | L/D 7.5; stiffening rings only | meets |
+| P1 | at most half of the splices at one level | FHWA GEC 10 (FHWA-NHI-18-024), 6.5 | RC | 50 % | 100 % | fails |

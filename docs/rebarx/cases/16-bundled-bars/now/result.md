@@ -1,4 +1,4 @@
-# 16-bundled-bars: printed by RebarX at `4bcc6add`
+# 16-bundled-bars: printed by RebarX at `958a2488`
 
 **Against expected.json: 36 differences**
 
@@ -45,8 +45,8 @@
 
 ## RebarX's findings
 
-- Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm, and bars TP1-01 and TP1-02 from 19,500 to 20,900 mm.. The H32 bars run 26,600 mm with 12,000 mm stock bars.
-- Info K-06: Bars TP1-03 and TP1-04 lap from 7,075 to 8,475 mm, and bars TP1-04 and TP1-05 from 17,675 to 19,075 mm.. The H32 bars run 22,600 mm with 12,000 mm stock bars.
+- Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm, and bars TP1-01 and TP1-02 from 19,500 to 20,900 mm. The H32 bars run 26,600 mm with 12,000 mm stock bars.
+- Info K-06: Bars TP1-03 and TP1-04 lap from 7,075 to 8,475 mm, and bars TP1-04 and TP1-05 from 17,675 to 19,075 mm. The H32 bars run 22,600 mm with 12,000 mm stock bars.
 
 ## Bar bending schedule
 

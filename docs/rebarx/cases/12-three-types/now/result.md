@@ -1,4 +1,4 @@
-# 12-three-types: printed by RebarX at `4bcc6add`
+# 12-three-types: printed by RebarX at `958a2488`
 
 **Against expected.json: matches**
 
