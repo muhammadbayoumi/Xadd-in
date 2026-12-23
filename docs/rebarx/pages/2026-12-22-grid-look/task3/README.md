@@ -5,7 +5,7 @@ These are the pictures #1665 carries. They show task 3's rows of the reference s
 Each image in `shots/` is one state in one theme. Its two rows are two builds of the gallery:
 
 - **Before:** main at 2cbdb4b7.
-- **After:** #1665 at 3bdad2d8, which holds main at 2cbdb4b7.
+- **After:** #1665 at 7c86fe62, which holds main at 2cbdb4b7. Its code is the gate's fix, 0c0fc9dd. The first after pictures, at 3bdad2d8, showed Windows giving the filling columns the same share of the spare width wherever a grid had first been laid out narrower than its columns, as Cage's tables were. The gate fixed it (the UI lane's read, -7975533284 row 1).
 
 Each row draws the state at two sizes:
 
@@ -19,6 +19,8 @@ Everything was drawn at 150 %, the scale of this machine's one display. As for t
 | `data-piles` | RebarX, Piles, opened as Excel opens it (the gallery's data state) | Easting, Northing, Cut-off and Toe carry «(m)», with their headers on the right. The columns fill the page's width, and at 600 × 400 they still fit. | 8, 9, 13 |
 | `data-pile-types` | RebarX, Pile types, with #1607's results | «Diameter (mm)», «Cover (mm)», «Cage length (mm)» and «Bottom cover (mm)», and the results' «Mass per pile (kg)» and «Mass (kg)». Pile count and Checks have no unit. At 600 × 400 the wider headers no longer fit, so the grid scrolls sideways. | 8, 9, 13 |
 | `data-cage` | RebarX, Cage, with #1607's zone results | «Length (mm)», «From–to (mm)», «Bar (mm)», «Pitch (mm)», «Spacing (mm)», «Clear spacing (mm)», «Spiral length (mm)» and «Cut length (mm)». Count, Turns, Bars and Rings have no unit. At 600 × 400 the Spiral table scrolls sideways. | 8, 9, 13 |
+| `data-pile-caps` | RebarX, Pile caps | «Thickness (mm)», on the right over its numbers. The table is a key and one number. The key keeps its least width, as every key does (row 6 below), so the number's column takes all the spare width: at 1100 × 640 the numbers stand at the page's right edge, 979 px right of their column's left edge at 150 %. v26 has no Pile caps page. | 8, 9, 13 |
+| `data-schedule` | RebarX, Bar schedule (#1097), as Calculate writes it | No. of members, No. in each, Total no., Length, A, B, C and Mass stand on the right over their numbers, as v26's `th.n` do. Before, A, B and C started on the left. The schedule's words carry no unit, as v26's do. The columns fill the page. | 9, 13 |
 | `editor-piles` | TableEditor, «Piles, normal list» | The units and the fill, in a TableEditor on its own. At 320 × 315 the grid scrolls, before and after. | 8, 9, 13 |
 | `editor-zones` | TableEditor, «Longitudinal zones, From and To derived» | The derived From–to takes Length's unit. | 8, 9, 13 |
 | `editor-pile-types` | TableEditor, «Pile types, italic Cover and Pile count» | As on RebarX's Pile types, without the results. | 8, 9, 13 |
@@ -37,19 +39,20 @@ Everything was drawn at 150 %, the scale of this machine's one display. As for t
 
 - `concept-piles.webp` and `concept-pile-types.webp`: v26's window as drawn at 1100 × 640, with its table whole below it, beside the window's page at 1100 × 640. Pile types' table is cut at Checks, as #1607's was: past it, #344's later columns run under v26's side pane.
 - `concept-cage.webp`: v26's three zone tables, each whole, beside the window's Cage.
+- `concept-schedule.webp`: v26's Bar schedule as drawn, with its table whole below it, beside the window's Bar schedule. For the whole table v26's side pane is closed, since it draws over the right-hand columns. v26 has no Pile caps page (its `PAGES`, v26.html line 297), so Pile caps has no concept image; the UI lane's read asked for both pages (-7975533284 row 3).
 
-`concept-check/capture_v26.py` (Playwright, with Edge) and `concept-check/compose_check.py` are copies of #1607's (`../../2026-12-22-results-on-input-pages/concept-check/`), with Piles added. The window's side is the after capture above.
+`concept-check/capture_v26.py` (Playwright, with Edge) and `concept-check/compose_check.py` are copies of #1607's (`../../2026-12-22-results-on-input-pages/concept-check/`), with Piles and Bar schedule added. The window's side is the after capture above.
 
 ### Each difference on task 3's rows, and how it is settled
 
 | # | Where | v26 | Task 3 | Settled |
 |---|---|---|---|---|
-| 1 | Units in Pile types' and the zone tables' headers | «Diameter (mm)», «Cover (mm)», «Cage (mm)», «Length (mm)», «From–to (mm)», «Ø (mm)», «Pitch (mm)», «Spacing (mm)», «Clear spacing (mm)», «Cut length (mm)», «Steel per pile (kg)» | The same units, from `ColumnSpec.Unit` and from a result's own unit | **Matched.** |
+| 1 | Units in Pile types' and the zone tables' headers | «Diameter (mm)», «Cover (mm)», «Cage (mm)», «Length (mm)», «From–to (mm)», «Ø (mm)», «Pitch (mm)», «Spacing (mm)», «Clear spacing (mm)», «Cut length (mm)», «Steel per pile (kg)». The Bar schedule's headers have no unit | The same units, from `ColumnSpec.Unit` and from a result's own unit. The Bar schedule's columns have no unit either (`BbsTable.cs:27-28`) | **Matched.** |
 | 2 | Counts | «Bars», «Turns», «Rings» and «Piles» have no unit | «Count», «Turns», «Rings», «Bars», «Pile count» and «Checks» have no unit | **Matched.** The words differ: items 7 and 8 below. |
 | 3 | Piles' units | None in the headers. The page's line says «Easting, Northing, Cut-off and Toe are in metres» | «Easting (m)», «Northing (m)», «Cut-off (m)», «Toe (m)» | **By the owner.** #1377 Q2 A, «Yes, in the window only»: a table's units go in its headers, from `ColumnSpec.Unit` (row 8). On every other table, v26 puts the unit in the header too. No change. |
 | 4 | The masses and the spiral's length | «Steel per pile (kg)», «Total (t)», «Length (m)» | «Mass per pile (kg)», «Mass (kg)», «Spiral length (mm)» | **By the owner.** #1378 Q2 A, «BBS words, kg» (#1378 -7945365417), as #1607's check settled them (its items 1 and 3). No change. |
-| 5 | Where a number column's header sits | On the right (`th.n`, `v26.html:75`), except No. and From–to, which v26 starts on the left, as their cells | On the right, over its values, No. and From–to included | **Matched** for every column v26 puts on the right. From–to: **by the owner**, one right-aligned column (#1377 Q1 A, -7954919905), with its header over it (row 9). No.: v26 and mock A start it on the left (#1644's CG-A19). The window's No. cells were on the right before task 3, as every number is, and row 9 puts their header over them. Filed on #1289 by this check; the coordinator ruled it goes on the left (#1289 -7974188884), and 1299c sets it there through a column option that follows this PR. |
-| 6 | The columns' width | `table{width:100%}`: the columns share the table's width. A narrow window scrolls the table (`.tbl{overflow:auto}`) | The columns fill the grid and share its spare width in proportion to their least widths, whatever size the grid had before (#1665's gate: Windows had given each the same pixels after a narrower layout). No column is narrower than its header or its widest value. At 600 × 400, Pile types and Cage's Spiral table scroll sideways | **Matched.** At 1100 × 640, v26's Pile types table runs under its open side pane and scrolls. The window draws no pane there: that is #1289's gap 7. |
+| 5 | Where a number column's header sits | On the right (`th.n`, `v26.html:75`), except No. and From–to, which v26 starts on the left, as their cells. In the Bar schedule: No. of members, No. in each, Total no., Length, A, B, C and Mass on the right; Shape code, a word, on the left | On the right, over its values, No. and From–to included | **Matched** for every column v26 puts on the right. From–to: **by the owner**, one right-aligned column (#1377 Q1 A, -7954919905), with its header over it (row 9). No.: v26 and mock A start it on the left (#1644's CG-A19). The window's No. cells were on the right before task 3, as every number is, and row 9 puts their header over them. Filed on #1289 by this check; the coordinator ruled it goes on the left (#1289 -7974188884), and 1299c sets it there through a column option that follows this PR. |
+| 6 | The columns' width | `table{width:100%}` (`v26.html:72`): the columns share the table's width. A narrow window scrolls the table (`.tbl{overflow:auto}`) | The columns fill the grid and share its spare width in proportion to their least widths, whatever size the grid had before (#1665's gate: Windows had given each the same pixels after a narrower layout). No column is narrower than its header or its widest value. At 600 × 400, Pile types and Cage's Spiral table scroll sideways. A key keeps its least width: row 20 freezes the key columns with the ×, and Windows fills no frozen column (`FitColumn`) | **Matched.** At 1100 × 640, v26's Pile types table runs under its open side pane and scrolls. The window draws no pane there: that is #1289's gap 7. In v26 a key's column would share the spare width too. The values stand where v26's would, the key on the left and a number at the right edge, but the line between the two columns sits further left. Pile caps shows it most: a key and one number. Shown with the pictures. |
 
 ### What else the pictures show, which is not task 3's
 
@@ -64,6 +67,8 @@ Everything was drawn at 150 %, the scale of this machine's one display. As for t
 | 13 | Cage shows one type, with no Type column | Every type, with Type and No. on each zone row | #1289 gap 2 (#1291) |
 | 14 | Piles' «Cap top», a level for each pile | Piles' own «On key plan» and «Cap», the pile cap it stands under | Filed on #1289 by this check: the table's columns, not a look |
 | 15 | The results' numbers and Checks' badge | The core's numbers, and «2 warnings» | #1607's check, items 2 and 5 |
+| 16 | The Bar schedule with no row header and no × | Windows' row header, and the × after Member and Bar mark | The ×: #1377 row 18, a results table with no ×, no «*» row and no typing (task 5; #1423 b and c). The row header stays, as on every table: row 11 (Q3 B) |
+| 17 | Header rows filled in `--side`, #F3F1EA (`v26.html:30, 74`) | Windows' themed header, white in Clay light | #1377 row 15, «The header, as today»; the UI lane's PT-C4 (#1644) |
 
 The UI lane (#1289) gives the independent read of these pictures against v26.
 

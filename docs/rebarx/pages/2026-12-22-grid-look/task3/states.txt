@@ -4,6 +4,10 @@ clay-light-data-pile-types
 clay-dark-data-pile-types
 clay-light-data-cage
 clay-dark-data-cage
+clay-light-data-pile-caps
+clay-dark-data-pile-caps
+clay-light-data-schedule
+clay-dark-data-schedule
 Piles, normal list, clay-light
 Piles, normal list, clay-dark
 Longitudinal zones, From and To derived, clay-light

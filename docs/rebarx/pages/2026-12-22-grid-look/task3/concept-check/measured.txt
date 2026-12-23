@@ -3,38 +3,38 @@ grid header y [154, 195] x [531, 1700] rows 6
   col 0 [531..590] w 59  head -  cells 538-564  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
   col 1 [590..634] w 44  head 600-622  cells 595-627  dR -5  dL 5  insetR(head) 12  insetR(cell) 7  insetL(head) 10  insetL(cell) 5
   col 2 [634..682] w 48  head -  cells 656-661  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
-  col 3 [682..809] w 127  head 691-723  cells 688-704  dR 19  dL 3  insetR(head) 86  insetR(cell) 105  insetL(head) 9  insetL(cell) 6
-  col 4 [809..970] w 161  head 884-962  cells 881-963  dR -1  dL 3  insetR(head) 8  insetR(cell) 7  insetL(head) 75  insetL(cell) 72
-  col 5 [970..1138] w 168  head 1046-1130  cells 1040-1131  dR -1  dL 6  insetR(head) 8  insetR(cell) 7  insetL(head) 76  insetL(cell) 70
-  col 6 [1138..1293] w 155  head 1212-1285  cells 1253-1286  dR -1  dL -41  insetR(head) 8  insetR(cell) 7  insetL(head) 74  insetL(cell) 115
-  col 7 [1293..1426] w 133  head 1366-1418  cells 1377-1419  dR -1  dL -11  insetR(head) 8  insetR(cell) 7  insetL(head) 73  insetL(cell) 84
-  col 8 [1426..1588] w 162  head 1436-1516  cells -  dR None  dL None  insetR(head) 72  insetR(cell) None  insetL(head) 10  insetL(cell) None
-  col 9 [1588..1700] w 112  head 1598-1624  cells -  dR None  dL None  insetR(head) 76  insetR(cell) None  insetL(head) 10  insetL(cell) None
+  col 3 [682..793] w 111  head 691-723  cells 688-704  dR 19  dL 3  insetR(head) 70  insetR(cell) 89  insetL(head) 9  insetL(cell) 6
+  col 4 [793..965] w 172  head 879-957  cells 876-958  dR -1  dL 3  insetR(head) 8  insetR(cell) 7  insetL(head) 86  insetL(cell) 83
+  col 5 [965..1152] w 187  head 1060-1144  cells 1054-1145  dR -1  dL 6  insetR(head) 8  insetR(cell) 7  insetL(head) 95  insetL(cell) 89
+  col 6 [1152..1315] w 163  head 1234-1307  cells 1275-1308  dR -1  dL -41  insetR(head) 8  insetR(cell) 7  insetL(head) 82  insetL(cell) 123
+  col 7 [1315..1438] w 123  head 1378-1430  cells 1389-1431  dR -1  dL -11  insetR(head) 8  insetR(cell) 7  insetL(head) 63  insetL(cell) 74
+  col 8 [1438..1614] w 176  head 1448-1528  cells -  dR None  dL None  insetR(head) 86  insetR(cell) None  insetL(head) 10  insetL(cell) None
+  col 9 [1614..1700] w 86  head 1624-1650  cells -  dR None  dL None  insetR(head) 50  insetR(cell) None  insetL(head) 10  insetL(cell) None
 ## after, RebarX-clay-light-data-piles-600x400.png
 grid header y [154, 195] x [51, 950] rows 6
   col 0 [51..110] w 59  head -  cells 58-84  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
   col 1 [110..154] w 44  head 120-142  cells 115-147  dR -5  dL 5  insetR(head) 12  insetR(cell) 7  insetL(head) 10  insetL(cell) 5
   col 2 [154..202] w 48  head -  cells 176-181  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
-  col 3 [202..289] w 87  head 211-243  cells 208-224  dR 19  dL 3  insetR(head) 46  insetR(cell) 65  insetL(head) 9  insetL(cell) 6
-  col 4 [289..410] w 121  head 324-402  cells 321-403  dR -1  dL 3  insetR(head) 8  insetR(cell) 7  insetL(head) 35  insetL(cell) 32
-  col 5 [410..540] w 130  head 448-532  cells 442-533  dR -1  dL 6  insetR(head) 8  insetR(cell) 7  insetL(head) 38  insetL(cell) 32
-  col 6 [540..657] w 117  head 576-649  cells 617-650  dR -1  dL -41  insetR(head) 8  insetR(cell) 7  insetL(head) 36  insetL(cell) 77
-  col 7 [657..752] w 95  head 692-744  cells 703-745  dR -1  dL -11  insetR(head) 8  insetR(cell) 7  insetL(head) 35  insetL(cell) 46
-  col 8 [752..876] w 124  head 762-842  cells -  dR None  dL None  insetR(head) 34  insetR(cell) None  insetL(head) 10  insetL(cell) None
-  col 9 [876..950] w 74  head 886-912  cells -  dR None  dL None  insetR(head) 38  insetR(cell) None  insetL(head) 10  insetL(cell) None
+  col 3 [202..284] w 82  head 211-243  cells 208-224  dR 19  dL 3  insetR(head) 41  insetR(cell) 60  insetL(head) 9  insetL(cell) 6
+  col 4 [284..410] w 126  head 324-402  cells 321-403  dR -1  dL 3  insetR(head) 8  insetR(cell) 7  insetL(head) 40  insetL(cell) 37
+  col 5 [410..547] w 137  head 455-539  cells 449-540  dR -1  dL 6  insetR(head) 8  insetR(cell) 7  insetL(head) 45  insetL(cell) 39
+  col 6 [547..667] w 120  head 586-659  cells 627-660  dR -1  dL -41  insetR(head) 8  insetR(cell) 7  insetL(head) 39  insetL(cell) 80
+  col 7 [667..758] w 91  head 698-750  cells 709-751  dR -1  dL -11  insetR(head) 8  insetR(cell) 7  insetL(head) 31  insetL(cell) 42
+  col 8 [758..887] w 129  head 768-848  cells -  dR None  dL None  insetR(head) 39  insetR(cell) None  insetL(head) 10  insetL(cell) None
+  col 9 [887..950] w 63  head 897-923  cells -  dR None  dL None  insetR(head) 27  insetR(cell) None  insetL(head) 10  insetL(cell) None
 ## after, RebarX-clay-light-data-pile-types-1100x640.png
 grid header y [206, 247] x [531, 1700] rows 4
   col 0 [531..590] w 59  head -  cells 538-564  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
   col 1 [590..639] w 49  head 599-631  cells 596-612  dR 19  dL 3  insetR(head) 8  insetR(cell) 27  insetL(head) 9  insetL(cell) 6
   col 2 [639..687] w 48  head -  cells 661-666  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
-  col 3 [687..821] w 134  head 711-813  cells 782-814  dR -1  dL -71  insetR(head) 8  insetR(cell) 7  insetL(head) 24  insetL(cell) 95
-  col 4 [821..931] w 110  head 845-923  cells 899-925  dR -2  dL -54  insetR(head) 8  insetR(cell) 6  insetL(head) 24  insetL(cell) 78
-  col 5 [931..1086] w 155  head 955-1078  cells 1038-1079  dR -1  dL -83  insetR(head) 8  insetR(cell) 7  insetL(head) 24  insetL(cell) 107
-  col 6 [1086..1184] w 98  head 1110-1177  cells 1171-1180  dR -3  dL -61  insetR(head) 7  insetR(cell) 4  insetL(head) 24  insetL(cell) 85
-  col 7 [1184..1338] w 154  head 1209-1330  cells 1289-1335  dR -5  dL -80  insetR(head) 8  insetR(cell) 3  insetL(head) 25  insetL(cell) 105
-  col 8 [1338..1437] w 99  head 1363-1429  cells 1385-1433  dR -4  dL -22  insetR(head) 8  insetR(cell) 4  insetL(head) 25  insetL(cell) 47
-  col 9 [1437..1537] w 100  head 1447-1497  cells 1443-1519  dR -22  dL 4  insetR(head) 40  insetR(cell) 18  insetL(head) 10  insetL(cell) 6
-  col 10 [1537..1700] w 163  head 1561-1692  cells 1668-1694  dR -2  dL -107  insetR(head) 8  insetR(cell) 6  insetL(head) 24  insetL(cell) 131
+  col 3 [687..822] w 135  head 712-814  cells 783-815  dR -1  dL -71  insetR(head) 8  insetR(cell) 7  insetL(head) 25  insetL(cell) 96
+  col 4 [822..930] w 108  head 844-922  cells 898-924  dR -2  dL -54  insetR(head) 8  insetR(cell) 6  insetL(head) 22  insetL(cell) 76
+  col 5 [930..1089] w 159  head 958-1081  cells 1041-1082  dR -1  dL -83  insetR(head) 8  insetR(cell) 7  insetL(head) 28  insetL(cell) 111
+  col 6 [1089..1184] w 95  head 1110-1177  cells 1171-1180  dR -3  dL -61  insetR(head) 7  insetR(cell) 4  insetL(head) 21  insetL(cell) 82
+  col 7 [1184..1341] w 157  head 1212-1333  cells 1292-1338  dR -5  dL -80  insetR(head) 8  insetR(cell) 3  insetL(head) 28  insetL(cell) 108
+  col 8 [1341..1435] w 94  head 1361-1427  cells 1383-1431  dR -4  dL -22  insetR(head) 8  insetR(cell) 4  insetL(head) 20  insetL(cell) 42
+  col 9 [1435..1532] w 97  head 1445-1495  cells 1441-1517  dR -22  dL 4  insetR(head) 37  insetR(cell) 15  insetL(head) 10  insetL(cell) 6
+  col 10 [1532..1700] w 168  head 1561-1692  cells 1668-1694  dR -2  dL -107  insetR(head) 8  insetR(cell) 6  insetL(head) 29  insetL(cell) 136
 ## after, RebarX-clay-light-data-pile-types-600x400.png
 grid header y [206, 247] x [51, 950] rows 4
   col 0 [51..110] w 59  head -  cells 58-84  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
@@ -52,45 +52,45 @@ grid header y [206, 247] x [531, 1700] rows 2
   col 1 [590..639] w 49  head 599-631  cells 596-614  dR 17  dL 3  insetR(head) 8  insetR(cell) 25  insetL(head) 9  insetL(cell) 6
   col 2 [639..679] w 40  head 650-671  cells 666-675  dR -4  dL -16  insetR(head) 8  insetR(cell) 4  insetL(head) 11  insetL(cell) 27
   col 3 [679..727] w 48  head -  cells 701-706  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
-  col 4 [727..925] w 198  head 830-917  cells 877-918  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 103  insetL(cell) 150
-  col 5 [925..1131] w 206  head 1029-1123  cells 1035-1127  dR -4  dL -6  insetR(head) 8  insetR(cell) 4  insetL(head) 104  insetL(cell) 110
-  col 6 [1131..1282] w 151  head 1234-1275  cells 1260-1275  dR 0  dL -26  insetR(head) 7  insetR(cell) 7  insetL(head) 103  insetL(cell) 129
-  col 7 [1282..1455] w 173  head 1385-1447  cells 1431-1446  dR 1  dL -46  insetR(head) 8  insetR(cell) 9  insetL(head) 103  insetL(cell) 149
-  col 8 [1455..1700] w 245  head 1559-1692  cells 1669-1696  dR -4  dL -110  insetR(head) 8  insetR(cell) 4  insetL(head) 104  insetL(cell) 214
+  col 4 [727..929] w 202  head 834-921  cells 881-922  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 107  insetL(cell) 154
+  col 5 [929..1144] w 215  head 1042-1136  cells 1048-1140  dR -4  dL -6  insetR(head) 8  insetR(cell) 4  insetL(head) 113  insetL(cell) 119
+  col 6 [1144..1256] w 112  head 1208-1249  cells 1234-1249  dR 0  dL -26  insetR(head) 7  insetR(cell) 7  insetL(head) 64  insetL(cell) 90
+  col 7 [1256..1410] w 154  head 1340-1402  cells 1386-1401  dR 1  dL -46  insetR(head) 8  insetR(cell) 9  insetL(head) 84  insetL(cell) 130
+  col 8 [1410..1700] w 290  head 1559-1692  cells 1669-1696  dR -4  dL -110  insetR(head) 8  insetR(cell) 4  insetL(head) 149  insetL(cell) 259
 grid header y [420, 461] x [531, 1700] rows 2
   col 0 [531..590] w 59  head -  cells 538-542  dR None  dL None  insetR(head) None  insetR(cell) 48  insetL(head) None  insetL(cell) 7
   col 1 [590..639] w 49  head 599-631  cells 596-614  dR 17  dL 3  insetR(head) 8  insetR(cell) 25  insetL(head) 9  insetL(cell) 6
   col 2 [639..679] w 40  head 650-671  cells 666-675  dR -4  dL -16  insetR(head) 8  insetR(cell) 4  insetL(head) 11  insetL(cell) 27
   col 3 [679..727] w 48  head -  cells 701-706  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
-  col 4 [727..872] w 145  head 777-864  cells 824-865  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 50  insetL(cell) 97
-  col 5 [872..1025] w 153  head 923-1017  cells 935-1021  dR -4  dL -12  insetR(head) 8  insetR(cell) 4  insetL(head) 51  insetL(cell) 63
-  col 6 [1025..1145] w 120  head 1075-1137  cells 1122-1136  dR 1  dL -47  insetR(head) 8  insetR(cell) 9  insetL(head) 50  insetL(cell) 97
-  col 7 [1145..1275] w 130  head 1195-1267  cells 1245-1268  dR -1  dL -50  insetR(head) 8  insetR(cell) 7  insetL(head) 50  insetL(cell) 100
-  col 8 [1275..1370] w 95  head 1324-1362  cells 1330-1367  dR -5  dL -6  insetR(head) 8  insetR(cell) 3  insetL(head) 49  insetL(cell) 55
-  col 9 [1370..1553] w 183  head 1420-1545  cells 1496-1549  dR -4  dL -76  insetR(head) 8  insetR(cell) 4  insetL(head) 50  insetL(cell) 126
-  col 10 [1553..1700] w 147  head 1662-1692  cells 1600-1695  dR -3  dL 62  insetR(head) 8  insetR(cell) 5  insetL(head) 109  insetL(cell) 47
+  col 4 [727..875] w 148  head 780-867  cells 827-868  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 53  insetL(cell) 100
+  col 5 [875..1032] w 157  head 930-1024  cells 942-1028  dR -4  dL -12  insetR(head) 8  insetR(cell) 4  insetL(head) 55  insetL(cell) 67
+  col 6 [1032..1145] w 113  head 1075-1137  cells 1122-1136  dR 1  dL -47  insetR(head) 8  insetR(cell) 9  insetL(head) 43  insetL(cell) 90
+  col 7 [1145..1271] w 126  head 1191-1263  cells 1241-1264  dR -1  dL -50  insetR(head) 8  insetR(cell) 7  insetL(head) 46  insetL(cell) 96
+  col 8 [1271..1348] w 77  head 1302-1340  cells 1308-1345  dR -5  dL -6  insetR(head) 8  insetR(cell) 3  insetL(head) 31  insetL(cell) 37
+  col 9 [1348..1550] w 202  head 1417-1542  cells 1493-1546  dR -4  dL -76  insetR(head) 8  insetR(cell) 4  insetL(head) 69  insetL(cell) 145
+  col 10 [1550..1700] w 150  head 1662-1692  cells 1600-1695  dR -3  dL 62  insetR(head) 8  insetR(cell) 5  insetL(head) 112  insetL(cell) 50
 grid header y [634, 675] x [531, 1700] rows 2
   col 0 [531..590] w 59  head -  cells 538-564  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
   col 1 [590..639] w 49  head 599-631  cells 596-614  dR 17  dL 3  insetR(head) 8  insetR(cell) 25  insetL(head) 9  insetL(cell) 6
   col 2 [639..679] w 40  head 650-671  cells 670-674  dR -3  dL -20  insetR(head) 8  insetR(cell) 5  insetL(head) 11  insetL(cell) 31
   col 3 [679..727] w 48  head -  cells 701-706  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
-  col 4 [727..895] w 168  head 800-887  cells 847-888  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 73  insetL(cell) 120
-  col 5 [895..1070] w 175  head 968-1062  cells 1007-1066  dR -4  dL -39  insetR(head) 8  insetR(cell) 4  insetL(head) 73  insetL(cell) 112
-  col 6 [1070..1213] w 143  head 1143-1205  cells 1189-1204  dR 1  dL -46  insetR(head) 8  insetR(cell) 9  insetL(head) 73  insetL(cell) 119
-  col 7 [1213..1389] w 176  head 1286-1381  cells 1349-1382  dR -1  dL -63  insetR(head) 8  insetR(cell) 7  insetL(head) 73  insetL(cell) 136
-  col 8 [1389..1508] w 119  head 1462-1500  cells 1490-1504  dR -4  dL -28  insetR(head) 8  insetR(cell) 4  insetL(head) 73  insetL(cell) 101
-  col 9 [1508..1700] w 192  head 1582-1692  cells 1661-1696  dR -4  dL -79  insetR(head) 8  insetR(cell) 4  insetL(head) 74  insetL(cell) 153
+  col 4 [727..899] w 172  head 804-891  cells 851-892  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 77  insetL(cell) 124
+  col 5 [899..1082] w 183  head 980-1074  cells 1019-1078  dR -4  dL -39  insetR(head) 8  insetR(cell) 4  insetL(head) 81  insetL(cell) 120
+  col 6 [1082..1214] w 132  head 1144-1206  cells 1190-1205  dR 1  dL -46  insetR(head) 8  insetR(cell) 9  insetL(head) 62  insetL(cell) 108
+  col 7 [1214..1399] w 185  head 1296-1391  cells 1359-1392  dR -1  dL -63  insetR(head) 8  insetR(cell) 7  insetL(head) 82  insetL(cell) 145
+  col 8 [1399..1490] w 91  head 1444-1482  cells 1472-1486  dR -4  dL -28  insetR(head) 8  insetR(cell) 4  insetL(head) 45  insetL(cell) 73
+  col 9 [1490..1700] w 210  head 1582-1692  cells 1661-1696  dR -4  dL -79  insetR(head) 8  insetR(cell) 4  insetL(head) 92  insetL(cell) 171
 ## after, RebarX-clay-light-data-cage-600x400.png
 grid header y [206, 247] x [51, 924] rows 2
   col 0 [51..110] w 59  head -  cells 58-62  dR None  dL None  insetR(head) None  insetR(cell) 48  insetL(head) None  insetL(cell) 7
   col 1 [110..159] w 49  head 119-151  cells 116-134  dR 17  dL 3  insetR(head) 8  insetR(cell) 25  insetL(head) 9  insetL(cell) 6
   col 2 [159..199] w 40  head 170-191  cells 186-195  dR -4  dL -16  insetR(head) 8  insetR(cell) 4  insetL(head) 11  insetL(cell) 27
   col 3 [199..247] w 48  head -  cells 221-226  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
-  col 4 [247..390] w 143  head 295-382  cells 342-383  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 48  insetL(cell) 95
-  col 5 [390..542] w 152  head 440-534  cells 446-538  dR -4  dL -6  insetR(head) 8  insetR(cell) 4  insetL(head) 50  insetL(cell) 56
-  col 6 [542..623] w 81  head 575-616  cells 601-616  dR 0  dL -26  insetR(head) 7  insetR(cell) 7  insetL(head) 33  insetL(cell) 59
-  col 7 [623..734] w 111  head 664-726  cells 710-725  dR 1  dL -46  insetR(head) 8  insetR(cell) 9  insetL(head) 41  insetL(cell) 87
-  col 8 [734..924] w 190  head 783-916  cells 893-920  dR -4  dL -110  insetR(head) 8  insetR(cell) 4  insetL(head) 49  insetL(cell) 159
+  col 4 [247..387] w 140  head 292-379  cells 339-380  dR -1  dL -47  insetR(head) 8  insetR(cell) 7  insetL(head) 45  insetL(cell) 92
+  col 5 [387..537] w 150  head 435-529  cells 441-533  dR -4  dL -6  insetR(head) 8  insetR(cell) 4  insetL(head) 48  insetL(cell) 54
+  col 6 [537..615] w 78  head 567-608  cells 593-608  dR 0  dL -26  insetR(head) 7  insetR(cell) 7  insetL(head) 30  insetL(cell) 56
+  col 7 [615..722] w 107  head 652-714  cells 698-713  dR 1  dL -46  insetR(head) 8  insetR(cell) 9  insetL(head) 37  insetL(cell) 83
+  col 8 [722..924] w 202  head 783-916  cells 893-920  dR -4  dL -110  insetR(head) 8  insetR(cell) 4  insetL(head) 61  insetL(cell) 171
 grid header y [420, 461] x [51, 924] rows 3
   col 0 [51..110] w 59  head -  cells 58-84  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
   col 1 [110..159] w 49  head 119-151  cells 116-134  dR 17  dL 3  insetR(head) 8  insetR(cell) 25  insetL(head) 9  insetL(cell) 6
@@ -102,6 +102,46 @@ grid header y [420, 461] x [51, 924] rows 3
   col 7 [544..634] w 90  head 554-626  cells 604-627  dR -1  dL -50  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 60
   col 8 [634..689] w 55  head 643-681  cells 649-686  dR -5  dL -6  insetR(head) 8  insetR(cell) 3  insetL(head) 9  insetL(cell) 15
   col 9 [689..832] w 143  head 699-824  cells 775-828  dR -4  dL -76  insetR(head) 8  insetR(cell) 4  insetL(head) 10  insetL(cell) 86
+## after, RebarX-clay-light-data-pile-caps-1100x640.png
+grid header y [154, 195] x [531, 1700] rows 3
+  col 0 [531..590] w 59  head -  cells 538-564  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
+  col 1 [590..634] w 44  head 600-626  cells 596-623  dR 3  dL 4  insetR(head) 8  insetR(cell) 11  insetL(head) 10  insetL(cell) 6
+  col 2 [634..682] w 48  head -  cells 656-661  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 3 [682..1700] w 1018  head 1583-1692  cells 1661-1693  dR -1  dL -78  insetR(head) 8  insetR(cell) 7  insetL(head) 901  insetL(cell) 979
+## after, RebarX-clay-light-data-pile-caps-600x400.png
+grid header y [154, 195] x [51, 950] rows 3
+  col 0 [51..110] w 59  head -  cells 58-84  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
+  col 1 [110..154] w 44  head 120-146  cells 116-143  dR 3  dL 4  insetR(head) 8  insetR(cell) 11  insetL(head) 10  insetL(cell) 6
+  col 2 [154..202] w 48  head -  cells 176-181  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 3 [202..950] w 748  head 833-942  cells 911-943  dR -1  dL -78  insetR(head) 8  insetR(cell) 7  insetL(head) 631  insetL(cell) 709
+## after, RebarX-clay-light-data-schedule-1100x640.png
+grid header y [108, 149] x [531, 1700] rows 17
+  col 0 [531..590] w 59  head 534-535  cells 538-542  dR -7  dL -4  insetR(head) 55  insetR(cell) 48  insetL(head) 3  insetL(cell) 7
+  col 1 [590..663] w 73  head 600-656  cells 596-612  dR 44  dL 4  insetR(head) 7  insetR(cell) 51  insetL(head) 10  insetL(cell) 6
+  col 2 [663..742] w 79  head 673-735  cells 669-708  dR 27  dL 4  insetR(head) 7  insetR(cell) 34  insetL(head) 10  insetL(cell) 6
+  col 3 [742..790] w 48  head -  cells 764-769  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 4 [790..922] w 132  head 799-894  cells 796-823  dR 71  dL 3  insetR(head) 28  insetR(cell) 99  insetL(head) 9  insetL(cell) 6
+  col 5 [922..1072] w 150  head 955-1064  cells 1059-1065  dR -1  dL -104  insetR(head) 8  insetR(cell) 7  insetL(head) 33  insetL(cell) 137
+  col 6 [1072..1184] w 112  head 1100-1176  cells 1162-1177  dR -1  dL -62  insetR(head) 8  insetR(cell) 7  insetL(head) 28  insetL(cell) 90
+  col 7 [1184..1273] w 89  head 1206-1265  cells 1251-1266  dR -1  dL -45  insetR(head) 8  insetR(cell) 7  insetL(head) 22  insetL(cell) 67
+  col 8 [1273..1350] w 77  head 1295-1342  cells 1302-1343  dR -1  dL -7  insetR(head) 8  insetR(cell) 7  insetL(head) 22  insetL(cell) 29
+  col 9 [1350..1470] w 120  head 1360-1443  cells 1356-1371  dR 72  dL 4  insetR(head) 27  insetR(cell) 99  insetL(head) 10  insetL(cell) 6
+  col 10 [1470..1535] w 65  head 1518-1528  cells 1487-1528  dR 0  dL 31  insetR(head) 7  insetR(cell) 7  insetL(head) 48  insetL(cell) 17
+  col 11 [1535..1589] w 54  head 1573-1581  cells 1550-1582  dR -1  dL 23  insetR(head) 8  insetR(cell) 7  insetL(head) 38  insetL(cell) 15
+  col 12 [1589..1637] w 48  head 1621-1629  cells 1602-1630  dR -1  dL 19  insetR(head) 8  insetR(cell) 7  insetL(head) 32  insetL(cell) 13
+  col 13 [1637..1700] w 63  head 1657-1692  cells 1655-1693  dR -1  dL 2  insetR(head) 8  insetR(cell) 7  insetL(head) 20  insetL(cell) 18
+## after, RebarX-clay-light-data-schedule-600x400.png
+grid header y [108, 149] x [51, 924] rows 9
+  col 0 [51..110] w 59  head 54-55  cells 58-62  dR -7  dL -4  insetR(head) 55  insetR(cell) 48  insetL(head) 3  insetL(cell) 7
+  col 1 [110..183] w 73  head 120-176  cells 116-132  dR 44  dL 4  insetR(head) 7  insetR(cell) 51  insetL(head) 10  insetL(cell) 6
+  col 2 [183..262] w 79  head 193-255  cells 189-228  dR 27  dL 4  insetR(head) 7  insetR(cell) 34  insetL(head) 10  insetL(cell) 6
+  col 3 [262..310] w 48  head -  cells 284-289  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 4 [310..422] w 112  head 319-414  cells 316-343  dR 71  dL 3  insetR(head) 8  insetR(cell) 79  insetL(head) 9  insetL(cell) 6
+  col 5 [422..549] w 127  head 432-541  cells 536-542  dR -1  dL -104  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 114
+  col 6 [549..643] w 94  head 559-635  cells 621-636  dR -1  dL -62  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 72
+  col 7 [643..719] w 76  head 652-711  cells 697-712  dR -1  dL -45  insetR(head) 8  insetR(cell) 7  insetL(head) 9  insetL(cell) 54
+  col 8 [719..784] w 65  head 729-776  cells 736-777  dR -1  dL -7  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 17
+  col 9 [784..885] w 101  head 794-877  cells 790-805  dR 72  dL 4  insetR(head) 8  insetR(cell) 80  insetL(head) 10  insetL(cell) 6
 ## before, RebarX-clay-light-data-piles-1100x640.png
 grid header y [154, 195] x [531, 1208] rows 6
   col 0 [531..590] w 59  head -  cells 538-564  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
@@ -208,3 +248,43 @@ grid header y [420, 461] x [51, 785] rows 3
   col 7 [520..575] w 55  head 529-567  cells 535-572  dR -5  dL -6  insetR(head) 8  insetR(cell) 3  insetL(head) 9  insetL(cell) 15
   col 8 [575..678] w 103  head 585-670  cells 621-674  dR -4  dL -36  insetR(head) 8  insetR(cell) 4  insetL(head) 10  insetL(cell) 46
   col 9 [678..785] w 107  head 688-718  cells 685-780  dR -62  dL 3  insetR(head) 67  insetR(cell) 5  insetL(head) 10  insetL(cell) 7
+## before, RebarX-clay-light-data-pile-caps-1100x640.png
+grid header y [154, 195] x [531, 768] rows 3
+  col 0 [531..590] w 59  head -  cells 538-564  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
+  col 1 [590..634] w 44  head 600-626  cells 596-623  dR 3  dL 4  insetR(head) 8  insetR(cell) 11  insetL(head) 10  insetL(cell) 6
+  col 2 [634..682] w 48  head -  cells 656-661  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 3 [682..768] w 86  head 691-760  cells 729-761  dR -1  dL -38  insetR(head) 8  insetR(cell) 7  insetL(head) 9  insetL(cell) 47
+## before, RebarX-clay-light-data-pile-caps-600x400.png
+grid header y [154, 195] x [51, 288] rows 3
+  col 0 [51..110] w 59  head -  cells 58-84  dR None  dL None  insetR(head) None  insetR(cell) 26  insetL(head) None  insetL(cell) 7
+  col 1 [110..154] w 44  head 120-146  cells 116-143  dR 3  dL 4  insetR(head) 8  insetR(cell) 11  insetL(head) 10  insetL(cell) 6
+  col 2 [154..202] w 48  head -  cells 176-181  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 3 [202..288] w 86  head 211-280  cells 249-281  dR -1  dL -38  insetR(head) 8  insetR(cell) 7  insetL(head) 9  insetL(cell) 47
+## before, RebarX-clay-light-data-schedule-1100x640.png
+grid header y [108, 149] x [531, 1560] rows 17
+  col 0 [531..590] w 59  head 534-535  cells 538-542  dR -7  dL -4  insetR(head) 55  insetR(cell) 48  insetL(head) 3  insetL(cell) 7
+  col 1 [590..663] w 73  head 600-656  cells 596-612  dR 44  dL 4  insetR(head) 7  insetR(cell) 51  insetL(head) 10  insetL(cell) 6
+  col 2 [663..742] w 79  head 673-735  cells 669-708  dR 27  dL 4  insetR(head) 7  insetR(cell) 34  insetL(head) 10  insetL(cell) 6
+  col 3 [742..790] w 48  head -  cells 764-769  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 4 [790..902] w 112  head 799-894  cells 796-823  dR 71  dL 3  insetR(head) 8  insetR(cell) 79  insetL(head) 9  insetL(cell) 6
+  col 5 [902..1029] w 127  head 912-1021  cells 1016-1022  dR -1  dL -104  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 114
+  col 6 [1029..1123] w 94  head 1039-1115  cells 1101-1116  dR -1  dL -62  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 72
+  col 7 [1123..1199] w 76  head 1132-1191  cells 1177-1192  dR -1  dL -45  insetR(head) 8  insetR(cell) 7  insetL(head) 9  insetL(cell) 54
+  col 8 [1199..1264] w 65  head 1209-1256  cells 1216-1257  dR -1  dL -7  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 17
+  col 9 [1264..1365] w 101  head 1274-1357  cells 1270-1285  dR 72  dL 4  insetR(head) 8  insetR(cell) 80  insetL(head) 10  insetL(cell) 6
+  col 10 [1365..1420] w 55  head 1374-1384  cells 1372-1413  dR -29  dL 2  insetR(head) 36  insetR(cell) 7  insetL(head) 9  insetL(cell) 7
+  col 11 [1420..1466] w 46  head 1430-1438  cells 1427-1459  dR -21  dL 3  insetR(head) 28  insetR(cell) 7  insetL(head) 10  insetL(cell) 7
+  col 12 [1466..1507] w 41  head 1476-1484  cells 1472-1500  dR -16  dL 4  insetR(head) 23  insetR(cell) 7  insetL(head) 10  insetL(cell) 6
+  col 13 [1507..1560] w 53  head 1517-1552  cells 1515-1553  dR -1  dL 2  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 8
+## before, RebarX-clay-light-data-schedule-600x400.png
+grid header y [108, 149] x [51, 924] rows 9
+  col 0 [51..110] w 59  head 54-55  cells 58-62  dR -7  dL -4  insetR(head) 55  insetR(cell) 48  insetL(head) 3  insetL(cell) 7
+  col 1 [110..183] w 73  head 120-176  cells 116-132  dR 44  dL 4  insetR(head) 7  insetR(cell) 51  insetL(head) 10  insetL(cell) 6
+  col 2 [183..262] w 79  head 193-255  cells 189-228  dR 27  dL 4  insetR(head) 7  insetR(cell) 34  insetL(head) 10  insetL(cell) 6
+  col 3 [262..310] w 48  head -  cells 284-289  dR None  dL None  insetR(head) None  insetR(cell) 21  insetL(head) None  insetL(cell) 22
+  col 4 [310..422] w 112  head 319-414  cells 316-343  dR 71  dL 3  insetR(head) 8  insetR(cell) 79  insetL(head) 9  insetL(cell) 6
+  col 5 [422..549] w 127  head 432-541  cells 536-542  dR -1  dL -104  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 114
+  col 6 [549..643] w 94  head 559-635  cells 621-636  dR -1  dL -62  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 72
+  col 7 [643..719] w 76  head 652-711  cells 697-712  dR -1  dL -45  insetR(head) 8  insetR(cell) 7  insetL(head) 9  insetL(cell) 54
+  col 8 [719..784] w 65  head 729-776  cells 736-777  dR -1  dL -7  insetR(head) 8  insetR(cell) 7  insetL(head) 10  insetL(cell) 17
+  col 9 [784..885] w 101  head 794-877  cells 790-805  dR 72  dL 4  insetR(head) 8  insetR(cell) 80  insetL(head) 10  insetL(cell) 6

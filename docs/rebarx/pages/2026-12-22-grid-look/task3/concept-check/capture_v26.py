@@ -1,4 +1,5 @@
-"""Captures concept v26's Piles, Pile types and Cage, as drawn, for #1377 task 3's concept check (#1644).
+"""Captures concept v26's Piles, Pile types, Bar schedule and Cage, as drawn, for #1377 task 3's concept check (#1644).
+v26 has no Pile caps page (its PAGES, v26.html line 297), so Pile caps has no v26 side.
 
 python capture_v26.py <v26.html> <out folder>
 
@@ -55,12 +56,20 @@ with sync_playwright() as p:
     win = page.locator(".win").first
     print("window", win.bounding_box())
 
-    for name, label in (("piles", "Piles"), ("pile-types", "Pile types")):
+    for name, label in (("piles", "Piles"), ("pile-types", "Pile types"), ("schedule", "Bar schedule")):
         press(page, label)
         win.screenshot(path=os.path.join(out, "v26-%s.png" % name))
         table = page.locator("#main .tbl table").first
         print(name, [h.strip() for h in table.locator("thead th").all_inner_texts()])
+        if name == "schedule":
+            # v26's side pane draws over the schedule's right-hand columns, so it is closed for the whole table and opened
+            # again after, as v26 opens it.
+            page.locator("#tPane").click()
+            page.wait_for_timeout(300)
         whole(page, table, os.path.join(out, "v26-%s-table.png" % name), "Checks" if name == "pile-types" else None)
+        if name == "schedule":
+            page.locator("#tPane").click()
+            page.wait_for_timeout(300)
 
     press(page, "Cage")
     for tab in ("Longitudinal", "Spiral", "Rings"):

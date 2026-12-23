@@ -2,11 +2,12 @@
 
 python compose_check.py <v26 shots> <window capture> <out folder>
 
-A copy of #1607's (../../../2026-12-22-results-on-input-pages/concept-check/compose_check.py), with Piles added. Piles
-and Pile types: v26's window as drawn, and its table whole below it, beside the window's page at 1100 x 640. Cage: v26
-shows one zone table at a time, under its Longitudinal, Spiral and Rings tabs, so its three zone tables are stacked on
-the left, each whole, beside the window's Cage at 1100 x 640. The window's pages are the gallery's data states, which
-open a page as Excel does, with the results the core works out. Both sides are Clay, light, at 150 %.
+A copy of #1607's (../../../2026-12-22-results-on-input-pages/concept-check/compose_check.py), with Piles and Bar
+schedule added (the UI lane's read, -7975533284 row 3). Piles, Pile types and Bar schedule: v26's window as drawn, and
+its table whole below it, beside the window's page at 1100 x 640. Cage: v26 shows one zone table at a time, under its
+Longitudinal, Spiral and Rings tabs, so its three zone tables are stacked on the left, each whole, beside the window's
+Cage at 1100 x 640. The window's pages are the gallery's data states, which open a page as Excel does, with the results
+the core works out. Both sides are Clay, light, at 150 %.
 """
 import os
 import sys
@@ -48,7 +49,7 @@ def side_by_side(left, right, left_label, right_label, out):
 
 
 window = lambda page: Image.open(os.path.join(window_dir, "RebarX-clay-light-data-%s-1100x640.png" % page)).convert("RGB")
-for page, title in (("piles", "Piles"), ("pile-types", "Pile types")):
+for page, title in (("piles", "Piles"), ("pile-types", "Pile types"), ("schedule", "Bar schedule")):
     v26 = [Image.open(os.path.join(v26_dir, name % page)).convert("RGB") for name in ("v26-%s.png", "v26-%s-table.png")]
     side_by_side(stack(v26, ["v26's window, as drawn", "v26's table whole"]), window(page),
                  "Concept v26: " + title, "#1377 task 3: " + title + " in the window",
