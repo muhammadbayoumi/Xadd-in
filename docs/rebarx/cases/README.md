@@ -19,6 +19,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Refused, as it must be; the reason is not in clear words (#296) |
 | [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right; the bars come out of the cap with no finding (#1747) |
 | [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,800 apart and labelled @2000 (#1746) |
+| [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, the laps in a pair staggered | **Fails:** one bar has two marks (#1459). The rest of the schedule is right; the elevation does not show the pairs (#1808), and no note gives the stagger (#1809) |
 
 ## What a case holds
 
