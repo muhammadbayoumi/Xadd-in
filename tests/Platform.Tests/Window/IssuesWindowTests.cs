@@ -129,8 +129,8 @@ namespace Platform.Tests.Window
         [Fact]
         public void The_issue_list_s_skeleton_pulses_where_Windows_animates_inside_windows_as_the_page_s_does()
         {
-            // The window asks Windows once, as the page's skeleton does (IWindowFrameApi.AnimatesClientArea; #1438 round 5,
-            // review A should 1).
+            // The window gives the list its question, which the list asks as it makes its bars, as a page asks for its
+            // skeleton (IWindowFrameApi.AnimatesClientArea; #1438 round 5, review A should 1; round 6, review A should 1).
             foreach (bool animates in new[] { true, false })
             {
                 using (var window = new TestWindow())

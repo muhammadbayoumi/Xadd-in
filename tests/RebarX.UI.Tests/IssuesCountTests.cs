@@ -6,6 +6,7 @@ using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.ui;
+using mbi.window.core;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -90,6 +91,10 @@ namespace RebarX.UI.Tests
                 Assert.Null(tab.Tab.Count);
                 Assert.Null(tab.Tab.CountWords);
                 Assert.Equal(RebarXIssuesTab.NoErrorsText, tab.Item.Text);
+                // Nothing to fix is good news, as concept v26's status dot says (IS-27; #1438 round 6, the concept check).
+                Assert.Equal(StatusTone.Success, tab.Item.Tone);
+                findings.Raise(Set(false));
+                Assert.Equal((RebarXIssuesTab.NoErrorsText, StatusTone.Success), (tab.Item.Text, tab.Item.Tone));
             }
         }
 

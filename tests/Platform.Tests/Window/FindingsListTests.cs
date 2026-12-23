@@ -527,16 +527,111 @@ namespace Platform.Tests.Window
 
                 // The slice's time is no limit here: the set's own task measures the rows on screen, FewRows at most, and
                 // the timer's ticks the rest (#1438 round 5, review B should 2). The 300 rows bring the scroll bar, which
-                // narrows the rows: each is measured once at that width, and those the set's task measured before it came,
-                // once more.
+                // narrows the rows: the set's task measures the rows on screen again at that width, FewRows at most
+                // (round 6, review B optional 4), and each row is measured once at it.
                 list.Grid.SliceBudgetMs = 10000;
                 int was = list.Grid.Measures;
                 findings.Raise(Set(false, Many(300)));
                 int first = list.Grid.Measures - was;
-                Assert.InRange(first, 1, FindingsList.FindingsGrid.FewRows);
+                Assert.InRange(first, 1, 2 * FindingsList.FindingsGrid.FewRows);
                 Assert.False(list.Grid.Settled);
                 Assert.True(Until(() => list.Grid.Settled));
                 Assert.InRange(list.Grid.Measures - was, 300, 300 + first);
+            }
+        }
+
+        [Fact]
+        public void A_set_that_brings_the_scroll_bar_gives_the_rows_on_screen_their_heights_at_the_narrower_width()
+        {
+            // The set's rows were measured before the scroll bar came: the rows on screen are measured again at the width they
+            // have now, so none paints at a height measured for the wider column (#1438 round 6, review B optional 4).
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.True(Until(() => list.Grid.Settled));
+                int wide = list.Grid.RowsWidthNow;
+                list.Grid.HeightOf = (item, width) => 20 + width / 10;
+                list.Grid.SliceBudgetMs = 10000;
+                findings.Raise(Set(false, Many(300)));
+                int narrow = list.Grid.RowsWidthNow;
+                Assert.True(narrow < wide);
+                int top = list.Grid.FirstDisplayedScrollingRowIndex;
+                Assert.Equal(20 + narrow / 10, list.Grid.GivenHeight(top));
+                Assert.Equal(20 + narrow / 10, list.Grid.GivenHeight(top + 1));
+            }
+        }
+
+        [Fact]
+        public void A_set_s_own_task_measures_from_the_row_the_grid_will_show_first()
+        {
+            // New rows above the first row shown push it down: the set's own task measures from where that row goes, so the
+            // new rows on screen are measured in it, not only rows above them (#1438 round 6, review B optional 4).
+            Finding[] Rows(IEnumerable<string> titles) => titles.Select(title => Found(title, key: "A-" + title)).ToArray();
+            List<string> old = Enumerable.Range(0, 100).Select(i => "B " + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Rows(old)));
+                Assert.True(Until(() => list.Grid.Settled));
+                list.Grid.FirstDisplayedScrollingRowIndex = 40;
+                Application.DoEvents();
+                var measured = new List<string>();
+                list.Grid.HeightOf = (item, width) =>
+                {
+                    measured.Add(item.Finding.Title);
+                    return 40;
+                };
+                list.Grid.SliceBudgetMs = 10000;
+                IEnumerable<string> added = Enumerable.Range(0, 20)
+                    .Select(j => "B 039 x" + j.ToString("00", System.Globalization.CultureInfo.InvariantCulture))
+                    .Concat(new[] { "B 040 y0", "B 040 y1" });
+                findings.Raise(Set(false, Rows(old.Concat(added))));
+                Assert.Equal(60, list.Grid.FirstDisplayedScrollingRowIndex);
+                Assert.Contains("B 040 y0", measured);
+                Assert.Contains("B 040 y1", measured);
+            }
+        }
+
+        [Fact]
+        public void A_grid_window_made_again_before_its_first_slice_posts_that_slice_once()
+        {
+            // WinForms keeps a call posted to a window it makes again, and posts it to the new one: the first slice stays counted,
+            // and runs once (#1438 round 6, review B optional 4).
+            var findings = new Findings();
+            findings.Raise(Set(false, Many(40)));
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96) { Dock = DockStyle.Fill })
+            {
+                form.Controls.Add(list);
+                form.Show();
+                int posted = list.Grid.FirstSlicesPosted;
+                Assert.Equal(1, posted);
+                typeof(Control).GetMethod("RecreateHandle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    .Invoke(list.Grid, null);
+                Assert.Equal(posted, list.Grid.FirstSlicesPosted);
+                Assert.True(Until(() => list.Grid.Settled));
+            }
+        }
+
+        [Fact]
+        public void An_emptied_list_settles_after_a_new_width_and_its_timer_stops()
+        {
+            // A slice that measures nothing says so: an emptied list once ticked on after a new width, as the count of the last
+            // slice that measured stood (#1438 round 6, review B optional 3).
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)"), Found("K-01 Error", Severity.Error, "B-01")));
+                Assert.True(Until(() => list.Grid.Settled));
+                findings.Raise(Set(false, Found("Z-02 Warning (type P5)"), Found("K-01 Error", Severity.Error, "B-01")));
+                Assert.True(Until(() => list.Grid.Settled));
+                findings.Raise(Set(false));
+                form.Width = 800;
+                Assert.True(Until(() => !list.Grid.Measuring));
             }
         }
 
@@ -679,7 +774,7 @@ namespace Platform.Tests.Window
             foreach (bool animates in new[] { true, false })
             {
                 var findings = new Findings();
-                using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96, null, animates) { Dock = DockStyle.Fill })
+                using (var list = new FindingsList(findings, null, null, WindowTheme.From(PackRegistry.ClayLight), 96, null, () => animates) { Dock = DockStyle.Fill })
                 using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
                 {
                     form.Controls.Add(list);
@@ -688,6 +783,107 @@ namespace Platform.Tests.Window
                     Assert.True(list.ShowsSkeleton);
                     Assert.Equal(animates, list.SkeletonPulses);
                 }
+            }
+        }
+
+        [Fact]
+        public void The_bars_take_the_page_skeleton_s_shade_at_each_moment_of_the_pulse()
+        {
+            // One pulse in the window: 1,000 ms into its round, halfway, the bars are the page skeleton's shade of that moment,
+            // half the skeleton colour over the background (#1438 round 6, review A should 1).
+            WindowTheme theme = WindowTheme.From(PackRegistry.ClayLight);
+            var findings = new Findings();
+            using (var list = new FindingsList(findings, null, null, theme, 96, null, () => true) { Dock = DockStyle.Fill, PulseClock = () => 1000 })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                form.Controls.Add(list);
+                form.Show();
+                Application.DoEvents();
+                Control bars = list.Controls.Cast<Control>().Single(c => c.Name == "Issues.skeleton");
+                using (var bitmap = new Bitmap(bars.Width, bars.Height))
+                {
+                    bars.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bars.Size));
+                    // The first bar's middle: 16 in and 24 high, at 96 DPI (GenericSkeletonLoader's p-4 and py-3).
+                    Color drawn = bitmap.GetPixel(bars.Width / 2, 16 + 12);
+                    Assert.Equal(Skeleton.Shade(theme.Page.Skeleton, theme.Background, 1000).ToArgb(), drawn.ToArgb());
+                    Assert.NotEqual(theme.Page.Skeleton.ToArgb(), drawn.ToArgb());
+                }
+            }
+        }
+
+        [Fact]
+        public void The_bars_ask_Windows_each_time_they_are_made_so_a_change_of_its_setting_holds_from_the_next_bars()
+        {
+            // A page asks for its skeleton each time it makes one, and the list's bars do the same: «Animation effects» turned
+            // off while the window is open stills the next bars (#1438 round 6, review A should 1).
+            bool animates = true;
+            WindowTheme theme = WindowTheme.From(PackRegistry.ClayLight);
+            var findings = new Findings();
+            using (var list = new FindingsList(findings, null, null, theme, 96, null, () => animates) { Dock = DockStyle.Fill })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                form.Controls.Add(list);
+                form.Show();
+                Application.DoEvents();
+                Assert.True(list.SkeletonPulses);
+                animates = false;
+                list.ApplyTheme(theme);
+                Application.DoEvents();
+                Assert.True(list.ShowsSkeleton);
+                Assert.False(list.SkeletonPulses);
+            }
+        }
+
+        [Fact]
+        public void While_the_tables_were_never_read_the_bars_stand_still_and_say_they_wait()
+        {
+            // No check runs until the tables are read, so the bars don't pulse, whatever Windows' setting, and their name is
+            // the status item's words. Once the tables are read the checks run: the bars pulse, under their own name (#1438
+            // round 6, review A should 2; WCAG 2.2.2).
+            bool read = false;
+            var options = new FindingsListOptions(null, "Failed, rows under it.", "Failed, no rows.", () => { }, null, () => read);
+            var findings = new Findings();
+            using (var list = new FindingsList(findings, null, options, WindowTheme.From(PackRegistry.ClayLight), 96, null, () => true) { Dock = DockStyle.Fill })
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                form.Controls.Add(list);
+                form.Show();
+                Application.DoEvents();
+                Assert.True(list.ShowsSkeleton);
+                Assert.False(list.SkeletonPulses);
+                Assert.Equal(FindingsList.WaitingName, list.SkeletonName);
+                read = true;
+                list.TablesWereRead();
+                Application.DoEvents();
+                Assert.True(list.SkeletonPulses);
+                Assert.Equal(FindingsList.CheckingName, list.SkeletonName);
+            }
+        }
+
+        [Fact]
+        public void A_note_that_rows_could_not_be_sized_fits_one_row_and_goes_once_every_row_is_sized()
+        {
+            // One row is "the row"; and once a later measuring sizes every row, the note no longer holds (#1438 round 6, review
+            // B optional 5).
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Found("Z-02 Warning (type P4)")));
+                Assert.True(Until(() => list.Grid.Settled));
+                bool fail = true;
+                list.Grid.HeightOf = (item, width) =>
+                {
+                    if (fail) throw new InvalidOperationException("A measure that fails.");
+                    return 40;
+                };
+                form.Width = 800;
+                Assert.True(Until(() => list.Note != null));
+                Assert.Equal(FindingsList.NotSizedOneText, list.Note);
+                fail = false;
+                form.Width = 700;
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Null(list.Note);
             }
         }
 
