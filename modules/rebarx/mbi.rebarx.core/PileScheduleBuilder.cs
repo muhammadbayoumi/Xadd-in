@@ -150,9 +150,8 @@ namespace mbi.rebarx.core
             CheckProjection(types);
             bool minimumOk = CheckPreference(PileTables.MinClearSpacing, _preferences.MinClearSpacing, 0, MaxMinSpacing,
                                           Enumerable.Empty<OutputKey>());
-            CheckArrangementOption(PileTables.SizeChangeLapBar, _preferences.SizeChangeLapBar, types.Where(t => t.SizesVary));
-            CheckArrangementOption(PileTables.SizeChangeLapPosition, _preferences.SizeChangeLapPosition,
-                                   types.Where(t => t.SizesVary));
+            CheckSizeChangeOption(PileTables.SizeChangeLapBar, _preferences.SizeChangeLapBar, types);
+            CheckSizeChangeOption(PileTables.SizeChangeLapPosition, _preferences.SizeChangeLapPosition, types);
             CheckArrangementOption(PileTables.AddedBarsStart, _preferences.AddedBarsStart, types.Where(CountRises));
             CheckArrangementOption(PileTables.BarsPastZoneChange, _preferences.BarsPastZoneChange, types.Where(CountDrops));
             _staggerOk = CheckArrangementOption(PileTables.BundleLapStagger, _preferences.BundleLapStagger, types.Where(Bundles));
@@ -1931,7 +1930,8 @@ namespace mbi.rebarx.core
         /// diameter, up to the dimension step, so the spiral still goes round the longitudinal bars; B, the pitch, down to it, so
         /// the turns are never further apart than the zone says; and the turns and lengths from those two. The first turn starts
         /// <see cref="PilePreferences.FirstTransverseBelowHead"/> below the pile head (#1561): a zone that ends at that level or
-        /// above it makes no turn, and the spiral's top end is then the next zone's.
+        /// above it makes no turn, and the spiral's top end is then the next zone's. Where two zones meet, one of them runs on by
+        /// the lap with the other (<see cref="SpiralLaps"/>, #1214), more turns of its own.
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
                                                 Dictionary<PileZoneRow, (double Turns, double Length)> results)
@@ -1941,6 +1941,7 @@ namespace mbi.rebarx.core
             var bars = new List<Pending>();
             foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = (0, 0);
             List<PileZoneRow> wound = zones.Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
+            double[] laps = SpiralLaps(wound);
             for (int i = 0; i < wound.Count; i++)
             {
                 PileZoneRow zone = wound[i];
@@ -1953,7 +1954,8 @@ namespace mbi.rebarx.core
                 if (pitch <= ds) pitch = given;
                 double outside = DimensionUp(inner + 2 * ds);
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
-                double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0);
+                double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0)
+                               + laps[i] / perTurn;
                 double total = turns * perTurn;
                 results[zone] = (turns, total);
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
@@ -1967,6 +1969,25 @@ namespace mbi.rebarx.core
                                      outside, pitch, cut.LastLength / perTurn, from, zone.To) { Zone = zone });
             }
             return bars;
+        }
+
+        /// <summary>
+        /// The lap each of the spiral's <paramref name="zones"/>, top down, runs on by where it meets the zone above or below it,
+        /// mm along its bar (#1214, the owner's answers, issuecomment-7890592237). Between zones of one bar the lower zone
+        /// starts one lap above the boundary, whether the pitch changes or not. Where the bar size changes, the lap's bar and
+        /// side are Settings', as the longitudinal bars' are: <see cref="SizeChangeLapSize"/>, the upper zone's bar running down
+        /// or the lower's up (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>).
+        /// </summary>
+        private double[] SpiralLaps(List<PileZoneRow> zones)
+        {
+            var laps = new double[zones.Count];
+            for (int i = 1; i < zones.Count; i++)
+            {
+                double above = zones[i - 1].Bar, below = zones[i].Bar;
+                bool upperRunsDown = above != below && _preferences.SizeChangeLapPosition == SizeChangeLapPosition.UpperBarsRunDown;
+                laps[upperRunsDown ? i - 1 : i] += LapLength(BarRole.Spiral, SizeChangeLapSize(above, below));
+            }
+            return laps;
         }
 
         /// <summary>
@@ -2214,6 +2235,23 @@ namespace mbi.rebarx.core
             foreach (TypeState type in types)
                 StopArrangement(type);
             return false;
+        }
+
+        /// <summary>
+        /// An option the laps at a change of bar size are made by: refused, it stops the longitudinal bars' arrangement of the
+        /// types whose longitudinal size changes, and the spiral of those whose spiral size does (#1214).
+        /// </summary>
+        private void CheckSizeChangeOption<T>(string column, T value, List<TypeState> types) where T : struct, Enum
+        {
+            List<TypeState> spirals = types.Where(t => t.Zones(BarRole.Spiral).Select(z => z.Bar).Where(IsValidBar).Distinct().Count() > 1)
+                                           .ToList();
+            List<TypeState> bars = types.Where(t => t.SizesVary).ToList();
+            if (CheckOption(column, value, bars.SelectMany(ArrangementKeys)
+                                               .Concat(spirals.Select(t => new OutputKey(OutputKind.SpiralBars, t.Mark))))) return;
+            foreach (TypeState type in bars)
+                StopArrangement(type);
+            foreach (TypeState type in spirals)
+                type.Blocked.Add(BarRole.Spiral);
         }
 
         /// <summary>An option one bar type's bars are cut by: refused, it stops those bars in every type with zones of them.</summary>

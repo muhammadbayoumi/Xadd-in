@@ -565,7 +565,8 @@ namespace mbi.rebarx.core
         /// <summary>
         /// A spiral zone's turns: its length over its pitch, the pitch its bars are bent to (<see cref="ScheduleBar.B"/>, on 5 mm
         /// where the schedule rounds as the code says, #1556), and in the top zone and the bottom zone the spiral's end turns as
-        /// <see cref="PilePreferences.SpiralEndTurns"/> sets them. Null for a longitudinal or ring zone, and when the spiral
+        /// <see cref="PilePreferences.SpiralEndTurns"/> sets them, and the part of a turn it runs on by to lap the spiral of the
+        /// zone above or below it (#1214). Null for a longitudinal or ring zone, and when the spiral
         /// bars are stopped.
         /// </summary>
         public double? Turns { get; }

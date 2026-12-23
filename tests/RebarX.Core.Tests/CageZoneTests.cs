@@ -75,7 +75,8 @@ namespace RebarX.Core.Tests
 
         [Theory]
         // Top 0–2000 at 100, its first turn at 75: 1925 / 100 = 19.25, + 1.5 = 20.75. Middle 2000–9000 at 200: 7000 / 200 = 35, a change of pitch
-        // takes none. Bottom 9000–12000 at 120: 3000 / 120 = 25, + 1.5 = 26.5.
+        // takes none. Bottom 9000–12000 at 120: 3000 / 120 = 25, + 1.5 = 26.5. The middle and the bottom each start one lap above
+        // the zone before, 60 × 10 = 600 mm along the bar (#1214): 600 / 2646.50578 = 0.22671 and 600 / 2641.66479 = 0.22713 turn.
         [InlineData(SpiralEndTurns.OneAndAHalf, 20.75, 35.0, 26.5)]
         // No end turns: 19.25, 35 and 25.
         [InlineData(SpiralEndTurns.None, 19.25, 35.0, 25.0)]
@@ -88,8 +89,8 @@ namespace RebarX.Core.Tests
 
             Assert.Empty(schedule.Issues);
             Assert.Equal(top, Zone(schedule, PileTables.Spiral, 1).Turns.Value, 10);
-            Assert.Equal(middle, Zone(schedule, PileTables.Spiral, 2).Turns.Value, 10);
-            Assert.Equal(bottom, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
+            Assert.Equal(middle + 0.2267140765, Zone(schedule, PileTables.Spiral, 2).Turns.Value, 9);
+            Assert.Equal(bottom + 0.2271295284, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 9);
         }
 
         [Fact]
@@ -98,14 +99,14 @@ namespace RebarX.Core.Tests
             // One turn of the helix on the 840 mm centre line: √((π × 840)² + pitch²).
             //   at 100: √(2638.93783² + 100²) = 2640.83185 mm;  at 200: √(2638.93783² + 200²) = 2646.50578 mm;
             //   at 120: √(2638.93783² + 120²) = 2641.66479 mm.
-            // Top: 20.75 × 2640.83185 = 54,797.261 mm. Middle: 35 × 2646.50578 = 92,627.702 mm. Bottom: 26.5 × 2641.66479 =
-            // 70,004.117 mm.
+            // Top: 20.75 × 2640.83185 = 54,797.261 mm. Middle: 35 × 2646.50578 = 92,627.702 mm, and its lap with the top, 600
+            // (#1214). Bottom: 26.5 × 2641.66479 = 70,004.117 mm, and its lap with the middle, 600.
             PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf).Build();
 
             Assert.Empty(schedule.Issues);
             Assert.Equal(54797.260909, Zone(schedule, PileTables.Spiral, 1).SpiralLength.Value, 5);
-            Assert.Equal(92627.702444, Zone(schedule, PileTables.Spiral, 2).SpiralLength.Value, 5);
-            Assert.Equal(70004.116948, Zone(schedule, PileTables.Spiral, 0).SpiralLength.Value, 5);
+            Assert.Equal(93227.702444, Zone(schedule, PileTables.Spiral, 2).SpiralLength.Value, 5);
+            Assert.Equal(70604.116948, Zone(schedule, PileTables.Spiral, 0).SpiralLength.Value, 5);
             Assert.Null(Zone(schedule, PileTables.Spiral, 0).ClearSpacing);
         }
 
@@ -217,7 +218,8 @@ namespace RebarX.Core.Tests
             // Turns: 2925 / 100 + 1.5 = 30.75 at the top; 15000 / 150 + 1.5 = 101.5 at the bottom.
             // One turn on the 1026 + 12 = 1038 mm centre line, π × 1038 = 3260.97317 mm around:
             //   at 100: √(3260.97317² + 100²) = 3262.50610 mm, × 30.75 = 100,322.063 mm;
-            //   at 150: √(3260.97317² + 150²) = 3264.42124 mm, × 101.5 = 331,338.756 mm.
+            //   at 150: √(3260.97317² + 150²) = 3264.42124 mm, × 101.5 = 331,338.756 mm; and since #1214 its lap with the top
+            //   zone, 60 × 12 = 720, 0.22056 turn: 332,058.756 mm.
             var input = new Input().WithLongitudinal(0, 10000, 20, 25, 10000, 18000, 10, 25);
             input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, 18000, 2);
             input.Spiral.Clear();
@@ -231,9 +233,9 @@ namespace RebarX.Core.Tests
             Assert.Equal(131.59089951, Zone(schedule, PileTables.Longitudinal, 0).ClearSpacing.Value, 7);
             Assert.Equal(284.32601137, Zone(schedule, PileTables.Longitudinal, 1).ClearSpacing.Value, 7);
             Assert.Equal(30.75, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
-            Assert.Equal(101.5, Zone(schedule, PileTables.Spiral, 1).Turns.Value, 10);
+            Assert.Equal(101.5 + 720 / 3264.421241, Zone(schedule, PileTables.Spiral, 1).Turns.Value, 8);
             Assert.Equal(100322.062536, Zone(schedule, PileTables.Spiral, 0).SpiralLength.Value, 5);
-            Assert.Equal(331338.756049, Zone(schedule, PileTables.Spiral, 1).SpiralLength.Value, 5);
+            Assert.Equal(332058.756049, Zone(schedule, PileTables.Spiral, 1).SpiralLength.Value, 5);
         }
 
         // ---- The list -----------------------------------------------------------------------------------------------
@@ -266,7 +268,7 @@ namespace RebarX.Core.Tests
         public void A_spiral_zone_lists_its_full_stock_bars_then_its_last_bar()
         {
             // 16T20 is P1-01. The spiral zones make their bars top down, rows 1, 2 and 0, each longer than a 12 m stock bar
-            // (their lengths above: 54,797, 92,628 and 70,004 mm), so each makes its full stock bars, then its last bar:
+            // (their lengths above: 54,797, 93,228 and 70,604 mm), so each makes its full stock bars, then its last bar:
             // P1-02 to P1-07. The rings make P1-08.
             PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf).Build();
 
