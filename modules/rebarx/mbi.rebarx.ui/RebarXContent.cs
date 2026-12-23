@@ -280,7 +280,7 @@ namespace mbi.rebarx.ui
             string page = SectionOf(tableId);
             if (page == null) return TableGoTo.NotThisTable;
             TableSchema zones = PageTables[CagePage].Select(t => t.Schema).FirstOrDefault(z => z.TableId == tableId);
-            if (zones != null && !string.IsNullOrEmpty(key)) ShowTypeOf(zones, key);
+            if (zones != null && key != null) ShowTypeOf(zones, key, header);
             _context.ShowPage(page);
             TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
             return view == null ? TableGoTo.NotThisTable : view.GoTo(entity);
@@ -295,11 +295,11 @@ namespace mbi.rebarx.ui
 
         // A zone row of a type Cage does not show: Cage shows that type, as a choice of it does (ChooseCageType), so its zones
         // hold the row. The row's type is the last read's; a type Pile types no longer holds leaves the choice as it is.
-        private void ShowTypeOf(TableSchema zones, string key)
+        private void ShowTypeOf(TableSchema zones, string key, string header)
         {
             ReadResult read = ReadOf(zones);
             if (!read.Found) return;
-            RowSnapshot row = read.Snapshot.Rows.FirstOrDefault(r => TableReading.KeyComparer.Equals(r.Key, key));
+            RowSnapshot row = read.Snapshot.RowNamed(key, header);
             if (row == null) return;
             CellValue type = row[RebarXTables.HeaderOf(zones.TableId, PileTables.Type)];
             if (IsChosenType(type)) return;

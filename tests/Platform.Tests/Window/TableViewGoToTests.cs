@@ -29,6 +29,13 @@ namespace Platform.Tests.Window
 
         private static TableSnapshot ThreePiles() => PilesOf("A-01", "A-02", "A-03");
 
+        private static TableSnapshot Read(params CellValue[][] rows)
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), rows);
+            return store.Read(Piles).Snapshot;
+        }
+
         // Piles with these keys, in order, 12, 14, 16 ... long; a null key leaves its cell blank.
         private static TableSnapshot PilesOf(params string[] keys)
         {
@@ -112,9 +119,9 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_subject_with_no_row_to_find_goes_to_its_column_and_never_answers_gone()
+        public void A_subject_with_no_row_to_find_goes_to_its_column_and_a_row_with_no_key_that_left_the_table_is_gone()
         {
-            // #1438 round 2: a row whose key cell is blank, a column, and a table are each found, never "no longer" there.
+            // #1438 round 2: a row in the table whose key cell is blank, a column, and a table are each found.
             With(table =>
             {
                 Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "", "Length")));
@@ -132,16 +139,36 @@ namespace Platform.Tests.Window
                 Assert.Same(before, table.Editor.CurrentCell);
             }, PilesOf("A-01", null, "A-03"));
 
-            // No shown row has a blank key: the column, in the current row.
+            // A row named by a blank key that the table no longer holds is gone, and the cursor stays where it was: on its column
+            // in another row, a correction would be typed into a row with nothing wrong (#1599's gate).
             With(table =>
             {
                 Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "A-02", "Pile")));
-                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Row("piles", "")));
-                Assert.Equal("A-02", PileAt(table.Editor.CurrentCell));
-                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "", "Length")));
-                Assert.Equal("Length", table.Editor.CurrentCell.OwningColumn.Name);
-                Assert.Equal("A-02", PileAt(table.Editor.CurrentCell));
+                Assert.Equal(TableGoTo.Gone, table.GoTo(TableEntities.Row("piles", "")));
+                Assert.Equal(TableGoTo.Gone, table.GoTo(TableEntities.Cell("piles", "", "Length")));
+                Assert.Equal(("A-02", "Pile"), (PileAt(table.Editor.CurrentCell), table.Editor.CurrentCell.OwningColumn.Name));
             });
+        }
+
+        [Fact]
+        public void A_row_with_a_blank_key_is_the_one_with_the_problem_and_never_the_new_row_line_or_a_row_the_window_added()
+        {
+            // Rows 2 and 4 have no key; the second's Length holds text. The «*» row and an added row have no key either.
+            With(table =>
+            {
+                table.SetAdd("Add pile");
+                table.AddRow();
+                Assert.Equal(TableGoTo.Shown, table.GoTo(TableEntities.Cell("piles", "", "Length")));
+                Assert.Equal((3, "Length"), (table.Editor.CurrentCell.RowIndex, table.Editor.CurrentCell.OwningColumn.Name));
+
+                // Its row hidden, the press says so, whatever other row with no key is shown.
+                DataGridViewCell before = table.Editor.CurrentCell;
+                table.ShowOnly(row => row["Length"].Kind != CellKind.Text);
+                before = table.Editor.CurrentCell;
+                Assert.Equal(TableGoTo.Hidden, table.GoTo(TableEntities.Cell("piles", "", "Length")));
+                Assert.Same(before, table.Editor.CurrentCell);
+            }, Read(new[] { CellValue.FromText("A-01"), CellValue.FromNumber(12) }, new[] { CellValue.Empty, CellValue.FromNumber(14) },
+                    new[] { CellValue.FromText("A-03"), CellValue.FromNumber(16) }, new[] { CellValue.Empty, CellValue.FromText("abc") }));
         }
 
         [Fact]

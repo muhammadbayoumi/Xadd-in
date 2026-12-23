@@ -131,6 +131,46 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // A zone row with no key: its Type is blank, or its No. is (#1599's gate). Cage shows P1. The press went to P1's «*» row,
+        // where the correction made a new zone of P1.
+        [Theory]
+        [InlineData(null, 2)]
+        [InlineData("P2", null)]
+        public void Issues_AZoneWithNoKey_GoesToThatRow_OrSaysItIsNotShown_NeverToTheNewRowLine(string type, int? no)
+        {
+            Dictionary<string, object[][]> rows = TwoTypesRows();
+            rows[PileTables.Longitudinal][3] = Sheet.Row(type, no, 6000, null, 20);
+            var clock = new FakeScheduler();
+            var store = new Store(rows);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                FindingsList list = Issues(rig);
+                TableView[] opened = rig.Open(RebarXContent.CagePage);
+                rig.Context.OpenPage = page => { };
+                string count = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count);
+                Finding finding = list.Shown.First(f => f.Subjects.Count > 0 && f.Subjects[0].Equals(TableEntities.Cell(PileTables.Longitudinal, "", count)));
+                TableEditor grid = Grid(opened[0]);
+
+                Assert.True(list.Choose(finding.Key));
+
+                if (type == null)
+                {
+                    Assert.Equal("P1", rig.Content.CageType);
+                    Assert.StartsWith("The row isn't shown: its type is blank", list.Note);
+                    Assert.False(grid.Focused);
+                }
+                else
+                {
+                    Assert.Equal("P2", rig.Content.CageType);
+                    Assert.Null(list.Note);
+                    var row = (TableEditorRow)grid.CurrentCell.OwningRow.Tag;
+                    Assert.False(row.IsNew);
+                    Assert.Equal((Sheet.HeaderRow + 4, count), (row.SheetRow, grid.CurrentCell.OwningColumn.Name));
+                }
+            }, make: WithScheduler(store, clock));
+        }
+
         [Fact]
         public void Issues_CheckAgain_RunsRebarXsChecksAgain()
         {

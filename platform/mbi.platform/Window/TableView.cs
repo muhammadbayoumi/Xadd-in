@@ -522,10 +522,11 @@ namespace mbi.platform.window
         /// <summary>
         /// Puts the cursor on the cell an entity names (<see cref="TableEntities"/>), as a finding's row asks (#1438, agreed with
         /// #1377's session): the row with the entity's key, in the entity's column where the grid shows one, else in the row's
-        /// first shown cell; in a record (<see cref="ShowAsRecord"/>), on the column's line. An entity with no row to find, a
-        /// table, a column, or a row whose key cell is blank (#1438 round 2), goes to the first shown row with no key where it
-        /// names a row and one is shown, else to its column in the current row, else the cursor stays: the table is in view,
-        /// and it is never <see cref="TableGoTo.Gone"/>. An edit open in the table ends first. The page scrolls the cell into
+        /// first shown cell; in a record (<see cref="ShowAsRecord"/>), on the column's line. A row whose key cell is blank is the
+        /// one the read's problems name (<see cref="TableSnapshot.RowNamed"/>), never a row the window added, such as the «*»
+        /// row: a correction typed there would make a new row (#1599's gate). A table or a column has no row to find, so it goes
+        /// to its column in the current row where one is shown, else the cursor stays: the table is in view, and it is never
+        /// <see cref="TableGoTo.Gone"/>. An edit open in the table ends first. The page scrolls the cell into
         /// view and the grid takes the keys. Where the cursor cannot go, nothing moves and the result says why. UI thread only.
         /// </summary>
         public TableGoTo GoTo(EntityRef entity)
@@ -536,9 +537,20 @@ namespace mbi.platform.window
             if (_editor.IsLoading) return TableGoTo.Reading;
             if (_record != null) return GoToLine(header);
             if (_editor.IsCurrentCellInEditMode && !_editor.EndEdit()) return TableGoTo.EditOpen;
-            TableEditorRow row = string.IsNullOrEmpty(key) ? _editor.EditorRows.FirstOrDefault(r => key != null && r.Key.Length == 0)
-                : _editor.FindRow(key);
-            if (row == null) return string.IsNullOrEmpty(key) ? GoToColumn(header) : TableGoTo.Gone;
+            if (key == null) return GoToColumn(header);
+            TableEditorRow row;
+            if (key.Length > 0)
+            {
+                row = _editor.FindRow(key);
+                if (row == null) return TableGoTo.Gone;
+            }
+            else
+            {
+                RowSnapshot named = _snapshot?.RowNamed(key, header);
+                if (named == null) return TableGoTo.Gone;
+                row = _editor.EditorRows.FirstOrDefault(r => !r.IsNew && r.Key.Length == 0 && r.SheetRow == named.SheetRow);
+                if (row == null) return TableGoTo.Hidden;
+            }
             DataGridViewRow line = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ReferenceEquals(r.Tag, row));
             if (line == null) return TableGoTo.Hidden;
             DataGridViewColumn column = header == null || !_editor.Columns.Contains(header) ? null : _editor.Columns[header];

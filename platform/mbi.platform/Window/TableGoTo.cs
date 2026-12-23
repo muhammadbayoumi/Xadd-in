@@ -5,7 +5,7 @@ namespace mbi.platform.window
     {
         /// <summary>
         /// The cursor is on the cell, or on the row's first shown cell where the grid shows no such column; for an entity with no
-        /// row to find (a table, a column, a row with a blank key cell), the table is in view, the cursor on its column where it
+        /// row to find (a table, a column), the table is in view, the cursor on its column where it
         /// can be.
         /// </summary>
         Shown,
@@ -19,7 +19,7 @@ namespace mbi.platform.window
         /// <summary>An edit in the table could not end, as its value is refused: the cursor stays in it.</summary>
         EditOpen,
 
-        /// <summary>The table holds no row with the entity's key: it was deleted, or its key changed, since the finding.</summary>
+        /// <summary>The table holds no row with the entity's key, a blank one included: it was deleted, or its key changed, since the finding.</summary>
         Gone,
 
         /// <summary>The row is in the table but its view does not show it (<see cref="TableView.ShowOnly"/>).</summary>
