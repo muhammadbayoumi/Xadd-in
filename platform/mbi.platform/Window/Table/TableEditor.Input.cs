@@ -883,6 +883,7 @@ namespace mbi.platform.window
         /// </summary>
         private static void Widen(DataGridViewColumn column, int wanted)
         {
+            wanted = Math.Min(MostWidth, wanted);
             if (column.InheritedAutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
             {
                 if (column.Width < wanted) column.Width = wanted;
