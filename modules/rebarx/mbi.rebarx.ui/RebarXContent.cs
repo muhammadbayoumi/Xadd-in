@@ -195,7 +195,7 @@ namespace mbi.rebarx.ui
         private string _lastCageType;
         // The zone views now shown, each with its table and its empty state's Add: their rows are the chosen type's, and follow a
         // change of it, and so do the words they say while they show none.
-        private readonly List<(TableView View, TableSchema Zones, PageAction Add)> _zoneViews = new List<(TableView, TableSchema, PageAction)>();
+        private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
 
         // Views whose results wait for their page to show again: it was out of the window at a change (RecomputeResults).
         private readonly HashSet<TableView> _waiting = new HashSet<TableView>();
@@ -953,10 +953,6 @@ namespace mbi.rebarx.ui
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
             // value typed there would be lost at the next Calculate (#1097).
             bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
-            // A found table with no row offers its Add where it can take one (rule 5).
-            PageAction add = takesData && words != null
-                ? new PageAction(RebarXWords.AddActionId(schema.TableId), words.Add, null, new ButtonAction(view.AddRow, () => view.CanAddRow))
-                : null;
             // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A): a zone's From–to; a
             // type's blank Cover, Bottom cover and Pile count.
             if (IsZoneTable(schema))
@@ -967,7 +963,7 @@ namespace mbi.rebarx.ui
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
                 view.ShowOnly(ZonesOf(schema));
-                _zoneViews.Add((view, schema, add));
+                _zoneViews.Add((view, schema));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
             else if (schema == RebarXTables.PileTypes)
@@ -1003,8 +999,9 @@ namespace mbi.rebarx.ui
             if (read.Found)
             {
                 view.Bind(read.Snapshot);
-                // A found table with no row says so in the owner's words (rule 5), and offers its Add where it can take one.
-                if (words != null) view.SetEmpty(EmptyWords(schema, words), null, add);
+                // A found table with no row says so in the owner's words (rule 5). Its Add is the one over it (Attach), as #1887
+                // asked for one button to one purpose, and its «*» row takes a first value at once.
+                if (words != null) view.SetEmpty(EmptyWords(schema, words), null, null);
             }
             else view.SetEmpty(Unread(schema, read), null, null);
             if (takesData) Attach(view, schema, words);
@@ -1120,7 +1117,7 @@ namespace mbi.rebarx.ui
             {
                 if (!tables.Contains(RebarXTables.PileTypes.TableId)) Recompute(view);
             }
-            foreach ((TableView view, TableSchema zones, PageAction _) in _zoneViews.ToList())
+            foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
                 if (!tables.Contains(zones.TableId)) Recompute(view);
             }
@@ -1366,11 +1363,11 @@ namespace mbi.rebarx.ui
         // and the words a found one says while it shows none, which name the type (#1299 stage 5, filtered to nothing).
         private void ShowChosenType()
         {
-            foreach ((TableView view, TableSchema zones, PageAction add) in _zoneViews.ToList())
+            foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
                 view.ShowOnly(ZonesOf(zones));
                 RebarXWords.TableWords words = RebarXWords.Of(zones.TableId);
-                if (words != null && ReadOf(zones).Found) view.SetEmpty(EmptyWords(zones, words), null, add);
+                if (words != null && ReadOf(zones).Found) view.SetEmpty(EmptyWords(zones, words), null, null);
             }
         }
 

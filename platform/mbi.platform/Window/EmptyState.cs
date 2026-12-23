@@ -167,6 +167,17 @@ namespace mbi.platform.window
             if (_choice != null) _choice.Enabled = _items.Any(pair => pair.Value.State == ButtonState.Active);
         }
 
+        /// <summary>The height that shows the whole state at a width: its words wrapped, its buttons, and the room round them.</summary>
+        internal int HeightAt(int width)
+        {
+            int gap = DpiScale.ToPixels(WordsGap, _dpi), pad = DpiScale.ToPixels(PageArea.Gap, _dpi);
+            var most = new Size(Math.Max(1, width - 2 * pad), 0);
+            int height = 2 * pad;
+            if (_words != null) height += _words.GetPreferredSize(most).Height + gap;
+            if (_detail != null) height += _detail.GetPreferredSize(most).Height + gap;
+            return height + (_row.Controls.Count == 0 ? 0 : _row.GetPreferredSize(most).Height);
+        }
+
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);

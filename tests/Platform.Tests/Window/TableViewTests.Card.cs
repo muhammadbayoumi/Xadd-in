@@ -81,6 +81,48 @@ namespace Platform.Tests.Window
             });
         }
 
+        // The owner's words on #1887: the new row shows at once, and nothing is cut off. A page sizes a stacked table to its need.
+        [Theory]
+        [InlineData(96, 700)]
+        [InlineData(144, 700)]
+        [InlineData(192, 900)]
+        [InlineData(96, 100)]
+        public void An_empty_table_shows_its_new_row_over_its_words_and_cuts_neither(int dpi, int width)
+        {
+            With(Light, (window, view, table) =>
+            {
+                if (dpi != 96) ChangeDpi(window, dpi);
+                table.Dock = DockStyle.None;
+                table.Bind(Read());
+                table.SetEmpty("No longitudinal zones for this pile type yet.", null, null);
+                table.ShowNewRowLine = true;
+                table.Size = table.GetPreferredSize(new Size(width, 0));
+                table.PerformLayout();
+
+                Assert.True(table.ShowsEmpty);
+                Control empty = table.EmptyStateControl;
+                // The grid is never on screen here, so its rows are placed by their heights.
+                Assert.True(empty.Top >= table.Editor.Top + table.Editor.ColumnHeadersHeight + table.Editor.Rows[0].Height, "the words' panel covers the new row");
+                Control words = empty.Controls["C1.words"];
+                Assert.True(words.Top >= 0 && words.Bottom <= empty.ClientSize.Height, "the words are cut: " + words.Bounds + " in " + empty.ClientSize);
+                bool across = table.Editor.ColumnsNeed() > width - 2;
+                Assert.Equal(width == 100, across);
+                if (across) Assert.True(empty.Bottom <= table.Editor.Bottom - SystemInformation.HorizontalScrollBarHeight, "the words' panel covers the scroll bar");
+
+                // Typed in, the new row is a row: the words go.
+                table.Editor.CurrentCell = table.Editor.Rows[0].Cells[table.Editor.Columns["Pile"].Index];
+                table.GoToNewRowLine();
+                Assert.True(table.ShowsEmpty);
+                Assert.Equal(1, table.Editor.RowCount);
+                Assert.Equal(0, table.Editor.CurrentCell.RowIndex);
+
+                // One that cannot be changed has no new row: the words stand under its headers.
+                table.Editor.SetReadOnly("The workbook is read-only.");
+                table.PerformLayout();
+                Assert.Equal(table.Editor.Top + table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
+            });
+        }
+
         public static TheoryData<string> Packs()
         {
             var packs = new TheoryData<string>();

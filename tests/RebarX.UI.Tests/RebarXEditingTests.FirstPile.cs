@@ -58,8 +58,8 @@ namespace RebarX.UI.Tests
                     Pump(rig);
                     Assert.Equal(RebarXContent.CagePage, rig.Context.PagesShown.Last());
                     Assert.Equal(PileTables.Longitudinal, FocusedGrid(rig)?.Schema.TableId);
-                    // In sight: the table's empty state covers the «*» row of a table with no other.
-                    Assert.False(((TableView)FocusedGrid(rig).Parent).ShowsEmpty);
+                    // In sight: the table's empty state stands under its «*» row (#1887).
+                    AssertNewRowInSight(FocusedGrid(rig));
                     TypeRow(rig, "12000", "20", "25", null);
                     TabInto(rig, PileTables.Spiral);
                     TypeRow(rig, "12000", "10", "150");
@@ -507,9 +507,18 @@ namespace RebarX.UI.Tests
                 RebarXEditingTests.Press(rig.Content.Content.Page(RebarXContent.CagePage).EmptyAction);
                 Pump(rig);
                 TableEditor grid = FocusedGrid(rig);
-                // The row being typed in shows, not Pile types' own empty state over it.
-                Assert.False(((TableView)grid.Parent).ShowsEmpty);
+                // The row being typed in shows, with Pile types' own words under it.
+                AssertNewRowInSight(grid);
                 return grid;
+            }
+
+            // The cursor is in the «*» row of a table with no other, and the table's words stand under that row (#1887).
+            private static void AssertNewRowInSight(TableEditor grid)
+            {
+                Assert.Equal(1, grid.RowCount);
+                Assert.Equal(0, grid.CurrentCell.RowIndex);
+                Control empty = grid.Parent.Controls.Cast<Control>().Single(c => c.GetType().Name == "EmptyState");
+                Assert.True(empty.Top >= grid.Top + grid.ColumnHeadersHeight + grid.Rows[0].Height, "the empty state covers the row typed in");
             }
 
             // Tab, over however many columns the table has, to the first cell of the row below.
