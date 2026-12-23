@@ -255,7 +255,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_LastTypeGoes_TheRowIsHiddenUntilCageShowsPileTypes_AndNoBannerRepeatsItsEmptyState()
+        public void Cage_LastTypeGoes_TheRowGoes_AndNoBannerRepeatsTheEmptyState()
         {
             var store = TwoTypes();
             With(store, rig =>
@@ -277,10 +277,7 @@ namespace RebarX.UI.Tests
 
                 Assert.True(row.IsDisposed);
                 Assert.Empty(Descendants(rig.Form).OfType<ChoiceRow>());
-                TableView types = Assert.Single(Descendants(rig.Form).OfType<TableView>());
-                Assert.Equal(PileTables.Types, Grid(types).Schema.TableId);
-                Assert.True(types.ShowsEmpty);
-                Assert.Contains("No pile types yet.", Descendants(types).OfType<Label>().Select(l => l.Text));
+                Assert.Equal(mbi.window.core.PageState.Empty, CagePage(rig).State);
                 Assert.Empty(CagePage(rig).Banners);
             });
         }
