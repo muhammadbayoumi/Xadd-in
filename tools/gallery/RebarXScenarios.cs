@@ -182,10 +182,8 @@ namespace mbi.gallery
                 yield return RowState(name + "-types-not-read-and-undo-notice", pack.Item2, null, TypeLength, undoNotice: true);
                 yield return RowState(name + "-types-not-read-and-undo-notice-scrolled", pack.Item2, null,
                                       form => { TypeLength(form); ScrollBannersToEnd(form); }, sizes: new[] { RowSizes[1] }, undoNotice: true);
-                // No type: the table's own empty state says so and adds the first (#1299 part b); no banner repeats it. The
-                // table's caption, blank where its page names it, is not marked.
-                yield return RowState(name + "-no-types", pack.Item2, new CellValue[0][], null,
-                                      form => RowMarkers(form).Concat(Markers(form).Skip(1).Where(m => m.Element.Trim() != "Caption")));
+                // No type: Cage's own page, whose one button goes to Pile types (#1885).
+                yield return RowState(name + "-no-types", pack.Item2, new CellValue[0][], null);
                 // The page at its least, 320 DIP (WindowSizes.PageFloor): the window at its smallest with the Drawing pane open,
                 // as Calculate opens it, where the line takes more lines and a refused table's reason wraps by its words (#1299
                 // stage 5 round 8, reviewer 2's O3).
@@ -373,7 +371,7 @@ namespace mbi.gallery
         }
 
         // The first pile of an empty workbook (#1885): Cage with no pile type; Pile types with the first type just typed, its
-        // banner leading on; and Cage on that type, the cursor in its first zone.
+        // banner leading on under the undo notice the first edit brings; and Cage on that type, the cursor in its first zone.
         private static IEnumerable<Scenario> FirstPile(string pack, WindowTheme theme)
         {
             string[] steps = { "cage", "type", "zones" };
@@ -381,26 +379,33 @@ namespace mbi.gallery
             {
                 int last = i;
                 yield return new Scenario(Surface, pack + "-first-pile-" + steps[i], IssueSizes, ShowMode.Modeless,
-                    () => OpenChecked(theme, Tables(newWorkbook: true), Checks.Run), Checked, Markers, form =>
+                    () => OpenChecked(theme, Tables(newWorkbook: true), Checks.Run, undoNotice: true), Checked, Markers, form =>
                     {
                         Pick(form, RebarXContent.CagePage);
                         if (last == 0) return;
-                        Descendants(form).OfType<Button>().Single(b => b.Name == RebarXWords.CageEmptyActionId && b.Visible).PerformClick();
-                        TableEditor types = Descendants(form).OfType<TableEditor>().Single(g => g.Visible && g.Schema.TableId == PileTables.Types);
-                        foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") })
-                        {
-                            types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, column)];
-                            types.BeginEdit(true);
-                            types.EditingControl.Text = value;
-                            types.NotifyCurrentCellDirty(true);
-                            types.EndEdit();
-                            Application.DoEvents();
-                        }
-                        ((TableView)types.Parent).GoToNewRowLine();
-                        if (last == 1) return;
-                        Descendants(form).OfType<Button>().Single(b => b.Name == RebarXWords.CageNextActionId).PerformClick();
+                        // The buttons are pressed and the cells typed in once the window is shown.
+                        form.Shown += (sender, e) => TypeFirstType(form, last == 2);
                     });
             }
+        }
+
+        private static void TypeFirstType(Form form, bool goOn)
+        {
+            Descendants(form).OfType<Button>().Single(b => b.Visible && b.Text == RebarXWords.Of(PileTables.Types).Add).PerformClick();
+            TableEditor types = Descendants(form).OfType<TableEditor>().Single(g => g.Visible && g.Schema.TableId == PileTables.Types);
+            foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") })
+            {
+                types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, column)];
+                if (!types.BeginEdit(true)) throw new InvalidOperationException("Pile types would not open the editor.");
+                types.EditingControl.Text = value;
+                types.NotifyCurrentCellDirty(true);
+                if (!types.EndEdit()) throw new InvalidOperationException("Pile types would not take " + column + ".");
+            }
+            ((TableView)types.Parent).GoToNewRowLine();
+            if (!goOn) return;
+            // The content follows the new type from its message queue first, as it has when a user presses.
+            Application.DoEvents();
+            Descendants(form).OfType<Button>().Single(b => b.Name == RebarXWords.CageNextActionId).PerformClick();
         }
 
         private static ScenarioSize[] IssueSizes =>
@@ -724,9 +729,10 @@ namespace mbi.gallery
 
         // RebarX as the host makes it in Excel with its checks (#870): the window's dispatcher, a log and a scheduler, the
         // host's (ValidationScheduler) or one whose checks never end or fail.
-        private static Form OpenChecked(WindowTheme theme, InMemoryTableStore tables, Checks checks) =>
+        private static Form OpenChecked(WindowTheme theme, InMemoryTableStore tables, Checks checks, bool undoNotice = false) =>
             Open(theme, view => new RebarXContent(new Context(view, checks), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
-                                                  workbook: Workbook, store: new Store(tables)));
+                                                  workbook: Workbook, store: new Store(tables),
+                                                  claimUndoNotice: undoNotice ? () => true : (Func<bool>)null));
 
         private static InMemoryTableStore IssueTables() => CheckedTables(issues: true);
 

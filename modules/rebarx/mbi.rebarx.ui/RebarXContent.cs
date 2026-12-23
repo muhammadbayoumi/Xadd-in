@@ -638,7 +638,18 @@ namespace mbi.rebarx.ui
             {
                 if (held) types.Close(RebarXWords.CageNextId);
             }
-            else if (!held || ready != _leadsToCage) types.Show(CageNext(ready));
+            else if (!held || ready != _leadsToCage)
+            {
+                if (!held && _noticePage == PileTypesPage)
+                {
+                    // The undo notice, there since the type's first value, goes on to Cage: two banners in a small window would
+                    // leave no room for the row being typed.
+                    types.Close(RebarXWords.UndoNoticeId);
+                    _noticePage = CagePage;
+                    Content?.Page(CagePage)?.Show(UndoNotice());
+                }
+                types.Show(CageNext(ready));
+            }
             _leadsToCage = ready;
         }
 
@@ -1700,12 +1711,12 @@ namespace mbi.rebarx.ui
             WindowPage before = Content?.Page(id);
             var banners = new List<PageBanner>();
             if (id == CagePage && !ReadOf(RebarXTables.PileTypes).Found && !_typesWarningClosed) banners.Add(TypesWarning());
-            if (_noticePage == id) banners.Add(UndoNotice());
             if (id == PileTypesPage)
             {
                 LeadToCage(before);
                 if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
             }
+            if (_noticePage == id) banners.Add(UndoNotice());
             foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);
             if (id == PileTypesPage && before == null) LeadToCage(page);
             if (id == CagePage) _typesWarned = banners.Any(b => b.Id == RebarXWords.TypesUnreadId);

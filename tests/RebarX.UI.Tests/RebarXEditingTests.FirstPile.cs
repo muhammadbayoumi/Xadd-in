@@ -116,6 +116,26 @@ namespace RebarX.UI.Tests
             }
 
             [Fact]
+            public void The_undo_notice_goes_on_to_Cage_when_the_way_there_takes_its_place()
+            {
+                string[] Shown(Rig rig, string page) => rig.Content.Content.Page(page).Banners.Select(b => b.Id).ToArray();
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75");
+                    Assert.Equal(new[] { RebarXWords.UndoNoticeId }, Shown(rig, RebarXContent.PileTypesPage));
+                    TypeRow(rig, "12000");
+                    // One banner on each page, a Recognize or not.
+                    for (int i = 0; i < 2; i++)
+                    {
+                        Assert.Equal(new[] { RebarXWords.CageNextId }, Shown(rig, RebarXContent.PileTypesPage));
+                        Assert.Equal(new[] { RebarXWords.UndoNoticeId }, Shown(rig, RebarXContent.CagePage));
+                        if (i == 0) RebarXEditingTests.Press(RecognizeAgain(rig, RebarXContent.PileTypesPage));
+                    }
+                });
+            }
+
+            [Fact]
             public void The_key_commits_the_value_being_typed_and_opens_Cage_on_its_row()
             {
                 WithEmptyProject((rig, store) =>
@@ -163,6 +183,7 @@ namespace RebarX.UI.Tests
             private static void WithEmptyProject(Action<Rig, Store> act)
             {
                 var store = new Store(PileTables.Types, PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles);
+                int claims = 0;
                 Sta(() => With(store, rig =>
                 {
                     // One page in the form at a time, as the window has it.
@@ -178,7 +199,8 @@ namespace RebarX.UI.Tests
                     rig.Form.Show();
                     Pump(rig);
                     act(rig, store);
-                }));
+                }, make: context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: store,
+                                                      claimUndoNotice: () => claims++ == 0)));
             }
 
             // Presses Cage's "Add pile type", as the user does first.
