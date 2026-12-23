@@ -74,7 +74,7 @@ namespace mbi.rebarx.ui.drawing
         // piece, the title's foot 10.5 mm down and the note as far under it as above: 19 mm of the 20 that RebarXSheet2 leaves
         // between the cage's foot and the frame, at the level of the elevation's own name.
         internal const double HeadingRoomMm = 20;
-        private const double FootTitleMm = 10.5;
+        private const double FootTitleMm = 10.5, TitleLineMm = 1.33 * TitleMm;
 
         // The direction the words and a lap's length read in: from below, up the page.
         private const double Reading = Math.PI / 2;
@@ -277,7 +277,7 @@ namespace mbi.rebarx.ui.drawing
         // one another.
         private static bool HaveRoom(List<Piece> pieces, double gap, double mark)
         {
-            List<(Piece Piece, double At)> words = PlacedWords(pieces, gap, mark).ToList();
+            List<(Piece Piece, double At)> words = PlacedWords(pieces, gap, mark);
             bool Apart((Piece Piece, double At) one, (Piece Piece, double At) other)
                 => (one.Piece.Left != other.Piece.Left && gap > BarGapMm)
                    || Math.Abs(one.At - other.At) >= (DetailParts.Width(one.Piece.Words) + DetailParts.Width(other.Piece.Words)) / 2 + 1;
@@ -309,14 +309,13 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
-        // Where a column's lap lengths stand, mm of paper under the cut-off: at the lap's middle, or lower where the one above it is
-        // nearer than they are long; and moved up again where the lowest would pass the column's foot by more than 10 mm.
+        // Where a column's lap lengths stand, mm of paper under the cut-off: at the lap's middle, or higher where the one below it is
+        // nearer than they are long, or the heading is, which can stand under the foot (#1707).
         private static IReadOnlyList<(BarLap Lap, double At)> PlacedLaps(Column column, double down)
         {
             double[] half = column.Laps.Select(lap => DetailParts.Width(lap.Words) / 2).ToArray();
             double[] at = column.Laps.Select(lap => (lap.From + lap.To) / 2 / down).ToArray();
-            for (int i = 1; i < at.Length; i++) at[i] = Math.Max(at[i], at[i - 1] + half[i - 1] + half[i] + ApartMm);
-            double low = column.Pieces.Max(piece => piece.To) + 10;
+            double low = column.Pieces.Max(piece => piece.To) + FootTitleMm - TitleLineMm;
             for (int i = at.Length - 1; i >= 0; i--)
             {
                 at[i] = Math.Min(at[i], low - half[i]);
@@ -338,38 +337,35 @@ namespace mbi.rebarx.ui.drawing
 
         // Where the words of a column's bars stand, each beside its own bar and never further along than its ends: at the bar's
         // middle, moved to stay between its laps where the bar is on the line and the bars it laps stand in its words' way (#1261),
-        // off the frame's centring mark, where mark is given, and off the words before them, those of both lines where the lines are
-        // 3.5 mm apart. The words of a bar that reaches the cage's top do not rise over it, nor those of one that reaches its foot
-        // hang under it: the heading or the frame is there.
-        private static IEnumerable<(Piece Piece, double At)> PlacedWords(List<Piece> pieces, double gap, double mark)
+        // off the frame's centring mark, where mark is given, and off the words before them on its line. The words of a bar that
+        // reaches the cage's top do not rise over it, nor those of one that reaches its foot hang under it: the heading or the
+        // frame is there.
+        private static List<(Piece Piece, double At)> PlacedWords(List<Piece> pieces, double gap, double mark)
         {
             var placed = new List<(Piece Piece, double At)>();
-            // The bars at the cage's ends first: their words have the least room to give.
-            foreach (int j in Enumerable.Range(0, pieces.Count).OrderBy(j => pieces[j].Top || pieces[j].Foot ? 0 : 1))
+            for (int j = 0; j < pieces.Count; j++)
             {
                 Piece piece = pieces[j];
                 double half = DetailParts.Width(piece.Words) / 2, room = half + 1;
                 bool open = piece.Left || gap > BarGapMm;                                      // no lapped bar in the words' way
                 (double High, double Low) clear = open ? (piece.From + room, piece.To - room) : Clear(pieces, j);
-                double high = piece.From, low = piece.To, at = (high + low) / 2;                // the furthest the words' middle goes
+                double high = piece.From, low = piece.To, middle = (high + low) / 2;            // the furthest the words' middle goes
                 if (Fits(clear)) (high, low) = clear;
                 else if (piece.Top) low = Math.Max(low, high += half);
                 else if (piece.Foot) high = Math.Min(high, low -= half);
-                at = Math.Min(Math.Max(at, high), low);
+                double wanted = Math.Min(Math.Max(middle, high), low);
 
-                // There, or the nearest place just over or under what is in the way. DetailParts.Width gives these
-                // words about a quarter too much, at the thing in the way and at the bar's end. So beside a bar with no lapped bar in the
-                // way they may pass its end by a quarter of that width, and in print they still end with the bar.
-                double over = open && !piece.Top ? half / 2 : 0, under = open && !piece.Foot ? half / 2 : 0;
-                var taken = placed.Where(p => p.Piece.Left == piece.Left || gap <= BarGapMm).Select(p => (p.At, Room: room + DetailParts.Width(p.Piece.Words) / 2)).ToList();
+                // There, or the nearest place just over or under what is in the way. DetailParts.Width gives these words about a quarter
+                // too much, so beside an open bar they may pass its end by a quarter of it, and in print they still end with the bar.
+                double slack = open && !piece.Top && !piece.Foot ? half / 2 : 0;
+                var taken = placed.Where(p => p.Piece.Left == piece.Left).Select(p => (p.At, Room: room + DetailParts.Width(p.Piece.Words) / 2)).ToList();
                 if (!double.IsNaN(mark)) taken.Add((-mark, room));
-                bool Free(double y) => y >= high - over && y <= low + under && taken.All(t => Math.Abs(y - t.At) >= t.Room - 1e-9);
-                double wanted = at;
-                List<double> free = new[] { at }.Concat(taken.SelectMany(t => new[] { t.At - t.Room, t.At + t.Room })).Where(Free)
-                                                .OrderBy(y => Math.Abs(y - wanted)).ToList();
-                placed.Add((piece, free.Count > 0 ? free[0] : at));
+                bool Free(double y) => y >= high - slack && y <= low + slack && taken.All(t => Math.Abs(y - t.At) >= t.Room - 1e-9);
+                List<double> free = new[] { wanted }.Concat(taken.SelectMany(t => new[] { t.At - t.Room, t.At + t.Room })).Where(Free)
+                                                    .OrderBy(y => Math.Abs(y - wanted)).ToList();
+                placed.Add((piece, free.Count > 0 ? free[0] : wanted));
             }
-            return placed.OrderBy(p => pieces.IndexOf(p.Piece));
+            return placed;
         }
 
         /// <summary>
