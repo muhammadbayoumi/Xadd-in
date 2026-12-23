@@ -1,4 +1,4 @@
-# 07-short-last-bar: printed by RebarX at `db9c75f2 + changes`
+# 07-short-last-bar: printed by RebarX at `ec4152a0 + changes`
 
 **Against expected.json: matches**
 
