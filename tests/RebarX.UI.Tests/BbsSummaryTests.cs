@@ -107,7 +107,7 @@ namespace RebarX.UI.Tests
             {
                 "Errors 0 \u00B7 Warnings 0 \u00B7 Info 2",
                 "Every pile type is complete.",
-                "RebarX_PileTypes row 5, Pile count: P1 has no piles. Its bars are listed for one pile, and its totals are zero. Type its Pile count, or add its piles to Piles",
+                "RebarX_PileTypes row 5, Pile count: P1 has no piles. Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles",
                 ExampleLap,
             }, Lines(types, piles));
         }
@@ -139,7 +139,7 @@ namespace RebarX.UI.Tests
                 "RebarX_PileTypes row 5, Pile count: P1's Pile count is 24, but Piles has 2 piles of that type. " + CountAdvice,
                 ExampleLap,
                 "RebarX_Piles row 5, Pile: The key 'A1' is also on row 6; Pile A1 is on 2 rows of Piles."
-                + " Each row is counted as a pile of its own. Give each its own name in Pile, or delete the extra rows",
+                + " Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows",
                 "RebarX_Piles row 6, Pile: The key 'A1' is also on row 5",
             }, Lines(piles));
         }
@@ -262,7 +262,7 @@ namespace RebarX.UI.Tests
         /// <summary>That notice as a summary line, under the To of the zone its run ends in.</summary>
         private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
 
-        private const string CountAdvice = "The bar schedule counts the ones in Piles. Correct the Pile count or leave it blank, or correct Piles";
+        private const string CountAdvice = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles";
 
         // An issue with no words, on as many cells: every rule of the core has words (#1851), so one is made with a rule it lacks.
         private static string Unworded(int cells, string pile, string count)

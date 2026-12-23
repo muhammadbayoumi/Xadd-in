@@ -25,53 +25,53 @@ namespace mbi.rebarx.ui.results
             {
                 case PileRules.PileMarkRepeated:
                     title = "Pile " + data.Text("pile") + " is on " + data.Text("count") + " rows of Piles.";
-                    detail = "Each row is counted as a pile of its own. Give each its own name in Pile, or delete the extra rows.";
+                    detail = "Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows.";
                     return true;
                 case PileRules.PileWithoutMark:
                 {
                     string type = data.Text("type");
                     title = type.Length == 0 ? "A row of Piles has no Pile name." : "A pile of type " + type + " has no name.";
-                    detail = "Type its name in Pile.";
+                    detail = (type.Length == 0 ? "" : "It is counted, but has no name on the key plan. ") + "Correct Pile in Piles.";
                     return true;
                 }
                 case PileRules.TypeWithoutPiles:
                     title = data.Text("type") + " has no piles.";
-                    detail = "Its bars are listed for one pile, and its totals are zero. Type its Pile count, or add its piles to Piles.";
+                    detail = "Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles.";
                     return true;
                 case PileRules.PileCountDiffers:
                 {
                     int piles = data.Count("count"), placed = data.Count("coordinates");
                     title = data.Text("type") + " has " + Of(piles, "pile") + ", but " + (placed < piles ? "only " : "") + Whole(placed)
                             + (placed == 1 ? " has" : " have") + " an Easting and a Northing.";
-                    detail = "A pile without both is counted, but left off the key plan. Type them in Piles.";
+                    detail = "A pile without both is counted, but left off the key plan. Correct Easting and Northing in Piles.";
                     return true;
                 }
                 case PileRules.LevelsDoNotHoldCage:
-                    Levels(data, out title, out detail);
+                    Levels(issue, data, out title, out detail);
                     return true;
                 case PileRules.TypedCountDiffers:
                     title = data.Text("type") + "'s Pile count is " + Whole(data.Count("count")) + ", but Piles has "
                             + Of(data.Count("piles"), "pile") + " of that type.";
-                    detail = "The bar schedule counts the ones in Piles. Correct the Pile count or leave it blank, or correct Piles.";
+                    detail = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles.";
                     return true;
                 case PileRules.PileLengthsDiffer:
                     title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length") + ".";
-                    detail = "They all get the same cage. Check their Cut-off and Toe in Piles, or give each length a pile type of its own.";
+                    detail = "They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";
                     return true;
                 case PileRules.CapWithoutName:
                     title = "A row of Pile caps has no Cap name.";
-                    detail = "The row is left out, as no pile can name it. Type its name in Cap.";
+                    detail = "The row is left out, as no pile can name it. Correct Cap in Pile caps.";
                     return true;
                 case PileRules.CapNameRepeated:
                     title = "Cap " + data.Text("cap") + " is on " + data.Text("count") + " rows of Pile caps.";
-                    detail = "The first row's Thickness is used. Give each cap its own name, or delete the extra rows.";
+                    detail = "The first row's Thickness is used. Correct Cap in Pile caps, or delete the extra rows.";
                     return true;
                 case PileRules.UnknownCap:
                 {
                     string pile = data.Text("pile");
                     title = (pile.Length == 0 ? "A pile with no name" : "Pile " + pile) + " names cap " + data.Text("cap")
                             + ", which Pile caps does not hold.";
-                    detail = "It is taken as a pile with no cap. Correct its Cap in Piles, or add the cap to Pile caps.";
+                    detail = "It is taken as a pile with no cap. Correct Cap in Piles, or add the cap to Pile caps.";
                     return true;
                 }
                 case PileRules.CapThicknessesDiffer:
@@ -83,7 +83,7 @@ namespace mbi.rebarx.ui.results
                     List<KeyValuePair<double, int>> drawn = kinds.Where(k => k.Value == most).ToList();
                     detail = (drawn.Count == 1 ? "The drawings show " + Texts(kinds)[kinds.IndexOf(drawn[0])] + " mm, the thickness most of them have."
                                                : "The drawings show one of them, the one that comes first in Piles.")
-                             + " Correct the Cap in Piles, or give each thickness a pile type of its own.";
+                             + " Correct Cap in Piles, or give each thickness a pile type of its own.";
                     return true;
                 }
                 case PileRules.BundleChange:
@@ -95,22 +95,24 @@ namespace mbi.rebarx.ui.results
         }
 
         // P-05: a pile's toe is above its cut-off, or its cage and bottom cover are longer than the pile.
-        private static void Levels(IssueWords.Reader data, out string title, out string detail)
+        private static void Levels(Issue issue, IssueWords.Reader data, out string title, out string detail)
         {
             string name = data.Text("pile"), pile = name.Length == 0 ? "A pile with no name" : "Pile " + name;
             if (data.Text("problem") == "toe")
             {
                 title = pile + " has its Toe, " + Level(data.Number("toe")) + " m, above its Cut-off, " + Level(data.Number("cutOff")) + " m.";
-                detail = "Its length is not known, so its cage is not checked against it. Correct one of the two in Piles.";
+                detail = "Its length is not known, so its cage is not checked against it. Correct Cut-off or Toe in Piles.";
                 return;
             }
             string type = data.Text("type");
+            // The issue's last cell is where the bottom cover came from: the type's own, or Settings'.
+            bool settings = issue.Cells.Count > 0 && issue.Cells[issue.Cells.Count - 1].Table == PileTables.Settings;
             double cage = data.Number("cage"), cover = data.Number("bottomCover"), length = data.Number("length");
             string[] texts = Texts(new[] { length, cage + cover });
             title = pile + " is " + texts[0] + " mm long, too short for " + type + "'s cage: it needs " + texts[1] + " mm.";
             detail = (cover > 0 ? "That is a cage of " + data.Mm("cage") + " mm and a bottom cover of " + data.Mm("bottomCover") + " mm. " : "")
-                     + "The cage is drawn as typed. Correct the pile's Cut-off or Toe, or " + type + "'s Cage length"
-                     + (cover > 0 ? " or Bottom cover" : "") + ".";
+                     + "The cage is drawn as typed. Correct Cut-off or Toe in Piles, or Cage length " + (cover > 0 && !settings ? "or Bottom cover " : "")
+                     + "in Pile types" + (cover > 0 && settings ? ", or Bottom cover in Settings" : "") + ".";
         }
 
         // Z-03: bars that go on past a zone's end cannot stay in their bundles, or change size there.

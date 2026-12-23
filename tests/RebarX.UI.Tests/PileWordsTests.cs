@@ -22,22 +22,22 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_pile_named_twice_and_one_with_no_name()
         {
-            Assert.Equal("Pile A1 is on 2 rows of Piles. | Each row is counted as a pile of its own. Give each its own name in Pile, or delete the extra rows.",
+            Assert.Equal("Pile A1 is on 2 rows of Piles. | Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows.",
                          Of(PileRules.PileMarkRepeated, Piles(Pile("A1"), Pile("A1"))));
-            Assert.Equal("A pile of type P1 has no name. | Type its name in Pile.", Of(PileRules.PileWithoutMark, Piles(Pile("A1"), Pile(null))));
-            Assert.Equal("A row of Piles has no Pile name. | Type its name in Pile.",
+            Assert.Equal("A pile of type P1 has no name. | It is counted, but has no name on the key plan. Correct Pile in Piles.", Of(PileRules.PileWithoutMark, Piles(Pile("A1"), Pile(null))));
+            Assert.Equal("A row of Piles has no Pile name. | Correct Pile in Piles.",
                          Of(PileRules.PileWithoutMark, Piles(Pile("A1"), Sheet.Row(null, null, 1000, 2000, -2.5, -20.5))));
         }
 
         [Fact]
         public void A_type_with_no_piles()
-            => Assert.Equal("P1 has no piles. | Its bars are listed for one pile, and its totals are zero. Type its Pile count, or add its piles to Piles.",
+            => Assert.Equal("P1 has no piles. | Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles.",
                             Of(PileRules.TypeWithoutPiles, Types(0), Piles()));
 
         [Fact]
         public void Piles_with_no_coordinates()
         {
-            const string detail = " | A pile without both is counted, but left off the key plan. Type them in Piles.";
+            const string detail = " | A pile without both is counted, but left off the key plan. Correct Easting and Northing in Piles.";
             Assert.Equal("P1 has 3 piles, but only 2 have an Easting and a Northing." + detail,
                          Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Pile("A2"), Sheet.Row("A3", "P1", 1000, null, -2.5, -20.5))));
             Assert.Equal("P1 has 2 piles, but only 1 has an Easting and a Northing." + detail,
@@ -48,27 +48,30 @@ namespace RebarX.UI.Tests
         public void A_pile_too_short_for_its_cage()
         {
             Assert.Equal("Pile A1 is 17,500 mm long, too short for P1's cage: it needs 18,000 mm. | The cage is drawn as typed."
-                         + " Correct the pile's Cut-off or Toe, or P1's Cage length.", Of(PileRules.LevelsDoNotHoldCage, Piles(Pile("A1", -20))));
+                         + " Correct Cut-off or Toe in Piles, or Cage length in Pile types.", Of(PileRules.LevelsDoNotHoldCage, Piles(Pile("A1", -20))));
             Assert.Equal("Pile A1 is 18,000 mm long, too short for P1's cage: it needs 18,075 mm. | That is a cage of 18,000 mm and a bottom cover of 75 mm."
-                         + " The cage is drawn as typed. Correct the pile's Cut-off or Toe, or P1's Cage length or Bottom cover.",
+                         + " The cage is drawn as typed. Correct Cut-off or Toe in Piles, or Cage length or Bottom cover in Pile types.",
                          Of(PileRules.LevelsDoNotHoldCage, Table(PileTables.Types, Sheet.Row("P1", 1200, 75, 18000, null, 75)), Piles(Pile("A1"))));
+            // The type's own is blank: the 75 mm is Settings'.
+            Assert.EndsWith(" Correct Cut-off or Toe in Piles, or Cage length in Pile types, or Bottom cover in Settings.",
+                            Of(PileRules.LevelsDoNotHoldCage, Put(PileTables.Settings, 0, PileTables.BottomCover, 75), Piles(Pile("A1"))));
         }
 
         [Fact]
         public void A_pile_with_its_toe_above_its_cut_off()
             => Assert.Equal("Pile A1 has its Toe, " + Minus + "2.000 m, above its Cut-off, " + Minus + "2.500 m."
-                            + " | Its length is not known, so its cage is not checked against it. Correct one of the two in Piles.",
+                            + " | Its length is not known, so its cage is not checked against it. Correct Cut-off or Toe in Piles.",
                             Of(PileRules.LevelsDoNotHoldCage, Piles(Pile("A1", -2))));
 
         [Fact]
         public void A_typed_count_that_Piles_does_not_match()
             => Assert.Equal("P1's Pile count is 24, but Piles has 1 pile of that type. | The bar schedule counts the ones in Piles."
-                            + " Correct the Pile count or leave it blank, or correct Piles.", Of(PileRules.TypedCountDiffers, Piles(Pile("A1"))));
+                            + " Correct Pile count in Pile types or leave it blank, or correct Type in Piles.", Of(PileRules.TypedCountDiffers, Piles(Pile("A1"))));
 
         [Fact]
         public void Piles_of_more_than_one_length()
         {
-            const string detail = " | They all get the same cage. Check their Cut-off and Toe in Piles, or give each length a pile type of its own.";
+            const string detail = " | They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";
             Assert.Equal("P1's piles are not all one length: 1 is 18,000 mm and 2 are 20,000 mm." + detail,
                          Of(PileRules.PileLengthsDiffer, Piles(Pile("A1", -22.5), Pile("A2"), Pile("A3", -22.5))));
             // More than four are counted, not listed; a hair apart, each is written with the places that tell them apart.
@@ -81,19 +84,19 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Caps_with_no_name_one_name_twice_or_a_name_not_there()
         {
-            Assert.Equal("A row of Pile caps has no Cap name. | The row is left out, as no pile can name it. Type its name in Cap.",
+            Assert.Equal("A row of Pile caps has no Cap name. | The row is left out, as no pile can name it. Correct Cap in Pile caps.",
                          Of(PileRules.CapWithoutName, Caps(Sheet.Row("PC1", 1500), Sheet.Row(null, 1500))));
-            Assert.Equal("Cap PC1 is on 2 rows of Pile caps. | The first row's Thickness is used. Give each cap its own name, or delete the extra rows.",
+            Assert.Equal("Cap PC1 is on 2 rows of Pile caps. | The first row's Thickness is used. Correct Cap in Pile caps, or delete the extra rows.",
                          Of(PileRules.CapNameRepeated, Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))));
             Assert.Equal("Pile A1 names cap PC9, which Pile caps does not hold. | It is taken as a pile with no cap."
-                         + " Correct its Cap in Piles, or add the cap to Pile caps.", Of(PileRules.UnknownCap, Piles(Pile("A1", cap: "PC9"))));
+                         + " Correct Cap in Piles, or add the cap to Pile caps.", Of(PileRules.UnknownCap, Piles(Pile("A1", cap: "PC9"))));
         }
 
         [Fact]
         public void Piles_under_caps_of_two_thicknesses()
         {
             KeyValuePair<string, object[][]> caps = Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800));
-            const string advice = " Correct the Cap in Piles, or give each thickness a pile type of its own.";
+            const string advice = " Correct Cap in Piles, or give each thickness a pile type of its own.";
             Assert.Equal("P1's piles stand under caps of different thickness: 1 is 1,500 mm and 2 are 1,800 mm."
                          + " | The drawings show 1,800 mm, the thickness most of them have." + advice,
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"), Pile("A3", cap: "PC2"))));
