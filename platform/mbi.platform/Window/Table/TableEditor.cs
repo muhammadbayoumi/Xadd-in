@@ -871,8 +871,6 @@ namespace mbi.platform.window
             float weight = filling.FillWeight;
             filling.FillWeight = weight / 2;
             filling.FillWeight = weight;
-            // A weight's layout leaves an open editor where it was; the grid's own layout moves it with its cell.
-            if (EditingControl != null) PerformLayout();
         }
 
         /// <inheritdoc />

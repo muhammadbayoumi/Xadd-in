@@ -301,9 +301,9 @@ namespace Platform.Tests.Window
         [Fact]
         public void An_open_editor_moves_with_its_cell_when_a_grid_first_laid_out_narrow_is_widened()
         {
-            // #1665's gate (the tests' re-review, SHOULD-2): a weight's layout leaves an open editor where it was. A window opened
-            // small and then sized while a cell was typed in moved the cell by its weight, and left the editor where Windows' own
-            // share had put it.
+            // #1665's gate (the tests' re-review, SHOULD-2): no test resized the grid while an editor was open. A window opened small
+            // and then sized while a cell is typed in: the share by weight moves the cell, and Windows moves the open editor with each
+            // width its fill sets (DataGridView.OnColumnWidthChanged).
             With((form, editor) =>
             {
                 Assert.True(Taken(editor) > editor.ClientSize.Width, "The first layout fits the columns, so nothing is tested.");
