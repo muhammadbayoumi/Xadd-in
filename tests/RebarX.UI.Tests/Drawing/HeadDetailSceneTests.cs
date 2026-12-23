@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
+using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
+using Xunit;
+using PlatformSheet = mbi.platform.drawing.Sheet;
+
+namespace RebarX.UI.Tests.Drawing
+{
+    /// <summary>
+    /// Sheet 2's DETAIL: PILE HEAD (#1359). The piles are <see cref="RebarXSheet2Tests.Type"/>'s: their cut-off at −2.500,
+    /// their bars 40 diameters over it and their heads 75 mm into the cap. A length on paper is its millimetres over the
+    /// scale, and the scene is in metres with the cut-off at y = 0.
+    /// </summary>
+    public class HeadDetailSceneTests
+    {
+        private static PileTypeSchedule Pile(double diameter = 1200, double? cap = 1500)
+            => RebarXSheet2Tests.Type(diameter, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) }, cap,
+                // On a 600 mm pile a ring of 20 mm bar is all lap (#1456): one of 12 mm there.
+                new[] { new RingZoneRow(0, "P1", 0, 18000, diameter < 1000 ? 12 : 20, 2000) });
+
+        private static PlatformSheet Sheet(PileTypeSchedule type)
+            => RebarXSheet2.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
+                               new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." }, 3, "v1");
+
+        private static Viewport Detail(PileTypeSchedule type) => Sheet(type).Find(RebarXSheet2.HeadDetailSlot);
+
+        private static IEnumerable<T> Drawn<T>(Viewport detail, string layer) where T : Primitive
+            => detail.Scene.Layers.Where(l => l.Id.StartsWith(layer, StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<T>();
+
+        private static string[] Texts(Viewport detail) => Drawn<Label>(detail, "head.texts").Select(l => l.Text).ToArray();
+
+        private static void Near(double expected, double actual) => Assert.InRange(actual, expected - 1e-6, expected + 1e-6);
+
+        [Theory]
+        [InlineData(600.0, 600.0, 20.0)]
+        [InlineData(1200.0, 1500.0, 20.0)]
+        [InlineData(1200.0, null, 20.0)]
+        [InlineData(1200.0, 3000.0, 50.0)]      // the cap alone is 150 mm of the slot's 114.25 at 1:20
+        [InlineData(2000.0, 1500.0, 50.0)]      // the pile and the least of its cap are 130 mm, the levels beside them past the slot
+        public void The_detail_and_its_words_stand_inside_the_slot_and_apart(double diameter, double? cap, double ratio)
+        {
+            Viewport detail = Detail(Pile(diameter, cap));
+            Near(ratio, detail.Transform.Ratio);
+            Near(1, detail.Scene.VerticalExaggeration);
+            Near(177.88, detail.Paper.Width);
+            Near(114.25, detail.Paper.Height);
+
+            Bounds slot = detail.Paper.Inflate(1e-6, 1e-6);
+            foreach (Primitive primitive in detail.Scene.Layers.SelectMany(l => l.Primitives).Where(p => !(p is Label)))
+                foreach (Point2 corner in new[] { new Point2(primitive.Bounds.MinX, primitive.Bounds.MinY), new Point2(primitive.Bounds.MaxX, primitive.Bounds.MaxY) })
+                    Assert.True(slot.Contains(detail.Transform.ToPaper(corner)), primitive.GetType().Name + " of " + primitive.Entity.Key);
+
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            List<(string Text, Bounds Box)> words = Drawn<Label>(detail, "head.texts").Select(l => (l.Text, RebarXSheet2Tests.OnPaper(detail, l, font))).ToList();
+            Assert.All(words, w => Assert.True(slot.Contains(w.Box), w.Text));
+            for (int i = 0; i < words.Count; i++)
+                for (int j = i + 1; j < words.Count; j++)
+                    Assert.False(Math.Min(words[i].Box.MaxX, words[j].Box.MaxX) - Math.Max(words[i].Box.MinX, words[j].Box.MinX) > 1e-6
+                                 && Math.Min(words[i].Box.MaxY, words[j].Box.MaxY) - Math.Max(words[i].Box.MinY, words[j].Box.MinY) > 0.35,
+                                 words[i].Text + " meets " + words[j].Text);
+            Assert.Contains("DETAIL: PILE HEAD   1:" + ratio, Texts(detail));
+        }
+
+        [Fact]
+        public void The_cap_s_thickness_and_the_bars_projection_are_measured_where_they_are_drawn()
+        {
+            Dimension[] dims = Drawn<Dimension>(Detail(Pile()), "head.texts").ToArray();
+            Assert.Equal(new[] { "1500", "1000" }, dims.Select(d => d.Text));
+            Near(1.425, dims[0].From.Y);                    // the cap's top, 1500 less the head's 75 over the cut-off
+            Near(-0.075, dims[0].To.Y);                     // its soffit
+            Near(1.0, dims[1].From.Y);                      // 40 x 25 mm over the cut-off
+            Near(0, dims[1].To.Y);
+            // Both lines stand left of what they measure: 8 mm of paper out of the break and 10 out of the bars, at 1:20.
+            Near(-8 * 0.02, dims[0].Offset);
+            Near(-10 * 0.02, dims[1].Offset);
+        }
+
+        [Fact]
+        public void Each_level_s_mark_points_at_its_own_level_and_the_soffit_s_text_hangs_under_its_line()
+        {
+            Viewport detail = Detail(Pile());
+            Polygon[] marks = Drawn<Polygon>(detail, "head.texts").ToArray();
+            Assert.Equal(new[] { -0.075, 0, 1.425 }, marks.Select(m => Math.Round(m.Outer[0].Y, 9)));
+            Assert.Single(marks.Select(m => Math.Round(m.Outer[0].X, 9)).Distinct());      // one column
+            Assert.All(marks, m => Assert.Equal(PileRoles.Annotation, m.FillRole));
+
+            Dictionary<string, Label> texts = Drawn<Label>(detail, "head.texts").ToDictionary(l => l.Text);
+            Assert.Equal(LabelAlignment.BottomRight, texts["CAP TOP \u22121.075"].Alignment);
+            Assert.Equal(LabelAlignment.BottomRight, texts["CUT-OFF \u22122.500"].Alignment);
+            Label soffit = texts["SOFFIT \u22122.575"];       // 3.75 mm of paper under the cut-off: no room for a text between
+            Assert.Equal(LabelAlignment.TopRight, soffit.Alignment);
+            Assert.True(soffit.Anchor.Y < -0.075);
+        }
+
+        [Fact]
+        public void The_steel_is_the_schedule_s_at_its_true_size_and_place()
+        {
+            PileTypeSchedule type = Pile();
+            Viewport detail = Detail(type);
+
+            // The main bars from 1000 mm over the cut-off, 25 mm wide at 1:20, at the places the section draws them round the cage.
+            Polyline[] bars = Drawn<Polyline>(detail, "head.bar.").ToArray();
+            Assert.All(bars, b => Near(1.0, b.Points.Max(p => p.Y)));
+            Assert.All(bars, b => Near(1.25, b.Stroke.Width));
+            Scene section = Sheet(type).Find("section-A").Scene;
+            double[] round = section.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Marker>()
+                .Select(m => Math.Round(m.Point.X, 6)).Distinct().OrderBy(x => x).ToArray();
+            Assert.Equal(round, bars.Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
+
+            // The spiral's front solid and its back dashed at 0.7 of it, a 100 mm pitch from the cut-off down.
+            Polyline[] spiral = Drawn<Polyline>(detail, "head.spiral").ToArray();
+            Polyline[] front = spiral.Where(h => h.Stroke.Kind == LineKind.Solid).ToArray(), back = spiral.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
+            Assert.Equal(5, front.Length);                  // the pile is drawn 453 mm down, the fifth front half ends at 450
+            Assert.All(front, h => Near(0.6, h.Stroke.Width));
+            Assert.All(back, h => Near(0.42, h.Stroke.Width));
+            Near(0, front.Max(h => h.Bounds.MaxY));
+            for (int k = 1; k < front.Length; k++) Near(-0.1, front[k].Bounds.MaxY - front[k - 1].Bounds.MaxY);
+
+            // The first ring, at the schedule's own depth and diameter.
+            Polyline ring = Assert.Single(Drawn<Polyline>(detail, "head.ring"));
+            CageRing first = type.Rings.OrderBy(r => r.At).First();
+            Near(-first.At / 1000, ring.Points[0].Y);
+            Near(first.Diameter / 1000, ring.Bounds.Width);
+            Near(1.0, ring.Stroke.Width);
+        }
+
+        [Fact]
+        public void The_ring_the_spiral_and_the_bars_are_named_in_the_one_label_form()
+        {
+            PileTypeSchedule type = Pile();
+            string Marks(BarRole role) => "(" + string.Join(", ", type.Bars.Where(b => b.Role == role).Select(b => BarLabels.Number(b.Mark))) + ")";
+            string[] words = Texts(Detail(type)).Where(t => t.StartsWith("(", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(3, words.Length);
+            Assert.Equal(Marks(BarRole.Ring) + " \u00B7 10 H20 @2000", words[0]);
+            Assert.EndsWith(" \u00B7 H12 @100", words[1]);
+            // Mark 02's bars start lower down: at the cut-off, each of the 20 bar lines holds 01 or 03.
+            Assert.Equal(new[] { "P1-01", "P1-03" }, type.Lines.Select(l => l.Bars.Single(b => b.From <= 0 && b.To >= 0).Mark).Distinct().OrderBy(m => m));
+            Assert.Equal("(01, 03) \u00B7 20 H25", words[2]);
+        }
+
+        [Fact]
+        public void A_type_with_no_cap_shows_its_bars_standing_free_and_the_cut_off_alone()
+        {
+            Viewport detail = Detail(Pile(cap: null));
+            string[] texts = Texts(detail);
+            Assert.Contains("CUT-OFF \u22122.500", texts);
+            Assert.DoesNotContain(texts, t => t.StartsWith("CAP TOP", StringComparison.Ordinal) || t.StartsWith("SOFFIT", StringComparison.Ordinal) || t.StartsWith("PILE", StringComparison.Ordinal));
+            Assert.Equal("1000", Assert.Single(Drawn<Dimension>(detail, "head.texts")).Text);
+            Near(0, Assert.Single(Drawn<Polygon>(detail, "head.concrete")).Bounds.MaxY);       // the pile alone, to its cut-off
+        }
+
+        [Theory]
+        [InlineData(1200.0, 1500.0)]
+        [InlineData(600.0, 600.0)]
+        [InlineData(1200.0, null)]
+        public void The_elevation_boxes_what_the_detail_shows_and_names_it(double diameter, double? cap)
+        {
+            PileTypeSchedule type = Pile(diameter, cap);
+            PlatformSheet sheet = Sheet(type);
+            Viewport elevation = sheet.Find(RebarXSheet2.ElevationId), detail = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            Layer named = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head");
+            Polyline box = named.Primitives.OfType<Polyline>().First();
+            Assert.True(box.Closed);
+            Assert.Equal(LineKind.Dashed, box.Stroke.Kind);
+            Bounds pile = Drawn<Polygon>(detail, "head.concrete").First().Bounds;             // the pile the detail draws
+            Assert.True(box.Bounds.MinX < pile.MinX && box.Bounds.MaxX > pile.MaxX);
+            Assert.True(box.Bounds.MinY < pile.MinY && box.Bounds.MaxY > pile.MaxY);
+            Label name = Assert.Single(named.Primitives.OfType<Label>());
+            Assert.Equal("DETAIL: PILE HEAD", name.Text);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Assert.True(elevation.Paper.Contains(RebarXSheet2Tests.OnPaper(elevation, name, font)));
+            // The old words named a detail that no drawing had.
+            Assert.DoesNotContain(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("SEE DETAIL", StringComparison.Ordinal));
+        }
+    }
+}
