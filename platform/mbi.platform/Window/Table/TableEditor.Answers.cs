@@ -645,9 +645,8 @@ namespace mbi.platform.window
         /// <summary>
         /// Pairs each row of a read with the row the editor held it as, shown or kept off the grid by the window's filter
         /// (<see cref="RowFilter"/>), or with <c>null</c> for a row it did not hold (#147 N1): first by key; then a row added
-        /// in the window that the read holds under the key its values make, so it is never shown twice; then a row
-        /// whose key was blank, on the same sheet row, where the read's key is blank too or is the one its own values make, so
-        /// a name typed after the row's other values leaves the user on their row (#1925). A read row under another key than the row
+        /// in the window that the read holds under the key its values make, so it is never shown twice; then, for a read row
+        /// whose key is blank, a row on the same sheet row whose key was blank too. A read row under another key than the row
         /// the grid showed on its sheet row is another row, such as a pile deleted in Excel and another typed into its row
         /// (#147 S1): the old row's waits go with it.
         /// </summary>
@@ -685,9 +684,8 @@ namespace mbi.platform.window
             }
             for (int i = 0; i < match.Length; i++)
             {
-                if (match[i] != null || !bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found)) continue;
-                if (keyOf(i).Length > 0 && !TableReading.KeyComparer.Equals(keyOf(i), TableReading.KeyOf(_schema, found.Values))) continue;
-                if (claimed.Add(found)) match[i] = found;
+                if (match[i] == null && keyOf(i).Length == 0 && bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found) && claimed.Add(found))
+                    match[i] = found;
             }
             return snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])).ToList();
         }

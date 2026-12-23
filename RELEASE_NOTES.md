@@ -94,7 +94,6 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's DWG and DXF, dimensions now look as they do in the PDF: they have their ticks, the text runs along the line, and no part of the line is hidden. The spiral's dashes are even, and the small captions in the sheet's blocks are gray.
 - On RebarX's sheets, the text in the drawings is now larger and easy to read: each size is the height of its capital letters, 3.5 mm for the notes on the drawings and 5 mm for their titles, the same in PDF, DWG and DXF. The words in the pile cap no longer run into the bars, and the ring's lap no longer crosses its title.
 - In RebarX's window, the tables now follow the theme when you select. The selected cell has a ring, green in Mint and grey in Clay, in place of Windows' blue, and several cells selected together have one ring round them. An error and a warning each show their own sign, as in the Issues tab. The row you are on has one mark, the coloured bar at its first cell, on Piles too, where an arrow stood beside it. In Settings, a row now grows while you type a long text, so you can see all its lines.
-- In RebarX's window, you can now fill in a new row in any order. Before, typing a row's name after another of its values sent the cursor back to the name, and the next value you typed replaced it.
 
 ## 1.0.1.90
 

@@ -27,7 +27,7 @@ namespace RebarX.UI.Tests
     {
         /// <summary>#1722: the first pile of an empty project, typed with the keys alone, loses none of them.</summary>
         [Collection(TypesIntoTheWindow.Name)]
-        public partial class FirstPile
+        public class FirstPile
         {
             private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
 
