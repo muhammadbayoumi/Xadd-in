@@ -93,6 +93,8 @@ namespace mbi.rebarx.ui
         // The "Not drawn" lines, one for each type left out, in the body's order.
         private readonly List<Label> _notDrawn = new List<Label>();
         private PileDrawings _drawings;
+        // Says that the type shown has no cage yet; null where it has one.
+        private Label _noCage;
         // The mark of the type the canvases show.
         private string _shownMark;
         // The canvases whose paint failed (DrawingCanvas.DrawFailed), made again before they show another type.
@@ -332,7 +334,8 @@ namespace mbi.rebarx.ui
             Stack(views ?? Views(keepSheet || keepSections));
 
             int index = keepMark == null ? -1 : _picker.Items.IndexOf(keepMark);
-            PileTypeDrawing chosen = drawings.Types[Math.Max(0, index)];
+            if (index < 0) index = Math.Max(0, _picker.Items.IndexOf(Current(reads).FirstDrawn));
+            PileTypeDrawing chosen = drawings.Types[index];
             foreach (DrawingCanvas canvas in canvases)
             {
                 Stack(canvas);
@@ -345,7 +348,7 @@ namespace mbi.rebarx.ui
             // Views made again show the sections sheet again where the type kept has one, else its sheet 2. Views kept hold
             // what was checked, and SectionsView keeps or takes away their sections sheet's view (#1574).
             if (views == null && keepSections && _sectionsChoice != null) _sectionsChoice.Checked = true;
-            _picker.SelectedIndex = Math.Max(0, index);
+            _picker.SelectedIndex = index;
             _picker.SelectedIndexChanged += PickerChanged;
         }
 
@@ -556,6 +559,17 @@ namespace mbi.rebarx.ui
         private void Show(PileTypeDrawing type)
         {
             _shownMark = type.Mark;
+            // Of a type with no cage the outline alone is drawn, to see its sizes as they are typed, and a line under the list
+            // says so (#1886).
+            _noCage?.Dispose();
+            _noCage = null;
+            if (Current(ReadsShown())?.WaitsForItsCage(type.Mark) == true)
+            {
+                _noCage = new Label { Text = RebarXResults.NoCageYet, AutoSize = true, Dock = DockStyle.Top };
+                _body.Controls.Add(_noCage);
+                // Added last, it takes the list's place in the order, which puts it right under the list.
+                _body.Controls.SetChildIndex(_noCage, _body.Controls.GetChildIndex(_picker));
+            }
             if (_failed.Contains(_elevation)) _elevation = Remade(_elevation, ElevationHeightDip);
             for (int i = 0; i < _sections.Count; i++)
                 if (_failed.Contains(_sections[i])) _sections[i] = Remade(_sections[i], SectionHeightDip);
@@ -659,6 +673,11 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>
+        /// Why a type with no zone in any table has no sheet: its outline is drawn, and a sheet of it would show no bar (#1886).
+        /// </summary>
+        internal static string NoCageText(string mark, string sheet) => mark + " has no " + sheet + ": its cage isn't entered yet. Type its zones in Cage first.";
+
+        /// <summary>
         /// Why a type has no sheet where the lists beside the drawings overfill their column: it names the list whose
         /// shortening is enough, either one where each is, or both where neither is (#1776 item 1).
         /// </summary>
@@ -745,6 +764,11 @@ namespace mbi.rebarx.ui
         private Sheet Compose(PileTypeSchedule type, TabRead project, out string noSheet)
         {
             noSheet = null;
+            if (type.Zones.Count == 0)
+            {
+                noSheet = NoCageText(type.Mark, SheetView);
+                return null;
+            }
             try
             {
                 // The notes block: the model's notes for the type, then the project's (#1450).
@@ -1152,8 +1176,11 @@ namespace mbi.rebarx.ui
             // Why each drawn type with no sheet has none, once an export asked (RebarXDrawingTab.NoSheets).
             internal IReadOnlyDictionary<string, string> NoSheets { get; set; }
 
-            // The type the tab shows first: the first PileDrawings.Draw draws, by its own rule.
-            internal string FirstDrawn => Drawings.Types.Count == 0 ? null : Drawings.Types[0].Mark;
+            // The type the tab shows first: the first PileDrawings.Draw draws, by its own rule, that has a cage, or else the first.
+            internal string FirstDrawn => (Drawings.Types.FirstOrDefault(t => !WaitsForItsCage(t.Mark)) ?? Drawings.Types.FirstOrDefault())?.Mark;
+
+            /// <summary>Whether a type has no zone in any table yet (#1886).</summary>
+            internal bool WaitsForItsCage(string mark) => Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark))?.Zones.Count == 0;
         }
 
         internal static string SectionCaption(PileSectionDrawing section, string mark) => "Section " + section.Cut.Letter + ", " + mark;
