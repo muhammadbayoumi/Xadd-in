@@ -527,6 +527,8 @@ namespace mbi.rebarx.core
             bool toeOk = pile.Toe.HasValue
                          && Check(Cell(PileTables.Piles, pile.Row, PileTables.Toe), typeMark, pile.Toe.Value,
                                   MinLevel, false, MaxLevel, false, new OutputKey[0]);
+            bool shaft = cutOffOk && toeOk && pile.Toe.Value <= pile.CutOff.Value;
+            type?.Shafts.Add(shaft ? (pile.CutOff.Value, pile.Toe.Value) : ((double, double)?)null);
             if (type != null) type.CutOffs.Add(cutOffOk ? pile.CutOff : null);
             // The working platform's level (#1132, #1488): a level's range; nothing reads it yet, so it stops nothing.
             if (pile.Platform.HasValue)
@@ -681,6 +683,29 @@ namespace mbi.rebarx.core
         {
             if (cutOffs.Count == 0 || cutOffs.Any(c => !c.HasValue)) return null;
             return cutOffs.All(c => c.Value == cutOffs[0].Value) ? cutOffs[0] : null;
+        }
+
+        /// <summary>
+        /// The type's toes, the shaft below its cage and its bottom cover, on its schedule (#1523): no toes and no shaft where it
+        /// has no pile, or one without two accepted levels; no shaft where its cage's length is refused.
+        /// </summary>
+        private static PileTypeSchedule WithToes(PileTypeSchedule schedule, TypeState type)
+        {
+            schedule.BottomCover = type.BottomCoverOk ? type.BottomCover : (double?)null;
+            if (type.Shafts.Count == 0 || type.Shafts.Any(s => !s.HasValue)) return schedule;
+            schedule.Toe = Range(type.Shafts.Select(s => s.Value.Toe));
+            if (type.CageOk)
+                schedule.BelowCage = Range(type.Shafts.Select(s => Math.Max(0, (s.Value.CutOff - s.Value.Toe) * 1000 - type.Row.CageLength)));
+            return schedule;
+        }
+
+        // The least and the most of some levels or lengths: one value where they are within the tolerance, which two equal
+        // lengths between different levels can differ by in their last digits.
+        private static PileRange Range(IEnumerable<double> values)
+        {
+            List<double> all = values.ToList();
+            double least = all.Min(), most = all.Max();
+            return new PileRange(least, most - least <= Tol ? least : most);
         }
 
         /// <summary>
@@ -958,12 +983,13 @@ namespace mbi.rebarx.core
                                                              : new CageZone(z, null, null, null, MarksOf(z, BarRole.Spiral))))
                          .Concat(ringZones.Select(z => new CageZone(z, null, null, null, MarksOf(z, BarRole.Ring))));
             // A ring's lap in bar diameters takes no size (PilePreferences.LapInBars): the typed lap, or the code's.
-            return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover,
+            var result = new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover,
                                         _preferences.LapInBars(BarRole.Ring, double.NaN), schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap, SharedCutOff(type.CutOffs), collide || noRoom,
                                         !type.CageOk || _issues.Any(i => i.Severity == IssueSeverity.Error && i.Blocks.Any(k => IsBarsOf(k, type.Mark))));
+            return WithToes(result, type);
         }
 
         /// <summary>
@@ -2593,6 +2619,12 @@ namespace mbi.rebarx.core
 
             /// <summary>Each of the type's piles' cut-off level, m, in the order of their rows: null where it is blank or refused.</summary>
             internal List<double?> CutOffs { get; } = new List<double?>();
+
+            /// <summary>
+            /// Each of the type's piles' cut-off and toe, m, in the order of their rows: null where either is blank or refused, or
+            /// the toe is above the cut-off.
+            /// </summary>
+            internal List<(double CutOff, double Toe)?> Shafts { get; } = new List<(double CutOff, double Toe)?>();
 
             /// <summary>The pile's diameter and the cover it takes are valid.</summary>
             internal bool SectionOk { get; set; }
