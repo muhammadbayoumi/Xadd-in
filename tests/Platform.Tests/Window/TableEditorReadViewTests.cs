@@ -624,6 +624,30 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Values_and_their_headers_stand_off_the_columns_edges_and_a_contrast_theme_keeps_windows_own()
+        {
+            // #1698: v26's 8 px, 5 beside the 3 Windows leaves by a text. With no line between columns, a number and the words
+            // of the next column would nearly touch without it.
+            With(Piles, editor =>
+            {
+                editor.AllowUserToAddRows = true;
+                void Sides(int side)
+                {
+                    var wanted = new Padding(side, 0, side, 0);
+                    Assert.Equal(wanted, editor.Rows[0].Cells["Length"].InheritedStyle.Padding);
+                    Assert.Equal(wanted, editor.Columns["Length"].HeaderCell.InheritedStyle.Padding);
+                }
+                Sides(5);
+                editor.ApplyDpi(192);
+                Sides(10);
+                editor.Colours = TableEditorColours.Contrast();
+                Sides(0);
+                editor.Colours = TableEditorColours.From(PackRegistry.ClayDark);
+                Sides(10);
+            });
+        }
+
+        [Fact]
         public void The_same_DPI_twice_leaves_the_grid_and_its_menu_a_font_they_can_draw_with()
         {
             // #1366: WinForms' Control.Font keeps a font equal to the one it holds, so a second pass at the DPI the grid already

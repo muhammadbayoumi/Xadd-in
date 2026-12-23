@@ -40,6 +40,12 @@ namespace mbi.platform.window
         /// <summary>The size of the headers' text, in logical pixels: concept v26's (#1698).</summary>
         private const int HeaderTextSize = 12;
 
+        /// <summary>
+        /// The space each side of a value and of its header, in logical pixels: with the 3 Windows leaves by a text, concept
+        /// v26's 8 (#1698). A contrast theme takes none, as it keeps Windows' lines between the columns.
+        /// </summary>
+        private const int CellSide = 5;
+
         /// <summary>The headers' typeface: v26's weight is 500, which Segoe UI lacks, and semibold is its next one up.</summary>
         private const string HeaderTypeface = SceneRenderer.LabelTypeface + " Semibold";
 
@@ -1118,11 +1124,26 @@ namespace mbi.platform.window
         private void ApplyColours()
         {
             _colours.ApplyTo(this);
+            ApplySides();
             ApplyMenuColours();
+        }
+
+        /// <summary>The space each side of a value at the window's DPI, which its glyph's room comes on top of.</summary>
+        private int Side => HighContrast ? 0 : Scaled(CellSide);
+
+        private void ApplySides()
+        {
+            var sides = new Padding(Side, 0, Side, 0);
+            DefaultCellStyle.Padding = sides;
+            ColumnHeadersDefaultCellStyle.Padding = sides;
+            // A row header takes the grid's padding while its own is empty, and has no room left for Windows' glyph then: 1 px is
+            // the least that counts as its own.
+            RowHeadersDefaultCellStyle.Padding = Side > 0 ? new Padding(0, 0, 1, 0) : Padding.Empty;
         }
 
         private void ApplySizes()
         {
+            ApplySides();
             RowTemplate.Height = Scaled(RowHeight);
             foreach (DataGridViewRow row in Rows) row.Height = RowTemplate.Height;
             // Only with a handle: setting the header height makes WinForms create the grid's handle (OnColumnHeadersHeightChanged

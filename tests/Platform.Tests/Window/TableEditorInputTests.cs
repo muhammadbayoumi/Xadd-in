@@ -203,13 +203,13 @@ namespace Platform.Tests.Window
             {
                 editor.Type(0, "Easting", "abc");
                 editor.FocusLeaves();
-                Assert.Equal(20, editor.Room("Easting"));
+                Assert.Equal(25, editor.Room("Easting"));
 
                 // The glyph goes with the user's next good value; the room stays, so no value of the column moves.
                 editor.Type(0, "Easting", "1");
                 Assert.True(editor.MoveTo(0, "Length"));
                 Assert.Equal(string.Empty, editor.Rows[0].Cells["Easting"].ErrorText);
-                Assert.Equal(20, editor.Room("Easting"));
+                Assert.Equal(25, editor.Room("Easting"));
                 editor.Bind(PilesRead());
                 Assert.Equal(0, editor.Room("Easting"));
 
@@ -218,7 +218,7 @@ namespace Platform.Tests.Window
                 DataGridViewCell type = editor.Rows[0].Cells["Type"];
                 Assert.NotEqual(string.Empty, type.ErrorText);
                 Assert.Equal(0, editor.Room("Type"));
-                Assert.Equal(20, type.Style.Padding.Right);
+                Assert.Equal(25, type.Style.Padding.Right); // the glyph's 20 and the side's 5 (#1698)
             });
         }
 
