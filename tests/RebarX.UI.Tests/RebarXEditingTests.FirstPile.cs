@@ -81,6 +81,7 @@ namespace RebarX.UI.Tests
                     WindowPage cage = rig.Content.Content.Page(RebarXContent.CagePage);
                     Assert.Equal(PageState.Empty, cage.State);
                     Assert.Equal("No pile types yet.", cage.EmptyText);
+                    Assert.Equal("Cage holds the bars of a pile type, so a type comes first.", cage.EmptyDetail);
                     Assert.Equal("Add pile type", cage.EmptyAction.Label);
                     Assert.Null(cage.EmptyChoice);
                     Assert.Null(cage.MainAction);
@@ -236,8 +237,10 @@ namespace RebarX.UI.Tests
                 });
             }
 
-            [Fact]
-            public void The_undo_notice_takes_the_place_of_the_way_to_Cage_until_the_next_change()
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void The_undo_notice_takes_the_place_of_the_way_to_Cage_until_the_next_change_or_Got_it(bool gotIt)
             {
                 var store = new Store(PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings);
                 string[] Shown(Rig rig, string page) => rig.Content.Content.Page(page).Banners.Select(b => b.Id).ToArray();
@@ -248,9 +251,10 @@ namespace RebarX.UI.Tests
                     Assert.Equal(new[] { RebarXWords.CageNextId }, Shown(rig, RebarXContent.PileTypesPage));
                     Type(grid, 0, diameter, "1300");
                     Assert.Equal(new[] { RebarXWords.UndoNoticeId }, Shown(rig, RebarXContent.PileTypesPage));
-                    Type(grid, 0, diameter, "1400");
+                    if (gotIt) RebarXEditingTests.Press(rig.Content.Content.Page(RebarXContent.PileTypesPage).Banners[0].Actions[0]);
+                    else Type(grid, 0, diameter, "1400");
                     Assert.Equal(new[] { RebarXWords.CageNextId }, Shown(rig, RebarXContent.PileTypesPage));
-                    Assert.Equal(new[] { RebarXWords.UndoNoticeId }, Shown(rig, RebarXContent.CagePage));
+                    Assert.Equal(gotIt ? new string[0] : new[] { RebarXWords.UndoNoticeId }, Shown(rig, RebarXContent.CagePage));
                 }, make: context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: store,
                                                       claimUndoNotice: () => true));
             }
@@ -312,7 +316,10 @@ namespace RebarX.UI.Tests
             {
                 RebarXEditingTests.Press(rig.Content.Content.Page(RebarXContent.CagePage).EmptyAction);
                 Pump(rig);
-                return FocusedGrid(rig);
+                TableEditor grid = FocusedGrid(rig);
+                // The row being typed in shows, not Pile types' own empty state over it.
+                Assert.False(((TableView)grid.Parent).ShowsEmpty);
+                return grid;
             }
 
             // Types a row's values from the cell the cursor is in, each followed by Tab; null leaves a cell blank.

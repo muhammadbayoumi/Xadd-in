@@ -6,9 +6,11 @@ using System.Threading;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using Xunit;
 
@@ -181,6 +183,102 @@ namespace RebarX.UI.Tests
             Assert.Single(Schedule(stopped).Issues, i => i.RuleId == PileRules.ValueImpossible && i.Severity == IssueSeverity.Warning);
             Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("1 warning") },
                          Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
+        }
+
+        // #1886: with one type, Checks says what the Issues tab, the status bar and an export's warnings page count.
+        [Fact]
+        public void A_type_with_no_zones_yet_is_told_in_words_and_counted_nowhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(OneType(Sheet.Row("P1", 1200, 75, 30000), longitudinal: false));
+
+            Assert.Equal(new[] { CellValue.FromText("Cage not entered yet") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((0, 0), Counted(reads));
+            // The warnings page still says why the type has no bars.
+            Assert.Equal("P1 has no main bar zones.", Assert.Single(Assert.Single(Warnings(reads).Types).Findings).Title);
+        }
+
+        [Fact]
+        public void A_type_with_longitudinal_zones_only_has_one_warning_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(OneType(Sheet.Row("P1", 1200, 75, 18000, 24), longitudinal: true));
+
+            Assert.Equal(new[] { CellValue.FromText("1 warning") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((0, 1), Counted(reads));
+            Assert.Equal(1, Warnings(reads).Warnings);
+        }
+
+        // Two issues of one rule on one cell, no turn and no ring in a cage of 50 mm, are one finding.
+        [Fact]
+        public void Issues_made_one_finding_count_once_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 50, 24)));
+            Assert.Equal(2, Schedule(reads).Issues.Count(i => i.RuleId == PileRules.NoZones));
+
+            (int errors, int warnings) = Counted(reads);
+            Assert.Single(RebarXFindings.Of(Book(reads), CancellationToken.None).Findings, f => f.RuleId == PileRules.NoZones);
+            Assert.Equal(new[] { CellValue.FromText(RebarXResults.ChecksWords(errors, warnings)) },
+                         Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((errors, warnings), (Warnings(reads).Errors, Warnings(reads).Warnings));
+        }
+
+        // A name on two rows is one Error, the table's in the core's words, where the core alone gives a Warning.
+        [Fact]
+        public void A_type_name_on_two_rows_is_one_error_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads =
+                Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row("P1", 1200, 75, 18000, 24)));
+
+            Assert.Equal((1, 0), Counted(reads));
+            Assert.Equal(CellValue.FromText("1 error"), Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads)[0]);
+        }
+
+        // Text in Cover is an Error of the table's own, which the module's findings do not hold.
+        [Fact]
+        public void A_cell_only_the_table_calls_an_error_is_counted_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(OneType(Sheet.Row("P1", 1200, "abc", 18000, 24), longitudinal: true));
+
+            Assert.Equal((1, 2), Counted(reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error · 2 warnings") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((1, 2), (Warnings(reads).Errors, Warnings(reads).Warnings));
+        }
+
+        // Two piles with no name, one of each type, are one finding, and each type has it.
+        [Fact]
+        public void A_finding_on_piles_of_two_types_counts_on_both()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(WithP2(1, 1).Where(t => t.TableId != PileTables.Piles).Concat(new[]
+            {
+                Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 0, 0, -2.5, -23.0), Sheet.Row(null, "P2", 3, 0, -2.5, -23.0)),
+            }).ToArray());
+
+            Assert.Equal((1, 0), Counted(reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error"), CellValue.FromText("1 error") },
+                         Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            // The page has it once, as the project's.
+            Assert.Null(Assert.Single(Warnings(reads).Types).Mark);
+        }
+
+        // One type, with the example's longitudinal zones or with none in any table, and no pile.
+        private static TableSnapshot[] OneType(object[] type, bool longitudinal) =>
+            new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles }
+                .Where(t => !longitudinal || t != PileTables.Longitudinal).Select(t => Sheet.Read(RebarXTables.Find(t)))
+                .Concat(new[] { Sheet.Read(RebarXTables.PileTypes, type) }).ToArray();
+
+        private static WorkbookSnapshot Book(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance);
+
+        private static ProjectWarnings Warnings(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
+
+        // The Errors and Warnings the Issues tab lists and the status bar counts: the tables' own and the module's, one for
+        // each key, as the validator joins them.
+        private static (int Errors, int Warnings) Counted(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            var byKey = new Dictionary<string, Finding>(StringComparer.Ordinal);
+            foreach (Finding finding in TableFindings.Of(Book(reads), null).Concat(RebarXFindings.Of(Book(reads), CancellationToken.None).Findings))
+                byKey[finding.Key] = finding;
+            return (byKey.Values.Count(f => f.Severity == Severity.Error), byKey.Values.Count(f => f.Severity == Severity.Warning));
         }
 
         [Fact]

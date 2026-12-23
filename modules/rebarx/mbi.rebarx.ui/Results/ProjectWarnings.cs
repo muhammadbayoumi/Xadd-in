@@ -59,7 +59,6 @@ namespace mbi.rebarx.ui.results
             Warnings = types.Sum(t => t.Findings.Count(f => f.Severity == Severity.Warning));
             NotDrawn = types.Count(t => !t.Drawn);
             NoSheet = types.Count(t => t.NoSheet != null);
-            NoZones = types.Count(t => t.Drawn && t.NoSheet == null && t.Findings.Any(f => f.Severity == Severity.Info));
         }
 
         /// <summary>The groups: the types not drawn, those with no sheet, the others in the schedule's order, then the project. None is empty, save a type not drawn or with no sheet.</summary>
@@ -69,9 +68,6 @@ namespace mbi.rebarx.ui.results
         internal int Warnings { get; }
         internal int NotDrawn { get; }
         internal int NoSheet { get; }
-
-        /// <summary>The types with no zones yet (#1886), save those counted as not drawn or with no sheet.</summary>
-        internal int NoZones { get; }
 
         /// <summary>Whether there is nothing to say, so no page.</summary>
         internal bool IsEmpty => Types.Count == 0;
@@ -84,8 +80,7 @@ namespace mbi.rebarx.ui.results
                 string counted = Counts.ErrorsAndWarnings(Errors, Warnings, ", ");
                 string notDrawn = NotDrawn == 0 ? "" : Counts.Of(NotDrawn, "pile type") + " not drawn";
                 string noSheet = NoSheet == 0 ? "" : Counts.Of(NoSheet, "pile type") + " with no sheet";
-                string noZones = NoZones == 0 ? "" : Counts.Of(NoZones, "pile type") + " with no zones";
-                return string.Join(", ", new[] { notDrawn, noSheet, noZones, counted }.Where(words => words.Length > 0));
+                return string.Join(", ", new[] { notDrawn, noSheet, counted }.Where(words => words.Length > 0));
             }
         }
 
@@ -102,11 +97,13 @@ namespace mbi.rebarx.ui.results
             foreach (string mark in leftOut.Select(l => l.Mark).Concat(read.Schedule.Types.Select(t => t.Mark)))
                 if (!ofType.ContainsKey(mark)) ofType.Add(mark, new List<Finding>());
             var ofProject = new List<Finding>();
-            foreach ((Finding finding, Issue issue) in FindingsOf(read))
+            foreach ((Finding finding, IReadOnlyList<Issue> issues) in FindingsOf(read))
             {
                 // A type with no zones yet only informs, and has no bars: an export says why (#1886).
                 if (finding.Severity == Severity.Info && finding.RuleId != PileRules.NoZones) continue;
-                string mark = TypeOf(finding, issue, read);
+                // A finding on several types, as on piles of two types that share a mark or have none, is the project's.
+                ISet<string> on = TypesOf(finding, issues, read);
+                string mark = on.Count == 1 ? on.Single() : null;
                 List<Finding> of;
                 (mark != null && ofType.TryGetValue(mark, out of) ? of : ofProject).Add(finding);
             }
@@ -145,12 +142,13 @@ namespace mbi.rebarx.ui.results
 
         // The findings the Issues tab lists: the tables' own, then the core's, where one with the key of a table's takes its
         // place (Validator.Merge).
-        private static IEnumerable<(Finding Finding, Issue Issue)> FindingsOf(RebarXRead read)
+        internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> FindingsOf(RebarXRead read)
         {
-            List<(Finding Finding, Issue Issue)> findings = TableFindings.Of(read.Snapshot, null).Select(f => (f, (Issue)null)).ToList();
+            List<(Finding Finding, IReadOnlyList<Issue> Issues)> findings =
+                TableFindings.Of(read.Snapshot, null).Select(f => (f, (IReadOnlyList<Issue>)new Issue[0])).ToList();
             var at = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < findings.Count; i++) at[findings[i].Finding.Key] = i;
-            foreach ((Finding Finding, Issue Issue) one in RebarXFindings.Of(read.Input, read.Schedule))
+            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule))
             {
                 int i;
                 if (at.TryGetValue(one.Finding.Key, out i)) findings[i] = one;
@@ -159,13 +157,18 @@ namespace mbi.rebarx.ui.results
             return findings;
         }
 
-        // The type a finding is on: the one its issue names, else the one type of the rows it is on; null where that is none
-        // or several, as for a pile mark two types share.
-        private static string TypeOf(Finding finding, Issue issue, RebarXRead read)
+        // The types a finding is on: those its issues name, and where one names none, or it has none, those of the rows it is on.
+        internal static ISet<string> TypesOf(Finding finding, IReadOnlyList<Issue> issues, RebarXRead read)
         {
-            string named;
-            if (issue != null && issue.Data.TryGetValue("type", out named) && PileMarks.Normalize(named).Length > 0) return PileMarks.Normalize(named);
             var marks = new HashSet<string>(PileMarks.Comparer);
+            bool all = issues.Count > 0;
+            foreach (Issue issue in issues)
+            {
+                string named;
+                if (issue.Data.TryGetValue("type", out named) && PileMarks.Normalize(named).Length > 0) marks.Add(PileMarks.Normalize(named));
+                else all = false;
+            }
+            if (all) return marks;
             foreach (EntityRef subject in finding.Subjects)
             {
                 string tableId, key, header;
@@ -173,10 +176,10 @@ namespace mbi.rebarx.ui.results
                 if (!TableEntities.TryRead(subject, out tableId, out key, out header) || key == null || !TypedTables.Contains(tableId)
                     || !read.Snapshot.Tables.TryGetValue(tableId, out table)) continue;
                 string typeHeader = RebarXTables.HeaderOf(tableId, PileTables.Type);
-                foreach (RowSnapshot row in table.Rows.Where(r => TableReading.KeyComparer.Equals(r.Key, key)))
+                foreach (RowSnapshot row in read.RowsOf(table, key))
                     marks.Add(PileInput.MarkOf(row[typeHeader]));
             }
-            return marks.Count == 1 ? marks.Single() : null;
+            return marks;
         }
     }
 }
