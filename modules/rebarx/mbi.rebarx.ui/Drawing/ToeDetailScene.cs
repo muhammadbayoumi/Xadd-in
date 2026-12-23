@@ -213,20 +213,19 @@ namespace mbi.rebarx.ui.drawing
             Point2 P(double across, double over) => new Point2(across * mm, over * up);
             double Y(double depth) => -depth * exaggeration / ratio;                           // the model's mm down, on paper
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110, length = type.Row.CageLength;
-            // 6 mm out as at the head, or short of the depths' and the callouts' texts on a narrow pile; and on the left between the
-            // toe's mark and its words, or before the mark where it is further out than the depths' texts; on the right of a broken shaft, between its length's line and words.
-            double right = face + Math.Min(PileBottom.Broken(type) ? 5.5 : 6, 15 * pixel), left = face + (15 * pixel >= 5.8 ? 5.8 : Math.Min(2.4, 15 * pixel));
+            // Nearer the pile than the head's 6 mm: inside the levels' marks, which start 2.9 mm out, and the length's line (PileBottom).
+            double side = face + Math.Min(2.4, 15 * pixel);
             double high = Y(length - plan.Cage), toe = Y(length) - PileBottom.Depth(type, RebarXSheet2.CageHeight(type)) * exaggeration / ratio, low = toe - 2.2;
             // The name stands right of every text under the toe: the elevation's own name and, on a narrow pile, its diameter. The
             // leader runs along the box's foot, over them, and then down to it. Half an em a character is over what those texts take.
             double Under(Point2 at, string text, double size, double share) => at.Y / up < toe - 0.1 && at.X >= 0 ? at.X / mm + share * 0.5 * size / Label.CapHeightPerEm * text.Length : 0;
             double texts = elevation.Layers.SelectMany(l => l.Primitives).Select(p => p is Label l ? Under(l.Anchor, l.Text, l.Size, l.Anchor.X > 0 ? 1 : 0.5)
                                                                                        : p is Dimension d && d.TextAt.HasValue ? Under(d.TextAt.Value, d.Text, d.Size, 0.5) : 0).Max();
-            double x = Math.Min(Math.Max(right + 4, texts), reach / ratio - 2.5 - DetailParts.Width(Name)), y = low - 2.5;
+            double x = Math.Min(Math.Max(side + 6, texts), reach / ratio - 2.5 - DetailParts.Width(Name)), y = low - 2.5;
             return new Layer("detail-box.toe", PileRoles.Annotation, new Primitive[]
             {
-                new Polyline(pile, new[] { P(-left, high), P(right, high), P(right, low), P(-left, low) }, true, DetailParts.DetailBox),
-                new Polyline(pile, new[] { P(right, low), P(Math.Max(right, x - 3), low), P(x, y), P(x + 1.5, y) }, false, DetailParts.Leader),
+                new Polyline(pile, new[] { P(-side, high), P(side, high), P(side, low), P(-side, low) }, true, DetailParts.DetailBox),
+                new Polyline(pile, new[] { P(side, low), P(Math.Max(side, x - 3), low), P(x, y), P(x + 1.5, y) }, false, DetailParts.Leader),
                 new Label(pile, P(x + 2.5, y), Name, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation),
             }, 1);
         }

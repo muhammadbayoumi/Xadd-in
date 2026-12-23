@@ -221,6 +221,9 @@ namespace mbi.rebarx.ui.drawing
         // taller of the two (s2:578).
         private const double HeadWidth = 177.88, HeadHeight = 114.25;
         private const double ToeWidth = 170.12, ToeHeight = 91.0, ToeGap = 6;
+
+        // What more stands between that row and the section under it where the column has the room, mm: the session's own (#1411).
+        private const double DetailsClearMm = 8;
         private const double RowHeight = HeadHeight;
 
         // A section's unit and its details' box, their sizes at a scale and the gaps between them, are SectionUnits': the
@@ -924,6 +927,10 @@ namespace mbi.rebarx.ui.drawing
                 // more room (the owner's answer 2 on #1373).
                 List<double> units = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
                 double stack = RowHeight + units.Sum(u => SectionUnits.GapMm + u) + (see == null ? 0 : SectionUnits.GapMm + TitleMm);
+                // The names of the head's and the toe's details stand clear of the title under them where the column keeps 10 mm free at
+                // each end, as the frame's centring marks reach so far: the session's own.
+                double clear = units.Count == 0 ? 0 : Math.Max(0, Math.Min(DetailsClearMm, inside.Height - stack - 2 * Margin));
+                stack += clear;
                 double y = Margin + (inside.Height - stack) / 2;
 
                 // A wide pile's toe takes the free room up to the blocks, for a scale no smaller than the elevation's (#1893).
@@ -949,7 +956,7 @@ namespace mbi.rebarx.ui.drawing
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm, detailsRight = detailsX + SectionUnits.DetailsWidth(type, ratio);
-                y += RowHeight;
+                y += RowHeight + clear;
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     y += SectionUnits.GapMm;
