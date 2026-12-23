@@ -183,13 +183,16 @@ namespace Platform.Tests.Window
         }
 
         [Theory]
-        [InlineData("Length")]
-        [InlineData("Pile")]
-        public void The_ring_stays_whole_round_the_box_a_value_is_typed_in(string column)
+        [InlineData("Length", false)]
+        [InlineData("Pile", false)]
+        [InlineData("Length", true)]
+        public void The_ring_stays_whole_round_the_box_a_value_is_typed_in(string column, bool list)
         {
             int ring = TableEditorColours.For(Light).SelectionRing.ToArgb();
-            With(Light, (window, view, table) =>
+            // A drop-down's typing box completes what is typed, which Windows allows on an STA thread only.
+            Sta.Run(() => With(Light, (window, view, table) =>
             {
+                if (list) table.SetList(column, new[] { "12", "16", "20" }, v => v + " is not in the list.");
                 Shown(table);
                 TableEditor editor = table.Editor;
                 editor.CurrentCell = editor.Rows[0].Cells[column];
@@ -211,11 +214,12 @@ namespace Platform.Tests.Window
                         Assert.Equal(ring, picture.GetPixel(at.Right - 2, y).ToArgb());
                     }
                 }
+                Assert.Equal(list, editor.EditingControl is TableChoiceBox);
                 // The value stands where it stood with no ring: at the cell's padding and the 3 px Windows sets a text box in by.
-                Assert.Equal(at.Left + padding.Left + 3, table.Editor.Left + editor.EditingPanel.Left + editor.EditingControl.Left);
+                if (!list) Assert.Equal(at.Left + padding.Left + 3, table.Editor.Left + editor.EditingPanel.Left + editor.EditingControl.Left);
                 editor.CancelEdit();
                 editor.EndEdit();
-            });
+            }));
         }
 
         [Theory]

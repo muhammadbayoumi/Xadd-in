@@ -15,6 +15,9 @@ namespace Platform.Tests.Window
         {
             With((store, edits, view) =>
             {
+                // On screen, so that the picture holds the typing box.
+                view.FindForm().Show();
+                Application.DoEvents();
                 DataGridView grid = view.Record.Grids[Bars];
                 Open(grid, Cover, "115");
                 int ring = view.Editor.Colours.SelectionRing.ToArgb();
@@ -31,7 +34,31 @@ namespace Platform.Tests.Window
                         Assert.Equal(ring, picture.GetPixel(x, at.Top + 1).ToArgb());
                         Assert.Equal(ring, picture.GetPixel(x, at.Bottom - 3).ToArgb());
                     }
+                    for (int y = at.Top; y < at.Bottom - 1; y++)
+                    {
+                        Assert.Equal(ring, picture.GetPixel(at.Left + 1, y).ToArgb());
+                        Assert.Equal(ring, picture.GetPixel(at.Right - 2, y).ToArgb());
+                    }
                 }
+            });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Windows_dotted_box_is_drawn_in_a_contrast_theme_alone(bool contrast)
+        {
+            With((store, edits, view) =>
+            {
+                Form form = view.FindForm();
+                form.Show();
+                if (contrast) view.ApplyTheme(WindowTheme.Contrast());
+                const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                // WM_UPDATEUISTATE, UIS_CLEAR with UISF_HIDEFOCUS: the keyboard is in use, so Windows shows its cues.
+                Message keys = Message.Create(form.Handle, 0x0128, (System.IntPtr)((1 << 16) | 2), System.IntPtr.Zero);
+                form.GetType().GetMethod("WndProc", own).Invoke(form, new object[] { keys });
+                DataGridView grid = view.Record.Grids[Bars];
+                Assert.Equal(contrast, (bool)grid.GetType().GetProperty("ShowFocusCues", own).GetValue(grid));
             });
         }
     }

@@ -272,6 +272,28 @@ namespace Platform.Tests.Window
             });
         }
 
+        // The ring's colour while the selection is shown, before and after the picture: other tests run beside this one and bring
+        // their windows to the front, which takes the focus or closes the menu, so it is shown again.
+        private static int RingShown(Editor editor, System.Action show)
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                if (!editor.SelectionShown) show();
+                bool before = editor.SelectionShown;
+                int ring = RingAt(editor);
+                if (before && editor.SelectionShown) return ring;
+                System.Threading.Thread.Sleep(50);
+            }
+            throw new Xunit.Sdk.XunitException("The selection did not stay shown while it was drawn, in 40 tries.");
+        }
+
+        private static void TakeFocus(Editor editor)
+        {
+            editor.FindForm().Activate();
+            editor.Focus();
+            Application.DoEvents();
+        }
+
         // The colour at the right side of the first row's Pile, where its ring runs.
         private static int RingAt(Editor editor)
         {
@@ -289,13 +311,10 @@ namespace Platform.Tests.Window
             With(editor =>
             {
                 editor.CurrentCell = editor.Rows[0].Cells["Pile"];
-                editor.FindForm().Activate();
-                editor.Focus();
-                Assert.True(editor.SelectionShown);
+                Assert.Equal(editor.Colours.SelectionRing.ToArgb(), RingShown(editor, () => TakeFocus(editor)));
                 DataGridViewCellStyle focused = editor.Style(0, "Pile");
                 Assert.Equal(focused.BackColor, focused.SelectionBackColor);
                 Assert.Equal(focused.ForeColor, focused.SelectionForeColor);
-                Assert.Equal(editor.Colours.SelectionRing.ToArgb(), RingAt(editor));
             }, show: true);
         }
 
@@ -345,7 +364,7 @@ namespace Platform.Tests.Window
                     Assert.True(editor.RowMenu.Visible);
                     Assert.False(editor.ContainsFocus);
                     Assert.True(editor.SelectionShown);
-                    Assert.Equal(editor.Colours.SelectionRing.ToArgb(), RingAt(editor));
+                    Assert.Equal(editor.Colours.SelectionRing.ToArgb(), RingShown(editor, () => editor.OpenRowMenu(0)));
                 }
                 finally
                 {
