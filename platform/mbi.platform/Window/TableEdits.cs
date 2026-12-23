@@ -33,6 +33,8 @@ namespace mbi.platform.window
         private readonly Func<NewRowRead, NewRowFill> _fill;
         // What a page sets on the rows left as rows are deleted (Attach); null for nothing.
         private readonly Func<RowsDeleted, IReadOnlyList<RowSet>> _afterDelete;
+        // A page's own words for a refusal (Attach); null for the service's.
+        private readonly Func<EditTicket, TableSnapshot, string> _refusalWords;
 
         // The batches Excel has not taken yet, with what each changed in the grid.
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
@@ -52,9 +54,10 @@ namespace mbi.platform.window
         private bool _detached;
 
         private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill,
-                           Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete)
+                           Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete, Func<EditTicket, TableSnapshot, string> refusalWords)
         {
             _afterDelete = afterDelete;
+            _refusalWords = refusalWords;
             _view = view;
             _editor = view.Editor;
             _edits = edits;
@@ -97,17 +100,22 @@ namespace mbi.platform.window
         /// Gives the cells the page sets on the rows left as the user deletes rows (<see cref="RowsDeleted"/>), such as a zone's
         /// number: sent with the delete as one step, so one undo brings both back (#1769). <c>null</c> sets nothing.
         /// </param>
+        /// <param name="refusalWords">
+        /// Gives the words a refused edit shows, from its ticket and the table as the service last read it, so a page can say
+        /// it in its own terms (#1897). <c>null</c>, or a <c>null</c> it gives, shows the service's words.
+        /// </param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException">The view shows another table.</exception>
         public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null,
-                                         Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null)
+                                         Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null,
+                                         Func<EditTicket, TableSnapshot, string> refusalWords = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
             if (edits == null) throw new ArgumentNullException(nameof(edits));
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (!string.Equals(view.Editor.Schema.TableId, tableId, StringComparison.Ordinal))
                 throw new ArgumentException("The view shows '" + view.Editor.Schema.TableId + "', not '" + tableId + "'.", nameof(tableId));
-            return new TableEdits(view, edits, tableId, fill, afterDelete);
+            return new TableEdits(view, edits, tableId, fill, afterDelete, refusalWords);
         }
 
         /// <summary>Detaches: the table sends nothing more, and a rebind already posted binds nothing.</summary>
@@ -539,9 +547,12 @@ namespace mbi.platform.window
             if (ticket.PartlyWritten) _editor.ShowPartlyWritten();
         }
 
-        /// <summary>The service's words for a refusal: its detail, else its first problem's.</summary>
-        private static string WordsOf(EditTicket ticket)
+        /// <summary>The words for a refusal: the page's, else the service's detail, else its first problem's.</summary>
+        private string WordsOf(EditTicket ticket)
         {
+            TableSnapshot table;
+            string own = _refusalWords != null && _edits.Current.Tables.TryGetValue(_tableId, out table) ? _refusalWords(ticket, table) : null;
+            if (!string.IsNullOrWhiteSpace(own)) return own;
             if (!string.IsNullOrWhiteSpace(ticket.Detail)) return ticket.Detail;
             TableProblem problem = ticket.Problems.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Message));
             return problem != null ? problem.Message : TableEditorWords.Pending;
